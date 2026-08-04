@@ -3,6 +3,18 @@ import { BaseBankingEntity } from '../../../common/entities/base-banking.entity'
 import { AccountEntity } from './account.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
 
+export enum TransactionChannel {
+  BRANCH  = 'BRANCH',
+  ATM     = 'ATM',
+  ONLINE  = 'ONLINE',
+  MOBILE  = 'MOBILE',
+  NEFT    = 'NEFT',
+  RTGS    = 'RTGS',
+  IMPS    = 'IMPS',
+  UPI     = 'UPI',
+  SYSTEM  = 'SYSTEM',   // interest posting, auto-sweeps, batch jobs, etc.
+}
+
 @Entity('transactions')
 export class TransactionEntity extends BaseBankingEntity {
 
@@ -20,6 +32,16 @@ export class TransactionEntity extends BaseBankingEntity {
   @ManyToOne(() => AccountEntity, { nullable: false, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'accountId' })
   account: AccountEntity;
+
+  // Human-readable numeric reference for tellers/customers ("Transaction ID"
+  // in the UI) — the UUID id is still the real primary key, this is purely
+  // for display/lookup. Generated from the bank's TRANSACTION number range if
+  // one is configured, else a timestamp-based numeric fallback (see
+  // AccountsService.postTransaction) so posting a transaction never hard-fails
+  // just because nobody set up that sequence yet.
+  @Index()
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  transactionNumber: string | null;
 
   @Column({ type: 'varchar', length: 10 })
   type: string; // DEBIT or CREDIT
@@ -45,4 +67,33 @@ export class TransactionEntity extends BaseBankingEntity {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   note: string | null;
+
+  // Which rail the transaction came through — teller entries default to
+  // BRANCH, but this is what lets reporting distinguish NEFT/RTGS/UPI/ATM
+  // activity instead of everything looking like a generic branch posting.
+  @Index()
+  @Column({ type: 'enum', enum: TransactionChannel, default: TransactionChannel.BRANCH })
+  channel: TransactionChannel;
+
+  // The accounting date the funds actually become effective — normally same
+  // as createdAt's date, but cheque/NEFT clearing can post today with a
+  // value date of T+1/T+2. Distinct from createdAt (the immutable audit
+  // timestamp of when the row was written).
+  @Column({ type: 'date', nullable: true })
+  valueDate: Date | null;
+
+  // Only ever set on a loan repayment/settlement DEBIT (see
+  // MakerCheckerService.recordRepayment()/settleLoan(), which already compute
+  // this split in-memory to decide the interest-first/principal-second
+  // allocation, but previously discarded it once the transaction was
+  // written). Null on every other transaction type — including loan
+  // repayments recorded BEFORE this column existed, which the Loan Interest
+  // Certificate report must show as "not available", never a fabricated 0.
+  @Column({ type: 'numeric', precision: 15, scale: 2, nullable: true,
+    transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  interestComponent: number | null;
+
+  @Column({ type: 'numeric', precision: 15, scale: 2, nullable: true,
+    transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  principalComponent: number | null;
 }

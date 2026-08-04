@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { REQUIRE_PERMISSIONS_KEY } from '../../../common/decorators/require-permissions.decorator';
+import { SKIP_PERMISSION_CHECK_KEY } from '../../../common/decorators/skip-permission-check.decorator';
 import { UserRole } from '../enums/user-role.enum';
 import { PermissionAction } from '../entities/role.entity';
 
@@ -23,6 +24,26 @@ export class PermissionsGuard implements CanActivate {
 
     if (!user) {
       throw new UnauthorizedException('Authentication required to verify permissions.');
+    }
+
+    // mustChangePassword enforcement lives in JwtAuthGuard (runs before this
+    // guard on every route that has one) — see its own doc comment for why:
+    // some controllers apply JwtAuthGuard alone and never reach this guard.
+
+    // Explicitly self-service-only routes (change my own password, edit my
+    // own profile) do their own "is this actually me?" check in the handler —
+    // skip the resource/action check entirely rather than let the URL-based
+    // fallback below silently 403 them for roles with no 'users' permission.
+    const skipCheck = this.reflector.getAllAndOverride<boolean>(SKIP_PERMISSION_CHECK_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (skipCheck) {
+      // Still a real feature usage (e.g. "change my own password") even
+      // though it bypasses the permission check itself — stash a best-effort
+      // resource/action so UsageMeterInterceptor can still count it.
+      this.stashMeteringContext(request, this.extractResourceFromUrl(request), this.mapMethodToAction(request.method));
+      return true;
     }
 
     const roleSlug = user.roleType || user.role?.role;
@@ -44,15 +65,19 @@ export class PermissionsGuard implements CanActivate {
     if (decoratorMeta?.resource) {
       resource = decoratorMeta.resource;
     } else {
-      // Smart URL extraction: skip /api/v1 prefix
-      const pathSegments = request.url.split('?')[0].split('/').filter(Boolean);
-      if (pathSegments[0] === 'api' && pathSegments[1] === 'v1') {
-        resource = pathSegments[2];
-      } else if (pathSegments[0] === 'v1' || pathSegments[0] === 'api') {
-        resource = pathSegments[1];
-      } else {
-        resource = pathSegments[0];
-      }
+      resource = this.extractResourceFromUrl(request);
+    }
+
+    // Platform-level feature exclusion — checked BEFORE the role's own
+    // permission grant, since this is a stronger gate ("your institution
+    // doesn't have this feature at all right now" vs. "your role doesn't
+    // grant you this"). `excludedFeatures` is stashed onto req.user by
+    // JwtStrategy on every request (see its doc comment) — always an
+    // array, empty for platform users and banks with no exclusions, so
+    // this check is a no-op for them. See CONTROLLABLE_FEATURES for the
+    // fixed, curated catalog of which resources can ever appear here.
+    if (user.excludedFeatures?.includes(resource)) {
+      throw new ForbiddenException(`This feature has been disabled for your institution by the platform.`);
     }
 
     const resourcePerms = user.role.permissions[resource];
@@ -64,12 +89,16 @@ export class PermissionsGuard implements CanActivate {
 
     // If decorator specifies a custom action (e.g. approve, disburse), check it directly
     if (requiredAction) {
-      if (!resourcePerms[requiredAction]) {
+      const directGrant = resourcePerms[requiredAction] === true;
+      const fallbackGrant = requiredAction === 'changepassword' && resourcePerms.update === true;
+
+      if (!directGrant && !fallbackGrant) {
         throw new ForbiddenException(
           `Operation Blocked: Your role cannot perform '${requiredAction}' on ${resource}.`,
         );
       }
       this.logger.verbose(`Permission Granted: ${user.email} (${roleSlug}) -> ${requiredAction} /${resource}`);
+      this.stashMeteringContext(request, resource, requiredAction);
       return true;
     }
 
@@ -82,7 +111,37 @@ export class PermissionsGuard implements CanActivate {
     }
 
     this.logger.verbose(`Permission Granted: ${user.email} (${roleSlug}) -> ${method} /${resource}`);
+    this.stashMeteringContext(request, resource, action);
     return true;
+  }
+
+  /**
+   * URL-based resource extraction, used both as PermissionsGuard's own
+   * fallback (when a route has no @RequirePermissions decorator) and by
+   * UsageMeterInterceptor's SKIP_PERMISSION_CHECK branch above — kept as
+   * one method so the two never resolve a path to a different resource.
+   */
+  private extractResourceFromUrl(request: any): string {
+    const pathSegments = request.url.split('?')[0].split('/').filter(Boolean);
+    if (pathSegments[0] === 'api' && pathSegments[1] === 'v1') {
+      return pathSegments[2];
+    } else if (pathSegments[0] === 'v1' || pathSegments[0] === 'api') {
+      return pathSegments[1];
+    }
+    return pathSegments[0];
+  }
+
+  /**
+   * Every successful authorization decision stashes the resource/action it
+   * actually resolved onto the request object — UsageMeterInterceptor (which
+   * runs AFTER this guard in Nest's request lifecycle) reads this directly
+   * rather than re-deriving it, so billing metering can never disagree with
+   * what the permission matrix itself just checked. Never set on a request
+   * this guard rejects (throws before reaching here) — a 403 is never billed.
+   */
+  private stashMeteringContext(request: any, resource: string, action: PermissionAction | null): void {
+    request.meteredResource = resource;
+    request.meteredAction = action;
   }
 
   private mapMethodToAction(method: string): PermissionAction | null {
@@ -105,6 +164,7 @@ export class PermissionsGuard implements CanActivate {
       approve:  `Approval Blocked: Your role cannot approve ${resource}.`,
       disburse: `Disbursement Blocked: Your role cannot disburse ${resource}.`,
       reject:   `Rejection Blocked: Your role cannot reject ${resource}.`,
+      changepassword: `Password Reset Blocked: Your role cannot change passwords for ${resource}.`,
       export:   `Export Blocked: Your role cannot export ${resource}.`,
     };
     return messages[action] ?? `Permission denied for '${action}' on ${resource}.`;

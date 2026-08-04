@@ -1,26 +1,60 @@
-import { 
-  IsNotEmpty, 
-  IsOptional, 
-  IsString, 
-  IsUUID, 
-  IsBoolean, 
-  Length, 
-  Matches, 
-  MaxLength, 
-  IsEmail, 
-  IsObject,
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  IsBoolean,
+  IsNumber,
+  Min,
+  Length,
+  MinLength,
+  Matches,
+  MaxLength,
+  IsEmail,
+  IsIn,
+  ValidateNested,
+  ValidateIf,
   IsEnum,
   IsDateString
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { AppValidators } from '../../../common/utils/app-validators.util';
+import { IsBankPostalCode } from '../../../common/decorators/is-bank-validated.decorator';
+import { BranchType } from '../entities/branch.entity';
 
-// 💡 Make sure to import this from your branch.entity file, or define it here if you prefer.
-export enum BranchType {
-  HEAD_OFFICE = 'HEAD_OFFICE',
-  ZONAL_OFFICE = 'ZONAL_OFFICE',
-  REGIONAL_OFFICE = 'REGIONAL_OFFICE',
-  RETAIL_BRANCH = 'RETAIL_BRANCH',
-  CORPORATE_BRANCH = 'CORPORATE_BRANCH',
-  SERVICE_CENTER = 'SERVICE_CENTER'
+class DayScheduleDto {
+  @IsBoolean() isOpen: boolean;
+
+  // Required only when the branch is actually open that day.
+  @ValidateIf((o) => o.isOpen)
+  @Matches(AppValidators.TIME_REGEX, { message: 'openTime must be in HH:mm 24-hour format.' })
+  openTime?: string;
+
+  @ValidateIf((o) => o.isOpen)
+  @Matches(AppValidators.TIME_REGEX, { message: 'closeTime must be in HH:mm 24-hour format.' })
+  closeTime?: string;
+}
+
+class WeeklyScheduleDto {
+  @ValidateNested() @Type(() => DayScheduleDto) MONDAY: DayScheduleDto;
+  @ValidateNested() @Type(() => DayScheduleDto) TUESDAY: DayScheduleDto;
+  @ValidateNested() @Type(() => DayScheduleDto) WEDNESDAY: DayScheduleDto;
+  @ValidateNested() @Type(() => DayScheduleDto) THURSDAY: DayScheduleDto;
+  @ValidateNested() @Type(() => DayScheduleDto) FRIDAY: DayScheduleDto;
+  @ValidateNested() @Type(() => DayScheduleDto) SATURDAY: DayScheduleDto;
+  @ValidateNested() @Type(() => DayScheduleDto) SUNDAY: DayScheduleDto;
+}
+
+class BranchMetadataDto {
+  @IsOptional() @IsString() @MaxLength(100) managerName?: string;
+  @IsOptional() @IsUUID() managerId?: string;
+  @IsOptional() @Matches(AppValidators.TIME_REGEX, { message: 'openingTime must be in HH:mm 24-hour format.' }) openingTime?: string;
+  @IsOptional() @Matches(AppValidators.TIME_REGEX, { message: 'closingTime must be in HH:mm 24-hour format.' }) closingTime?: string;
+  @IsOptional() @ValidateNested() @Type(() => WeeklyScheduleDto) weeklySchedule?: WeeklyScheduleDto;
+  @IsOptional() @IsBoolean() isAtmAvailable?: boolean;
+  @IsOptional() @IsIn(['METRO', 'URBAN', 'SEMI-URBAN', 'RURAL']) tier?: 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL';
+  @IsOptional() @IsString() @MaxLength(15) gstin?: string;
+  @IsOptional() @IsNumber() @Min(0, { message: 'cashRetentionLimit cannot be negative.' }) cashRetentionLimit?: number;
 }
 
 export class CreateBranchDto {
@@ -31,10 +65,18 @@ export class CreateBranchDto {
   @IsUUID()
   bankId?: string;
 
+  // Which branch this one organizationally reports to (e.g. a RETAIL_BRANCH
+  // reporting to its REGIONAL_OFFICE) — must belong to the same bank,
+  // enforced in BranchesService.create()/update().
+  @IsOptional()
+  @IsUUID()
+  parentBranchId?: string;
+
   // --- 2. CORE IDENTITY ---
 
   @IsNotEmpty({ message: 'Branch name is mandatory (e.g., Indiranagar Branch).' })
   @IsString()
+  @MinLength(3, { message: 'Branch name must be at least 3 characters.' })
   @MaxLength(100)
   name: string;
 
@@ -56,24 +98,27 @@ export class CreateBranchDto {
 
   // --- 3. BANKING ROUTING & CODES ---
 
-  @IsNotEmpty({ message: 'IFSC Code is mandatory for branch operations.' })
+  // Optional — a branch belonging to a cooperative bank/credit society that
+  // isn't a NEFT/RTGS participant has no IFSC at all. Format is still
+  // enforced whenever a value IS provided.
+  @IsOptional()
   @IsString()
   @Length(11, 11, { message: 'Standard Violation: IFSC must be exactly 11 characters.' })
-  @Matches(/^[A-Z]{4}0[A-Z0-9]{6}$/, { 
-    message: 'Invalid IFSC format. Expected 4 letters, then 0, then 6 alphanumeric characters (e.g., SBIN0012345).' 
+  @Matches(/^[A-Z]{4}0[A-Z0-9]{6}$/, {
+    message: 'Invalid IFSC format. Expected 4 letters, then 0, then 6 alphanumeric characters (e.g., SBIN0012345).'
   })
-  ifsc: string;
+  ifsc?: string;
 
   // 🚀 NEW: Added MICR Code
   @IsOptional()
   @IsString()
-  @Length(9, 9, { message: 'MICR code must be exactly 9 characters long.' })
+  @Matches(AppValidators.MICR_CODE_REGEX, { message: 'MICR code must be exactly 9 digits.' })
   micrCode?: string;
 
   // 🚀 NEW: Added SWIFT Code
   @IsOptional()
   @IsString()
-  @Length(8, 11, { message: 'SWIFT code must be between 8 and 11 characters long.' })
+  @Matches(AppValidators.SWIFT_CODE_REGEX, { message: 'SWIFT code must be 8 or 11 alphanumeric characters.' })
   swiftCode?: string;
 
   @IsOptional()
@@ -113,9 +158,12 @@ export class CreateBranchDto {
   @MaxLength(50)
   country?: string;
 
+  // Column is char(6) (BranchEntity.postalCode) — must mirror the same
+  // exactly-6-digit rule bank onboarding uses (was previously a bare
+  // @MaxLength(10), which let a 7-10 digit value pass DTO validation and
+  // then fail at the database with an opaque truncation error).
   @IsNotEmpty({ message: 'Postal Code is mandatory.' })
-  @IsString()
-  @MaxLength(10)
+  @IsBankPostalCode()
   postalCode: string;
 
   @IsNotEmpty({ message: 'Phone number is mandatory.' })
@@ -131,14 +179,7 @@ export class CreateBranchDto {
   // --- 5. EXTENSIBILITY ---
 
   @IsOptional()
-  @IsObject()
-  metadata?: {
-    managerName?: string;
-    openingTime?: string;
-    closingTime?: string;
-    isAtmAvailable?: boolean;
-    tier?: 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL'; // 🚀 UPDATED: Added SEMI-URBAN
-    gstin?: string;               // 🚀 NEW: Added to metadata
-    cashRetentionLimit?: number;  // 🚀 NEW: Added to metadata
-  };
+  @ValidateNested()
+  @Type(() => BranchMetadataDto)
+  metadata?: BranchMetadataDto;
 }

@@ -15,10 +15,10 @@ export class GlobalSettingEntity {
   description: string; // To help the Super Admin understand what this setting does
 
 @Column({ name: 'created_by', type: 'uuid', nullable: true })
-  createdBy: string;
+  createdBy: string | null;
 
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
-  updatedBy: string;
+  updatedBy: string | null;
 
   // Auto-managed timestamps
   @CreateDateColumn({ name: 'created_at' })

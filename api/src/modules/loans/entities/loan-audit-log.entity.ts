@@ -1,6 +1,6 @@
 import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
-import { LoanApplicationEntity } from './application.entity';
+import { LoanApplicationEntity } from './loan-application.entity';
 
 @Entity('loan_audit_logs')
 export class LoanAuditLogEntity extends BaseBankingEntity {

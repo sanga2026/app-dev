@@ -11,7 +11,7 @@ import { CommonModule } from '@angular/common';
       class="fixed inset-0 z-[100] flex items-center justify-center bg-gray-900/60 backdrop-blur-sm transition-opacity p-4"
     >
       <div
-        class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all border border-gray-100 dark:border-gray-700 p-6 animate-in zoom-in-95 duration-200"
+        class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all border border-gray-100 dark:border-gray-700 p-6 animate-scale-in"
       >
         <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 dark:bg-red-900/30 mb-4">
           <i class="pi pi-exclamation-triangle text-xl text-red-600 dark:text-red-400"></i>

@@ -32,6 +32,13 @@ export class UpdateSettingDto {
   @IsOptional()
   value?: string;
 
+  // Optional — lets a caller migrate a setting's stored shape (e.g. a plain
+  // string schedule becoming a richer JSON one) without a manual DB fix.
+  // Omitted in the vast majority of updates, which only ever change value.
+  @IsEnum(SettingType)
+  @IsOptional()
+  type?: SettingType;
+
   @IsString()
   @IsOptional()
   description?: string;

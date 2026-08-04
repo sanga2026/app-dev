@@ -1,7 +1,8 @@
 import {
-  Controller, Post, Body, Param, Get, Patch, Delete,
+  Controller, Post, Body, Param, Get, Patch, Delete, Query,
   UseGuards, ParseUUIDPipe, Req, BadRequestException,
-  InternalServerErrorException, NotFoundException, Logger,
+  InternalServerErrorException, Logger, HttpException,
+  DefaultValuePipe, ParseIntPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -10,7 +11,9 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { MakerCheckerService } from './maker-checker.service';
-import { LoanApplicationEntity } from '../loans/entities/application.entity';
+import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
+import { RejectRequestDto } from './dto/reject-request.dto';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 
 @ApiTags('Maker-Checker Workflow')
 @ApiBearerAuth()
@@ -26,14 +29,35 @@ export class MakerCheckerController {
   @ApiOperation({ summary: 'Create a new loan application (Maker)' })
   async create(@Body() createDto: any, @CurrentUser() user: UserEntity) {
     try {
+      // 🛡️ TENANT SCOPE: the same guard `loans/onboarding/initiate` applies —
+      // a bankId/branchId supplied in the body must actually belong to the
+      // requester (or be forced onto their own tenant), never trusted as-is.
+      const bankId = TenantScope.resolveBankScope(user, createDto.data?.bankId);
+      TenantScope.assertBranchAccess(user, bankId, createDto.data?.branchId, 'this branch');
+
       return await this.makerCheckerService.createRequest(createDto.entityName, {
         ...createDto.data,
+        bankId,
         notes: createDto.notes,
         makerId: user.id,
       });
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       throw new BadRequestException(error.message);
     }
+  }
+
+  @Get('my-tasks')
+  @RequirePermissions('loans', 'read')
+  @ApiOperation({ summary: "Fetch the current user's approver queue: pending loans awaiting their action, plus their own approval/rejection history" })
+  async getMyTasks(
+    @Query('status') status: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('search') search?: string,
+  ) {
+    return await this.makerCheckerService.getMyTasks(user, status, limit, offset, search);
   }
 
   @Patch('approve/:id')
@@ -44,18 +68,18 @@ export class MakerCheckerController {
     @Body() body: any,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.makerCheckerService.approveRequest(id, { ...body, checkerId: user.id });
+    return await this.makerCheckerService.approveRequest(id, body, user);
   }
 
   @Patch('reject/:id')
   @RequirePermissions('loans', 'reject')
-  @ApiOperation({ summary: 'Reject a pending loan application (Checker)' })
+  @ApiOperation({ summary: 'Reject a pending loan application (Checker) — a reason is mandatory' })
   async reject(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { reason: string },
+    @Body() body: RejectRequestDto,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.makerCheckerService.rejectRequest(id, body.reason, user.id);
+    return await this.makerCheckerService.rejectRequest(id, body.reason, user);
   }
 
   @Patch('disburse/:id')
@@ -66,7 +90,29 @@ export class MakerCheckerController {
     @Body() body: any,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.makerCheckerService.disburseRequest(id, { ...body, disbursedBy: user.id });
+    return await this.makerCheckerService.disburseRequest(id, body, user);
+  }
+
+  @Patch('repay/:id')
+  @RequirePermissions('loans', 'repay')
+  @ApiOperation({ summary: 'Record a repayment against a disbursed loan — clears accrued interest first, then reduces principal' })
+  async repay(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.recordRepayment(id, body, user);
+  }
+
+  @Patch('settle/:id')
+  @RequirePermissions('loans', 'repay')
+  @ApiOperation({ summary: 'Close out a disbursed loan — FULL (pay everything and close), INTEREST_ONLY, or PRINCIPAL_ONLY, all amounts computed server-side' })
+  async settle(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.settleLoan(id, body, user);
   }
 
   @Get('pending')
@@ -83,6 +129,17 @@ export class MakerCheckerController {
     }
   }
 
+  @Get(':id/closure-preview')
+  @RequirePermissions('loans', 'read')
+  @ApiOperation({ summary: 'Preview what a customer would owe to fully close this loan N days from now (principal + projected interest + foreclosure charge)' })
+  async getClosurePreview(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('days', new DefaultValuePipe(0), ParseIntPipe) days: number,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.getClosurePreview(id, days, user);
+  }
+
   @Get(':id')
   @RequirePermissions('loans', 'read')
   @ApiOperation({ summary: 'Get loan application detail' })
@@ -90,8 +147,75 @@ export class MakerCheckerController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
   ) {
-    const request = await this.makerCheckerService.getLoanDetail(id, user.bankId ?? '');
-    if (!request) throw new NotFoundException(`Request ${id} not found.`);
-    return request;
+    return await this.makerCheckerService.getLoanDetail(id, user);
+  }
+}
+
+/**
+ * Global "all loan applications" surface — no bankId/branchId in the path. A
+ * Super Admin sees every bank's loans (optionally narrowed with ?bankId=), a
+ * Bank Admin sees their own bank's loans across every branch (optionally
+ * narrowed with ?branchId=). A branch-scoped viewer is refused — same
+ * reasoning as the equivalent global customers/accounts/transactions endpoints.
+ */
+@ApiTags('Loans (Global)')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller('loans')
+export class LoansGlobalController {
+  constructor(private readonly makerCheckerService: MakerCheckerService) {}
+
+  @Get()
+  @RequirePermissions('loans', 'read')
+  @ApiOperation({ summary: 'List loan applications across banks/branches (platform + bank-wide viewers only)' })
+  async findAllGlobal(
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('bankId') bankId?: string,
+    @Query('branchId') branchId?: string,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('loanType') loanType?: string,
+  ) {
+    TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank loans view');
+    return this.makerCheckerService.findAllGlobal(user, { limit, offset, search, status, loanType, bankId, branchId });
+  }
+}
+
+/**
+ * Branch-scoped "Manage Loans" surface — the equivalent of
+ * LoansGlobalController above for a Branch Manager/Staff, who
+ * assertBankOrPlatformStaff refuses on the flat /loans route (same
+ * reasoning as the branch-nested accounts/customers/transactions
+ * controllers: a branch-scoped viewer gets their OWN branch's book, never
+ * a cross-branch list). Reuses MakerCheckerService.findAllGlobal() as-is —
+ * it already scopes to `user.bankId` for any non-platform caller and
+ * already accepts a `branchId` filter, so forcing both from the URL path
+ * (validated via assertBranchAccess, never trusted from a query param)
+ * is all that's needed; no new query-building logic required.
+ */
+@ApiTags('Branch Loans')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller('banks/:bankId/branches/:branchId/loans')
+export class BranchLoansController {
+  constructor(private readonly makerCheckerService: MakerCheckerService) {}
+
+  @Get()
+  @RequirePermissions('loans', 'read')
+  @ApiOperation({ summary: 'List loan applications at this branch' })
+  async findAllForBranch(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('loanType') loanType?: string,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'loans for this branch');
+    return this.makerCheckerService.findAllGlobal(user, { limit, offset, search, status, loanType, bankId, branchId });
   }
 }

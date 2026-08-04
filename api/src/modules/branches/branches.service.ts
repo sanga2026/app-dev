@@ -1,24 +1,35 @@
 import {
   Injectable, ConflictException, NotFoundException, Logger,
   InternalServerErrorException, BadRequestException, HttpException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
 import { BranchEntity } from './entities/branch.entity';
-import { BankService } from '../banks/banks.service';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { BanksService } from '../banks/banks.service';
 import { UserEntity } from '../users/entities/user.entity';
+import { CustomerEntity } from '../customers/entities/customer.entity';
+import { AccountEntity } from '../accounting/entities/account.entity';
+import { NumberRangeService } from '../number-ranges/number-range.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { RecordLockService } from '../record-locks/record-lock.service';
 
 @Injectable()
-export class BranchService {
-  private readonly logger = new Logger(BranchService.name);
+export class BranchesService {
+  private readonly logger = new Logger(BranchesService.name);
 
   constructor(
     @InjectRepository(BranchEntity)
     private readonly branchRepo: Repository<BranchEntity>,
-    private readonly bankService: BankService,
+    @InjectRepository(CustomerEntity)
+    private readonly customerRepo: Repository<CustomerEntity>,
+    @InjectRepository(AccountEntity)
+    private readonly accountRepo: Repository<AccountEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
+    private readonly bankService: BanksService,
+    private readonly nrService: NumberRangeService,
+    private readonly recordLockService: RecordLockService,
   ) {}
 
 /**
@@ -30,9 +41,7 @@ export class BranchService {
   async create(bankId: string, dto: any, user: UserEntity) {
     try {
       // 🛡️ 1. TENANT RESOLUTION & RBAC
-      if (user.roleType !== UserRole.SUPER_ADMIN && user.bankId !== bankId) {
-        throw new ForbiddenException('Security Violation: Access denied for the requested bank context.');
-      }
+      TenantScope.assertBankAccess(user, bankId, 'the requested bank context');
 
       // 🛡️ 2. PARENT BANK VALIDATION
       const bankResult = await this.bankService.findOne(bankId);
@@ -45,34 +54,65 @@ export class BranchService {
         throw new BadRequestException(`Operational Block: Parent Bank '${bank.name}' is currently inactive.`);
       }
 
-      // 🛡️ 3. IFSC PREFIX VALIDATION
-      const rawIfsc = dto.ifsc.toUpperCase().trim();
-      const inputPrefix = rawIfsc.substring(0, 4);
-      const bankPrefix = bank.ifscPrefix.toUpperCase();
-
-      if (inputPrefix !== bankPrefix) {
-        throw new BadRequestException(`IFSC Prefix Mismatch: Must start with ${bankPrefix}.`);
+      // 🛡️ 3. IFSC PREFIX VALIDATION — both the bank's ifscPrefix and this
+      // branch's ifsc are optional (some cooperative banks/branches aren't
+      // NEFT/RTGS participants), so only enforce the prefix match when both
+      // are actually present; there's nothing meaningful to compare otherwise.
+      const rawIfsc = dto.ifsc ? dto.ifsc.toUpperCase().trim() : null;
+      if (rawIfsc && bank.ifscPrefix) {
+        const inputPrefix = rawIfsc.substring(0, 4);
+        const bankPrefix = bank.ifscPrefix.toUpperCase();
+        if (inputPrefix !== bankPrefix) {
+          throw new BadRequestException(`IFSC Prefix Mismatch: Must start with ${bankPrefix}.`);
+        }
       }
 
-      // 🚀 4. AUTO-GENERATE BRANCH CODE
-      // Find the branch with the highest numeric code for this specific bank
-      const lastBranch = await this.branchRepo.findOne({
-        where: { bankId: bank.id },
-        order: { branchCode: 'DESC' }
-      });
-
-      let newBranchCodeNumber = 1; // Default to 1 if this is the very first branch
-      
-      if (lastBranch && lastBranch.branchCode) {
-         // Attempt to parse the last code. If it's numeric (e.g. "000015"), increment it.
-         const lastCodeNum = parseInt(lastBranch.branchCode, 10);
-         if (!isNaN(lastCodeNum)) {
-             newBranchCodeNumber = lastCodeNum + 1;
-         }
+      // 🛡️ 3b. PARENT BRANCH VALIDATION — the org-chart hierarchy (e.g. a
+      // RETAIL_BRANCH reporting to its REGIONAL_OFFICE) must stay within the
+      // same bank; a branch can't report to another tenant's branch.
+      if (dto.parentBranchId) {
+        const parent = await this.branchRepo.findOne({ where: { id: dto.parentBranchId } });
+        if (!parent) {
+          throw new NotFoundException('The selected parent branch was not found.');
+        }
+        if (parent.bankId !== bank.id) {
+          throw new BadRequestException('Parent branch must belong to the same bank.');
+        }
+        if (!parent.isActive) {
+          throw new BadRequestException(`Parent branch '${parent.name}' is suspended and cannot be used in the reporting hierarchy.`);
+        }
       }
 
-      // Pad with zeros to 6 digits (e.g., 1 becomes "000001")
-      const generatedBranchCode = String(newBranchCodeNumber).padStart(6, '0');
+      // 🚀 4. AUTO-GENERATE BRANCH CODE — via NumberRangeService when the
+      // bank has a 'BRANCH' sequence configured (atomic, pessimistic-locked,
+      // no race condition). Falls back to the old manual find-max-and-
+      // increment approach only if no such range exists yet, so a bank that
+      // hasn't configured one doesn't get blocked from onboarding branches —
+      // but note the fallback path still has the original race-condition
+      // risk under concurrent requests; configuring a 'BRANCH' range is the
+      // real fix; this fallback is compatibility, not a recommendation.
+      let generatedBranchCode: string;
+      try {
+        generatedBranchCode = await this.nrService.getNextNumber(bank.id, 'BRANCH');
+      } catch {
+        const lastBranch = await this.branchRepo.findOne({
+          where: { bankId: bank.id },
+          order: { branchCode: 'DESC' }
+        });
+
+        let newBranchCodeNumber = 1; // Default to 1 if this is the very first branch
+
+        if (lastBranch && lastBranch.branchCode) {
+           // Attempt to parse the last code. If it's numeric (e.g. "000015"), increment it.
+           const lastCodeNum = parseInt(lastBranch.branchCode, 10);
+           if (!isNaN(lastCodeNum)) {
+               newBranchCodeNumber = lastCodeNum + 1;
+           }
+        }
+
+        // Pad with zeros to 6 digits (e.g., 1 becomes "000001")
+        generatedBranchCode = String(newBranchCodeNumber).padStart(6, '0');
+      }
       const generatedSlug = `${bank.slug}-${generatedBranchCode}`;
 
       // 🛡️ 5. DATA NORMALIZATION
@@ -121,16 +161,14 @@ export class BranchService {
   async findOne(bankId: string, identifier: string, user: UserEntity) {
     try {
       // 1. 🔒 IAM SECURITY: Verify authorization for this bankId
-      if (user.roleType !== UserRole.SUPER_ADMIN && user.bankId !== bankId) {
-        throw new ForbiddenException('Access Denied: You do not have permission to view branches for this institution.');
-      }
+      TenantScope.assertBankAccess(user, bankId, 'branches for this institution');
 
       const isUuid = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(identifier);
       
       // 2. 🚀 FAST FETCH: Enforce bankId directly in the SQL query
       const branch = await this.branchRepo.findOne({
         where: isUuid ? { id: identifier, bankId } : { slug: identifier.toLowerCase().trim(), bankId },
-        relations: ['creator', 'creator.role', 'updater', 'updater.role']
+        relations: ['creator', 'creator.role', 'updater', 'updater.role', 'parentBranch']
       });
 
       if (!branch) {
@@ -148,29 +186,28 @@ export class BranchService {
 /**
    * 📊 FIND ALL BY BANK (With Advanced Multi-Column Search)
    */
-  async findAllByBank(bankId: string, user: UserEntity, query: { limit: number; offset: number; search?: string }) {
+  async findAllByBank(bankId: string, user: UserEntity, query: { limit: number; offset: number; search?: string; isActive?: boolean }) {
     try {
       // 1. SECURITY: Cross-Tenant Validation
-      if (user.roleType !== UserRole.SUPER_ADMIN && user.bankId !== bankId) {
-        throw new ForbiddenException('Access Denied: You cannot view branches for another institution.');
-      }
+      TenantScope.assertBankAccess(user, bankId, 'branches for another institution');
 
       // 2. 🚀 BUILD SEARCH CRITERIA
-      let whereClause: any = { bankId: bankId }; // Default: just get all branches for this bank
+      const activeFilter = query.isActive !== undefined ? { isActive: query.isActive } : {};
+      let whereClause: any = { bankId: bankId, ...activeFilter }; // Default: just get all branches for this bank
 
       if (query.search) {
         const searchTerm = `%${query.search.trim()}%`;
-        
+
         // 🚀 UPDATED: Added village, micrCode, and swiftCode to the global search
         whereClause = [
-          { bankId: bankId, name: ILike(searchTerm) },
-          { bankId: bankId, branchCode: ILike(searchTerm) },
-          { bankId: bankId, ifsc: ILike(searchTerm) },
-          { bankId: bankId, micrCode: ILike(searchTerm) }, // 👈 NEW
-          { bankId: bankId, swiftCode: ILike(searchTerm) }, // 👈 NEW
-          { bankId: bankId, city: ILike(searchTerm) },
-          { bankId: bankId, state: ILike(searchTerm) },
-          { bankId: bankId, village: ILike(searchTerm) }    // 👈 NEW
+          { bankId: bankId, name: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, branchCode: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, ifsc: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, micrCode: ILike(searchTerm), ...activeFilter }, // 👈 NEW
+          { bankId: bankId, swiftCode: ILike(searchTerm), ...activeFilter }, // 👈 NEW
+          { bankId: bankId, city: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, state: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, village: ILike(searchTerm), ...activeFilter }    // 👈 NEW
         ];
       }
 
@@ -197,11 +234,64 @@ export class BranchService {
   }
 
   /**
+   * 🌐 FIND ALL (GLOBAL) — no bankId in the path. Platform sees every bank's
+   * branches (optionally narrowed with `bankIdFilter`), a Bank Admin sees
+   * their own bank's branches across the whole bank. Branch-scoped callers
+   * never reach this method — the global controller refuses them up front
+   * via TenantScope.assertBankOrPlatformStaff(), same guard the Customers/
+   * Accounting/Loans global views already use.
+   */
+  async findAllGlobal(
+    user: UserEntity,
+    query: { limit: number; offset: number; search?: string; bankIdFilter?: string; isActive?: boolean },
+  ) {
+    try {
+      const qb = this.branchRepo
+        .createQueryBuilder('branch')
+        .leftJoin('branch.bank', 'bank').addSelect(['bank.id', 'bank.name']);
+
+      if (!TenantScope.isPlatformUser(user)) {
+        qb.andWhere('branch.bankId = :bankId', { bankId: user.bankId });
+      } else if (query.bankIdFilter) {
+        qb.andWhere('branch.bankId = :bankId', { bankId: query.bankIdFilter });
+      }
+
+      if (query.search) {
+        const s = `%${query.search.trim()}%`;
+        qb.andWhere(
+          '(branch.name ILIKE :s OR branch.branchCode ILIKE :s OR branch.ifsc ILIKE :s OR branch.city ILIKE :s OR branch.state ILIKE :s)',
+          { s },
+        );
+      }
+
+      if (query.isActive !== undefined) {
+        qb.andWhere('branch.isActive = :isActive', { isActive: query.isActive });
+      }
+
+      const [branches, total] = await qb
+        .orderBy('branch.name', 'ASC')
+        .take(query.limit)
+        .skip(query.offset)
+        .getManyAndCount();
+
+      return { success: true, total, data: branches };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(`[BRANCH_GLOBAL_LIST_ERROR]: ${getErrorMessage(error)}`);
+      throw new InternalServerErrorException('Could not load branches.');
+    }
+  }
+
+  /**
    * 📝 UPDATE: Smart Immutability Check
    */
   async update(bankId: string, branchId: string, dto: any, user: UserEntity) {
     const result = await this.findOne(bankId, branchId, user);
     const branch = result.data;
+
+    // 🛡️ EDIT-LOCK GUARD: someone else has this branch's profile open for
+    // editing right now.
+    await this.recordLockService.checkLock('branches', branchId, user, branch.name);
 
     // 🛡️ REFINED IMMUTABILITY CHECK
     const immutableFields = ['slug', 'branchCode', 'bankId', 'ifsc'];
@@ -215,18 +305,63 @@ export class BranchService {
       throw new BadRequestException(`Security Violation: Core identifiers (${illegal.join(', ')}) are immutable.`);
     }
 
+    // 🛡️ PARENT BRANCH VALIDATION — same checks as create(), plus guards
+    // that only matter once a branch already exists: it can't report to
+    // itself, and re-parenting can't create a cycle in the org chart.
+    if (dto.parentBranchId !== undefined && dto.parentBranchId !== branch.parentBranchId) {
+      if (dto.parentBranchId) {
+        if (dto.parentBranchId === branchId) {
+          throw new BadRequestException('A branch cannot report to itself.');
+        }
+        const parent = await this.branchRepo.findOne({ where: { id: dto.parentBranchId } });
+        if (!parent) {
+          throw new NotFoundException('The selected parent branch was not found.');
+        }
+        if (parent.bankId !== bankId) {
+          throw new BadRequestException('Parent branch must belong to the same bank.');
+        }
+        if (!parent.isActive) {
+          throw new BadRequestException(`Parent branch '${parent.name}' is suspended and cannot be used in the reporting hierarchy.`);
+        }
+        // Walk the proposed parent's own chain upward — if this branch
+        // shows up, re-parenting here would create a cycle. Check for a
+        // match on this branch BEFORE the "already visited" guard, or a
+        // cycle landing back on branchId itself would silently break out
+        // instead of being rejected.
+        let cursor: string | null = parent.parentBranchId;
+        const seen = new Set<string>();
+        while (cursor) {
+          if (cursor === branchId) {
+            throw new BadRequestException('This would create a circular reporting chain.');
+          }
+          if (seen.has(cursor)) break; // already-corrupt chain elsewhere; don't loop forever
+          seen.add(cursor);
+          const next: BranchEntity | null = await this.branchRepo.findOne({ where: { id: cursor } });
+          cursor = next?.parentBranchId ?? null;
+        }
+      }
+    }
+
     const { id, creator, createdAt, updatedBy, updatedAt, ...safeDto } = dto;
 
     const updated = this.branchRepo.merge(branch, {
       ...safeDto,
       updatedBy: user.id,
-      updatedAt: new Date(), 
+      updatedAt: new Date(),
     });
+
+    // findOne() above eager-loads the `parentBranch` relation object — if
+    // still attached, TypeORM derives the parentBranchId FK from it on save
+    // and silently overrides a `parentBranchId` scalar change (e.g. setting
+    // it to null does nothing, since the stale relation object still points
+    // at the old parent). Drop it so the scalar column change actually persists.
+    delete (updated as any).parentBranch;
 
     try {
       const saved = await this.branchRepo.save(updated);
       this.logger.log(`[BRANCH_UPDATE] Branch '${saved.name}' updated by ${user.email}`);
-      
+      await this.recordLockService.release('branches', branchId, user);
+
       return { success: true, message: `Branch updated successfully.`, data: saved };
     } catch (error) {
       this.logger.error(`[BRANCH_UPDATE_ERROR]: ${getErrorMessage(error)}`);
@@ -256,18 +391,45 @@ export class BranchService {
   }
 
   /**
-   * 🗑️ DELETE BRANCH
+   * 🗑️ DELETE BRANCH — a branch is a real regulatory/operational hierarchy
+   * node, not a disposable record. Every dependent relationship is checked
+   * up front with a specific, actionable message before attempting the
+   * delete, rather than letting the DB's FK constraints surface as an
+   * opaque 500 (which told the caller nothing about WHAT was blocking it).
    */
   async delete(bankId: string, branchId: string, user: UserEntity) {
     const result = await this.findOne(bankId, branchId, user);
-    
+
+    const [customerCount, accountCount, staffCount, childBranchCount] = await Promise.all([
+      this.customerRepo.count({ where: { branchId } }),
+      this.accountRepo.count({ where: { branchId } }),
+      this.userRepo.count({ where: { branchId } }),
+      this.branchRepo.count({ where: { parentBranchId: branchId } }),
+    ]);
+
+    if (customerCount > 0) {
+      throw new ConflictException(`Cannot delete this branch — ${customerCount} customer(s) are registered here. Transfer or close them first.`);
+    }
+    if (accountCount > 0) {
+      throw new ConflictException(`Cannot delete this branch — ${accountCount} account(s) are held here. Transfer or close them first.`);
+    }
+    if (staffCount > 0) {
+      throw new ConflictException(`Cannot delete this branch — ${staffCount} staff member(s) are assigned here. Reassign or deactivate them first.`);
+    }
+    if (childBranchCount > 0) {
+      throw new ConflictException(`Cannot delete this branch — ${childBranchCount} branch(es) report to it as their parent. Reassign them first.`);
+    }
+
     try {
       await this.branchRepo.remove(result.data);
       this.logger.log(`[BRANCH_DELETED] Branch ${branchId} removed by ${user.email}`);
       return { success: true, message: 'Branch permanently deleted.' };
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.code === '23503') {
+        throw new ConflictException('Cannot delete this branch — other records still reference it.');
+      }
       this.logger.error(`[BRANCH_DELETE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to delete branch. It may have associated records.');
+      throw new InternalServerErrorException('Failed to delete branch.');
     }
   }
 

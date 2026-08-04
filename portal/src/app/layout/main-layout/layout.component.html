@@ -1,21 +1,43 @@
 <div class="flex h-screen w-full bg-slate-50 dark:bg-slate-950 overflow-hidden transition-colors duration-300">
 
+  <!-- ─── MOBILE BACKDROP ─── tap-outside-to-close for the drawer below `md` ─── -->
+  <div *ngIf="isMobileMenuOpen" (click)="closeMobileMenu()"
+       class="fixed inset-0 bg-black/50 z-30 md:hidden"></div>
+
   <!-- ─── SIDEBAR ─────────────────────────────────────────────── -->
+  <!-- Below `md`: an off-canvas drawer (fixed, full-width, slides in/out,
+       overlays content instead of sharing space with it). At `md` and up:
+       reverts to the original always-in-flow rail with its own
+       collapsed/expanded width toggle. -->
   <aside class="flex flex-col shrink-0 bg-white dark:bg-slate-900
                 border-r border-slate-100 dark:border-slate-800
                 shadow-[4px_0_24px_-4px_rgb(0_0_0/.06)]
-                transition-all duration-300 ease-[cubic-bezier(.16,1,.3,1)] z-30 relative"
-         [ngClass]="isSidebarCollapsed ? 'w-[72px]' : 'w-64'">
+                transition-all duration-300 ease-[cubic-bezier(.16,1,.3,1)]
+                fixed inset-y-0 left-0 z-40 md:relative md:inset-auto md:z-30"
+         [ngClass]="[
+           isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
+           isSidebarCollapsed ? 'w-64 md:w-[72px]' : 'w-64'
+         ]">
 
-    <!-- Collapse toggle -->
+    <!-- Mobile-only close button — the desktop collapse toggle below makes
+         no sense for an overlay drawer (there's no "collapsed but visible"
+         state on mobile, just open or closed). -->
+    <button (click)="closeMobileMenu()"
+            class="md:hidden absolute right-3 top-6 w-8 h-8 rounded-xl
+                   text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800
+                   flex items-center justify-center focus:outline-none">
+      <i class="pi pi-times text-sm"></i>
+    </button>
+
+    <!-- Collapse toggle (desktop only) -->
     <button (click)="toggleSidebar()"
-            class="absolute -right-3.5 top-8 w-7 h-7 rounded-full
+            class="hidden md:flex absolute -right-3.5 top-8 w-7 h-7 rounded-full
                    bg-white dark:bg-slate-800
                    border border-slate-200 dark:border-slate-700
                    shadow-md text-slate-400 hover:text-blue-600
                    hover:border-blue-400 hover:shadow-blue-200/50
                    dark:hover:shadow-none
-                   flex items-center justify-center
+                   items-center justify-center
                    transition-all duration-200 z-50
                    hover:scale-110 active:scale-95 focus:outline-none">
       <i class="pi text-[9px] font-bold transition-transform duration-500"
@@ -31,7 +53,7 @@
           <i class="pi pi-building-columns text-white text-base"></i>
         </div>
         <div class="overflow-hidden transition-all duration-300"
-             [ngClass]="isSidebarCollapsed ? 'w-0 opacity-0' : 'w-auto opacity-100'">
+             [ngClass]="effectiveCollapsed ? 'w-0 opacity-0' : 'w-auto opacity-100'">
           <h1 class="text-base font-black tracking-tight text-slate-900 dark:text-white whitespace-nowrap"
               [innerHTML]="'APP.BRAND_HTML' | translate"></h1>
           <p class="text-[10px] text-slate-400 dark:text-slate-500 font-medium tracking-widest uppercase whitespace-nowrap">
@@ -49,20 +71,20 @@
         <ng-container *ngFor="let item of filteredMenuItems; let i = index">
 
           <!-- Section divider if first of group -->
-          <p *ngIf="!isSidebarCollapsed && item.group && item.group !== filteredMenuItems[i-1]?.group"
+          <p *ngIf="!effectiveCollapsed && item.group && item.group !== filteredMenuItems[i-1]?.group"
              class="section-label mt-3">
             {{ item.group }}
           </p>
 
           <a [routerLink]="item.route"
-             routerLinkActive="active-link"
+             [class.active-link]="isItemActive(item)"
              class="flex items-center gap-3 px-3 py-2.5 rounded-xl
                     text-slate-500 dark:text-slate-400
                     hover:bg-blue-50 dark:hover:bg-blue-500/10
                     hover:text-blue-700 dark:hover:text-blue-400
                     transition-all duration-200 group relative"
-             [ngClass]="isSidebarCollapsed ? 'justify-center' : ''"
-             [title]="isSidebarCollapsed ? (item.label | translate) : ''">
+             [ngClass]="effectiveCollapsed ? 'justify-center' : ''"
+             [title]="effectiveCollapsed ? (item.label | translate) : ''">
 
             <!-- Active indicator bar -->
             <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-blue-600 dark:bg-blue-400
@@ -72,7 +94,7 @@
                       transition-all duration-200 group-hover:scale-110"></i>
 
             <span class="text-sm font-semibold whitespace-nowrap overflow-hidden transition-all duration-300"
-                  [ngClass]="isSidebarCollapsed ? 'w-0 opacity-0' : 'w-auto opacity-100'">
+                  [ngClass]="effectiveCollapsed ? 'w-0 opacity-0' : 'w-auto opacity-100'">
               {{ item.label | translate }}
             </span>
           </a>
@@ -82,29 +104,37 @@
 
     <!-- Footer version -->
     <div class="shrink-0 border-t border-slate-100 dark:border-slate-800 p-3"
-         [ngClass]="isSidebarCollapsed ? 'flex justify-center' : ''">
-      <div *ngIf="!isSidebarCollapsed"
+         [ngClass]="effectiveCollapsed ? 'flex justify-center' : ''">
+      <div *ngIf="!effectiveCollapsed"
            class="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
         <div class="w-2 h-2 rounded-full bg-emerald-400 pulse-ring"></div>
         <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
           {{ 'APP.VERSION' | translate }}
         </span>
       </div>
-      <div *ngIf="isSidebarCollapsed"
+      <div *ngIf="effectiveCollapsed"
            class="w-2 h-2 rounded-full bg-emerald-400 pulse-ring"></div>
     </div>
   </aside>
 
   <!-- ─── MAIN CONTENT ─────────────────────────────────────────── -->
-  <div class="flex-1 flex flex-col overflow-hidden min-w-0">
-    <app-header class="shrink-0 z-20"></app-header>
+  <!-- Shrinks to make room for the chat panel (md+ only — on a phone the
+       panel is ~92vw wide anyway, so there's no usable space left to push
+       into; it stays an overlay there, same as the panel itself already
+       behaves at that width) instead of the panel floating fixed on top of
+       it and covering whatever's underneath. -->
+  <div class="flex-1 flex flex-col overflow-hidden min-w-0 transition-[margin] duration-300 ease-[cubic-bezier(.16,1,.3,1)]"
+       [ngClass]="chatWidget.open ? 'md:mr-[400px]' : ''">
+    <app-header class="shrink-0 z-20" (menuClick)="toggleMobileMenu()"></app-header>
 
     <main class="flex-1 overflow-y-auto bg-slate-50/50 dark:bg-slate-950 scroll-smooth"
-          [ngClass]="currentLayout === 'compact' ? 'p-4 md:p-5' : 'p-6 md:p-8'">
+          [ngClass]="currentLayout === 'compact' ? 'p-3 sm:p-4 md:p-5' : 'p-4 sm:p-6 md:p-8'">
       <div class="max-w-[1600px] mx-auto">
         <router-outlet></router-outlet>
       </div>
     </main>
   </div>
+
+  <app-chat-widget #chatWidget></app-chat-widget>
 
 </div>

@@ -130,6 +130,27 @@
            hover:-translate-y-px;
   }
 
+  /* Softer-weight danger action (e.g. "Log Out") — same family as
+     btn-danger but not a destructive/irreversible action, so no gradient
+     fill or lift, matching how btn-secondary is the soft counterpart to
+     btn-primary. Mirrors ButtonComponent's 'danger-light' variant. */
+  .btn-danger-light {
+    @apply btn text-red-600 dark:text-red-400
+           bg-red-50 dark:bg-red-900/20
+           border border-red-100 dark:border-red-900
+           hover:bg-red-100 dark:hover:bg-red-900/40
+           focus:ring-red-500;
+  }
+
+  .btn-success {
+    @apply btn text-white
+           bg-gradient-to-r from-emerald-600 to-emerald-500
+           hover:from-emerald-700 hover:to-emerald-600
+           shadow-md shadow-emerald-500/20
+           focus:ring-emerald-500
+           hover:-translate-y-px;
+  }
+
   .btn-ghost {
     @apply btn text-slate-500 dark:text-slate-400
            hover:bg-slate-100 dark:hover:bg-slate-800
@@ -243,6 +264,17 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
   @apply bg-slate-200 dark:bg-slate-700;
 }
 
+/* Scrollable modal bodies — unlike .custom-scrollbar (sidebar-only, hidden
+   until hover), this stays visible at all times so a long form clearly signals
+   there are more fields below the fold. */
+.modal-scrollbar::-webkit-scrollbar { width: 6px; }
+.modal-scrollbar::-webkit-scrollbar-thumb {
+  @apply bg-slate-300 dark:bg-slate-600 rounded-full;
+}
+.modal-scrollbar::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-400 dark:bg-slate-500;
+}
+
 /* ═══════════════════════════════════════════
    PRIMENG OVERRIDES  —  make them feel native
 ═══════════════════════════════════════════ */
@@ -263,6 +295,27 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
 .p-dialog { @apply rounded-2xl shadow-2xl !important; overflow: visible !important; }
 .p-dialog .p-dialog-content { @apply p-0 !important; overflow: visible !important; }
 
+/* Account Product wizard — the dialog itself widens when the Simulate panel
+   opens (see bank-account-products.component.ts) instead of always
+   reserving 1600px and leaving dead space either side when it's closed.
+   Width is driven by toggling BETWEEN TWO CLASSES (via styleClass), not by
+   changing the PrimeNG `[style]` @Input while the dialog is already open —
+   PrimeNG's Dialog only applies `style` when the panel transitions to
+   visible, not on later changes to the bound object while visible stays
+   true, so a live width/max-width swap there silently never took effect
+   (confirmed: the DOM element's own inline style stayed frozen at whatever
+   it was when first opened, while its flex children still tried to grow to
+   their new content, overflowing the stale-width box past the viewport
+   edge — that was the actual bug, not a flexbox min-width issue).
+   Angular's class binding has no such staleness — it's applied fresh on
+   every change-detection cycle regardless of when the dialog opened. */
+.account-product-wizard-dialog.p-dialog {
+  transition: width .35s cubic-bezier(.4,0,.2,1), max-width .35s cubic-bezier(.4,0,.2,1) !important;
+  min-width: 0 !important;
+}
+.wizard-dialog-narrow.p-dialog { width: 900px !important; max-width: 94vw !important; }
+.wizard-dialog-wide.p-dialog   { width: 98vw !important; max-width: 1700px !important; }
+
 /* Full-viewport overlay — covers sidebar + content */
 .p-dialog-mask {
   position: fixed !important;
@@ -272,31 +325,29 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
   height: 100vh !important;
   z-index: 1100 !important;
   background: rgba(15, 23, 42, 0.60) !important;
-  /* NO backdrop-filter here — it creates a new stacking context that traps the toast */
+  /* backdrop-filter only affects true DOM descendants of this element (a new
+     containing block for THEIR fixed/absolute descendants) — .p-toast is a
+     separate top-level overlay (not nested inside .p-dialog-mask), so it is
+     unaffected and stays visually on top via its own z-index: 99999. */
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
 
-/* Toast MUST be above the dialog mask — use a z-index higher than PrimeNG's dialog (1101+) */
+/* Toast MUST be above the dialog mask — use a z-index higher than PrimeNG's
+   dialog (1101+). top: 72px = just below the 64px header (see header
+   component's h-[64px]) + an 8px gap, not the header's own height again. */
 .p-toast {
   position: fixed !important;
-  top: 84px !important;
+  top: 72px !important;
   right: 1rem !important;
   z-index: 99999 !important;   /* well above any dialog/mask */
   pointer-events: auto !important;
 }
-
-/* Toast — above everything including dialogs */
-.p-toast {
-  position: fixed !important;
-  top: 84px !important;
-  right: 1rem !important;
-  z-index: 99999 !important;
-  pointer-events: auto !important;
-}
 .p-toast.p-toast-top-right {
-  top: 84px !important;
+  top: 72px !important;
   right: 1rem !important;
 }
 .p-toast .p-toast-message {
@@ -447,6 +498,33 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
 .stagger > *:nth-child(5) { animation-delay:240ms; }
 .stagger > *:nth-child(6) { animation-delay:300ms; }
 
+/* Scroll-reveal (About page) — element starts hidden/offset; an
+   IntersectionObserver in the component adds .reveal-visible the first
+   time it crosses the viewport and never removes it again (a one-shot
+   entrance on first scroll-into-view, not a replay-on-every-pass). */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity .6s cubic-bezier(.16,1,.3,1), transform .6s cubic-bezier(.16,1,.3,1);
+}
+.reveal-visible { opacity: 1; transform: translateY(0); }
+
+/* Slow ambient float — hero background accents (About page) */
+@keyframes floatSlow {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50%      { transform: translate(20px, -24px) scale(1.06); }
+}
+.animate-float-slow { animation: floatSlow 9s ease-in-out infinite; }
+.animate-float-slow-reverse { animation: floatSlow 11s ease-in-out infinite reverse; }
+
+/* Indeterminate progress bar — document/attachment upload banners */
+@keyframes uploadIndeterminate {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(250%);  }
+}
+.upload-progress-track { @apply relative h-1.5 w-full rounded-full bg-primary-100 dark:bg-primary-900/40 overflow-hidden; }
+.upload-progress-bar   { @apply absolute inset-y-0 w-1/3 rounded-full bg-primary-500; animation: uploadIndeterminate 1.2s ease-in-out infinite; }
+
 /* Skeleton shimmer */
 .skeleton {
   background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
@@ -462,5 +540,15 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
 /* Pulse ring on active indicators */
 .pulse-ring { animation: pulse-ring 2s cubic-bezier(.455,.03,.515,.955) infinite; }
 
-/* ── Smooth page transition ────────────────── */
-router-outlet + * { animation: fadeInUp 0.3s cubic-bezier(.16,1,.3,1) both; }
+/* ── Smooth page transition ──────────────────
+   fill-mode is intentionally `backwards`, not `both`: the "to" keyframe
+   (opacity:1, transform:none) already matches this element's resting
+   styles, so nothing is lost by letting the animation end naturally.
+   `both`/`forwards` would instead leave a computed `transform: translateY(0)`
+   sitting on the routed component's host element indefinitely — and since
+   that host element wraps everything the route renders, it silently
+   becomes the containing block for every `position: fixed` modal inside
+   that page, confining them to the router-outlet's box instead of the
+   real viewport (visible as a modal that stops short of covering the
+   sidebar/header instead of centering on the whole screen). */
+router-outlet + * { animation: fadeInUp 0.3s cubic-bezier(.16,1,.3,1) backwards; }

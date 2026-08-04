@@ -8,11 +8,62 @@ import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
-import { AppValidators } from '../../../../core/utils/validators.util';
+import { AppValidators } from '../../../../core/utils/app-validators.util';
 import { SecurityUtils } from '../../../../core/utils/security.util';
 import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.constant';
+import { AuthService } from '../../../../features/auth/auth.service';
+import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
+import { roleTypeLabel } from '../../../../shared/utils/role-type-label.util';
+import { DigitsOnlyDirective } from '../../../../shared/directives/digits-only.directive';
+import { getFieldErrorMessage } from '../../../utils/validation.util';
+
+/**
+ * Mirrors api/src/common/utils/role-hierarchy.util.ts's RANK table — kept in
+ * sync manually since the two run in different runtimes. Only used here to
+ * hide roles the current viewer has no authority to assign (the actual
+ * enforcement is server-side in RoleHierarchy.assertCanCreate); unrecognized
+ * (bank-custom) slugs default to the lowest rank, same as the backend.
+ */
+const CLIENT_ROLE_RANK: Record<string, number> = {
+  SUPER_ADMIN: 4,
+  BANK_ADMIN: 3,
+  BRANCH_MANAGER: 2,
+  LOAN_OFFICER: 1,
+  KYC_OFFICER: 1,
+  AUDITOR: 1,
+  STAFF: 1,
+  CUSTOMER: 0,
+};
+
+// Mirrors RoleHierarchy.seniorLevelOf() — the exact "who reports to whom"
+// chain: Staff -> Branch Manager -> Bank Admin -> Super Admin. L1 has no
+// entry (top of the chart, nobody to report to), matching the backend's
+// mandatory-unless-L1 rule.
+const SENIOR_LEVEL_OF: Record<string, string> = { L2: 'L1', L3: 'L2', L4: 'L3' };
+
+const HIERARCHY_LEVEL_LABELS: Record<string, string> = {
+  L1: 'Platform Owner', L2: 'Bank Owner', L3: 'Branch Manager', L4: 'Branch Staff',
+};
+
+/**
+ * Client-side mirror of RoleHierarchy.computeLevel() — hierarchyLevel is NOT
+ * a field the user picks; it's purely a derived fact of bankId/branchId (+
+ * role, for the L3-manager-vs-L4-staff split). Used here only for UX (Reports
+ * To search filtering, a read-only preview badge) — the server recomputes
+ * and enforces the real value independently.
+ */
+function computeClientHierarchyLevel(
+  bankId: string | null | undefined,
+  branchId: string | null | undefined,
+  role: string | null | undefined,
+): string | null {
+  if (!role) return null;
+  if (!bankId && !branchId) return 'L1';
+  if (bankId && !branchId) return 'L2';
+  return role === 'BRANCH_MANAGER' ? 'L3' : 'L4';
+}
 
 import { DialogModule }   from 'primeng/dialog';
 import { DropdownModule } from 'primeng/dropdown';
@@ -27,7 +78,7 @@ interface RoleOption {
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule,
-    TranslateModule, DialogModule, DropdownModule,
+    TranslateModule, DialogModule, DropdownModule, DigitsOnlyDirective,
   ],
   templateUrl: './user-onboard-modal.component.html',
 })
@@ -47,8 +98,11 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   private fb   = inject(FormBuilder);
   private http = inject(HttpClient);
   private msg  = inject(MessageService);
+  private translate = inject(TranslateService);
   private cdr  = inject(ChangeDetectorRef);
+  private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
+  readonly roleTypeLabel = roleTypeLabel;
 
   public userForm!: FormGroup;
   public isSubmitting   = false;
@@ -56,6 +110,25 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public showPassword   = false;
   public availableRoles: RoleOption[] = [];
   public countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
+
+  // ── Derived hierarchy level (read-only preview — see computeClientHierarchyLevel) ──
+  public get effectiveBankId(): string | null {
+    return (this.isBankLocked ? this.bankId : this.resolvedBank?.id) ?? null;
+  }
+  public get effectiveBranchId(): string | null {
+    return (this.isBranchLocked ? this.branchId : this.resolvedBranch?.id) ?? null;
+  }
+  public get selectedRoleSlug(): string | null {
+    const roleId = this.userForm?.get('roleId')?.value;
+    return this.availableRoles.find(r => r.id === roleId)?.role ?? null;
+  }
+  public get computedHierarchyLevel(): string | null {
+    return computeClientHierarchyLevel(this.effectiveBankId, this.effectiveBranchId, this.selectedRoleSlug);
+  }
+  public get computedHierarchyLevelLabel(): string {
+    const level = this.computedHierarchyLevel;
+    return level ? `${level} — ${HIERARCHY_LEVEL_LABELS[level] ?? ''}` : '';
+  }
 
   // ── Resolved scoping (from search or from @Input) ──────────────────────────
   public resolvedBank:   any = null;   // { id, name, ifscPrefix }
@@ -78,12 +151,21 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
   private branchSearch$          = new Subject<string>();
 
+  // ── Reports-To autocomplete (optional — who this new user's manager is) ────
+  public resolvedReportsTo:      any = null;  // { id, firstName, lastName, username, role }
+  public reportsToQuery           = '';
+  public reportsToSuggestions: any[] = [];
+  public showReportsToDropdown    = false;
+  public isSearchingReportsTo     = false;
+  private reportsToSearch$        = new Subject<string>();
+
   // Close dropdowns on outside click
   @HostListener('document:click', ['$event'])
   onDocumentClick(e: MouseEvent) {
     const t = e.target as HTMLElement;
     if (!t.closest('.bank-autocomplete'))   { this.showBankDropdown   = false; }
     if (!t.closest('.branch-autocomplete')) { this.showBranchDropdown = false; }
+    if (!t.closest('.reportsto-autocomplete')) { this.showReportsToDropdown = false; this.reportsToTouched = true; }
     this.cdr.detectChanges();
   }
 
@@ -105,15 +187,54 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
   private initForm() {
     this.userForm = this.fb.group({
-      firstName:  ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX)]],
-      middleName: [''],
-      lastName:   ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX)]],
-      email:      ['', [Validators.pattern(AppValidators.EMAIL_REGEX)]],
+      firstName:  ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
+      middleName: ['', [Validators.maxLength(100)]],
+      lastName:   ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
+      email:      ['', [Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(100)]],
       phoneCode:  ['+91', Validators.required],
       phone:      ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
       roleId:     ['', Validators.required],
-      password:   ['', [Validators.required, Validators.pattern(AppValidators.PASSWORD_REGEX)]],
+      password:   ['', [Validators.required, Validators.pattern(AppValidators.PASSWORD_REGEX), Validators.maxLength(25)]],
+      isLoanApprover: [false],
+      isKycApprover:  [false],
+      isManager:      [false],
     });
+
+    // Reports-To's required senior level depends on the derived hierarchy
+    // level (see computedHierarchyLevel) — clear any stale pick whenever the
+    // role changes so a Staff-tier manager can't survive a switch to Branch
+    // Manager tier (which needs a Bank Admin instead).
+    this.userForm.get('roleId')?.valueChanges.subscribe(() => this.onScopeOrRoleChanged());
+  }
+
+  /** Re-syncs Reports-To + the isManager default whenever role/bank/branch — and
+   * therefore the derived hierarchy level — changes. */
+  private onScopeOrRoleChanged(): void {
+    this.clearReportsTo();
+    this.reportsToTouched = false;
+    const level = this.computedHierarchyLevel;
+    // Sensible default, not a hard rule — L1/L2/L3 tiers usually DO manage
+    // the tier below (and need isManager=true to ever be pickable as someone's
+    // "Reports To"), L4 usually doesn't. Admin can still override before submitting.
+    this.userForm.get('isManager')?.setValue(level === 'L1' || level === 'L2' || level === 'L3');
+  }
+
+  // ── Reports-To requirement (mandatory unless L1 — top of the org chart) ───
+
+  public reportsToTouched = false;
+
+  public get reportsToRequiredLevel(): string | null {
+    const level = this.computedHierarchyLevel;
+    return level ? (SENIOR_LEVEL_OF[level] ?? null) : null;
+  }
+
+  public get reportsToRequired(): boolean {
+    const level = this.computedHierarchyLevel;
+    return !!level && level !== 'L1';
+  }
+
+  public get reportsToInvalid(): boolean {
+    return this.reportsToRequired && !this.resolvedReportsTo && this.reportsToTouched;
   }
 
   private wireSearchStreams() {
@@ -122,6 +243,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
     this.branchSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe(q => this._searchBranches(q));
+
+    this.reportsToSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .subscribe(q => this._searchReportsTo(q));
   }
 
   /** Called on every modal open — resolves scoping from @Inputs */
@@ -171,8 +295,13 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.showBankDropdown = false;
     this.showBranchDropdown = false;
     this.availableRoles   = [];
-    this.userForm?.reset({ phoneCode: '+91', roleId: '' });
+    this.userForm?.reset({ phoneCode: '+91', roleId: '', isLoanApprover: false, isKycApprover: false, isManager: false });
     this.showPassword = false;
+    this.resolvedReportsTo    = null;
+    this.reportsToQuery       = '';
+    this.reportsToSuggestions = [];
+    this.showReportsToDropdown = false;
+    this.reportsToTouched     = false;
   }
 
   // ── Bank search ────────────────────────────────────────────────────────────
@@ -197,10 +326,13 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.bankQuery          = bank.name;
     this.bankSuggestions    = [];
     this.showBankDropdown   = false;
-    // Reset branch when bank changes
+    // Reset branch + reports-to when bank changes — both were scoped to the old bank
     this.resolvedBranch     = null;
     this.branchQuery        = '';
     this.branchSuggestions  = [];
+    this.resolvedReportsTo    = null;
+    this.reportsToQuery       = '';
+    this.reportsToSuggestions = [];
     this.userForm.patchValue({ roleId: '' });
     this.fetchRoles(bank.id);
     this.cdr.detectChanges();
@@ -209,6 +341,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public clearBank() {
     this.resolvedBank = null; this.bankQuery = '';
     this.resolvedBranch = null; this.branchQuery = '';
+    this.resolvedReportsTo = null; this.reportsToQuery = '';
     this.availableRoles = []; this.userForm.patchValue({ roleId: '' });
     this.cdr.detectChanges();
   }
@@ -238,11 +371,56 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.branchQuery          = branch.name;
     this.branchSuggestions    = [];
     this.showBranchDropdown   = false;
+    this.onScopeOrRoleChanged();
     this.cdr.detectChanges();
   }
 
   public clearBranch() {
     this.resolvedBranch = null; this.branchQuery = '';
+    this.onScopeOrRoleChanged();
+    this.cdr.detectChanges();
+  }
+
+  // ── Reports-To search (mandatory unless L1 — same-bank users only) ─────────
+
+  public get reportsToSearchDisabled(): boolean {
+    if (!this.isBankLocked && !this.resolvedBank) return true;
+    // Nothing to search until a role is chosen — the derived hierarchy level
+    // (and therefore the required senior tier filter) isn't known yet.
+    return !this.computedHierarchyLevel;
+  }
+
+  public onReportsToQueryChange(q: string) {
+    this.reportsToQuery = q;
+    if (this.resolvedReportsTo) this.resolvedReportsTo = null;
+    if (!q || q.length < 2 || this.reportsToSearchDisabled) {
+      this.reportsToSuggestions = []; this.showReportsToDropdown = false; this.cdr.detectChanges(); return;
+    }
+    this.reportsToSearch$.next(q);
+  }
+
+  private _searchReportsTo(q: string) {
+    const effectiveBankId = this.isBankLocked ? this.bankId : this.resolvedBank?.id;
+    if (!effectiveBankId) return;
+    const level = this.reportsToRequiredLevel;
+    if (!level) return; // L1 subjects have nobody senior to report to
+    this.isSearchingReportsTo  = true;
+    this.showReportsToDropdown = true;
+    this.http.get<any>(`/banks/${effectiveBankId}/users?search=${encodeURIComponent(q)}&limit=8&offset=0&isManager=true&hierarchyLevel=${level}`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingReportsTo = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (r) => { this.reportsToSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
+  }
+
+  public selectReportsTo(user: any) {
+    this.resolvedReportsTo    = user;
+    this.reportsToQuery       = `${user.firstName} ${user.lastName}`.trim();
+    this.reportsToSuggestions = [];
+    this.showReportsToDropdown = false;
+    this.cdr.detectChanges();
+  }
+
+  public clearReportsTo() {
+    this.resolvedReportsTo = null; this.reportsToQuery = '';
     this.cdr.detectChanges();
   }
 
@@ -256,11 +434,20 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       .subscribe({
         next: (res) => {
           const raw: RoleOption[] = res.data || res || [];
-          this.availableRoles = raw.filter(r => r.isActive !== false)
+          // A platform-scoped viewer (hierarchyLevel L1) may onboard any role
+          // (including another platform-level one); everyone else can only be
+          // offered roles at their own rank or below — matches
+          // RoleHierarchy.assertCanCreate on the backend, so the picker never
+          // dangles an option the server would reject.
+          const viewerRank = CLIENT_ROLE_RANK[this.authService.getUserProfile()?.roleType ?? ''] ?? 0;
+          const isPlatformScopedViewer = this.authService.getUserProfile()?.hierarchyLevel === 'L1';
+          this.availableRoles = raw
+            .filter(r => r.isActive !== false)
+            .filter(r => isPlatformScopedViewer || (CLIENT_ROLE_RANK[r.role] ?? 0) <= viewerRank)
             .sort((a, b) => (b.isSystemRole ? 1 : 0) - (a.isSystemRole ? 1 : 0));
           this.cdr.detectChanges();
         },
-        error: () => this.msg.add({ severity: 'error', summary: 'Error', detail: 'Failed to load roles.' }),
+        error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('USER_ONBOARD_MODAL.TOASTS.ROLES_LOAD_FAILED') }),
       });
   }
 
@@ -275,28 +462,51 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public copyPassword() {
     const pwd = this.userForm.get('password')?.value;
     if (pwd) navigator.clipboard.writeText(pwd).then(() =>
-      this.msg.add({ severity: 'success', summary: 'Copied', detail: 'Password copied to clipboard.' })
+      this.msg.add({ severity: 'success', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.COPIED_TITLE'), detail: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.COPIED') })
     );
   }
 
   // ── Submit ─────────────────────────────────────────────────────────────────
 
   public submitUser() {
-    if (this.userForm.invalid) { this.userForm.markAllAsTouched(); this.cdr.detectChanges(); return; }
+    if (this.userForm.invalid) {
+      this.userForm.markAllAsTouched();
+      this.cdr.detectChanges();
+      // p-dialog renders with appendTo="body", so the visible markup lives
+      // outside this component's own host element in the DOM — search from
+      // document.body instead of this.elRef.
+      scrollToFirstInvalidField(document.body);
+      return;
+    }
+
+    // Reports To is mandatory below L1 (see reportsToRequired) — this isn't a
+    // plain formControl (it's tracked via the resolved-object autocomplete
+    // pattern used elsewhere in this modal), so it needs its own check here.
+    if (this.reportsToRequired && !this.resolvedReportsTo) {
+      this.reportsToTouched = true;
+      this.cdr.detectChanges();
+      scrollToFirstInvalidField(document.body);
+      return;
+    }
 
     // Resolve effective bankId and branchId
     const effectiveBankId   = this.isBankLocked   ? this.bankId   : this.resolvedBank?.id;
     const effectiveBranchId = this.isBranchLocked ? this.branchId : this.resolvedBranch?.id ?? null;
 
-    if (!effectiveBankId) {
-      this.msg.add({ severity: 'warn', summary: 'Bank Required',
-        detail: 'Please select a bank to provision this user under.' });
+    const val = this.userForm.getRawValue();
+    const selectedRole = this.availableRoles.find(r => r.id === val.roleId);
+    // A Super Admin is a platform-level (L1) account with no bank — the only
+    // role that's allowed to have no bank at all. Every other role still needs
+    // one, same as before.
+    const isPlatformLevelUser = selectedRole?.role === 'SUPER_ADMIN';
+
+    if (!effectiveBankId && !isPlatformLevelUser) {
+      this.msg.add({ severity: 'warn', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.BANK_REQUIRED_TITLE'),
+        detail: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.BANK_REQUIRED') });
       return;
     }
 
     this.isSubmitting = true;
-    const val = this.userForm.getRawValue();
-    const selectedRole = this.availableRoles.find(r => r.id === val.roleId);
 
     const payload = {
       firstName:   val.firstName.trim(),
@@ -307,21 +517,30 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       password:    val.password,
       roleId:      val.roleId,
       roleType:    selectedRole?.role ?? null,
+      bankId:      effectiveBankId ?? null,
       branchId:    effectiveBranchId,
+      reportsToUserId: this.resolvedReportsTo?.id ?? null,
+      isLoanApprover: val.isLoanApprover,
+      isKycApprover:  val.isKycApprover,
+      isManager:      val.isManager,
     };
 
-    this.http.post(`/banks/${effectiveBankId}/users/onboard`, payload)
+    // Platform-level (Super Admin) creation has no bank to scope the URL to —
+    // use the generic /users/onboard route instead of the bank-scoped one.
+    const submitUrl = effectiveBankId ? `/banks/${effectiveBankId}/users/onboard` : `/users/onboard`;
+
+    this.http.post(submitUrl, payload)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSubmitting = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (res: any) => {
-          this.msg.add({ severity: 'success', summary: 'User Created',
-            detail: `Account provisioned${this.resolvedBranch ? ' and linked to ' + this.resolvedBranch.name : ''}.` });
+          this.msg.add({ severity: 'success', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED_TITLE'),
+            detail: this.resolvedBranch ? this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED_WITH_BRANCH', { branch: this.resolvedBranch.name }) : this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED') });
           this.onUserCreated.emit(res.data || res);
           this.closeModal();
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.msg.add({ severity: 'error', summary: 'Provision Failed', detail: m || 'Unknown error.' });
+          this.msg.add({ severity: 'error', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.PROVISION_FAILED_TITLE'), detail: m || this.translate.instant('USER_ONBOARD_MODAL.TOASTS.PROVISION_FAILED') });
         },
       });
   }
@@ -337,16 +556,14 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     return !!(ctrl?.invalid && (ctrl.dirty || ctrl.touched));
   }
 
-  public errorMsg(field: string): string {
+  public errorMsg(field: string, label: string): string {
     const ctrl = this.userForm.get(field);
     if (!ctrl?.errors) return '';
-    if (ctrl.errors['required']) return 'Required.';
     if (ctrl.errors['pattern']) {
       if (field === 'email')    return 'Enter a valid email address.';
       if (field === 'phone')    return 'Enter a valid 10-digit mobile number.';
       if (field === 'password') return 'Min 8 chars: uppercase, lowercase, number & special char.';
-      return 'Invalid format.';
     }
-    return 'Invalid.';
+    return getFieldErrorMessage(ctrl, label, this.translate);
   }
 }

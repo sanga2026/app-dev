@@ -4,15 +4,20 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository, ILike } from 'typeorm';
+import { DataSource, Repository, Brackets, In } from 'typeorm';
 import { CustomerEntity, KycStatus } from './entities/customer.entity';
 import { NumberRangeService } from '../number-ranges/number-range.service';
-import { DocumentTypeService } from '../master-data/document-types.service';
-import { BankService } from '../banks/banks.service';
-import { BranchService } from '../branches/branches.service';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { DocumentTypeService } from '../master-data/document-type.service';
+import { BanksService } from '../banks/banks.service';
+import { BranchesService } from '../branches/branches.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { BankDeployment } from '../../common/utils/bank-deployment.util';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
+import { NotificationsService } from '../notifications/notifications.service';
+import { RecordLockService } from '../record-locks/record-lock.service';
 
 @Injectable()
 export class CustomersService {
@@ -21,11 +26,16 @@ export class CustomersService {
   constructor(
     @InjectRepository(CustomerEntity)
     private readonly customerRepository: Repository<CustomerEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepository: Repository<UserEntity>,
     private readonly nrService: NumberRangeService,
     private readonly masterData: DocumentTypeService,
-    private readonly bankService: BankService,
-    private readonly branchService: BranchService,
+    private readonly bankService: BanksService,
+    private readonly branchService: BranchesService,
     private readonly dataSource: DataSource,
+    private readonly customFieldsService: CustomFieldsService,
+    private readonly notificationsService: NotificationsService,
+    private readonly recordLockService: RecordLockService,
   ) {}
 
   /**
@@ -34,7 +44,7 @@ export class CustomersService {
   async create(dto: any, user: UserEntity) {
     try {
       // 🛡️ 1. IAM GUARD: Identify the target institution context
-      const targetBankId = user.role?.role === UserRole.SUPER_ADMIN ? dto.bankId : user.bankId;
+      const targetBankId = TenantScope.resolveBankScope(user, dto.bankId);
 
       if (!targetBankId) {
         throw new BadRequestException('Institutional Error: Target Bank ID is required.');
@@ -48,6 +58,7 @@ export class CustomersService {
       if (!isBankOperational) {
         throw new BadRequestException(`Onboarding Blocked: Parent Bank '${bank.name}' is currently Inactive.`);
       }
+      BankDeployment.assertDeployed(bank);
 
       // 🛡️ 3. BRANCH VALIDATION
       if (!dto.branchId) throw new BadRequestException('Operational Error: A Home Branch must be assigned.');
@@ -73,6 +84,21 @@ export class CustomersService {
         throw new BadRequestException('Compliance Error: Government ID identifier value is mandatory.');
       }
 
+      // 🛡️ Mirrors the frontend's dynamic per-document-type pattern check — the
+      // Angular form applies `docType.validationRegex` to the field, but that's
+      // only ever UX; a direct API call must be held to the same format rule.
+      if (docType.validationRegex) {
+        let pattern: RegExp;
+        try {
+          pattern = new RegExp(docType.validationRegex);
+        } catch {
+          pattern = null as any;
+        }
+        if (pattern && !pattern.test(dto.governmentId.trim())) {
+          throw new BadRequestException(`Compliance Error: Government ID does not match the expected format for '${docType.name}'.`);
+        }
+      }
+
       // 🛡️ 5. GLOBAL DUPLICATE CHECK (Enforces @Unique(['bankId', 'governmentId']))
       const existing = await this.customerRepository.findOne({
         where: { governmentId: dto.governmentId.trim().toUpperCase(), bankId: bank.id },
@@ -81,10 +107,26 @@ export class CustomersService {
         throw new ConflictException(`Identity Conflict: Customer with this ID is already registered at ${bank.name}.`);
       }
 
-      // 🛡️ 6. CUSTOMER NUMBER (CIF) GENERATION
+      // 🛡️ 6. CUSTOM FIELDS: validate against this bank's registered definitions
+      await this.customFieldsService.validateSubmittedValues(bank.id, CustomFieldEntityType.CUSTOMER, dto.metadata);
+
+      // 🛡️ 7. CUSTOMER NUMBER (CIF) GENERATION
       const customerNo = await this.nrService.getNextNumber(bank.id, 'CUSTOMER');
 
-      // 🛡️ 7. PERSISTENCE (Fully aligned with schema columns)
+      // 🛡️ 8. KYC APPROVAL ROUTING: if this branch has no designated KYC approver,
+      // there's no one to review it — auto-verify on creation. Otherwise it stays
+      // PENDING until a configured approver acts on it via /customers/my-kyc-tasks.
+      // Fetched as full records (not just a count) so the same query can also
+      // drive the "raised" notification below — this was previously silent:
+      // getMyTasks() correctly listed the pending item, but nobody was ever
+      // told it existed until someone happened to check that queue.
+      const kycApprovers = await this.userRepository.find({
+        where: { branchId: branch.id, isKycApprover: true, isActive: true },
+        select: ['id'],
+      });
+      const autoVerify = kycApprovers.length === 0;
+
+      // 🛡️ 9. PERSISTENCE (Fully aligned with schema columns)
       const customer = this.customerRepository.create({
         ...dto,
         customerNumber: customerNo,
@@ -92,8 +134,11 @@ export class CustomersService {
         branchId: branch.id,
         governmentId: dto.governmentId.trim().toUpperCase(),
         governmentIdType: docType.id,
-        kycStatus: KycStatus.PENDING,
-        isActive: true, 
+        panNumber: dto.panNumber?.trim() ? dto.panNumber.trim().toUpperCase() : null,
+        fatcaCrsDeclaredAt: dto.fatcaCrsStatus && dto.fatcaCrsStatus !== 'PENDING' ? new Date() : null,
+        kycStatus: autoVerify ? KycStatus.VERIFIED : KycStatus.PENDING,
+        kycVerifiedAt: autoVerify ? new Date() : null,
+        isActive: true,
         isBlacklisted: false,
         isLocked: false,
         createdBy: user.id,
@@ -101,6 +146,20 @@ export class CustomersService {
       });
 
       const saved = await this.customerRepository.save(customer) as unknown as CustomerEntity;
+
+      // Mirrors MakerCheckerService.createRequest()'s notifyApproverId pattern
+      // for loans — fired only after save() has actually committed; notify()
+      // never throws, so this can't affect the response either way.
+      if (!autoVerify) {
+        for (const approver of kycApprovers) {
+          await this.notificationsService.notify(approver.id, {
+            type: 'KYC_PENDING',
+            title: 'New customer awaiting KYC verification',
+            message: `${saved.firstName} ${saved.lastName} (CIF ${saved.customerNumber}) is pending KYC verification.`,
+            link: '/my-tasks',
+          });
+        }
+      }
 
       const auditInfo = {
         id: user.id,
@@ -112,9 +171,11 @@ export class CustomersService {
       return {
         success: true,
         statusCode: 201,
-        message: `Customer ${saved.firstName} onboarded successfully. CIF: ${saved.customerNumber}`,
+        message: autoVerify
+          ? `Customer ${saved.firstName} onboarded and KYC auto-verified (no approver configured for this branch). CIF: ${saved.customerNumber}`
+          : `Customer ${saved.firstName} onboarded and pending KYC verification. CIF: ${saved.customerNumber}`,
         data: saved,
-        creator: auditInfo, 
+        creator: auditInfo,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -168,6 +229,8 @@ export class CustomersService {
           pinCode: true,
           kycStatus: true,
           kycVerifiedAt: true,
+          kycVerifiedBy: true,
+          kycRejectionReason: true,
           governmentIdType: true,
           governmentId: true,
           cKycNumber: true,
@@ -176,6 +239,7 @@ export class CustomersService {
           isActive: true,
           isBlacklisted: true,
           isLocked: true,
+          documents: true,
           metadata: {
             occupation: true,
             caste: true,
@@ -197,11 +261,19 @@ export class CustomersService {
         throw new NotFoundException(`Customer record '${identifier}' not found.`);
       }
 
-      // 🛡️ Multi-Tenant Isolation Enforcement
-      const isSuperAdmin = user.role?.role === UserRole.SUPER_ADMIN;
-      if (!isSuperAdmin && customer.bankId !== user.bankId) {
+      // 🛡️ Multi-Tenant Isolation Enforcement — branch-level, not just
+      // bank-level. The controller's own assertBranchAccess check only
+      // proves the URL's bankId/branchId belong to the caller; it doesn't
+      // stop this lookup from returning a DIFFERENT branch's customer if the
+      // :id in the URL happens to belong to one (e.g. a guessed/enumerated
+      // customerNumber). TenantScope.assertBranchAccess() correctly no-ops
+      // the branch comparison for a bank-level requester, so Bank Admin
+      // keeps its legitimate bank-wide visibility.
+      try {
+        TenantScope.assertBranchAccess(user, customer.bankId, customer.branchId, 'this customer record');
+      } catch (e) {
         this.logger.warn(`[SECURITY_ALERT]: User ${user.email} attempted cross-tenant access to Customer ${identifier}`);
-        throw new ForbiddenException('Access Denied: You do not have permission to access this customer record.');
+        throw e;
       }
 
       return { success: true, statusCode: 200, data: customer };
@@ -220,6 +292,12 @@ export class CustomersService {
     try {
       const result = await this.findOne(id, user);
       const customer = result.data;
+
+      // 🛡️ 0. EDIT-LOCK GUARD: someone else has this exact profile open for
+      // editing right now — reject before touching anything else. See
+      // RecordLockService for the friendly "locked by X" message and expiry
+      // rules.
+      await this.recordLockService.checkLock('customers', id, user, `${customer.firstName} ${customer.lastName}`.trim());
 
       // 🛡️ 1. SECURITY STATUS GUARD
       if (customer.isBlacklisted || customer.isLocked || !customer.isActive) {
@@ -245,6 +323,9 @@ export class CustomersService {
         lastName: dto.lastName?.trim() ?? customer.lastName,
         phoneNumber: dto.phoneNumber?.trim() ?? customer.phoneNumber,
         email: dto.email?.toLowerCase().trim() ?? customer.email,
+        panNumber: dto.panNumber?.trim() ? dto.panNumber.trim().toUpperCase() : customer.panNumber,
+        fatcaCrsDeclaredAt: dto.fatcaCrsStatus && dto.fatcaCrsStatus !== 'PENDING' && dto.fatcaCrsStatus !== customer.fatcaCrsStatus
+          ? new Date() : customer.fatcaCrsDeclaredAt,
         metadata: dto.metadata ? { ...customer.metadata, ...dto.metadata } : customer.metadata,
         updatedBy: user.id,
         updatedAt: new Date(),
@@ -253,8 +334,18 @@ export class CustomersService {
       // Strip keys just in case
       lockedFields.forEach(field => delete updatedData[field]);
 
+      // 🛡️ 4. CUSTOM FIELDS: validate the merged bag against this bank's registered definitions
+      if (dto.metadata) {
+        await this.customFieldsService.validateSubmittedValues(customer.bankId, CustomFieldEntityType.CUSTOMER, updatedData.metadata);
+      }
+
       const merged = this.customerRepository.merge(customer, updatedData);
       const saved = await this.customerRepository.save(merged);
+
+      // Free the lock immediately on a successful save — the next editor
+      // should be able to start right away against this fresh data, not
+      // wait out the rest of the TTL.
+      await this.recordLockService.release('customers', id, user);
 
       return {
         success: true,
@@ -271,71 +362,72 @@ export class CustomersService {
   /**
    * 📊 FIND ALL: Target institutional index directory with Multi-Column Search
    */
-  async findAll(user: UserEntity, branchId?: string, isActive?: boolean, search?: string) {
+  async findAll(
+    user: UserEntity,
+    branchId?: string,
+    isActive?: boolean,
+    search?: string,
+    limit = 20,
+    offset = 0,
+    // Only honored for a platform user drilling into one bank from the
+    // global cross-bank view — a non-platform caller is always forced onto
+    // their own bankId below regardless of what's passed here, same as the
+    // branchId param already is for a branch-scoped viewer elsewhere in the app.
+    bankIdFilter?: string,
+    kycStatus?: string,
+  ) {
     try {
-      const baseWhere: any = {};
+      const query = this.customerRepository
+        .createQueryBuilder('customer')
+        .select([
+          'customer.id', 'customer.bankId', 'customer.branchId', 'customer.customerNumber',
+          'customer.title', 'customer.firstName', 'customer.middleName', 'customer.lastName',
+          'customer.customerCategory', 'customer.email', 'customer.phoneNumber',
+          'customer.city', 'customer.state', 'customer.kycStatus',
+          'customer.governmentIdType', 'customer.governmentId',
+          'customer.isActive', 'customer.isBlacklisted', 'customer.isLocked', 'customer.createdAt',
+        ])
+        .leftJoin('customer.bank', 'bank').addSelect(['bank.id', 'bank.name'])
+        .leftJoin('customer.branch', 'branch').addSelect(['branch.id', 'branch.name', 'branch.ifsc'])
+        .leftJoin('customer.creator', 'creator').addSelect(['creator.firstName', 'creator.lastName']);
 
       // 🛡️ 1. MULTI-TENANT ROUTING ISOLATION
-      const isSuperAdmin = user.role?.role === UserRole.SUPER_ADMIN;
-      if (!isSuperAdmin) {
-        baseWhere.bankId = user.bankId;
+      if (!TenantScope.isPlatformUser(user)) {
+        query.andWhere('customer.bankId = :bankId', { bankId: user.bankId });
+      } else if (bankIdFilter) {
+        query.andWhere('customer.bankId = :bankId', { bankId: bankIdFilter });
       }
 
       // 🛡️ 2. HIERARCHICAL MAPPING
-      if (branchId) baseWhere.branchId = branchId;
-      if (isActive !== undefined) baseWhere.isActive = isActive;
+      if (branchId) query.andWhere('customer.branchId = :branchId', { branchId });
+      if (isActive !== undefined) query.andWhere('customer.isActive = :isActive', { isActive });
+      if (kycStatus) query.andWhere('customer.kycStatus = :kycStatus', { kycStatus });
 
       // 🔍 3. FUZZY MATCH ENGINE
-      let whereClause: any = baseWhere;
-      
       if (search) {
         const searchTerm = `%${search.trim()}%`;
-        whereClause = [
-          { ...baseWhere, firstName: ILike(searchTerm) },
-          { ...baseWhere, lastName: ILike(searchTerm) },
-          { ...baseWhere, phoneNumber: ILike(searchTerm) },
-          { ...baseWhere, governmentId: ILike(searchTerm) },
-          { ...baseWhere, customerNumber: ILike(searchTerm) },
-          { ...baseWhere, email: ILike(searchTerm) }
-        ];
+        query.andWhere(new Brackets((qb) => {
+          qb.where('customer.firstName ILIKE :s', { s: searchTerm })
+            .orWhere('customer.lastName ILIKE :s', { s: searchTerm })
+            .orWhere('customer.phoneNumber ILIKE :s', { s: searchTerm })
+            .orWhere('customer.governmentId ILIKE :s', { s: searchTerm })
+            .orWhere('customer.customerNumber ILIKE :s', { s: searchTerm })
+            .orWhere('customer.email ILIKE :s', { s: searchTerm });
+        }));
       }
 
-      const customers = await this.customerRepository.find({
-        where: whereClause,
-        select: {
-          id: true,
-          bankId: true,
-          branchId: true,
-          customerNumber: true,
-          title: true,
-          firstName: true,
-          middleName: true,
-          lastName: true,
-          customerCategory: true,
-          email: true,
-          phoneNumber: true,
-          city: true,
-          state: true,
-          kycStatus: true,
-          governmentIdType: true,
-          governmentId: true,
-          isActive: true,
-          isBlacklisted: true,
-          isLocked: true,
-          createdAt: true,
-          branch: { id: true, name: true, ifsc: true },
-          creator: { firstName: true, lastName: true },
-        },
-        relations: ['branch', 'creator'],
-        order: { createdAt: 'DESC' },
-        take: 1000, 
-      });
+      const [customers, total] = await query
+        .orderBy('customer.createdAt', 'DESC')
+        .take(limit)
+        .skip(offset)
+        .getManyAndCount();
 
       return {
         success: true,
         statusCode: 200,
         count: customers.length,
         message: `Successfully indexed ${customers.length} records.`,
+        meta: { total, limit, offset, hasMore: offset + customers.length < total },
         data: customers,
       };
 
@@ -349,8 +441,8 @@ export class CustomersService {
    * 🛑 UPDATE STATUS: Process operational override, fraud flags, or manual KYC overrides
    */
   async updateStatus(
-    identifier: string, 
-    statusDto: { isActive?: boolean; isBlacklisted?: boolean; isLocked?: boolean; kycStatus?: string }, 
+    identifier: string,
+    statusDto: { isActive?: boolean; isBlacklisted?: boolean; isLocked?: boolean },
     user: UserEntity
   ) {
     try {
@@ -363,13 +455,6 @@ export class CustomersService {
       if (statusDto.isActive !== undefined) customer.isActive = statusDto.isActive;
       if (statusDto.isBlacklisted !== undefined) customer.isBlacklisted = statusDto.isBlacklisted;
       if (statusDto.isLocked !== undefined) customer.isLocked = statusDto.isLocked;
-      
-      if (statusDto.kycStatus !== undefined) {
-        customer.kycStatus = statusDto.kycStatus as KycStatus;
-        if (statusDto.kycStatus === KycStatus.VERIFIED) {
-          customer.kycVerifiedAt = new Date();
-        }
-      }
 
       // 🛡️ 2. REGULATORY CASCADE RULES
       if (customer.isBlacklisted) {
@@ -406,5 +491,187 @@ export class CustomersService {
       this.logger.error(`[STATUS_UPDATE_ERROR]: ${getErrorMessage(error)}`);
       throw new InternalServerErrorException("Failed to resolve profile status modification request.");
     }
+  }
+
+  /**
+   * Tenant-scopes the requester to the customer's bank/branch, then requires them
+   * to be either a Bank Admin (blanket authority over their whole bank) or a
+   * configured KYC approver for that specific branch.
+   */
+  private assertCanActOnKyc(customer: CustomerEntity, requester: UserEntity) {
+    TenantScope.assertBranchAccess(requester, customer.bankId, customer.branchId, "this customer's KYC");
+
+    if (TenantScope.isBankWideKycApprover(requester)) return;
+
+    if (!requester.isKycApprover) {
+      throw new ForbiddenException('Access Denied: You are not a configured KYC approver for this branch.');
+    }
+  }
+
+  /**
+   * Fetches the full (unrestricted-select) entity for a KYC mutation, applying
+   * the same tenant-isolation + PENDING-status guard both verify/reject need.
+   */
+  private async loadPendingCustomerForKyc(id: string, user: UserEntity): Promise<CustomerEntity> {
+    const customer = await this.customerRepository.findOne({ where: { id } });
+    if (!customer) throw new NotFoundException(`Customer record '${id}' not found.`);
+
+    if (!TenantScope.isPlatformUser(user) && customer.bankId !== user.bankId) {
+      throw new ForbiddenException('Access Denied: You do not have permission to access this customer record.');
+    }
+    if (customer.kycStatus !== KycStatus.PENDING) {
+      throw new BadRequestException(`Workflow Violation: Customer KYC is ${customer.kycStatus}, but PENDING is required.`);
+    }
+    this.assertCanActOnKyc(customer, user);
+    return customer;
+  }
+
+  /**
+   * ✅ VERIFY KYC: moves a PENDING customer to VERIFIED.
+   */
+  async verifyKyc(id: string, user: UserEntity) {
+    try {
+      const customer = await this.loadPendingCustomerForKyc(id, user);
+
+      customer.kycStatus = KycStatus.VERIFIED;
+      customer.kycVerifiedAt = new Date();
+      customer.kycVerifiedBy = user.id;
+      customer.kycRejectionReason = null as any;
+      customer.updatedBy = user.id;
+      customer.updatedAt = new Date();
+
+      const saved = await this.customerRepository.save(customer);
+      this.logger.log(`[KYC_VERIFIED] Customer ${saved.customerNumber} verified by ${user.email}`);
+
+      await this.notificationsService.notify(saved.createdBy, {
+        type: 'KYC_VERIFIED',
+        title: 'KYC verified',
+        message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) has been verified.`,
+        link: `/branch/customers/${saved.id}`,
+      }, user.id);
+
+      return { success: true, message: `KYC verified for customer ${saved.customerNumber}.`, data: saved };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(`[KYC_VERIFY_ERROR]: ${getErrorMessage(error)}`);
+      throw new InternalServerErrorException('Failed to verify customer KYC.');
+    }
+  }
+
+  /**
+   * 🛑 REJECT KYC: moves a PENDING customer to REJECTED with a mandatory reason.
+   */
+  async rejectKyc(id: string, reason: string, user: UserEntity) {
+    try {
+      const customer = await this.loadPendingCustomerForKyc(id, user);
+
+      customer.kycStatus = KycStatus.REJECTED;
+      customer.kycRejectionReason = reason;
+      customer.kycVerifiedBy = user.id;
+      customer.updatedBy = user.id;
+      customer.updatedAt = new Date();
+
+      const saved = await this.customerRepository.save(customer);
+      this.logger.log(`[KYC_REJECTED] Customer ${saved.customerNumber} rejected by ${user.email}: ${reason}`);
+
+      await this.notificationsService.notify(saved.createdBy, {
+        type: 'KYC_REJECTED',
+        title: 'KYC rejected',
+        message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) was rejected: ${reason}`,
+        link: `/branch/customers/${saved.id}`,
+      }, user.id);
+
+      return { success: true, message: `KYC rejected for customer ${saved.customerNumber}.`, data: saved };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(`[KYC_REJECT_ERROR]: ${getErrorMessage(error)}`);
+      throw new InternalServerErrorException('Failed to reject customer KYC.');
+    }
+  }
+
+  // Shared by getMyKycTasks' PENDING branch — true when no currently-active
+  // KYC approver is configured for the customer's branch at all. Keeps a
+  // bank-wide approver's queue scoped to branches that genuinely need them,
+  // instead of every pending customer bank-wide (including ones a branch's
+  // own KYC approver is already handling). Mirrors assertCanActOnKyc()'s
+  // rule — keep the two in sync if that rule ever changes.
+  private static readonly KYC_ESCALATION_SQL = `NOT EXISTS (
+    SELECT 1 FROM users u
+    WHERE u."branchId" = customer."branchId" AND u."isKycApprover" = true AND u."isActive" = true
+  )`;
+
+  /**
+   * 📋 MY KYC TASKS: a KYC approver's queue — every PENDING customer in a branch
+   * where they're a configured approver, plus their own verify/reject history.
+   * Mirrors MakerCheckerService.getMyTasks() for loans.
+   */
+  async getMyKycTasks(user: UserEntity, status?: string, limit = 10, offset = 0, search?: string) {
+    const myBranches = await this.userRepository.find({
+      where: { id: user.id, isKycApprover: true, isActive: true },
+      select: ['branchId'],
+    });
+    const branchIds = [...new Set(myBranches.map((u) => u.branchId).filter(Boolean))] as string[];
+
+    // A Bank Admin (or platform user) sees every PENDING KYC that's a genuine
+    // escalation across their whole bank (see KYC_ESCALATION_SQL) — not
+    // every pending customer bank-wide, which would just be noise on top of
+    // whatever each branch's own KYC approver is already handling.
+    const isBankWideEscalationPoint = TenantScope.isBankWideKycApprover(user);
+
+    const query = this.customerRepository.createQueryBuilder('customer');
+
+    if (status === 'PENDING') {
+      if (isBankWideEscalationPoint && user.bankId) {
+        query.where(`customer.bankId = :bankId AND customer.kycStatus = :status AND ${CustomersService.KYC_ESCALATION_SQL}`, { bankId: user.bankId, status: 'PENDING' });
+      } else if (branchIds.length > 0) {
+        query.where('customer.branchId IN (:...branchIds)', { branchIds })
+          .andWhere('customer.kycStatus = :status', { status: 'PENDING' });
+      } else {
+        return { success: true, data: [], meta: { total: 0, limit, offset, hasMore: false } };
+      }
+    } else if (status === 'VERIFIED' || status === 'REJECTED') {
+      query.where('customer.kycVerifiedBy = :approverId', { approverId: user.id })
+        .andWhere('customer.kycStatus = :status', { status });
+    } else {
+      query.where(new Brackets((qb) => {
+        if (isBankWideEscalationPoint && user.bankId) {
+          qb.where(`customer.bankId = :bankId AND customer.kycStatus = :pending AND ${CustomersService.KYC_ESCALATION_SQL}`, { bankId: user.bankId, pending: 'PENDING' });
+        } else if (branchIds.length > 0) {
+          qb.where('customer.branchId IN (:...branchIds) AND customer.kycStatus = :pending', { branchIds, pending: 'PENDING' });
+        }
+        qb.orWhere('customer.kycVerifiedBy = :approverId', { approverId: user.id });
+      }));
+    }
+
+    if (search) {
+      const term = `%${search.trim()}%`;
+      query.andWhere(new Brackets((qb) => {
+        qb.where('customer.firstName ILIKE :term', { term })
+          .orWhere('customer.lastName ILIKE :term', { term })
+          .orWhere('customer.customerNumber ILIKE :term', { term })
+          .orWhere('customer.phoneNumber ILIKE :term', { term });
+      }));
+    }
+
+    const [rawData, total] = await query
+      .orderBy('customer.createdAt', 'DESC')
+      .take(limit)
+      .skip(offset)
+      .getManyAndCount();
+
+    // Informational only, never gates visibility or authority — flags any
+    // customer onboarded by one of the requester's direct reports, so the
+    // reading pane can highlight it without changing who can see or act on
+    // the shared approval queue.
+    const makerIds = [...new Set(rawData.map((c) => c.createdBy).filter(Boolean))];
+    const directReportIds = makerIds.length > 0
+      ? new Set((await this.userRepository.find({
+          where: { id: In(makerIds), reportsToUserId: user.id },
+          select: ['id'],
+        })).map((u) => u.id))
+      : new Set<string>();
+    const data = rawData.map((c) => ({ ...c, isFromDirectReport: directReportIds.has(c.createdBy) }));
+
+    return { success: true, data, meta: { total, limit, offset, hasMore: offset + data.length < total } };
   }
 }

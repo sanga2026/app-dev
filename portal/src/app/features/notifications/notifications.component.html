@@ -1,0 +1,110 @@
+<div class="max-w-3xl mx-auto space-y-4 animate-fade-in-up">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ 'NOTIFICATIONS.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-1">{{ total }} {{ total === 1 ? 'notification' : 'notifications' }}</p>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button (click)="toggleUnreadOnly()"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all"
+              [ngClass]="unreadOnly
+                ? 'bg-primary-600 border-primary-600 text-white'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'">
+        <i class="pi pi-filter text-[10px] mr-1"></i>{{ 'NOTIFICATIONS.UNREAD_ONLY' | translate }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Bulk action bar -->
+  <div *ngIf="items.length > 0" class="flex items-center justify-between bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3">
+    <label class="flex items-center gap-2 cursor-pointer select-none">
+      <input type="checkbox" [checked]="isAllSelected()" (change)="toggleSelectAll()"
+             class="h-4 w-4 rounded accent-primary-600 cursor-pointer" />
+      <span class="text-xs font-bold text-slate-600 dark:text-slate-300">
+        {{ (isAllSelected() ? 'NOTIFICATIONS.DESELECT_ALL' : 'NOTIFICATIONS.SELECT_ALL') | translate }}
+      </span>
+      <span *ngIf="selected.size > 0" class="text-[10px] text-slate-400">({{ selected.size }})</span>
+    </label>
+
+    <div class="flex items-center gap-2">
+      <button *ngIf="selected.size > 0" (click)="requestClearSelected()"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+        <i class="pi pi-trash text-[10px] mr-1"></i>{{ 'NOTIFICATIONS.CLEAR_SELECTED' | translate }}
+      </button>
+      <button (click)="requestClearAll()"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+        <i class="pi pi-trash text-[10px] mr-1"></i>{{ 'NOTIFICATIONS.CLEAR_ALL' | translate }}
+      </button>
+    </div>
+  </div>
+
+  <!-- List -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div *ngIf="items.length > 0" class="flex items-center justify-end px-4 py-2 border-b border-slate-50 dark:border-slate-800/60">
+      <app-record-count [loaded]="items.length" [total]="total"></app-record-count>
+    </div>
+    <div *ngIf="isLoading" class="py-16 flex justify-center">
+      <i class="pi pi-spinner pi-spin text-2xl text-slate-400"></i>
+    </div>
+
+    <div *ngIf="!isLoading && items.length === 0" class="py-16 px-6 text-center">
+      <i class="pi pi-bell-slash text-3xl text-slate-300 dark:text-slate-600 mb-3 block"></i>
+      <p class="text-sm text-slate-400">{{ 'NOTIFICATIONS.EMPTY' | translate }}</p>
+    </div>
+
+    <div *ngFor="let n of items; trackBy: trackById"
+         class="flex gap-3 items-start px-4 py-3.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0
+                hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
+         [ngClass]="{ 'bg-primary-50/40 dark:bg-primary-900/10': !n.isRead }"
+         (click)="openNotification(n)">
+      <input type="checkbox" [checked]="selected.has(n.id)" (click)="toggleSelect(n.id, $event)"
+             class="mt-1.5 h-4 w-4 rounded accent-primary-600 cursor-pointer shrink-0" />
+
+      <div class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br shadow-sm"
+           [ngClass]="colorFor(n.type)">
+        <i class="pi text-white text-sm" [ngClass]="iconFor(n.type)"></i>
+      </div>
+
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-bold text-slate-800 dark:text-white truncate">{{ n.title }}</span>
+          <span *ngIf="!n.isRead" class="h-1.5 w-1.5 rounded-full bg-primary-500 shrink-0"></span>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ n.message }}</p>
+        <p class="text-[10px] text-slate-400 mt-1">{{ timeAgo(n.createdAt) }}</p>
+      </div>
+
+      <button (click)="removeOne(n.id, $event)"
+              class="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 w-7 h-7 rounded-lg
+                     flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
+
+    <!-- Infinite scroll sentinel -->
+    <div *ngIf="!isLoading && items.length > 0" appInfiniteScroll [scrollDisabled]="!hasMore || isLoadingMore" (scrolled)="onScrolled()"
+         class="py-4 flex justify-center">
+      <i *ngIf="isLoadingMore" class="pi pi-spinner pi-spin text-slate-400"></i>
+      <span *ngIf="!hasMore && !isLoadingMore" class="text-[11px] text-slate-400">{{ 'NOTIFICATIONS.NO_MORE' | translate }}</span>
+    </div>
+  </div>
+</div>
+
+<app-confirm-modal
+  [(visible)]="showClearAllModal"
+  [isProcessing]="isBulkDeleting"
+  [title]="'NOTIFICATIONS.CLEAR_ALL_CONFIRM_TITLE' | translate"
+  [confirmText]="'NOTIFICATIONS.CLEAR_ALL' | translate"
+  (confirm)="confirmClearAll()">
+  {{ 'NOTIFICATIONS.CLEAR_ALL_CONFIRM_BODY' | translate }}
+</app-confirm-modal>
+
+<app-confirm-modal
+  [(visible)]="showClearSelectedModal"
+  [isProcessing]="isBulkDeleting"
+  [title]="'NOTIFICATIONS.CLEAR_SELECTED_CONFIRM_TITLE' | translate"
+  [confirmText]="'NOTIFICATIONS.CLEAR_SELECTED' | translate"
+  (confirm)="confirmClearSelected()">
+  {{ 'NOTIFICATIONS.CLEAR_ALL_CONFIRM_BODY' | translate }}
+</app-confirm-modal>

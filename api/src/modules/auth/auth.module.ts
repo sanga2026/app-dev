@@ -9,14 +9,14 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { UserEntity } from '../users/entities/user.entity';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { MailModule } from './mail/mail.module';
 import { SessionModule } from './session/session.module';
+import { GlobalSettingsModule } from '../global/global-settings.module';
 
 @Module({
   imports: [
     UsersModule,
-    MailModule,
     SessionModule,
+    GlobalSettingsModule,
     TypeOrmModule.forFeature([UserEntity]),
     PassportModule.register({ defaultStrategy: 'jwt' }),
 

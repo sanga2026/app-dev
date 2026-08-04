@@ -14,14 +14,31 @@ export class DashboardController {
 
   @Get('stats')
   @ApiOperation({ summary: 'Get role-scoped dashboard statistics' })
-  getStats(@CurrentUser() user: UserEntity) {
-    return this.service.getStats(user);
+  @ApiQuery({ name: 'bankId', required: false, description: 'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate' })
+  @ApiQuery({ name: 'branchId', required: false, description: 'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)' })
+  getStats(
+    @CurrentUser() user: UserEntity,
+    @Query('bankId') bankId?: string,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.service.getStats(user, bankId, branchId);
   }
 
   @Get('charts')
-  @ApiOperation({ summary: 'Get time-series chart data with period filter' })
+  @ApiOperation({ summary: 'Get time-series chart data with period filter, or an explicit from/to custom range' })
   @ApiQuery({ name: 'period', enum: ['1D','1W','1M','3M','6M','1Y','2Y','3Y'], required: false })
-  getCharts(@CurrentUser() user: UserEntity, @Query('period') period = '1M') {
-    return this.service.getCharts(user, period);
+  @ApiQuery({ name: 'from', required: false, description: 'ISO date — with `to`, overrides `period` with a custom range' })
+  @ApiQuery({ name: 'to', required: false, description: 'ISO date — with `from`, overrides `period` with a custom range' })
+  @ApiQuery({ name: 'bankId', required: false, description: 'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate' })
+  @ApiQuery({ name: 'branchId', required: false, description: 'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)' })
+  getCharts(
+    @CurrentUser() user: UserEntity,
+    @Query('period') period = '1M',
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('bankId') bankId?: string,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.service.getCharts(user, period, from, to, bankId, branchId);
   }
 }

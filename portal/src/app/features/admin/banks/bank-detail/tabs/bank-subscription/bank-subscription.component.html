@@ -1,0 +1,385 @@
+<div class="animate-fade-in-up space-y-6">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <div>
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">{{ 'BANK_DETAIL.SUBSCRIPTION.TITLE' | translate }}</h2>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.SUBSCRIPTION.SUBTITLE' | translate }}</p>
+    </div>
+    <!-- Plan changes are platform-only (billing decision, not a tenant
+         self-service setting) — see BanksController.updateSubscription().
+         Shown even with no existing subscription: a bank that predates
+         this feature has no row yet, and changePlan() upserts one. -->
+    <app-button *ngIf="isPlatformScoped() && !isLoading" variant="primary" icon="pi-arrow-up-right"
+      [label]="(detail ? 'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN' : 'BANK_DETAIL.SUBSCRIPTION.ASSIGN_PLAN') | translate"
+      (onClick)="openChangePlanModal()">
+    </app-button>
+  </div>
+
+  <div *ngIf="isLoading" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div *ngFor="let _ of [1,2,3]" class="h-32 bg-slate-50 dark:bg-slate-800 rounded-2xl animate-pulse"></div>
+  </div>
+
+  <div *ngIf="!isLoading && !detail" class="p-8 text-center text-slate-400">
+    <i class="pi pi-credit-card text-2xl mb-2 block text-slate-300"></i>
+    <p class="text-sm">{{ 'BANK_DETAIL.SUBSCRIPTION.NO_SUBSCRIPTION' | translate }}</p>
+  </div>
+
+  <ng-container *ngIf="!isLoading && detail as d">
+
+    <!-- Plan + calculated charge -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="card p-5">
+        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CURRENT_PLAN' | translate }}</p>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="badge text-xs"
+            [ngClass]="{ 'badge-gray': d.subscription.plan.code === 'SILVER', 'badge-amber': d.subscription.plan.code === 'GOLD', 'badge-purple': d.subscription.plan.code === 'PLATINUM' }">
+            {{ d.subscription.plan.name }}
+          </span>
+          <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
+                [ngClass]="{
+                  'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': d.subscription.billingModel === 'TIERED',
+                  'bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-400': d.subscription.billingModel === 'PAY_AS_YOU_GO',
+                  'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-900/20 dark:text-fuchsia-400': d.subscription.billingModel === 'CUSTOM'
+                }">
+            {{ d.subscription.billingModel === 'PAY_AS_YOU_GO' ? ('SUBSCRIPTION_PLANS.MODEL.PAYG' | translate) : (d.subscription.billingModel === 'CUSTOM' ? ('SUBSCRIPTION_PLANS.MODEL.CUSTOM' | translate) : ('SUBSCRIPTION_PLANS.MODEL.TIERED' | translate)) }}
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">
+          {{ 'BANK_DETAIL.SUBSCRIPTION.SUBSCRIBED_ON' | translate }} {{ d.subscription.subscribedAt | date:'MMM dd, yyyy' }}
+          · {{ d.subscription.billingCycle | titlecase }}
+        </p>
+        <p class="text-[11px] font-semibold text-amber-500 mt-1 flex items-center gap-1">
+          <i class="pi pi-bell text-[10px]"></i>
+          {{ 'BANK_DETAIL.SUBSCRIPTION.NEXT_REMINDER' | translate }} {{ d.subscription.nextBillingDate | date:'MMM dd, yyyy' }}
+        </p>
+      </div>
+
+      <div class="card p-5">
+        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.BASE_FEE' | translate }}</p>
+        <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ d.charge.base | number }}
+          <span class="text-xs font-medium text-slate-400">/{{ d.charge.cycleMonths }}{{ 'BANK_DETAIL.SUBSCRIPTION.MONTH_ABBR' | translate }}</span>
+        </p>
+        <p *ngIf="d.charge.discountAmount > 0" class="text-[11px] text-emerald-500 mt-1">
+          -{{ formatCurrency(d.charge.discountAmount) }} · {{ d.charge.promotionName || d.charge.promotionCode }}
+        </p>
+      </div>
+
+      <div class="card p-5 border-2 border-primary-100 dark:border-primary-900/40">
+        <p class="text-[10px] font-black text-primary-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.TOTAL_CHARGE' | translate }}</p>
+        <p class="text-lg font-black text-primary-600 dark:text-primary-400">₹{{ d.charge.total | number }}
+          <span class="text-xs font-medium text-slate-400">/{{ d.charge.cycleMonths }}{{ 'BANK_DETAIL.SUBSCRIPTION.MONTH_ABBR' | translate }}</span>
+        </p>
+        <p *ngIf="d.charge.overage > 0" class="text-[11px] text-amber-500 mt-1">
+          {{ 'BANK_DETAIL.SUBSCRIPTION.INCLUDES_OVERAGE' | translate }} ₹{{ d.charge.overage | number }}
+        </p>
+        <p *ngIf="d.charge.isEstimate" class="text-[10px] text-slate-400 mt-1 italic">{{ 'BANK_DETAIL.SUBSCRIPTION.ESTIMATE_NOTE' | translate }}</p>
+      </div>
+    </div>
+
+    <!-- Promotion mismatch — the promotion snapshotted onto this
+         subscription no longer matches what would auto-apply today (its
+         validity window lapsed, or a better standing incentive has since
+         started). Read-only transparency for every viewer; only a Super
+         Admin can act on it (Change Plan re-resolves the promotion fresh).
+         Also re-picked automatically at every cycle renewal — see
+         BillingReminderService — so this is a heads-up between renewals,
+         not the only way it ever gets fixed. -->
+    <div *ngIf="recommendedPromoMismatch() as mismatch" class="card p-4 border border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10 flex items-start gap-3">
+      <i class="pi pi-info-circle text-amber-500 text-sm mt-0.5"></i>
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ 'BANK_DETAIL.SUBSCRIPTION.PROMO_MISMATCH_TITLE' | translate }}</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+          {{ (mismatch.recommended ? 'BANK_DETAIL.SUBSCRIPTION.PROMO_MISMATCH_BODY' : 'BANK_DETAIL.SUBSCRIPTION.PROMO_MISMATCH_BODY_NONE') | translate:{ recommended: mismatch.recommended?.name } }}
+        </p>
+      </div>
+      <app-button *ngIf="isPlatformScoped()" variant="secondary" [label]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN' | translate"
+                  (onClick)="openChangePlanModal()"></app-button>
+    </div>
+
+    <!-- Billing progress: chargedSoFar / pendingAdditional / cycle timeline —
+         the monetary counterpart to the usage-vs-cap bars below. See
+         BankSubscriptionService.getBillingProgress()'s doc comment for why
+         "pending" is always ~0 on a MONTHLY cycle and only becomes
+         meaningful on QUARTERLY/ANNUAL cycles. -->
+    <div class="card p-5" *ngIf="billingProgress as bp">
+      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+        <i class="pi pi-wallet text-slate-400"></i>
+        {{ 'BANK_DETAIL.SUBSCRIPTION.PROGRESS_TITLE' | translate }}
+      </h3>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+        <div>
+          <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CHARGED_SO_FAR' | translate }}</p>
+          <p class="text-lg font-black text-slate-900 dark:text-white">{{ formatCurrency(bp.chargedSoFar) }}</p>
+        </div>
+        <div>
+          <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PROJECTED_TOTAL' | translate }}</p>
+          <p class="text-lg font-black text-slate-700 dark:text-slate-300">{{ formatCurrency(bp.projectedTotal) }}</p>
+        </div>
+        <div>
+          <p class="text-[10px] font-black text-amber-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PENDING' | translate }}</p>
+          <p class="text-lg font-black text-amber-500">{{ formatCurrency(bp.pendingAdditional) }}</p>
+        </div>
+      </div>
+      <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+        <div class="h-full bg-primary-400 rounded-full transition-all duration-700 ease-out" [style.width]="bp.percentElapsed + '%'"></div>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-2">
+        {{ 'BANK_DETAIL.SUBSCRIPTION.CYCLE_PROGRESS' | translate:{ elapsed: bp.daysElapsed, total: bp.daysTotal, pct: bp.percentElapsed } }}
+      </p>
+      <p class="text-[10px] text-slate-400 mt-1 italic">{{ 'BANK_DETAIL.SUBSCRIPTION.PENDING_NOTE' | translate }}</p>
+    </div>
+
+    <!-- Usage trend — daily Read/Write/Workflow call volume, with a period
+         selector. Force-scoped to the caller's own branch server-side for
+         branch-scoped viewers, exactly like usage-breakdown. -->
+    <div class="card p-5">
+      <div class="flex items-center justify-between mb-1 flex-wrap gap-2">
+        <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+          <i class="pi pi-chart-line text-slate-400"></i>
+          {{ 'BANK_DETAIL.SUBSCRIPTION.TREND_TITLE' | translate }}
+        </h3>
+        <div class="flex gap-1">
+          <button type="button" *ngFor="let p of trendPeriods" (click)="setTrendDays(p.days)"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+                  [class.bg-primary-600]="trendDays === p.days" [class.text-white]="trendDays === p.days"
+                  [class.shadow-sm]="trendDays === p.days" [class.bg-slate-100]="trendDays !== p.days"
+                  [class.dark:bg-slate-800]="trendDays !== p.days" [class.text-slate-500]="trendDays !== p.days"
+                  [class.hover:bg-slate-200]="trendDays !== p.days">
+            {{ p.label }}
+          </button>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400 mb-3">{{ 'BANK_DETAIL.SUBSCRIPTION.TREND_SUBTITLE' | translate }}</p>
+      <app-usage-trend-chart [points]="usageTrend" [loading]="isLoadingTrend" [height]="260"></app-usage-trend-chart>
+    </div>
+
+    <!-- Usage vs included caps -->
+    <div class="card p-5">
+      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+        <i class="pi pi-gauge text-slate-400"></i>
+        {{ 'BANK_DETAIL.SUBSCRIPTION.USAGE_TITLE' | translate }}
+      </h3>
+
+      <div class="space-y-4">
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-600 dark:text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.BRANCHES' | translate }}</span>
+            <span class="font-bold" [ngClass]="d.usage.branches > d.subscription.includedBranches ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'">
+              {{ d.usage.branches }} / {{ d.subscription.includedBranches }}
+            </span>
+          </div>
+          <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700 ease-out"
+                 [ngClass]="d.usage.branches > d.subscription.includedBranches ? 'bg-amber-400' : 'bg-primary-400'"
+                 [style.width]="usagePct(d.usage.branches, d.subscription.includedBranches) + '%'"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-600 dark:text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.USERS' | translate }}</span>
+            <span class="font-bold" [ngClass]="d.usage.users > d.subscription.includedUsers ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'">
+              {{ d.usage.users }} / {{ d.subscription.includedUsers }}
+            </span>
+          </div>
+          <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700 ease-out"
+                 [ngClass]="d.usage.users > d.subscription.includedUsers ? 'bg-amber-400' : 'bg-primary-400'"
+                 [style.width]="usagePct(d.usage.users, d.subscription.includedUsers) + '%'"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-600 dark:text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</span>
+            <span class="font-bold" [ngClass]="d.usage.reads > d.subscription.includedReadsPerMonth ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'">
+              {{ d.usage.reads | number }} / {{ d.subscription.includedReadsPerMonth | number }}
+            </span>
+          </div>
+          <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700 ease-out"
+                 [ngClass]="d.usage.reads > d.subscription.includedReadsPerMonth ? 'bg-amber-400' : 'bg-primary-400'"
+                 [style.width]="usagePct(d.usage.reads, d.subscription.includedReadsPerMonth) + '%'"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-600 dark:text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</span>
+            <span class="font-bold" [ngClass]="d.usage.writes > d.subscription.includedWritesPerMonth ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'">
+              {{ d.usage.writes | number }} / {{ d.subscription.includedWritesPerMonth | number }}
+            </span>
+          </div>
+          <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700 ease-out"
+                 [ngClass]="d.usage.writes > d.subscription.includedWritesPerMonth ? 'bg-amber-400' : 'bg-primary-400'"
+                 [style.width]="usagePct(d.usage.writes, d.subscription.includedWritesPerMonth) + '%'"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-600 dark:text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</span>
+            <span class="font-bold" [ngClass]="d.usage.workflowActions > d.subscription.includedWorkflowActionsPerMonth ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300'">
+              {{ d.usage.workflowActions | number }} / {{ d.subscription.includedWorkflowActionsPerMonth | number }}
+            </span>
+          </div>
+          <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700 ease-out"
+                 [ngClass]="d.usage.workflowActions > d.subscription.includedWorkflowActionsPerMonth ? 'bg-amber-400' : 'bg-primary-400'"
+                 [style.width]="usagePct(d.usage.workflowActions, d.subscription.includedWorkflowActionsPerMonth) + '%'"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
+          <span class="font-semibold text-slate-600 dark:text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.CONCURRENT_SESSIONS' | translate }}</span>
+          <span class="font-bold text-slate-700 dark:text-slate-300">{{ d.subscription.includedConcurrentSessions }}</span>
+        </div>
+      </div>
+    </div>
+
+  </ng-container>
+
+  <!-- Usage by feature — full transparency breakdown, every resource/action -->
+  <div class="card p-5">
+    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2">
+      <i class="pi pi-list text-slate-400"></i>
+      {{ 'BANK_DETAIL.SUBSCRIPTION.BREAKDOWN_TITLE' | translate }}
+    </h3>
+    <p class="text-[11px] text-slate-400 mb-4">{{ 'BANK_DETAIL.SUBSCRIPTION.BREAKDOWN_SUBTITLE' | translate }}</p>
+
+    <div *ngIf="isLoadingBreakdown" class="space-y-2">
+      <div *ngFor="let _ of [1,2,3,4]" class="h-8 bg-slate-50 dark:bg-slate-800 rounded-lg animate-pulse"></div>
+    </div>
+
+    <div *ngIf="!isLoadingBreakdown && usageBreakdown.length === 0" class="text-center text-slate-400 text-sm py-6">
+      {{ 'BANK_DETAIL.SUBSCRIPTION.NO_USAGE_YET' | translate }}
+    </div>
+
+    <div *ngIf="!isLoadingBreakdown && usageBreakdown.length > 0" class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="text-left text-slate-400 border-b border-slate-100 dark:border-slate-800">
+            <th class="py-2 font-semibold">{{ 'BANK_DETAIL.SUBSCRIPTION.FEATURE' | translate }}</th>
+            <th class="py-2 font-semibold">{{ 'BANK_DETAIL.SUBSCRIPTION.OPERATION' | translate }}</th>
+            <th class="py-2 font-semibold">{{ 'BANK_DETAIL.SUBSCRIPTION.TIER' | translate }}</th>
+            <th class="py-2 font-semibold text-right">{{ 'BANK_DETAIL.SUBSCRIPTION.CALLS' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of usageBreakdown" class="border-b border-slate-50 dark:border-slate-800/50">
+            <td class="py-2 font-semibold text-slate-800 dark:text-slate-200 capitalize">{{ row.resource }}</td>
+            <td class="py-2 text-slate-500 dark:text-slate-400 capitalize">{{ row.action }}</td>
+            <td class="py-2">
+              <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
+                    [ngClass]="{
+                      'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400': row.tier === 'READ',
+                      'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': row.tier === 'WRITE',
+                      'bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400': row.tier === 'WORKFLOW'
+                    }">{{ row.tier }}</span>
+            </td>
+            <td class="py-2 text-right font-bold text-slate-900 dark:text-white">{{ row.count | number }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Usage by branch — bank/platform staff only, mirrors the backend guard -->
+  <div class="card p-5" *ngIf="!isBranchScoped">
+    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2">
+      <i class="pi pi-sitemap text-slate-400"></i>
+      {{ 'BANK_DETAIL.SUBSCRIPTION.BY_BRANCH_TITLE' | translate }}
+    </h3>
+    <p class="text-[11px] text-slate-400 mb-4">{{ 'BANK_DETAIL.SUBSCRIPTION.BY_BRANCH_SUBTITLE' | translate }}</p>
+
+    <div *ngIf="isLoadingByBranch" class="space-y-3">
+      <div *ngFor="let _ of [1,2,3]" class="h-10 bg-slate-50 dark:bg-slate-800 rounded-lg animate-pulse"></div>
+    </div>
+
+    <div *ngIf="!isLoadingByBranch && usageByBranch.length === 0" class="text-center text-slate-400 text-sm py-6">
+      {{ 'BANK_DETAIL.SUBSCRIPTION.NO_USAGE_YET' | translate }}
+    </div>
+
+    <div *ngIf="!isLoadingByBranch && usageByBranch.length > 0" class="space-y-3">
+      <div *ngFor="let row of usageByBranch">
+        <div class="flex items-center justify-between text-xs mb-1">
+          <span class="font-semibold text-slate-700 dark:text-slate-300">{{ row.branchName || ('BANK_DETAIL.SUBSCRIPTION.NO_BRANCH' | translate) }}</span>
+          <span class="flex items-center gap-2">
+            <span class="font-bold text-slate-500">{{ row.total | number }} {{ 'BANK_DETAIL.SUBSCRIPTION.CALLS' | translate | lowercase }}</span>
+            <span *ngIf="row.estimatedCost > 0" class="font-bold text-amber-500" [title]="'BANK_DETAIL.SUBSCRIPTION.EST_COST_HINT' | translate">
+              · {{ formatCurrency(row.estimatedCost) }}
+            </span>
+          </span>
+        </div>
+        <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex" [style.width]="((row.total / maxBranchTotal()) * 100) + '%'">
+          <div class="h-full bg-emerald-400" [style.width]="branchSharePct(row, 'reads') + '%'" [title]="row.reads + ' reads'"></div>
+          <div class="h-full bg-blue-400" [style.width]="branchSharePct(row, 'writes') + '%'" [title]="row.writes + ' writes'"></div>
+          <div class="h-full bg-amber-400" [style.width]="branchSharePct(row, 'workflowActions') + '%'" [title]="row.workflowActions + ' workflow actions'"></div>
+        </div>
+      </div>
+      <div class="flex items-center gap-4 text-[10px] text-slate-400 pt-2">
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-400 inline-block"></span>{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</span>
+        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<app-confirm-modal
+  [(visible)]="showChangePlanModal"
+  [isProcessing]="isChangingPlan"
+  [title]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN_TITLE' | translate"
+  [confirmText]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN_CONFIRM' | translate"
+  [processingText]="'BANK_DETAIL.SUBSCRIPTION.CHANGING' | translate"
+  (confirm)="confirmChangePlan()">
+  <div class="space-y-3 text-left">
+    <p class="mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN_BODY' | translate }}</p>
+
+    <div *ngIf="isLoadingPlans" class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</div>
+
+    <label *ngFor="let p of availablePlans" class="flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer"
+      [class.border-primary-400]="selectedPlanId === p.id" [class.bg-primary-50]="selectedPlanId === p.id"
+      [class.dark:bg-primary-900/20]="selectedPlanId === p.id" [class.border-slate-200]="selectedPlanId !== p.id"
+      [class.dark:border-slate-700]="selectedPlanId !== p.id">
+      <span class="flex items-center gap-2">
+        <input type="radio" name="plan" [value]="p.id" [checked]="selectedPlanId === p.id" (change)="selectedPlanId = p.id" />
+        <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ p.name }}</span>
+        <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
+              [ngClass]="{
+                'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': p.billingModel === 'TIERED',
+                'bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-400': p.billingModel === 'PAY_AS_YOU_GO',
+                'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-900/20 dark:text-fuchsia-400': p.billingModel === 'CUSTOM'
+              }">
+          {{ p.billingModel === 'PAY_AS_YOU_GO' ? ('SUBSCRIPTION_PLANS.MODEL.PAYG' | translate) : (p.billingModel === 'CUSTOM' ? ('SUBSCRIPTION_PLANS.MODEL.CUSTOM' | translate) : ('SUBSCRIPTION_PLANS.MODEL.TIERED' | translate)) }}
+        </span>
+      </span>
+      <span class="text-xs font-bold text-slate-500">₹{{ p.basePriceMonthly | number }}/mo</span>
+    </label>
+
+    <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'BANKS.FORM.BILLING_CYCLE' | translate }}</p>
+      <div class="flex gap-2">
+        <button type="button" *ngFor="let c of billingCycles" (click)="selectedBillingCycle = c.value"
+                class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border-2 transition-all"
+                [class.border-primary-500]="selectedBillingCycle === c.value" [class.bg-primary-50]="selectedBillingCycle === c.value"
+                [class.dark:bg-primary-900/20]="selectedBillingCycle === c.value" [class.text-primary-700]="selectedBillingCycle === c.value"
+                [class.dark:text-primary-300]="selectedBillingCycle === c.value" [class.border-slate-200]="selectedBillingCycle !== c.value"
+                [class.dark:border-slate-700]="selectedBillingCycle !== c.value" [class.text-slate-500]="selectedBillingCycle !== c.value">
+          {{ c.label }}
+        </button>
+      </div>
+    </div>
+
+    <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'BANK_DETAIL.SUBSCRIPTION.PROMO_CODE' | translate }}</p>
+      <input type="text" [(ngModel)]="promoCodeInput" [ngModelOptions]="{standalone:true}"
+             [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PROMO_CODE_PLACEHOLDER' | translate" style="text-transform:uppercase" />
+      <p *ngIf="autoApplyPromoForSelectedCycle() as ap" class="text-[11px] text-emerald-500 mt-1.5">
+        {{ 'BANK_DETAIL.SUBSCRIPTION.PROMO_AUTO_HINT' | translate:{ name: ap.name } }}
+      </p>
+      <p class="text-[10px] text-slate-400 mt-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PROMO_CODE_HINT' | translate }}</p>
+    </div>
+  </div>
+</app-confirm-modal>

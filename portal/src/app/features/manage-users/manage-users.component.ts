@@ -3,21 +3,32 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
-import { takeUntil, finalize } from 'rxjs/operators';
+import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
+import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeService } from '../../core/services/realtime.service';
+import { GlobalSettingsService } from '../../core/services/global-settings.service';
+import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
+import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { UserOnboardModalComponent } from '../../shared/components/modals/user-onboard-modal/user-onboard-modal.component';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
+import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
+import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
+import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 
 @Component({
   selector: 'app-manage-users',
   standalone: true,
   imports: [
-    CommonModule, FormsModule,
-    HasPermissionDirective, LoadingSkeletonComponent, UserOnboardModalComponent,
+    CommonModule, FormsModule, TranslateModule,
+    HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, UserOnboardModalComponent,
+    ConfirmModalComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -40,7 +51,7 @@ import { UserOnboardModalComponent } from '../../shared/components/modals/user-o
     </ng-container>
   </div>
 
-  <!-- Search + status filter -->
+  <!-- Search + entity-scoping dropdowns -->
   <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
     <div class="relative flex-1">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
@@ -51,16 +62,33 @@ import { UserOnboardModalComponent } from '../../shared/components/modals/user-o
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
                     outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
     </div>
-    <div class="flex gap-1 shrink-0">
-      <button *ngFor="let f of statusFilters" type="button"
-              (click)="activeStatus = f.value; fetch()"
-              class="px-3 py-2 rounded-xl text-xs font-semibold transition-all"
-              [class.bg-primary-600]="activeStatus === f.value" [class.text-white]="activeStatus === f.value"
-              [class.bg-slate-100]="activeStatus !== f.value" [class.dark:bg-slate-800]="activeStatus !== f.value"
-              [class.text-slate-500]="activeStatus !== f.value">
-        {{ f.label }}
-      </button>
-    </div>
+    <!-- Bank filter — platform viewer only (myBankId empty means Super Admin,
+         who otherwise sees every bank's users mixed together). -->
+    <app-bank-filter *ngIf="!myBankId" [selectedBankId]="selectedBankId"
+                      (selectedBankIdChange)="onBankFilterChange($event)"></app-bank-filter>
+    <!-- Branch filter — hidden for an already-branch-scoped viewer (they only
+         have the one branch, nothing to filter). -->
+    <app-branch-filter *ngIf="!myBranchId" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                        (selectedBranchIdChange)="onBranchFilterChange($event)"
+                        placeholder="All Branches"></app-branch-filter>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> Clear Filters
+    </button>
+  </div>
+
+  <!-- Status filter — its own row below the search/dropdown row. -->
+  <div class="flex items-center gap-1.5 flex-wrap">
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <button *ngFor="let f of statusFilters" type="button"
+            (click)="setStatusFilter(f.value)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+            [class.bg-primary-600]="activeStatus === f.value" [class.text-white]="activeStatus === f.value"
+            [class.bg-slate-100]="activeStatus !== f.value" [class.dark:bg-slate-800]="activeStatus !== f.value"
+            [class.text-slate-500]="activeStatus !== f.value">
+      {{ f.label }}
+    </button>
   </div>
 
   <!-- Loading -->
@@ -68,6 +96,9 @@ import { UserOnboardModalComponent } from '../../shared/components/modals/user-o
 
   <!-- Table -->
   <div *ngIf="users.length > 0 || (!isLoading)" class="card overflow-hidden">
+    <div *ngIf="users.length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="users.length" [total]="total"></app-record-count>
+    </div>
     <table class="w-full data-table">
       <thead>
         <tr>
@@ -104,7 +135,7 @@ import { UserOnboardModalComponent } from '../../shared/components/modals/user-o
               <div>
                 <p class="text-sm font-bold text-slate-900 dark:text-white">{{ u.firstName }} {{ u.lastName }}</p>
                 <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                  {{ u.role?.name || u.roleType || '—' }}
+                  {{ u.role?.name || (u.roleType ? (roleTypeLabel(u.roleType) | translate) : '—') }}
                 </span>
               </div>
             </div>
@@ -162,6 +193,9 @@ import { UserOnboardModalComponent } from '../../shared/components/modals/user-o
                     [class.text-slate-400]="!u.isActive">
                 {{ u.isActive ? 'Active' : 'Inactive' }}
               </span>
+              <span *ngIf="u.isLocked" class="badge badge-red text-[9px] flex items-center gap-1">
+                <i class="pi pi-lock text-[9px]"></i>Locked
+              </span>
             </div>
           </td>
 
@@ -175,13 +209,13 @@ import { UserOnboardModalComponent } from '../../shared/components/modals/user-o
       </tbody>
     </table>
 
-    <!-- Load more -->
-    <div *ngIf="hasMore" class="flex justify-center px-5 py-3 border-t border-slate-100 dark:border-slate-800">
-      <button type="button" (click)="fetch(true)" [disabled]="isLoading"
-              class="btn-secondary px-5 py-2 text-sm gap-2">
-        <i *ngIf="isLoading" class="pi pi-spin pi-spinner text-xs"></i>
-        Load more
-      </button>
+    <!-- Auto-loads the next page as this sentinel scrolls into view. -->
+    <div *ngIf="hasMore" appInfiniteScroll [scrollDisabled]="isLoading" (scrolled)="fetch(true)"
+         class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
+      <ng-container *ngIf="isLoading">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+      </ng-container>
     </div>
   </div>
 
@@ -196,15 +230,30 @@ import { UserOnboardModalComponent } from '../../shared/components/modals/user-o
     (onUserCreated)="handleCreated($event)">
   </app-user-onboard-modal>
 </ng-container>
+
+<app-confirm-modal
+  [visible]="showStatusConfirm"
+  [isProcessing]="isTogglingStatus"
+  [title]="pendingStatusToggle?.isActive ? 'Deactivate User?' : 'Activate User?'"
+  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Deactivate' : 'Yes, Activate'"
+  processingText="Updating..."
+  (confirm)="confirmStatusToggle()"
+  (visibleChange)="cancelStatusToggle()">
+  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'deactivate' : 'activate' }} <strong>{{ pendingStatusToggle?.firstName }} {{ pendingStatusToggle?.lastName }}</strong>?
+</app-confirm-modal>
   `,
 })
 export class ManageUsersComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
+  private realtimeService = inject(RealtimeService);
   private http        = inject(HttpClient);
+  private globalSettings = inject(GlobalSettingsService);
   readonly cdr        = inject(ChangeDetectorRef);
   readonly router     = inject(Router);
+  private route       = inject(ActivatedRoute);
   private destroy$    = new Subject<void>();
   private searchTimer: any;
+  readonly roleTypeLabel = roleTypeLabel;
 
   // Scope from JWT — pre-fills the modal; SUPER_ADMIN has no bankId → modal is fully editable
   myBankId   = '';
@@ -215,11 +264,18 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   isLoading     = false;
   hasMore       = false;
   offset        = 0;
-  readonly limit = 20;
+  total         = 0;
+  readonly limit = this.globalSettings.getDefaultPageSize();
 
   searchQuery   = '';
   activeStatus  = 'ALL';
+  selectedBankId: string | null = null;
+  selectedBranchId: string | null = null;
   showCreateModal = false;
+
+  branchFilterBankId(): string | null {
+    return this.myBankId || this.selectedBankId;
+  }
 
   readonly statusFilters = [
     { label: 'All',      value: 'ALL'    },
@@ -237,10 +293,33 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     else if (this.myBankId) this.scopeLabel = 'Bank scope';
     else this.scopeLabel = '';  // super admin — no scope restriction shown
 
+    // Restore filters from the URL — survives a detail-page-and-back trip
+    // (BackButtonComponent's Location.back() lands on this exact URL) and a
+    // hard refresh (they're literally part of the current URL already).
+    const qp = readListFilters(this.route);
+    if (qp['search']) this.searchQuery = qp['search'];
+    if (qp['status']) this.activeStatus = qp['status'];
+    if (qp['bankId']) this.selectedBankId = qp['bankId'];
+    if (qp['branchId']) this.selectedBranchId = qp['branchId'];
+
     this.fetch();
+
+    // Live: a user created/edited/removed anywhere in scope refreshes the list.
+    this.realtimeService.onResource('users')
+      .pipe(debounceTime(500), takeUntil(this.destroy$))
+      .subscribe(() => this.fetch());
   }
 
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); clearTimeout(this.searchTimer); }
+
+  private persistFilters() {
+    writeListFilters(this.router, this.route, {
+      search: this.searchQuery,
+      status: this.activeStatus,
+      bankId: this.selectedBankId,
+      branchId: this.selectedBranchId,
+    });
+  }
 
   fetch(more = false) {
     if (!more) { this.offset = 0; this.users = []; }
@@ -254,6 +333,8 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
 
     if (this.activeStatus === 'active')   params = params.set('isActive', 'true');
     if (this.activeStatus === 'inactive') params = params.set('isActive', 'false');
+    if (this.selectedBankId) params = params.set('bankId', this.selectedBankId);
+    if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
 
     // The API automatically scopes by the requester's bankId — super admin sees all
     this.http.get<any>('/users', { params })
@@ -263,7 +344,8 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
           const data = r.data ?? r ?? [];
           this.users   = more ? [...this.users, ...data] : data;
           this.offset += data.length;
-          this.hasMore  = data.length === this.limit;
+          this.hasMore  = r.meta ? r.meta.hasMore : data.length === this.limit;
+          this.total    = r.meta ? r.meta.total : this.users.length;
           this.cdr.detectChanges();
         },
         error: () => this.cdr.detectChanges(),
@@ -272,14 +354,59 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
 
   onSearch() {
     clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.fetch(), 350);
+    this.searchTimer = setTimeout(() => { this.persistFilters(); this.fetch(); }, 350);
   }
 
+  setStatusFilter(status: string) { this.activeStatus = status; this.persistFilters(); this.fetch(); }
+  onBankFilterChange(bankId: string | null) {
+    this.selectedBankId = bankId;
+    this.selectedBranchId = null;
+    this.persistFilters();
+    this.fetch();
+  }
+  onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(); }
+
+  hasActiveFilters(): boolean {
+    return !!this.searchQuery || this.activeStatus !== 'ALL' || !!this.selectedBankId || !!this.selectedBranchId;
+  }
+
+  clearFilters() {
+    this.searchQuery = '';
+    this.activeStatus = 'ALL';
+    this.selectedBankId = null;
+    this.selectedBranchId = null;
+    this.persistFilters();
+    this.fetch();
+  }
+
+  pendingStatusToggle: any = null;
+  showStatusConfirm = false;
+  isTogglingStatus = false;
+
   toggleStatus(u: any) {
+    this.pendingStatusToggle = u;
+    this.showStatusConfirm = true;
+  }
+
+  cancelStatusToggle() {
+    this.showStatusConfirm = false;
+    this.pendingStatusToggle = null;
+  }
+
+  confirmStatusToggle() {
+    const u = this.pendingStatusToggle;
+    if (!u) return;
     u.isUpdating = true;
+    this.isTogglingStatus = true;
     this.cdr.detectChanges();
     this.http.patch(`/users/${u.id}/status`, { isActive: !u.isActive })
-      .pipe(takeUntil(this.destroy$), finalize(() => { u.isUpdating = false; this.cdr.detectChanges(); }))
+      .pipe(takeUntil(this.destroy$), finalize(() => {
+        u.isUpdating = false;
+        this.isTogglingStatus = false;
+        this.showStatusConfirm = false;
+        this.pendingStatusToggle = null;
+        this.cdr.detectChanges();
+      }))
       .subscribe({
         next: () => { u.isActive = !u.isActive; this.cdr.detectChanges(); },
         error: () => this.cdr.detectChanges(),
@@ -287,15 +414,17 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   }
 
   navigate(u: any) {
-    // Navigate to the existing admin-detail page with the correct bank/branch context
+    // Navigate to the shared user-detail page with the correct bank/branch context
     const bankId   = u.bankId   || this.myBankId   || '';
     const branchId = u.branchId || this.myBranchId || '';
     if (branchId && bankId) {
-      this.router.navigate(['/banks', bankId, 'branches', branchId, 'staff', u.id]);
+      // Keeps the sidebar on "Manage Users" instead of jumping to "Banks" —
+      // the target route only lives under /banks/... for routing reasons.
+      this.router.navigate(['/banks', bankId, 'branches', branchId, 'staff', u.id], { queryParams: { from: '/users' } });
     } else if (bankId) {
-      this.router.navigate(['/banks', bankId, 'admins', u.id]);
+      this.router.navigate(['/banks', bankId, 'users', u.id], { queryParams: { from: '/users' } });
     } else {
-      // System-level user (super admin) — use generic admin path with no bankId
+      // System-level user (super admin) — no bank context
       this.router.navigate(['/users', u.id]);
     }
   }

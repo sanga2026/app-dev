@@ -1,0 +1,231 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+  <div class="mb-6">
+    <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ 'PLATFORM_SETTINGS.TITLE' | translate }}</h1>
+    <p class="text-sm text-slate-400 mt-1">{{ 'PLATFORM_SETTINGS.SUBTITLE' | translate }}</p>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-primary-500 to-indigo-500 shadow-lg shadow-primary-500/30">
+      <i class="pi pi-comments text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.CHAT_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.CHAT_DESC' | translate }}</p>
+    </div>
+    <button type="button" (click)="toggleChat()" [disabled]="saving"
+            class="relative shrink-0 w-10 h-[22px] rounded-full transition-colors disabled:opacity-50"
+            [ngClass]="chatEnabled ? 'bg-primary-600' : 'bg-slate-300 dark:bg-slate-600'">
+      <span class="absolute top-[3px] left-[3px] w-4 h-4 rounded-full bg-white shadow transition-transform"
+            [ngClass]="chatEnabled ? 'translate-x-[18px]' : 'translate-x-0'"></span>
+    </button>
+  </div>
+
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi" [ngClass]="chatEnabled ? 'pi-check-circle text-emerald-500' : 'pi-info-circle'"></i>
+    {{ (chatEnabled ? 'PLATFORM_SETTINGS.CHAT_ON_HINT' : 'PLATFORM_SETTINGS.CHAT_OFF_HINT') | translate }}
+  </p>
+
+  <!-- Retention -->
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4 mt-6">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30">
+      <i class="pi pi-history text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.RETENTION_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.RETENTION_DESC' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <input type="number" min="0" [(ngModel)]="retentionDays" [placeholder]="'PLATFORM_SETTINGS.RETENTION_PLACEHOLDER' | translate"
+             class="w-24 px-3 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      <button (click)="saveRetention()" [disabled]="savingRetention" class="btn-primary px-3 py-2 text-sm disabled:opacity-50">
+        <i *ngIf="savingRetention" class="pi pi-spin pi-spinner"></i>
+        <span *ngIf="!savingRetention">{{ 'COMMON.SAVE' | translate }}</span>
+      </button>
+    </div>
+  </div>
+
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi pi-info-circle"></i>
+    {{ (retentionDays ? 'PLATFORM_SETTINGS.RETENTION_ON_HINT' : 'PLATFORM_SETTINGS.RETENTION_OFF_HINT') | translate: { days: retentionDays } }}
+  </p>
+
+  <!-- Notifications -->
+  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-8 mb-3">{{ 'PLATFORM_SETTINGS.SECTION_NOTIFICATIONS' | translate }}</p>
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-rose-500 to-pink-500 shadow-lg shadow-rose-500/30">
+      <i class="pi pi-bell text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.NOTIFICATIONS_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.NOTIFICATIONS_DESC' | translate }}</p>
+    </div>
+    <button type="button" (click)="toggleNotifications()" [disabled]="savingNotifications"
+            class="relative shrink-0 w-10 h-[22px] rounded-full transition-colors disabled:opacity-50"
+            [ngClass]="notificationsEnabled ? 'bg-primary-600' : 'bg-slate-300 dark:bg-slate-600'">
+      <span class="absolute top-[3px] left-[3px] w-4 h-4 rounded-full bg-white shadow transition-transform"
+            [ngClass]="notificationsEnabled ? 'translate-x-[18px]' : 'translate-x-0'"></span>
+    </button>
+  </div>
+
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi" [ngClass]="notificationsEnabled ? 'pi-check-circle text-emerald-500' : 'pi-info-circle'"></i>
+    {{ (notificationsEnabled ? 'PLATFORM_SETTINGS.NOTIFICATIONS_ON_HINT' : 'PLATFORM_SETTINGS.NOTIFICATIONS_OFF_HINT') | translate }}
+  </p>
+
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4 mt-6">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30">
+      <i class="pi pi-history text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.NOTIFICATION_RETENTION_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.NOTIFICATION_RETENTION_DESC' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <input type="number" min="0" [(ngModel)]="notificationRetentionDays" [placeholder]="'PLATFORM_SETTINGS.RETENTION_PLACEHOLDER' | translate"
+             class="w-24 px-3 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      <button (click)="saveNotificationRetention()" [disabled]="savingNotificationRetention" class="btn-primary px-3 py-2 text-sm disabled:opacity-50">
+        <i *ngIf="savingNotificationRetention" class="pi pi-spin pi-spinner"></i>
+        <span *ngIf="!savingNotificationRetention">{{ 'COMMON.SAVE' | translate }}</span>
+      </button>
+    </div>
+  </div>
+
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi pi-info-circle"></i>
+    {{ (notificationRetentionDays ? 'PLATFORM_SETTINGS.NOTIFICATION_RETENTION_ON_HINT' : 'PLATFORM_SETTINGS.NOTIFICATION_RETENTION_OFF_HINT') | translate: { days: notificationRetentionDays } }}
+  </p>
+
+  <!-- Upload size -->
+  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-8 mb-3">{{ 'PLATFORM_SETTINGS.SECTION_UPLOADS' | translate }}</p>
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-sky-500 to-blue-500 shadow-lg shadow-sky-500/30">
+      <i class="pi pi-cloud-upload text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.UPLOAD_SIZE_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.UPLOAD_SIZE_DESC' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="relative">
+        <input type="number" min="1" max="25" [(ngModel)]="maxUploadSizeMb"
+               class="w-20 pl-3 pr-8 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">MB</span>
+      </div>
+      <button (click)="saveUploadSize()" [disabled]="savingUploadSize" class="btn-primary px-3 py-2 text-sm disabled:opacity-50">
+        <i *ngIf="savingUploadSize" class="pi pi-spin pi-spinner"></i>
+        <span *ngIf="!savingUploadSize">{{ 'COMMON.SAVE' | translate }}</span>
+      </button>
+    </div>
+  </div>
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi pi-info-circle"></i>
+    {{ 'PLATFORM_SETTINGS.UPLOAD_SIZE_HINT' | translate: { mb: maxUploadSizeMb } }}
+  </p>
+
+  <!-- Default page size -->
+  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-8 mb-3">{{ 'PLATFORM_SETTINGS.SECTION_PAGINATION' | translate }}</p>
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30">
+      <i class="pi pi-table text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.PAGE_SIZE_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.PAGE_SIZE_DESC' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="relative">
+        <input type="number" min="5" max="100" [(ngModel)]="defaultPageSize"
+               class="w-20 pl-3 pr-8 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">{{ 'PLATFORM_SETTINGS.PAGE_SIZE_UNIT' | translate }}</span>
+      </div>
+      <button (click)="savePageSize()" [disabled]="savingPageSize" class="btn-primary px-3 py-2 text-sm disabled:opacity-50">
+        <i *ngIf="savingPageSize" class="pi pi-spin pi-spinner"></i>
+        <span *ngIf="!savingPageSize">{{ 'COMMON.SAVE' | translate }}</span>
+      </button>
+    </div>
+  </div>
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi pi-info-circle"></i>
+    {{ 'PLATFORM_SETTINGS.PAGE_SIZE_HINT' | translate: { count: defaultPageSize } }}
+  </p>
+
+  <!-- Ticket SLA -->
+  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-8 mb-3">{{ 'PLATFORM_SETTINGS.SECTION_TICKETS' | translate }}</p>
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
+    <div class="flex items-center gap-4 mb-4">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-violet-500 to-purple-500 shadow-lg shadow-violet-500/30">
+        <i class="pi pi-ticket text-white text-lg"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.SLA_TITLE' | translate }}</p>
+        <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.SLA_DESC' | translate }}</p>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div>
+        <label class="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-1 block">{{ 'PLATFORM_SETTINGS.SLA_URGENT' | translate }}</label>
+        <div class="relative">
+          <input type="number" min="1" [(ngModel)]="slaHours.URGENT"
+                 class="w-full pl-3 pr-6 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+          <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400">h</span>
+        </div>
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-amber-500 uppercase tracking-widest mb-1 block">{{ 'PLATFORM_SETTINGS.SLA_HIGH' | translate }}</label>
+        <div class="relative">
+          <input type="number" min="1" [(ngModel)]="slaHours.HIGH"
+                 class="w-full pl-3 pr-6 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+          <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400">h</span>
+        </div>
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-blue-500 uppercase tracking-widest mb-1 block">{{ 'PLATFORM_SETTINGS.SLA_MEDIUM' | translate }}</label>
+        <div class="relative">
+          <input type="number" min="1" [(ngModel)]="slaHours.MEDIUM"
+                 class="w-full pl-3 pr-6 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+          <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400">h</span>
+        </div>
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block">{{ 'PLATFORM_SETTINGS.SLA_LOW' | translate }}</label>
+        <div class="relative">
+          <input type="number" min="1" [(ngModel)]="slaHours.LOW"
+                 class="w-full pl-3 pr-6 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+          <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-slate-400">h</span>
+        </div>
+      </div>
+    </div>
+    <div class="flex justify-end mt-4">
+      <button (click)="saveSla()" [disabled]="savingSla" class="btn-primary px-4 py-2 text-sm disabled:opacity-50">
+        <i *ngIf="savingSla" class="pi pi-spin pi-spinner"></i>
+        <span *ngIf="!savingSla">{{ 'COMMON.SAVE' | translate }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Login security -->
+  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-8 mb-3">{{ 'PLATFORM_SETTINGS.SECTION_SECURITY' | translate }}</p>
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-rose-500 to-red-500 shadow-lg shadow-rose-500/30">
+      <i class="pi pi-lock text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-bold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.MAX_LOGIN_ATTEMPTS_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.MAX_LOGIN_ATTEMPTS_DESC' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="relative">
+        <input type="number" min="1" max="10" [(ngModel)]="maxLoginAttempts"
+               class="w-20 pl-3 pr-8 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      </div>
+      <button (click)="saveMaxLoginAttempts()" [disabled]="savingMaxLoginAttempts" class="btn-primary px-3 py-2 text-sm disabled:opacity-50">
+        <i *ngIf="savingMaxLoginAttempts" class="pi pi-spin pi-spinner"></i>
+        <span *ngIf="!savingMaxLoginAttempts">{{ 'COMMON.SAVE' | translate }}</span>
+      </button>
+    </div>
+  </div>
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi pi-info-circle"></i>
+    {{ 'PLATFORM_SETTINGS.MAX_LOGIN_ATTEMPTS_HINT' | translate: { count: maxLoginAttempts } }}
+  </p>
+</div>

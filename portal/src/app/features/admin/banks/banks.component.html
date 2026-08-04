@@ -1,0 +1,833 @@
+
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <!-- Header — matches the plain flowing header pattern used across the app (e.g. Account Products) -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
+    <div>
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">
+        {{ 'BANKS.TITLE' | translate }}
+      </h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+        {{ 'BANKS.SUBTITLE' | translate }}
+      </p>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <ng-container *appHasPermission="['banks', 'create']">
+        <button (click)="showOnboardModal = true; currentStepIndex = 0" class="btn-primary px-4 py-2 text-sm gap-2">
+          <i class="pi pi-plus text-xs"></i> {{ 'BANKS.BUTTON_ONBOARD' | translate }}
+        </button>
+      </ng-container>
+    </div>
+  </div>
+
+  <!-- Search — own filter row below the header. -->
+  <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
+    <div class="relative flex-1">
+      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-primary-500 transition-colors"></i>
+      <input type="text" [placeholder]="'BANKS.SEARCH_PLACEHOLDER' | translate" (input)="onSearch($event)" [value]="searchQuery"
+        style="padding-left: 2.5rem !important"
+        class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+               bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+               outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+    </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+  </div>
+
+  <!-- Status filter — its own row below the search row. -->
+  <div class="flex items-center gap-1.5 flex-wrap mb-4">
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+            [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
+            [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
+            [class.text-slate-500]="statusFilter !== f.value">
+      {{ f.label }}
+    </button>
+  </div>
+
+  <div class="card overflow-hidden [&_.p-datatable]:!bg-transparent [&_.p-datatable-wrapper]:!bg-transparent [&_table]:!bg-transparent [&_.p-datatable-tbody>tr]:!bg-transparent [&_.p-datatable-thead>tr>th]:!bg-slate-50/80 dark:[&_.p-datatable-thead>tr>th]:!bg-slate-800/60 [&_.p-datatable-tbody>tr:hover]:!bg-blue-50/40 dark:[&_.p-datatable-tbody>tr:hover]:!bg-blue-900/10">
+
+    <div *ngIf="banks.length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="banks.length" [total]="total"></app-record-count>
+    </div>
+
+    <p-table
+      [value]="banks"
+      [loading]="isLoading"
+      [rows]="limit"
+      styleClass="data-table p-datatable-sm p-datatable-borderless w-full"
+      responsiveLayout="scroll"
+    >
+      <ng-template pTemplate="header">
+        <tr>
+          <th>{{ 'BANKS.TABLE.NAME' | translate }}</th>
+          <th>{{ 'BANKS.TABLE.CODE' | translate }}</th>
+          <th>{{ 'BANKS.TABLE.PLAN' | translate }}</th>
+          <th>{{ 'BANKS.TABLE.CREATED' | translate }}</th>
+          <th>{{ 'BANKS.TABLE.DEPLOY_STATUS' | translate }}</th>
+          <th>{{ 'BANKS.TABLE.STATUS' | translate }}</th>
+          <th class="text-right">{{ 'BANKS.TABLE.ACTIONS' | translate }}</th>
+        </tr>
+      </ng-template>
+
+      <ng-template pTemplate="body" let-bank>
+        <tr
+          (click)="navigateToBank(bank.id)"
+          class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer"
+        >
+          <td>
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded-full bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white font-bold text-[10px] uppercase shrink-0">
+                {{ bank.name | slice: 0 : 2 }}
+              </div>
+              <span class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ bank.name }}</span>
+            </div>
+          </td>
+
+          <td>
+            <span class="font-mono text-xs font-bold text-primary-600 dark:text-primary-400
+                         bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded-lg">
+              {{ bank.ifscPrefix || '—' }}
+            </span>
+          </td>
+
+          <td>
+            <span
+              class="badge text-[10px]"
+              [ngClass]="{
+                'badge-gray': bank.subscription?.plan === 'SILVER',
+                'badge-amber': bank.subscription?.plan === 'GOLD',
+                'badge-purple': bank.subscription?.plan === 'PLATINUM'
+              }"
+            >
+              {{ bank.subscription?.plan || '—' }}
+            </span>
+          </td>
+
+          <td class="text-slate-500 dark:text-slate-400">
+            {{ bank.createdAt | date: 'MMM dd, yyyy' }}
+          </td>
+
+          <td>
+            <span
+              class="badge text-[10px]"
+              [ngClass]="deploymentStatusOf(bank) === 'DRAFT' ? 'badge-amber' : 'badge-green'"
+              [pTooltip]="(deploymentStatusOf(bank) === 'DRAFT' ? 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE' : '') | translate"
+              tooltipPosition="top"
+            >
+              {{ (deploymentStatusOf(bank) === 'DRAFT' ? 'BANK_DETAIL.DEPLOY.DRAFT_BADGE' : 'BANK_DETAIL.DEPLOY.ACTIVE_BADGE') | translate }}
+            </span>
+          </td>
+
+          <td (click)="$event.stopPropagation()">
+            <div class="flex items-center gap-2.5">
+
+              <button
+                *appHasPermission="['banks', 'update']"
+                type="button"
+                (click)="toggleBankStatus(bank)"
+                [disabled]="bank.isUpdatingStatus"
+                class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60"
+                [ngClass]="bank.isActive ? 'bg-green-500 dark:bg-green-600' : 'bg-gray-300 dark:bg-gray-700'"
+              >
+                <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow flex items-center justify-center transition-transform duration-200"
+                      [ngClass]="bank.isActive ? 'translate-x-4' : 'translate-x-0'">
+                  <i *ngIf="bank.isUpdatingStatus" class="pi pi-spinner pi-spin text-[8px] text-blue-600"></i>
+                </span>
+              </button>
+
+              <span
+                class="text-[10px] font-bold uppercase tracking-widest w-16"
+                [ngClass]="bank.isActive ? 'text-green-600 dark:text-green-400' : 'text-gray-500'"
+              >
+                <ng-container *ngIf="bank.isUpdatingStatus; else statusText">
+                  {{ 'COMMON.ACTIONS.SAVING' | translate }}
+                </ng-container>
+
+                <ng-template #statusText>
+                  {{ (bank.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.SUSPENDED') | translate }}
+                </ng-template>
+              </span>
+            </div>
+          </td>
+
+          <td class="text-right">
+            <button class="h-8 w-8 text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded transition-colors focus:outline-none">
+              <i class="pi pi-chevron-right text-xs"></i>
+            </button>
+          </td>
+        </tr>
+      </ng-template>
+
+      <ng-template pTemplate="emptymessage">
+        <tr>
+          <td colspan="7" class="text-center py-12">
+            <div class="flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
+              <i class="pi pi-building text-4xl mb-3 opacity-50"></i>
+              <h3 class="text-base font-semibold text-slate-600 dark:text-slate-300">
+                {{ 'BANKS.EMPTY.TITLE' | translate }}
+              </h3>
+              <p class="text-xs mt-1 mb-3">{{ 'BANKS.EMPTY.SUBTITLE' | translate }}</p>
+            </div>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+
+    <div *ngIf="banks.length > 0" class="p-3 border-t border-slate-100 dark:border-slate-800 flex justify-center bg-slate-50/50 dark:bg-slate-800/50">
+      <div *ngIf="hasMoreBanks" appInfiniteScroll [scrollDisabled]="isLoadingMore" (scrolled)="loadMoreBanks()"
+           class="flex justify-center items-center gap-2 min-h-[32px]">
+        <ng-container *ngIf="isLoadingMore">
+          <i class="pi pi-spinner animate-spin text-slate-400 text-sm"></i>
+          <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+        </ng-container>
+      </div>
+      <span *ngIf="!hasMoreBanks && banks.length >= limit" class="text-[10px] text-slate-400 font-medium tracking-wide uppercase">
+        {{ 'BANKS.ALL_LOADED' | translate }}
+      </span>
+    </div>
+  </div>
+</div>
+
+<p-dialog
+  [(visible)]="showOnboardModal"
+  [modal]="true"
+  appendTo="body"
+  position="center"
+  [style]="{ width: '680px', maxWidth: '95vw' }"
+  [draggable]="false"
+  [resizable]="false"
+  [showHeader]="false"
+  [closable]="false"
+  contentStyleClass="p-0 bg-transparent"
+>
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl
+              border border-slate-200 dark:border-slate-700
+              flex flex-col overflow-hidden animate-scale-in">
+
+    <!-- ── Modal Header ──────────────────────────────────────── -->
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800
+                flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30
+                    flex items-center justify-center
+                    border border-primary-100 dark:border-primary-800/50">
+          <i class="pi pi-building-columns text-primary-600 dark:text-primary-400 text-base"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white leading-none">
+            {{ 'BANKS.MODAL_TITLE' | translate }}
+          </h2>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+            {{ 'COMMON.MISC.STEP' | translate }} {{ currentStepIndex + 1 }}
+            {{ 'COMMON.MISC.OF' | translate }} 4
+          </p>
+        </div>
+      </div>
+      <button (click)="showOnboardModal = false"
+              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700
+                     dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <!-- ── Step Indicator ────────────────────────────────────── -->
+    <div class="px-6 pt-5 pb-1 shrink-0">
+      <div class="flex items-center">
+        <ng-container *ngFor="let step of steps; let i = index; let last = last">
+          <!-- Step bubble -->
+          <div class="flex flex-col items-center gap-1.5 relative">
+            <div class="w-8 h-8 rounded-full border-2 flex items-center justify-center
+                        transition-all duration-300 text-xs font-bold"
+                 [class.border-primary-600]="currentStepIndex >= i"
+                 [class.bg-primary-600]="currentStepIndex > i"
+                 [class.text-white]="currentStepIndex > i"
+                 [class.text-primary-600]="currentStepIndex === i"
+                 [class.bg-white]="currentStepIndex === i"
+                 [class.dark:bg-slate-900]="currentStepIndex === i"
+                 [class.shadow-brand-sm]="currentStepIndex === i"
+                 [class.border-slate-200]="currentStepIndex < i"
+                 [class.dark:border-slate-700]="currentStepIndex < i"
+                 [class.text-slate-400]="currentStepIndex < i"
+                 [class.bg-transparent]="currentStepIndex < i">
+              <i *ngIf="currentStepIndex > i" class="pi pi-check text-[11px] font-bold"></i>
+              <span *ngIf="currentStepIndex <= i">{{ i + 1 }}</span>
+            </div>
+            <span class="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap"
+                  [class.text-primary-600]="currentStepIndex >= i"
+                  [class.dark:text-primary-400]="currentStepIndex >= i"
+                  [class.text-slate-400]="currentStepIndex < i"
+                  [class.dark:text-slate-600]="currentStepIndex < i">
+              {{ step | translate }}
+            </span>
+          </div>
+
+          <!-- Connector line -->
+          <div *ngIf="!last" class="flex-1 h-[2px] mx-2 mb-5 rounded-full transition-all duration-500"
+               [class.bg-primary-500]="currentStepIndex > i"
+               [class.bg-slate-200]="currentStepIndex <= i"
+               [class.dark:bg-slate-700]="currentStepIndex <= i">
+          </div>
+        </ng-container>
+      </div>
+    </div>
+
+    <!-- ── Form Body ──────────────────────────────────────────── -->
+    <div class="px-6 pb-2 overflow-y-auto modal-scrollbar"
+         style="max-height: calc(100vh - 280px); min-height: 200px">
+      <form [formGroup]="onboardForm">
+
+        <!-- ── STEP 1: Identity ── -->
+        <div *ngIf="currentStepIndex === 0" formGroupName="identity"
+             class="space-y-4 py-4 animate-fade-in-up">
+
+          <!-- Bank Name — full width -->
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.BANK_NAME' | translate }} <span class="text-red-500">*</span></label>
+            <div class="input-icon-wrap">
+              <i class="pi pi-building"></i>
+              <input type="text" formControlName="name" maxlength="255"
+                     [placeholder]="'BANKS.FORM.BANK_NAME' | translate"
+                     [class.border-red-400]="isFieldInvalid('identity','name')"
+                     [class.dark:border-red-600]="isFieldInvalid('identity','name')" />
+            </div>
+            <ng-container *ngIf="isFieldInvalid('identity','name')">
+              <p class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ 'BANKS.VALIDATION.NAME_REQUIRED' | translate }}
+              </p>
+            </ng-container>
+          </div>
+
+          <!-- IFSC + Tax ID -->
+          <div class="grid grid-cols-2 gap-4">
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.IFSC_PREFIX' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+              <input type="text" formControlName="ifscPrefix"
+                     placeholder="SBIN" maxlength="4"
+                     style="text-transform:uppercase"
+                     [class.border-red-400]="isFieldInvalid('identity','ifscPrefix')" />
+              <p *ngIf="isFieldInvalid('identity','ifscPrefix')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ 'BANKS.VALIDATION.IFSC_INVALID' | translate }}
+              </p>
+            </div>
+
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.TAX_ID' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+              <input type="text" formControlName="taxIdentifier"
+                     placeholder="27ABCDE1234F111" maxlength="15"
+                     style="text-transform:uppercase"
+                     [class.border-red-400]="isFieldInvalid('identity','taxIdentifier')" />
+              <p *ngIf="isFieldInvalid('identity','taxIdentifier')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ 'BANKS.VALIDATION.TAX_INVALID' | translate }}
+              </p>
+            </div>
+          </div>
+
+          <!-- CIN -->
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.REGISTRATION_NUMBER' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+            <input type="text" formControlName="registrationNumber"
+                   placeholder="U74140KA2026PLC123456" maxlength="21"
+                   style="text-transform:uppercase"
+                   [class.border-red-400]="isFieldInvalid('identity','registrationNumber')" />
+            <p *ngIf="isFieldInvalid('identity','registrationNumber')"
+               class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>
+              {{ 'BANKS.VALIDATION.CIN_INVALID' | translate }}
+            </p>
+          </div>
+
+          <!-- RBI License + SWIFT Code -->
+          <div class="grid grid-cols-2 gap-4">
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.RBI_LICENSE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+              <input type="text" formControlName="rbiLicenseNumber"
+                     placeholder="BR.No.1234" maxlength="30"
+                     style="text-transform:uppercase"
+                     [class.border-red-400]="isFieldInvalid('identity','rbiLicenseNumber')" />
+              <p *ngIf="isFieldInvalid('identity','rbiLicenseNumber')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ 'BANKS.VALIDATION.RBI_LICENSE_INVALID' | translate }}
+              </p>
+            </div>
+
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.SWIFT_CODE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+              <input type="text" formControlName="swiftCode"
+                     placeholder="SBININBB" maxlength="11"
+                     style="text-transform:uppercase"
+                     [class.border-red-400]="isFieldInvalid('identity','swiftCode')" />
+              <p *ngIf="isFieldInvalid('identity','swiftCode')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ 'BANKS.VALIDATION.SWIFT_INVALID' | translate }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Sector + Website -->
+          <div class="grid grid-cols-2 gap-4">
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.CATEGORY' | translate }} <span class="text-red-500">*</span></label>
+              <select formControlName="bankCategory"
+                      [class.border-red-400]="isFieldInvalid('identity','bankCategory')">
+                <option *ngFor="let c of bankCategories" [value]="c.value">{{ c.label }}</option>
+              </select>
+              <p *ngIf="isFieldInvalid('identity','bankCategory')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ errorMsg('identity','bankCategory','Category') }}
+              </p>
+            </div>
+
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.WEBSITE' | translate }}</label>
+              <div class="input-icon-wrap">
+                <i class="pi pi-globe"></i>
+                <input type="text" formControlName="website" placeholder="www.bank.com" maxlength="255" />
+              </div>
+            </div>
+          </div>
+
+          <!-- PAN + Base Currency -->
+          <div class="grid grid-cols-2 gap-4">
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.PAN' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+              <input type="text" formControlName="panNumber"
+                     placeholder="ABCDE1234F" maxlength="10"
+                     style="text-transform:uppercase"
+                     [class.border-red-400]="isFieldInvalid('identity','panNumber')" />
+              <p *ngIf="isFieldInvalid('identity','panNumber')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                Invalid PAN format (e.g. ABCDE1234F)
+              </p>
+            </div>
+
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.BASE_CURRENCY' | translate }} <span class="text-red-500">*</span>
+                <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'BANKS.FORM.IMMUTABLE_HINT' | translate }}</span>
+              </label>
+              <select formControlName="baseCurrency"
+                      [class.border-red-400]="isFieldInvalid('identity','baseCurrency')">
+                <option *ngFor="let c of currencies" [value]="c.code">{{ c.code }} — {{ c.name }}</option>
+              </select>
+              <p *ngIf="isFieldInvalid('identity','baseCurrency')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ errorMsg('identity','baseCurrency','Base Currency') }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Timezone + Established Date -->
+          <div class="grid grid-cols-2 gap-4">
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.TIMEZONE' | translate }} <span class="text-red-500">*</span>
+                <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'BANKS.FORM.IMMUTABLE_HINT' | translate }}</span>
+              </label>
+              <select formControlName="timezone"
+                      [class.border-red-400]="isFieldInvalid('identity','timezone')">
+                <option *ngFor="let tz of timezones" [value]="tz">{{ tz }}</option>
+              </select>
+              <p *ngIf="isFieldInvalid('identity','timezone')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ errorMsg('identity','timezone','Timezone') }}
+              </p>
+            </div>
+
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.ESTABLISHED_DATE' | translate }}
+                <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
+              </label>
+              <input type="date" formControlName="establishedDate" [max]="today" />
+            </div>
+          </div>
+        </div>
+
+        <!-- ── STEP 2: Contact ── -->
+        <div *ngIf="currentStepIndex === 1" formGroupName="contact"
+             class="space-y-4 py-4 animate-fade-in-up">
+
+          <!-- Email -->
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.HQ_EMAIL' | translate }} <span class="text-red-500">*</span></label>
+            <div class="input-icon-wrap">
+              <i class="pi pi-envelope"></i>
+              <input type="email" formControlName="hqEmail" maxlength="100"
+                     placeholder="admin@bank.com"
+                     [class.border-red-400]="isFieldInvalid('contact','hqEmail')" />
+            </div>
+            <p *ngIf="isFieldInvalid('contact','hqEmail')"
+               class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>
+              {{ 'BANKS.VALIDATION.EMAIL_INVALID' | translate }}
+            </p>
+          </div>
+
+          <!-- Phone -->
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.HQ_PHONE' | translate }} <span class="text-red-500">*</span></label>
+            <div class="flex gap-2">
+              <select formControlName="phoneCode"
+                      class="w-28 flex-shrink-0 rounded-xl border border-slate-200 dark:border-slate-700
+                             bg-slate-50 dark:bg-slate-800/60 text-sm px-2 py-2.5 outline-none
+                             focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20">
+                <option *ngFor="let code of countryCodes" [value]="code.value">{{ code.label }}</option>
+              </select>
+              <input type="tel" inputmode="numeric" appDigitsOnly formControlName="hqPhone"
+                     placeholder="9999999999" maxlength="10"
+                     [class.border-red-400]="isFieldInvalid('contact','hqPhone')" />
+            </div>
+            <p *ngIf="isFieldInvalid('contact','hqPhone')"
+               class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>
+              {{ 'BANKS.VALIDATION.PHONE_INVALID' | translate }}
+            </p>
+          </div>
+
+          <!-- Address Line 1 -->
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.ADDRESS_1' | translate }} <span class="text-red-500">*</span></label>
+            <div class="input-icon-wrap">
+              <i class="pi pi-map-marker"></i>
+              <input type="text" formControlName="addressLine1" maxlength="255"
+                     placeholder="Building / Street / Area"
+                     [class.border-red-400]="isFieldInvalid('contact','addressLine1')" />
+            </div>
+            <p *ngIf="isFieldInvalid('contact','addressLine1')"
+               class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>
+              {{ 'BANKS.VALIDATION.ADDRESS_REQUIRED' | translate }}
+            </p>
+          </div>
+
+          <!-- Address Line 2 (optional) -->
+          <div class="form-group">
+            <label>
+              {{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_2_LABEL' | translate }}
+              <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+            </label>
+            <input type="text" formControlName="addressLine2" maxlength="255"
+                   placeholder="Landmark, Area, Floor etc." />
+          </div>
+
+          <!-- Cascade: Country → State → City → Village (2-col grid) -->
+          <div class="grid grid-cols-2 gap-3">
+
+            <!-- Country -->
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.COUNTRY' | translate }} <span class="text-red-500">*</span></label>
+              <select formControlName="countryCode"
+                      (change)="onCountryChange($any($event.target).value)"
+                      [class.border-red-400]="isFieldInvalid('contact','countryCode')">
+                <option value="">{{ isLoadingCountries ? ('COMMON.MISC.LOADING' | translate) : ('GEOGRAPHY.SELECT_COUNTRY' | translate) }}</option>
+                <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
+              </select>
+              <p *ngIf="isFieldInvalid('contact','countryCode')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ errorMsg('contact','countryCode','Country') }}
+              </p>
+            </div>
+
+            <!-- State -->
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.STATE' | translate }} <span class="text-red-500">*</span></label>
+              <select formControlName="stateId"
+                      (change)="onStateChange($any($event.target).value)"
+                      [class.border-red-400]="isFieldInvalid('contact','stateId')">
+                <option value="">{{ isLoadingStates ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.STATES.SELECT' | translate) }}</option>
+                <option *ngFor="let s of states" [value]="s.id">{{ s.name }}</option>
+              </select>
+              <p *ngIf="isFieldInvalid('contact','stateId')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ 'BANKS.VALIDATION.STATE_REQUIRED' | translate }}
+              </p>
+            </div>
+
+            <!-- City -->
+            <div class="form-group">
+              <label>{{ 'BANKS.FORM.CITY' | translate }} <span class="text-red-500">*</span></label>
+              <select formControlName="city"
+                      (change)="onCityChange($any($event.target).value)"
+                      [class.border-red-400]="isFieldInvalid('contact','city')">
+                <option value="">{{ isLoadingCities ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.CITIES.SELECT' | translate) }}</option>
+                <option *ngFor="let city of filteredCities" [value]="city.id">{{ city.name }}</option>
+              </select>
+              <p *ngIf="isFieldInvalid('contact','city')"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                {{ 'BANKS.VALIDATION.CITY_REQUIRED' | translate }}
+              </p>
+            </div>
+
+            <!-- Village (optional) -->
+            <div class="form-group">
+              <label>
+                {{ 'BRANCH_DETAIL.GENERAL.LABELS.VILLAGE' | translate }}
+                <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+              </label>
+              <select formControlName="village"
+                      (change)="onVillageChange($any($event.target).value)">
+                <option value="">{{ isLoadingVillages ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.VILLAGES.SELECT' | translate) }}</option>
+                <option *ngFor="let v of filteredVillages" [value]="v.id">{{ v.name }}</option>
+              </select>
+            </div>
+
+          </div>
+
+          <!-- Postal Code — full width, after the cascade -->
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.POSTAL_CODE' | translate }} <span class="text-red-500">*</span></label>
+            <div class="input-icon-wrap">
+              <i class="pi pi-hashtag"></i>
+              <input type="text" formControlName="postalCode"
+                     placeholder="560001" maxlength="6"
+                     [class.border-red-400]="isFieldInvalid('contact','postalCode')" />
+            </div>
+            <p *ngIf="isFieldInvalid('contact','postalCode')"
+               class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>
+              {{ 'BANKS.VALIDATION.POSTAL_INVALID' | translate }}
+            </p>
+          </div>
+
+        </div>
+
+        <!-- ── STEP 3: Plan ── -->
+        <div *ngIf="currentStepIndex === 2" class="py-4 animate-fade-in-up" formGroupName="plan">
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4 font-medium">
+            Choose the subscription tier for this bank. You can upgrade at any time.
+          </p>
+
+          <div *ngIf="isLoadingPlans" class="text-xs text-slate-400 py-4 text-center">Loading plans...</div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div *ngFor="let plan of availablePlans"
+                 (click)="selectPlan(plan.id)"
+                 class="relative rounded-2xl border-2 p-4 cursor-pointer transition-all duration-200
+                        flex flex-col gap-3 group"
+                 [class.border-primary-500]="onboardForm.get('plan.planId')?.value === plan.id"
+                 [class.bg-primary-50]="onboardForm.get('plan.planId')?.value === plan.id"
+                 [class.dark:bg-primary-900\/20]="onboardForm.get('plan.planId')?.value === plan.id"
+                 [class.shadow-brand-sm]="onboardForm.get('plan.planId')?.value === plan.id"
+                 [class.scale-[1.02]]="onboardForm.get('plan.planId')?.value === plan.id"
+                 [class.border-slate-200]="onboardForm.get('plan.planId')?.value !== plan.id"
+                 [class.dark:border-slate-700]="onboardForm.get('plan.planId')?.value !== plan.id"
+                 [class.hover:border-primary-300]="onboardForm.get('plan.planId')?.value !== plan.id">
+
+              <!-- Selected check -->
+              <div *ngIf="onboardForm.get('plan.planId')?.value === plan.id"
+                   class="absolute top-3 right-3 w-5 h-5 rounded-full bg-primary-600
+                          flex items-center justify-center shadow-sm">
+                <i class="pi pi-check text-[9px] text-white font-bold"></i>
+              </div>
+
+              <!-- Plan name with icon -->
+              <div class="flex flex-col gap-1">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-1"
+                     [class.bg-slate-100]="plan.code === 'SILVER'"
+                     [class.dark:bg-slate-800]="plan.code === 'SILVER'"
+                     [class.bg-yellow-100]="plan.code === 'GOLD'"
+                     [class.dark:bg-yellow-900\/30]="plan.code === 'GOLD'"
+                     [class.bg-purple-100]="plan.code === 'PLATINUM'"
+                     [class.dark:bg-purple-900\/30]="plan.code === 'PLATINUM'">
+                  <i class="pi pi-star-fill text-lg"
+                     [class.text-slate-500]="plan.code === 'SILVER'"
+                     [class.text-yellow-500]="plan.code === 'GOLD'"
+                     [class.text-purple-600]="plan.code === 'PLATINUM'"></i>
+                </div>
+                <span class="text-sm font-bold text-slate-900 dark:text-white">{{ plan.name }}</span>
+                <span class="text-xs font-bold text-primary-600 dark:text-primary-400">₹{{ plan.basePriceMonthly | number }}/mo</span>
+                <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded self-start"
+                      [ngClass]="{
+                        'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': plan.billingModel === 'TIERED',
+                        'bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-400': plan.billingModel === 'PAY_AS_YOU_GO',
+                        'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-900/20 dark:text-fuchsia-400': plan.billingModel === 'CUSTOM'
+                      }">
+                  {{ plan.billingModel === 'PAY_AS_YOU_GO' ? ('SUBSCRIPTION_PLANS.MODEL.PAYG' | translate) : (plan.billingModel === 'CUSTOM' ? ('SUBSCRIPTION_PLANS.MODEL.CUSTOM' | translate) : ('SUBSCRIPTION_PLANS.MODEL.TIERED' | translate)) }}
+                </span>
+              </div>
+
+              <!-- Features -->
+              <div class="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                <div class="flex items-center gap-2">
+                  <i class="pi pi-sitemap text-[10px] text-slate-400"></i>
+                  <span>
+                    <strong class="text-slate-900 dark:text-white">
+                      {{ plan.includedBranches >= 9999 ? ('COMMON.MISC.UNLIMITED' | translate) : plan.includedBranches }}
+                    </strong>
+                    {{ 'BANKS.PLAN_FEATS.BRANCHES' | translate }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <i class="pi pi-users text-[10px] text-slate-400"></i>
+                  <span>
+                    <strong class="text-slate-900 dark:text-white">
+                      {{ plan.includedUsers >= 9999 ? ('COMMON.MISC.UNLIMITED' | translate) : plan.includedUsers }}
+                    </strong>
+                    {{ 'BANKS.PLAN_FEATS.USERS' | translate }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <i class="pi pi-desktop text-[10px] text-slate-400"></i>
+                  <span>
+                    <strong class="text-slate-900 dark:text-white">{{ plan.includedConcurrentSessions }}</strong>
+                    {{ 'BANKS.PLAN_FEATS.SESSIONS' | translate }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <i class="pi pi-bolt text-[10px] text-slate-400"></i>
+                  <span class="text-[11px]">
+                    <strong class="text-slate-900 dark:text-white">
+                      {{ (plan.includedReadsPerMonth + plan.includedWritesPerMonth + plan.includedWorkflowActionsPerMonth) >= 999999 ? ('COMMON.MISC.UNLIMITED' | translate) : ((plan.includedReadsPerMonth + plan.includedWritesPerMonth + plan.includedWorkflowActionsPerMonth) | number) }}
+                    </strong>
+                    {{ 'BANKS.PLAN_FEATS.API_CALLS' | translate }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Billing cycle -->
+          <div class="mt-5">
+            <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'BANKS.FORM.BILLING_CYCLE' | translate }}</label>
+            <div class="flex gap-2">
+              <button type="button" *ngFor="let c of billingCycles" (click)="onboardForm.get('plan.billingCycle')?.setValue(c.value)"
+                      class="flex-1 px-3 py-2 rounded-xl text-xs font-bold border-2 transition-all"
+                      [class.border-primary-500]="onboardForm.get('plan.billingCycle')?.value === c.value"
+                      [class.bg-primary-50]="onboardForm.get('plan.billingCycle')?.value === c.value"
+                      [class.dark:bg-primary-900\/20]="onboardForm.get('plan.billingCycle')?.value === c.value"
+                      [class.text-primary-700]="onboardForm.get('plan.billingCycle')?.value === c.value"
+                      [class.dark:text-primary-300]="onboardForm.get('plan.billingCycle')?.value === c.value"
+                      [class.border-slate-200]="onboardForm.get('plan.billingCycle')?.value !== c.value"
+                      [class.dark:border-slate-700]="onboardForm.get('plan.billingCycle')?.value !== c.value"
+                      [class.text-slate-500]="onboardForm.get('plan.billingCycle')?.value !== c.value">
+                {{ c.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── STEP 4: Review ── -->
+        <div *ngIf="currentStepIndex === 3" class="py-4 animate-fade-in-up space-y-4">
+
+          <!-- Summary card -->
+          <div class="rounded-2xl border border-primary-100 dark:border-primary-900/50
+                      bg-primary-50/60 dark:bg-primary-900/10 overflow-hidden">
+            <div class="px-5 py-3 border-b border-primary-100 dark:border-primary-900/50
+                        flex items-center gap-2">
+              <i class="pi pi-check-circle text-primary-600 dark:text-primary-400 text-sm"></i>
+              <span class="text-sm font-bold text-primary-800 dark:text-primary-300">
+                {{ 'BANKS.REVIEW.TITLE' | translate }}
+              </span>
+            </div>
+
+            <div class="px-5 py-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+              <ng-container *ngFor="let row of reviewRows">
+                <div class="text-slate-500 dark:text-slate-400 font-medium">{{ row.label | translate }}</div>
+                <div class="font-semibold text-slate-900 dark:text-white text-right">{{ row.value }}</div>
+              </ng-container>
+            </div>
+          </div>
+
+          <!-- Selected plan summary -->
+          <div class="flex items-center gap-3 p-4 rounded-2xl
+                      border border-slate-200 dark:border-slate-700
+                      bg-white dark:bg-slate-800">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                 [class.bg-slate-100]="selectedPlan?.code === 'SILVER'"
+                 [class.bg-yellow-100]="selectedPlan?.code === 'GOLD'"
+                 [class.bg-purple-100]="selectedPlan?.code === 'PLATINUM'">
+              <i class="pi pi-star-fill"
+                 [class.text-slate-500]="selectedPlan?.code === 'SILVER'"
+                 [class.text-yellow-500]="selectedPlan?.code === 'GOLD'"
+                 [class.text-purple-600]="selectedPlan?.code === 'PLATINUM'"></i>
+            </div>
+            <div>
+              <p class="text-xs text-slate-400 font-medium">{{ 'BANKS.REVIEW.PLAN' | translate }}</p>
+              <p class="text-sm font-bold text-slate-900 dark:text-white">
+                {{ selectedPlan?.name }} Plan · ₹{{ selectedPlan?.basePriceMonthly | number }}/mo
+                · {{ onboardForm.get('plan.billingCycle')?.value }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Disclaimer -->
+          <p class="text-[11px] text-slate-400 dark:text-slate-600 leading-relaxed italic px-1">
+            {{ 'BANKS.REVIEW.DISCLAIMER' | translate }}
+          </p>
+        </div>
+
+      </form>
+    </div>
+
+    <!-- ── Footer ─────────────────────────────────────────────── -->
+    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800
+                bg-slate-50/50 dark:bg-slate-800/30 shrink-0
+                flex items-center justify-between">
+
+      <!-- Back -->
+      <button (click)="prevStep()"
+              [disabled]="currentStepIndex === 0 || isSubmitting"
+              class="btn-secondary px-4 py-2 text-sm gap-1.5">
+        <i class="pi pi-chevron-left text-xs"></i>
+        {{ 'COMMON.ACTIONS.BACK' | translate }}
+      </button>
+
+      <!-- Next / Submit -->
+      <div class="flex items-center gap-2">
+        <!-- Step dots -->
+        <div class="flex items-center gap-1.5 mr-3">
+          <div *ngFor="let step of steps; let i = index"
+               class="w-1.5 h-1.5 rounded-full transition-all duration-300"
+               [class.bg-primary-600]="currentStepIndex === i"
+               [class.w-4]="currentStepIndex === i"
+               [class.bg-slate-300]="currentStepIndex !== i"
+               [class.dark:bg-slate-600]="currentStepIndex !== i"></div>
+        </div>
+
+        <button *ngIf="currentStepIndex < 3"
+                (click)="nextStep()"
+                class="btn-primary px-5 py-2 text-sm gap-1.5">
+          {{ 'COMMON.ACTIONS.NEXT' | translate }}
+          <i class="pi pi-chevron-right text-xs"></i>
+        </button>
+
+        <button *ngIf="currentStepIndex === 3"
+                (click)="submitBank()"
+                [disabled]="isSubmitting"
+                class="btn-primary px-5 py-2 text-sm gap-2">
+          <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
+          <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
+          {{ (isSubmitting ? 'BANKS.BUTTON_PROVISIONING' : 'BANKS.BUTTON_FINISH') | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+</p-dialog>
+
+<app-confirm-modal
+  [visible]="showStatusConfirm"
+  [isProcessing]="isTogglingStatus"
+  [title]="pendingStatusToggle?.isActive ? 'Suspend Bank?' : 'Activate Bank?'"
+  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Suspend' : 'Yes, Activate'"
+  processingText="Updating..."
+  (confirm)="confirmStatusToggle()"
+  (visibleChange)="cancelStatusToggle()">
+  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'suspend' : 'activate' }} <strong>{{ pendingStatusToggle?.name }}</strong>?
+</app-confirm-modal>

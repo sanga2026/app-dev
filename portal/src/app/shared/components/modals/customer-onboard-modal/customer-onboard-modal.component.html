@@ -74,7 +74,7 @@
     </div>
 
     <!-- ── Form Body ───────────────────────────────────────────────────── -->
-    <div class="overflow-y-auto flex-1 custom-scrollbar">
+    <div class="overflow-y-auto flex-1 modal-scrollbar">
       <form [formGroup]="customerForm" class="p-6 space-y-4">
 
         <!-- ══ STEP 1: Personal Details ══════════════════════════════════ -->
@@ -89,27 +89,27 @@
                 <option *ngFor="let t of titles" [value]="t.value">{{ t.label }}</option>
               </select>
               <p *ngIf="isInvalid('title')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('title', 'Title') }}
               </p>
             </div>
             <div class="form-group col-span-3">
               <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
-              <input type="text" formControlName="firstName" placeholder="Rajesh" maxlength="50"
+              <input type="text" formControlName="firstName" placeholder="Rajesh" maxlength="100"
                      [class.border-red-400]="isInvalid('firstName')" />
               <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', 'First Name') }}
               </p>
             </div>
             <div class="form-group col-span-3">
               <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
-              <input type="text" formControlName="middleName" placeholder="Kumar" maxlength="50" />
+              <input type="text" formControlName="middleName" placeholder="Kumar" maxlength="100" />
             </div>
             <div class="form-group col-span-4">
               <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
-              <input type="text" formControlName="lastName" placeholder="Sharma" maxlength="50"
+              <input type="text" formControlName="lastName" placeholder="Sharma" maxlength="100"
                      [class.border-red-400]="isInvalid('lastName')" />
               <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', 'Last Name') }}
               </p>
             </div>
           </div>
@@ -121,7 +121,7 @@
               <div class="input-icon-wrap">
                 <i class="pi pi-users"></i>
                 <input type="text" formControlName="guardianName"
-                       placeholder="Father / Husband / Proprietor" maxlength="100" />
+                       placeholder="Father / Husband / Proprietor" maxlength="150" />
               </div>
             </div>
             <div class="form-group">
@@ -129,7 +129,7 @@
               <input type="date" formControlName="dateOfBirth"
                      [class.border-red-400]="isInvalid('dateOfBirth')" />
               <p *ngIf="isInvalid('dateOfBirth')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('dateOfBirth', 'Date of Birth') }}
               </p>
             </div>
           </div>
@@ -143,7 +143,7 @@
                 <option *ngFor="let g of genders" [value]="g.value">{{ g.label | translate }}</option>
               </select>
               <p *ngIf="isInvalid('gender')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('gender', 'Gender') }}
               </p>
             </div>
             <div class="form-group">
@@ -153,7 +153,7 @@
                 <option *ngFor="let ms of maritalStatuses" [value]="ms.value">{{ ms.label | translate }}</option>
               </select>
               <p *ngIf="isInvalid('maritalStatus')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('maritalStatus', 'Marital Status') }}
               </p>
             </div>
           </div>
@@ -192,26 +192,26 @@
                                focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-800 dark:text-slate-100">
                   <option *ngFor="let c of countryCodes" [value]="c.value">{{ c.label }}</option>
                 </select>
-                <input type="tel" formControlName="phoneNumber" placeholder="9876543210" maxlength="10"
+                <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phoneNumber" placeholder="9876543210" maxlength="10"
                        [class.border-red-400]="isInvalid('phoneNumber')" />
               </div>
               <p *ngIf="isInvalid('phoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phoneNumber') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phoneNumber', 'Phone Number') }}
               </p>
             </div>
             <div class="form-group">
               <label>Alternate Phone <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-              <input type="tel" formControlName="alternatePhoneNumber" placeholder="Landline/Other" maxlength="15" />
+              <input type="tel" formControlName="alternatePhoneNumber" placeholder="Landline/Other" maxlength="20" />
             </div>
             <div class="form-group">
               <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-envelope"></i>
-                <input type="email" formControlName="email" placeholder="customer@email.com"
+                <input type="email" formControlName="email" placeholder="customer@email.com" maxlength="150"
                        [class.border-red-400]="isInvalid('email')" />
               </div>
               <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email', 'Email') }}
               </p>
             </div>
           </div>
@@ -227,7 +227,7 @@
                        [class.border-red-400]="isInvalid('addressLine1')" />
               </div>
               <p *ngIf="isInvalid('addressLine1')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('addressLine1', 'Address Line 1') }}
               </p>
             </div>
             <div class="form-group">
@@ -247,7 +247,7 @@
                 <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
               </select>
               <p *ngIf="isInvalid('countryCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'Country') }}
               </p>
             </div>
             <div class="form-group">
@@ -259,7 +259,7 @@
                 <option *ngFor="let s of states" [value]="s.id">{{ s.name }}</option>
               </select>
               <p *ngIf="isInvalid('stateId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'State / Province') }}
               </p>
             </div>
             <div class="form-group">
@@ -271,18 +271,19 @@
                 <option *ngFor="let t of towns" [value]="t.id">{{ t.name }}</option>
               </select>
               <p *ngIf="isInvalid('townId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('townId', 'Town / City') }}
               </p>
             </div>
             <div class="form-group">
               <label>Village / Locality <span class="text-red-500">*</span></label>
               <select formControlName="villageId"
+                      (change)="onVillageChange($any($event.target).value)"
                       [class.border-red-400]="isInvalid('villageId')">
                 <option value="">{{ isLoadingVillages ? 'Loading...' : 'Select Village' }}</option>
                 <option *ngFor="let v of villages" [value]="v.id">{{ v.name }}</option>
               </select>
               <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('villageId', 'Village / Locality') }}
               </p>
             </div>
           </div>
@@ -292,11 +293,11 @@
             <label>PIN / Postal Code <span class="text-red-500">*</span></label>
             <div class="input-icon-wrap">
               <i class="pi pi-hashtag"></i>
-              <input type="text" formControlName="pinCode" placeholder="e.g. 560001" maxlength="10"
+              <input type="text" inputmode="numeric" appDigitsOnly formControlName="pinCode" placeholder="e.g. 560001" maxlength="6"
                      [class.border-red-400]="isInvalid('pinCode')" />
             </div>
             <p *ngIf="isInvalid('pinCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('pinCode') }}
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('pinCode', 'PIN / Postal Code') }}
             </p>
           </div>
 
@@ -319,7 +320,7 @@
                 </option>
               </select>
               <p *ngIf="isInvalid('governmentIdType')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('governmentIdType', 'ID Type') }}
               </p>
             </div>
             <div class="form-group">
@@ -336,7 +337,7 @@
                      [class.border-red-400]="isInvalid('governmentId')" />
               <p *ngIf="isInvalid('governmentId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                <span *ngIf="customerForm.get('governmentId')?.errors?.['required']">Required.</span>
+                <span *ngIf="customerForm.get('governmentId')?.errors?.['required']">{{ errorMsg('governmentId', 'ID Number') }}</span>
                 <span *ngIf="customerForm.get('governmentId')?.errors?.['pattern']">
                   Invalid format — expected: {{ selectedDocPlaceholder || 'check document type' }}
                 </span>
@@ -366,6 +367,29 @@
                    style="text-transform:uppercase" maxlength="15" class="font-mono" />
           </div>
 
+          <!-- PAN + FATCA/CRS -->
+          <div class="grid grid-cols-2 gap-4">
+            <div class="form-group">
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.PAN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <input type="text" formControlName="panNumber" placeholder="ABCDE1234F"
+                     style="text-transform:uppercase" maxlength="10" class="font-mono"
+                     [class.border-red-400]="isInvalid('panNumber')" />
+              <p *ngIf="isInvalid('panNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>
+                Invalid PAN format (e.g. ABCDE1234F)
+              </p>
+            </div>
+            <div class="form-group">
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_LABEL' | translate }}</label>
+              <select formControlName="fatcaCrsStatus">
+                <option value="PENDING">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.PENDING' | translate }}</option>
+                <option value="NOT_REPORTABLE">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.NOT_REPORTABLE' | translate }}</option>
+                <option value="REPORTABLE_US">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.REPORTABLE_US' | translate }}</option>
+                <option value="REPORTABLE_OTHER">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.REPORTABLE_OTHER' | translate }}</option>
+              </select>
+            </div>
+          </div>
+
           <!-- KYC info banner -->
           <div class="flex items-start gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40">
             <i class="pi pi-shield text-blue-600 dark:text-blue-400 mt-0.5 shrink-0 text-sm"></i>
@@ -376,6 +400,74 @@
             </p>
           </div>
 
+          <!-- KYC proof documents — optional at onboarding, reviewable later by whoever verifies KYC -->
+          <div class="form-group">
+            <label>{{ 'CUSTOMER_DETAIL.DOCUMENTS.TITLE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+            <app-attachment-picker context="customers" [attachments]="documents" (attachmentsChange)="documents = $event"
+                                    placeholder="{{ 'CUSTOMER_DETAIL.DOCUMENTS.PLACEHOLDER' | translate }}"></app-attachment-picker>
+          </div>
+
+        </ng-container>
+
+        <!-- ══ STEP 4: Additional Details (bank-defined custom fields) ══════ -->
+        <!-- Explicit hasCustomFields guard, not just the index — Review also
+             lands at index 3 when there are no custom fields (one fewer step
+             ahead of it), so index alone would wrongly show this instead. -->
+        <ng-container *ngIf="currentStep === 3 && hasCustomFields" formGroupName="customFields">
+          <div class="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 mb-2">
+            <i class="pi pi-sliders-h text-slate-500 dark:text-slate-400 mt-0.5 shrink-0 text-sm"></i>
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              These fields were defined by your institution and apply only to your bank's customer records.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div class="form-group" *ngFor="let def of customFieldDefs" [class.col-span-2]="def.dataType === 'BOOLEAN'">
+              <label>{{ def.label }} <span *ngIf="def.isRequired" class="text-red-500">*</span></label>
+
+              <input *ngIf="def.dataType === 'TEXT'" type="text" [formControlName]="def.fieldKey" />
+              <input *ngIf="def.dataType === 'NUMBER'" type="number" [formControlName]="def.fieldKey"
+                     [attr.min]="def.minValue" [attr.max]="def.maxValue" />
+              <input *ngIf="def.dataType === 'DATE'" type="date" [formControlName]="def.fieldKey" />
+
+              <select *ngIf="def.dataType === 'SELECT'" [formControlName]="def.fieldKey">
+                <option value="">{{ 'COMMON.MISC.SELECT' | translate }}</option>
+                <option *ngFor="let opt of def.options" [value]="opt.value">{{ opt.label }}</option>
+              </select>
+
+              <label *ngIf="def.dataType === 'BOOLEAN'" class="flex items-center gap-2 mt-1">
+                <input type="checkbox" [formControlName]="def.fieldKey" class="w-4 h-4" />
+                <span class="text-xs text-slate-500">{{ def.label }}</span>
+              </label>
+
+              <p *ngIf="customerForm.get('customFields.' + def.fieldKey)?.invalid && customerForm.get('customFields.' + def.fieldKey)?.touched"
+                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>Invalid value.
+              </p>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- ══ FINAL STEP: Review ═══════════════════════════════════════════ -->
+        <ng-container *ngIf="isLastStep">
+          <div class="flex items-center gap-2 rounded-2xl bg-primary-50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/30 px-4 py-3 mb-1">
+            <i class="pi pi-info-circle text-primary-500 text-sm shrink-0"></i>
+            <p class="text-xs text-primary-700 dark:text-primary-300">
+              Please review every section below before creating this customer.
+            </p>
+          </div>
+
+          <div *ngFor="let section of reviewSections" class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
+              <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ section.title }}</p>
+            </div>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 p-4">
+              <div *ngFor="let row of section.rows">
+                <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{{ row.label }}</p>
+                <p class="text-sm text-slate-800 dark:text-slate-200 font-medium break-words">{{ row.value || '—' }}</p>
+              </div>
+            </div>
+          </div>
         </ng-container>
 
       </form>
@@ -401,13 +493,13 @@
              [class.dark:bg-slate-600]="currentStep !== i"></div>
       </div>
 
-      <ng-container *ngIf="currentStep < 2">
+      <ng-container *ngIf="!isLastStep">
         <button type="button" (click)="nextStep()" class="btn-primary px-5 py-2 text-sm gap-1.5">
           Next <i class="pi pi-chevron-right text-xs"></i>
         </button>
       </ng-container>
 
-      <ng-container *ngIf="currentStep === 2">
+      <ng-container *ngIf="isLastStep">
         <ng-container *appHasPermission="['customers', 'create']">
           <button type="button" (click)="submitCustomer()" [disabled]="isSubmitting"
                   class="btn-primary px-5 py-2 text-sm gap-2">

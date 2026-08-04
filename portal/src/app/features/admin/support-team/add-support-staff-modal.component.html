@@ -1,0 +1,141 @@
+<p-dialog
+  [(visible)]="visible"
+  (onHide)="close()"
+  appendTo="body"
+  [modal]="true"
+  position="center"
+  [style]="{ width: '520px', maxWidth: '95vw' }"
+  [showHeader]="false"
+  [closable]="false"
+  contentStyleClass="p-0 bg-transparent">
+
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl
+              border border-slate-200 dark:border-slate-700
+              overflow-hidden animate-scale-in">
+
+    <!-- Header -->
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800
+                flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30
+                    flex items-center justify-center border border-primary-100 dark:border-primary-800/50">
+          <i class="pi pi-headphones text-primary-600 dark:text-primary-400 text-base"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white leading-none">
+            {{ 'SUPPORT_TEAM.MODAL.TITLE' | translate }}
+          </h3>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+            {{ 'SUPPORT_TEAM.MODAL.SUBTITLE' | translate }}
+          </p>
+        </div>
+      </div>
+      <button (click)="close()"
+              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700
+                     dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <!-- Body -->
+    <form [formGroup]="form" (ngSubmit)="submit()" autocomplete="off"
+          class="p-6 space-y-4 overflow-y-auto modal-scrollbar"
+          style="max-height: calc(100vh - 200px)">
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="form-group">
+          <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
+          <input type="text" formControlName="firstName" [class.border-red-400]="isInvalid('firstName')" />
+          <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1">{{ errorMsg('firstName', 'First Name') }}</p>
+        </div>
+        <div class="form-group">
+          <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
+          <input type="text" formControlName="lastName" [class.border-red-400]="isInvalid('lastName')" />
+          <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1">{{ errorMsg('lastName', 'Last Name') }}</p>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>{{ 'COMMON.FORM.EMAIL' | translate }}</label>
+        <input type="text" formControlName="email" [class.border-red-400]="isInvalid('email')" />
+        <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1">Enter a valid email address.</p>
+      </div>
+
+      <div class="form-group">
+        <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
+        <div class="flex gap-2">
+          <select formControlName="phoneCode" class="w-28 shrink-0">
+            <option *ngFor="let c of countryCodes" [value]="c.value">{{ c.label }}</option>
+          </select>
+          <input type="text" formControlName="phone" maxlength="10" class="flex-1" [class.border-red-400]="isInvalid('phone')" />
+        </div>
+        <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1">{{ form.get('phone')?.errors?.['required'] ? errorMsg('phone', 'Phone Number') : 'Enter a valid 10-digit mobile number.' }}</p>
+      </div>
+
+      <!-- Temporary Password -->
+      <div class="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+        <div class="flex items-center justify-between mb-3">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-0">
+            {{ 'USER_ONBOARD_MODAL.PASSWORD_LABEL' | translate }} <span class="text-red-500">*</span>
+          </label>
+          <button type="button" (click)="generatePassword()"
+                  class="flex items-center gap-1.5 text-[11px] font-bold text-amber-600
+                         dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300
+                         transition-colors bg-transparent border-none cursor-pointer focus:outline-none">
+            <i class="pi pi-bolt text-xs"></i>
+            {{ 'USER_ONBOARD_MODAL.PASSWORD_GENERATE' | translate }}
+          </button>
+        </div>
+        <div class="relative">
+          <input [type]="showPassword ? 'text' : 'password'"
+                 formControlName="password"
+                 placeholder="Min 8 chars · Aa1@..."
+                 autocomplete="new-password"
+                 class="w-full pr-20 font-mono"
+                 [class.border-red-400]="isInvalid('password')" />
+          <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            <button type="button" (click)="showPassword = !showPassword"
+                    class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200
+                           rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-all focus:outline-none">
+              <i class="pi text-sm" [class.pi-eye]="!showPassword" [class.pi-eye-slash]="showPassword"></i>
+            </button>
+            <button type="button" (click)="copyPassword()"
+                    class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200
+                           rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-all focus:outline-none">
+              <i class="pi pi-copy text-sm"></i>
+            </button>
+          </div>
+        </div>
+        <p *ngIf="isInvalid('password')" class="text-xs text-red-500 mt-1.5">{{ form.get('password')?.errors?.['required'] ? errorMsg('password', 'Password') : 'Min 8 chars: uppercase, lowercase, number & special char.' }}</p>
+        <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2">
+          <i class="pi pi-info-circle text-[10px] mr-1"></i>
+          {{ 'SUPPORT_TEAM.MODAL.PASSWORD_HINT' | translate }}
+        </p>
+      </div>
+
+      <div class="rounded-xl border border-primary-100 dark:border-primary-800/40 bg-primary-50/60 dark:bg-primary-900/10 p-3 flex items-start gap-2">
+        <i class="pi pi-shield text-primary-600 dark:text-primary-400 text-xs mt-0.5"></i>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          {{ 'SUPPORT_TEAM.MODAL.SCOPE_NOTE' | translate }}
+        </p>
+      </div>
+
+    </form>
+
+    <!-- Footer -->
+    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800
+                bg-slate-50/50 dark:bg-slate-800/30 flex justify-end gap-3">
+      <button type="button" (click)="close()" class="btn-secondary px-4 py-2 text-sm">
+        {{ 'COMMON.ACTIONS.CANCEL' | translate }}
+      </button>
+      <button type="button" (click)="submit()"
+              [disabled]="isSubmitting || isResolvingRole"
+              class="btn-primary px-5 py-2 text-sm gap-2">
+        <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
+        <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
+        {{ 'SUPPORT_TEAM.MODAL.SUBMIT' | translate }}
+      </button>
+    </div>
+
+  </div>
+</p-dialog>

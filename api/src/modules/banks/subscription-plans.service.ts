@@ -1,0 +1,141 @@
+import { Injectable, Logger, NotFoundException, ConflictException, HttpException, InternalServerErrorException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+
+import { SubscriptionPlanEntity, BillingModel } from './entities/subscription-plan.entity';
+import { CreateSubscriptionPlanDto } from './dto/create-subscription-plan.dto';
+import { UpdateSubscriptionPlanDto } from './dto/update-subscription-plan.dto';
+import { getErrorMessage } from '../../common/utils/error-handler.util';
+
+// Stand-in for "no meaningful cap" on a CUSTOM plan — large enough that no
+// realistic tenant ever crosses it (same convention PLATINUM already used
+// for its own caps), rather than modeling a separate nullable "unlimited"
+// flag that every consumer of these fields would have to special-case.
+const UNLIMITED_CAP = 999_999_999;
+
+/**
+ * PLATFORM SUBSCRIPTION PLAN CATALOG SERVICE
+ *
+ * CRUD for the plan catalog itself (SubscriptionPlanEntity) — distinct
+ * from BankSubscriptionService, which handles what a specific bank is
+ * actually subscribed/billed against. Every route here is Super-Admin-only
+ * (see SubscriptionPlansController) since plan pricing is a platform
+ * business decision, never a tenant-level concern.
+ */
+@Injectable()
+export class SubscriptionPlansService {
+  private readonly logger = new Logger(SubscriptionPlansService.name);
+
+  constructor(
+    @InjectRepository(SubscriptionPlanEntity)
+    private readonly planRepo: Repository<SubscriptionPlanEntity>,
+  ) {}
+
+  /**
+   * Forces the included-cap/overage fields to match what `billingModel`
+   * actually means, regardless of what the client submitted — the create/
+   * edit form adapts which fields it SHOWS per model for a clean UX, but
+   * this is the real enforcement point (per this app's standing rule that
+   * core logic must live in the API, not be trusted from the client).
+   *  - PAY_AS_YOU_GO: every included cap is 0 — usage is billed from the
+   *    first unit at the submitted overage rates.
+   *  - CUSTOM: every included cap is "unlimited" and every overage rate is
+   *    0 — the negotiated `basePriceMonthly` IS the whole charge, no
+   *    metering applies at all.
+   *  - TIERED: whatever the caller actually submitted.
+   */
+  private normalizeFields(dto: CreateSubscriptionPlanDto | UpdateSubscriptionPlanDto) {
+    if (dto.billingModel === BillingModel.PAY_AS_YOU_GO) {
+      return {
+        ...dto,
+        includedBranches: 0, includedUsers: 0, includedConcurrentSessions: 0,
+        includedReadsPerMonth: 0, includedWritesPerMonth: 0, includedWorkflowActionsPerMonth: 0,
+      };
+    }
+    if (dto.billingModel === BillingModel.CUSTOM) {
+      return {
+        ...dto,
+        includedBranches: UNLIMITED_CAP, includedUsers: UNLIMITED_CAP, includedConcurrentSessions: UNLIMITED_CAP,
+        includedReadsPerMonth: UNLIMITED_CAP, includedWritesPerMonth: UNLIMITED_CAP, includedWorkflowActionsPerMonth: UNLIMITED_CAP,
+        overagePricePerBranch: 0, overagePricePerUser: 0,
+        overagePricePerRead: 0, overagePricePerWrite: 0, overagePricePerWorkflowAction: 0,
+      };
+    }
+    return dto;
+  }
+
+  /**
+   * `activeOnly` is what the bank onboarding wizard and the "Change Plan"
+   * picker both pass — a retired plan should never be offered to a NEW
+   * subscriber, even though it stays fully valid for any bank already
+   * snapshotted onto it (see BankSubscriptionEntity's FK, onDelete:
+   * RESTRICT — a plan in use can never be removed out from under a bank).
+   */
+  async findAll(activeOnly = false) {
+    const where = activeOnly ? { isActive: true } : {};
+    const plans = await this.planRepo.find({ where, order: { basePriceMonthly: 'ASC' } });
+    return { success: true, data: plans };
+  }
+
+  async findOne(id: string) {
+    const plan = await this.planRepo.findOne({ where: { id } });
+    if (!plan) throw new NotFoundException('Subscription plan not found.');
+    return { success: true, data: plan };
+  }
+
+  async create(dto: CreateSubscriptionPlanDto, requesterId: string) {
+    try {
+      const existing = await this.planRepo.findOne({ where: { code: dto.code } });
+      if (existing) {
+        throw new ConflictException(`A plan with code '${dto.code}' already exists.`);
+      }
+
+      const normalized = this.normalizeFields(dto);
+      const plan = this.planRepo.create({ ...normalized, isActive: true, createdBy: requesterId, updatedBy: requesterId });
+      const saved = await this.planRepo.save(plan);
+
+      this.logger.log(`[PLAN_CREATED]: ${saved.code} by ${requesterId}`);
+      return { success: true, message: `Plan '${saved.name}' created.`, data: saved };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(`[PLAN_CREATE_ERROR]: ${getErrorMessage(error)}`);
+      throw new InternalServerErrorException('Failed to create subscription plan.');
+    }
+  }
+
+  async update(id: string, dto: UpdateSubscriptionPlanDto, requesterId: string) {
+    try {
+      const result = await this.findOne(id);
+      const plan = result.data;
+
+      // Normalize against the EFFECTIVE billing model — dto.billingModel is
+      // only present if the caller is actually changing it; otherwise use
+      // whatever the plan is already set to, so a plain "edit the price"
+      // update doesn't accidentally reset an unrelated field's caps.
+      const normalized = this.normalizeFields({ ...dto, billingModel: dto.billingModel ?? plan.billingModel });
+      const merged = this.planRepo.merge(plan, { ...normalized, updatedBy: requesterId });
+      const saved = await this.planRepo.save(merged);
+
+      return { success: true, message: `Plan '${saved.name}' updated. Existing subscribers keep their previously-snapshotted terms until moved to this plan again.`, data: saved };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(`[PLAN_UPDATE_ERROR]: ${getErrorMessage(error)}`);
+      throw new InternalServerErrorException('Failed to update subscription plan.');
+    }
+  }
+
+  async setActive(id: string, isActive: boolean, requesterId: string) {
+    const result = await this.findOne(id);
+    const plan = result.data;
+
+    plan.isActive = isActive;
+    plan.updatedBy = requesterId;
+    const saved = await this.planRepo.save(plan);
+
+    return {
+      success: true,
+      message: `Plan '${saved.name}' is now ${isActive ? 'available for new subscribers' : 'retired'}.`,
+      data: saved,
+    };
+  }
+}

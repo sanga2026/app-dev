@@ -11,57 +11,36 @@ import {
   HttpStatus,
   HttpCode,
   UseGuards,
-  SetMetadata,
   BadRequestException,
   ForbiddenException,
   Put,
   Req,
   ParseUUIDPipe,
   Delete,
+  DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from './entities/user.entity';
 import { UserRole } from '../access-control/enums/user-role.enum';
 import { ApiOperation } from '@nestjs/swagger/dist/decorators/api-operation.decorator';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UpdateOwnProfileDto } from './dto/update-own-profile.dto';
+import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
+import { AllowDuringForcedPasswordChange } from '../../common/decorators/allow-during-forced-password-change.decorator';
 import { UpdatePasswordDto } from './dto/update-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 
-@UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('users')
 export class UsersController {
   private readonly logger = new Logger(UsersController.name);
 
   constructor(private readonly usersService: UsersService) {}
-
-  // ==========================================================================
-  // SECTION 1: SYSTEM ADMINISTRATION (Platform Level)
-  // These routes are strictly for Global Admins (Sangappa/Sagar)
-  // ==========================================================================
-
-  /**
-   * INITIAL SYSTEM SETUP (Bootstrap)
-   * Path: POST /users/super-admin
-   * Purpose: To create a Platform Owner. This user has no bankId (Global).
-   */
-  @Post('super-admin')
-  @SetMetadata('roles', [UserRole.SUPER_ADMIN])
-  @HttpCode(HttpStatus.CREATED)
-  async createSuperAdmin(@Body() dto: CreateUserDto) {
-
-    // Validation: Ensure we aren't passing a bankId for a Super Admin
-    if (dto.bankId) {
-      throw new BadRequestException(
-        'Super Admins cannot be linked to a specific bankId.',
-      );
-    }
-
-    return await this.usersService.createSuperAdmin(dto);
-  }
 
   // ==========================================================================
   // SECTION 2: TENANT ONBOARDING (Bank & Branch Level)
@@ -74,46 +53,36 @@ export class UsersController {
    * logic: Platform Owner creates Bank Admins. Bank Admins create Branch Staff.
    */
   @Post('onboard')
-  @SetMetadata('roles', [UserRole.SUPER_ADMIN, UserRole.BANK_ADMIN])
+  @RequirePermissions('users', 'create')
   @HttpCode(HttpStatus.CREATED)
   async createUser(@Body() dto: CreateUserDto, @CurrentUser() admin: UserEntity) {
-    // 🛡️ Use ?. to prevent crashes if admin.role is undefined
-    const adminRole = admin?.role?.role;
-
-    if (adminRole === UserRole.BANK_ADMIN) {
-      dto.bankId = admin.bankId;
-    }
-
-    if (
-      adminRole !== UserRole.SUPER_ADMIN &&
-      dto.roleType === UserRole.SUPER_ADMIN
-    ) {
-      throw new ForbiddenException(
-        'Escalation Denied: Insufficient authority.',
-      );
-    }
-
     // 🛡️ 1. TENANT ENFORCEMENT: A Bank Admin can ONLY onboard users for their own bank.
     if (admin.role?.role === UserRole.BANK_ADMIN) {
       dto.bankId = admin.bankId; // Force the bankId to match the admin's bank context
     }
 
     // 🛡️ 2. PRIVILEGE ESCALATION GUARD:
-    // Prevent non-SuperAdmins from onboarding other high-level admins.
+    // Prevent non-SuperAdmins from onboarding other high-level admins or
+    // Support staff — both are bankId-null platform identities. Defense in
+    // depth: UsersService.createUser() re-checks this against the resolved
+    // RoleEntity (not the raw, client-supplied dto.roleType) regardless.
     if (
       admin.role?.role !== UserRole.SUPER_ADMIN &&
-      dto.roleType === UserRole.SUPER_ADMIN
+      (dto.roleType === UserRole.SUPER_ADMIN || dto.roleType === UserRole.SUPPORT)
     ) {
       throw new ForbiddenException(
-        'Escalation Denied: Insufficient authority to create a Super Admin.',
+        'Escalation Denied: Insufficient authority to create a Super Admin or Support account.',
       );
     }
 
-    // 🛡️ 3. DATA INTEGRITY: Ensure bankId exists for institutional users
+    // 🛡️ 3. DATA INTEGRITY: Ensure bankId exists for institutional users —
+    // Super Admin and Support are the only two roles genuinely allowed to
+    // have no bank at all (both are platform-scoped identities).
     if (
       !dto.bankId &&
       admin.role?.role === UserRole.SUPER_ADMIN &&
-      dto.roleType !== UserRole.SUPER_ADMIN
+      dto.roleType !== UserRole.SUPER_ADMIN &&
+      dto.roleType !== UserRole.SUPPORT
     ) {
       throw new BadRequestException(
         'A bankId is mandatory for institutional users.',
@@ -139,7 +108,7 @@ export class UsersController {
    * @Body('roleIdentifier') - Can be a UUID (GUID) or a readable Slug ('BRANCH_MANAGER').
    */
   @Patch(':id/assign-role')
-  @SetMetadata('roles', [UserRole.SUPER_ADMIN, UserRole.BANK_ADMIN])
+  @RequirePermissions('users', 'update')
   @HttpCode(HttpStatus.OK)
   async assignRole(
     @Param('id') userId: string,
@@ -174,12 +143,7 @@ export class UsersController {
    * Filters: Role, Branch, and the HDFC-standard Staff ID.
    */
   @Get()
-  // 🚀 1. THE FIX: Hire the bouncers! This forces NestJS to validate the token and extract the user.
-  @SetMetadata('roles', [
-    UserRole.SUPER_ADMIN,
-    UserRole.BANK_ADMIN,
-    UserRole.BRANCH_MANAGER,
-  ])
+  @RequirePermissions('users', 'read')
   async findAll(
     @CurrentUser() requester: UserEntity,
 
@@ -190,6 +154,9 @@ export class UsersController {
     // Note: If you want to use the isActive and search filters from your service, add them here too!
     @Query('isActive') isActive?: string,
     @Query('search') search?: string,
+    @Query('bankId') bankId?: string,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
   ) {
     // The requester object will now 100% exist!
     return await this.usersService.findAll(requester, {
@@ -198,6 +165,9 @@ export class UsersController {
       staffId,
       isActive,
       search,
+      bankId,
+      limit,
+      offset,
     });
   }
 
@@ -206,12 +176,7 @@ export class UsersController {
    * Path: GET /users/:identifier (Accepts UUID or Staff ID)
    */
   @Get(':identifier')
-  @SetMetadata('roles', [
-    UserRole.SUPER_ADMIN,
-    UserRole.BANK_ADMIN,
-    UserRole.BRANCH_MANAGER,
-  ])
-  // 📁 users.controller.ts
+  @RequirePermissions('users', 'read')
   @ApiOperation({ summary: 'Fetch user by UUID, Email, Username, or Staff ID' })
   async findOne(
     @Param('identifier') identifier: string,
@@ -227,15 +192,36 @@ export class UsersController {
     return await this.usersService.findOne(identifier.trim(), requester);
   }
 
+  /**
+   * SHOW HIERARCHY: "who reports to whom" for a user — self-view from the
+   * Profile page, or admin view via Manage Users (same tenant-scoped findOne
+   * guard as the regular detail fetch, since it's built on top of it).
+   * Path: GET /users/:identifier/hierarchy
+   */
+  @Get(':identifier/hierarchy')
+  @RequirePermissions('users', 'read')
+  @ApiOperation({ summary: "Fetch a user's reporting chain and direct reports" })
+  async getHierarchy(
+    @Param('identifier') identifier: string,
+    @CurrentUser() requester: UserEntity,
+  ) {
+    if (!identifier || identifier.trim().length === 0) {
+      throw new BadRequestException('A valid user identifier must be provided.');
+    }
+    return await this.usersService.getHierarchy(identifier.trim(), requester);
+  }
+
   // ==========================================================================
   // SECTION 4: SECURITY & STATUS (Operational)
   // ==========================================================================
 
   /**
-   * UPDATE USER PROFILE
+   * UPDATE USER PROFILE (Admin editing another user, or their own via the
+   * 'users' permission an admin role holds — NOT the self-service path for
+   * roles with no 'users' access at all; see PATCH :id/profile for that).
    */
   @Patch(':id')
-  @SetMetadata('roles', [UserRole.SUPER_ADMIN, UserRole.BANK_ADMIN])
+  @RequirePermissions('users', 'update')
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateProfileDto, // 🚀 Changed from 'any' to UpdateProfileDto
@@ -244,12 +230,32 @@ export class UsersController {
     return await this.usersService.update(id, dto, requester);
   }
 
+  /**
+   * UPDATE MY OWN PROFILE — self-service only, deliberately no
+   * @RequirePermissions gate (mirrors PUT :id/password below): every
+   * authenticated user, regardless of what their role's 'users' permission
+   * says, must be able to save their own name/phone/preferences (theme,
+   * language, notification toggles, ...). UpdateOwnProfileDto is the actual
+   * safety boundary here — it excludes roleType/roleId/hierarchyLevel/
+   * isLoanApprover/isKycApprover/isManager, so this can never be used to
+   * self-escalate the way the admin PATCH :id route could if it were opened
+   * up the same way.
+   */
+  @Patch(':id/profile')
+  @SkipPermissionCheck()
+  async updateOwnProfile(
+    @Param('id') id: string,
+    @Body() dto: UpdateOwnProfileDto,
+    @CurrentUser() requester: UserEntity,
+  ) {
+    if (requester.id !== id) {
+      throw new ForbiddenException('You can only update your own profile.');
+    }
+    return await this.usersService.update(id, dto, requester);
+  }
+
   @Delete(':id')
-    @SetMetadata('roles', [
-    UserRole.SUPER_ADMIN,
-    UserRole.BANK_ADMIN,
-    UserRole.BRANCH_MANAGER,
-  ])
+  @RequirePermissions('users', 'delete')
   async remove(
     @Param('id', ParseUUIDPipe) id: string, // Forces the ID to be a valid UUID before hitting the service
     @CurrentUser() requester: UserEntity    // Grabs the user making the request from the JWT token
@@ -258,11 +264,22 @@ export class UsersController {
   }
 
   @Put(':id/password')
+  @SkipPermissionCheck()
+  @AllowDuringForcedPasswordChange()
   async updatePassword(
     @Param('id') id: string,
     @Body() updatePasswordDto: UpdatePasswordDto,
+    @CurrentUser() requester: UserEntity,
     @Req() req: any, // 🚀 Access the raw request
   ) {
+    // 🛡️ SELF-SERVICE ONLY: this endpoint has no @RequirePermissions gate by
+    // design (any authenticated user must be able to change their own
+    // password regardless of role), so it must never act on a different
+    // account — the current-password check alone is not an authorization check.
+    if (requester.id !== id) {
+      throw new ForbiddenException('You can only change your own password.');
+    }
+
     // Extracting IP (handling proxy headers) and User-Agent
     const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
     const ua = req.headers['user-agent'];
@@ -274,8 +291,20 @@ export class UsersController {
    * Path: PATCH /users/:id/status
    * Security: Used for immediate suspension of compromised or resigned staff.
    */
+  @Patch(':id/reset-password')
+  @RequirePermissions('users', 'changepassword')
+  async resetPasswordForUser(
+    @Param('id') id: string,
+    @CurrentUser() requester: UserEntity,
+    @Req() req: any,
+  ) {
+    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    const ua = req.headers['user-agent'];
+    return this.usersService.resetPasswordForUser(id, requester, ip, ua);
+  }
+
   @Patch(':id/status')
-  @SetMetadata('roles', [UserRole.SUPER_ADMIN, UserRole.BANK_ADMIN])
+  @RequirePermissions('users', 'update')
   async toggleStatus(
     @Param('id') id: string,
     @Body('isActive', ParseBoolPipe) isActive: boolean,

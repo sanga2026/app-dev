@@ -4,8 +4,7 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserEntity } from '../users/entities/user.entity';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { GeographyService } from './geography.service';
 import {
   CreateCountryDto, UpdateCountryDto,
@@ -24,6 +23,7 @@ export class GeographyController {
   // ─── COUNTRIES ───────────────────────────────────────────────────────────────
 
   @Get('countries')
+  @RequirePermissions('geography', 'read')
   @ApiOperation({ summary: 'List all countries' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   getCountries(@Query('activeOnly') activeOnly?: string) {
@@ -31,28 +31,28 @@ export class GeographyController {
   }
 
   @Get('countries/:code')
+  @RequirePermissions('geography', 'read')
   getCountry(@Param('code') code: string) {
     return this.service.findCountry(code);
   }
 
   @Post('countries')
-  @ApiOperation({ summary: 'Create country (Super Admin only)' })
-  createCountry(@Body() dto: CreateCountryDto, @CurrentUser() user: UserEntity) {
-    return this.service.createCountry(dto, user);
+  @RequirePermissions('geography', 'create')
+  @ApiOperation({ summary: 'Create country' })
+  createCountry(@Body() dto: CreateCountryDto) {
+    return this.service.createCountry(dto);
   }
 
   @Patch('countries/:code')
-  updateCountry(
-    @Param('code') code: string,
-    @Body() dto: UpdateCountryDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.updateCountry(code, dto, user);
+  @RequirePermissions('geography', 'update')
+  updateCountry(@Param('code') code: string, @Body() dto: UpdateCountryDto) {
+    return this.service.updateCountry(code, dto);
   }
 
   // ─── STATES ──────────────────────────────────────────────────────────────────
 
   @Get('countries/:countryCode/states')
+  @RequirePermissions('geography', 'read')
   @ApiOperation({ summary: 'List states for a country' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   getStates(
@@ -63,31 +63,27 @@ export class GeographyController {
   }
 
   @Get('states/:id')
+  @RequirePermissions('geography', 'read')
   getState(@Param('id') id: string) {
     return this.service.findState(id);
   }
 
   @Post('countries/:countryCode/states')
-  createState(
-    @Param('countryCode') countryCode: string,
-    @Body() dto: CreateStateDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.createState(countryCode, dto, user);
+  @RequirePermissions('geography', 'create')
+  createState(@Param('countryCode') countryCode: string, @Body() dto: CreateStateDto) {
+    return this.service.createState(countryCode, dto);
   }
 
   @Patch('states/:id')
-  updateState(
-    @Param('id') id: string,
-    @Body() dto: UpdateStateDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.updateState(id, dto, user);
+  @RequirePermissions('geography', 'update')
+  updateState(@Param('id') id: string, @Body() dto: UpdateStateDto) {
+    return this.service.updateState(id, dto);
   }
 
   // ─── TOWNS ───────────────────────────────────────────────────────────────────
 
   @Get('states/:stateId/towns')
+  @RequirePermissions('geography', 'read')
   @ApiOperation({ summary: 'List towns for a state' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   getTowns(
@@ -98,26 +94,21 @@ export class GeographyController {
   }
 
   @Post('states/:stateId/towns')
-  createTown(
-    @Param('stateId') stateId: string,
-    @Body() dto: CreateTownDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.createTown(stateId, dto, user);
+  @RequirePermissions('geography', 'create')
+  createTown(@Param('stateId') stateId: string, @Body() dto: CreateTownDto) {
+    return this.service.createTown(stateId, dto);
   }
 
   @Patch('towns/:id')
-  updateTown(
-    @Param('id') id: string,
-    @Body() dto: UpdateTownDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.updateTown(id, dto, user);
+  @RequirePermissions('geography', 'update')
+  updateTown(@Param('id') id: string, @Body() dto: UpdateTownDto) {
+    return this.service.updateTown(id, dto);
   }
 
   // ─── VILLAGES ────────────────────────────────────────────────────────────────
 
   @Get('towns/:townId/villages')
+  @RequirePermissions('geography', 'read')
   @ApiOperation({ summary: 'List villages for a town' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   getVillages(
@@ -128,40 +119,38 @@ export class GeographyController {
   }
 
   @Post('towns/:townId/villages')
-  createVillage(
-    @Param('townId') townId: string,
-    @Body() dto: CreateVillageDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.createVillage(townId, dto, user);
+  @RequirePermissions('geography', 'create')
+  createVillage(@Param('townId') townId: string, @Body() dto: CreateVillageDto) {
+    return this.service.createVillage(townId, dto);
   }
 
   @Patch('villages/:id')
-  updateVillage(
-    @Param('id') id: string,
-    @Body() dto: UpdateVillageDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.updateVillage(id, dto, user);
+  @RequirePermissions('geography', 'update')
+  updateVillage(@Param('id') id: string, @Body() dto: UpdateVillageDto) {
+    return this.service.updateVillage(id, dto);
   }
 
   @Delete('countries/:code')
-  removeCountry(@Param('code') code: string, @CurrentUser() user: UserEntity) {
-    return this.service.removeCountry(code, user);
+  @RequirePermissions('geography', 'delete')
+  removeCountry(@Param('code') code: string) {
+    return this.service.removeCountry(code);
   }
 
   @Delete('states/:id')
-  removeState(@Param('id') id: string, @CurrentUser() user: UserEntity) {
-    return this.service.removeState(id, user);
+  @RequirePermissions('geography', 'delete')
+  removeState(@Param('id') id: string) {
+    return this.service.removeState(id);
   }
 
   @Delete('towns/:id')
-  removeTown(@Param('id') id: string, @CurrentUser() user: UserEntity) {
-    return this.service.removeTown(id, user);
+  @RequirePermissions('geography', 'delete')
+  removeTown(@Param('id') id: string) {
+    return this.service.removeTown(id);
   }
 
   @Delete('villages/:id')
-  removeVillage(@Param('id') id: string, @CurrentUser() user: UserEntity) {
-    return this.service.removeVillage(id, user);
+  @RequirePermissions('geography', 'delete')
+  removeVillage(@Param('id') id: string) {
+    return this.service.removeVillage(id);
   }
 }

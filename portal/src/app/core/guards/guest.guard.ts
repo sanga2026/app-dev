@@ -13,6 +13,6 @@ export const guestGuard: CanActivateFn = (route, state) => {
     return false;
   }
 
-  // ✅ If not logged in, allow access to Login/Signup
+  // ✅ If not logged in, allow access to Login
   return true;
 };

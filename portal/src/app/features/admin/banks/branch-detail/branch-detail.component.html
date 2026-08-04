@@ -1,0 +1,135 @@
+
+<div *ngIf="isLoading" class="min-h-[70vh] flex flex-col items-center justify-center gap-3">
+  <div class="w-12 h-12 rounded-2xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+    <i class="pi pi-spin pi-spinner text-xl text-primary-600"></i>
+  </div>
+  <p class="text-sm text-slate-500 dark:text-slate-400 font-medium animate-pulse">
+    {{ 'COMMON.MISC.LOADING' | translate }}
+  </p>
+</div>
+
+<div *ngIf="!isLoading && branch"
+     class="mx-auto animate-fade-in-up"
+     [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] space-y-4' : 'max-w-[1600px] space-y-6'">
+
+  <app-back-button [fallback]="['/banks', bankId]"></app-back-button>
+
+  <!-- Branch header card -->
+  <div class="card"
+       [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+
+      <!-- Left: avatar + info -->
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600
+                    flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
+          <i class="pi pi-sitemap text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
+                [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">
+              {{ branch.name }}
+            </h1>
+            <span class="badge badge-blue">{{ getTierLabel(branch.metadata?.tier || 'URBAN') | translate }}</span>
+            <span class="badge" [class.badge-green]="branch.isActive" [class.badge-red]="!branch.isActive">
+              {{ (branch.isActive ? 'COMMON.STATUS.OPERATIONAL' : 'COMMON.STATUS.SUSPENDED') | translate }}
+            </span>
+          </div>
+          <div class="flex items-center gap-4 mt-1.5 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">IFSC</span>
+              <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-300
+                           bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">
+                {{ branch.ifsc }}
+              </span>
+            </div>
+            <div *ngIf="branch.branchCode" class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Code</span>
+              <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-300
+                           bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">
+                {{ branch.branchCode }}
+              </span>
+            </div>
+            <div *ngIf="branch.metadata?.managerName" class="flex items-center gap-1.5">
+              <i class="pi pi-user text-[10px] text-slate-400"></i>
+              <span class="text-xs text-slate-500 dark:text-slate-400">{{ branch.metadata.managerName }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Tab navigation -->
+  <div class="border-b border-slate-200 dark:border-slate-800">
+    <nav class="flex items-center overflow-x-auto gap-1 px-1">
+      <button *ngFor="let tab of visibleTabs"
+              (click)="setTab(tab.id)"
+              type="button"
+              class="relative whitespace-nowrap font-semibold transition-all duration-200
+                     flex items-center gap-2 border-b-[2px] -mb-[1px] outline-none
+                     py-3 px-4 text-sm"
+              [class.text-primary-600]="activeTab === tab.id"
+              [class.dark:text-primary-400]="activeTab === tab.id"
+              [class.border-primary-600]="activeTab === tab.id"
+              [class.text-slate-500]="activeTab !== tab.id"
+              [class.dark:text-slate-400]="activeTab !== tab.id"
+              [class.border-transparent]="activeTab !== tab.id"
+              [class.hover:text-slate-700]="activeTab !== tab.id"
+              [class.dark:hover:text-slate-200]="activeTab !== tab.id">
+        <i class="pi {{ tab.icon }} text-sm transition-transform group-hover:scale-110"></i>
+        <span>{{ tab.label | translate }}</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Tab content -->
+  <div class="card"
+       [ngClass]="currentLayout === 'compact' ? 'min-h-[500px] p-5' : 'min-h-[600px] p-6'">
+
+    <ng-container *ngIf="activeTab === 'general'">
+      <ng-container *appHasPermission="['branches', 'read']">
+        <app-branch-general
+          [branch]="branch"
+          [bankId]="bankId"
+          [branchId]="branchId"
+          [currentLayout]="currentLayout"
+          (refreshData)="fetchBranchDetails()">
+        </app-branch-general>
+      </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'users'">
+      <ng-container *appHasPermission="['users', 'read']">
+        <app-branch-users
+          [bankId]="bankId"
+          [branchId]="branchId"
+          [currentLayout]="currentLayout">
+        </app-branch-users>
+      </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'customers'">
+      <ng-container *appHasPermission="['customers', 'read']">
+        <app-branch-customers
+          [bankId]="bankId"
+          [branchId]="branchId"
+          [currentLayout]="currentLayout">
+        </app-branch-customers>
+      </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'loan-approvals'">
+      <ng-container *appHasPermission="['loans', 'read']">
+        <app-branch-loan-approvals
+          [bankId]="bankId"
+          [branchId]="branchId"
+          [currentLayout]="currentLayout">
+        </app-branch-loan-approvals>
+      </ng-container>
+    </ng-container>
+
+  </div>
+</div>

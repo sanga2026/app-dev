@@ -47,7 +47,7 @@ export class GlobalSettingsService {
   // 🛡️ 2. CREATE (Hacker-Free Validation)
   async createSetting(
     dto: CreateSettingDto,
-    adminId: string,
+    adminId: string | null,
   ): Promise<GlobalSettingEntity> {
     // Check if key already exists
     const existing = await this.settingRepo.findOne({
@@ -85,12 +85,14 @@ export class GlobalSettingsService {
   async updateSetting(
     key: string,
     dto: UpdateSettingDto,
-    adminId: string,
+    adminId: string | null,
   ): Promise<GlobalSettingEntity> {
     const setting = await this.settingRepo.findOne({ where: { key } });
     if (!setting) {
       throw new NotFoundException(`Setting with key '${key}' not found.`);
     }
+
+    if (dto.type) setting.type = dto.type;
 
     if (dto.value) {
       this.validateValueFormat(dto.value, setting.type as SettingType);
@@ -107,6 +109,17 @@ export class GlobalSettingsService {
     );
 
     return updated;
+  }
+
+  // 🗑️ 4. DELETE — removes a setting entirely (distinct from setting it to a
+  // falsy/empty value) so a caller can tell "genuinely never configured"
+  // apart from "configured to nothing." No-op (not an error) if the key
+  // was never set, matching the idempotent DELETE convention used elsewhere
+  // in this API.
+  async deleteSetting(key: string): Promise<void> {
+    await this.settingRepo.delete({ key });
+    this.cache = null; // 🧨 Invalidate cache
+    this.logger.log(`[GLOBAL_SETTING_DELETED]: '${key}'`);
   }
 
   // 🔍 SECURITY GUARD: Prevents corrupting the frontend by saving bad JSON or booleans

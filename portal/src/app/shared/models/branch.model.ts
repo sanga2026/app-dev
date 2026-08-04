@@ -24,10 +24,16 @@ export interface Branch {
   createdAt?: string;
 }
 
+export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+export interface DaySchedule { isOpen: boolean; openTime?: string; closeTime?: string; }
+export type WeeklySchedule = Record<DayOfWeek, DaySchedule>;
+
 export interface BranchMetadata {
   managerName?: string;
+  // Legacy single daily-hours fields — superseded by weeklySchedule.
   openingTime?: string;
   closingTime?: string;
+  weeklySchedule?: WeeklySchedule;
   isAtmAvailable?: boolean;
   tier?: 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL';
   gstin?: string;

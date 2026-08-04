@@ -5,8 +5,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import * as crypto from 'crypto';
 import { SessionEntity } from './entities/session.entity';
-import { simplifyUserAgent } from './session-utils';
+import { simplifyUserAgent } from './session.util';
 
 @Injectable()
 export class SessionService {
@@ -124,15 +125,37 @@ async findAllByUserId(
 
 async isSessionActive(sessionId: string): Promise<boolean> {
   const session = await this.sessionRepo.findOne({
-    where: { 
-      id: sessionId, 
-      isActive: true 
+    where: {
+      id: sessionId,
+      isActive: true
     },
   });
-  
+
   // Returns true if found and active, false otherwise
-  return !!session; 
+  return !!session;
 }
+
+  /**
+   * Verifies the presented refresh token is the one currently on file for
+   * this session, not just a signature/expiry check. Without this, a stolen
+   * refresh token stays usable for its entire 7-day life even after the
+   * legitimate client rotates past it on every /auth/refresh call — the hash
+   * was being written on each rotation but nothing ever read it back, so an
+   * older, superseded token still passed. On mismatch the session is revoked
+   * outright: a wrong-hash presentation with a validly-signed, unexpired,
+   * still-active-session token is what a replayed/stolen token looks like,
+   * so treat it as a confirmed compromise rather than a soft failure.
+   */
+  async validateRefreshToken(sessionId: string, refreshToken: string): Promise<boolean> {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId, isActive: true } });
+    if (!session) return false;
+    const presentedHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+    if (presentedHash !== session.refreshTokenHash) {
+      await this.sessionRepo.update(sessionId, { isActive: false });
+      return false;
+    }
+    return true;
+  }
   /**
    * 🚫 Revoke a specific session
    */

@@ -1,12 +1,13 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
 
 @Component({
   selector: 'app-unauthorized',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, TranslateModule],
   template: `
 <div class="min-h-[75vh] flex flex-col items-center justify-center gap-6 px-4 animate-fade-in-up">
 
@@ -17,16 +18,16 @@ import { AuthService } from '../auth/auth.service';
 
   <!-- Message -->
   <div class="text-center max-w-md">
-    <h1 class="text-2xl font-black text-slate-900 dark:text-white mb-2">Access Denied</h1>
+    <h1 class="text-xl font-bold text-slate-900 dark:text-white mb-2">{{ 'UNAUTHORIZED.TITLE' | translate }}</h1>
     <p class="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
-      You do not have permission to access
+      {{ 'UNAUTHORIZED.NO_PERMISSION' | translate }}
       <span *ngIf="resourceLabel" class="font-semibold text-slate-700 dark:text-slate-300">
         <strong>{{ resourceLabel }}</strong>
       </span>
-      <span *ngIf="!resourceLabel">this section</span>.
+      <span *ngIf="!resourceLabel">{{ 'UNAUTHORIZED.THIS_SECTION' | translate }}</span>.
     </p>
     <p class="text-slate-400 dark:text-slate-500 text-xs mt-2">
-      If you believe this is a mistake, contact your administrator to update your role permissions.
+      {{ 'UNAUTHORIZED.CONTACT_ADMIN' | translate }}
     </p>
   </div>
 
@@ -34,10 +35,10 @@ import { AuthService } from '../auth/auth.service';
   <div class="flex items-center gap-3">
     <button type="button" (click)="goBack()"
             class="btn-secondary px-5 py-2.5 text-sm gap-2">
-      <i class="pi pi-arrow-left text-xs"></i> Go Back
+      <i class="pi pi-arrow-left text-xs"></i> {{ 'UNAUTHORIZED.GO_BACK' | translate }}
     </button>
     <a [routerLink]="['/dashboard']" class="btn-primary px-5 py-2.5 text-sm gap-2">
-      <i class="pi pi-home text-xs"></i> Dashboard
+      <i class="pi pi-home text-xs"></i> {{ 'NAV.DASHBOARD' | translate }}
     </a>
   </div>
 
@@ -48,36 +49,20 @@ export class UnauthorizedComponent implements OnInit {
   private route  = inject(ActivatedRoute);
   private router = inject(Router);
   private auth   = inject(AuthService);
+  private translate = inject(TranslateService);
 
   resource      = '';
   action        = '';
   resourceLabel = '';
 
-  // Human-readable labels for known resources
-  private readonly labels: Record<string, string> = {
-    banks:             'Bank Management',
-    branches:          'Branch Management',
-    customers:         'Customer Directory',
-    users:             'Staff & Users',
-    loans:             'Loans',
-    'loan-products':   'Loan Products',
-    accounting:        'Accounting / Accounts',
-    'account-products':'Account Products',
-    roles:             'Role Management',
-    'master-data':     'Master Data',
-    geography:         'Geography',
-    currencies:        'Currencies',
-    audit:             'Audit Logs',
-    reports:           'Reports',
-    'global-settings': 'Global Settings',
-    dashboard:         'Dashboard',
-  };
-
   ngOnInit() {
     this.route.queryParams.subscribe(params => {
       this.resource      = params['resource'] || '';
       this.action        = params['action']   || 'read';
-      this.resourceLabel = this.labels[this.resource] || this.resource;
+      this.resourceLabel = this.resource
+        ? this.translate.instant('PERMISSIONS.RESOURCES.' + this.resource)
+        : '';
+      if (this.resourceLabel === 'PERMISSIONS.RESOURCES.' + this.resource) this.resourceLabel = this.resource;
     });
   }
 

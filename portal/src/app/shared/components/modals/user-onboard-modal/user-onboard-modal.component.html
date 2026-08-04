@@ -38,8 +38,8 @@
     </div>
 
     <!-- Body -->
-    <form [formGroup]="userForm" (ngSubmit)="submitUser()"
-          class="p-6 space-y-4 overflow-y-auto custom-scrollbar"
+    <form [formGroup]="userForm" (ngSubmit)="submitUser()" autocomplete="off"
+          class="p-6 space-y-4 overflow-y-auto modal-scrollbar"
           style="max-height: calc(100vh - 200px)">
 
       <!-- ── SCOPE SECTION (Bank + Branch) ─────────────────────────── -->
@@ -76,6 +76,7 @@
                        [readonly]="isBankLocked"
                        placeholder="Search bank..."
                        autocomplete="off"
+                       [style.padding-right.rem]="resolvedBank && !isBankLocked ? 2 : null"
                        [class.border-emerald-400]="!!resolvedBank"
                        [class.bg-emerald-50]="!!resolvedBank"
                        [class.dark:bg-emerald-900\/20]="!!resolvedBank"
@@ -88,7 +89,7 @@
               <!-- Clear button (only when not locked and a bank is selected) -->
               <button *ngIf="!isBankLocked && resolvedBank"
                       type="button" (click)="clearBank()"
-                      class="absolute -right-8 top-1/2 -translate-y-1/2
+                      class="absolute right-3 top-1/2 -translate-y-1/2 z-10
                              text-red-400 hover:text-red-600 focus:outline-none">
                 <i class="pi pi-times-circle text-sm"></i>
               </button>
@@ -149,6 +150,7 @@
                        [readonly]="isBranchLocked || !resolvedBank"
                        placeholder="{{ resolvedBank ? 'Search branch...' : 'Select bank first' }}"
                        autocomplete="off"
+                       [style.padding-right.rem]="resolvedBranch && !isBranchLocked ? 2 : null"
                        [class.border-emerald-400]="!!resolvedBranch"
                        [class.bg-emerald-50]="!!resolvedBranch"
                        [class.dark:bg-emerald-900\/20]="!!resolvedBranch"
@@ -160,7 +162,7 @@
 
               <button *ngIf="!isBranchLocked && resolvedBranch"
                       type="button" (click)="clearBranch()"
-                      class="absolute -right-8 top-1/2 -translate-y-1/2 text-red-400 hover:text-red-600 focus:outline-none">
+                      class="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-red-400 hover:text-red-600 focus:outline-none">
                 <i class="pi pi-times-circle text-sm"></i>
               </button>
 
@@ -201,6 +203,83 @@
           <span *ngIf="!resolvedBank && !isBankLocked"   class="badge badge-gray text-[10px]"><i class="pi pi-globe text-[9px] mr-1"></i>Platform-level (no bank/branch)</span>
           <span *ngIf="resolvedBank && !resolvedBranch"   class="badge badge-blue text-[10px]"><i class="pi pi-building-columns text-[9px] mr-1"></i>{{ resolvedBank.name }} (bank-level)</span>
           <span *ngIf="resolvedBank && resolvedBranch"    class="badge badge-purple text-[10px]"><i class="pi pi-sitemap text-[9px] mr-1"></i>{{ resolvedBranch.name }}, {{ resolvedBank.name }}</span>
+          <!-- Hierarchy level is never chosen — it's derived from scope + role
+               (see computeClientHierarchyLevel / RoleHierarchy.computeLevel). -->
+          <span *ngIf="computedHierarchyLevel" class="badge badge-amber text-[10px]">
+            <i class="pi pi-sort-amount-up text-[9px] mr-1"></i>{{ computedHierarchyLevelLabel }}
+          </span>
+        </div>
+
+        <!-- Reports To — mandatory unless hierarchy level is L1 (Platform Owner) -->
+        <div class="form-group reportsto-autocomplete">
+          <label>
+            {{ 'USER_ONBOARD_MODAL.REPORTS_TO_LABEL' | translate }}
+            <span *ngIf="reportsToRequired" class="text-red-500">*</span>
+            <span *ngIf="!reportsToRequired" class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+          </label>
+          <div class="relative">
+            <div class="input-icon-wrap">
+              <i class="pi"
+                 [class.pi-user]="!resolvedReportsTo"
+                 [class.pi-check-circle]="!!resolvedReportsTo"
+                 [class.text-emerald-500]="!!resolvedReportsTo"></i>
+              <input type="text"
+                     [(ngModel)]="reportsToQuery"
+                     [ngModelOptions]="{ standalone: true }"
+                     (ngModelChange)="onReportsToQueryChange($event)"
+                     [readonly]="reportsToSearchDisabled"
+                     [placeholder]="reportsToSearchDisabled ? ('USER_ONBOARD_MODAL.REPORTS_TO_NEEDS_BANK' | translate) : ('USER_ONBOARD_MODAL.REPORTS_TO_PLACEHOLDER' | translate)"
+                     autocomplete="off"
+                     [style.padding-right.rem]="resolvedReportsTo ? 2 : null"
+                     [class.border-emerald-400]="!!resolvedReportsTo"
+                     [class.border-red-400]="reportsToInvalid"
+                     [class.bg-emerald-50]="!!resolvedReportsTo"
+                     [class.dark:bg-emerald-900\/20]="!!resolvedReportsTo"
+                     [class.cursor-not-allowed]="reportsToSearchDisabled"
+                     [class.opacity-60]="reportsToSearchDisabled" />
+              <i *ngIf="isSearchingReportsTo"
+                 class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            </div>
+
+            <button *ngIf="resolvedReportsTo"
+                    type="button" (click)="clearReportsTo()"
+                    class="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-red-400 hover:text-red-600 focus:outline-none">
+              <i class="pi pi-times-circle text-sm"></i>
+            </button>
+
+            <!-- Reports-to suggestions dropdown -->
+            <div *ngIf="showReportsToDropdown && (reportsToSuggestions.length > 0 || isSearchingReportsTo)"
+                 class="absolute top-full left-0 right-0 mt-1 z-50
+                        bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700
+                        shadow-xl overflow-hidden">
+              <div *ngIf="isSearchingReportsTo && reportsToSuggestions.length === 0"
+                   class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
+                <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'COMMON.MISC.LOADING' | translate }}
+              </div>
+              <button *ngFor="let u of reportsToSuggestions" type="button"
+                      (click)="selectReportsTo(u)"
+                      class="w-full flex items-center gap-3 px-4 py-2.5 text-left
+                             hover:bg-primary-50 dark:hover:bg-primary-900/20
+                             border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
+                <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-900/30
+                            text-indigo-600 text-[10px] font-bold flex items-center justify-center shrink-0 uppercase">
+                  {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ u.firstName }} {{ u.lastName }}</p>
+                  <p class="text-[10px] text-slate-400">{{ u.role?.name || (roleTypeLabel(u.roleType) | translate) }}</p>
+                </div>
+              </button>
+              <div *ngIf="!isSearchingReportsTo && reportsToSuggestions.length === 0"
+                   class="px-4 py-3 text-sm text-slate-400 text-center">{{ 'USER_ONBOARD_MODAL.REPORTS_TO_NO_RESULTS' | translate }}</div>
+            </div>
+          </div>
+          <p *ngIf="reportsToInvalid" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'USER_ONBOARD_MODAL.REPORTS_TO_ERROR' | translate }}
+          </p>
+          <p *ngIf="!reportsToInvalid && reportsToRequired && !resolvedReportsTo" class="text-[11px] text-slate-400 mt-1">
+            {{ 'USER_ONBOARD_MODAL.REPORTS_TO_HINT' | translate }}
+          </p>
         </div>
       </div>
 
@@ -208,22 +287,22 @@
       <div class="grid grid-cols-3 gap-3">
         <div class="form-group">
           <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="firstName" placeholder="Rajesh"
+          <input type="text" formControlName="firstName" placeholder="Rajesh" autocomplete="off" maxlength="100"
                  [class.border-red-400]="isInvalid('firstName')" />
           <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName') }}
+            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', 'First Name') }}
           </p>
         </div>
         <div class="form-group">
           <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
-          <input type="text" formControlName="middleName" placeholder="Kumar" />
+          <input type="text" formControlName="middleName" placeholder="Kumar" autocomplete="off" maxlength="100" />
         </div>
         <div class="form-group">
           <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="lastName" placeholder="Sharma"
+          <input type="text" formControlName="lastName" placeholder="Sharma" autocomplete="off" maxlength="100"
                  [class.border-red-400]="isInvalid('lastName')" />
           <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName') }}
+            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', 'Last Name') }}
           </p>
         </div>
       </div>
@@ -233,11 +312,11 @@
         <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
         <div class="input-icon-wrap">
           <i class="pi pi-envelope"></i>
-          <input type="email" formControlName="email" placeholder="rajesh.sharma@bank.com"
+          <input type="email" formControlName="email" placeholder="rajesh.sharma@bank.com" autocomplete="off" maxlength="100"
                  [class.border-red-400]="isInvalid('email')" />
         </div>
         <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-          <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email') }}
+          <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email', 'Email') }}
         </p>
       </div>
 
@@ -251,11 +330,11 @@
                          focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-800 dark:text-slate-100">
             <option *ngFor="let c of countryCodes" [value]="c.value">{{ c.label }}</option>
           </select>
-          <input type="tel" formControlName="phone" placeholder="9876543210" maxlength="10"
+          <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phone" placeholder="9876543210" maxlength="10" autocomplete="off"
                  [class.border-red-400]="isInvalid('phone')" />
         </div>
         <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-          <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phone') }}
+          <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phone', 'Phone Number') }}
         </p>
       </div>
 
@@ -293,7 +372,6 @@
                 {{ role.isSystemRole ? 'System' : 'Custom' }}
               </span>
               <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ role.name }}</span>
-              <span class="text-[11px] text-slate-400 font-mono ml-auto">{{ role.role }}</span>
             </div>
           </ng-template>
 
@@ -307,7 +385,6 @@
               </div>
               <div class="flex-1 min-w-0">
                 <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{{ role.name }}</p>
-                <p class="text-[10px] text-slate-400 font-mono">{{ role.role }}</p>
               </div>
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
                     [class.bg-blue-100]="role.isSystemRole" [class.text-blue-600]="role.isSystemRole"
@@ -331,6 +408,40 @@
         </p>
       </div>
 
+      <!-- Eligibility flags — gate what this user can be picked/added for elsewhere
+           (loan approval limits, KYC review queues, the Reports To picker). None of
+           these grant authority by themselves; each still needs the matching
+           permission/config to act. -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-4 space-y-2.5">
+        <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+          <i class="pi pi-verified text-[10px]"></i> {{ 'USER_ONBOARD_MODAL.ELIGIBILITY_TITLE' | translate }}
+        </p>
+
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input type="checkbox" formControlName="isLoanApprover" class="mt-0.5 w-4 h-4 rounded" />
+          <span>
+            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_LOAN_APPROVER' | translate }}</span>
+            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_LOAN_APPROVER_HINT' | translate }}</span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input type="checkbox" formControlName="isKycApprover" class="mt-0.5 w-4 h-4 rounded" />
+          <span>
+            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_KYC_APPROVER' | translate }}</span>
+            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_KYC_APPROVER_HINT' | translate }}</span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input type="checkbox" formControlName="isManager" class="mt-0.5 w-4 h-4 rounded" />
+          <span>
+            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_MANAGER' | translate }}</span>
+            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_MANAGER_HINT' | translate }}</span>
+          </span>
+        </label>
+      </div>
+
       <!-- Temporary Password -->
       <div class="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
         <div class="flex items-center justify-between mb-3">
@@ -349,6 +460,8 @@
           <input [type]="showPassword ? 'text' : 'password'"
                  formControlName="password"
                  placeholder="Min 8 chars · Aa1@..."
+                 autocomplete="new-password"
+                 maxlength="25"
                  class="w-full pr-20 font-mono"
                  [class.border-red-400]="isInvalid('password')" />
           <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -365,7 +478,7 @@
           </div>
         </div>
         <p *ngIf="isInvalid('password')" class="text-xs text-red-500 mt-1.5 flex items-center gap-1">
-          <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('password') }}
+          <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('password', 'Password') }}
         </p>
         <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2">
           <i class="pi pi-info-circle text-[10px] mr-1"></i>

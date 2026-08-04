@@ -10,6 +10,23 @@
     "PORTAL_TYPE": "Unified Banking Portal"
   },
 
+  "TOOLTIPS": {
+    "RISK_CATEGORY": "Internal AML risk rating used to decide how often this customer's transactions and KYC documents get re-reviewed. Higher risk means more frequent monitoring, not that the customer did anything wrong.",
+    "MAB": "Monthly Average Balance the customer must maintain. Falling below it triggers the Non-Maintenance Penalty configured below, if any.",
+    "NON_MAINTENANCE_PENALTY": "Charge applied when the customer's balance drops below the Min Balance / MAB — a flat rupee amount, or a percentage of the shortfall.",
+    "RATE_TYPE": "Fixed stays the same for the account's lifetime. Floating (MCLR-linked) moves with the bank's benchmark lending rate, so the customer's return can go up or down over time.",
+    "SENIOR_CITIZEN_EXTRA": "Extra interest (in addition to the base Annual Rate) automatically applied for customers aged 60+ — a standard concession most Indian banks offer on deposits.",
+    "PAYOUT_FREQUENCY": "How often earned interest is actually paid out to the customer. 'At Maturity' means it isn't paid periodically — it compounds internally and is released as a lump sum when the account matures.",
+    "COMPOUNDING_FREQUENCY": "How often interest is calculated and added back into the principal before the next calculation — more frequent compounding grows the balance faster for the same nominal rate.",
+    "DASHBOARD_OPENING_BALANCE": "The combined balance across all accounts in scope at the start of the selected period — calculated by taking today's Closing Balance and working backward by the period's Net Flow (Opening = Closing − Net Flow), not a stored historical snapshot.",
+    "DASHBOARD_CLOSING_BALANCE": "The combined current balance across every account in scope, as of right now — this is a live total, not scoped to the selected period.",
+    "DASHBOARD_TOTAL_DEPOSITS": "Sum of all CREDIT transactions posted within the selected period (deposits, incoming transfers, interest credits, etc.).",
+    "DASHBOARD_TOTAL_WITHDRAWALS": "Sum of all DEBIT transactions posted within the selected period (withdrawals, outgoing transfers, fees, etc.).",
+    "DASHBOARD_NET_FLOW": "Total Deposits minus Total Withdrawals for the selected period. Positive means more money came in than went out; negative means the opposite.",
+    "MATURITY_DATE": "Only applies to Fixed Deposit and Recurring Deposit accounts — the date this deposit completes its term and can be renewed or withdrawn. Leave blank for Savings/Current accounts, which have no maturity concept.",
+    "LOAN_DUE_DATE_ESTIMATE": "Estimated assuming disbursement happens today (Requested Amount date + Term). The real due date is fixed at actual disbursement — if approval takes longer, the real due date will be later than this estimate."
+  },
+
   "COMMON": {
     "SUCCESS":  "Success",
     "ERROR":    "Error",
@@ -22,6 +39,23 @@
     "ACTIVE":   "Active",
     "INACTIVE": "Inactive",
     "NO_DATA":  "No data available",
+    "YES":      "Yes",
+    "NO":       "No",
+    "NOT_AVAILABLE": "N/A",
+    "CLOSE":    "Close",
+    "UPDATED":  "Updated",
+    "SAVED":    "Saved",
+    "DELETED":  "Deleted",
+    "FAILED":   "Failed",
+    "CREATED":  "Created",
+    "TOASTS": {
+      "OPERATION_FAILED": "Operation failed. Please try again.",
+      "LOAD_FAILED":       "Failed to load data.",
+      "UPDATE_FAILED":     "Failed to update.",
+      "DELETE_FAILED":     "Failed to delete.",
+      "ACCESS_UPDATED":    "Access updated.",
+      "FAILED_SUMMARY":    "Failed"
+    },
 
     "ACTIONS": {
       "SAVE":      "Save",
@@ -33,7 +67,9 @@
       "UPDATE":    "Update",
       "EDIT":      "Edit",
       "DELETE":    "Delete",
-      "ADD":       "Add"
+      "ADD":       "Add",
+      "CLEAR_FILTERS": "Clear Filters",
+      "CHANGE":    "Change"
     },
 
     "STATUS": {
@@ -41,6 +77,8 @@
       "INACTIVE":    "Inactive",
       "OPERATIONAL": "Operational",
       "SUSPENDED":   "Suspended",
+      "DISABLED":    "Disabled",
+      "LOCKED":      "Locked",
       "UNKNOWN":     "Unknown"
     },
 
@@ -48,7 +86,7 @@
       "FIRST_NAME":  "First Name",
       "MIDDLE_NAME": "Middle Name",
       "LAST_NAME":   "Last Name",
-      "EMAIL":       "Email Address",
+      "EMAIL":       "Email",
       "PHONE":       "Phone Number",
       "PASSWORD":    "Password",
       "OPTIONAL":    "(Optional)",
@@ -61,8 +99,12 @@
       "SELECT_DOC": "Select Document Type",
       "STEP":       "Step",
       "OF":         "of",
+      "RECORDS":    "records",
+      "RECORD":     "record",
       "UNLIMITED":  "Unlimited",
-      "LOADING":    "Loading Data..."
+      "LOADING":    "Loading Data...",
+      "UPDATING":   "Updating...",
+      "DELETING":   "Deleting..."
     },
 
     "ERRORS": {
@@ -89,17 +131,337 @@
 
   "NAV": {
     "DASHBOARD":   "Dashboard",
+    "BRANCH_HOME": "Home",
+    "ACCOUNTS":    "Accounts",
+    "TRANSACTIONS": "Transactions",
     "BANKS":       "Banks",
+    "SUBSCRIPTION_PLANS": "Subscription Plans",
+    "PROMOTIONS": "Promotions",
+    "FEATURE_ACCESS": "Feature Access",
     "BRANCHES":    "Branches",
     "CUSTOMERS":   "Customers",
-    "LOANS":       "Loans",
+    "LOANS":       "Manage Loans",
+    "MY_TASKS":    "My Tasks",
+    "TICKETS":     "Support Tickets",
     "ACCOUNTING":  "Accounting",
     "GEOGRAPHY":   "Geography",
     "CURRENCIES":  "Currencies",
     "MASTER_DATA": "Master Data",
+    "CUSTOM_FIELDS": "Custom Fields",
+    "MANAGE_USERS": "Manage Users",
+    "MANAGE_BANK_PRODUCTS": "Bank Products",
+    "LOAN_APPROVAL_LIMITS": "Loan Approval Limits",
+    "BILLING": "Billing & Usage",
+    "BANK_PROFILE": "Bank Profile",
+    "BILLING_OVERVIEW": "Billing Overview",
+    "FEATURE_ACCESS": "Feature Access",
+    "NUMBER_RANGES": "Number Ranges",
+    "REPORTS": "Reports",
+    "ROLES":       "Roles",
+    "SUPPORT_TEAM": "Support Team",
+    "PLATFORM_SETTINGS": "Platform Settings",
+    "SYSTEM_JOBS": "System Jobs",
+    "SYSTEM_LOGS": "System Logs",
+    "ABOUT":       "About",
     "PROFILE":     "My Profile",
     "SUPER_ADMIN": "Administration",
     "SETTINGS":    "Settings"
+  },
+
+  "ATTACHMENTS": {
+    "UPLOADING_ONE": "Uploading document, please wait...",
+    "UPLOADING_MANY": "Uploading {{count}} documents, please wait..."
+  },
+
+  "CHAT": {
+    "TITLE": "Messages",
+    "SEARCH_COLLEAGUES": "Search colleagues...",
+    "NO_COLLEAGUES": "No colleagues to chat with yet.",
+    "SAY_HELLO": "Say hello 👋",
+    "NO_MESSAGES_YET": "No messages yet — start the conversation.",
+    "ATTACHMENT": "Sent an attachment",
+    "DRAFT_PREFIX": "Draft: ",
+    "TYPE_MESSAGE": "Type a message...",
+    "DROP_FILE": "Drop a file here, or",
+    "SOUND": "Notification Sound",
+    "BACKGROUND": "Chat Background",
+    "SETTINGS": "Chat Settings",
+    "SEND_ON_ENTER": "Press Enter to Send",
+    "SEND_ON_ENTER_HINT": "When off, Enter adds a new line — use the send button instead.",
+    "FAVORITES": "Favorites",
+    "NO_FAVORITES": "Star a colleague to pin them here.",
+    "CHATS": "Chats",
+    "FAVORITE": "Add to favorites",
+    "UNFAVORITE": "Remove from favorites",
+    "MESSAGE_DELETED": "This message was deleted",
+    "EDITED": "(edited)",
+    "TODAY": "Today",
+    "YESTERDAY": "Yesterday",
+    "RETENTION_ON_INFO": "Messages older than {{days}} days are automatically deleted for everyone at this bank.",
+    "RETENTION_OFF_INFO": "Chat history is kept indefinitely unless you delete a message yourself."
+  },
+
+  "NOTIFICATIONS": {
+    "TITLE": "Notifications",
+    "MARK_ALL_READ": "Mark all read",
+    "VIEW_ALL": "View all notifications",
+    "EMPTY": "You're all caught up — no notifications yet.",
+    "SELECT_ALL": "Select all",
+    "DESELECT_ALL": "Deselect all",
+    "CLEAR_SELECTED": "Clear selected",
+    "CLEAR_ALL": "Clear all",
+    "CLEAR_ALL_CONFIRM_TITLE": "Clear all notifications?",
+    "CLEAR_ALL_CONFIRM_BODY": "This permanently deletes your entire notification history. This cannot be undone.",
+    "CLEAR_SELECTED_CONFIRM_TITLE": "Clear selected notifications?",
+    "UNREAD_ONLY": "Unread only",
+    "NO_MORE": "No more notifications."
+  },
+
+  "PLATFORM_SETTINGS": {
+    "TITLE": "Platform Settings",
+    "SUBTITLE": "Platform-wide feature toggles that apply to every bank on this instance.",
+    "CHAT_TITLE": "Staff Chat",
+    "CHAT_DESC": "Lets bank and branch staff message colleagues at their own bank directly, with file sharing.",
+    "CHAT_ON_HINT": "Chat is live for every bank's staff right now.",
+    "CHAT_OFF_HINT": "Chat is currently hidden for all banks until you turn this on.",
+    "RETENTION_TITLE": "Chat History Retention",
+    "RETENTION_DESC": "Messages older than this are permanently and automatically deleted for every bank.",
+    "RETENTION_PLACEHOLDER": "Forever",
+    "RETENTION_ON_HINT": "Chat messages older than {{days}} day(s) are automatically deleted for everyone.",
+    "RETENTION_OFF_HINT": "Retention is off — chat history is kept forever until someone deletes it themselves.",
+    "SECTION_NOTIFICATIONS": "Notifications",
+    "NOTIFICATIONS_TITLE": "In-App Notifications",
+    "NOTIFICATIONS_DESC": "Notifies users about ticket replies, loan decisions, and KYC decisions so they don't have to check back manually.",
+    "NOTIFICATIONS_ON_HINT": "Notifications are live for every bank right now.",
+    "NOTIFICATIONS_OFF_HINT": "Notifications are currently paused platform-wide until you turn this on.",
+    "NOTIFICATION_RETENTION_TITLE": "Notification History Retention",
+    "NOTIFICATION_RETENTION_DESC": "Notifications older than this are permanently and automatically deleted for every bank.",
+    "NOTIFICATION_RETENTION_ON_HINT": "Notifications older than {{days}} day(s) are automatically deleted for everyone.",
+    "NOTIFICATION_RETENTION_OFF_HINT": "Retention is off — notification history is kept forever until someone clears it themselves.",
+    "SECTION_UPLOADS": "Document Uploads",
+    "UPLOAD_SIZE_TITLE": "Maximum Upload Size",
+    "UPLOAD_SIZE_DESC": "Applies everywhere a file can be attached — tickets, customer KYC, loan applications, chat.",
+    "UPLOAD_SIZE_HINT": "Uploads larger than {{mb}}MB are rejected everywhere in the app. Hard platform ceiling: 25MB.",
+    "SECTION_PAGINATION": "Lists & Pagination",
+    "PAGE_SIZE_TITLE": "Default Page Size",
+    "PAGE_SIZE_DESC": "Number of rows loaded per page across every list/table in the app — Banks, Customers, Users, Loans, Transactions, etc.",
+    "PAGE_SIZE_UNIT": "rows",
+    "PAGE_SIZE_HINT": "Lists across the app now load {{count}} rows at a time by default.",
+    "SECTION_TICKETS": "Support Tickets",
+    "SLA_TITLE": "Response-Time SLA",
+    "SLA_DESC": "How many hours a ticket has to be responded to, per priority, before it's overdue.",
+    "SLA_URGENT": "Urgent",
+    "SLA_HIGH": "High",
+    "SLA_MEDIUM": "Medium",
+    "SLA_LOW": "Low",
+    "SECTION_SECURITY": "Login Security",
+    "MAX_LOGIN_ATTEMPTS_TITLE": "Max Login Attempts",
+    "MAX_LOGIN_ATTEMPTS_DESC": "After this many consecutive failed login attempts, an account is locked until an admin resets its password.",
+    "MAX_LOGIN_ATTEMPTS_UNIT": "attempts",
+    "MAX_LOGIN_ATTEMPTS_HINT": "Accounts lock after {{count}} consecutive failed login attempts. A Super Admin, Bank Admin, or Branch Manager can unlock a locked user by resetting their password."
+  },
+
+  "SUPPORT_TEAM": {
+    "TITLE": "Support Team",
+    "SUBTITLE": "Platform-wide agents who handle the support ticket queue and maintain global reference data. Tickets auto-assign to whoever has the fewest open right now.",
+    "ADD_BUTTON": "Add Support Staff",
+    "SEARCH_PLACEHOLDER": "Search by name or email...",
+    "TABLE": {
+      "AGENT": "Agent",
+      "CONTACT": "Contact",
+      "STAFF_ID": "Staff ID",
+      "STATUS": "Status"
+    },
+    "EMPTY": {
+      "TITLE": "No Support agents yet",
+      "NO_MATCH": "Try a different search term",
+      "NO_AGENTS": "Add your first Support agent using the button above"
+    },
+    "MODAL": {
+      "TITLE": "Add Support Staff",
+      "SUBTITLE": "Creates a platform-wide Support agent — sees tickets from every bank.",
+      "SUBMIT": "Create Agent",
+      "PASSWORD_HINT": "Share this securely. The agent should change it on first login.",
+      "SCOPE_NOTE": "Support agents are platform-scoped, not tied to any bank or branch. This role can only be assigned here — it never appears in a bank's own user-onboarding role picker."
+    },
+    "CONFIRM": {
+      "DISABLE_TITLE": "Disable agent?",
+      "DISABLE_BUTTON": "Yes, Disable",
+      "DISABLE_BODY": "Are you sure you want to disable {{name}}? They'll lose access immediately and stop receiving new ticket assignments.",
+      "ENABLE_TITLE": "Enable agent?",
+      "ENABLE_BUTTON": "Yes, Enable",
+      "ENABLE_BODY": "Are you sure you want to enable {{name}}?",
+      "DELETE_TITLE": "Delete agent?",
+      "DELETE_BUTTON": "Yes, Delete",
+      "DELETE_BODY": "Are you sure you want to permanently delete {{name}}? This cannot be undone."
+    },
+    "TOASTS": {
+      "CREATED_TITLE": "Agent Created",
+      "CREATED": "Support agent onboarded successfully.",
+      "CREATE_FAILED_TITLE": "Could Not Create Agent",
+      "CREATE_FAILED": "Something went wrong — please try again.",
+      "ROLE_NOT_FOUND": "Could not find the Platform Support role. Try reloading the page.",
+      "UPDATED_TITLE": "Updated",
+      "ACTIVATED": "activated",
+      "DEACTIVATED": "deactivated",
+      "DELETED_TITLE": "Deleted",
+      "DELETED": "Support agent deleted.",
+      "OPERATION_FAILED": "Operation failed. Please try again."
+    }
+  },
+
+  "ACCOUNT_PRODUCT_DETAIL": {
+    "TOASTS": {
+      "LOAD_FAILED": "Product not found.",
+      "SAVED_TITLE": "Saved",
+      "SAVED": "Product updated successfully.",
+      "SAVE_FAILED": "Save failed.",
+      "DELETED_TITLE": "Deleted",
+      "DELETED": "{{name}} deleted.",
+      "DELETE_FAILED": "Delete failed.",
+      "UPDATED_TITLE": "Updated",
+      "ACTIVATED": "Product activated.",
+      "DEACTIVATED": "Product deactivated.",
+      "STATUS_UPDATE_FAILED": "Status update failed."
+    }
+  },
+
+  "BANK_ACCOUNT_PRODUCTS": {
+    "TOASTS": {
+      "UPDATED_TITLE": "Updated",
+      "CREATED_TITLE": "Product Created",
+      "UPDATED": "{{name}} updated.",
+      "CREATED": "{{name}} ({{code}}) created.",
+      "SAVE_FAILED": "Failed.",
+      "ACTIVATED": "activated",
+      "DEACTIVATED": "deactivated",
+      "OPERATION_FAILED": "Operation failed. Please try again.",
+      "DELETED_TITLE": "Deleted",
+      "DELETED": "{{name}} removed."
+    }
+  },
+
+  "BRANCH_ONBOARD_MODAL": {
+    "TOASTS": {
+      "USER_CREATED_TITLE": "User Created",
+      "USER_CREATED": "{{name}} provisioned — mapped as Branch Manager.",
+      "PROVISION_FAILED_TITLE": "Provision Failed",
+      "PROVISION_FAILED": "Could not create user.",
+      "VALIDATION_TITLE": "Validation",
+      "VALIDATION": "Please fix highlighted fields.",
+      "BRANCH_CREATED_TITLE": "Branch Created",
+      "BRANCH_CREATED": "Branch provisioned successfully.",
+      "MANAGER_LINKED_TITLE": "Manager Linked",
+      "MANAGER_LINKED": "Branch manager has been assigned to this branch.",
+      "FAILED": "Failed."
+    }
+  },
+
+  "ROLES_MODULE": {
+    "TOASTS": {
+      "UPDATED_TITLE": "Updated",
+      "ACTIVATED":     "activated",
+      "DEACTIVATED":   "deactivated",
+      "OPERATION_FAILED": "Operation failed. Please try again."
+    }
+  },
+
+  "MASTER_DATA_MODULE": {
+    "TOASTS": {
+      "SAVED_TITLE":   "Saved",
+      "SAVED":         "Document type saved.",
+      "SAVE_FAILED":   "Failed.",
+      "UPDATED_TITLE": "Updated",
+      "ACTIVATED":     "activated",
+      "DEACTIVATED":   "deactivated",
+      "DELETED_TITLE": "Deleted",
+      "DELETED":       "deleted."
+    }
+  },
+
+  "CUSTOM_FIELDS_MODULE": {
+    "TOASTS": {
+      "OPTION_REQUIRED_TITLE": "Validation Error",
+      "OPTION_REQUIRED": "Add at least one option for a dropdown field.",
+      "SAVED_TITLE":   "Saved",
+      "SAVED":         "Custom field saved successfully.",
+      "SAVE_FAILED":   "Failed to save.",
+      "UPDATED_TITLE": "Updated",
+      "ACTIVATED":     "activated",
+      "DEACTIVATED":   "deactivated",
+      "DELETED_TITLE": "Deleted",
+      "DELETED":       "deleted."
+    }
+  },
+
+  "MY_TASKS": {
+    "TITLE":    "My Tasks",
+    "SUBTITLE": "Items awaiting your review, and your past decisions",
+    "SWITCHER": {
+      "LOANS":     "Loan Approvals",
+      "CUSTOMERS": "Customer KYC"
+    },
+    "TABS": {
+      "PENDING":  "Pending",
+      "DONE":     "Done",
+      "APPROVED": "Approved",
+      "VERIFIED": "Verified",
+      "REJECTED": "Rejected"
+    },
+    "EMPTY_TITLE": "Nothing here",
+    "EMPTY_PENDING_LOANS":     "No loans are waiting on your review right now.",
+    "EMPTY_PENDING_CUSTOMERS": "No customers are waiting on your review right now.",
+    "EMPTY_STATUS_LOANS":     "No {{status}} loans yet.",
+    "EMPTY_STATUS_CUSTOMERS": "No {{status}} customers yet.",
+    "UNKNOWN_CUSTOMER": "Unknown Customer",
+    "SEARCH_PLACEHOLDER": "Search by name, CIF, phone, or loan number...",
+    "YOUR_REPORT": "Your Report",
+    "AMOUNT_LABEL":  "Amount:",
+    "APPLIED_LABEL": "Applied",
+    "ONBOARDED_LABEL": "Onboarded",
+    "INTEREST_RATE_LABEL": "Interest Rate",
+    "TENURE_LABEL": "Tenure",
+    "TENURE_MONTHS": "{{count}} months",
+    "TENURE_DAYS": "{{count}} days",
+    "DOCUMENT_LABEL": "Document",
+    "PHONE_LABEL": "Phone",
+    "VIEW_PROFILE_LINK": "View Customer Profile",
+    "OPEN_LOAN_LINK": "Open Full Loan Details",
+    "REASON_LABEL":  "Reason:",
+    "REJECT_BTN":    "Reject",
+    "APPROVE_BTN":   "Approve",
+    "VERIFY_KYC_BTN":"Verify KYC",
+    "MESSAGE": {
+      "SENDER": "Banking OS Approval Workflow",
+      "GREETING": "Dear {{name}},",
+      "FALLBACK_NAME": "Colleague",
+      "LOAN_PENDING": "This is to inform you that a loan application from {{customer}} for ₹{{amount}} is pending your approval. Please review the details below and approve or reject at your earliest convenience.",
+      "LOAN_REJECTED": "This is a summary of a loan application from {{customer}} for ₹{{amount}}, which was rejected. See the reason below.",
+      "LOAN_DONE": "This is a summary of a loan application from {{customer}} for ₹{{amount}}, which is now {{status}}.",
+      "KYC_PENDING": "This is to inform you that {{customer}} has completed onboarding and is awaiting your KYC verification. Please review their profile below and verify or reject at your earliest convenience.",
+      "KYC_REJECTED": "This is a summary of {{customer}}'s KYC verification, which was rejected. See the reason below.",
+      "KYC_DONE": "This is a summary of {{customer}}'s KYC verification, which has been completed."
+    },
+    "REJECT_MODAL": {
+      "TITLE_LOAN":     "Reject Loan Application",
+      "TITLE_CUSTOMER": "Reject Customer KYC",
+      "FOR_LABEL":      "For",
+      "MANDATORY_NOTE": "— a reason is mandatory.",
+      "PLACEHOLDER":    "Explain why this is being rejected...",
+      "CANCEL_BTN":     "Cancel",
+      "CONFIRM_BTN":    "Confirm Rejection",
+      "THIS_CUSTOMER":  "this customer",
+      "MIN_LENGTH_ERROR": "A rejection reason (at least 5 characters) is mandatory.",
+      "REJECTION_FAILED": "Rejection failed."
+    },
+    "TOASTS": {
+      "LOAD_FAILED":  "Failed to load tasks.",
+      "APPROVED":     "Approved",
+      "KYC_VERIFIED": "KYC Verified",
+      "REJECTED":     "Rejected",
+      "DONE":         "Done.",
+      "ACTION_FAILED":"Action failed."
+    }
   },
 
   "HEADER": {
@@ -132,6 +494,22 @@
       "URBAN":      "Urban",
       "SEMI-URBAN": "Semi-Urban",
       "RURAL":      "Rural"
+    },
+    "ROLE_TYPES": {
+      "SUPER_ADMIN":    "Super Admin",
+      "BANK_ADMIN":     "Bank Admin",
+      "BRANCH_MANAGER": "Branch Manager",
+      "LOAN_OFFICER":   "Loan Officer",
+      "KYC_OFFICER":    "KYC Officer",
+      "AUDITOR":        "Auditor",
+      "STAFF":          "Staff",
+      "CUSTOMER":       "Customer"
+    },
+    "HIERARCHY_LEVELS": {
+      "L1": "Platform Owner",
+      "L2": "Bank Owner",
+      "L3": "Branch Owner / Manager",
+      "L4": "Branch Staff"
     },
     "STATES": {
       "SELECT": "Select State",
@@ -233,9 +611,15 @@
       "AUTO_LOAN":       "Auto / Vehicle Loan",
       "EDUCATION_LOAN":  "Education Loan",
       "GOLD_LOAN":       "Gold Loan",
+      "AGRICULTURE_LOAN": "Agriculture Loan",
       "MICROFINANCE":    "Microfinance",
+      "CONSUMER_DURABLE_LOAN": "Consumer Durable Loan",
       "TERM_LOAN":       "Corporate Term Loan",
-      "WORKING_CAPITAL": "Working Capital / OD"
+      "WORKING_CAPITAL": "Working Capital / OD",
+      "TRADE_FINANCE":   "Trade Finance",
+      "SYNDICATED_LOAN": "Syndicated Loan",
+      "BILL_DISCOUNTING": "Bill Discounting",
+      "LOAN_AGAINST_DEPOSIT": "Loan Against Deposit"
     }
   },
 
@@ -248,17 +632,7 @@
       "IDENTIFIER_PLACEHOLDER": "Username, Staff ID or Email",
       "SIGN_IN_BUTTON":         "Sign In",
       "SIGNING_IN":             "Signing in...",
-      "FORGOT_PASSWORD":        "Forgot Password?",
       "AVATAR_COUNT":           "+1k"
-    },
-    "SIGNUP": {
-      "CREATE_ACCOUNT":         "Create Super Admin",
-      "SUBTITLE":               "Register the root system administrator for Banking OS.",
-      "CONFIRM_PASSWORD_LABEL": "Confirm Password",
-      "TERMS_AGREE":            "I agree to the System Terms of Service",
-      "REGISTER_BUTTON":        "Initialize System Admin",
-      "HAS_ACCOUNT":            "Already initialized?",
-      "SIGN_IN_LINK":           "Sign in here"
     }
   },
 
@@ -279,6 +653,7 @@
       "APPROVED":  "Approved",
       "REJECTED":  "Rejected",
       "DISBURSED": "Disbursed",
+      "CLOSED":    "Closed",
       "DRAFT":     "Draft"
     },
     "SUPER_ADMIN": {
@@ -298,6 +673,19 @@
       "CUSTOMERS":   "Branch Customers",
       "LOANS":       "Active Loans",
       "PENDING":     "Pending Approvals"
+    },
+    "QUICK_ACTIONS": {
+      "TITLE":            "Quick Actions",
+      "NEW_CUSTOMER":     "New Customer",
+      "FIND_CUSTOMER":    "Find Customer",
+      "CASH_DEPOSIT":     "Cash Deposit",
+      "CASH_WITHDRAWAL":  "Cash Withdrawal",
+      "CUSTOMERS":        "Customers",
+      "CUSTOMERS_SUB":    "at your branch",
+      "ACCOUNTS":         "Accounts",
+      "ACCOUNTS_SUB":     "active",
+      "BRANCH_OPERATIONS":"Branch Operations",
+      "FULL_WORKSPACE":   "Full workspace"
     }
   },
 
@@ -305,6 +693,7 @@
     "TITLE":              "Tenant Banks Management",
     "SUBTITLE":           "Monitor platform tenants, subscription plans, and manage global access.",
     "BUTTON_ONBOARD":     "Onboard New Bank",
+    "SEARCH_PLACEHOLDER": "Search by name, IFSC...",
     "LOAD_MORE":          "Load More Banks",
     "ALL_LOADED":         "All records loaded",
     "MODAL_TITLE":        "Onboard New Tenant Bank",
@@ -315,6 +704,7 @@
       "CODE":    "Code",
       "PLAN":    "Plan",
       "STATUS":  "Status",
+      "DEPLOY_STATUS": "Deploy",
       "CREATED": "Created At",
       "ACTIONS": "Actions"
     },
@@ -333,10 +723,18 @@
       "IFSC_PREFIX":         "IFSC Prefix",
       "TAX_ID":              "Tax ID (GSTIN/PAN)",
       "REGISTRATION_NUMBER": "Registration Number (CIN)",
+      "RBI_LICENSE":         "RBI License Number",
+      "SWIFT_CODE":          "SWIFT/BIC Code",
+      "PAN":                 "PAN",
+      "BASE_CURRENCY":       "Base Currency",
+      "TIMEZONE":            "Timezone",
+      "ESTABLISHED_DATE":    "Established Date",
+      "BILLING_CYCLE":       "Billing Cycle",
+      "IMMUTABLE_HINT":      "(cannot be changed later)",
       "CATEGORY":            "Sector Category",
       "WEBSITE":             "Corporate Website",
-      "HQ_EMAIL":            "HQ Email",
-      "HQ_PHONE":            "HQ Phone",
+      "HQ_EMAIL":            "Email",
+      "HQ_PHONE":            "Phone Number",
       "ADDRESS_1":           "Address Line 1",
       "CITY":                "City",
       "STATE":               "State",
@@ -346,14 +744,22 @@
     "PLAN_FEATS": {
       "BRANCHES": "Branches",
       "USERS":    "Users",
-      "SESSIONS": "Concurrent Sessions"
+      "SESSIONS": "Concurrent Sessions",
+      "API_CALLS": "API calls included/mo"
     },
     "REVIEW": {
       "TITLE":      "Summary — please verify before submitting",
       "BANK":       "Bank Name",
+      "CATEGORY":   "Category",
       "IFSC":       "IFSC Prefix",
       "TAX_ID":     "Tax ID",
-      "EMAIL":      "HQ Email",
+      "PAN":        "PAN",
+      "RBI_LICENSE":"RBI License Number",
+      "SWIFT":      "SWIFT Code",
+      "CURRENCY":   "Base Currency",
+      "ESTABLISHED_DATE": "Established Date",
+      "EMAIL":      "Email",
+      "PHONE":      "Phone Number",
       "LOCATION":   "Location",
       "PLAN":       "Subscription Plan",
       "DISCLAIMER": "By clicking Initialize Bank, you confirm that all details are accurate. This will create the tenant, its database partition and provision the first Bank Admin credentials."
@@ -366,9 +772,12 @@
       "IFSC_INVALID":   "IFSC prefix must be exactly 4 uppercase letters (e.g. SBIN)",
       "TAX_INVALID":    "Invalid Tax ID format (15 alphanumeric characters)",
       "CIN_INVALID":    "Invalid CIN format (e.g. U74140KA2026PLC123456)",
+      "RBI_LICENSE_INVALID": "RBI License Number must be 4-30 characters",
+      "SWIFT_INVALID":  "Invalid SWIFT/BIC code (8 or 11 alphanumeric characters, e.g. SBININBB)",
       "CATEGORY_REQ":   "Please select a sector category",
       "EMAIL_INVALID":  "Please enter a valid email address",
       "PHONE_INVALID":  "Phone must be 10 digits",
+      "PHONE_INVALID_FULL": "Phone must be a valid international number (e.g. +919876543210)",
       "ADDRESS_REQUIRED":"Address Line 1 is required",
       "STATE_REQUIRED": "Please select a state",
       "CITY_REQUIRED":  "Please select a city",
@@ -387,11 +796,185 @@
       "PB": "Punjab"
     },
     "DELETE_MODAL": {
-      "TITLE":           "Delete Tenant Institution?",
-      "CONFIRM_TEXT":    "Yes, Terminate Bank",
-      "PROCESSING_TEXT": "Terminating...",
+      "TITLE":           "Delete Draft Institution?",
+      "CONFIRM_TEXT":    "Yes, Delete Bank",
+      "PROCESSING_TEXT": "Deleting...",
       "MESSAGE_P1":      "Are you sure you want to permanently delete ",
-      "MESSAGE_P2":      "? This action cannot be undone and will instantly revoke access for all associated users, branches, and loan products."
+      "MESSAGE_P2":      "? This is only available for a Draft bank with no branches or users under it yet — it's meant for cleaning up a mistaken onboarding, not for retiring a live tenant. This action cannot be undone."
+    }
+  },
+
+  "BILLING_OVERVIEW": {
+    "TITLE":    "Billing Overview",
+    "SUBTITLE": "Platform-wide billing and usage across every bank — click any row for that bank's full detail.",
+    "SEARCH_PLACEHOLDER": "Search bank or plan...",
+    "TOTAL_BANKS": "Total Banks",
+    "WITH_SUBSCRIPTION": "{{count}} with an active subscription",
+    "CHARGED_SO_FAR": "Charged So Far",
+    "THIS_CYCLE": "Actual usage this cycle, unprojected",
+    "PROJECTED_REVENUE": "Projected Revenue",
+    "ACROSS_ALL_BANKS": "Full-cycle estimate across all banks",
+    "NO_SUBSCRIPTION": "No Subscription",
+    "NO_SUBSCRIPTION_HINT": "Predate the subscription feature",
+    "NO_PLAN": "No plan",
+    "BY_BANK_TITLE": "By Bank",
+    "EMPTY": "No banks match your search.",
+    "LOAD_FAILED": "Failed to load the platform billing overview.",
+    "TABLE": {
+      "BANK":            "Bank",
+      "PLAN":            "Plan",
+      "CYCLE":           "Cycle",
+      "CHARGED_SO_FAR":  "Charged So Far",
+      "PROJECTED":       "Projected",
+      "STATUS":          "Status"
+    }
+  },
+
+  "SUBSCRIPTION_PLANS": {
+    "TITLE":    "Subscription Plans",
+    "SUBTITLE": "Manage the platform's pricing catalog — banks subscribe against these plans at onboarding.",
+    "ADD_BTN":  "Add Plan",
+    "ADD_TITLE": "Add Subscription Plan",
+    "ADD_SUBTITLE": "New pricing tier",
+    "EDIT_TITLE": "Edit Subscription Plan",
+    "SAVE_BTN": "Save Plan",
+    "SAVED":    "Subscription plan saved.",
+    "SAVE_FAILED": "Could not save the subscription plan.",
+    "STATUS_UPDATED": "Plan status updated.",
+    "NO_DESCRIPTION": "No description provided.",
+    "ACTIVE":  "Available",
+    "RETIRED": "Retired",
+    "MONTH_ABBR": "mo",
+    "RETIRE_TITLE": "Retire this plan?",
+    "RETIRE_CONFIRM": "Yes, Retire",
+    "RETIRE_BODY": "{{name}} will no longer be offered to new subscribers. Banks already on this plan are not affected.",
+    "REACTIVATE_TITLE": "Reactivate this plan?",
+    "REACTIVATE_CONFIRM": "Yes, Reactivate",
+    "REACTIVATE_BODY": "{{name}} will become available for new subscribers again.",
+    "CUSTOM_HINT": "Flat negotiated fee — no usage metering applies to this plan.",
+    "MODEL": {
+      "TIERED": "Tiered",
+      "TIERED_HINT": "A base fee with included usage caps, plus metered overage beyond them. Best for most banks.",
+      "PAYG": "Pay As You Go",
+      "PAYG_HINT": "No base fee — every unit of usage is billed at the configured per-unit rates from the first transaction.",
+      "CUSTOM": "Custom",
+      "CUSTOM_HINT": "A flat negotiated fee per billing cycle, with no usage metering — for bespoke enterprise deals agreed outside the platform."
+    },
+    "PER_CALL": "/ call",
+    "PER_USER": "/ user / mo",
+    "PER_BRANCH": "/ branch / mo",
+    "CAPS": {
+      "BRANCHES": "Branches",
+      "USERS": "Users",
+      "SESSIONS": "Concurrent Sessions",
+      "READS": "Reads / mo",
+      "WRITES": "Writes / mo",
+      "WORKFLOW": "Workflow Actions / mo"
+    },
+    "FORM": {
+      "NAME": "Plan Name",
+      "CODE": "Plan Code",
+      "CODE_HINT": "(cannot be changed later)",
+      "DESCRIPTION": "Description",
+      "DESCRIPTION_PLACEHOLDER": "Who is this plan for?",
+      "BILLING_MODEL": "Pricing Model",
+      "BASE_PRICE": "Base Price (Monthly, ₹)",
+      "PLATFORM_FEE": "Platform Fee (Monthly, ₹) — usually 0",
+      "NEGOTIATED_FEE": "Negotiated Flat Fee (per cycle, ₹)",
+      "INCLUDED_CAPS": "Included in Base Fee",
+      "TIER_EXPLAINER": "Reads = viewing/listing anything (dashboards, reports). Writes = creating, editing, or deleting records. Workflow Actions = approvals, disbursements, rejections, exports, and password resets — every feature in the app (chat, tickets, loans, accounting, customers...) counts toward whichever of these 3 tiers its operation falls into.",
+      "OVERAGE_RATES": "Overage Rates (per unit beyond the cap)",
+      "OVERAGE_HINT": "Charged automatically once a subscribed bank's usage exceeds the included caps above. Rates are per single call — a 'Reads' rate of ₹0.02 means two paise for each read call over the cap, not ₹0.02 total per month.",
+      "PAYG_RATE_HINT": "Every call is billed at this rate from the very first one — there's no included cap for Pay As You Go. Rates are per single call (e.g. ₹0.03 per read call), not a flat monthly amount."
+    },
+    "ESTIMATOR": {
+      "TITLE": "Plan Comparison Simulator",
+      "SUBTITLE": "Enter a hypothetical monthly usage to see what every active plan would cost — use this to help a tenant pick the best-fit plan at onboarding.",
+      "BASE": "Base Fee",
+      "OVERAGE": "Overage",
+      "TOTAL": "Total (Cycle)",
+      "PER_MONTH": "Avg / Month",
+      "BEST_FIT": "Cheapest for this usage profile",
+      "DISCLAIMER": "Estimate only — Reads/Writes/Workflow Actions are billed monthly; quarterly/annual totals project this month's rate across the cycle. Branches/Users are billed once per cycle, not per month.",
+      "CYCLE_LABEL": "Billing Cycle",
+      "CYCLE_MONTHLY": "Monthly",
+      "CYCLE_QUARTERLY": "Quarterly",
+      "CYCLE_ANNUAL": "Annual",
+      "PROMO_APPLIED": "Best available promotion applied automatically for this cycle."
+    }
+  },
+
+  "PROMOTIONS": {
+    "TITLE": "Promotions",
+    "SUBTITLE": "Manage discount campaigns and standing cycle incentives — banks are billed against whichever applies at subscribe/change-plan time.",
+    "ADD_BTN": "Add Promotion",
+    "ADD_TITLE": "Add Promotion",
+    "ADD_SUBTITLE": "New discount campaign",
+    "EDIT_TITLE": "Edit Promotion",
+    "SAVE_BTN": "Save Promotion",
+    "SAVED": "Promotion saved.",
+    "SAVE_FAILED": "Could not save the promotion.",
+    "STATUS_UPDATED": "Promotion status updated.",
+    "NO_DESCRIPTION": "No description provided.",
+    "NONE_YET": "No promotions created yet.",
+    "ACTIVE": "Active",
+    "DISABLED": "Disabled",
+    "AUTO_APPLY": "Auto-Applied",
+    "CODE_REQUIRED": "Code Required",
+    "PERCENTAGE": "Percentage",
+    "FLAT_AMOUNT": "Flat Amount",
+    "OFF_BASE_FEE": "off base fee",
+    "APPLIES_TO": "Applies to",
+    "ALL_CYCLES": "All cycles",
+    "VALID_WINDOW": "Valid",
+    "NO_END": "No end date",
+    "DISABLE_TITLE": "Disable this promotion?",
+    "DISABLE_CONFIRM": "Yes, Disable",
+    "DISABLE_BODY": "{{name}} will no longer apply to new subscriptions. Banks already subscribed under it keep their snapshotted discount.",
+    "ENABLE_TITLE": "Enable this promotion?",
+    "ENABLE_CONFIRM": "Yes, Enable",
+    "ENABLE_BODY": "{{name}} will become available again.",
+    "FORM": {
+      "NAME": "Promotion Name",
+      "CODE": "Promotion Code",
+      "CODE_HINT": "(cannot be changed later)",
+      "DESCRIPTION": "Description",
+      "DESCRIPTION_PLACEHOLDER": "What's this promotion for?",
+      "DISCOUNT_TYPE": "Discount Type",
+      "DISCOUNT_VALUE_PCT": "Discount (%)",
+      "DISCOUNT_VALUE_FLAT": "Discount (₹, flat)",
+      "APPLIES_TO_CYCLES": "Applies to Billing Cycles",
+      "CYCLES_HINT": "Leave all unselected to apply to every billing cycle.",
+      "AUTO_APPLY": "Auto-Apply",
+      "AUTO_APPLY_HINT": "On: applies automatically as the best match, no code needed (a standing incentive). Off: requires the bank/admin to enter this code explicitly at subscribe/change-plan time (a marketing campaign).",
+      "VALID_FROM": "Valid From",
+      "VALID_UNTIL": "Valid Until",
+      "VALIDITY_HINT": "Mandatory — an indefinite promotion isn't allowed. Even a standing incentive should come up for conscious renewal rather than running forever unreviewed.",
+      "EXPIRED_HINT": "Expired — no longer applies to new subscriptions, even though it's still marked Active. Extend the window or disable it.",
+      "UPCOMING_HINT": "Not active yet — starts on the date above."
+    }
+  },
+
+  "FEATURE_ACCESS": {
+    "TITLE": "Feature Access",
+    "SUBTITLE": "Switch off specific non-core features for individual tenants — useful for a budget or Legacy Fixed plan bank whose pricing assumes a lighter feature set. An excluded bank's branches inherit the exclusion automatically.",
+    "PICK_BANK_PLACEHOLDER": "Search a bank to exclude...",
+    "EXCLUDE_BTN": "Exclude",
+    "RE_INCLUDE": "Re-include this bank",
+    "ALL_TENANTS_HAVE_IT": "Available to every tenant — no exclusions.",
+    "N_EXCLUDED": "{{count}} excluded",
+    "NONE_EXCLUDED": "None excluded",
+    "EXCLUDED_TOAST": "Bank excluded from this feature.",
+    "INCLUDED_TOAST": "{{name}} can use this feature again.",
+    "FEATURES": {
+      "CHAT": "Chat",
+      "CHAT_DESC": "Staff-to-staff direct messaging. Excluding a bank hides the chat bubble entirely for every user at that institution.",
+      "NOTIFICATIONS": "Notifications",
+      "NOTIFICATIONS_DESC": "The in-app notification bell and inbox. Excluding a bank hides it for every user at that institution — they'll no longer receive in-app alerts (ticket replies, loan/KYC decisions, billing reminders, etc.).",
+      "CUSTOM_FIELDS": "Custom Fields",
+      "CUSTOM_FIELDS_DESC": "A bank's ability to define its own custom data fields on customers/accounts/loans. Excluding a bank hides the Custom Fields admin page for them.",
+      "SYSTEM_JOBS": "Bank-Level Job Scheduling",
+      "SYSTEM_JOBS_DESC": "A Bank Admin's ability to schedule their own bank-wide automatic interest-crediting job (covering every branch). Excluding a bank hides their scheduling controls — interest is still credited for them via the platform-wide schedule (if any) or manual staff action on each account."
     }
   },
 
@@ -400,26 +983,155 @@
       "TENANT_ID": "Tenant ID",
       "EXPORT":    "Download Registry"
     },
+    "TOASTS": {
+      "SYNC_FAILED": "Sync Failed",
+      "LOAD_FAILED": "Tenant identity load failed.",
+      "UPDATED":     "Tenant details updated.",
+      "TERMINATED":  "Deleted",
+      "DELETED":     "Draft tenant deleted.",
+      "ACCESS_UPDATED": "Access updated.",
+      "LOANS_LOAD_FAILED": "Failed to load loans.",
+      "PRODUCT_CREATED":   "Loan product successfully created.",
+      "STATUS_UPDATED":    "Product status updated.",
+      "STATUS_UPDATE_FAILED": "Could not update status.",
+      "DEPLOY_SUCCESS":    "Bank deployed successfully.",
+      "DEPLOY_NOT_READY":  "This bank is not ready to deploy yet.",
+      "DEPLOY_FAILED":     "Could not deploy this bank.",
+      "CHECKLIST_LOAD_FAILED": "Could not load the deploy checklist.",
+      "UNDEPLOY_SUCCESS":  "Bank moved back to Draft.",
+      "UNDEPLOY_FAILED":   "Could not move this bank back to Draft."
+    },
     "TABS": {
-      "GENERAL":  "General Info",
-      "ADMINS":   "Admin Users",
-      "BRANCHES": "Branches",
-      "PRODUCTS": "Loan Products",
-      "ROLES":    "Roles",
-      "TXN":      "Transactions"
+      "GENERAL":   "General Info",
+      "SUBSCRIPTION": "Subscription",
+      "USERS":     "Users",
+      "BRANCHES":  "Branches",
+      "PRODUCTS":  "Loan Products",
+      "ROLES":     "Custom Roles",
+      "NUMBER_SEQUENCES": "Number Ranges",
+      "ACCOUNT_PRODUCTS": "Account Products",
+      "TXN":       "Transactions"
     },
     "GENERAL": {
       "CORP_IDENTITY": "Corporate Identity",
       "CONTACT_INFO":  "Contact Information",
       "HQ_LOCATION":   "Headquarters Location",
-      "NOT_PROVIDED":  "Not Provided"
+      "NOT_PROVIDED":  "Not Provided",
+      "EMAIL":         "Email",
+      "PHONE":         "Phone Number",
+      "WEBSITE":       "Website",
+      "TIMEZONE":      "Timezone",
+      "BASE_CURRENCY": "Base Currency",
+      "ESTABLISHED_DATE": "Established Date",
+      "ADDRESS_2":     "Address Line 2",
+      "CREATED_AT":    "Created",
+      "UPDATED_AT":    "Last Updated",
+      "SLUG":          "Slug"
     },
-    "ADMINS": {
-      "TITLE":              "Tenant Administrators",
-      "ADD_BTN":            "Provision Admin",
+    "SUBSCRIPTION": {
+      "TITLE":    "Subscription & Billing",
+      "SUBTITLE": "Current plan, usage against included limits, and calculated monthly charge.",
+      "NO_SUBSCRIPTION": "No subscription record found for this bank.",
+      "LOAD_FAILED": "Could not load subscription details.",
+      "CURRENT_PLAN": "Current Plan",
+      "SUBSCRIBED_ON": "Subscribed",
+      "NEXT_REMINDER": "Next payment reminder:",
+      "BASE_FEE":  "Base Fee",
+      "TOTAL_CHARGE": "Total Charge",
+      "MONTH_ABBR": "mo",
+      "CYCLE_DISCOUNT": "cycle discount applied",
+      "PROMO_CODE": "Promotion Code (optional)",
+      "PROMO_CODE_PLACEHOLDER": "e.g. LAUNCH2026",
+      "PROMO_CODE_HINT": "Leave blank to automatically apply the best available standing promotion for the selected cycle, if any.",
+      "PROMO_AUTO_HINT": "\"{{name}}\" will be applied automatically for this cycle.",
+      "PROMO_MISMATCH_TITLE": "A different promotion may now apply",
+      "PROMO_MISMATCH_BODY": "This subscription's applied promotion no longer matches what would be selected today — \"{{recommended}}\" is now the best available match for this cycle. It will be picked up automatically at the next renewal, or you can apply it now via Change Plan.",
+      "PROMO_MISMATCH_BODY_NONE": "This subscription's applied promotion has expired and no other promotion currently applies to this cycle. It will be re-evaluated automatically at the next renewal, or you can update it now via Change Plan.",
+      "INCLUDES_OVERAGE": "Includes usage overage of",
+      "ESTIMATE_NOTE": "Overage is estimated by projecting this month's usage across the full billing cycle.",
+      "USAGE_TITLE": "Usage vs. Included Limits (this month)",
+      "BRANCHES": "Branches",
+      "USERS":    "Users",
+      "TRANSACTIONS": "Transactions",
+      "CHAT_MESSAGES": "Chat Messages",
+      "TICKETS": "Support Tickets",
+      "APPROVAL_STEPS": "Approval Steps",
+      "CONCURRENT_SESSIONS": "Concurrent Sessions Included",
+      "OVERAGE_NOTE": "{{count}} over the included limit, billed at ₹{{price}} each",
+      "CHANGE_PLAN": "Change Plan",
+      "ASSIGN_PLAN": "Assign Plan",
+      "CHANGE_PLAN_TITLE": "Change Subscription Plan",
+      "CHANGE_PLAN_BODY": "Select the new plan and billing cycle for this institution. Pricing and usage limits update immediately based on today's rates.",
+      "CHANGE_PLAN_CONFIRM": "Confirm Change",
+      "CHANGING": "Updating...",
+      "PLAN_CHANGED": "Subscription plan updated.",
+      "PLAN_CHANGE_FAILED": "Could not change the subscription plan.",
+      "PLANS_LOAD_FAILED": "Could not load the plan catalog.",
+      "BREAKDOWN_TITLE": "Usage by Feature",
+      "BREAKDOWN_SUBTITLE": "Every API call this month, broken down by feature and operation — this is what your bill is calculated from.",
+      "BY_BRANCH_TITLE": "Usage by Branch",
+      "BY_BRANCH_SUBTITLE": "Which of your branches is driving the most usage this month.",
+      "NO_USAGE_YET": "No usage recorded yet this month.",
+      "NO_BRANCH": "No branch (bank-level staff)",
+      "FEATURE": "Feature",
+      "OPERATION": "Operation",
+      "TIER": "Pricing Tier",
+      "CALLS": "Calls",
+      "PROGRESS_TITLE": "Billing Progress (This Cycle)",
+      "CHARGED_SO_FAR": "Charged So Far",
+      "PROJECTED_TOTAL": "Projected Total",
+      "PENDING": "Pending (Est. Additional)",
+      "CYCLE_PROGRESS": "Day {{elapsed}} of {{total}} in this billing cycle ({{pct}}% elapsed).",
+      "PENDING_NOTE": "\"Pending\" is the gap between what's accrued so far and the full-cycle projection — on a Monthly plan this is usually ₹0 since there's no multi-month projection involved; it becomes meaningful on Quarterly/Annual cycles.",
+      "TREND_TITLE": "Usage Trend",
+      "TREND_SUBTITLE": "Daily API call volume — spot spikes and patterns before they turn into overage.",
+      "EST_COST_HINT": "Estimated share of this cycle's usage overage, weighted by this branch's own call mix (not a real per-branch invoice line — overage is billed at the bank level)."
+    },
+    "DEPLOY": {
+      "DRAFT_BADGE":     "Draft",
+      "ACTIVE_BADGE":    "Deployed",
+      "BANNER_TITLE":    "This bank is in Draft — not live yet",
+      "BANNER_SUBTITLE": "Complete the checklist below, then deploy to let branches start real banking activity.",
+      "CHECK_BTN":       "Check Readiness",
+      "DEPLOY_BTN":      "Deploy Bank",
+      "DEPLOYING":       "Deploying...",
+      "READY":           "Ready to deploy",
+      "NOT_READY":       "Not ready yet — resolve the items below",
+      "UNDEPLOY_BTN":         "Undeploy",
+      "UNDEPLOYING":          "Moving to Draft...",
+      "DEPLOY_CONFIRM_TITLE": "Deploy this bank?",
+      "DEPLOY_CONFIRM_BODY":  "This will make {{name}} ACTIVE and let its branches start real banking activity (customer onboarding, accounts, loans).",
+      "UNDEPLOY_CONFIRM_TITLE": "Move this bank back to Draft?",
+      "UNDEPLOY_CONFIRM_BODY":  "This blocks new customer, account, and loan activity for {{name}} until it's deployed again. Existing branches, users, roles, number ranges, and products are not affected.",
+      "CHECKLIST": {
+        "BRANCH_LABEL":        "At least one active branch",
+        "BRANCH_PASS":         "{{count}} active branch(es) configured.",
+        "BRANCH_FAIL":         "No active branches configured yet.",
+        "STAFF_LABEL":         "Every active branch has at least one active user",
+        "STAFF_NO_BRANCH":     "Add a branch first.",
+        "STAFF_FAIL":          "Unstaffed: {{names}}.",
+        "STAFF_PASS":          "All active branches have staff assigned.",
+        "PRODUCTS_LABEL":      "Required products configured",
+        "PRODUCTS_PASS":       "{{accountCount}} account product(s), {{loanCount}} loan product(s) active.",
+        "PRODUCTS_FAIL":       "No active account or loan products configured yet.",
+        "RANGES_LABEL":        "Number ranges configured",
+        "RANGES_PASS":         "All baseline sequences (branch, customer, savings, loan) are configured.",
+        "RANGES_FAIL":         "Missing sequence(s): {{types}}.",
+        "RANGE_TYPE": {
+          "BRANCH":       "Branch Code",
+          "CUSTOMER":     "Customer Number (CIF)",
+          "SAVINGS":      "Savings Account",
+          "LOAN":         "Loan Application",
+          "LOAN_ACCOUNT": "Loan Account (Disbursement)"
+        }
+      }
+    },
+    "USERS": {
+      "TITLE":              "Bank Users",
+      "ADD_BTN":            "Add User",
       "SEARCH_PLACEHOLDER": "Search by name, email...",
       "DEFAULT_ROLE":       "Bank Admin",
-      "EMPTY_MESSAGE":      "No administrators found.",
+      "EMPTY_MESSAGE":      "No users found.",
       "LOAD_MORE":          "Load More Users",
       "TABLE": {
         "USER":      "User Profile",
@@ -463,20 +1175,45 @@
         "CATEGORY":                 "Category",
         "CATEGORY_PLACEHOLDER":     "Select Category...",
         "INTEREST_RATE":            "Interest Rate",
-        "MIN_BALANCE":              "Minimum Balance",
+        "MIN_LOAN_AMOUNT":          "Minimum Loan Amount",
+        "MAX_LOAN_AMOUNT":          "Maximum Loan Amount",
         "MAX_TENURE":               "Max Tenure (Months)",
+        "MIN_TENURE":               "Min Tenure (Months)",
+        "INTEREST_ACCRUAL_FREQUENCY": "Interest Accrual Frequency",
+        "ACCRUAL_FREQUENCY_HINT":   "How often interest accrues on the outstanding principal. Monthly/Quarterly only count once a whole period has passed; Daily/Weekly count every day/week.",
+        "ACCRUAL_FREQUENCY": {
+          "DAILY":       "Daily",
+          "WEEKLY":      "Weekly",
+          "MONTHLY":     "Monthly",
+          "QUARTERLY":   "Quarterly",
+          "HALF_YEARLY": "Half-Yearly",
+          "YEARLY":      "Yearly"
+        },
+        "PROCESSING_FEE":           "Processing Fee",
+        "SHARE_CREDIT":             "Share Account Credit",
+        "SHARE_CREDIT_HINT":        "Credited to the customer's Share Account at disbursement — requires the customer to already have an active Share Account.",
+        "PENAL_INTEREST_RATE":      "Penalty Interest Rate",
+        "PENAL_INTEREST_RATE_HINT": "Added on top of the base rate once a loan passes its due date (disbursement date + tenure) with principal still outstanding.",
+        "FEE_TYPE": {
+          "NONE":       "None",
+          "FLAT":       "Flat (₹)",
+          "PERCENTAGE": "Percent (%)"
+        },
         "DESCRIPTION":              "Description",
         "VALIDATION": {
-          "PRODUCT_NAME":  "Product name is required.",
-          "INTEREST_RATE": "Valid percentage required.",
-          "MIN_BALANCE":   "Minimum balance required.",
-          "MAX_TENURE":    "Valid tenure required."
-        }
+          "PRODUCT_NAME":     "Product name is required.",
+          "INTEREST_RATE":    "Valid percentage required.",
+          "MIN_LOAN_AMOUNT":  "Minimum loan amount required.",
+          "MAX_TENURE":       "Valid tenure required.",
+          "MIN_TENURE":       "Valid minimum tenure required."
+        },
+        "CREATE_FAILED": "Failed to create product"
       },
       "METRICS": {
         "PA":      "p.a.",
-        "MIN_BAL": "Min Bal",
-        "MONTHS":  "M"
+        "MIN_LOAN_AMOUNT": "Min Amount",
+        "MONTHS":  "M",
+        "DAYS":    "d"
       },
       "TABLE": {
         "INFO":       "Product Info",
@@ -492,7 +1229,7 @@
       "ADD_BTN":            "Create Custom Role",
       "LOAD_MORE":          "Load More Roles",
       "TABLE": {
-        "IDENTIFIER": "Role Identifier",
+        "IDENTIFIER": "Role",
         "SCOPE":      "Scope",
         "STATUS":     "Status",
         "ACTIONS":    "Actions"
@@ -585,6 +1322,20 @@
     "HEADER_STAFF":         "Provision Staff Member",
     "ROLE_SELECT_LABEL":    "Assigned Role",
     "ROLE_SELECT_PLACEHOLDER":"Select an access level...",
+    "HIERARCHY_LEVEL_ERROR": "Hierarchy level is required.",
+    "REPORTS_TO_LABEL":       "Reports To",
+    "REPORTS_TO_PLACEHOLDER": "Search by name...",
+    "REPORTS_TO_NEEDS_BANK":  "Select bank first",
+    "REPORTS_TO_NO_RESULTS":  "No matching users found.",
+    "REPORTS_TO_ERROR":       "Reports To is required for this hierarchy level.",
+    "REPORTS_TO_HINT":        "Search shows only eligible managers one tier senior (e.g. a Branch Manager for Branch Staff).",
+    "ELIGIBILITY_TITLE":      "Eligibility Flags",
+    "IS_LOAN_APPROVER":       "Loan Approver",
+    "IS_LOAN_APPROVER_HINT":  "Eligible to be added to a branch's loan approval limits. Doesn't grant authority by itself.",
+    "IS_KYC_APPROVER":        "KYC Approver",
+    "IS_KYC_APPROVER_HINT":   "Eligible to verify/reject customer KYC at their branch.",
+    "IS_MANAGER":             "Manager",
+    "IS_MANAGER_HINT":        "Eligible to appear in the \"Reports To\" picker for other users.",
     "PASSWORD_LABEL":       "Temporary Password",
     "PASSWORD_GENERATE":    "Generate",
     "BUTTON_SUBMIT":        "Provision Account",
@@ -592,11 +1343,31 @@
       "EMAIL":               "Valid email required.",
       "PHONE":               "10-digit number required.",
       "PASSWORD_COMPLEXITY": "Must be 8+ chars with Uppercase, Lowercase, Number & Special Char."
+    },
+    "TOASTS": {
+      "ROLES_LOAD_FAILED": "Failed to load roles.",
+      "COPIED_TITLE": "Copied",
+      "COPIED": "Password copied to clipboard.",
+      "BANK_REQUIRED_TITLE": "Bank Required",
+      "BANK_REQUIRED": "Please select a bank to provision this user under.",
+      "USER_CREATED_TITLE": "User Created",
+      "USER_CREATED": "Account provisioned.",
+      "USER_CREATED_WITH_BRANCH": "Account provisioned and linked to {{branch}}.",
+      "PROVISION_FAILED_TITLE": "Provision Failed",
+      "PROVISION_FAILED": "Unknown error."
     }
   },
 
   "CUSTOMER_ONBOARD_MODAL": {
     "TITLE": "Onboard New Customer",
+    "TOASTS": {
+      "VALIDATION_ERROR_TITLE": "Validation Error",
+      "VALIDATION_ERROR": "Please fix all highlighted fields.",
+      "ONBOARDED_TITLE": "Customer Onboarded",
+      "ONBOARDED_WITH_NUMBER": "Customer #{{number}} created successfully.",
+      "ONBOARDED": "Customer created successfully.",
+      "FAILED": "Failed to onboard customer."
+    },
     "SECTIONS": {
       "PERSONAL": "Personal Details",
       "CONTACT":  "Contact & Address",
@@ -624,21 +1395,73 @@
       "DOC_NUMBER_PLACEHOLDER":"e.g., ABCDE1234F",
       "C_KYC_LABEL":       "C-KYC No.",
       "E_KYC_LABEL":       "E-KYC No.",
-      "GSTIN_LABEL":       "GSTIN (Corporate)"
+      "GSTIN_LABEL":       "GSTIN (Corporate)",
+      "PAN_LABEL":         "PAN Number",
+      "FATCA_LABEL":       "FATCA/CRS Declaration",
+      "FATCA_OPTIONS": {
+        "PENDING":          "Not yet collected",
+        "NOT_REPORTABLE":   "Declared — Indian resident only",
+        "REPORTABLE_US":    "Reportable — US Person (FATCA)",
+        "REPORTABLE_OTHER": "Reportable — Other CRS jurisdiction"
+      }
     },
     "BUTTONS": {
       "SAVE": "Save Customer"
     }
   },
 
-  "ADMIN_DETAIL": {
+  "USER_DETAIL": {
     "GENERAL": {
       "TITLE":        "Identity & Access Management",
       "SUBTITLE":     "Review and modify administrator personal details and role assignments.",
       "SECTION_TITLE":"Primary Details",
       "IMMUTABLE_NOTE":"(Immutable)",
       "SECURITY_ROLE":"Security Role",
-      "PHONE_PREFIX": "+91"
+      "PHONE_PREFIX": "+91",
+      "RESET_PASSWORD_BTN": "Reset Password",
+      "USERNAME_LABEL":     "Username (ID)",
+      "USERNAME_NOTE":      "— this is the permanent login identifier and cannot be changed.",
+      "HIERARCHY_LEVEL":    "Hierarchy Level",
+      "HIERARCHY_HINT":     "Where this user sits in the approver reporting chain.",
+      "HIERARCHY_PLACEHOLDER": "Not set",
+      "REPORTS_TO":         "Reports To",
+      "LOAN_APPROVER":      "Loan Approver",
+      "LOAN_APPROVER_ON":   "Can be designated as a branch loan approver",
+      "LOAN_APPROVER_OFF":  "Not eligible to approve loans",
+      "KYC_APPROVER":       "KYC Approver",
+      "KYC_APPROVER_ON":    "Can verify/reject new customer KYC",
+      "KYC_APPROVER_OFF":   "Not eligible to review KYC",
+      "IS_MANAGER":         "Is Manager",
+      "IS_MANAGER_ON":      "Eligible to be picked in \"Reports To\" pickers",
+      "IS_MANAGER_OFF":     "Not eligible to be picked as a manager",
+      "LOADING_SHORT":      "Loading...",
+      "SEARCH_ROLES_PLACEHOLDER": "Search roles...",
+      "SELECT_ROLE_PLACEHOLDER":  "Select a role...",
+      "ROLE_SYSTEM":       "System",
+      "ROLE_CUSTOM":       "Custom",
+      "NO_ROLES_FOUND":    "No roles found",
+      "SELECT_ROLE_ERROR": "Please select a security role.",
+      "EMAIL_ERROR":       "Enter a valid email address.",
+      "EMAIL_PLACEHOLDER": "rajesh.sharma@bank.com",
+      "FIRST_NAME_PLACEHOLDER": "Rajesh",
+      "MIDDLE_NAME_PLACEHOLDER": "Kumar",
+      "LAST_NAME_PLACEHOLDER":  "Sharma",
+      "TOASTS": {
+        "ROLES_LOAD_FAILED":  "Failed to load roles.",
+        "PROFILE_UPDATED":    "Profile updated.",
+        "UPDATE_FAILED":      "Update failed.",
+        "TEMP_PASSWORD_GENERATED": "Temporary password generated.",
+        "RESET_PASSWORD_FAILED":   "Unable to reset password.",
+        "ACCESS_REVOKED":     "Administrator access revoked.",
+        "DELETE_FAILED":      "Deletion failed."
+      }
+    },
+    "RESET_MODAL": {
+      "TITLE":       "Reset Password",
+      "MESSAGE":     "This action will generate a temporary password for",
+      "TEMP_PASSWORD_LABEL": "Temporary Password",
+      "GENERATE_BTN":"Generate Password",
+      "WILL_UNLOCK": "This account is currently locked — generating a new password will also unlock it."
     },
     "DELETE_MODAL": {
       "TITLE":         "Delete User?",
@@ -652,6 +1475,62 @@
     },
     "HEADER": {
       "STAFF_ID": "Staff ID:"
+    },
+    "TABS": {
+      "PROFILE_ACCESS": "Profile & Access"
+    },
+    "DEFAULT_BRANCH_NAME": "Branch Details",
+    "TOASTS": {
+      "SYNC_ERROR":     "Sync Error",
+      "LOAD_FAILED":    "User profile unavailable."
+    }
+  },
+
+  "NUMBER_RANGES": {
+    "TOASTS": {
+      "SAVED_TITLE": "Saved",
+      "SAVED":       "Sequence saved.",
+      "FAILED":      "Failed.",
+      "UPDATED":     "Updated",
+      "ACTIVATED":   "Sequence activated.",
+      "SUSPENDED":   "Sequence suspended.",
+      "OPERATION_FAILED": "Operation failed. Please try again."
+    }
+  },
+
+  "ROLE_DETAIL": {
+    "TABS": {
+      "GENERAL": "Configuration & Access",
+      "USERS":   "Users"
+    },
+    "TOASTS": {
+      "NOT_FOUND":      "Role not found.",
+      "DELETED_TITLE":  "Deleted",
+      "DELETED":        "Role successfully removed.",
+      "DELETE_FAILED_TITLE": "Delete Failed",
+      "DELETE_FAILED":  "Operation failed. Please try again."
+    },
+    "GENERAL": {
+      "TOASTS": {
+        "SAVED_TITLE": "Role Saved",
+        "SAVED":       "Role permissions updated. Refreshing your access...",
+        "UPDATE_FAILED": "Failed to update.",
+        "TERMINATED_TITLE": "Terminated",
+        "DELETED":     "Role deleted successfully.",
+        "DELETE_FAILED_TITLE": "Delete Failed",
+        "DELETE_FAILED": "Operation failed. Please try again."
+      }
+    },
+    "USERS_TAB": {
+      "SEARCH_PLACEHOLDER": "Search by name, email...",
+      "EMPTY_MESSAGE":      "No users are currently assigned this role.",
+      "LOAD_MORE":          "Load More Users",
+      "TABLE": {
+        "USER":      "User Profile",
+        "CONTACT":   "Contact Info",
+        "JOINED_AT": "Joined At",
+        "STATUS":    "Status"
+      }
     }
   },
 
@@ -662,6 +1541,18 @@
     },
     "HEADER": {
       "DEFAULT_TIER": "Branch"
+    },
+    "TOASTS": {
+      "SYNC_FAILED": "Sync Failed",
+      "LOAD_FAILED": "Failed to load branch details.",
+      "CUSTOMERS_LOAD_FAILED": "Failed to load customers.",
+      "VALIDATION_ERROR_TITLE": "Validation Error",
+      "VALIDATION_ERROR_DETAIL": "Please fill out all required fields properly.",
+      "UPDATED": "Branch updated successfully.",
+      "UPDATE_FAILED": "Failed to update branch.",
+      "DELETED_TITLE": "Deleted",
+      "DELETED": "Branch has been deleted.",
+      "DELETE_FAILED": "Could not delete branch."
     },
     "GENERAL": {
       "TITLE":    "Branch Core Details",
@@ -685,11 +1576,13 @@
         "ADDRESS":       "Physical Address",
         "VILLAGE":       "Village / Locality",
         "MANAGER":       "Manager",
+        "REPORTS_TO":    "Reports To",
         "GSTIN":         "Regional GSTIN",
         "VAULT_LIMIT":   "Vault Cash Limit",
         "ATM":           "ATM Facility",
         "OPENING_TIME":  "Opening Time",
-        "CLOSING_TIME":  "Closing Time"
+        "CLOSING_TIME":  "Closing Time",
+        "OPERATING_HOURS": "Operating Hours"
       },
       "PLACEHOLDERS": {
         "GENERATING": "Generating...",
@@ -697,7 +1590,8 @@
       },
       "MISC": {
         "NO_LIMIT":   "No Limit Set",
-        "UNASSIGNED": "Unassigned"
+        "UNASSIGNED": "Unassigned",
+        "NONE":       "None"
       }
     },
     "DELETE_MODAL": {
@@ -738,10 +1632,65 @@
       },
       "EMPTY_TITLE": "No Customers Found",
       "EMPTY_DESC":  "Search for an existing CIF or onboard a new customer."
+    },
+    "LOAN_APPROVALS": {
+      "TITLE":       "Loan Approval Table",
+      "SUBTITLE":    "Designate which staff at this branch can approve loans, and up to what amount.",
+      "SUBTITLE_EMPHASIS": "If this table is empty, every new loan at this branch auto-approves.",
+      "ADD_BTN":     "Add Approver",
+      "EMPTY_TITLE": "No approval rules configured",
+      "EMPTY_DESC":  "Loans at this branch will auto-approve on creation.",
+      "UP_TO":       "Up to",
+      "SAVE_TITLE":       "Save",
+      "DEACTIVATE_TITLE": "Deactivate",
+      "ACTIVATE_TITLE":   "Activate",
+      "REMOVE_TITLE":     "Remove",
+      "MODAL": {
+        "TITLE":       "Designate a Loan Approver",
+        "SUBTITLE":    "Only staff with \"Loan Approver\" enabled on their profile are eligible.",
+        "APPROVER_LABEL": "Approver",
+        "SELECT_PLACEHOLDER": "Select an eligible user...",
+        "NO_ELIGIBLE": "No eligible staff found — enable \"Loan Approver\" on a user's profile in the Branch Staff tab first.",
+        "MAX_AMOUNT_LABEL": "Max Approval Amount",
+        "AMOUNT_PLACEHOLDER": "e.g. 500000",
+        "CANCEL_BTN":  "Cancel",
+        "ADD_BTN":     "Add",
+        "SELECT_APPROVER_ERROR": "Select an approver.",
+        "INVALID_AMOUNT_ERROR":  "Enter a valid amount."
+      },
+      "TOASTS": {
+        "LOAD_FAILED":   "Failed to load approval limits.",
+        "ADDED":         "Added",
+        "APPROVER_ADDED":"Approver added.",
+        "ADD_FAILED":    "Failed to add approver.",
+        "SAVED":         "Saved",
+        "LIMIT_UPDATED": "Approval limit updated.",
+        "UPDATE_FAILED": "Failed to update.",
+        "REMOVED":       "Removed",
+        "APPROVER_REMOVED": "Approver removed.",
+        "REMOVE_FAILED": "Failed to remove."
+      }
     }
   },
 
   "CUSTOMER_DETAIL": {
+    "DOCUMENTS": {
+      "TITLE":       "KYC Proof Documents",
+      "EMPTY":       "No documents uploaded yet — optional, but recommended for KYC review.",
+      "PLACEHOLDER": "Drop an ID/address proof scan here, or"
+    },
+    "TOASTS": {
+      "LOAD_FAILED":  "Customer profile unavailable.",
+      "SAVED_TITLE":  "Saved",
+      "SAVED":        "Customer profile updated.",
+      "UPDATE_FAILED": "Update failed.",
+      "STATUS_UPDATED_TITLE": "Updated",
+      "ACTIVATED":    "Customer activated.",
+      "SUSPENDED":    "Customer suspended.",
+      "OPERATION_FAILED": "Operation failed. Please try again.",
+      "DELETED_TITLE": "Deleted",
+      "DELETED":      "Customer record removed."
+    },
     "HEADER": {
       "CIF":      "CIF",
       "STATUS":   "KYC Status",
@@ -756,6 +1705,7 @@
       "CONTACT":      "Contact & Address",
       "KYC":          "Identity & Documents",
       "NOT_PROVIDED": "Not Provided",
+      "GUARDIAN_LABEL": "Father's/Spouse's Name",
       "DOB":          "Date of Birth",
       "GENDER":       "Gender",
       "MARITAL":      "Marital Status",
@@ -770,10 +1720,78 @@
       "E_KYC":        "E-KYC No.",
       "GSTIN":        "GSTIN",
       "REGISTERED":   "Registered At"
+    },
+    "KYC_BANNER": {
+      "PENDING_TITLE": "Awaiting KYC Verification",
+      "PENDING_DESC":  "this customer cannot open accounts or apply for loans until a configured KYC approver verifies them via My Tasks.",
+      "REJECTED_TITLE":"KYC Rejected",
+      "REJECTED_LABEL":"KYC Rejected:",
+      "PENDING_INLINE_TITLE": "Awaiting KYC verification",
+      "PENDING_INLINE_DESC":  "accounts and loans are blocked until reviewed.",
+      "SUSPENDED":     "Suspended",
+      "BLACKLISTED":   "Blacklisted"
+    }
+  },
+
+  "ACCOUNTS": {
+    "NOMINEE_NAME":         "Nominee Name",
+    "NOMINEE_RELATIONSHIP": "Relationship with Nominee",
+    "NOMINEE_HINT":         "No nominee registered. Strongly recommended for all deposit accounts."
+  },
+
+  "LOAN_APPLICATION": {
+    "APPLY_BTN":      "Apply for Loan",
+    "APPLICATIONS_IN_PROGRESS": "Applications in Progress",
+    "MODAL_TITLE":    "Apply for Loan",
+    "LOAN_TYPE":      "Loan Type",
+    "LOAN_TYPES": {
+      "PERSONAL_LOAN":  "Personal Loan",
+      "HOME_LOAN":      "Home Loan",
+      "AUTO_LOAN":      "Auto / Vehicle Loan",
+      "GOLD_LOAN":      "Gold Loan",
+      "EDUCATION_LOAN": "Education Loan"
+    },
+    "PRODUCT":           "Loan Product",
+    "PRODUCT_PLACEHOLDER": "— No specific product (generic) —",
+    "PRODUCT_REQUIRED_ERROR": "Please select a loan product.",
+    "NO_PRODUCTS": "No active loan products configured for this bank. Ask your Bank Admin or Platform Admin to create one first.",
+    "PRODUCT_CONFIG_BANNER": "Product Configuration (from {{code}})",
+    "AMOUNT_RANGE": "Amount Range",
+    "TERM_RANGE": "Term Range",
+    "REQUESTED_AMOUNT": "Requested Amount (₹)",
+    "MIN_AMOUNT_ERROR":  "Enter a valid amount.",
+    "INTEREST_RATE":     "Interest Rate (%)",
+    "REQUIRED_ERROR":    "Required.",
+    "TERM_MONTHS":       "Term (Months)",
+    "TERM_DAYS":         "Term (Days)",
+    "MIN_TERM_ERROR":    "Enter a valid term.",
+    "NOTES":             "Notes",
+    "NOTES_PLACEHOLDER": "Purpose of the loan...",
+    "DOCUMENTS":             "Supporting Documents",
+    "DOCUMENTS_PLACEHOLDER": "Drop income proof/collateral papers here, or",
+    "INFO_BANNER": "If this branch has no approval rules configured, the loan will auto-approve. Otherwise it goes to the branch's designated approver(s) via My Tasks.",
+    "CANCEL_BTN":   "Cancel",
+    "SUBMITTING":   "Submitting...",
+    "SUBMIT_BTN":   "Submit Application",
+    "TOASTS": {
+      "AUTO_APPROVED":        "Auto-Approved",
+      "APPLICATION_SUBMITTED":"Application Submitted",
+      "AUTO_APPROVED_DETAIL": "Loan auto-approved — no approval rules configured for this branch.",
+      "PENDING_DETAIL":       "Loan is pending approval.",
+      "SUBMIT_FAILED":        "Failed to submit loan application."
     }
   },
 
   "LOAN_DETAIL": {
+    "TOASTS": {
+      "LOAD_FAILED": "Failed to load product details.",
+      "UPDATED":     "Product updated.",
+      "UPDATE_FAILED": "Update failed",
+      "DELETED_TITLE":  "Deleted",
+      "DELETED":     "Product permanently removed.",
+      "DELETE_FAILED": "Deletion failed",
+      "INVALID_PARAMS": "Invalid navigation parameters."
+    },
     "GENERAL": {
       "TITLE":    "Product Parameters & Limits",
       "SUBTITLE": "Review and modify financial specifications.",
@@ -786,10 +1804,14 @@
         "IMMUTABLE_CATEGORY": "Immutable Category Type",
         "INTEREST_RATE":      "Interest Rate",
         "INTEREST_RATE_EDIT": "Interest Rate (% p.a.)",
-        "MIN_BALANCE":        "Min Floor Balance",
-        "MIN_BALANCE_EDIT":   "Min Floor Balance (₹)",
+        "MIN_LOAN_AMOUNT":       "Minimum Loan Amount",
+        "MIN_LOAN_AMOUNT_EDIT":  "Minimum Loan Amount (₹)",
+        "MAX_LOAN_AMOUNT":       "Maximum Loan Amount",
+        "MAX_LOAN_AMOUNT_EDIT":  "Maximum Loan Amount (₹)",
         "MAX_TENURE":         "Max Tenure Limit",
         "MAX_TENURE_EDIT":    "Max Tenure (Months)",
+        "MIN_TENURE":         "Min Tenure Limit",
+        "MIN_TENURE_EDIT":    "Min Tenure (Months)",
         "DESCRIPTION_VIEW":   "Public Descriptions & Notes",
         "DESCRIPTION_EDIT":   "Public Descriptions & Layout Notes"
       },
@@ -843,7 +1865,18 @@
     "ADD_TOWN":            "Add Town",
     "EDIT_TOWN":           "Edit Town",
     "ADD_VILLAGE":         "Add Village",
-    "EDIT_VILLAGE":        "Edit Village"
+    "EDIT_VILLAGE":        "Edit Village",
+    "TOASTS": {
+      "SAVED_TITLE":   "Saved",
+      "SAVED":         "{{label}} saved.",
+      "SAVE_FAILED":   "Failed.",
+      "UPDATED_TITLE": "Updated",
+      "ACTIVATED":     "activated",
+      "DEACTIVATED":   "deactivated",
+      "DELETED_TITLE": "Deleted",
+      "DELETED":       "deleted.",
+      "DELETE_FAILED": "Delete failed."
+    }
   },
 
   "CURRENCIES": {
@@ -856,11 +1889,28 @@
     "ADD":           "Add Currency",
     "EDIT":          "Edit Currency",
     "TOTAL":         "currencies",
-    "NO_CURRENCIES": "No currencies configured"
+    "NO_CURRENCIES": "No currencies configured",
+    "TOASTS": {
+      "SAVED_TITLE":   "Saved",
+      "SAVED":         "Currency saved successfully.",
+      "SAVE_FAILED":   "Failed to save.",
+      "UPDATED_TITLE": "Updated",
+      "ACTIVATED":     "activated",
+      "DEACTIVATED":   "deactivated",
+      "DELETED_TITLE": "Deleted",
+      "DELETED":       "deleted."
+    }
   },
 
   "VALIDATION": {
     "REQUIRED":            "This field is required.",
+    "FIELD_REQUIRED":      "{{field}} is required.",
+    "FIELD_MIN_LENGTH":    "{{field}} must be at least {{min}} characters.",
+    "FIELD_MAX_LENGTH":    "{{field}} must be at most {{max}} characters.",
+    "FIELD_MIN_VALUE":     "{{field}} must be at least {{min}}.",
+    "FIELD_MAX_VALUE":     "{{field}} must be at most {{max}}.",
+    "FIELD_INVALID":       "{{field}} is invalid.",
+    "INVALID_VALUE":       "Invalid value.",
     "INVALID_EMAIL":       "Please enter a valid email address.",
     "INVALID_PASSWORD":    "Password must be 8-25 characters with uppercase, lowercase, number and special character.",
     "PASSWORD_MISMATCH":   "Passwords do not match.",
@@ -883,6 +1933,47 @@
     "INVALID_COUNTRY_CODE":"Country code must be 2 letters."
   },
 
+  "MESSAGES": {
+    "SUCCESS_TITLE":     "Success",
+    "ERROR_TITLE":       "Error",
+    "VALIDATION_ERROR":  "Validation Error",
+    "CHECK_FORM_ERRORS": "Please correct the highlighted fields before continuing.",
+    "WELCOME_TITLE":     "Welcome!",
+    "PARTIAL_SUCCESS_TITLE":   "Account Created",
+    "AUTO_LOGIN_FAILED_DETAIL":"Your account was created, but automatic sign-in failed. Please log in manually.",
+    "REGISTRATION_FAILED_TITLE":"Registration Failed",
+    "SESSION_REVOKED":   "Session revoked successfully.",
+    "MISSING_FIELDS":        "Missing Information",
+    "MISSING_FIELDS_DETAIL": "Please fill in all required fields.",
+    "INVALID_FIRSTNAME":        "Invalid First Name",
+    "INVALID_FIRSTNAME_DETAIL": "First name must be at least 2 letters.",
+    "INVALID_LASTNAME":         "Invalid Last Name",
+    "INVALID_LASTNAME_DETAIL":  "Last name must contain only letters.",
+    "INVALID_EMAIL":        "Invalid Email",
+    "INVALID_EMAIL_DETAIL": "Please enter a valid email address.",
+    "INVALID_PHONE":        "Invalid Phone Number",
+    "INVALID_PHONE_DETAIL": "Please enter a valid 10-digit mobile number.",
+    "WEAK_PASSWORD":        "Weak Password",
+    "WEAK_PASSWORD_DETAIL": "Password must be 8-25 characters with uppercase, lowercase, number and special character.",
+    "PWD_MISMATCH":        "Password Mismatch",
+    "PWD_MISMATCH_DETAIL": "Passwords do not match.",
+    "PWD_SAME_DETAIL":     "New password must be different from your current password.",
+    "CURRENT_PWD_REQUIRED":"Current password is required.",
+    "TERMS_REQUIRED":        "Terms Required",
+    "TERMS_REQUIRED_DETAIL": "You must agree to the Terms of Service to continue."
+  },
+
+  "CHANGE_PASSWORD": {
+    "TITLE": "Set a New Password",
+    "SUBTITLE_REQUIRED": "Your current password was set by an administrator. For your account's security, you must set your own password before continuing.",
+    "SUBTITLE_OPTIONAL": "Choose a new password for your account.",
+    "CURRENT_PASSWORD_LABEL": "Current Password",
+    "NEW_PASSWORD_LABEL": "New Password",
+    "CONFIRM_PASSWORD_LABEL": "Confirm New Password",
+    "SUBMIT_BUTTON": "Set Password & Continue",
+    "SUCCESS_DETAIL": "Password updated successfully."
+  },
+
   "PERMISSIONS": {
     "CREATE_ROLE":       "Create Custom Role",
     "EDIT_ROLE":         "Edit Role",
@@ -897,6 +1988,8 @@
       "customers":       "Customers",
       "loans":           "Loan Applications",
       "loan-products":   "Loan Products",
+      "bank-products":   "Bank Products",
+      "account-products":"Account Products",
       "users":           "Users & Staff",
       "roles":           "Roles & Permissions",
       "geography":       "Geography Master",
@@ -906,7 +1999,9 @@
       "audit":           "Audit Logs",
       "global-settings": "Global Settings",
       "reports":         "Reports",
-      "dashboard":       "Dashboard"
+      "dashboard":       "Dashboard",
+      "custom-fields":   "Custom Fields",
+      "number-ranges":   "Number Ranges"
     },
     "ACTIONS": {
       "read":     "View",
@@ -935,13 +2030,27 @@
       "USERNAME": "Username",
       "EMAIL":    "Email Address"
     },
+    "CAPABILITIES": {
+      "TITLE":         "Your Capabilities",
+      "MANAGER":       "Manager",
+      "LOAN_APPROVER": "Loan Approver",
+      "KYC_APPROVER":  "KYC Approver"
+    },
+    "HIERARCHY": {
+      "SHOW_BTN":     "Show Hierarchy",
+      "MODAL_TITLE":  "Reporting Hierarchy",
+      "LOADING":      "Loading hierarchy...",
+      "REPORTS_TO":   "Reports To",
+      "MORE_DETAIL":  "More detail",
+      "DIRECT_REPORTS": "Direct Reports",
+      "NOT_SET":      "Not set",
+      "EMPTY":        "No reporting chain configured for this user yet."
+    },
     "TABS": {
       "PROFILE_INFO": "Profile Info",
       "SECURITY":     "Security",
       "SESSIONS":     "Active Sessions",
-      "ACCESS_LOGS":  "Access Logs",
-      "ABOUT":        "About",
-      "HELP":         "Help & Support"
+      "ACCESS_LOGS":  "Access Logs"
     },
     "SECTIONS": {
       "PERSONAL":      "Personal Details",
@@ -959,7 +2068,9 @@
       "DARK_MODE":    "Dark Mode",
       "SIDEBAR":      "Collapse Sidebar",
       "EMAIL_ALERTS": "Email Alerts",
-      "SMS_ALERTS":   "SMS Alerts"
+      "SMS_ALERTS":   "SMS Alerts",
+      "IN_APP_ALERTS": "In-App Notifications",
+      "NOTIFICATION_SOUND": "Notification Sound"
     },
     "BUTTONS": {
       "UPDATE":          "Update Profile",
@@ -996,17 +2107,400 @@
         "DEVICE":     "Device",
         "DATE":       "Date"
       }
+    }
+  },
+
+  "ABOUT": {
+    "HERO_EYEBROW": "About the Platform",
+    "HERO_TITLE": "Banking Infrastructure, Built for Every Institution",
+    "HERO_SUBTITLE": "From a single branch to a multi-bank platform — one secure, real-time core banking system underneath it all.",
+    "MISSION_TITLE": "Who We Are",
+    "MISSION_DEFAULT_TEXT": "Banking OS is a next-generation multi-tenant banking operations platform — secure, scalable, and localized for Bharat.",
+    "PILLARS_TITLE": "What Makes Us Different",
+    "PILLARS": {
+      "SECURITY_TITLE": "Bank-Grade Security",
+      "SECURITY_DESC": "Every request is scoped, authenticated, and audited — built with a hacker-free philosophy from day one.",
+      "ISOLATION_TITLE": "Strict Tenant Isolation",
+      "ISOLATION_DESC": "Every bank's data stays fully isolated, even while sharing one platform.",
+      "LEDGER_TITLE": "Real-Time Ledger",
+      "LEDGER_DESC": "Transactions, interest accrual, and balances update instantly — no overnight batch jobs.",
+      "WORKFLOWS_TITLE": "Maker-Checker Workflows",
+      "WORKFLOWS_DESC": "Sensitive actions like loan disbursement always go through a second pair of eyes.",
+      "CONFIGURABLE_TITLE": "Configurable Products",
+      "CONFIGURABLE_DESC": "Account types, loan products, and interest rules are yours to define — not hardcoded.",
+      "COMPLIANCE_TITLE": "Audit-Ready Reporting",
+      "COMPLIANCE_DESC": "Tax, CA, and regulatory reports are always a click away, not a spreadsheet away."
     },
-    "ABOUT": {
-      "TITLE":        "Platform Information",
-      "DEFAULT_TEXT": "Banking OS is a next-generation multi-tenant banking operations platform — secure, scalable, and localized for Bharat."
+    "HOW_IT_WORKS_TITLE": "How It Works",
+    "HOW_IT_WORKS_SUBTITLE": "From onboarding to daily operations, here's the journey every institution takes on the platform.",
+    "STEPS": {
+      "STEP1_TITLE": "Onboard Your Bank",
+      "STEP1_DESC": "Set up your institution, branches, and configurable account/loan products in minutes.",
+      "STEP2_TITLE": "Empower Your Team",
+      "STEP2_DESC": "Role-based access for every tier — from Branch Staff to Bank Admins — with approvals built in.",
+      "STEP3_TITLE": "Serve Your Customers",
+      "STEP3_DESC": "Open accounts, process transactions, and manage loans with real-time interest accrual.",
+      "STEP4_TITLE": "Grow With Confidence",
+      "STEP4_DESC": "Usage-based billing and audit-ready reports keep you compliant and in control as you scale."
     },
-    "HELP": {
-      "TITLE":       "Help & Support Center",
-      "EMAIL_TITLE": "Email Support",
-      "EMAIL_DESC":  "Our team usually responds within 24 hours.",
-      "PHONE_TITLE": "Phone Support",
-      "PHONE_DESC":  "Available Mon-Fri, 9am to 6pm IST."
+    "LEADERSHIP_TITLE": "Platform Leadership",
+    "LEADERSHIP_SUBTITLE": "The team steering the platform's vision, engineering, and trust.",
+    "ROLES": {
+      "CEO_TITLE": "Chief Executive Officer",
+      "CEO_DESC": "Sets the vision for secure, multi-tenant banking infrastructure.",
+      "CTO_TITLE": "Chief Technology Officer",
+      "CTO_DESC": "Leads engineering for a hacker-free, real-time core banking architecture.",
+      "COMPLIANCE_TITLE": "Head of Compliance & Risk",
+      "COMPLIANCE_DESC": "Ensures every transaction meets regulatory and audit standards.",
+      "SUCCESS_TITLE": "Head of Customer Success",
+      "SUCCESS_DESC": "Supports banks and branches through onboarding and day-to-day operations."
+    },
+    "CONTACT_TITLE": "Help & Support",
+    "CONTACT_SUBTITLE": "Have a question or need a hand? We're here for you.",
+    "EMAIL_TITLE": "Email Support",
+    "EMAIL_DESC": "Our team usually responds within 24 hours.",
+    "PHONE_TITLE": "Phone Support",
+    "PHONE_DESC": "Available Mon-Fri, 9am to 6pm IST."
+  },
+
+  "ACCOUNT_DETAIL": {
+    "OVERVIEW": {
+      "STATUS_REASON":      "Status Reason",
+      "AUTHORITY_REFERENCE":"Authority / Reference",
+      "CLOSED_ON":           "Closed On"
+    },
+    "STATUS_MODAL": {
+      "TITLE":                   "Manage Account Status",
+      "ACCOUNT_LABEL":           "Account",
+      "NEW_STATUS_LABEL":        "New Status",
+      "REASON_LABEL":            "Reason",
+      "REASON_OPTIONAL":         "(Optional)",
+      "REASON_SELECT_PLACEHOLDER":"Select a reason...",
+      "REASON_OTHER_OPTION":     "Other…",
+      "REASON_OTHER_LABEL":      "Describe the reason",
+      "REASON_OTHER_PLACEHOLDER":"e.g. Branch manager directive...",
+      "AUTHORITY_LABEL":         "Authority / Reference",
+      "AUTHORITY_PLACEHOLDER":   "Court order no. or authority name",
+      "BALANCE_WARNING":         "This account still has ₹{{balance}} available. Debit or transfer it out first — an account can't be closed with a balance on it.",
+      "CANCEL_BTN":              "Cancel",
+      "UPDATE_BTN":              "Update Status",
+      "SAVING_BTN":              "Saving...",
+      "REASONS": {
+        "CUSTOMER_REQUEST":    "Customer Request",
+        "COURT_ORDER":         "Court Order",
+        "AML_FLAG":            "AML / Suspicious Activity Flag",
+        "KYC_NON_COMPLIANCE":  "KYC Non-Compliance",
+        "DORMANCY":            "Dormancy / Inactivity",
+        "FRAUD_SUSPECTED":     "Fraud Suspected",
+        "DECEASED":            "Account Holder Deceased",
+        "REGULATORY_HOLD":     "Regulatory / Government Hold",
+        "DUPLICATE_ACCOUNT":   "Duplicate Account",
+        "BRANCH_CLOSURE":      "Branch Closure / Migration",
+        "REACTIVATION":        "Reactivation / Reversal of Prior Action"
+      }
+    }
+  },
+
+  "UNAUTHORIZED": {
+    "TITLE": "Access Denied",
+    "NO_PERMISSION": "You do not have permission to access",
+    "THIS_SECTION": "this section",
+    "CONTACT_ADMIN": "If you believe this is a mistake, contact your administrator to update your role permissions.",
+    "GO_BACK": "Go Back"
+  },
+
+  "RESET_PASSWORD": {
+    "TITLE": "Create New Password",
+    "SUBTITLE": "Enter a strong password to secure your account.",
+    "NEW_PASSWORD_LABEL": "New Password",
+    "CONFIRM_PASSWORD_LABEL": "Confirm Password",
+    "SHOW_PASSWORD": "Show password",
+    "HIDE_PASSWORD": "Hide password",
+    "PASSWORD_HINT": "Min 8 characters — include uppercase, lowercase, number and special character.",
+    "UPDATING": "Updating...",
+    "UPDATE_BTN": "Update Password",
+    "BACK_TO_LOGIN": "Back to Login",
+    "TOASTS": {
+      "INVALID_LINK_TITLE": "Invalid Link",
+      "INVALID_LINK_DETAIL": "Reset token is missing. Redirecting to login...",
+      "MISMATCH_TITLE": "Mismatch",
+      "MISMATCH_DETAIL": "Passwords do not match!",
+      "WEAK_PASSWORD_TITLE": "Weak Password",
+      "WEAK_PASSWORD_DETAIL": "Password must contain at least 6 characters, including uppercase, lowercase, a number, and a special character.",
+      "SUCCESS_DETAIL": "Password has been reset. Please login with your new credentials.",
+      "RESET_FAILED_TITLE": "Reset Failed",
+      "EXPIRED_DETAIL": "Link may have expired or is invalid."
+    }
+  },
+
+  "GLOBAL_LOANS": {
+    "TITLE": "Manage Loans",
+    "SUBTITLE_PLATFORM": "Read-only, cross-bank view — for oversight and support",
+    "SUBTITLE_BANK": "All loan applications at your bank",
+    "SUBTITLE_BRANCH": "All loan applications at your branch",
+    "NEW_APPLICATION_BTN": "New Loan Application",
+    "SEARCH_PLACEHOLDER": "Customer name or loan type...",
+    "ALL_BANKS": "All Banks",
+    "STATUS_ALL": "All",
+    "EMPTY": "No loan applications found",
+    "TABLE": {
+      "LOAN_NO": "Loan No.",
+      "CUSTOMER": "Customer",
+      "LOAN_TYPE": "Loan Type",
+      "BANK": "Bank",
+      "BRANCH": "Branch",
+      "AMOUNT": "Amount",
+      "TENURE": "Tenure",
+      "STATUS": "Status",
+      "APPLIED": "Applied"
+    },
+    "MODAL": {
+      "CUSTOMER_LABEL": "Customer",
+      "CUSTOMER_SEARCH_PLACEHOLDER": "Search by name, phone or CIF...",
+      "SEARCHING": "Searching...",
+      "CHANGE_BTN": "Change",
+      "INFO_BANNER": "If this branch has no approval rules configured, the loan auto-approves immediately. Otherwise it goes to the branch's designated approver(s) — track it from here or via My Tasks."
+    }
+  },
+
+  "GLOBAL_CUSTOMERS": {
+    "SUBTITLE_PLATFORM": "Read-only, cross-bank view — for oversight and support",
+    "SUBTITLE_BANK": "All customers at {{bank}}",
+    "YOUR_BANK_FALLBACK": "your bank",
+    "SEARCH_PLACEHOLDER": "Search by name, phone, CIF or document...",
+    "EMPTY_TITLE": "No customers found",
+    "EMPTY_SEARCH": "Try a different search term",
+    "EMPTY_DEFAULT": "No customers match this view yet",
+    "TABLE": {
+      "CUSTOMER": "Customer",
+      "CIF_KYC": "CIF / KYC",
+      "CONTACT": "Contact"
+    }
+  },
+
+  "GLOBAL_BRANCHES": {
+    "CREATE_BTN": "Create Branch",
+    "PICK_BANK_PROMPT": "Create the branch under which bank?",
+    "SELECT_BANK_PLACEHOLDER": "— Select a bank —",
+    "SEARCH_PLACEHOLDER": "Search by name, code, IFSC or city...",
+    "EMPTY_TITLE": "No branches found",
+    "EMPTY_DEFAULT": "No branches match this view yet",
+    "SUBTITLE_PLATFORM": "Every branch, across every bank on the platform",
+    "SUBTITLE_BANK": "All branches at {{bank}}",
+    "TABLE": {
+      "BRANCH": "Branch",
+      "CODE_IFSC": "Code / IFSC",
+      "LOCATION": "Location"
+    }
+  },
+
+  "GLOBAL_ACCOUNTING": {
+    "SUBTITLE_PLATFORM": "Read-only, cross-bank view — for oversight and support",
+    "SUBTITLE_BANK": "All accounts and transactions at your bank",
+    "SEARCH_ACCOUNTS": "Account number or customer name...",
+    "SEARCH_TRANSACTIONS": "Transaction no., account, or customer name...",
+    "EMPTY_ACCOUNTS": "No accounts found",
+    "EMPTY_TRANSACTIONS": "No transactions found",
+    "TABLE": {
+      "ACCOUNT": "Account",
+      "TYPE": "Type",
+      "BALANCE": "Balance",
+      "TXN_ID": "Transaction ID",
+      "DATE_TIME": "Date & Time",
+      "ACCOUNT_CUSTOMER": "Account / Customer",
+      "CHANNEL": "Channel",
+      "AMOUNT": "Amount"
+    }
+  },
+
+  "BRANCH_DASHBOARD": {
+    "TITLE": "Branch Operations",
+    "SUBTITLE": "All tools and actions for your daily work",
+    "QUICK_ACTIONS_TITLE": "Quick Actions",
+    "ANALYTICS_TITLE": "Branch Financial Analytics",
+    "ANALYTICS_SUB": "Deposits, withdrawals and net cash flow for this branch",
+    "ACTIONS": {
+      "NEW_CUSTOMER": "New Customer",
+      "NEW_CUSTOMER_SUB": "Onboard",
+      "OPEN_ACCOUNT": "Open Account",
+      "OPEN_ACCOUNT_SUB": "New account",
+      "CREDIT": "Credit",
+      "CREDIT_SUB": "Deposit cash",
+      "DEBIT": "Debit",
+      "DEBIT_SUB": "Withdrawal",
+      "FIND_CUSTOMER_SUB": "Search CIF",
+      "ALL_CUSTOMERS": "All Customers",
+      "ALL_CUSTOMERS_SUB": "Browse list"
+    },
+    "RECENT_CUSTOMERS": "Recent Customers",
+    "LATEST_ONBOARDED": "Latest onboarded",
+    "VIEW_ALL": "View all",
+    "NO_CUSTOMERS_YET": "No customers yet",
+    "KYC_OVERVIEW": "KYC Overview",
+    "KYC_OVERVIEW_SUB": "Customer verification status",
+    "KYC_NOT_STARTED": "Not Started",
+    "NO_KYC_DATA": "No KYC data available yet",
+    "PENDING_APPROVALS_ALERT": "{{count}} pending approvals need your attention",
+    "PENDING_APPROVALS_DESC": "Review and process pending loan applications before end of day.",
+    "REVIEW_BTN": "Review",
+    "STATS": {
+      "TOTAL_CUSTOMERS": "Total Customers",
+      "ACTIVE_ACCOUNTS": "Active Accounts",
+      "PENDING_APPROVALS": "Pending Approvals",
+      "LOANS": "Loans"
+    }
+  },
+
+  "BRANCH_ACCOUNTS": {
+    "SUBTITLE": "All accounts at this branch across all customers"
+  },
+
+  "BRANCH_CUSTOMERS": {
+    "SUBTITLE": "All customers at this branch",
+    "EMPTY_DEFAULT": "No customers are registered at this branch yet"
+  },
+
+  "BRANCH_TRANSACTIONS": {
+    "SUBTITLE": "Every credit and debit posted at this branch, across all accounts",
+    "SEARCH_PLACEHOLDER": "Transaction ID, account number or customer name...",
+    "CREDITS": "Credits",
+    "DEBITS": "Debits",
+    "BALANCE_AFTER": "Balance After"
+  },
+
+  "REPORTS": {
+    "DOWNLOAD": "Download",
+    "DOWNLOAD_CSV": "Transactions (CSV)",
+    "DOWNLOAD_STATEMENT": "Statement (PDF)",
+    "DOWNLOAD_PASSBOOK": "Passbook (PDF)",
+    "SELECT_PERIOD": "Select Period"
+  },
+
+  "LOAN_APP_DETAIL": {
+    "BACK_TO_MANAGE_LOANS": "Back to Manage Loans",
+    "NOT_FOUND": "Loan application not found",
+    "REQUESTED_AMOUNT": "Requested Amount",
+    "STEPS": {
+      "PENDING": "Applied",
+      "APPROVED": "Approved",
+      "DISBURSED": "Disbursed",
+      "CLOSED": "Closed"
+    },
+    "OVERVIEW_TAB": "Overview",
+    "TRANSACTIONS_TAB": "Loan Account & Transactions",
+    "LOAN_DETAILS": "Loan Details",
+    "EMI": "EMI",
+    "APPLIED_ON": "Applied On",
+    "APPLIED_BY_MAKER": "Applied By (Maker)",
+    "REPORTS_TO": "Reports to",
+    "REJECTED_BY": "Rejected By",
+    "APPROVED_BY_CHECKER": "Approved By (Checker)",
+    "DISBURSED_AMOUNT": "Disbursed Amount",
+    "DISBURSED_ON": "Disbursed On",
+    "DISBURSED_BY": "Disbursed By",
+    "REJECTION_REASON": "Rejection Reason",
+    "AWAITING_APPROVAL_FROM": "Awaiting Approval From",
+    "UP_TO": "up to",
+    "ESCALATION_NOTE": "No branch-level approver configured — this loan is escalated to any Bank Admin for {{bank}}.",
+    "APPROVE_LOAN": "Approve Loan",
+    "DISBURSE_LOAN": "Disburse Loan",
+    "APPROVE_AND_DISBURSE_LOAN": "Approve & Disburse",
+    "APPROVE_AND_DISBURSE_MODAL_SUBTITLE": "Approves this loan and immediately disburses it in one step — creates the loan account and credits the customer's savings wallet. Defaults to the full sanctioned amount.",
+    "CONFIRM_APPROVE_AND_DISBURSE": "Approve & Disburse",
+    "NO_LOAN_ACCOUNT_YET": "No loan account yet",
+    "NO_LOAN_ACCOUNT_DESC": "This loan hasn't been disbursed — there's nothing to transact against until it is.",
+    "LOAN_ACCOUNT": "Loan Account",
+    "OUTSTANDING_BALANCE": "Outstanding Balance",
+    "PRINCIPAL_OUTSTANDING": "Principal Outstanding",
+    "INTEREST_OUTSTANDING": "Interest Outstanding",
+    "TOTAL_OUTSTANDING": "Total Outstanding",
+    "OVERDUE": "Overdue",
+    "INCLUDES_PENALTY": "Includes penalty interest",
+    "RECORD_REPAYMENT": "Record Repayment",
+    "REPAYMENT_MODAL_SUBTITLE": "₹{{interest}} interest is currently accrued — a payment up to that amount is interest-only; anything above it reduces the principal.",
+    "REPAYMENT_AMOUNT_INR": "Repayment Amount (₹)",
+    "NO_TRANSACTIONS_YET": "No transactions yet",
+    "NARRATION": "Narration",
+    "REF": "Ref",
+    "REJECT_MODAL_SUBTITLE": "A reason is mandatory — it will be visible to the maker and customer.",
+    "DISBURSE_MODAL_SUBTITLE": "This creates the loan account and credits the customer's savings wallet reference. Defaults to the full sanctioned amount.",
+    "DISBURSED_AMOUNT_INR": "Disbursed Amount (₹)",
+    "CONFIRM_DISBURSEMENT": "Confirm Disbursement",
+    "NEXT_STEP": {
+      "PENDING": "Waiting for approval — see \"Awaiting Approval From\" below.",
+      "PENDING_WITH": "Pending approval from {{name}}.",
+      "PENDING_ESCALATED": "Exceeds every configured branch approver's limit — pending review by any Bank Admin for {{bank}}.",
+      "APPROVED": "Approved. Next step: disburse the loan to create the loan account.",
+      "DISBURSED": "Fully disbursed — view the Loan Account below for balance, transactions and repayment.",
+      "REJECTED": "This application was rejected and will not proceed further.",
+      "CLOSED": "Settled and closed — the loan account is paid off and no longer active."
+    },
+    "TOASTS": {
+      "APPROVE_SUCCESS": "Loan application approved.",
+      "APPROVE_FAILED": "Could not approve this loan.",
+      "REJECT_SUCCESS": "Loan application rejected.",
+      "REJECT_FAILED": "Could not reject this loan.",
+      "DISBURSED": "Disbursed",
+      "DISBURSE_SUCCESS": "Loan account {{account}} created.",
+      "DISBURSE_FAILED": "Could not disburse this loan.",
+      "REPAYMENT_SUCCESS": "Repayment recorded.",
+      "REPAYMENT_FAILED": "Could not record this repayment."
+    }
+  },
+
+  "CUSTOMER_SEARCH_MODAL": {
+    "SUBTITLE": "Search by name, phone, CIF or document number",
+    "INPUT_PLACEHOLDER": "Type name, phone, CIF...",
+    "START_TYPING": "Start typing to search customers",
+    "TRY_DIFFERENT": "Try a different name, phone or CIF number",
+    "CLICK_TO_OPEN": "Click a customer to open their profile"
+  },
+
+  "QUICK_TXN_MODAL": {
+    "CREDIT_ACCOUNT": "Credit Account",
+    "DEBIT_ACCOUNT": "Debit Account",
+    "STEP_OF": "Step {{current}} of {{total}}",
+    "TRANSACTION_FAILED": "Transaction Failed",
+    "CREDITED_SUCCESS": "Credited Successfully!",
+    "DEBITED_SUCCESS": "Debited Successfully!",
+    "DEPOSITED_TO": "deposited to",
+    "WITHDRAWN_FROM": "withdrawn from",
+    "NEW_BALANCE": "New Balance",
+    "DONE_BTN": "Done",
+    "SEARCH_PROMPT": "Search for the customer and select their account",
+    "SEARCH_PLACEHOLDER": "Customer name, phone or CIF...",
+    "SELECT_ACCOUNT": "Select Account",
+    "BAL": "Bal",
+    "NO_ACTIVE_ACCOUNTS": "No active accounts found for this customer.",
+    "AVAILABLE": "Available",
+    "AMOUNT_INR": "Amount (₹)",
+    "EXCEEDS_BALANCE": "Amount exceeds available balance of ₹{{balance}}",
+    "REASON": "Reason",
+    "SELECT_REASON": "— Select a reason —",
+    "OTHER_REASON_PLACEHOLDER": "e.g. Locker rent adjustment...",
+    "REFERENCE_LABEL": "Reference / Voucher No.",
+    "REFERENCE": "Reference",
+    "CREDITING": "Crediting",
+    "DEBITING": "Debiting",
+    "INSUFFICIENT_BALANCE": "Insufficient balance. This transaction will be rejected.",
+    "REVIEW_BTN": "Review",
+    "PROCESSING": "Processing...",
+    "CONFIRM_CREDIT": "Confirm Credit",
+    "CONFIRM_DEBIT": "Confirm Debit",
+    "POST_FAILED": "Could not post transaction. Please try again.",
+    "REASONS": {
+      "CASH_DEPOSIT": "Cash Deposit",
+      "CHEQUE_DEPOSIT": "Cheque Deposit",
+      "SALARY_CREDIT": "Salary Credit",
+      "INTEREST_CREDIT": "Interest Credit",
+      "REFUND": "Refund",
+      "FUND_TRANSFER_IN": "Fund Transfer In",
+      "CASH_WITHDRAWAL": "Cash Withdrawal",
+      "CHEQUE_PAYMENT": "Cheque Payment",
+      "EMI_PAYMENT": "EMI Payment",
+      "BILL_PAYMENT": "Bill Payment",
+      "FUND_TRANSFER_OUT": "Fund Transfer Out",
+      "SERVICE_CHARGE": "Service Charge"
     }
   }
 }

@@ -1,0 +1,558 @@
+import { scrollToFirstInvalidField } from '../../../../../core/utils/form-scroll.util';
+import { writeListFilters } from '../../../../../core/utils/list-filter-sync.util';
+import {
+  Component, OnInit, OnDestroy, inject,
+  ChangeDetectorRef, ChangeDetectionStrategy
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { MessageService } from 'primeng/api';
+import { Subject, interval } from 'rxjs';
+import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+
+import { AppValidators } from '../../../../../core/utils/app-validators.util';
+import { DROPDOWN_OPTIONS } from '../../../../../shared/constants/dropdown-options.constant';
+import { GeographyService } from '../../../../../shared/services/geography.service';
+import { MasterDataService } from '../../../../../shared/services/master-data.service';
+import { Country, State, Town, Village } from '../../../../../shared/models/geography.model';
+
+import { DialogModule }      from 'primeng/dialog';
+import { InputSwitchModule } from 'primeng/inputswitch';
+import { HasPermissionDirective } from '../../../../../shared/directives/has-permission.directive';
+import { CustomerAccountsComponent } from './customer-accounts.component';
+import { CustomerTransactionsComponent } from './customer-transactions.component';
+import { AuthService } from '../../../../auth/auth.service';
+import { RealtimeService } from '../../../../../core/services/realtime.service';
+import { BackButtonComponent } from '../../../../../shared/components/ui/back-button/back-button.component';
+import { AttachmentPickerComponent } from '../../../../../shared/components/attachment-picker/attachment-picker.component';
+import { UploadedAttachment, resolveAttachmentUrl } from '../../../../../shared/models/attachment.model';
+import { DigitsOnlyDirective } from '../../../../../shared/directives/digits-only.directive';
+import { getFieldErrorMessage } from '../../../../../shared/utils/validation.util';
+import { RecordLockService } from '../../../../../shared/services/record-lock.service';
+
+@Component({
+  selector: 'app-customer-detail',
+  standalone: true,
+  imports: [
+    CommonModule, RouterLink, ReactiveFormsModule, TranslateModule,
+    DialogModule, InputSwitchModule, HasPermissionDirective,
+    CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
+    DigitsOnlyDirective,
+  ],
+  templateUrl: './customer-detail.component.html',
+  changeDetection: ChangeDetectionStrategy.Default,
+})
+export class CustomerDetailComponent implements OnInit, OnDestroy {
+  private route   = inject(ActivatedRoute);
+  private router  = inject(Router);
+  private http    = inject(HttpClient);
+  private fb      = inject(FormBuilder);
+  private msg     = inject(MessageService);
+  private translate = inject(TranslateService);
+  private cdr     = inject(ChangeDetectorRef);
+  private geoSvc  = inject(GeographyService);
+  private masterSvc = inject(MasterDataService);
+  private authService = inject(AuthService);
+  private realtimeService = inject(RealtimeService);
+  private recordLockService = inject(RecordLockService);
+  private destroy$ = new Subject<void>();
+
+  public bankId!: string;
+  public branchId!: string;
+  public customerId!: string;
+  // Gates which of the two KYC-documents blocks renders — the editable
+  // picker (thumbnails + remove buttons) for whoever can update the
+  // customer, or a plain read-only list for viewers. Rendering both at once
+  // duplicated every document with only one of the two copies removable.
+  public readonly canEditDocuments = this.authService.hasPermission('customers', 'update');
+  // A branch-scoped viewer has no business browsing the platform Banks/Bank-Details
+  // hierarchy, even though this component is shared with the bank-admin path.
+  public viewerIsBranchScoped = false;
+
+  public branchName    = 'Branch';
+  public customer: any = null;
+  public isLoading     = true;
+  public isUpdatingStatus = false;
+  public isSaving      = false;
+  public isDeleting    = false;
+  public isEditing     = false;
+  public showDeleteModal = false;
+  public activeTab     = 'profile';
+
+  public readonly customerTabs = [
+    { id: 'profile',      label: 'Profile & KYC',    icon: 'pi-id-card'  },
+    { id: 'accounts',     label: 'Accounts',          icon: 'pi-wallet'   },
+    { id: 'loans',        label: 'Loan Facilities',   icon: 'pi-file'     },
+    { id: 'transactions', label: 'Transactions',      icon: 'pi-list'     },
+  ];
+
+  // ── Static dropdowns ──────────────────────────────────────────────────────
+  public titles          = DROPDOWN_OPTIONS.TITLES;
+  public genders         = DROPDOWN_OPTIONS.GENDERS;
+  public maritalStatuses = DROPDOWN_OPTIONS.MARITAL_STATUSES;
+  public categories      = DROPDOWN_OPTIONS.CUSTOMER_CATEGORIES;
+  public countryCodes    = DROPDOWN_OPTIONS.COUNTRY_CODES;
+
+  // ── Dynamic from API ─────────────────────────────────────────────────────
+  public documentTypes: any[]  = [];
+  public countries:  Country[] = [];
+  public states:     State[]   = [];
+  public towns:      Town[]    = [];
+  public villages:   Village[] = [];
+  public isLoadingDocs     = false;
+  public isLoadingCountries = false;
+  public isLoadingStates    = false;
+  public isLoadingTowns     = false;
+  public isLoadingVillages  = false;
+
+  public selectedDocPlaceholder = '';
+
+  // ── Edit form ─────────────────────────────────────────────────────────────
+  public editForm!: FormGroup;
+
+  ngOnInit() {
+    const viewerProfile = this.authService.getUserProfile();
+    this.viewerIsBranchScoped = !!viewerProfile?.branchId;
+
+    let params: any = { ...this.route.snapshot.params };
+    let parent = this.route.parent;
+    while (parent) { params = { ...params, ...parent.snapshot.params }; parent = parent.parent; }
+
+    // The branch-scoped route (/branch/customers/:customerId) has no bankId/branchId
+    // path segments — branch-customers.component passes them as query params instead.
+    // Fall back to the logged-in viewer's own bank/branch when those params are
+    // ever missing (e.g. a stale/bookmarked link with no query string) — a
+    // branch-scoped viewer only ever sees their own branch's customers anyway,
+    // so this is a safe default rather than firing a request with an empty
+    // bankId/branchId segment (which 404s as "banks//branches//customers/...").
+    const queryParams = this.route.snapshot.queryParams;
+
+    this.bankId     = params['bankId']     || queryParams['bankId']     || viewerProfile?.bankId   || '';
+    this.branchId   = params['branchId']   || queryParams['branchId']   || viewerProfile?.branchId || '';
+    this.customerId = params['customerId'] || '';
+
+    // Lets a caller (e.g. "Back" from an account's own detail page) land
+    // directly on a specific tab instead of always resetting to Profile.
+    if (queryParams['tab']) this.activeTab = queryParams['tab'];
+
+    this.initForm();
+    this.loadCountries();
+    this.loadDocumentTypes();
+
+    if (this.customerId) {
+      this.fetchCustomerDetails();
+      if (this.branchId) this.fetchBranchName();
+
+      // Live: someone else (e.g. a KYC approver) acting on this exact customer
+      // — verify/reject, status change — refreshes this page immediately.
+      this.realtimeService.onResource('customers')
+        .pipe(debounceTime(500), takeUntil(this.destroy$))
+        .subscribe((event) => {
+          if (!this.isEditing && event.entityId === this.customerId) this.fetchCustomerDetails();
+        });
+
+      // Keep the edit lock alive while the form stays open — comfortably
+      // under RecordLockService's 10-minute expiry. One long-lived interval
+      // for the component's whole lifetime (not restarted per edit session)
+      // so repeated cancel/re-edit cycles never stack up duplicate timers.
+      interval(180_000).pipe(takeUntil(this.destroy$)).subscribe(() => {
+        if (this.isEditing) {
+          this.recordLockService.heartbeat('customers', this.customerId, `${this.customer?.firstName} ${this.customer?.lastName}`.trim())
+            .pipe(takeUntil(this.destroy$))
+            .subscribe({ error: () => { /* a missed heartbeat is recovered by the next one; only matters if the lock actually expires */ } });
+        }
+      });
+    } else {
+      this.isLoading = false;
+    }
+  }
+
+  ngOnDestroy() {
+    // Best-effort release for in-SPA navigation away mid-edit — a hard
+    // browser-tab close won't reach this, the lock's own TTL expiry is the
+    // safety net for that case. Fired after destroy$ so it isn't itself
+    // cancelled by the takeUntil(this.destroy$) on the release() call below.
+    if (this.isEditing && this.customerId) {
+      this.recordLockService.release('customers', this.customerId).subscribe({ error: () => {} });
+    }
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  // ── Init ─────────────────────────────────────────────────────────────────
+
+  private initForm() {
+    this.editForm = this.fb.group({
+      title:            ['', Validators.required],
+      firstName:        ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
+      middleName:       ['', Validators.maxLength(100)],
+      lastName:         ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
+      guardianName:     ['', Validators.maxLength(150)],
+      dateOfBirth:      ['', Validators.required],
+      gender:           ['', Validators.required],
+      maritalStatus:    ['', Validators.required],
+      marriageDate:     [''],
+      customerCategory: ['PUBLIC', Validators.required],
+      phoneCode:        ['+91', Validators.required],
+      phoneNumber:      ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
+      alternatePhoneNumber: ['', Validators.maxLength(20)],
+      email:            ['', [Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(150)]],
+      addressLine1:     ['', [Validators.required, Validators.maxLength(255)]],
+      addressLine2:     ['', Validators.maxLength(255)],
+      countryCode:      ['', Validators.required],
+      stateId:          [{ value: '', disabled: true }, Validators.required],
+      townId:           [{ value: '', disabled: true }, Validators.required],
+      villageId:        [{ value: '', disabled: true }, Validators.required],
+      pinCode:          ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
+    });
+  }
+
+  private loadCountries() {
+    this.isLoadingCountries = true;
+    this.geoSvc.getCountries(true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCountries = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (c) => { this.countries = c; this.cdr.detectChanges(); } });
+  }
+
+  private loadDocumentTypes() {
+    this.isLoadingDocs = true;
+    this.masterSvc.getDocumentTypes(true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingDocs = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (docs) => { this.documentTypes = docs; this.cdr.detectChanges(); } });
+  }
+
+  // ── Data fetch ────────────────────────────────────────────────────────────
+
+  public fetchCustomerDetails() {
+    this.isLoading = true;
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => { this.customer = res.data || res; },
+        error: (err) => {
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('CUSTOMER_DETAIL.TOASTS.LOAD_FAILED') });
+          if (this.viewerIsBranchScoped) {
+            this.router.navigate(['/branch/customers']);
+          } else {
+            this.router.navigate(['/banks', this.bankId, 'branches', this.branchId]);
+          }
+        },
+      });
+  }
+
+  public fetchBranchName() {
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (res) => { this.branchName = res.data?.name || res?.name || 'Branch'; this.cdr.detectChanges(); } });
+  }
+
+  // ── Edit mode ─────────────────────────────────────────────────────────────
+
+  public toggleEditMode() {
+    const displayName = `${this.customer?.firstName} ${this.customer?.lastName}`.trim();
+    this.recordLockService.acquire('customers', this.customerId, displayName, this.bankId, this.branchId)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: () => this.enterEditMode(),
+        error: (err) => this.msg.add({
+          severity: 'error',
+          summary: this.translate.instant('COMMON.ERROR'),
+          detail: err?.error?.message || this.translate.instant('CUSTOMER_DETAIL.TOASTS.LOAD_FAILED'),
+        }),
+      });
+  }
+
+  private enterEditMode() {
+    this.isEditing = true;
+
+    // Extract phone code
+    let phone = this.customer.phoneNumber || '';
+    let phoneCode = '+91';
+    for (const code of ['+91', '+1', '+44', '+971', '+65', '+61']) {
+      if (phone.startsWith(code)) { phoneCode = code; phone = phone.substring(code.length); break; }
+    }
+
+    // Find country by name
+    const countryObj = this.countries.find(c => c.name === this.customer.country);
+    const countryCode = countryObj?.code ?? 'IN';
+
+    this.editForm.patchValue({
+      title:            this.customer.title     || '',
+      firstName:        this.customer.firstName || '',
+      middleName:       this.customer.middleName || '',
+      lastName:         this.customer.lastName  || '',
+      guardianName:     this.customer.guardianName || '',
+      dateOfBirth:      this.customer.dateOfBirth ? new Date(this.customer.dateOfBirth).toISOString().split('T')[0] : '',
+      gender:           this.customer.gender    || '',
+      maritalStatus:    this.customer.maritalStatus || '',
+      marriageDate:     this.customer.marriageDate ? new Date(this.customer.marriageDate).toISOString().split('T')[0] : '',
+      customerCategory: this.customer.customerCategory || 'PUBLIC',
+      phoneCode,
+      phoneNumber:      phone,
+      alternatePhoneNumber: this.customer.alternatePhoneNumber || '',
+      email:            this.customer.email     || '',
+      addressLine1:     this.customer.addressLine1 || '',
+      addressLine2:     this.customer.addressLine2 || '',
+      countryCode,
+      pinCode:          this.customer.pinCode   || '',
+    });
+
+    // Cascade load: country → states → towns → villages
+    if (countryCode) {
+      this.isLoadingStates = true;
+      this.geoSvc.getStates(countryCode, true)
+        .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.detectChanges(); }))
+        .subscribe({ next: (states) => {
+          this.states = states;
+          const stateObj = states.find(s => s.name === this.customer.state);
+          if (stateObj) {
+            this.editForm.get('stateId')?.enable();
+            this.editForm.patchValue({ stateId: stateObj.id });
+            this.isLoadingTowns = true;
+            this.geoSvc.getTowns(stateObj.id, true)
+              .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTowns = false; this.cdr.detectChanges(); }))
+              .subscribe({ next: (towns) => {
+                this.towns = towns;
+                const townObj = towns.find(t => t.name === this.customer.city);
+                if (townObj) {
+                  this.editForm.get('townId')?.enable();
+                  this.editForm.patchValue({ townId: townObj.id });
+                  this.isLoadingVillages = true;
+                  this.geoSvc.getVillages(townObj.id, true)
+                    .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
+                    .subscribe({ next: (villages) => {
+                      this.villages = villages;
+                      const v = villages.find(v => v.name === this.customer.village);
+                      if (v) { this.editForm.get('villageId')?.enable(); this.editForm.patchValue({ villageId: v.id }); }
+                      this.cdr.detectChanges();
+                    }});
+                }
+                this.cdr.detectChanges();
+              }});
+          }
+          this.cdr.detectChanges();
+        }});
+    }
+  }
+
+  public cancelEdit() {
+    this.isEditing = false;
+    ['stateId','townId','villageId'].forEach(f => { this.editForm.get(f)?.disable(); this.editForm.get(f)?.setValue(''); });
+    this.states = []; this.towns = []; this.villages = [];
+    this.recordLockService.release('customers', this.customerId).pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
+  }
+
+  // ── Geography cascade in edit ─────────────────────────────────────────────
+
+  public onCountryChange(code: string) {
+    const s = this.editForm.get('stateId'); const t = this.editForm.get('townId'); const v = this.editForm.get('villageId');
+    this.states = []; this.towns = []; this.villages = [];
+    s?.setValue(''); s?.disable(); t?.setValue(''); t?.disable(); v?.setValue(''); v?.disable();
+    if (!code) return;
+    this.isLoadingStates = true;
+    this.geoSvc.getStates(code, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (st) => { this.states = st; if (st.length) s?.enable(); this.cdr.detectChanges(); } });
+  }
+
+  public onStateChange(stateId: string) {
+    const t = this.editForm.get('townId'); const v = this.editForm.get('villageId');
+    this.towns = []; this.villages = [];
+    t?.setValue(''); t?.disable(); v?.setValue(''); v?.disable();
+    if (!stateId) return;
+    this.isLoadingTowns = true;
+    this.geoSvc.getTowns(stateId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTowns = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (tw) => { this.towns = tw; if (tw.length) t?.enable(); this.cdr.detectChanges(); } });
+  }
+
+  public onTownChange(townId: string) {
+    const v = this.editForm.get('villageId');
+    this.villages = []; v?.setValue(''); v?.disable();
+
+    const town = this.towns.find(t => t.id === townId);
+    if (town?.pinCode) {
+      this.editForm.get('pinCode')?.setValue(town.pinCode);
+    }
+
+    if (!townId) return;
+    this.isLoadingVillages = true;
+    this.geoSvc.getVillages(townId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (vl) => { this.villages = vl; if (vl.length) v?.enable(); this.cdr.detectChanges(); } });
+  }
+
+  public onVillageChange(villageId: string) {
+    const village = this.villages.find(v => v.id === villageId);
+    if (village?.pinCode) {
+      this.editForm.get('pinCode')?.setValue(village.pinCode);
+    }
+  }
+
+  // ── Save ──────────────────────────────────────────────────────────────────
+
+  public saveDetails() {
+    if (this.editForm.invalid) { this.editForm.markAllAsTouched(); this.cdr.detectChanges(); scrollToFirstInvalidField(document.body); return; }
+    this.isSaving = true;
+    const val = this.editForm.getRawValue();
+
+    const selectedCountry = this.countries.find(c => c.code === val.countryCode);
+    const selectedState   = this.states.find(s => s.id === val.stateId);
+    const selectedTown    = this.towns.find(t => t.id === val.townId);
+    const selectedVillage = this.villages.find(v => v.id === val.villageId);
+
+    const payload = {
+      title:            val.title,
+      firstName:        val.firstName.trim(),
+      middleName:       val.middleName?.trim() || null,
+      lastName:         val.lastName.trim(),
+      guardianName:     val.guardianName?.trim() || null,
+      dateOfBirth:      val.dateOfBirth,
+      gender:           val.gender,
+      maritalStatus:    val.maritalStatus || null,
+      marriageDate:     val.marriageDate || null,
+      customerCategory: val.customerCategory,
+      phoneNumber:      `${val.phoneCode}${val.phoneNumber.trim()}`,
+      alternatePhoneNumber: val.alternatePhoneNumber?.trim() || null,
+      email:            val.email?.trim() || null,
+      addressLine1:     val.addressLine1.trim(),
+      addressLine2:     val.addressLine2?.trim() || null,
+      // Falls back to the customer's already-stored name (never a bare '')
+      // when the cascade found no matching geography record — a disabled,
+      // unmatched control's required validator never runs, so without this
+      // fallback a save would silently blank out valid stored location data.
+      // See bank-general.component.ts's saveBankDetails() for the same fix.
+      country:          selectedCountry?.name || this.customer?.country || val.countryCode,
+      state:            selectedState?.name   || this.customer?.state   || '',
+      city:             selectedTown?.name    || this.customer?.city    || '',
+      village:          selectedVillage?.name || this.customer?.village || null,
+      pinCode:          val.pinCode.trim(),
+    };
+
+    this.http.patch(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}`, payload)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSaving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.msg.add({ severity: 'success', summary: this.translate.instant('CUSTOMER_DETAIL.TOASTS.SAVED_TITLE'), detail: this.translate.instant('CUSTOMER_DETAIL.TOASTS.SAVED') });
+          this.isEditing = false;
+          this.fetchCustomerDetails();
+        },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: m || this.translate.instant('CUSTOMER_DETAIL.TOASTS.UPDATE_FAILED') });
+        },
+      });
+  }
+
+  // ── KYC documents — saved immediately on change, independent of the main
+  // edit form, so a KYC approver reviewing this page can add/remove proof
+  // documents without needing to enter full edit mode. ──────────────────────
+  public readonly resolveAttachmentUrl = resolveAttachmentUrl;
+  public isSavingDocuments = false;
+
+  public onDocumentsChange(documents: UploadedAttachment[]) {
+    if (!this.customer) return;
+    const previous = this.customer.documents;
+    this.customer.documents = documents;
+    this.isSavingDocuments = true;
+    this.cdr.detectChanges();
+    this.http.patch(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}`, { documents })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSavingDocuments = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        error: (err) => {
+          this.customer.documents = previous;
+          this.cdr.detectChanges();
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('CUSTOMER_DETAIL.TOASTS.UPDATE_FAILED') });
+        },
+      });
+  }
+
+  // ── Status toggle ─────────────────────────────────────────────────────────
+
+  public showStatusConfirm = false;
+
+  public toggleCustomerStatus() {
+    if (!this.customer || this.isUpdatingStatus) return;
+    this.showStatusConfirm = true;
+  }
+
+  public confirmToggleCustomerStatus() {
+    if (!this.customer) return;
+    this.isUpdatingStatus = true;
+    const newStatus = !this.customer.isActive;
+    this.http.patch(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}/status`, { isActive: newStatus })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isUpdatingStatus = false; this.showStatusConfirm = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.customer.isActive = newStatus;
+          this.msg.add({ severity: 'success', summary: this.translate.instant('CUSTOMER_DETAIL.TOASTS.STATUS_UPDATED_TITLE'), detail: this.translate.instant(newStatus ? 'CUSTOMER_DETAIL.TOASTS.ACTIVATED' : 'CUSTOMER_DETAIL.TOASTS.SUSPENDED') });
+          this.cdr.detectChanges();
+        },
+        error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('CUSTOMER_DETAIL.TOASTS.OPERATION_FAILED') }),
+      });
+  }
+
+  // ── Delete ────────────────────────────────────────────────────────────────
+
+  public confirmDelete() { this.showDeleteModal = true; }
+
+  public executeDelete() {
+    this.isDeleting = true;
+    this.http.delete(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isDeleting = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.msg.add({ severity: 'success', summary: this.translate.instant('CUSTOMER_DETAIL.TOASTS.DELETED_TITLE'), detail: this.translate.instant('CUSTOMER_DETAIL.TOASTS.DELETED') });
+          this.showDeleteModal = false;
+          const target = this.viewerIsBranchScoped ? ['/branch/customers'] : ['/banks', this.bankId, 'branches', this.branchId];
+          setTimeout(() => this.router.navigate(target), 1000);
+        },
+        error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('CUSTOMER_DETAIL.TOASTS.OPERATION_FAILED') }),
+      });
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  public setTab(tab: string) {
+    this.activeTab = tab;
+    // Persists into the URL so Location.back() (app-back-button) from a
+    // linked detail page (an account, a loan) restores this exact tab
+    // instead of resetting to the default.
+    writeListFilters(this.router, this.route, { tab });
+    this.cdr.detectChanges();
+  }
+
+  public isInvalid(field: string): boolean {
+    const ctrl = this.editForm.get(field);
+    return !!(ctrl?.invalid && (ctrl.dirty || ctrl.touched));
+  }
+
+  public errorMsg(field: string, label: string): string {
+    const ctrl = this.editForm.get(field);
+    if (!ctrl?.errors) return '';
+    if (ctrl.errors['pattern'] && !ctrl.errors['required']) {
+      if (field === 'phoneNumber') return 'Enter a valid 10-digit mobile number.';
+      if (field === 'email')       return 'Enter a valid email address.';
+    }
+    return getFieldErrorMessage(ctrl, label, this.translate);
+  }
+
+  public getKycBadge(status: string): string {
+    const map: Record<string, string> = {
+      VERIFIED: 'badge-green', PENDING: 'badge-amber',
+      REJECTED: 'badge-red',   EXPIRED: 'badge-red',
+    };
+    return map[status] ?? 'badge-gray';
+  }
+
+  public getCategoryBadge(cat: string): string {
+    const map: Record<string, string> = {
+      PUBLIC: 'badge-blue', STAFF: 'badge-purple',
+      SENIOR_CITIZEN: 'badge-green', CORPORATE: 'badge-amber',
+    };
+    return map[cat] ?? 'badge-gray';
+  }
+}

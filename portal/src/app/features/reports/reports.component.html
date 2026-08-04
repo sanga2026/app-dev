@@ -1,0 +1,232 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <div>
+    <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'NAV.REPORTS' | translate }}</h1>
+    <p class="text-sm text-slate-400 mt-0.5">Bank/branch-wide compliance &amp; tax-purpose documents for your CA or auditor.</p>
+  </div>
+
+  <!-- Tabs -->
+  <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit flex-wrap">
+    <button type="button" (click)="setTab('INTEREST')"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="tab === 'INTEREST'" [class.dark:bg-slate-700]="tab === 'INTEREST'"
+            [class.shadow-sm]="tab === 'INTEREST'" [class.text-slate-900]="tab === 'INTEREST'"
+            [class.dark:text-white]="tab === 'INTEREST'" [class.text-slate-500]="tab !== 'INTEREST'">
+      Interest Summary
+    </button>
+    <button type="button" (click)="setTab('LOAN_INTEREST')"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="tab === 'LOAN_INTEREST'" [class.dark:bg-slate-700]="tab === 'LOAN_INTEREST'"
+            [class.shadow-sm]="tab === 'LOAN_INTEREST'" [class.text-slate-900]="tab === 'LOAN_INTEREST'"
+            [class.dark:text-white]="tab === 'LOAN_INTEREST'" [class.text-slate-500]="tab !== 'LOAN_INTEREST'">
+      Loan Interest
+    </button>
+    <button type="button" (click)="setTab('NPA')"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="tab === 'NPA'" [class.dark:bg-slate-700]="tab === 'NPA'"
+            [class.shadow-sm]="tab === 'NPA'" [class.text-slate-900]="tab === 'NPA'"
+            [class.dark:text-white]="tab === 'NPA'" [class.text-slate-500]="tab !== 'NPA'">
+      NPA &amp; Overdue
+    </button>
+    <button type="button" (click)="setTab('BALANCE_CONFIRMATION')"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="tab === 'BALANCE_CONFIRMATION'" [class.dark:bg-slate-700]="tab === 'BALANCE_CONFIRMATION'"
+            [class.shadow-sm]="tab === 'BALANCE_CONFIRMATION'" [class.text-slate-900]="tab === 'BALANCE_CONFIRMATION'"
+            [class.dark:text-white]="tab === 'BALANCE_CONFIRMATION'" [class.text-slate-500]="tab !== 'BALANCE_CONFIRMATION'">
+      Balance Confirmation
+    </button>
+  </div>
+
+  <!-- Scope filters (bank/branch) — every tab except Balance Confirmation, which has its own account search instead -->
+  <div *ngIf="tab !== 'BALANCE_CONFIRMATION'" class="card p-4 flex flex-col sm:flex-row gap-3 items-center flex-wrap">
+    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+                      (selectedBankIdChange)="selectedBankId = $event; onScopeChange()"
+                      placeholder="All Banks"></app-bank-filter>
+    <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                        (selectedBranchIdChange)="selectedBranchId = $event; onScopeChange()"
+                        placeholder="All Branches"></app-branch-filter>
+
+    <!-- Period presets — not shown for NPA (point-in-time, not period-bound) -->
+    <div *ngIf="tab !== 'NPA'" class="flex items-center gap-1.5 flex-wrap">
+      <button *ngFor="let p of presets" type="button" (click)="selectPreset(p.key)"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all"
+              [class.bg-primary-600]="selectedPreset === p.key" [class.text-white]="selectedPreset === p.key"
+              [class.bg-slate-100]="selectedPreset !== p.key" [class.dark:bg-slate-800]="selectedPreset !== p.key"
+              [class.text-slate-500]="selectedPreset !== p.key">
+        {{ p.label }}
+      </button>
+      <ng-container *ngIf="selectedPreset === 'CUSTOM'">
+        <input type="date" [(ngModel)]="customFrom" [max]="customTo || undefined" (change)="applyCustomRange()"
+               class="text-xs py-1.5 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none" />
+        <span class="text-slate-300 dark:text-slate-600 text-xs">–</span>
+        <input type="date" [(ngModel)]="customTo" [min]="customFrom || undefined" (change)="applyCustomRange()"
+               class="text-xs py-1.5 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none" />
+      </ng-container>
+    </div>
+
+    <button *ngIf="canExport" type="button" (click)="downloadCsv()" [disabled]="isDownloading"
+            class="ml-auto flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700
+                   bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-primary-400 hover:text-primary-600
+                   dark:hover:text-primary-400 transition-all disabled:opacity-60">
+      <i class="pi text-xs" [class.pi-download]="!isDownloading" [class.pi-spin]="isDownloading" [class.pi-spinner]="isDownloading"></i>
+      Download CSV
+    </button>
+  </div>
+
+  <app-loading-skeleton *ngIf="isLoading" [lines]="6"></app-loading-skeleton>
+
+  <!-- ── Interest Summary ── -->
+  <div *ngIf="!isLoading && tab === 'INTEREST'">
+    <div *ngIf="interestData.length === 0" class="card p-12 text-center">
+      <i class="pi pi-percentage text-3xl text-slate-300 block mb-3"></i>
+      <p class="font-bold text-slate-500">No interest credited in this period.</p>
+    </div>
+    <div *ngIf="interestData.length > 0" class="card overflow-hidden">
+      <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+        <app-record-count [loaded]="interestData.length" [total]="interestData.length"></app-record-count>
+      </div>
+      <table class="w-full data-table">
+        <thead>
+          <tr>
+            <th>Account Number</th><th>Customer</th><th>Type</th>
+            <th class="text-right">Total Interest Credited</th><th class="text-right">Closing Balance</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of interestData">
+            <td class="font-mono text-sm">{{ r.accountNumber }}</td>
+            <td class="text-sm font-semibold">{{ r.customerName }}</td>
+            <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.accountType) }}</span></td>
+            <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.totalInterest | number:'1.2-2' }}</td>
+            <td class="text-right font-mono text-sm">₹{{ r.closingBalance | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr class="font-bold border-t-2 border-slate-200 dark:border-slate-700">
+            <td colspan="3" class="text-right">Grand Total</td>
+            <td class="text-right font-mono text-emerald-600 dark:text-emerald-400">₹{{ interestGrandTotal | number:'1.2-2' }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── Loan Interest ── -->
+  <div *ngIf="!isLoading && tab === 'LOAN_INTEREST'">
+    <div *ngIf="loanInterestData.length === 0" class="card p-12 text-center">
+      <i class="pi pi-file text-3xl text-slate-300 block mb-3"></i>
+      <p class="font-bold text-slate-500">No tracked loan repayments in this period.</p>
+      <p class="text-xs text-slate-400 mt-1">Only repayments recorded after certificate tracking was enabled appear here.</p>
+    </div>
+    <div *ngIf="loanInterestData.length > 0" class="card overflow-hidden">
+      <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+        <app-record-count [loaded]="loanInterestData.length" [total]="loanInterestData.length"></app-record-count>
+      </div>
+      <table class="w-full data-table">
+        <thead>
+          <tr>
+            <th>Loan Number</th><th>Customer</th><th>Type</th>
+            <th class="text-right">Interest Paid</th><th class="text-right">Principal Paid</th>
+            <th class="text-right">Outstanding</th><th *ngIf="canExport"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of loanInterestData">
+            <td class="font-mono text-sm">{{ r.loanNumber }}</td>
+            <td class="text-sm font-semibold">{{ r.customerName }}</td>
+            <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.loanType) }}</span></td>
+            <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.interestPaid | number:'1.2-2' }}</td>
+            <td class="text-right font-mono text-sm">₹{{ r.principalPaid | number:'1.2-2' }}</td>
+            <td class="text-right font-mono text-sm text-slate-500">₹{{ r.outstandingPrincipal | number:'1.2-2' }}</td>
+            <td *ngIf="canExport" class="text-right">
+              <button type="button" (click)="downloadLoanCertificate(r)" [disabled]="isDownloading"
+                      class="text-xs font-bold text-primary-600 hover:text-primary-700 dark:text-primary-400 disabled:opacity-50">
+                <i class="pi pi-file-pdf text-[10px]"></i> Certificate
+              </button>
+            </td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr class="font-bold border-t-2 border-slate-200 dark:border-slate-700">
+            <td colspan="3" class="text-right">Grand Total</td>
+            <td class="text-right font-mono text-emerald-600 dark:text-emerald-400">₹{{ loanInterestGrandTotal.interestPaid | number:'1.2-2' }}</td>
+            <td class="text-right font-mono">₹{{ loanInterestGrandTotal.principalPaid | number:'1.2-2' }}</td>
+            <td colspan="2"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── NPA & Overdue ── -->
+  <div *ngIf="!isLoading && tab === 'NPA'">
+    <div *ngIf="npaData.length === 0" class="card p-12 text-center">
+      <i class="pi pi-check-circle text-3xl text-emerald-300 block mb-3"></i>
+      <p class="font-bold text-slate-500">No NPA or overdue loans right now.</p>
+    </div>
+    <div *ngIf="npaData.length > 0" class="card overflow-hidden">
+      <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+        <app-record-count [loaded]="npaData.length" [total]="npaData.length"></app-record-count>
+      </div>
+      <table class="w-full data-table">
+        <thead>
+          <tr>
+            <th>Loan Number</th><th>Customer</th><th>Type</th><th>Status</th>
+            <th class="text-right">Days Overdue</th><th class="text-right">Principal Outstanding</th><th class="text-right">Interest Outstanding</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of npaData">
+            <td class="font-mono text-sm">{{ r.loanNumber }}</td>
+            <td class="text-sm font-semibold">{{ r.customerName }}</td>
+            <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.loanType) }}</span></td>
+            <td><span class="badge" [class.badge-red]="r.accountStatus === 'NPA'" [class.badge-amber]="r.accountStatus !== 'NPA'">{{ r.accountStatus === 'NPA' ? 'NPA' : 'Overdue' }}</span></td>
+            <td class="text-right font-mono text-sm font-bold text-red-600 dark:text-red-400">{{ r.daysOverdue }}</td>
+            <td class="text-right font-mono text-sm">₹{{ r.principalOutstanding | number:'1.2-2' }}</td>
+            <td class="text-right font-mono text-sm">₹{{ r.interestOutstanding | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── Balance Confirmation ── -->
+  <div *ngIf="tab === 'BALANCE_CONFIRMATION'" class="card p-5 space-y-4 max-w-xl">
+    <div>
+      <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Account</label>
+      <div class="relative">
+        <input type="text" [(ngModel)]="accountSearchQuery" (ngModelChange)="onAccountSearch()"
+               placeholder="Search by account number or customer name..."
+               class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+        <button *ngIf="selectedAccount" type="button" (click)="clearSelectedAccount()"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+        <div *ngIf="accountSearchResults.length > 0" class="absolute z-20 mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg py-1.5 max-h-64 overflow-y-auto">
+          <button *ngFor="let a of accountSearchResults" type="button" (click)="pickAccount(a)"
+                  class="w-full flex flex-col items-start px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+            <span class="text-sm font-mono font-bold text-slate-900 dark:text-white">{{ a.accountNumber }}</span>
+            <span class="text-xs text-slate-400">{{ a.customer?.firstName }} {{ a.customer?.lastName }} · {{ formatEnumLabel(a.accountType) }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Balance As Of</label>
+      <input type="date" [(ngModel)]="asOfDate" [max]="today"
+             class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+    </div>
+
+    <button *ngIf="canExport" type="button" (click)="downloadBalanceConfirmation()" [disabled]="!selectedAccount || isDownloading"
+            class="btn-primary w-full py-2.5 text-sm gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+      <i class="pi" [class.pi-download]="!isDownloading" [class.pi-spin]="isDownloading" [class.pi-spinner]="isDownloading"></i>
+      Generate Certificate
+    </button>
+    <p *ngIf="!canExport" class="text-xs text-slate-400 flex items-center gap-1.5">
+      <i class="pi pi-lock text-[10px]"></i> Your role can view reports but not download this certificate.
+    </p>
+  </div>
+
+</div>

@@ -5,6 +5,13 @@
 
   <!-- Left: brand OR branch name for branch users -->
   <div class="flex items-center gap-3 shrink-0">
+    <!-- Mobile-only hamburger — opens the off-canvas sidebar drawer -->
+    <button (click)="menuClick.emit()" type="button"
+            class="md:hidden -ml-1 w-9 h-9 rounded-xl flex items-center justify-center
+                   text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800
+                   transition-colors focus:outline-none">
+      <i class="pi pi-bars text-base"></i>
+    </button>
     <ng-container *ngIf="isBranchUser && branchName; else globalBrand">
       <!-- Branch users: show branch name on the left -->
       <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600
@@ -32,14 +39,8 @@
 
   <!-- Right actions -->
   <div class="flex items-center gap-2 shrink-0">
-    <!-- Theme toggle -->
-    <button (click)="toggleTheme()"
-            class="btn-icon w-9 h-9 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200
-                   hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
-            [title]="isDark ? 'Switch to light' : 'Switch to dark'">
-      <i class="pi text-base transition-transform duration-500"
-         [ngClass]="isDark ? 'pi-sun rotate-180' : 'pi-moon'"></i>
-    </button>
+    <!-- Notifications -->
+    <app-notification-bell *ngIf="!notificationsExcluded"></app-notification-bell>
 
     <div class="w-px h-6 bg-slate-200 dark:bg-slate-700 mx-1"></div>
 
@@ -55,7 +56,7 @@
           {{ currentUser?.firstName }} {{ currentUser?.lastName }}
         </p>
         <p class="text-[10px] text-slate-400 uppercase tracking-widest font-bold leading-tight">
-          {{ currentUser?.roleType || currentUser?.role }}
+          {{ currentUser?.roleName || (roleTypeLabel(currentUser?.roleType || currentUser?.role) | translate) }}
         </p>
       </div>
       <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600

@@ -2,8 +2,25 @@ import { AppDataSource } from '../../config/data-source';
 import { UserEntity } from '../../modules/users/entities/user.entity';
 import { RoleEntity } from '../../modules/access-control/entities/role.entity';
 import { UserRole } from '../../modules/access-control/enums/user-role.enum';
+import { HierarchyLevel } from '../../modules/users/enums/hierarchy-level.enum';
 import { IsNull } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import { randomInt } from 'crypto';
+
+// Mirrors UsersService's generateTemporaryPassword() — a fixed CSPRNG-random
+// tail guaranteeing at least one digit, so the result always satisfies this
+// app's own AppValidators.PASSWORD_REGEX (upper+lower+digit+special char).
+// Duplicated here rather than imported since this script runs standalone via
+// AppDataSource, outside Nest's DI container (UsersService isn't constructible
+// without its full module graph).
+function generateRandomSeedPassword(): string {
+  const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const digits = '23456789';
+  let randomPart = '';
+  for (let i = 0; i < 6; i++) randomPart += charset[randomInt(charset.length)];
+  randomPart += digits[randomInt(digits.length)];
+  return `Bank@${randomPart}`;
+}
 
 export async function seedSuperAdminUser() {
   const userRepo = AppDataSource.getRepository(UserEntity);
@@ -26,7 +43,14 @@ export async function seedSuperAdminUser() {
     return;
   }
 
-  const password = process.env.SUPER_ADMIN_PASSWORD || 'Admin@12345';
+  // No hardcoded default — a fixed fallback password on the platform's single
+  // most powerful (L1, cross-every-bank) account is a real credential-based
+  // takeover vector for any environment that runs this seed without setting
+  // SUPER_ADMIN_PASSWORD (a realistic slip, not a hypothetical one). Falls
+  // back to a fresh CSPRNG-random password instead, printed once below the
+  // same way a temp password reset already works elsewhere in this app.
+  const usingGeneratedPassword = !process.env.SUPER_ADMIN_PASSWORD;
+  const password = process.env.SUPER_ADMIN_PASSWORD || generateRandomSeedPassword();
   const hashedPassword = await bcrypt.hash(password, 12);
 
   const user = userRepo.create({
@@ -39,6 +63,12 @@ export async function seedSuperAdminUser() {
     roleId: superAdminRole.id,
     bankId: null,
     branchId: null,
+    // Top of the org chart — nobody senior to report to — and inherently
+    // manager-eligible: every new Bank Admin must report to a Super Admin
+    // (see UsersService.validateReportsTo()), so at least one needs to be a
+    // valid "Reports To" candidate from day one.
+    hierarchyLevel: HierarchyLevel.L1_PLATFORM_OWNER,
+    isManager: true,
     isActive: true,
     preferences: {},
   });
@@ -49,6 +79,6 @@ export async function seedSuperAdminUser() {
 
   console.log(`✅ Super Admin user seeded`);
   console.log(`   Email: ${email}`);
-  console.log(`   Password: ${password}`);
+  console.log(`   Password: ${password}${usingGeneratedPassword ? ' (randomly generated — SUPER_ADMIN_PASSWORD was not set)' : ''}`);
   console.log(`   ⚠️  Change this password immediately after first login!`);
 }

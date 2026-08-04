@@ -1,15 +1,41 @@
-import { 
-  Entity, 
-  Column, 
-  Index, 
-  OneToMany 
+import {
+  Entity,
+  Column,
+  Index,
+  OneToMany,
+  OneToOne,
 } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 import { BranchEntity } from '../../branches/entities/branch.entity';
-import { LoanProductEntity } from '../../loan-products/entities/loan-product.entity';
+import { BankProductEntity } from '../../bank-products/entities/bank-product.entity';
 // 🚀 ADDED: Import the Customer entity we just worked on
 import { CustomerEntity } from '../../customers/entities/customer.entity';
+import { BankSubscriptionEntity } from './bank-subscription.entity';
+
+export enum BankCategory {
+  PUBLIC_SECTOR    = 'PUBLIC_SECTOR',
+  PRIVATE_SECTOR   = 'PRIVATE_SECTOR',
+  COOPERATIVE      = 'COOPERATIVE',
+  REGIONAL_RURAL   = 'REGIONAL_RURAL',
+  SMALL_FINANCE    = 'SMALL_FINANCE',
+  PAYMENTS_BANK    = 'PAYMENTS_BANK',
+}
+
+/**
+ * A bank starts life in DRAFT (onboarded but not yet live) and moves to
+ * ACTIVE once BanksService.deploy() confirms the deploy checklist passes
+ * (branches, staffing, products, number ranges). See bank-deployment.util.ts.
+ * This used to live as a string inside the catch-all `settings` JSONB blob;
+ * it's now a real typed column so it can be added to `immutableFields` in
+ * BanksService.update() — a tenant's own Bank Admin must never be able to
+ * flip this via the generic profile-update endpoint, only via the dedicated
+ * /deploy and /undeploy actions.
+ */
+export enum BankDeploymentStatus {
+  DRAFT  = 'DRAFT',
+  ACTIVE = 'ACTIVE',
+}
 
 /**
  * THE BANK (TENANT) ENTITY
@@ -27,32 +53,69 @@ export class BankEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 255, unique: true })
   slug: string; // Unique URL/System identifier (e.g., 'sbi')
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  logoUrl: string;
-
   // 🚀 ADDED: Standard corporate website
   @Column({ type: 'varchar', length: 255, nullable: true })
-  website: string; 
+  website: string;
+
+  // RBI's regulatory classification of the institution — determines which
+  // compliance regime applies (e.g. cooperative banks report to NABARD/RCS
+  // in addition to RBI, small finance banks have different capital-adequacy
+  // norms). Nullable only for pre-existing rows predating this column.
+  @Column({ type: 'enum', enum: BankCategory, nullable: true })
+  bankCategory: BankCategory | null;
 
   // --- 2. REGULATORY & COMPLIANCE (HDFC/SBI Standard) ---
 
   /**
    * IFSC_PREFIX: Every bank has a unique 4-character prefix (SBIN, HDFC, ICIC).
    */
+  // Nullable — cooperative banks/credit societies that aren't NEFT/RTGS
+  // participants have no IFSC prefix at all.
   @Index({ unique: true })
-  @Column({ type: 'char', length: 4, unique: true })
-  ifscPrefix: string;
+  @Column({ type: 'char', length: 4, unique: true, nullable: true })
+  ifscPrefix: string | null;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 25, unique: true, nullable: true })
-  registrationNumber: string; // RBI License or CIN Number
+  registrationNumber: string | null; // CIN (Corporate Identity Number)
 
+  // Nullable — cooperatives registering under a Cooperative Societies Act
+  // (not the Companies Act) may have no CIN-style number, and very small
+  // institutions may fall below the GST registration threshold (no GSTIN).
   @Index({ unique: true })
-  @Column({ type: 'varchar', length: 15, unique: true })
-  taxIdentifier: string; // GSTIN (15 characters in India)
+  @Column({ type: 'varchar', length: 15, unique: true, nullable: true })
+  taxIdentifier: string | null; // GSTIN (15 characters in India)
+
+  // The Banking Regulation Act, 1949 license RBI issues to every bank —
+  // distinct from the CIN (company registration) above. Nullable: small
+  // cooperative credit societies operating under state Cooperative Societies
+  // Acts may hold a state Registrar of Cooperative Societies license instead.
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 30, unique: true, nullable: true })
+  rbiLicenseNumber: string | null;
+
+  // SWIFT/BIC code (8 or 11 chars) — required only for banks that
+  // participate in international wire transfers / correspondent banking.
+  @Column({ type: 'varchar', length: 11, nullable: true })
+  swiftCode: string | null;
+
+  // PAN of the institution itself (as a legal entity) — mandatory under the
+  // Income Tax Act for TDS/TCS filings and high-value transaction reporting
+  // regardless of whether the bank has a CIN or GSTIN, so it's tracked
+  // independently of both.
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 10, unique: true, nullable: true })
+  panNumber: string | null;
 
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
+
+  // Date the institution was originally established/incorporated (as
+  // distinct from `createdAt`, which is when its record was created in
+  // THIS platform) — standard on a banking institution's regulatory
+  // profile. Nullable: not always known/provided at onboarding time.
+  @Column({ type: 'date', nullable: true })
+  establishedDate: Date | null;
 
   // --- 3. HQ CONTACT & ADDRESS ---
 
@@ -100,8 +163,8 @@ export class BankEntity extends BaseBankingEntity {
   @OneToMany(() => BranchEntity, (branch) => branch.bank)
   branches: BranchEntity[];
 
-  @OneToMany(() => LoanProductEntity, (loanProduct) => loanProduct.bank, { cascade: true })
-  loanProducts: LoanProductEntity[];
+  @OneToMany(() => BankProductEntity, (bankProduct) => bankProduct.bank, { cascade: true })
+  bankProducts: BankProductEntity[];
 
   @OneToMany(() => UserEntity, (user) => user.bank)
   users: UserEntity[];
@@ -110,12 +173,19 @@ export class BankEntity extends BaseBankingEntity {
   @OneToMany(() => CustomerEntity, (customer) => customer.bank)
   customers: CustomerEntity[];
 
+  // One row per bank capturing which subscription tier it's on and the
+  // pricing snapshot billing is calculated against — see
+  // BankSubscriptionEntity and BankSubscriptionService for the full model.
+  @OneToOne(() => BankSubscriptionEntity, (subscription) => subscription.bank)
+  subscription: BankSubscriptionEntity;
 
-  // --- 6. EXTENSIBILITY ---
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata: Record<string, any>; // For extra audit or UI data
-
-  @Column({ type: 'jsonb', nullable: true })
-  settings: Record<string, any>; // For bank-specific configurations
+  // --- 6. LIFECYCLE STATE ---
+  // Default ACTIVE so every bank row that predates this column (created
+  // back when deploy status lived in the old `settings` JSONB blob, which
+  // itself defaulted missing/legacy rows to ACTIVE) keeps working exactly
+  // as before. New tenants are always created with this explicitly set to
+  // DRAFT in BanksService.onboardTenant()/create() — the column default
+  // only matters for that one-time backfill of pre-existing rows.
+  @Column({ type: 'enum', enum: BankDeploymentStatus, default: BankDeploymentStatus.ACTIVE })
+  deploymentStatus: BankDeploymentStatus;
 }

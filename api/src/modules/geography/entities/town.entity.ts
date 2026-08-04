@@ -11,7 +11,7 @@ export class TownEntity {
   @Column({ type: 'uuid' })
   stateId: string;
 
-  @ManyToOne(() => StateEntity, (state) => state.towns, { onDelete: 'CASCADE' })
+  @ManyToOne(() => StateEntity, (state) => state.towns, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'stateId' })
   state: StateEntity;
 

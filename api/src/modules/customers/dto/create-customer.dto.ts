@@ -1,17 +1,11 @@
-import { 
-  IsString, IsNotEmpty, IsOptional, IsEmail, 
-  IsDateString, IsEnum, MaxLength, ValidateNested, IsObject, Matches
+import {
+  IsString, IsNotEmpty, IsOptional, IsEmail,
+  IsDateString, IsEnum, MaxLength, IsObject, Matches, IsArray, ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CustomerCategory } from '../entities/customer.entity';
-
-class CustomerMetadataDto {
-  @IsOptional() @IsString() occupation?: string;
-  @IsOptional() @IsString() caste?: string;
-  @IsOptional() annualIncome?: number;
-  @IsOptional() @IsEnum(['LOW', 'MEDIUM', 'HIGH']) riskCategory?: string;
-  @IsOptional() tags?: string[];
-}
+import { CustomerCategory, FatcaCrsStatus } from '../entities/customer.entity';
+import { IsBankName, IsBankPan, IsBankPostalCode } from '../../../common/decorators/is-bank-validated.decorator';
+import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 
 export class CreateCustomerDto {
   // 🛡️ The Controller will inject BankId & BranchId, but we allow them here 
@@ -29,32 +23,35 @@ export class CreateCustomerDto {
   governmentId: string;
 
   // --- Personal Info ---
-  @IsOptional() @IsString() @MaxLength(10)
-  title?: string;
+  @IsString() @IsNotEmpty() @MaxLength(10)
+  title: string;
 
   @IsString() @IsNotEmpty() @MaxLength(100)
+  @IsBankName('first')
   firstName: string;
 
   @IsOptional() @IsString() @MaxLength(100)
+  @IsBankName('middle')
   middleName?: string;
 
   @IsString() @IsNotEmpty() @MaxLength(100)
+  @IsBankName('last')
   lastName: string;
 
   @IsOptional() @IsString() @MaxLength(150)
   guardianName?: string;
 
-  @IsOptional() @IsDateString()
-  dateOfBirth?: string;
+  @IsDateString()
+  dateOfBirth: string;
 
-  @IsOptional() @IsString() @MaxLength(20)
-  gender?: string;
+  @IsString() @IsNotEmpty() @MaxLength(20)
+  gender: string;
 
-  @IsOptional() @IsEnum(CustomerCategory)
-  customerCategory?: CustomerCategory;
+  @IsEnum(CustomerCategory)
+  customerCategory: CustomerCategory;
 
-  @IsOptional() @IsString() @MaxLength(20)
-  maritalStatus?: string;
+  @IsString() @IsNotEmpty() @MaxLength(20)
+  maritalStatus: string;
 
   @IsOptional() @IsDateString()
   marriageDate?: string;
@@ -71,13 +68,18 @@ export class CreateCustomerDto {
   email?: string;
 
   // --- Address ---
-  @IsOptional() @IsString() @MaxLength(255) addressLine1?: string;
+  @IsString() @IsNotEmpty() @MaxLength(255) addressLine1: string;
   @IsOptional() @IsString() @MaxLength(255) addressLine2?: string;
-  @IsOptional() @IsString() @MaxLength(100) city?: string;
-  @IsOptional() @IsString() @MaxLength(100) state?: string;
-  @IsOptional() @IsString() @MaxLength(100) country?: string;
+  @IsString() @IsNotEmpty() @MaxLength(100) city: string;
+  @IsString() @IsNotEmpty() @MaxLength(100) state: string;
+  @IsString() @IsNotEmpty() @MaxLength(100) country: string;
   @IsOptional() @IsString() @MaxLength(100) village?: string;
-  @IsOptional() @IsString() @MaxLength(20)  pinCode?: string;
+  // Same exact-6-digit rule as Bank/Branch postal codes — the column is
+  // varchar(20) (wide enough for non-Indian postal formats later), but a PIN
+  // code today must be a valid Indian 6-digit PIN.
+  @IsNotEmpty({ message: 'PIN / Postal Code is mandatory.' })
+  @IsBankPostalCode()
+  pinCode: string;
 
   // Pre-generated customer number from the bank's number range sequence
   @IsOptional() @IsString() @MaxLength(50) customerNumber?: string;
@@ -89,14 +91,36 @@ export class CreateCustomerDto {
   @IsOptional() @IsString() voterId?: string;
   @IsOptional() @IsString() passport?: string;
   @IsOptional() @IsString() rationCard?: string;
-  @IsOptional() @IsString() cKycNumber?: string;
-  @IsOptional() @IsString() eKycNumber?: string;
-  @IsOptional() @IsString() gstin?: string;
+  // Lengths must mirror CustomerEntity.cKycNumber/eKycNumber/gstin's varchar(50) —
+  // were previously unbounded @IsString(), which let an over-length value pass
+  // DTO validation and then fail at the database with a truncation error.
+  @IsOptional() @IsString() @MaxLength(50) cKycNumber?: string;
+  @IsOptional() @IsString() @MaxLength(50) eKycNumber?: string;
+  @IsOptional() @IsString() @MaxLength(50) gstin?: string;
 
-  // --- Metadata ---
+  // Distinct from governmentId — PAN is checked independently of whichever
+  // document (Aadhaar/Voter ID/Passport) was used for primary identity KYC.
+  @IsOptional() @IsBankPan()
+  panNumber?: string;
+
+  @IsOptional() @IsEnum(FatcaCrsStatus)
+  fatcaCrsStatus?: FatcaCrsStatus;
+
+  // --- Custom Fields ---
+  // Bank-defined extensibility bag (occupation, caste, risk category, etc).
+  // Shape is not fixed here — CustomFieldsService.validateSubmittedValues()
+  // checks it server-side against the bank's own registered field definitions.
   @IsOptional()
   @IsObject()
-  @ValidateNested()
-  @Type(() => CustomerMetadataDto)
-  metadata?: CustomerMetadataDto;
+  metadata?: Record<string, any>;
+
+  // --- KYC Proof Documents ---
+  // Optional — the same way ticket attachments are: uploaded independently via
+  // POST /uploads/customers, then the resulting {url,filename,...} objects are
+  // included here so whoever verifies/rejects KYC can review them.
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AttachmentDto)
+  documents?: AttachmentDto[];
 }

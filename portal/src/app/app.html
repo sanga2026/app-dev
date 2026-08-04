@@ -1,9 +1,11 @@
 <app-offline-modal></app-offline-modal>
 
-<!-- Single global toast — renders at body root, always above dialogs -->
+<!-- Single global toast — renders at body root, always above dialogs.
+     Actual position (top/right/z-index) comes entirely from the .p-toast
+     rules in styles.scss — no inline style here, so there's one source of
+     truth instead of two offsets compounding. -->
 <p-toast
   position="top-right"
-  [style]="{ 'z-index': '99999', 'margin-top': '84px' }"
   [baseZIndex]="99999"
   [autoZIndex]="false">
 </p-toast>

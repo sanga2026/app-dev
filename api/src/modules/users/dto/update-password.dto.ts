@@ -1,5 +1,5 @@
 import { IsString, IsNotEmpty, MinLength } from 'class-validator';
-import { IsBankPassword } from '../../../common/decorators/is-bank-validated';
+import { IsBankPassword } from '../../../common/decorators/is-bank-validated.decorator';
 
 export class UpdatePasswordDto {
   @IsNotEmpty({ message: 'Current password is required' })

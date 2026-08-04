@@ -1,0 +1,85 @@
+<p-dialog [(visible)]="visible" (visibleChange)="onVisibleChange($event)"
+          [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '440px', maxWidth: '96vw' }"
+          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
+  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 animate-scale-in">
+
+    <div class="flex items-center gap-3 mb-1">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white shrink-0">
+        <i class="pi pi-percentage text-sm"></i>
+      </div>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">Calculate &amp; Apply Interest</h3>
+    </div>
+
+    <div *ngIf="error" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mt-4">
+      <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ error }}</p>
+      <button type="button" (click)="error = null" class="text-red-400 hover:text-red-600 shrink-0">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
+
+    <!-- Result state — after a successful apply -->
+    <ng-container *ngIf="result">
+      <div class="mt-4 rounded-xl p-4 text-center"
+           [class.bg-emerald-50]="result.amountApplied > 0" [class.dark:bg-emerald-900/20]="result.amountApplied > 0"
+           [class.bg-slate-50]="result.amountApplied === 0" [class.dark:bg-slate-800/60]="result.amountApplied === 0">
+        <i class="pi text-2xl" [class.pi-check-circle]="result.amountApplied > 0" [class.text-emerald-500]="result.amountApplied > 0"
+           [class.pi-info-circle]="result.amountApplied === 0" [class.text-slate-400]="result.amountApplied === 0"></i>
+        <p class="text-sm font-bold text-slate-800 dark:text-white mt-2" *ngIf="result.amountApplied > 0 && result.type === 'DEPOSIT'">
+          ₹{{ result.amountApplied | number:'1.2-2' }} credited
+        </p>
+        <p class="text-sm font-bold text-slate-800 dark:text-white mt-2" *ngIf="result.amountApplied > 0 && result.type === 'LOAN'">
+          Interest outstanding updated
+        </p>
+        <p class="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-2" *ngIf="result.amountApplied === 0">
+          Nothing was due — already fully up to date.
+        </p>
+        <p class="text-xs text-slate-400 mt-1" *ngIf="result.type === 'DEPOSIT' && result.newBalance != null">
+          New balance: ₹{{ result.newBalance | number:'1.2-2' }}
+        </p>
+        <p class="text-xs text-slate-400 mt-1" *ngIf="result.type === 'LOAN' && result.newInterestOutstanding != null">
+          Interest outstanding: ₹{{ result.newInterestOutstanding | number:'1.2-2' }}
+        </p>
+      </div>
+      <button type="button" (click)="close()" class="btn-primary w-full py-2.5 mt-5">Done</button>
+    </ng-container>
+
+    <!-- Preview + confirm state -->
+    <ng-container *ngIf="!result">
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 mb-4">
+        Recomputes this account's interest right now and, if anything is due, applies it immediately —
+        exactly what the scheduled job would do, just for this one account, on demand.
+      </p>
+
+      <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+          {{ isLoanAccount ? 'Interest Outstanding (live)' : 'Accrued Interest (live preview)' }}
+        </p>
+        <p class="text-2xl font-black mt-1"
+           [class.text-emerald-600]="!isLoanAccount" [class.dark:text-emerald-400]="!isLoanAccount"
+           [class.text-amber-600]="isLoanAccount" [class.dark:text-amber-400]="isLoanAccount">
+          ₹{{ previewAmount | number:'1.2-2' }}
+        </p>
+        <p class="text-[11px] text-slate-400 mt-2" *ngIf="!isLoanAccount">
+          Will be posted as a real CREDIT transaction and added to the account balance.
+        </p>
+        <p class="text-[11px] text-slate-400 mt-2" *ngIf="isLoanAccount">
+          Will be locked into the loan's interest outstanding — recomputed fresh at the moment you click Apply, so it may differ slightly from this preview.
+        </p>
+        <p class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5" *ngIf="nextAccrualText">
+          <i class="pi pi-clock text-[10px]"></i> No interest due yet — next accrual {{ nextAccrualText }}.
+        </p>
+      </div>
+
+      <div class="flex gap-3 mt-5">
+        <button type="button" (click)="close()" [disabled]="applying" class="btn-secondary flex-1 py-2.5">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="button" (click)="apply()" [disabled]="applying" class="btn-primary flex-1 py-2.5 gap-2">
+          <i *ngIf="applying" class="pi pi-spin pi-spinner text-xs"></i>
+          {{ applying ? 'Applying…' : 'Apply' }}
+        </button>
+      </div>
+    </ng-container>
+
+  </div>
+</p-dialog>

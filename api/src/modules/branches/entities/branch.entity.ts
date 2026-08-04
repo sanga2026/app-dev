@@ -27,14 +27,30 @@ export enum BranchType {
   SERVICE_CENTER = 'SERVICE_CENTER'
 }
 
+export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+
+export interface DaySchedule {
+  isOpen: boolean;
+  openTime?: string;   // HH:mm, 24-hour — required when isOpen is true
+  closeTime?: string;  // HH:mm, 24-hour — required when isOpen is true
+}
+
+export type WeeklySchedule = Record<DayOfWeek, DaySchedule>;
+
 /**
  * 🚀 BRANCH METADATA
  * Extracted Interface for clean JSONB typing
  */
 export interface BranchMetadata {
   managerName?: string;
+  managerId?: string;
+  // Legacy single daily-hours fields — superseded by weeklySchedule below,
+  // kept here only so old records display something until re-saved.
   openingTime?: string;
   closingTime?: string;
+  // Per-day working hours (e.g. Mon-Fri 9-5, Sat 9-1, Sun closed) — this is
+  // what the branch onboarding/edit UI actually writes to going forward.
+  weeklySchedule?: WeeklySchedule;
   isAtmAvailable?: boolean;
   tier?: 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL';
   gstin?: string; // State-wise GSTIN often registered at the regional branch level
@@ -103,9 +119,11 @@ export class BranchEntity extends BaseBankingEntity {
    * IFSC: The 11-character Indian Financial System Code.
    * Format: [BankPrefix(4)][0][BranchCode(6)]
    */
+  // Nullable — a branch of a cooperative bank/credit society that isn't a
+  // NEFT/RTGS participant has no IFSC at all.
   @Index()
-  @Column({ type: 'char', length: 11, unique: true })
-  ifsc: string;
+  @Column({ type: 'char', length: 11, unique: true, nullable: true })
+  ifsc: string | null;
 
   /**
    * MICR: Magnetic Ink Character Recognition (9 digits)

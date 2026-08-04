@@ -1,8 +1,9 @@
 import {
   IsString, IsOptional, IsEnum, IsNumber, IsBoolean,
-  IsDateString, IsObject, MaxLength, Min, Max, IsInt, IsPositive
+  IsDateString, IsObject, MaxLength, Min, Max, IsInt, IsPositive, IsUUID
 } from 'class-validator';
-import { AccountType, AccountStatus, InterestRateType, InterestPayoutFreq } from '../entities/account.entity';
+import { AccountType, AccountStatus, InterestRateType, InterestPayoutFreq, } from '../entities/account.entity';
+import { TransactionChannel } from '../entities/transaction.entity';
 
 export class CreateTransactionDto {
   @IsEnum(['CREDIT', 'DEBIT'])
@@ -17,6 +18,16 @@ export class CreateTransactionDto {
 
   @IsOptional() @IsString() @MaxLength(100)
   reference?: string;
+
+  // Defaults to BRANCH (teller entry) when omitted.
+  @IsOptional() @IsEnum(TransactionChannel)
+  channel?: TransactionChannel;
+
+  // Accounting/effective date — defaults to today when omitted. Only
+  // meaningfully differs from the posting timestamp for cheque/NEFT clearing
+  // (posted today, value date T+1/T+2).
+  @IsOptional() @IsDateString()
+  valueDate?: string;
 }
 
 export class CreateAccountDto {
@@ -25,6 +36,11 @@ export class CreateAccountDto {
 
   @IsOptional() @IsString() @MaxLength(30)
   accountSubtype?: string;
+
+  // Which account-products catalog entry this account was opened against —
+  // lets AccountProductsService refuse to delete a product still in use.
+  @IsOptional() @IsUUID('4')
+  productId?: string;
 
   @IsOptional() @IsString() @MaxLength(3)
   currency?: string;
@@ -56,9 +72,6 @@ export class CreateAccountDto {
   @IsOptional() @IsNumber() @Min(0)
   overdraftLimit?: number;
 
-  @IsOptional() @IsBoolean()
-  pepFlag?: boolean;
-
   @IsOptional() @IsString() @MaxLength(10)
   riskCategory?: string;
 
@@ -67,6 +80,15 @@ export class CreateAccountDto {
 
   @IsOptional() @IsDateString()
   openedAt?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  nomineeName?: string;
+
+  @IsOptional() @IsString() @MaxLength(30)
+  nomineeRelationship?: string;
+
+  @IsOptional() @IsBoolean()
+  nomineeRegistered?: boolean;
 
   @IsOptional() @IsObject()
   metadata?: Record<string, any>;
@@ -103,14 +125,20 @@ export class UpdateAccountDto {
   @IsOptional() @IsNumber() @Min(0)
   overdraftLimit?: number;
 
-  @IsOptional() @IsBoolean()
-  pepFlag?: boolean;
-
   @IsOptional() @IsString() @MaxLength(10)
   riskCategory?: string;
 
   @IsOptional() @IsInt() @Min(300) @Max(900)
   cibilScore?: number;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  nomineeName?: string;
+
+  @IsOptional() @IsString() @MaxLength(30)
+  nomineeRelationship?: string;
+
+  @IsOptional() @IsBoolean()
+  nomineeRegistered?: boolean;
 
   @IsOptional() @IsObject()
   metadata?: Record<string, any>;
@@ -125,4 +153,14 @@ export class UpdateAccountStatusDto {
 
   @IsOptional() @IsString() @MaxLength(100)
   freezeReference?: string;
+}
+
+export class RenewDepositDto {
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0) @Max(100)
+  newInterestRate: number;
+
+  @IsInt()
+  @Min(1) @Max(600)
+  newTenureMonths: number;
 }

@@ -23,6 +23,23 @@ export enum AccountType {
   AUTO_LOAN         = 'AUTO_LOAN',
   GOLD_LOAN         = 'GOLD_LOAN',
   EDUCATION_LOAN    = 'EDUCATION_LOAN',
+  AGRICULTURE_LOAN      = 'AGRICULTURE_LOAN',
+  MICROFINANCE          = 'MICROFINANCE',
+  CONSUMER_DURABLE_LOAN = 'CONSUMER_DURABLE_LOAN',
+  TERM_LOAN             = 'TERM_LOAN',
+  WORKING_CAPITAL       = 'WORKING_CAPITAL',
+  TRADE_FINANCE         = 'TRADE_FINANCE',
+  SYNDICATED_LOAN       = 'SYNDICATED_LOAN',
+  BILL_DISCOUNTING      = 'BILL_DISCOUNTING',
+  // Secured by a lien on one of the customer's own FD/RD accounts (see
+  // LoanApplicationEntity.linkedDepositAccountId) — the deposit keeps
+  // earning its own rate untouched while this loan accrues independently.
+  LOAN_AGAINST_DEPOSIT  = 'LOAN_AGAINST_DEPOSIT',
+  // Deposit-only, product-configurable interest (commonly 0%) opened once a
+  // customer's KYC is verified. Grows over time via loan processing's
+  // share-credit rule (see AccountProductEntity.shareCreditType/Value) and is
+  // paid out/closed when the customer exits the bank.
+  SHARE             = 'SHARE',
 }
 
 export enum AccountStatus {
@@ -42,6 +59,7 @@ export enum InterestRateType {
 }
 
 export enum InterestPayoutFreq {
+  WEEKLY      = 'WEEKLY',
   MONTHLY     = 'MONTHLY',
   QUARTERLY   = 'QUARTERLY',
   HALF_YEARLY = 'HALF_YEARLY',
@@ -51,8 +69,13 @@ export enum InterestPayoutFreq {
 
 // ─── Entity ───────────────────────────────────────────────────────────────
 
+// accountNumber only needs to be unique WITHIN a bank — same class of bug as
+// CustomerEntity.customerNumber/LoanApplicationEntity.loanNumber: each bank's
+// NumberRangeService sequence starts fresh, so two banks legitimately produce
+// the same first account number. A global unique constraint here would 500 on
+// the second bank's matching account number.
 @Entity('accounts')
-@Unique('UQ_ACCOUNT_NUMBER', ['accountNumber'])
+@Unique('UQ_ACCOUNT_NUMBER_PER_BANK', ['bankId', 'accountNumber'])
 export class AccountEntity extends BaseBankingEntity {
 
   // ── 1. TENANT HIERARCHY ──────────────────────────────────────────────
@@ -81,8 +104,8 @@ export class AccountEntity extends BaseBankingEntity {
   customer: CustomerEntity;
 
   // ── 2. IDENTITY & ROUTING ─────────────────────────────────────────────
-  @Column({ type: 'varchar', length: 20, unique: true })
-  accountNumber: string;                        // 10-18 digit numeric
+  @Column({ type: 'varchar', length: 20 })
+  accountNumber: string;                        // 10-18 digit numeric — unique per bank, see @Unique above
 
   @Column({ type: 'char', length: 11, nullable: true })
   ifscCode: string;                             // Inherited from branch; stored for fast lookup
@@ -99,6 +122,15 @@ export class AccountEntity extends BaseBankingEntity {
 
   @Column({ type: 'varchar', length: 30, nullable: true })
   accountSubtype: string;                       // SALARY, SENIOR_CITIZEN, BSBD, etc.
+
+  // Which account-products catalog entry this account was opened against — no
+  // @ManyToOne relation here (would create a circular module import with
+  // account-products, which already imports from this module for AccountType).
+  // Kept as a plain FK-shaped column; AccountProductsService uses it to block
+  // deleting a product that's still in use by at least one open account.
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  productId: string | null;
 
   // ── 4. OPERATIONAL BALANCES ──────────────────────────────────────────
   @Column({ type: 'numeric', precision: 18, scale: 2, default: 0,
@@ -117,6 +149,21 @@ export class AccountEntity extends BaseBankingEntity {
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
   minimumBalance: number;                       // MAB requirement
 
+  // Snapshotted from AccountProductEntity.maximumBalance at open time (see
+  // AccountsService.create()) — a hard deposit cap for PMJDY/basic-savings
+  // type products. Null = no cap.
+  @Column({ type: 'numeric', precision: 18, scale: 2, nullable: true,
+    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null } })
+  maximumBalance: number | null;
+
+  // Snapshotted from AccountProductEntity.minimumOpeningAmount — only ever
+  // checked against the account's FIRST-EVER credit (see
+  // AccountsService.postTransaction()), since accounts always open at a ₹0
+  // balance and get funded via a separate deposit transaction.
+  @Column({ type: 'numeric', precision: 18, scale: 2, nullable: true,
+    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null } })
+  minimumOpeningAmount: number | null;
+
   // ── 5. INTEREST ───────────────────────────────────────────────────────
   @Column({ type: 'numeric', precision: 6, scale: 4, nullable: true,
     transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null } })
@@ -128,11 +175,35 @@ export class AccountEntity extends BaseBankingEntity {
   @Column({ type: 'enum', enum: InterestPayoutFreq, default: InterestPayoutFreq.QUARTERLY, nullable: true })
   interestPayoutFreq: InterestPayoutFreq | null;
 
+  // Snapshotted from AccountProductEntity.compoundingFreq — how often
+  // interest actually compounds into principal, distinct from
+  // interestPayoutFreq (when it's paid out). Plain string (not the product
+  // module's CompoundingFreq enum) to avoid a circular import between the
+  // accounting and account-products modules; values are the same set
+  // (DAILY/WEEKLY/MONTHLY/QUARTERLY/HALF_YEARLY/YEARLY).
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  compoundingFreq: string | null;
+
+  // Snapshotted from AccountProductEntity.accrualTimingMode at open time —
+  // 'ROLLING_24H' (default) or 'CALENDAR_BOUNDARY'. See
+  // common/utils/accrual-period.util.ts for the full rationale; read by
+  // computeDepositAccrual() to decide how a period boundary is detected.
+  @Column({ type: 'varchar', length: 20, default: 'ROLLING_24H' })
+  accrualTimingMode: string;
+
   @Column({ type: 'date', nullable: true })
   lastInterestAppliedDate: Date | null;
 
   @Column({ type: 'date', nullable: true })
   maturityDate: Date | null;                    // FD / RD / Loan
+
+  // The CURRENT term's length in months — set at account creation (derived
+  // from openingDate→maturityDate) for FD/RD, then overwritten to the new
+  // term's length on every renewal. Exists purely so DepositRenewalService
+  // knows how long to auto-renew a matured deposit for without guessing;
+  // never used for anything else.
+  @Column({ type: 'int', nullable: true })
+  tenureMonths: number | null;
 
   // ── 6. LIMITS ─────────────────────────────────────────────────────────
   @Column({ type: 'numeric', precision: 14, scale: 2, default: 25000,
@@ -171,8 +242,6 @@ export class AccountEntity extends BaseBankingEntity {
   freezeReference: string | null;               // Court order / ED reference
 
   // ── 8. KYC & RISK ────────────────────────────────────────────────────
-  @Column({ type: 'boolean', default: false })
-  pepFlag: boolean;                             // Politically Exposed Person
 
   @Column({ type: 'varchar', length: 10, nullable: true })
   riskCategory: string | null;                  // LOW / MEDIUM / HIGH
@@ -180,7 +249,21 @@ export class AccountEntity extends BaseBankingEntity {
   @Column({ type: 'smallint', nullable: true })
   cibilScore: number | null;                    // 300-900; mainly for loan accounts
 
-  // ── 9. EXTENSIBILITY (type-specific fields) ───────────────────────────
+  // ── 9. NOMINATION ─────────────────────────────────────────────────────
+  // Promoted to real columns (not left in `metadata`) because nomination is
+  // a statutory requirement (Banking Companies (Nomination) Rules, 1985) for
+  // every deposit account, not a bank-specific preference — every tenant
+  // needs it, so it belongs in the schema rather than the custom-fields system.
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  nomineeName: string | null;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  nomineeRelationship: string | null;           // SPOUSE, SON, DAUGHTER, PARENT, etc.
+
+  @Column({ type: 'boolean', default: false })
+  nomineeRegistered: boolean;                   // true once nominee details are captured
+
+  // ── 10. EXTENSIBILITY (type-specific fields) ──────────────────────────
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, any> | null;
   /*

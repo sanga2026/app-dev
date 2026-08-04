@@ -2,24 +2,25 @@
 
 import {
   Controller, Post, Body, Get, Param, Patch, Query,
-  Logger, HttpCode, HttpStatus, UseGuards, SetMetadata,
+  Logger, HttpCode, HttpStatus, UseGuards,
   ForbiddenException, BadRequestException,
   ParseUUIDPipe, ParseBoolPipe, DefaultValuePipe, ParseIntPipe,
   UseInterceptors, ClassSerializerInterceptor,
   Inject, forwardRef,
   Delete
 } from '@nestjs/common';
-import { BankService } from './banks.service';
+import { BanksService } from './banks.service';
+import { BankSubscriptionService } from './bank-subscription.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
 import { CreateBankDto } from './dto/create-bank.dto';
 import { OnboardBankDto } from './dto/onboard-bank.dto';
 import { UpdateBankDto } from './dto/update-bank.dto';
+import { UpdateBankSubscriptionDto } from './dto/update-bank-subscription.dto';
 import { UsersService } from '../users/users.service';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CreateUserDto } from '../users/dto/create-user.dto';
@@ -34,10 +35,13 @@ export class BanksController {
   private readonly logger = new Logger(BanksController.name);
 
   constructor(
-    private readonly bankService: BankService,
+    private readonly bankService: BanksService,
+    private readonly subscriptionService: BankSubscriptionService,
     @Inject(forwardRef(() => UsersService)) // 👈 Prevents Circular Dependency
     private readonly usersService: UsersService,
   ) {}
+
+  // ── TENANT LIFECYCLE ──────────────────────────────────────────────────
 
   @Post('onboard')
   @RequirePermissions('banks', 'create')
@@ -64,15 +68,37 @@ export class BanksController {
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @CurrentUser() user: UserEntity,
+    @Query('search') search?: string,
+    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
   ) {
-    return await this.bankService.findAll(limit, offset);
+    return await this.bankService.findAll(limit, offset, user, search, isActive);
+  }
+
+  /**
+   * PLATFORM-WIDE ROLLUP: every bank's plan, live usage, and charged-so-far/
+   * projected figures in one call — the source for the platform Billing
+   * overview page. Platform-only: a Bank/Branch Admin has no legitimate
+   * reason to see every OTHER bank's billing figures, only their own (via
+   * :id/subscription above). Declared before the ':id' route below so
+   * "billing-overview" is matched literally rather than swallowed by
+   * ParseUUIDPipe as an attempted bank id.
+   */
+  @Get('billing-overview')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'Platform-wide billing rollup across every bank (platform staff only)' })
+  async getPlatformBillingOverview(@CurrentUser() user: UserEntity) {
+    if (!TenantScope.isPlatformUser(user)) {
+      throw new ForbiddenException('Only platform staff can view the platform-wide billing overview.');
+    }
+    const data = await this.subscriptionService.getPlatformBillingOverview();
+    return { success: true, data };
   }
 
   @Get(':id')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: 'Fetch specific bank profile' })
   async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
-    const targetBankId = user.roleType === UserRole.SUPER_ADMIN ? id : user.bankId;
+    const targetBankId = TenantScope.resolveBankScope(user, id);
     if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
     return await this.bankService.findOne(targetBankId, user);
   }
@@ -85,10 +111,10 @@ export class BanksController {
     @Body() dto: UpdateBankDto,
     @CurrentUser() user: UserEntity,
   ) {
-    const isSuperAdmin = user.roleType === UserRole.SUPER_ADMIN;
-    const targetBankId = isSuperAdmin ? id : user.bankId;
+    const isPlatform = TenantScope.isPlatformUser(user);
+    const targetBankId = TenantScope.resolveBankScope(user, id);
     if (!targetBankId) throw new BadRequestException('Bank identification failed.');
-    if (!isSuperAdmin) {
+    if (!isPlatform) {
       (['ifscPrefix', 'taxIdentifier'] as (keyof UpdateBankDto)[]).forEach(f => delete dto[f]);
     }
     return await this.bankService.update(targetBankId, dto, user);
@@ -102,8 +128,170 @@ export class BanksController {
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.bankService.updateStatus(id, isActive, user);
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    return await this.bankService.updateStatus(targetBankId, isActive, user);
   }
+
+  // Soft-deletes a bank — only reachable at all while it's still DRAFT with
+  // no branches/users under it. See BanksService.remove()'s doc comment for
+  // the full guard. Deployed/populated tenants must be suspended (above)
+  // instead of deleted, so `delete` staying limited to SUPER_ADMIN in the
+  // permission matrix (05_system_roles.seed.ts) is intentional — nobody
+  // needs day-to-day access to a destructive action this narrow in scope.
+  @Delete(':id')
+  @RequirePermissions('banks', 'delete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Delete a DRAFT bank that has no branches or users under it yet' })
+  async removeBank(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    return await this.bankService.remove(id, user);
+  }
+
+  @Get(':id/deploy-checklist')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'Check whether a bank has the minimum setup required to go live' })
+  async getDeployChecklist(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    return await this.bankService.getDeployChecklist(id, user);
+  }
+
+  @Post(':id/deploy')
+  @RequirePermissions('banks', 'update')
+  @ApiOperation({ summary: 'Deploy a DRAFT bank to ACTIVE once its setup checklist passes' })
+  async deploy(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    return await this.bankService.deploy(id, user);
+  }
+
+  @Post(':id/undeploy')
+  @RequirePermissions('banks', 'update')
+  @ApiOperation({ summary: 'Move an ACTIVE bank back to Draft, blocking new banking activity' })
+  async undeploy(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    return await this.bankService.undeploy(id, user);
+  }
+
+  // ── BILLING / SUBSCRIPTION ────────────────────────────────────────────
+  // Deliberately reuses the `banks` read/update permissions rather than
+  // introducing new matrix actions (keeps the permission-matrix UI's
+  // uniform 4-action-per-resource model intact — see role-general.
+  // component.ts). What actually restricts changePlan() to platform staff
+  // is the explicit isPlatformUser() check inside it, not a separate
+  // permission row: a tenant's own Bank Admin holds `banks.update` for
+  // their own institution's profile, but must never be able to grant
+  // itself a cheaper plan or unlock usage caps it hasn't paid for.
+
+  @Get(':id/subscription')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'View a bank\'s current subscription plan, live usage, and calculated monthly charge' })
+  async getSubscription(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    return await this.subscriptionService.getForBank(targetBankId);
+  }
+
+  @Patch(':id/subscription')
+  @RequirePermissions('banks', 'update')
+  @ApiOperation({ summary: 'Change a bank\'s subscription plan (platform staff only)' })
+  async updateSubscription(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateBankSubscriptionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    if (!TenantScope.isPlatformUser(user)) {
+      throw new ForbiddenException('Only platform staff can change a subscription plan.');
+    }
+    return await this.subscriptionService.changePlan(id, dto.planId, dto.billingCycle, user.id, dto.promoCode);
+  }
+
+  /**
+   * TRANSPARENCY: resource × action usage breakdown for this bank, this
+   * month — what the Subscription tab's "usage by feature" view renders.
+   * A branch-scoped caller (Branch Manager/Staff) always gets THEIR OWN
+   * branch's numbers regardless of what `branchId` they pass — this is a
+   * read endpoint, not a mutation, but seeing a sibling branch's usage
+   * figures is still internal-to-another-team data a branch user has no
+   * business reading.
+   */
+  @Get(':id/subscription/usage-breakdown')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'View this month\'s API usage broken down by feature (resource) and operation' })
+  async getUsageBreakdown(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('branchId') branchId?: string,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    const effectiveBranchId = user.branchId ?? branchId;
+    const data = await this.subscriptionService.getUsageBreakdown(targetBankId, effectiveBranchId);
+    return { success: true, data };
+  }
+
+  /**
+   * BANK-LEVEL DRILL-DOWN: per-branch usage totals, so a Bank Admin can see
+   * which branches are actually driving the bill. Restricted to bank-level
+   * (no branchId) and platform callers — a single branch's own manager has
+   * no legitimate reason to see every OTHER branch's usage figures too;
+   * they get their own via usage-breakdown above.
+   */
+  @Get(':id/subscription/usage-by-branch')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'View this month\'s API usage grouped by branch (bank/platform staff only)' })
+  async getUsageByBranch(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    if (user.branchId) {
+      throw new ForbiddenException('Branch-level users cannot view the bank-wide branch breakdown — see your own branch\'s usage via usage-breakdown instead.');
+    }
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    const data = await this.subscriptionService.getUsageByBranch(targetBankId);
+    return { success: true, data };
+  }
+
+  /**
+   * "How much have we accrued this cycle vs. what will it likely cost by
+   * cycle-end" — the monetary counterpart to the usage-vs-cap progress
+   * bars. Bank-wide only (billing is a bank-level construct, no branch has
+   * its own plan/cap), but still readable by branch-scoped staff for
+   * context — same reasoning as showing them the bank's current plan.
+   */
+  @Get(':id/subscription/billing-progress')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'View how much of this cycle\'s bill has accrued so far vs. the projected total' })
+  async getBillingProgress(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    const data = await this.subscriptionService.getBillingProgress(targetBankId);
+    return { success: true, data };
+  }
+
+  /**
+   * Daily Read/Write/Workflow call-volume trend — powers the usage trend
+   * chart. Same branch-forcing rule as usage-breakdown: a branch-scoped
+   * caller always gets THEIR OWN branch's trend regardless of any
+   * `branchId` they pass.
+   */
+  @Get(':id/subscription/usage-trend')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'View daily API call volume (Reads/Writes/Workflow) over a recent window' })
+  async getUsageTrend(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('days') days?: string,
+    @Query('branchId') branchId?: string,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    const effectiveBranchId = user.branchId ?? branchId;
+    const parsedDays = Math.min(90, Math.max(1, Number(days) || 30));
+    const data = await this.subscriptionService.getUsageTrend(targetBankId, parsedDays, effectiveBranchId);
+    return { success: true, data };
+  }
+
+  // ── TENANT USER MANAGEMENT ────────────────────────────────────────────
+  // These delegate straight to UsersService — they exist as `/banks/:bankId/
+  // users/...` routes (rather than living solely under `/users`) so a
+  // platform admin managing a specific tenant can stay in one nested URL
+  // space. Every one of them calls TenantScope.assertBankAccess() first so
+  // a non-platform caller can never reach into another bank's users by
+  // guessing a bankId in the URL.
 
   @Post(':bankId/users/onboard')
   @RequirePermissions('users', 'create')
@@ -124,10 +312,20 @@ export class BanksController {
     @Body('isActive') isActive: boolean,
     @CurrentUser() requester: UserEntity,
   ) {
-    if (requester.roleType !== UserRole.SUPER_ADMIN && requester.bankId !== bankId) {
-      throw new ForbiddenException('Security Policy: Cross-bank access denied.');
-    }
+    TenantScope.assertBankAccess(requester, bankId);
     return await this.usersService.toggleStatus(userId, isActive, requester);
+  }
+
+  @Patch(':bankId/users/:userId/reset-password')
+  @RequirePermissions('users', 'changepassword')
+  async resetTenantUserPassword(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() requester: UserEntity,
+    @Body() _body: any,
+  ) {
+    TenantScope.assertBankAccess(requester, bankId);
+    return await this.usersService.resetPasswordForUser(userId, requester, 'bank-context', 'bank-context');
   }
 
   @Patch(':bankId/users/:userId/update')
@@ -138,9 +336,7 @@ export class BanksController {
     @Body() dto: UpdateProfileDto,
     @CurrentUser() requester: UserEntity,
   ) {
-    if (requester.roleType !== UserRole.SUPER_ADMIN && requester.bankId !== bankId) {
-      throw new ForbiddenException('Security Policy: Cross-bank access denied.');
-    }
+    TenantScope.assertBankAccess(requester, bankId);
     return await this.usersService.update(userId, dto, requester);
   }
 
@@ -151,25 +347,26 @@ export class BanksController {
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() requester: UserEntity,
   ) {
-    if (requester.roleType !== UserRole.SUPER_ADMIN && requester.bankId !== bankId) {
-      throw new ForbiddenException('Security Policy: Cross-bank access denied.');
-    }
+    TenantScope.assertBankAccess(requester, bankId);
     return await this.usersService.remove(userId, requester);
   }
 
-  @Get(':bankId/admins')
+  @Get(':bankId/users')
   @RequirePermissions('users', 'read')
-  @ApiOperation({ summary: 'Fetch administrators for a specific bank' })
-  async getBankAdmins(
+  @ApiOperation({ summary: 'Fetch users for a specific bank' })
+  async getBankUsers(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @CurrentUser() user: UserEntity,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search?: string,
+    @Query('isManager') isManager?: string,
+    @Query('hierarchyLevel') hierarchyLevel?: string,
+    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
   ) {
-    const targetBankId = user.roleType === UserRole.SUPER_ADMIN ? bankId : user.bankId;
+    const targetBankId = TenantScope.resolveBankScope(user, bankId);
     if (!targetBankId) throw new ForbiddenException('No institutional link found.');
-    return await this.usersService.findBankUsers(targetBankId, { limit, offset, search });
+    return await this.usersService.findBankUsers(targetBankId, { limit, offset, search, isManager: isManager === 'true' ? true : undefined, hierarchyLevel, isActive });
   }
 
   @Get('/:bankId/users/:userId')

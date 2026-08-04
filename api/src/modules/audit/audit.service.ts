@@ -1,15 +1,17 @@
-import { 
-  Injectable, 
-  Logger, 
-  NotFoundException, 
-  BadRequestException, 
-  InternalServerErrorException 
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  InternalServerErrorException
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AccessLogEntity } from './entities/access-log.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 
 @Injectable()
 export class AuditService {
@@ -67,7 +69,7 @@ export class AuditService {
    * 📖 Retrieves the most recent access logs for a user
    */
 async getUserLogs(
-   userId: string, limit: number, offset: number
+   userId: string, limit: number, offset: number, requester: UserEntity, search?: string
   ): Promise<AccessLogEntity[]> {
     // 1. Strict Input Validation
     if (!userId) {
@@ -76,34 +78,51 @@ async getUserLogs(
 
     // 2. Hacker-Free Bounds Checking
     // Prevents DB strain by capping limit and ensuring offset isn't negative
-    const safeLimit = Math.min(Math.max(1, limit), 50); 
+    const safeLimit = Math.min(Math.max(1, limit), 50);
     const safeOffset = Math.max(0, offset);
 
     try {
-      // 3. Optimized User Existence Check
-      // Use .count() or .exists() to avoid loading full user object into memory
-      const userExists = await this.userRepository.exists({ where: { id: userId } });
-      
-      if (!userExists) {
+      // 3. Existence + Tenant Scope Check
+      // Fetch just enough of the target user to confirm they exist AND belong to
+      // the requester's own bank before ever touching the logs table (cross-user
+      // access is already gated by 'audit:read' at the controller; this closes
+      // the remaining cross-BANK gap for holders of that permission).
+      const targetUser = await this.userRepository.findOne({ where: { id: userId }, select: ['id', 'bankId'] });
+
+      if (!targetUser) {
         this.logger.warn(`⚠️ Unauthorized Log Access: User ID ${userId} does not exist.`);
         // We throw a specific message that the Frontend 'showDirectToast' will display
         throw new NotFoundException('User profile could not be verified. Access logs unavailable.');
       }
 
-      // 4. Paginated Database Query
-      const logs = await this.logRepository.find({
-        where: { userId },
-        order: { createdAt: 'DESC' }, // Keep latest logs at the top
-        take: safeLimit,              // SQL LIMIT
-        skip: safeOffset,             // SQL OFFSET (The fix for your "repeating data" issue)
-      });
+      if (targetUser.id !== requester.id) {
+        TenantScope.assertBankAccess(requester, targetUser.bankId, 'access logs for a user outside your own institution');
+      }
+
+      // 4. Paginated (and optionally searched) Database Query
+      const query = this.logRepository
+        .createQueryBuilder('log')
+        .where('log.userId = :userId', { userId });
+
+      if (search) {
+        query.andWhere(
+          '(log.event ILIKE :s OR log.ipAddress ILIKE :s OR log.device ILIKE :s)',
+          { s: `%${search}%` },
+        );
+      }
+
+      const logs = await query
+        .orderBy('log.createdAt', 'DESC') // Keep latest logs at the top
+        .take(safeLimit)                  // SQL LIMIT
+        .skip(safeOffset)                 // SQL OFFSET (The fix for your "repeating data" issue)
+        .getMany();
 
       return logs;
 
     } catch (error) {
       // 5. Intelligent Exception Bubbling
-      // If it's a known error (400, 404), throw it directly so the message reaches the Frontend
-      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+      // If it's a known error (400, 403, 404), throw it directly so the message reaches the Frontend
+      if (error instanceof NotFoundException || error instanceof BadRequestException || error instanceof ForbiddenException) {
         throw error;
       }
       

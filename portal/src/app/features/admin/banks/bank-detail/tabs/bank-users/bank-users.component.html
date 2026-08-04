@@ -1,0 +1,133 @@
+<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent">
+  
+  <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-100 dark:border-slate-700 pb-4">
+    <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
+      {{ 'BANK_DETAIL.USERS.TITLE' | translate }}
+    </h3>
+    
+    <div class="flex items-center gap-3">
+      <div class="relative hidden sm:block group">
+        <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-blue-500 transition-colors"></i>
+        <input type="text" [placeholder]="'BANK_DETAIL.USERS.SEARCH_PLACEHOLDER' | translate" (input)="onSearch($event)" [value]="userState.searchQuery"
+          style="padding-left: 2.5rem !important" class="w-72 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-900 dark:text-white transition-all" />
+      </div>
+      
+      <ng-container *appHasPermission="['users', 'create']">
+        <app-button variant="primary" icon="pi-plus" [label]="'BANK_DETAIL.USERS.ADD_BTN' | translate" (onClick)="openCreateUserModal()"></app-button>
+      </ng-container>
+    </div>
+  </div>
+
+  <div class="flex items-center gap-1.5 flex-wrap">
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+            [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
+            [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
+            [class.text-slate-500]="statusFilter !== f.value">
+      {{ f.label }}
+    </button>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all ml-auto">
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+  </div>
+
+  <div *ngIf="userState.data.length > 0" class="flex items-center justify-end">
+    <app-record-count [loaded]="userState.data.length" [total]="userState.total"></app-record-count>
+  </div>
+
+  <p-table [value]="userState.data" [styleClass]="currentLayout === 'compact' ? 'p-datatable-sm p-datatable-borderless' : 'p-datatable-borderless'" responsiveLayout="scroll">
+    <ng-template pTemplate="header">
+      <tr class="border-b border-slate-200 dark:border-slate-700 text-left">
+        <th class="py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.USERS.TABLE.USER' | translate }}</th>
+        <th class="py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Username</th>
+        <th class="py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.USERS.TABLE.CONTACT' | translate }}</th>
+        <th class="py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.USERS.TABLE.JOINED_AT' | translate }}</th>
+        <th class="py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.USERS.TABLE.STATUS' | translate }}</th>
+        <th class="py-3 text-right text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{{ 'BANK_DETAIL.USERS.TABLE.ACTIONS' | translate }}</th>
+      </tr>
+    </ng-template>
+    
+    <ng-template pTemplate="body" let-user>
+      <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer" (click)="navigateToUser(user.id)">
+        
+        <td class="py-3">
+          <div class="font-medium text-slate-900 dark:text-white text-sm">
+            {{ user.firstName }} {{ user?.middleName ? user?.middleName + ' ' : '' }}{{ user.lastName }}
+          </div>
+          <div class="text-[10px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-tight">
+            {{ user.role?.name || ('BANK_DETAIL.USERS.DEFAULT_ROLE' | translate) }}
+          </div>
+        </td>
+        
+        <td class="py-3 font-mono text-xs text-slate-900 dark:text-slate-300 font-semibold">{{ user.username || '—' }}</td>
+        
+        <td class="py-3 text-sm text-slate-600 dark:text-slate-300">
+          <div class="flex items-center gap-1.5"><i class="pi pi-envelope text-[10px] opacity-50"></i> <span>{{ user.email }}</span></div>
+          <div class="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5"><i class="pi pi-phone text-[10px] opacity-50"></i> <span class="font-mono">{{ user.phoneNumber || user.phone }}</span></div>
+        </td>
+        
+        <td class="py-3 text-xs text-slate-600 dark:text-slate-400 font-medium">{{ user.createdAt | date: 'MMM dd, yyyy' }}</td>
+        
+        <td class="py-3">
+          <div class="flex items-center gap-2.5">
+            <ng-container *appHasPermission="['users', 'update']">
+              <button type="button" (click)="toggleUserStatus(user, $event)" [disabled]="user.isUpdatingStatus"
+                class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60"
+                [ngClass]="user.isActive ? 'bg-green-500 dark:bg-green-600' : 'bg-slate-300 dark:bg-slate-700'">
+                <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow flex items-center justify-center transition-transform duration-200" [ngClass]="user.isActive ? 'translate-x-4' : 'translate-x-0'">
+                  <i *ngIf="user.isUpdatingStatus" class="pi pi-spinner pi-spin text-[8px] text-blue-600"></i>
+                </span>
+              </button>
+            </ng-container>
+            
+            <span class="text-[10px] font-bold uppercase tracking-widest w-16" [ngClass]="user.isActive ? 'text-green-600 dark:text-green-400' : 'text-slate-500'">
+              <ng-container *ngIf="user.isUpdatingStatus">{{ 'COMMON.ACTIONS.SAVING' | translate }}</ng-container>
+              <ng-container *ngIf="!user.isUpdatingStatus">{{ (user.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.SUSPENDED') | translate }}</ng-container>
+            </span>
+          </div>
+        </td>
+        
+        <td class="py-3 text-right">
+          <button class="h-8 w-8 text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded transition-colors focus:outline-none">
+            <i class="pi pi-chevron-right text-xs"></i>
+          </button>
+        </td>
+      </tr>
+    </ng-template>
+    
+    <ng-template pTemplate="emptymessage">
+      <tr>
+        <td colspan="6" class="text-center py-12 text-slate-500 text-sm">{{ 'BANK_DETAIL.USERS.EMPTY_MESSAGE' | translate }}</td>
+      </tr>
+    </ng-template>
+  </p-table>
+
+  <div *ngIf="userState.data.length > 0 && userState.hasMore" appInfiniteScroll [scrollDisabled]="userState.isLoading" (scrolled)="fetchPaginatedUsers(true)"
+       class="flex justify-center items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-700 mt-4 min-h-[40px]">
+    <ng-container *ngIf="userState.isLoading">
+      <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+      <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+    </ng-container>
+  </div>
+</div>
+
+<app-user-onboard-modal
+  [(visible)]="showUserModal"
+  [bankId]="bankId"
+  modalContext="ADMIN"
+  (onUserCreated)="handleUserCreated($event)">
+</app-user-onboard-modal>
+
+<app-confirm-modal
+  [visible]="showStatusConfirm"
+  [isProcessing]="isTogglingStatus"
+  [title]="pendingStatusToggle?.isActive ? 'Deactivate User?' : 'Activate User?'"
+  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Deactivate' : 'Yes, Activate'"
+  processingText="Updating..."
+  (confirm)="confirmStatusToggle()"
+  (visibleChange)="cancelStatusToggle()">
+  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'deactivate' : 'activate' }} <strong>{{ pendingStatusToggle?.firstName }} {{ pendingStatusToggle?.lastName }}</strong>?
+</app-confirm-modal>

@@ -13,6 +13,7 @@ import { BaseBankingEntity } from '../../../common/entities/base-banking.entity'
 import { BankEntity } from '../../banks/entities/bank.entity';
 import { BranchEntity } from '../../branches/entities/branch.entity';
 import { RoleEntity } from '../../access-control/entities/role.entity';
+import { HierarchyLevel } from '../enums/hierarchy-level.enum';
 import * as bcrypt from 'bcrypt';
 import { Exclude } from 'class-transformer';
 
@@ -87,6 +88,59 @@ export class UserEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 100 })
   roleType: string;
 
+  // --- 3b. ORGANIZATIONAL HIERARCHY ---
+
+  /**
+   * L1 Platform Owner / L2 Bank Owner / L3 Branch Owner-Manager / L4 Branch Staff.
+   * Defaults from roleType for the built-in system roles (see users.service.ts
+   * deriveHierarchyLevel); null for Customers, who aren't part of the org chart.
+   */
+  @Index()
+  @Column({ type: 'enum', enum: HierarchyLevel, nullable: true })
+  hierarchyLevel: HierarchyLevel | null;
+
+  /**
+   * Explicit "who this person reports to" — an admin-curated override of the
+   * inferred hierarchy (which otherwise guesses a manager from hierarchyLevel +
+   * branch/bank and can return several candidates or none). Self-referencing;
+   * null means "no explicit pick — fall back to the inferred computation."
+   */
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  reportsToUserId: string | null;
+
+  @ManyToOne(() => UserEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'reportsToUserId' })
+  reportsToUser: UserEntity;
+
+  /**
+   * Whether this user can be designated a loan approver. This only makes them
+   * *eligible* to be added to a branch's LoanApprovalLimitEntity table — it does
+   * not by itself grant approval authority (the branch-level table + the
+   * loans:approve permission both still gate the actual action).
+   */
+  @Column({ type: 'boolean', default: false })
+  isLoanApprover: boolean;
+
+  /**
+   * Whether this user is eligible to verify/reject a new customer's KYC at their
+   * branch — a separate flag from isLoanApprover since real banks often keep
+   * credit approval and compliance/KYC sign-off as distinct duties. Gated the
+   * same way: eligibility here + the customers:approve/reject permission both
+   * still have to hold for the action to succeed.
+   */
+  @Column({ type: 'boolean', default: false })
+  isKycApprover: boolean;
+
+  /**
+   * Whether this user is eligible to be picked as someone's manager via the
+   * "Reports To" picker. Separate from hierarchyLevel/reportsToUserId — this is
+   * just an eligibility flag so the picker's search doesn't offer every user in
+   * the bank as a candidate, only the ones an admin has marked as managers.
+   */
+  @Column({ type: 'boolean', default: false })
+  isManager: boolean;
+
   // --- 4. STATUS & AUDIT ---
 
   @Column({ type: 'boolean', default: true })
@@ -94,6 +148,38 @@ export class UserEntity extends BaseBankingEntity {
 
   @Column({ type: 'timestamp with time zone', nullable: true })
   lastLoginAt: Date;
+
+  /**
+   * Consecutive failed login attempts since the last successful login (or
+   * the last admin-issued password reset, which also clears this — see
+   * UsersService.resetPasswordForUser()). Reset to 0 on any successful
+   * AuthService.login(). Never decremented one-by-one; only ever reset to 0.
+   */
+  @Column({ type: 'int', default: 0 })
+  failedLoginAttempts: number;
+
+  /**
+   * Set once failedLoginAttempts reaches the platform's MAX_LOGIN_ATTEMPTS
+   * setting (see AuthService.login()) — blocks login outright regardless of
+   * password correctness until an L1/L2/L3 admin issues this user a new
+   * password via resetPasswordForUser(), which clears this flag as part of
+   * the same action (a fresh admin-issued password is treated as the
+   * unlock mechanism, not a separate step).
+   */
+  @Column({ type: 'boolean', default: false })
+  isLocked: boolean;
+
+  /**
+   * True whenever the current password was set BY SOMEONE ELSE (initial
+   * onboarding in UsersService.createUser(), or an admin-issued reset in
+   * resetPasswordForUser()) rather than chosen by the user themselves.
+   * PermissionsGuard blocks every route except the self-service password
+   * change endpoint while this is true, forcing the user to set their own
+   * password before doing anything else. Cleared by
+   * UsersService.updatePassword() on a successful self-service change.
+   */
+  @Column({ type: 'boolean', default: false })
+  mustChangePassword: boolean;
 
   // --- 5. AUTOMATION HOOKS ---
 
@@ -104,12 +190,6 @@ export class UserEntity extends BaseBankingEntity {
       this.password = await bcrypt.hash(this.password, 12); // Round 12 for higher banking security
     }
   }
-
-  @Column({ type: 'varchar', nullable: true })
-  resetToken: string | null;
-
-  @Column({ type: 'timestamp', nullable: true })
-  resetTokenExpires: Date | null;
 
   @Column({
     type: 'jsonb', // Use 'json' if you are on MySQL

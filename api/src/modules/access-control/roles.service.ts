@@ -5,9 +5,19 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
 import { RoleEntity } from './entities/role.entity';
 import { UserEntity } from '../users/entities/user.entity';
-import { UserRole } from './enums/user-role.enum';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { RecordLockService } from '../record-locks/record-lock.service';
+
+// Global-template roles (bankId null) carrying the `hierarchy.platformIdentity`
+// matrix flag are genuine platform identities, not org-chart roles a tenant
+// operates — excluded from any role listing scoped to a specific bank; still
+// visible on the platform-wide Roles admin screen (no bankId filter). Matrix-
+// driven (any bank-custom role can never set this on itself anyway, since it's
+// only meaningful for bankId-null global templates) rather than a hardcoded
+// [SUPER_ADMIN, SUPPORT] slug list.
+const NOT_PLATFORM_IDENTITY_SQL = `(role.permissions->'hierarchy'->>'platformIdentity') IS DISTINCT FROM 'true'`;
 
 @Injectable()
 export class RolesService {
@@ -16,18 +26,19 @@ export class RolesService {
   constructor(
     @InjectRepository(RoleEntity) private readonly roleRepo: Repository<RoleEntity>,
     @InjectRepository(UserEntity) private readonly userRepo: Repository<UserEntity>,
+    private readonly recordLockService: RecordLockService,
   ) {}
 
   // 📝 1. CREATE ROLE
   async create(dto: CreateRoleDto, user: UserEntity) {
-    const isSuperAdmin = user.roleType === UserRole.SUPER_ADMIN;
-    
+    const isSuperAdmin = TenantScope.isPlatformUser(user);
+
     // 🚀 FIXED: Actually invoke the privilege check before proceeding!
     if (dto.permissions) {
       this.validatePrivilegeEscalation(user, dto.permissions);
     }
 
-    const targetBankId = isSuperAdmin ? null : user.bankId;
+    const targetBankId = TenantScope.resolveBankScope(user, null);
     const sanitizedSlug = dto.slug.toUpperCase().trim();
 
     const existingRole = await this.roleRepo.findOne({
@@ -48,7 +59,7 @@ export class RolesService {
     const role = this.roleRepo.create({
       ...dto,
       role: sanitizedSlug,
-      bankId: isSuperAdmin ? null : user.bankId,
+      bankId: targetBankId,
       isSystemRole: isSuperAdmin ? (dto.isSystemRole || false) : false,
       createdBy : user.id
     });
@@ -56,21 +67,56 @@ export class RolesService {
     return await this.roleRepo.save(role);
   }
 
-  // 📊 2. READ ALL (Context Aware)
-  async findAll(user: UserEntity) {
-    const whereClause = user.roleType === UserRole.SUPER_ADMIN 
-      ? {} 
-      : [{ bankId: IsNull() }, { bankId: user.bankId }];
+  // 📊 2. READ ALL (Context Aware) — paginated; a specific bank's Roles tab
+  // passes `bankId` to see that bank's own roles + global templates, while
+  // the platform-wide Roles page (super admin, no bankId) sees everything.
+  // A non-platform caller's bankId is never trusted from the query string —
+  // always their own, to prevent probing another bank's role list.
+  async findAll(
+    user: UserEntity,
+    filters: { limit: number; offset: number; search?: string; bankId?: string; isActive?: boolean },
+  ) {
+    const { limit, offset, search, bankId, isActive } = filters;
+    const isSuperAdmin = TenantScope.isPlatformUser(user);
 
-    return await this.roleRepo.find({
-      where: whereClause,
-      order: { isSystemRole: 'DESC', name: 'ASC' }
-    });
+    const query = this.roleRepo.createQueryBuilder('role').leftJoinAndSelect('role.bank', 'bank');
+
+    // A bankId-scoped query means "what can this bank assign to its own
+    // users" — global templates are included, but platform-only identities
+    // (Super Admin, Support) never are, regardless of who's asking including
+    // a Super Admin browsing a specific bank's assignable roles. Omitting
+    // bankId entirely (Super Admin's own platform-wide Roles admin screen)
+    // still returns everything, so those templates remain manageable there.
+    if (isSuperAdmin) {
+      if (bankId) {
+        query.where(`(role.bankId = :bankId OR (role.bankId IS NULL AND ${NOT_PLATFORM_IDENTITY_SQL}))`, { bankId });
+      }
+    } else {
+      query.where(`(role.bankId = :bankId OR (role.bankId IS NULL AND ${NOT_PLATFORM_IDENTITY_SQL}))`, { bankId: user.bankId });
+    }
+
+    if (search) {
+      query.andWhere('(role.name ILIKE :s OR role.role ILIKE :s)', { s: `%${search}%` });
+    }
+
+    if (isActive !== undefined) {
+      query.andWhere('role.isActive = :isActive', { isActive });
+    }
+
+    query.orderBy('role.isSystemRole', 'DESC').addOrderBy('role.name', 'ASC').take(limit).skip(offset);
+
+    const [data, total] = await query.getManyAndCount();
+
+    return {
+      success: true,
+      data,
+      meta: { total, limit, offset, hasMore: offset + data.length < total },
+    };
   }
 
   // 🔍 2.5 READ ONE (Context Aware) - 🚀 NEW!
 async findOne(id: string, user: UserEntity) {
-  const isSuperAdmin = user.roleType === UserRole.SUPER_ADMIN;
+  const isSuperAdmin = TenantScope.isPlatformUser(user);
 
   const whereClause: FindOptionsWhere<RoleEntity> | FindOptionsWhere<RoleEntity>[] = isSuperAdmin 
     ? { id } 
@@ -93,15 +139,16 @@ async findOne(id: string, user: UserEntity) {
     const role = await this.roleRepo.findOne({ where: { id } });
     if (!role) throw new NotFoundException('Role not found.');
 
-    const isSuperAdmin = user.roleType === UserRole.SUPER_ADMIN;
+    // 🛡️ EDIT-LOCK GUARD: someone else has this role open for editing right now.
+    await this.recordLockService.checkLock('roles', id, user, role.name);
+
+    const isSuperAdmin = TenantScope.isPlatformUser(user);
 
     // 🛡️ BOLA Guard
-    if (role.bankId && role.bankId !== user.bankId && !isSuperAdmin) {
-      throw new ForbiddenException('Access Denied: Role belongs to another institution.');
-    }
+    TenantScope.assertBankAccess(user, role.bankId, 'a role belonging to another institution');
 
     // 🛡️ System Role Guard
-    if (role.isSystemRole && !isSuperAdmin) {
+    if (role.isSystemRole && !this.canManageSystemRoles(user)) {
       throw new ForbiddenException('System roles cannot be directly modified. Please duplicate this role instead.');
     }
 
@@ -111,7 +158,7 @@ async findOne(id: string, user: UserEntity) {
     }
 
     const finalSlug = dto.slug ? dto.slug.toUpperCase().trim() : role.role;
-    const targetBankId = isSuperAdmin ? null : user.bankId;
+    const targetBankId = TenantScope.resolveBankScope(user, null);
 
     // 🚀 THE MAGIC: Bank Admin is editing a Global Template
     if (role.bankId === null && !isSuperAdmin) {
@@ -129,9 +176,9 @@ async findOne(id: string, user: UserEntity) {
         role: finalSlug,
         name: dto.name || role.name,
         description: dto.description || role.description,
-        bankId: user.bankId, 
+        bankId: user.bankId,
         isSystemRole: false,
-        permissions: { ...role.permissions, ...dto.permissions }
+        permissions: this.mergePermissions(role.permissions, dto.permissions)
       });
       
       const savedCustomRole = await this.roleRepo.save(customRole);
@@ -140,6 +187,10 @@ async findOne(id: string, user: UserEntity) {
         { bankId: user.bankId as string, roleId: role.id },
         { roleId: savedCustomRole.id }
       );
+
+      // Releases the lock on the ORIGINAL template id (what the frontend
+      // actually locked) — the clone gets its own id and was never locked.
+      await this.recordLockService.release('roles', id, user);
 
       return savedCustomRole;
     }
@@ -156,8 +207,19 @@ async findOne(id: string, user: UserEntity) {
       dto.slug = finalSlug;
     }
 
-    Object.assign(role, dto);
-    return await this.roleRepo.save(role);
+    // 🛡️ Deep-merge permissions per resource+action — a partial payload (e.g. just
+    // { accounting: { create: true } }) must only touch what it names, never wipe
+    // every other resource. A plain Object.assign here would replace role.permissions
+    // wholesale with whatever the caller sent.
+    const { permissions: incomingPermissions, ...restDto } = dto;
+    Object.assign(role, restDto);
+    if (incomingPermissions) {
+      role.permissions = this.mergePermissions(role.permissions, incomingPermissions);
+    }
+
+    const saved = await this.roleRepo.save(role);
+    await this.recordLockService.release('roles', id, user);
+    return saved;
   }
 
   // 🛑 4. DELETE ROLE
@@ -165,13 +227,14 @@ async findOne(id: string, user: UserEntity) {
     const role = await this.roleRepo.findOne({ where: { id } });
     if (!role) throw new NotFoundException('Role not found.');
 
-    const isSuperAdmin = user.roleType === UserRole.SUPER_ADMIN;
+    const isSuperAdmin = TenantScope.isPlatformUser(user);
 
-    if (role.bankId && role.bankId !== user.bankId && !isSuperAdmin) {
-      throw new ForbiddenException('Access Denied.');
+    TenantScope.assertBankAccess(user, role.bankId, 'a role belonging to another institution');
+
+    if (role.isSystemRole && !this.canManageSystemRoles(user)) {
+      throw new ForbiddenException('Global and System templates cannot be deleted.');
     }
-
-    if (role.isSystemRole || (role.bankId === null && !isSuperAdmin)) {
+    if (role.bankId === null && !isSuperAdmin) {
       throw new ForbiddenException('Global and System templates cannot be deleted.');
     }
 
@@ -185,10 +248,45 @@ async findOne(id: string, user: UserEntity) {
   }
 
   /**
+   * Merges an incoming (possibly partial) permissions payload into an existing
+   * matrix one resource at a time, so a caller updating a single resource/action
+   * never wipes out the rest of the role's permissions.
+   */
+  private mergePermissions(base: Record<string, any> | null | undefined, incoming: Record<string, any> | null | undefined) {
+    const merged: Record<string, any> = { ...(base || {}) };
+    for (const [resource, actions] of Object.entries(incoming || {})) {
+      merged[resource] = { ...(merged[resource] || {}), ...(actions as object) };
+    }
+    return merged;
+  }
+
+  /**
+   * True for whoever is allowed to grant a permission they don't personally
+   * hold — a `roles.grantAny` matrix flag rather than a hardcoded Super Admin
+   * check, so this authority can be reassigned via the permission matrix
+   * itself (e.g. to a dedicated "Role Administrator" template) without a code
+   * change. Only the Super Admin system role carries it by default (seeded in
+   * 05_system_roles.seed.ts) — same effective behavior as before, just
+   * matrix-driven instead of identity-driven.
+   */
+  private canGrantAnyPermission(user: UserEntity): boolean {
+    return user.role?.permissions?.roles?.grantAny === true;
+  }
+
+  /**
+   * True for whoever is allowed to edit/deactivate/delete a SYSTEM role
+   * template (`roles.manageSystem`) — matrix-driven for the same reason as
+   * canGrantAnyPermission above. Only Super Admin holds it by default.
+   */
+  private canManageSystemRoles(user: UserEntity): boolean {
+    return user.role?.permissions?.roles?.manageSystem === true;
+  }
+
+  /**
    * 🛡️ MAXIMUM PRIVILEGE BOUNDARY CHECK
    */
   private validatePrivilegeEscalation(creator: UserEntity, requestedPermissions: any) {
-    if (creator.roleType === UserRole.SUPER_ADMIN) return;
+    if (this.canGrantAnyPermission(creator)) return;
 
     const creatorPermissions = creator.role?.permissions || {};
     const requested = requestedPermissions || {};
@@ -206,15 +304,67 @@ async findOne(id: string, user: UserEntity) {
     }
   }
 
+  // 👥 LIST USERS HOLDING THIS ROLE — paginated, searchable, name-ascending
+  async findUsersForRole(
+    roleId: string,
+    requester: UserEntity,
+    filters: { limit: number; offset: number; search?: string; isActive?: boolean },
+  ) {
+    // Reuses the same access check as findOne — a role must be visible to this
+    // requester (global template, or their own bank's custom role) before its
+    // membership can be listed.
+    await this.findOne(roleId, requester);
+
+    const { limit, offset, search, isActive } = filters;
+    const isSuperAdmin = TenantScope.isPlatformUser(requester);
+
+    const query = this.userRepo
+      .createQueryBuilder('user')
+      .leftJoin('user.role', 'role')
+      .select([
+        'user.id', 'user.firstName', 'user.middleName', 'user.lastName', 'user.email',
+        'user.username', 'user.staffId', 'user.phoneNumber',
+        'user.bankId', 'user.branchId', 'user.isActive',
+        'user.createdAt', 'user.roleId', 'user.roleType',
+        'role.id', 'role.name', 'role.role',
+      ])
+      .where('user.roleId = :roleId', { roleId });
+
+    // 🛡️ Defense in depth: a system role's id can be shared across many banks'
+    // users, so a bank-scoped viewer must never see another bank's membership.
+    if (!isSuperAdmin) {
+      query.andWhere('user.bankId = :bankId', { bankId: requester.bankId });
+    }
+
+    if (search) {
+      query.andWhere(
+        '(user.firstName ILIKE :s OR user.lastName ILIKE :s OR user.email ILIKE :s OR user.username ILIKE :s)',
+        { s: `%${search}%` },
+      );
+    }
+
+    if (isActive !== undefined) {
+      query.andWhere('user.isActive = :isActive', { isActive });
+    }
+
+    query.orderBy('user.firstName', 'ASC').addOrderBy('user.lastName', 'ASC').take(limit).skip(offset);
+
+    const [data, total] = await query.getManyAndCount();
+
+    return {
+      success: true,
+      data,
+      meta: { total, limit, offset, hasMore: offset + data.length < total },
+    };
+  }
+
   async updateStatus(id: string, dto: { isActive: boolean }, user: UserEntity) {
     const role = await this.roleRepo.findOne({ where: { id } });
     if (!role) throw new NotFoundException('Role not found.');
-    const isSuperAdmin = user.roleType === UserRole.SUPER_ADMIN;
+    const isSuperAdmin = TenantScope.isPlatformUser(user);
 
-    if (role.bankId && role.bankId !== user.bankId && !isSuperAdmin) {
-      throw new ForbiddenException('Access Denied.');
-    }
-    if (role.isSystemRole && !isSuperAdmin) {
+    TenantScope.assertBankAccess(user, role.bankId, 'a role belonging to another institution');
+    if (role.isSystemRole && !this.canManageSystemRoles(user)) {
       throw new ForbiddenException('System roles cannot be deactivated. Please duplicate this role and modify the custom version instead.');
     }
     role.isActive = dto.isActive;

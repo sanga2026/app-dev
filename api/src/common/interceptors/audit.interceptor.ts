@@ -3,12 +3,16 @@ import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { DataSource } from 'typeorm';
 import { DataAuditLogEntity, DataAuditAction } from '../../modules/audit/entities/data-audit-log.entity';
+import { sanitizeSensitiveFields } from '../utils/sanitize.util';
 
 const AUDITABLE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 const SKIP_PATHS = [
   '/auth/login', '/auth/logout', '/auth/refresh',
   '/auth/forgot-password', '/auth/reset-password', '/health',
+  // Record-lock bookkeeping (acquire/heartbeat/release) fires every few
+  // minutes per open edit session — not a real audit-worthy mutation.
+  '/record-locks',
 ];
 
 @Injectable()
@@ -73,14 +77,7 @@ export class AuditInterceptor implements NestInterceptor {
   }
 
   private sanitizeBody(body: any): Record<string, any> | null {
-    if (!body || typeof body !== 'object') return null;
-    const clean = { ...body };
-    delete clean.password;
-    delete clean.refreshToken;
-    delete clean.token;
-    delete clean.currentPassword;
-    delete clean.newPassword;
-    return clean;
+    return sanitizeSensitiveFields(body);
   }
 
   private truncateSnapshot(data: any): Record<string, any> | null {
@@ -88,7 +85,16 @@ export class AuditInterceptor implements NestInterceptor {
     try {
       const str = JSON.stringify(data);
       if (str.length > 10240) return { _truncated: true, _length: str.length };
-      return typeof data === 'object' ? data : { value: data };
+      // A create/update response typically echoes back the saved entity
+      // (e.g. { success, data: {...customer} }) — sanitizeSensitiveFields()
+      // only strips top-level keys, so also sanitize the common `data`
+      // wrapper's contents; a real create/update Customer response would
+      // otherwise leak the exact same plaintext KYC identifiers this
+      // sanitizer already strips from the request body.
+      if (typeof data === 'object' && data.data && typeof data.data === 'object') {
+        return { ...data, data: sanitizeSensitiveFields(data.data) };
+      }
+      return typeof data === 'object' ? sanitizeSensitiveFields(data) : { value: data };
     } catch { return null; }
   }
 

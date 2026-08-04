@@ -9,6 +9,14 @@ export const permissionGuard: CanActivateFn = (route) => {
   const resource = route.data['resource'] as string;
   const action   = (route.data['action'] || 'read') as string;
 
+  // Platform-level per-bank exclusion (Platform Settings > Feature Access)
+  // — checked ahead of the role permission below, same precedence
+  // PermissionsGuard uses server-side: "does my institution have this
+  // feature at all" is a stronger gate than "does my role grant it".
+  if (resource && authService.isFeatureExcluded(resource)) {
+    return router.createUrlTree(['/unauthorized'], { queryParams: { resource, action, reason: 'feature-excluded' } });
+  }
+
   if (resource && authService.hasPermission(resource, action)) {
     return true; // ✅ Authorized
   }

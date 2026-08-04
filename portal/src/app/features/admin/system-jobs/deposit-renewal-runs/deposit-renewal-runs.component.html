@@ -1,0 +1,171 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+  <div class="mb-6">
+    <button type="button" (click)="goBack()" class="flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-primary-600 dark:hover:text-primary-400 transition-colors mb-3">
+      <i class="pi pi-arrow-left text-xs"></i> Back to System Jobs
+    </button>
+    <h1 class="text-xl font-black text-slate-900 dark:text-white">Automatic Deposit Renewal — Recent Runs</h1>
+    <p class="text-sm text-slate-400 mt-1">History and line-item detail for every scheduled or manually-triggered run.</p>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Filter Recent Runs</p>
+        <button *ngIf="hasActiveRenewalFilters()" type="button" (click)="clearRenewalFilters()"
+                class="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400
+                       hover:text-primary-600 dark:hover:text-primary-400 transition-all">
+          <i class="pi pi-filter-slash text-[10px]"></i> Clear Filters
+        </button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" *ngIf="isPlatformTier">
+        <app-bank-filter [selectedBankId]="filterBankIdRenewal" (selectedBankIdChange)="onBankFilterChangeRenewal($event)" placeholder="All Banks"></app-bank-filter>
+        <app-branch-filter [bankId]="filterBankIdRenewal" [selectedBranchId]="filterBranchIdRenewal" (selectedBranchIdChange)="filterBranchIdRenewal = $event; onRenewalFilterChange()" placeholder="All Branches"></app-branch-filter>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mt-2" [class.mt-0]="!isPlatformTier">
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-slate-400">From</label>
+          <input type="date" [(ngModel)]="filterDateFromRenewal" (ngModelChange)="onRenewalFilterChange()"
+                 class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-slate-400">To</label>
+          <input type="date" [(ngModel)]="filterDateToRenewal" (ngModelChange)="onRenewalFilterChange()"
+                 class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-2" *ngIf="isPlatformTier && (filterBankIdRenewal || filterBranchIdRenewal)">
+        Showing {{ filterBranchIdRenewal ? 'this branch\'s' : 'this bank\'s' }} own totals for each run, not the platform total.
+      </p>
+    </div>
+
+    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <div class="flex items-center justify-between mb-2">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Recent Runs</p>
+        <app-record-count [loaded]="renewalRuns.length" [total]="renewalRunsTotal"></app-record-count>
+      </div>
+
+      <div *ngIf="loadingRenewalRuns && renewalRuns.length === 0" class="text-xs text-slate-400 py-3">Loading…</div>
+
+      <div *ngIf="!loadingRenewalRuns && renewalRuns.length === 0" class="text-xs text-slate-400 py-3">
+        No runs match these filters — either the schedule hasn't fired yet, nothing was due, or try widening the date range.
+      </div>
+
+      <div *ngIf="renewalRuns.length > 0" class="space-y-2 max-h-[32rem] overflow-y-auto pr-1"
+           appInfiniteScroll [scrollDisabled]="loadingRenewalRuns || !hasMoreRenewalRuns" (scrolled)="loadRenewalRuns(true)">
+        <button type="button" *ngFor="let run of renewalRuns" (click)="openRenewalRunDetail(run)"
+                class="w-full text-left rounded-xl border border-slate-100 dark:border-slate-800 px-3.5 py-2.5
+                       hover:border-primary-300 dark:hover:border-primary-700 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="badge text-[9px]" [class.badge-blue]="run.triggeredBy === 'MANUAL'" [class.badge-gray]="run.triggeredBy === 'CRON'">
+                {{ run.triggeredBy === 'MANUAL' ? 'Manual' : 'Scheduled' }}
+              </span>
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ run.runAt | date:'dd MMM yyyy, h:mm a' }}</span>
+              <span *ngIf="run.branch" class="text-[10px] text-slate-400">{{ run.bank?.name }} &middot; {{ run.branch.name }}</span>
+              <span *ngIf="run.bank && !run.branch" class="text-[10px] text-slate-400">{{ run.bank.name }} (all branches)</span>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span *ngIf="run.errors?.length" class="text-[10px] font-bold text-red-500 flex items-center gap-1">
+                <i class="pi pi-exclamation-triangle text-[9px]"></i> {{ run.errors.length }} error(s)
+              </span>
+              <i class="pi pi-chevron-right text-[10px] text-slate-300"></i>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-x-5 gap-y-1 mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              <span class="font-bold text-blue-600 dark:text-blue-400">{{ run.accountsRenewed }}</span>/{{ run.maturedAccountsChecked }} deposits renewed
+              <span class="font-mono">(₹{{ run.totalInterestRealized | number:'1.2-2' }} interest realized)</span>
+            </span>
+          </div>
+        </button>
+
+        <div *ngIf="loadingRenewalRuns && renewalRuns.length > 0" class="flex justify-center items-center gap-2 py-3">
+          <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+          <span class="text-xs text-slate-400">Loading…</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Renewal run detail — same structural pattern as interest-crediting's. -->
+<div *ngIf="loadingRenewalRunDetail || selectedRenewalRun" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" (click)="closeRenewalRunDetail()">
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700
+              w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden" (click)="$event.stopPropagation()">
+
+    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+      <div class="min-w-0">
+        <p class="text-sm font-bold text-slate-900 dark:text-white">Renewal Run Details</p>
+        <p class="text-xs text-slate-400" *ngIf="selectedRenewalRun">{{ selectedRenewalRun.runAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
+      </div>
+      <button type="button" (click)="closeRenewalRunDetail()" class="text-slate-400 hover:text-red-500 transition-colors">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <div class="overflow-y-auto flex-1 p-5 space-y-5">
+      <div *ngIf="loadingRenewalRunDetail" class="flex items-center justify-center gap-2 py-10 text-slate-400 text-sm">
+        <i class="pi pi-spin pi-spinner"></i> Loading…
+      </div>
+
+      <ng-container *ngIf="!loadingRenewalRunDetail && selectedRenewalRun">
+        <div class="rounded-xl bg-blue-50 dark:bg-blue-900/20 p-3">
+          <p class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">Deposits Renewed</p>
+          <p class="text-lg font-black text-slate-900 dark:text-white mt-1">
+            {{ selectedRenewalRun.accountsRenewed }}<span class="text-xs font-medium text-slate-400">/{{ selectedRenewalRun.maturedAccountsChecked }} matured accounts checked</span>
+          </p>
+          <p class="text-xs font-mono text-blue-700 dark:text-blue-400">₹{{ selectedRenewalRun.totalInterestRealized | number:'1.2-2' }} interest realized</p>
+        </div>
+
+        <p class="text-xs text-slate-400" *ngIf="!selectedRenewalRun.details?.length && !selectedRenewalRun.errors?.length">
+          Nothing renewed at this run — every matured account checked either has no auto-renewal-enabled product, or wasn't actually matured yet.
+        </p>
+
+        <div *ngIf="selectedRenewalRun.details?.length">
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Deposits Renewed</p>
+            <p class="text-[10px] text-slate-400">{{ selectedRenewalRun.details.length }} total</p>
+          </div>
+          <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+            <div *ngFor="let d of pagedRenewalDetails" class="px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-semibold text-slate-700 dark:text-slate-200 truncate">{{ d.reference }}</p>
+                <span class="font-mono font-bold text-blue-600 dark:text-blue-400 shrink-0">+₹{{ d.interestRealized | number:'1.2-2' }}</span>
+              </div>
+              <p class="text-slate-400 truncate mt-0.5">{{ d.customerName || '—' }}</p>
+              <div class="flex flex-wrap gap-x-4 gap-y-0.5 mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span><span class="text-slate-400">Type:</span> {{ d.accountType }}</span>
+                <span><span class="text-slate-400">Rate:</span> {{ d.oldInterestRate ?? '—' }}% → {{ d.newInterestRate }}%</span>
+                <span><span class="text-slate-400">Maturity:</span> {{ d.oldMaturityDate }} → {{ d.newMaturityDate }}</span>
+                <span><span class="text-slate-400">New Balance:</span> ₹{{ d.balanceAfter | number:'1.2-2' }}</span>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="renewalDetailsTotalPages > 1" class="flex items-center justify-between mt-2">
+            <button type="button" (click)="prevRenewalDetailsPage()" [disabled]="renewalDetailPage === 0"
+                    class="text-[11px] font-semibold text-primary-600 disabled:text-slate-300 disabled:cursor-not-allowed flex items-center gap-1">
+              <i class="pi pi-chevron-left text-[9px]"></i> Prev
+            </button>
+            <span class="text-[10px] text-slate-400">Page {{ renewalDetailPage + 1 }} of {{ renewalDetailsTotalPages }}</span>
+            <button type="button" (click)="nextRenewalDetailsPage()" [disabled]="renewalDetailPage >= renewalDetailsTotalPages - 1"
+                    class="text-[11px] font-semibold text-primary-600 disabled:text-slate-300 disabled:cursor-not-allowed flex items-center gap-1">
+              Next <i class="pi pi-chevron-right text-[9px]"></i>
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="selectedRenewalRun.errors?.length">
+          <p class="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+            <i class="pi pi-exclamation-triangle text-[9px]"></i> Errors ({{ selectedRenewalRun.errors.length }})
+          </p>
+          <div class="space-y-1.5">
+            <div *ngFor="let e of selectedRenewalRun.errors" class="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-xs">
+              <p class="font-mono text-[10px] text-red-400">{{ e.id }}</p>
+              <p class="text-red-700 dark:text-red-400">{{ e.message }}</p>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+</div>

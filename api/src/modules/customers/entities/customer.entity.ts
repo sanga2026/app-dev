@@ -33,8 +33,28 @@ export enum CustomerCategory {
   CORPORATE = 'CORPORATE'
 }
 
+/**
+ * 🌐 FATCA/CRS DECLARATION STATUS
+ * Every account-holding customer must have a FATCA (US) / CRS (multilateral)
+ * self-certification on file per RBI/Income Tax Rule 114F-114H — this drives
+ * whether the bank must report the customer's balances to tax authorities.
+ */
+export enum FatcaCrsStatus {
+  PENDING           = 'PENDING',            // not yet collected
+  NOT_REPORTABLE    = 'NOT_REPORTABLE',     // declared, resident only in India
+  REPORTABLE_US     = 'REPORTABLE_US',      // US person — FATCA reportable
+  REPORTABLE_OTHER  = 'REPORTABLE_OTHER',   // reportable to another CRS jurisdiction
+}
+
 @Entity('customers')
 @Unique(['bankId', 'branchId', 'governmentId'])  // 🛡️ Core uniqueness constraint per tenant
+// customerNumber (CIF) only needs to be unique WITHIN a bank — each bank's
+// NumberRangeService sequence starts fresh from its own configured range, so
+// two different banks legitimately produce the same CIF (e.g. both banks'
+// first customer is "CUS001000"). A bare column-level unique constraint was
+// global across every tenant, so the second bank's first customer onboarding
+// hit a raw Postgres 23505 and fell through to a generic 500 error.
+@Unique(['bankId', 'customerNumber'])
 export class CustomerEntity extends BaseBankingEntity {
 
   // ==========================================
@@ -59,13 +79,11 @@ export class CustomerEntity extends BaseBankingEntity {
   @JoinColumn({ name: 'branchId' })
   branch: BranchEntity;
 
-  @Index({ unique: true })
-  @Column({ 
-    type: 'varchar', 
-    length: 50, 
-    unique: true, 
+  @Column({
+    type: 'varchar',
+    length: 50,
     nullable: false,
-    comment: 'Internal UCIC (e.g., SBI-CUS-1001)'
+    comment: 'Internal UCIC (e.g., SBI-CUS-1001) — unique per bank, see @Unique(bankId, customerNumber) above',
   })
   customerNumber: string;
 
@@ -158,6 +176,12 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'timestamp', nullable: true })
   kycVerifiedAt: Date;
 
+  @Column({ type: 'uuid', nullable: true })
+  kycVerifiedBy: string;
+
+  @Column({ type: 'text', nullable: true })
+  kycRejectionReason: string;
+
   @Column({ type: 'varchar', length: 20, nullable: true })
   governmentIdType: string; 
 
@@ -176,6 +200,21 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 50, nullable: true })
   gstin: string;
 
+  // PAN (Permanent Account Number) — distinct from governmentId (which may
+  // hold Aadhaar/Voter ID/Passport as the primary KYC document). Mandatory
+  // for most banking transactions above regulatory thresholds under the
+  // Income Tax Act; kept as its own column since it's checked independently
+  // of whatever document was used for primary identity KYC.
+  @Index()
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  panNumber: string | null;
+
+  @Column({ type: 'enum', enum: FatcaCrsStatus, default: FatcaCrsStatus.PENDING })
+  fatcaCrsStatus: FatcaCrsStatus;
+
+  @Column({ type: 'timestamp', nullable: true })
+  fatcaCrsDeclaredAt: Date | null;
+
   // ==========================================
   // 5. OPERATIONAL STATUS (Security Matrix)
   // ==========================================
@@ -189,15 +228,18 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'boolean', default: false, name: 'is_locked' })
   isLocked: boolean;
 
-  // Dynamic Metadata for fields like Caste, Occupation, Risk Category
+  // Bank-defined custom fields (e.g. occupation, caste, risk category) — the set of
+  // keys is not hardcoded here; it's whatever the bank has registered via the
+  // custom-fields module (CustomFieldDefinitionEntity), enforced server-side by
+  // CustomFieldsService.validateSubmittedValues() in CustomersService.
   @Column({ type: 'jsonb', nullable: true })
-  metadata: {
-    occupation?: string;
-    caste?: string;
-    annualIncome?: number;
-    riskCategory?: 'LOW' | 'MEDIUM' | 'HIGH';
-    tags?: string[];
-  };
+  metadata: Record<string, any>;
+
+  // KYC proof documents (ID/address proof scans, photos) — optional at
+  // onboarding, reviewable by whoever verifies/rejects this customer's KYC.
+  // Same UploadedAttachment shape as tickets/loans/chat (see common/uploads).
+  @Column({ type: 'jsonb', default: [] })
+  documents: Array<{ url: string; filename: string; mimeType: string; size: number; uploadedAt: string; uploadedBy: string }>;
 
   // ==========================================
   // 6. RELATIONS

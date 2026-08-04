@@ -1,16 +1,21 @@
 // src/app/features/profile/profile.component.ts
 
 import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService, UserSession } from '../../features/auth/auth.service';
-import { AppValidators } from '../../core/utils/validators.util';
+import { AppValidators } from '../../core/utils/app-validators.util';
 import { ToastModule } from 'primeng/toast';
 import { MessageService } from 'primeng/api';
 import { Subject, takeUntil } from 'rxjs';
-import { finalize } from 'rxjs/operators';
-import { GlobalSettingsService } from '../../core/services/global-settings.service';
+import { finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
+import { DigitsOnlyDirective } from '../../shared/directives/digits-only.directive';
+import { NOTIFICATION_SOUND_PRESETS, playNotificationTone } from '../../shared/utils/notification-sound.util';
+import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
+import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 
 /**
  * 🏛️ Production Interface for User Profile
@@ -24,6 +29,10 @@ export interface UserProfile {
   phoneNumber: string;
   countryCode: string;
   role: string;
+  hierarchyLevel: string | null;
+  isManager: boolean;
+  isLoanApprover: boolean;
+  isKycApprover: boolean;
   tenantName: string;
   isDarkMode: boolean;
   isSidebarCollapsed: boolean;
@@ -31,14 +40,17 @@ export interface UserProfile {
   dashboardLayout: string;
   emailAlerts: boolean;
   smsAlerts: boolean;
+  inAppAlerts: boolean;
+  soundEnabled: boolean;
+  soundPreset: string;
 }
 
-type ProfileTab = 'profile' | 'security' | 'logs' | 'sessions' | 'about' | 'help';
+type ProfileTab = 'profile' | 'security' | 'logs' | 'sessions';
 
 @Component({
   selector: 'app-profile', 
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ToastModule],
+  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent],
   templateUrl: './profile.component.html',
   // 🚀 PERFORMANCE: OnPush prevents UI lag when scrolling through hundreds of access logs
   changeDetection: ChangeDetectionStrategy.OnPush 
@@ -48,12 +60,14 @@ export class ProfileComponent implements OnInit, OnDestroy {
   /* =========================================================================
    * 1. DEPENDENCY INJECTION
    * ========================================================================= */
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly authService = inject(AuthService);
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly settingsService = inject(GlobalSettingsService);
   private readonly destroy$ = new Subject<void>();
+  private readonly logSearchSubject = new Subject<string>();
 
   /* =========================================================================
    * 2. STATE MANAGEMENT
@@ -81,7 +95,15 @@ export class ProfileComponent implements OnInit, OnDestroy {
   public accessLogs: any[] = [];
   public filteredLogs: any[] = [];
   public sessions: UserSession[] = [];
-  public globalSettings: Record<string, any> = {};
+
+  // -- Hierarchy State --
+  public showHierarchyModal = false;
+  public isLoadingHierarchy = false;
+  public hierarchyData: {
+    self: any;
+    reportsTo: Array<{ level: string; user: any }>;
+    directReports: Array<{ level: string; user: any }>;
+  } | null = null;
 
   // -- Pagination & Filtering State --
   public searchTerm: string = '';
@@ -96,9 +118,13 @@ export class ProfileComponent implements OnInit, OnDestroy {
   public user: UserProfile = {
     id: '', username: '', firstName: '', lastName: '', email: '',
     phoneNumber: '', countryCode: '+91', role: '', tenantName: '',
+    hierarchyLevel: null, isManager: false, isLoanApprover: false, isKycApprover: false,
     isDarkMode: false, isSidebarCollapsed: false, language: 'en',
-    dashboardLayout: 'compact', emailAlerts: false, smsAlerts: false,
+    dashboardLayout: 'compact', emailAlerts: false, smsAlerts: false, inAppAlerts: true,
+    soundEnabled: true, soundPreset: 'chime',
   };
+
+  readonly soundPresets = NOTIFICATION_SOUND_PRESETS;
 
   /* =========================================================================
    * 3. LIFECYCLE HOOKS
@@ -106,15 +132,20 @@ export class ProfileComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.initializeProfile();
 
-    // 🚀 Bind global settings and trigger UI update for OnPush
-    this.settingsService.settings$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(settings => {
-        if (settings) {
-          this.globalSettings = settings;
-          this.cdr.markForCheck(); // Required for OnPush
-        }
+    const savedTab = readListFilters(this.route)['tab'] as ProfileTab | undefined;
+    if (savedTab && ['profile', 'security', 'logs', 'sessions'].includes(savedTab)) {
+      this.setTab(savedTab);
+    }
+
+    this.logSearchSubject.pipe(takeUntil(this.destroy$), debounceTime(500), distinctUntilChanged())
+      .subscribe((query) => {
+        this.searchTerm = query;
+        this.loadInitialLogs();
       });
+  }
+
+  public onLogSearch(): void {
+    this.logSearchSubject.next(this.searchTerm);
   }
 
   ngOnDestroy(): void {
@@ -142,6 +173,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
       countryCode: code,
       phoneNumber: phone,
       role: sessionUser.roleName || sessionUser.role || 'User',
+      hierarchyLevel: sessionUser.hierarchyLevel ?? null,
+      isManager: !!sessionUser.isManager,
+      isLoanApprover: !!sessionUser.isLoanApprover,
+      isKycApprover: !!sessionUser.isKycApprover,
       tenantName: sessionUser.tenantName || 'Default Bank',
       language: sessionUser.preferences?.language || 'en',
       dashboardLayout: this.authService.dashboardLayout$.value,
@@ -149,6 +184,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
       isSidebarCollapsed: this.authService.sidebarState$.value,
       emailAlerts: this.authService.emailAlerts$.value,
       smsAlerts: this.authService.smsAlerts$.value,
+      inAppAlerts: this.authService.inAppAlerts$.value,
+      soundEnabled: sessionUser.preferences?.notification_toggles?.sound_enabled ?? true,
+      soundPreset: sessionUser.preferences?.notification_toggles?.sound_preset ?? 'chime',
     };
 
     this.updateInitials();
@@ -162,7 +200,8 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
   public setTab(tab: ProfileTab): void {
     this.activeTab = tab;
-    
+    writeListFilters(this.router, this.route, { tab });
+
     switch (tab) {
       case 'logs':
         if (this.accessLogs.length === 0 || this.logsNeedRefresh) {
@@ -187,6 +226,17 @@ export class ProfileComponent implements OnInit, OnDestroy {
   public onLayoutChange(layout: string): void { this.authService.setDashboardLayoutState(layout); }
   public onEmailAlertsChange(enabled: boolean): void { this.authService.setEmailAlertsState(enabled); }
   public onSmsAlertsChange(enabled: boolean): void { this.authService.setSmsAlertsState(enabled); }
+  public onInAppAlertsChange(enabled: boolean): void { this.authService.setInAppAlertsState(enabled); }
+
+  // Sound settings are saved together with the rest of the form on "Update
+  // Profile" (like language/dashboard layout), not pushed to AuthService
+  // state immediately — nothing outside this page needs to react to them
+  // live, NotificationsService just reads the saved value fresh off the
+  // profile whenever a notification actually arrives.
+  public onSelectSoundPreset(key: string): void {
+    this.user.soundPreset = key;
+    playNotificationTone(key);
+  }
 
   /* =========================================================================
    * 6. CORE ACTIONS (UPDATE PROFILE & PASSWORD)
@@ -206,7 +256,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
         language: this.user.language,
         dashboard_layout: this.user.dashboardLayout,
         is_sidebar_collapsed: this.user.isSidebarCollapsed,
-        notification_toggles: { email_alerts: this.user.emailAlerts, sms_alerts: this.user.smsAlerts },
+        notification_toggles: {
+          email_alerts: this.user.emailAlerts, sms_alerts: this.user.smsAlerts, in_app_alerts: this.user.inAppAlerts,
+          sound_enabled: this.user.soundEnabled, sound_preset: this.user.soundPreset,
+        },
       },
     };
 
@@ -266,6 +319,62 @@ export class ProfileComponent implements OnInit, OnDestroy {
     this.authService.logout();
   }
 
+  public readonly hierarchyLevelLabels: Record<string, string> = {
+    L1: 'Platform Owner',
+    L2: 'Bank Owner',
+    L3: 'Branch Owner / Manager',
+    L4: 'Branch Staff',
+  };
+
+  /** Ascending chain reversed so the topmost authority renders first — top-down, MS Teams-style. */
+  public get orgChartAncestors(): Array<{ level: string; user: any }> {
+    return this.hierarchyData?.reportsTo ? [...this.hierarchyData.reportsTo].reverse() : [];
+  }
+
+  public openHierarchyModal(): void {
+    this.showHierarchyModal = true;
+    if (!this.hierarchyData && !this.isLoadingHierarchy) {
+      this.fetchHierarchy();
+    }
+  }
+
+  public closeHierarchyModal(): void {
+    this.showHierarchyModal = false;
+  }
+
+  /** MS Teams-style persona card — a pure-CSS `group-hover` reveal (no JS
+   * mouseenter/mouseleave state, no dead zone): the card sits flush against
+   * the trigger with zero margin gap, so the pointer never crosses
+   * unrendered space to reach it. Clicking the row (or the card's "More
+   * detail" link) jumps straight to that person's own user detail page. */
+  public navigateToPerson(u: any, event?: Event): void {
+    event?.stopPropagation();
+    if (u.branchId && u.bankId) {
+      this.router.navigate(['/banks', u.bankId, 'branches', u.branchId, 'staff', u.id]);
+    } else if (u.bankId) {
+      this.router.navigate(['/banks', u.bankId, 'users', u.id]);
+    } else {
+      this.router.navigate(['/users', u.id]);
+    }
+  }
+
+  public fetchHierarchy(): void {
+    if (!this.user.id) return;
+    this.isLoadingHierarchy = true;
+    this.authService.getHierarchy(this.user.id)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => {
+          this.isLoadingHierarchy = false;
+          this.cdr.markForCheck();
+        })
+      )
+      .subscribe({
+        next: (res: any) => { this.hierarchyData = res.data ?? res; },
+        error: (err) => this.showDirectToast('error', 'MESSAGES.ERROR_TITLE', err.error?.message || 'Unable to load hierarchy.'),
+      });
+  }
+
   /* =========================================================================
    * 7. DATA FETCHING (LOGS & SESSIONS)
    * ========================================================================= */
@@ -302,7 +411,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       )
       .subscribe({
         next: () => {
-          this.showDirectToast('success', 'SUCCESS', 'MESSAGES.SESSION_REVOKED');
+          this.showDirectToast('success', 'MESSAGES.SUCCESS_TITLE', this.translate.instant('MESSAGES.SESSION_REVOKED'));
           this.fetchSessions(); 
         },
         error: (err) => {
@@ -329,7 +438,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     if (!this.user.id || this.isLoadingLogs || !this.hasMoreLogs) return;
     this.isLoadingLogs = true;
 
-    this.authService.getAccessLogs(this.user.id, this.logLimit, this.logOffset)
+    this.authService.getAccessLogs(this.user.id, this.logLimit, this.logOffset, this.searchTerm)
       .pipe(
         takeUntil(this.destroy$),
         finalize(() => {
@@ -350,7 +459,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
           if (uniqueNewLogs.length > 0) {
             this.accessLogs = [...this.accessLogs, ...uniqueNewLogs];
-            this.applyLogFilter();
+            this.filteredLogs = this.accessLogs;
             this.logOffset += this.logLimit;
           }
 
@@ -363,20 +472,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
           this.showDirectToast('error', 'MESSAGES.ERROR_TITLE', err.error?.message || err.statusText);
         }
       });
-  }
-
-  public applyLogFilter(): void {
-    if (!this.searchTerm) {
-      this.filteredLogs = this.accessLogs;
-      return;
-    }
-    
-    const search = this.searchTerm.toLowerCase().trim();
-    this.filteredLogs = this.accessLogs.filter(log => 
-      (log.event?.toLowerCase().includes(search)) || 
-      (log.ipAddress?.toLowerCase().includes(search)) ||
-      (log.device?.toLowerCase().includes(search))
-    );
   }
 
   // 🚀 Performance: TrackBy functions for *ngFor loops

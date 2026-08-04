@@ -2,15 +2,20 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BranchEntity } from './entities/branch.entity';
-import { BranchService } from './branches.service'; // Import the service
-import { BranchesController } from './branches.controller';
+import { CustomerEntity } from '../customers/entities/customer.entity';
+import { AccountEntity } from '../accounting/entities/account.entity';
+import { UserEntity } from '../users/entities/user.entity';
+import { BranchesService } from './branches.service'; // Import the service
+import { BranchesController, BranchesGlobalController } from './branches.controller';
 import { BanksModule } from '../banks/banks.module';
 import { UsersModule } from '../users/users.module';
+import { NumberRangeModule } from '../number-ranges/number-range.module';
+import { RecordLockModule } from '../record-locks/record-lock.module';
 
 @Module({
-imports: [TypeOrmModule.forFeature([BranchEntity]),forwardRef(() => UsersModule),BanksModule],
-  providers: [BranchService], // Register it here as a provider
-  controllers: [BranchesController],
-  exports: [BranchService], // Export it if other modules need branch logic
+imports: [TypeOrmModule.forFeature([BranchEntity, CustomerEntity, AccountEntity, UserEntity]),forwardRef(() => UsersModule),BanksModule,NumberRangeModule,RecordLockModule],
+  providers: [BranchesService], // Register it here as a provider
+  controllers: [BranchesController, BranchesGlobalController],
+  exports: [BranchesService], // Export it if other modules need branch logic
 })
 export class BranchesModule {}

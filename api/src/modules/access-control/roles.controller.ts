@@ -1,6 +1,6 @@
 // src/modules/access-control/roles.controller.ts
 
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, ParseUUIDPipe, ParseBoolPipe, Query, DefaultValuePipe, ParseIntPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 
 import { RolesService } from './roles.service';
@@ -30,8 +30,15 @@ export class RolesController {
   @Get()
   @RequirePermissions('roles', 'read')
   @ApiOperation({ summary: 'List all available roles for the tenant' })
-  async findAll(@CurrentUser() user: UserEntity) {
-    return await this.rolesService.findAll(user);
+  async findAll(
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('search') search?: string,
+    @Query('bankId') bankId?: string,
+    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+  ) {
+    return await this.rolesService.findAll(user, { limit, offset, search, bankId, isActive });
   }
 
   // 🚀 NEW: The missing endpoint for your detail page!
@@ -69,5 +76,19 @@ export class RolesController {
     @CurrentUser() user: UserEntity
   ) {
     return await this.rolesService.updateStatus(id, updateRoleStatusDto, user);
+  }
+
+  @Get(':id/users')
+  @RequirePermissions('roles', 'read')
+  @ApiOperation({ summary: 'List users currently holding a specific role' })
+  async findUsersForRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('search') search?: string,
+    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+  ) {
+    return await this.rolesService.findUsersForRole(id, user, { limit, offset, search, isActive });
   }
 }

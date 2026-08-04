@@ -1,0 +1,266 @@
+
+<div *ngIf="isLoading" class="min-h-[70vh] flex flex-col items-center justify-center gap-3">
+  <div class="w-12 h-12 rounded-2xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+    <i class="pi pi-spin pi-spinner text-xl text-primary-600"></i>
+  </div>
+  <p class="text-sm text-slate-500 dark:text-slate-400 font-medium animate-pulse">{{ 'COMMON.MISC.LOADING' | translate }}</p>
+</div>
+
+<div *ngIf="!isLoading && loan"
+     class="mx-auto animate-fade-in-up"
+     [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] p-1 space-y-4' : 'max-w-[1600px] p-1 space-y-6'">
+
+  <app-back-button [fallback]="['/banks', bankId]" [fallbackQueryParams]="{ tab: 'loansproducts' }"></app-back-button>
+
+  <!-- Section header + actions -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <div>
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">{{ 'LOAN_DETAIL.GENERAL.TITLE' | translate }}</h2>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'LOAN_DETAIL.GENERAL.SUBTITLE' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <ng-container *appHasPermission="['bank-products', 'delete']">
+        <app-button *ngIf="!isEditing" variant="danger-light" icon="pi-trash"
+          [label]="'COMMON.ACTIONS.DELETE' | translate" (onClick)="confirmDelete()"></app-button>
+      </ng-container>
+      <ng-container *appHasPermission="['bank-products', 'update']">
+        <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil"
+          [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditMode()"></app-button>
+        <app-button *ngIf="isEditing" variant="secondary"
+          [label]="'COMMON.ACTIONS.CANCEL' | translate" [disabled]="isSaving" (onClick)="cancelEditMode()"></app-button>
+        <app-button *ngIf="isEditing" variant="success" icon="pi-check"
+          [label]="'COMMON.ACTIONS.SAVE' | translate" [loading]="isSaving" (onClick)="saveDetails()"></app-button>
+      </ng-container>
+    </div>
+  </div>
+
+  <form [formGroup]="editForm" class="space-y-6">
+
+    <!-- Core details section -->
+    <div>
+      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+        <i class="pi pi-briefcase text-slate-400"></i>
+        {{ 'LOAN_DETAIL.GENERAL.SECTIONS.CORE' | translate }}
+      </h3>
+
+      <!-- View mode -->
+      <div *ngIf="!isEditing"
+           class="grid grid-cols-2 md:grid-cols-3 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.PRODUCT_NAME' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ loan?.productName || '—' }}</p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.SYSTEM_CATEGORY' | translate }}</p>
+          <p class="text-sm font-mono font-bold text-primary-600 dark:text-primary-400 uppercase">{{ getCategoryLabel(loan?.productCode) | translate }}</p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.INTEREST_RATE' | translate }}</p>
+          <p class="text-sm font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+            {{ loan?.interestRate | number:'1.2-2' }}% {{ 'BANK_DETAIL.PRODUCTS.METRICS.PA' | translate }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_LOAN_AMOUNT' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">₹{{ loan?.minLoanAmount | number }}</p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_LOAN_AMOUNT' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">{{ loan?.maxLoanAmount != null ? ('₹' + (loan.maxLoanAmount | number)) : '—' }}</p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_TENURE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">
+            {{ loan?.minTenureMonths }} {{ 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS' | translate }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_TENURE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">
+            {{ loan?.maxTenureMonths }} {{ 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS' | translate }}
+          </p>
+        </div>
+
+        <div class="md:col-span-3 pt-4 mt-2 border-t border-slate-200 dark:border-slate-700">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.DESCRIPTION_VIEW' | translate }}</p>
+          <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+            {{ loan?.description || ('LOAN_DETAIL.GENERAL.MISC.NO_DESC' | translate) }}
+          </p>
+        </div>
+      </div>
+
+      <!-- Edit mode -->
+      <div *ngIf="isEditing"
+           class="p-5 bg-primary-50/30 dark:bg-primary-900/10 rounded-2xl border border-primary-100 dark:border-primary-900/30 space-y-5 animate-fade-in-up">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="form-group">
+            <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.PRODUCT_NAME' | translate }} <span class="text-red-500">*</span></label>
+            <input type="text" formControlName="productName"
+                   [placeholder]="'LOAN_DETAIL.GENERAL.PLACEHOLDERS.PRODUCT_NAME' | translate"
+                   [class.border-red-500]="isFieldInvalid('productName')" />
+            <small *ngIf="isFieldInvalid('productName')" class="text-red-500 text-[10px]">
+              {{ 'LOAN_DETAIL.GENERAL.VALIDATION.PRODUCT_NAME' | translate }}
+            </small>
+          </div>
+          <div class="form-group">
+            <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.IMMUTABLE_CATEGORY' | translate }}</label>
+            <input type="text" [value]="getCategoryLabel(loan?.productCode) | translate" disabled
+                   class="!bg-slate-100 dark:!bg-slate-800 !text-slate-400 !cursor-not-allowed" />
+          </div>
+        </div>
+
+        <div class="border-t border-primary-100 dark:border-primary-900/30 pt-4">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div class="form-group">
+              <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.INTEREST_RATE_EDIT' | translate }} <span class="text-red-500">*</span></label>
+              <input type="number" step="0.01" formControlName="interestRate" class="font-mono"
+                     [class.border-red-500]="isFieldInvalid('interestRate')" />
+              <small *ngIf="isFieldInvalid('interestRate')" class="text-red-500 text-[10px]">
+                {{ 'LOAN_DETAIL.GENERAL.VALIDATION.INTEREST_RATE' | translate }}
+              </small>
+            </div>
+            <div class="form-group">
+              <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_LOAN_AMOUNT_EDIT' | translate }} <span class="text-red-500">*</span></label>
+              <input type="number" formControlName="minLoanAmount" class="font-mono"
+                     [class.border-red-500]="isFieldInvalid('minLoanAmount')" />
+              <small *ngIf="isFieldInvalid('minLoanAmount')" class="text-red-500 text-[10px]">{{ errorMsg('minLoanAmount', 'Minimum Loan Amount') }}</small>
+            </div>
+            <div class="form-group">
+              <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_LOAN_AMOUNT_EDIT' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+              <input type="number" formControlName="maxLoanAmount" class="font-mono" />
+            </div>
+            <div class="form-group">
+              <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_TENURE_EDIT' | translate }} <span class="text-red-500">*</span></label>
+              <input type="number" formControlName="minTenureMonths" class="font-mono"
+                     [class.border-red-500]="isFieldInvalid('minTenureMonths')" />
+              <small *ngIf="isFieldInvalid('minTenureMonths')" class="text-red-500 text-[10px]">{{ errorMsg('minTenureMonths', 'Minimum Tenure') }}</small>
+            </div>
+            <div class="form-group">
+              <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_TENURE_EDIT' | translate }} <span class="text-red-500">*</span></label>
+              <input type="number" formControlName="maxTenureMonths" class="font-mono"
+                     [class.border-red-500]="isFieldInvalid('maxTenureMonths')" />
+              <small *ngIf="isFieldInvalid('maxTenureMonths')" class="text-red-500 text-[10px]">{{ errorMsg('maxTenureMonths', 'Maximum Tenure') }}</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.DESCRIPTION_EDIT' | translate }}
+            <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+          </label>
+          <textarea formControlName="description" rows="3"></textarea>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Interest accrual / fee / penalty section -->
+    <div>
+      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+        <i class="pi pi-percentage text-slate-400"></i>
+        {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.INTEREST_ACCRUAL_FREQUENCY' | translate }}
+      </h3>
+
+      <!-- View mode -->
+      <div *ngIf="!isEditing"
+           class="grid grid-cols-2 md:grid-cols-3 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.INTEREST_ACCRUAL_FREQUENCY' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">
+            {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.' + (loan?.interestAccrualFrequency || 'MONTHLY') | translate }}
+          </p>
+        </div>
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">
+            {{ loan?.processingFeeType ? (loan.processingFeeType === 'FLAT' ? '₹' + loan.processingFeeValue : loan.processingFeeValue + '%') : '—' }}
+          </p>
+        </div>
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">
+            {{ loan?.shareCreditType ? (loan.shareCreditType === 'FLAT' ? '₹' + loan.shareCreditValue : loan.shareCreditValue + '%') : '—' }}
+          </p>
+        </div>
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">
+            {{ loan?.penalInterestRate != null ? (loan.penalInterestRate + '% p.a. extra') : '—' }}
+          </p>
+        </div>
+      </div>
+
+      <!-- Edit mode -->
+      <div *ngIf="isEditing"
+           class="p-5 bg-primary-50/30 dark:bg-primary-900/10 rounded-2xl border border-primary-100 dark:border-primary-900/30 space-y-5 animate-fade-in-up">
+
+        <div class="form-group">
+          <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.INTEREST_ACCRUAL_FREQUENCY' | translate }} <span class="text-red-500">*</span></label>
+          <select formControlName="interestAccrualFrequency">
+            <option value="DAILY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.DAILY' | translate }}</option>
+            <option value="WEEKLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.WEEKLY' | translate }}</option>
+            <option value="MONTHLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.MONTHLY' | translate }}</option>
+            <option value="QUARTERLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.QUARTERLY' | translate }}</option>
+            <option value="HALF_YEARLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.HALF_YEARLY' | translate }}</option>
+            <option value="YEARLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.YEARLY' | translate }}</option>
+          </select>
+          <small class="text-slate-400 text-[10px]">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY_HINT' | translate }}</small>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="form-group">
+            <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+            <div class="flex w-full gap-2">
+              <select formControlName="processingFeeType" class="w-28 shrink-0">
+                <option value="">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE' | translate }}</option>
+                <option value="FLAT">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.FLAT' | translate }}</option>
+                <option value="PERCENTAGE">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.PERCENTAGE' | translate }}</option>
+              </select>
+              <input type="number" formControlName="processingFeeValue" placeholder="0" class="flex-1 font-mono" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+            <div class="flex w-full gap-2">
+              <select formControlName="shareCreditType" class="w-28 shrink-0">
+                <option value="">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE' | translate }}</option>
+                <option value="FLAT">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.FLAT' | translate }}</option>
+                <option value="PERCENTAGE">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.PERCENTAGE' | translate }}</option>
+              </select>
+              <input type="number" formControlName="shareCreditValue" placeholder="0" class="flex-1 font-mono" />
+            </div>
+            <small class="text-slate-400 text-[10px]">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT_HINT' | translate }}</small>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+          <input type="number" formControlName="penalInterestRate" placeholder="0" class="font-mono" />
+          <small class="text-slate-400 text-[10px]">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE_HINT' | translate }}</small>
+        </div>
+
+      </div>
+    </div>
+
+  </form>
+</div>
+
+<app-confirm-modal
+  [(visible)]="showDeleteModal"
+  [isProcessing]="isDeleting"
+  [title]="'LOAN_DETAIL.DELETE_MODAL.TITLE' | translate"
+  [confirmText]="'LOAN_DETAIL.DELETE_MODAL.CONFIRM' | translate"
+  [processingText]="'LOAN_DETAIL.DELETE_MODAL.PROCESSING' | translate"
+  (confirm)="executeDelete()">
+  {{ 'LOAN_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }}
+  <span class="font-bold text-slate-900 dark:text-white">{{ loan?.productName }}</span>
+  {{ 'LOAN_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}
+</app-confirm-modal>

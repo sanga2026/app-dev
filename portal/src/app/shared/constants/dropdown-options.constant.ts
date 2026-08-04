@@ -29,8 +29,31 @@ export const DROPDOWN_OPTIONS = {
   TIERS: [
     { label: 'DROPDOWN_VALUES.TIERS.METRO',      value: 'METRO'      },
     { label: 'DROPDOWN_VALUES.TIERS.URBAN',      value: 'URBAN'      },
-    { label: 'DROPDOWN_VALUES.TIERS.SEMI_URBAN', value: 'SEMI-URBAN' },
+    { label: 'DROPDOWN_VALUES.TIERS.SEMI-URBAN', value: 'SEMI-URBAN' },
     { label: 'DROPDOWN_VALUES.TIERS.RURAL',      value: 'RURAL'      },
+  ],
+
+  // Mirrors the UserRole enum (features/access-control/enums/user-role.enum.ts) —
+  // human labels for the raw roleType/role.role code, so a technical value like
+  // "BRANCH_MANAGER" never leaks straight into the UI as a fallback.
+  ROLE_TYPES: [
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.SUPER_ADMIN',    value: 'SUPER_ADMIN'    },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.BANK_ADMIN',     value: 'BANK_ADMIN'     },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.BRANCH_MANAGER', value: 'BRANCH_MANAGER' },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.LOAN_OFFICER',   value: 'LOAN_OFFICER'   },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.KYC_OFFICER',    value: 'KYC_OFFICER'    },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.AUDITOR',        value: 'AUDITOR'        },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.STAFF',          value: 'STAFF'          },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.CUSTOMER',       value: 'CUSTOMER'       },
+  ],
+
+  // Mirrors HierarchyLevel (modules/users/enums/hierarchy-level.enum.ts on the API) —
+  // the stored value is just 'L1'..'L4', never the full enum member name.
+  HIERARCHY_LEVELS: [
+    { label: 'DROPDOWN_VALUES.HIERARCHY_LEVELS.L1', value: 'L1' },
+    { label: 'DROPDOWN_VALUES.HIERARCHY_LEVELS.L2', value: 'L2' },
+    { label: 'DROPDOWN_VALUES.HIERARCHY_LEVELS.L3', value: 'L3' },
+    { label: 'DROPDOWN_VALUES.HIERARCHY_LEVELS.L4', value: 'L4' },
   ],
 
   TITLES: [

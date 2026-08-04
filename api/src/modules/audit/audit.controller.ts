@@ -2,13 +2,14 @@
 import { Controller, ForbiddenException, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { AuditService } from './audit.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { PermissionsGuard } from '../access-control/guards/permissions.guard';
-// import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
-@UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard) // 🛡️ Identity + Structural + Functional Check
+// Note: PermissionsGuard is intentionally NOT applied here — this endpoint is
+// self-service (view your own access logs) for every role, with cross-user
+// access gated in-handler by the 'audit:read' permission. A blanket
+// resource-matrix gate would block roles whose audit:read is false from ever
+// viewing their own logs.
+@UseGuards(JwtAuthGuard)
 @Controller('audit')
-// @UseGuards(JwtAuthGuard)
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
 
@@ -17,13 +18,15 @@ export class AuditController {
     @Param('userId') requestedUserId: string,
     @Query('limit') limit: string,  // 📥 Incoming from Frontend params
     @Query('offset') offset: string, // 📥 Incoming from Frontend params
+    @Query('search') search: string,
     @Req() req: any
   ) {
     const loggedInUserId = req.user.id;
-    const loggedInUserRole = req.user.roleName || req.user.role;
+    const canViewOthersLogs = req.user.role?.permissions?.audit?.read === true;
 
-    // 🛡️ SECURITY BARRIER (IDOR Protection)
-    if (loggedInUserId !== requestedUserId && loggedInUserRole !== 'Super Admin') {
+    // 🛡️ SECURITY BARRIER (IDOR Protection): self-service always allowed,
+    // cross-user access requires the 'audit:read' permission grant.
+    if (loggedInUserId !== requestedUserId && !canViewOthersLogs) {
       throw new ForbiddenException('Security Violation: You are not authorized to view these access logs.');
     }
 
@@ -33,6 +36,6 @@ export class AuditController {
     const parsedOffset = parseInt(offset, 10) || 0;
 
     // Pass the parsed numbers to your Audit Service
-    return this.auditService.getUserLogs(requestedUserId, parsedLimit, parsedOffset); 
+    return this.auditService.getUserLogs(requestedUserId, parsedLimit, parsedOffset, req.user, search);
   }
 }

@@ -10,7 +10,7 @@ export class VillageEntity {
   @Column({ type: 'uuid' })
   townId: string;
 
-  @ManyToOne(() => TownEntity, (town) => town.villages, { onDelete: 'CASCADE' })
+  @ManyToOne(() => TownEntity, (town) => town.villages, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'townId' })
   town: TownEntity;
 

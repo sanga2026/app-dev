@@ -9,7 +9,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
 
 @ApiTags('Number Ranges')
@@ -22,7 +22,7 @@ export class NumberRangeController {
   constructor(private readonly nrService: NumberRangeService) {}
 
   @Get('next')
-  @RequirePermissions('master-data', 'read')
+  @RequirePermissions('number-ranges', 'read')
   @ApiOperation({ summary: 'Generate next formatted ID for a given type' })
   async getNext(
     @Query('type') type: string,
@@ -31,13 +31,10 @@ export class NumberRangeController {
   ) {
     if (!type) throw new BadRequestException('Sequence type (CUSTOMER, LOAN, etc.) is required.');
 
-    let targetBankId: string | null = user.bankId;
-    if (user.roleType === UserRole.SUPER_ADMIN) {
-      targetBankId = queryBankId || user.bankId;
-    }
+    const targetBankId = TenantScope.resolveBankScope(user, queryBankId || user.bankId);
     if (!targetBankId) {
       throw new BadRequestException(
-        user.roleType === UserRole.SUPER_ADMIN
+        TenantScope.isPlatformUser(user)
           ? 'Super Admin: provide ?bankId=... to target a specific bank.'
           : 'Your account is not linked to a bank.',
       );
@@ -48,40 +45,43 @@ export class NumberRangeController {
   }
 
   @Get()
-  @RequirePermissions('master-data', 'read')
+  @RequirePermissions('number-ranges', 'read')
   @ApiOperation({ summary: 'List number ranges (scoped to bank)' })
   async findAll(
     @Query('bankId') bankId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    // Allow super admin to query a specific bank's ranges
-    const effectiveUser = bankId && user.roleType === UserRole.SUPER_ADMIN
-      ? { ...user, bankId } as UserEntity
-      : user;
-    return await this.nrService.findAllByBank(effectiveUser);
+    // Allow super admin to optionally filter to a specific bank's ranges
+    return await this.nrService.findAllByBank(user, bankId);
   }
 
   @Get(':id')
-  @RequirePermissions('master-data', 'read')
+  @RequirePermissions('number-ranges', 'read')
   async findOne(@Param('id') id: string, @CurrentUser() user: UserEntity) {
     return await this.nrService.findOne(id, user);
   }
 
+  @Post('bootstrap')
+  @RequirePermissions('number-ranges', 'create')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: "Auto-create this bank's missing core sequences (Customer, Branch, Loan, Loan Account, Savings) with default values" })
+  async bootstrap(@Body('bankId') bankId: string, @CurrentUser() user: UserEntity) {
+    return await this.nrService.bootstrapDefaults(bankId, user);
+  }
+
   @Post()
-  @RequirePermissions('master-data', 'create')
+  @RequirePermissions('number-ranges', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new number range sequence for a bank' })
   async create(@Body() dto: any, @CurrentUser() user: UserEntity) {
-    if (user.roleType !== UserRole.SUPER_ADMIN) {
-      dto.bankId = user.bankId;
-    }
+    dto.bankId = TenantScope.resolveBankScope(user, dto.bankId);
     if (!dto.bankId) throw new BadRequestException('bankId is required.');
     if (!dto.type)   throw new BadRequestException('type is required.');
     return await this.nrService.create(dto, user);
   }
 
   @Patch(':id')
-  @RequirePermissions('master-data', 'update')
+  @RequirePermissions('number-ranges', 'update')
   async update(
     @Param('id') id: string,
     @Body() dto: any,
@@ -91,7 +91,7 @@ export class NumberRangeController {
   }
 
   @Patch(':id/status')
-  @RequirePermissions('master-data', 'update')
+  @RequirePermissions('number-ranges', 'update')
   async toggleStatus(
     @Param('id') id: string,
     @Body('isActive', ParseBoolPipe) isActive: boolean,

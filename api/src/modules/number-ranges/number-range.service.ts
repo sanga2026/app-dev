@@ -11,21 +11,34 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { NumberRangeEntity } from './entities/number-range.entity';
-import { BankService } from '../banks/banks.service';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { BanksService } from '../banks/banks.service';
 import { UserEntity } from '../users/entities/user.entity';
-import { get } from 'http';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 
 @Injectable()
 export class NumberRangeService {
   private readonly logger = new Logger(NumberRangeService.name);
 
+  // Mirrors the frontend's CORE_SEQUENCE_TYPES (bank-number-ranges.component.ts)
+  // — every type here has a real getNextNumber(bankId, type) call site, so a
+  // freshly onboarded bank with none of these configured silently falls back
+  // to the slower/racier manual-increment paths (see BranchesService.create()'s
+  // fallback comment) until someone manually adds each one. This lets a bank
+  // admin fill in all five with one click instead.
+  private readonly DEFAULT_CORE_SEQUENCES = [
+    { type: 'CUSTOMER',     prefix: 'CUS', separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
+    { type: 'BRANCH',       prefix: 'BR',  separator: '-', startNumber: 1,    endNumber: 999,       padding: 3 },
+    { type: 'LOAN',         prefix: 'LN',  separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
+    { type: 'LOAN_ACCOUNT', prefix: 'LAC', separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
+    { type: 'SAVINGS',      prefix: 'SB',  separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
+  ] as const;
+
   constructor(
     @InjectRepository(NumberRangeEntity)
     private readonly nrRepo: Repository<NumberRangeEntity>,
     private readonly dataSource: DataSource,
-    private readonly banksService: BankService,
+    private readonly banksService: BanksService,
   ) {}
 
   /**
@@ -34,8 +47,7 @@ export class NumberRangeService {
    */
   async create(dto: any, user: UserEntity) {
     try {
-      const targetBankId =
-        user.role?.role === UserRole.SUPER_ADMIN ? dto.bankId : user.bankId;
+      const targetBankId = TenantScope.resolveBankScope(user, dto.bankId);
 
       if (!targetBankId) {
         throw new BadRequestException(
@@ -110,6 +122,68 @@ export class NumberRangeService {
         'Technical Failure: Unable to setup number range.',
       );
     }
+  }
+
+  /**
+   * BOOTSTRAP DEFAULTS: Creates whichever of the standard core sequences
+   * (Customer, Branch, Loan, Loan Account, Savings) this bank hasn't
+   * configured yet, using sensible default prefixes/ranges. Idempotent —
+   * types that already exist are silently skipped, never overwritten.
+   */
+  async bootstrapDefaults(bankIdentifier: string, user: UserEntity) {
+    const targetBankId = TenantScope.resolveBankScope(user, bankIdentifier);
+    if (!targetBankId) {
+      throw new BadRequestException('Target Bank ID is required.');
+    }
+
+    const bankResult = await this.banksService.findOne(targetBankId);
+    const bank = bankResult?.data;
+    if (!bank || !bank.isActive) {
+      throw new BadRequestException('Compliance Block: Target Bank is either missing or inactive.');
+    }
+
+    const existing = await this.nrRepo.find({
+      where: { bankId: bank.id },
+      select: { type: true },
+    });
+    const existingTypes = new Set(existing.map((e) => e.type));
+    const toCreate = this.DEFAULT_CORE_SEQUENCES.filter((d) => !existingTypes.has(d.type));
+
+    const created: string[] = [];
+    for (const def of toCreate) {
+      try {
+        const range = this.nrRepo.create({
+          bankId: bank.id,
+          type: def.type,
+          prefix: def.prefix,
+          separator: def.separator,
+          startNumber: def.startNumber,
+          currentNumber: def.startNumber,
+          endNumber: def.endNumber,
+          padding: def.padding,
+          isActive: true,
+          isExhausted: false,
+          metadata: {},
+          createdBy: user.id,
+          updatedBy: user.id,
+        });
+        await this.nrRepo.save(range);
+        created.push(def.type);
+      } catch (error) {
+        // A concurrent request may have created the same type in between the
+        // read above and this save — the @Unique(bankId, type) constraint
+        // catches it; skip rather than fail the whole batch.
+        this.logger.warn(`[BOOTSTRAP_SKIP]: ${def.type} for bank ${bank.id}: ${getErrorMessage(error)}`);
+      }
+    }
+
+    return {
+      success: true,
+      message: created.length > 0
+        ? `${created.length} default sequence${created.length === 1 ? '' : 's'} created: ${created.join(', ')}.`
+        : 'All core sequences are already configured for this bank.',
+      data: { created },
+    };
   }
 
   /**
@@ -275,10 +349,7 @@ export class NumberRangeService {
       }
 
       // 5. Security Check
-      const isSuperAdmin = user.role?.role === UserRole.SUPER_ADMIN;
-      if (!isSuperAdmin && range.bankId !== user.bankId) {
-        throw new ForbiddenException('Security Violation: Access denied.');
-      }
+      TenantScope.assertBankAccess(user, range.bankId, 'this sequence');
 
       return { success: true, data: range };
     } catch (error) {
@@ -312,8 +383,18 @@ export class NumberRangeService {
       ? { ...(range.metadata || {}), ...dto.metadata }
       : range.metadata;
 
+    // 🛡️ Field whitelist: `dto` is untyped (no class-validator DTO), so it must
+    // never be spread wholesale onto the entity — that would let a caller smuggle
+    // `bankId`/`type`/`id` into the merge and reassign this sequence to another
+    // tenant. Only these operational fields are ever safe to accept from a caller.
+    const { prefix, separator, startNumber, currentNumber, endNumber, padding } = dto;
     const updated = this.nrRepo.merge(range, {
-      ...dto,
+      ...(prefix !== undefined && { prefix }),
+      ...(separator !== undefined && { separator }),
+      ...(startNumber !== undefined && { startNumber }),
+      ...(currentNumber !== undefined && { currentNumber }),
+      ...(endNumber !== undefined && { endNumber }),
+      ...(padding !== undefined && { padding }),
       metadata: updatedMetadata,
       updatedBy: user.id,
       updatedAt: new Date(),
@@ -381,11 +462,10 @@ export class NumberRangeService {
   /**
    * FIND ALL
    */
-  async findAllByBank(user: UserEntity) {
+  async findAllByBank(user: UserEntity, requestedBankId?: string) {
     try {
-      // 1. Determine Scope: Super Admin sees all, others see only their bank
-      const isSuperAdmin = user.role?.role === UserRole.SUPER_ADMIN;
-      const targetBankId = isSuperAdmin ? undefined : user.bankId;
+      // 1. Determine Scope: Super Admin sees all (or a specific bank via requestedBankId), others see only their bank
+      const targetBankId = TenantScope.resolveBankScope(user, requestedBankId) ?? undefined;
 
       // 2. Fetch with Selective Fields and Relations
       const ranges = await this.nrRepo.find({
@@ -395,7 +475,10 @@ export class NumberRangeService {
           type: true,
           prefix: true,
           separator: true,
+          startNumber: true,
           currentNumber: true,
+          endNumber: true,
+          padding: true,
           isActive: true,
           isExhausted: true,
           updatedAt: true,
@@ -429,6 +512,10 @@ export class NumberRangeService {
           bank: { name: 'ASC' }, // Group by bank name first
           type: 'ASC',
         },
+        // Defensive cap — a bank realistically configures a handful of
+        // sequences (5-15); this guards against pathological growth, not a
+        // paginated UI.
+        take: 100,
       });
 
       return {

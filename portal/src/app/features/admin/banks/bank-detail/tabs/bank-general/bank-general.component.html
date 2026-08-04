@@ -1,0 +1,307 @@
+<div class="animate-fade-in-up space-y-6">
+
+  <!-- Section header with actions -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <div>
+      <h2 class="text-base font-bold text-slate-900 dark:text-white">{{ 'BANK_DETAIL.GENERAL.CORP_IDENTITY' | translate }}</h2>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.GENERAL.CONTACT_INFO' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Delete only ever makes sense for a DRAFT bank with nothing built
+           under it yet — see BanksService.remove()'s guard. Deployed banks
+           must be suspended (Manage Status) instead, so the button is
+           hidden rather than shown-then-rejected once a bank goes live. -->
+      <ng-container *appHasPermission="['banks', 'delete']">
+        <app-button *ngIf="!isEditingBank && bank?.deploymentStatus === 'DRAFT'" variant="danger-light" icon="pi-trash"
+          [label]="'COMMON.ACTIONS.DELETE' | translate" (onClick)="confirmDeleteBank()">
+        </app-button>
+      </ng-container>
+      <ng-container *appHasPermission="['banks', 'update']">
+        <app-button *ngIf="!isEditingBank" variant="primary" icon="pi-pencil"
+          [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditBankMode()">
+        </app-button>
+        <app-button *ngIf="isEditingBank" variant="secondary"
+          [label]="'COMMON.ACTIONS.CANCEL' | translate" [disabled]="isSavingBank" (onClick)="cancelEditBankMode()">
+        </app-button>
+        <app-button *ngIf="isEditingBank" variant="success" icon="pi-check"
+          [label]="'COMMON.ACTIONS.SAVE' | translate" [loading]="isSavingBank" (onClick)="saveBankDetails()">
+        </app-button>
+      </ng-container>
+    </div>
+  </div>
+
+  <form [formGroup]="editBankForm" class="space-y-6">
+
+    <!-- Corporate Identity -->
+    <div>
+      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+        <i class="pi pi-building text-slate-400"></i>
+        {{ 'BANK_DETAIL.GENERAL.CORP_IDENTITY' | translate }}
+      </h3>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.REGISTRATION_NUMBER' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+            {{ bank?.registrationNumber || '—' }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.TAX_ID' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+            {{ bank?.taxIdentifier || '—' }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.IFSC_PREFIX' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+            {{ bank?.ifscPrefix || '—' }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.RBI_LICENSE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+            {{ bank?.rbiLicenseNumber || '—' }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.SWIFT_CODE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+            {{ bank?.swiftCode || '—' }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.CATEGORY' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+            {{ categoryLabel(bank?.bankCategory) }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.PAN' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+            {{ bank?.panNumber || '—' }}
+          </p>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Contact Information -->
+    <div>
+      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+        <i class="pi pi-address-book text-slate-400"></i>
+        {{ 'BANK_DETAIL.GENERAL.CONTACT_INFO' | translate }}
+      </h3>
+
+      <!-- View mode -->
+      <div *ngIf="!isEditingBank"
+           class="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.EMAIL' | translate }}</p>
+          <div class="flex items-center gap-2">
+            <i class="pi pi-envelope text-xs text-slate-400 shrink-0"></i>
+            <p class="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
+              {{ bank?.hqEmail || ('BANK_DETAIL.GENERAL.NOT_PROVIDED' | translate) }}
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.PHONE' | translate }}</p>
+          <div class="flex items-center gap-2">
+            <i class="pi pi-phone text-xs text-slate-400 shrink-0"></i>
+            <p class="text-sm font-medium text-slate-800 dark:text-slate-200 font-mono">
+              {{ bank?.hqPhone || ('BANK_DETAIL.GENERAL.NOT_PROVIDED' | translate) }}
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.HQ_LOCATION' | translate }}</p>
+          <div class="flex items-start gap-2">
+            <i class="pi pi-map-marker text-xs text-slate-400 shrink-0 mt-0.5"></i>
+            <p class="text-sm font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
+              <ng-container *ngIf="bank?.addressLine1">{{ bank.addressLine1 }}<br /></ng-container>
+              <ng-container *ngIf="bank?.addressLine2">{{ bank.addressLine2 }}<br /></ng-container>
+              <ng-container *ngIf="bank?.city || bank?.state">
+                {{ bank?.city }}<ng-container *ngIf="bank?.city && bank?.state">, </ng-container>{{ bank?.state }}
+                <ng-container *ngIf="bank?.postalCode"> — {{ bank.postalCode }}</ng-container>
+              </ng-container>
+            </p>
+          </div>
+        </div>
+
+        <div *ngIf="bank?.website">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.WEBSITE' | translate }}</p>
+          <div class="flex items-center gap-2">
+            <i class="pi pi-globe text-xs text-slate-400 shrink-0"></i>
+            <a [href]="bank.website" target="_blank" rel="noopener"
+               class="text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline truncate">
+              {{ bank.website }}
+            </a>
+          </div>
+        </div>
+
+        <div *ngIf="bank?.timezone">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.TIMEZONE' | translate }}</p>
+          <div class="flex items-center gap-2">
+            <i class="pi pi-clock text-xs text-slate-400 shrink-0"></i>
+            <p class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ bank.timezone }}</p>
+          </div>
+        </div>
+
+        <div *ngIf="bank?.baseCurrency">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.BASE_CURRENCY' | translate }}</p>
+          <div class="flex items-center gap-2">
+            <i class="pi pi-dollar text-xs text-slate-400 shrink-0"></i>
+            <p class="text-sm font-mono font-bold text-slate-800 dark:text-slate-200">{{ bank.baseCurrency }}</p>
+          </div>
+        </div>
+
+        <div *ngIf="bank?.establishedDate">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.ESTABLISHED_DATE' | translate }}</p>
+          <div class="flex items-center gap-2">
+            <i class="pi pi-calendar text-xs text-slate-400 shrink-0"></i>
+            <p class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ bank.establishedDate | date:'MMM dd, yyyy' }}</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Edit mode -->
+      <div *ngIf="isEditingBank"
+           class="p-5 bg-primary-50/30 dark:bg-primary-900/10 rounded-2xl border border-primary-100 dark:border-primary-900/30 space-y-5 animate-fade-in-up">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-red-500">*</span></label>
+            <input type="email" formControlName="hqEmail" maxlength="100"
+              [class.border-red-500]="isFieldInvalid(editBankForm, 'hqEmail')"
+              [class.focus:border-red-500]="isFieldInvalid(editBankForm, 'hqEmail')" />
+            <small *ngIf="isFieldInvalid(editBankForm, 'hqEmail')" class="text-red-500 text-[10px]">
+              {{ 'BANKS.VALIDATION.EMAIL_INVALID' | translate }}
+            </small>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
+            <input type="text" [appDigitsOnly]="{ allowLeadingPlus: true }" formControlName="hqPhone" maxlength="20" class="font-mono"
+              [class.border-red-500]="isFieldInvalid(editBankForm, 'hqPhone')" />
+            <small *ngIf="isFieldInvalid(editBankForm, 'hqPhone')" class="text-red-500 text-[10px]">
+              {{ 'BANKS.VALIDATION.PHONE_INVALID_FULL' | translate }}
+            </small>
+          </div>
+
+          <div class="md:col-span-2 pt-2 border-t border-primary-100 dark:border-primary-900/30">
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">
+              {{ 'BANK_DETAIL.GENERAL.HQ_LOCATION' | translate }}
+            </p>
+          </div>
+
+          <div class="form-group md:col-span-2">
+            <label>{{ 'BANKS.FORM.ADDRESS_1' | translate }} <span class="text-red-500">*</span></label>
+            <input type="text" formControlName="addressLine1" maxlength="255"
+              [class.border-red-500]="isFieldInvalid(editBankForm, 'addressLine1')" />
+            <small *ngIf="isFieldInvalid(editBankForm, 'addressLine1')" class="text-red-500 text-[10px]">
+              {{ errorMsg(editBankForm, 'addressLine1', 'Address Line 1') }}
+            </small>
+          </div>
+
+          <div class="form-group md:col-span-2">
+            <label>{{ 'BANK_DETAIL.GENERAL.ADDRESS_2' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+            <input type="text" formControlName="addressLine2" maxlength="255" />
+          </div>
+
+          <!-- Cascade: Country → State → City → Village, same as the onboarding wizard -->
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.COUNTRY' | translate }} <span class="text-red-500">*</span></label>
+            <select formControlName="countryCode"
+                    (change)="onCountryChange($any($event.target).value)"
+                    [class.border-red-500]="isFieldInvalid(editBankForm, 'countryCode')">
+              <option value="">{{ isLoadingCountries ? ('COMMON.MISC.LOADING' | translate) : ('GEOGRAPHY.SELECT_COUNTRY' | translate) }}</option>
+              <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
+            </select>
+            <small *ngIf="isFieldInvalid(editBankForm, 'countryCode')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'countryCode', 'Country') }}</small>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.STATE' | translate }} <span class="text-red-500">*</span></label>
+            <select formControlName="stateId"
+                    (change)="onStateChange($any($event.target).value)"
+                    [class.border-red-500]="isFieldInvalid(editBankForm, 'stateId')">
+              <option value="">{{ isLoadingStates ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.STATES.SELECT' | translate) }}</option>
+              <option *ngFor="let s of states" [value]="s.id">{{ s.name }}</option>
+            </select>
+            <small *ngIf="isFieldInvalid(editBankForm, 'stateId')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'stateId', 'State') }}</small>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.CITY' | translate }} <span class="text-red-500">*</span></label>
+            <select formControlName="city"
+                    (change)="onCityChange($any($event.target).value)"
+                    [class.border-red-500]="isFieldInvalid(editBankForm, 'city')">
+              <option value="">{{ isLoadingCities ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.CITIES.SELECT' | translate) }}</option>
+              <option *ngFor="let city of filteredCities" [value]="city.id">{{ city.name }}</option>
+            </select>
+            <small *ngIf="isFieldInvalid(editBankForm, 'city')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'city', 'City') }}</small>
+          </div>
+
+          <div class="form-group">
+            <label>
+              {{ 'BRANCH_DETAIL.GENERAL.LABELS.VILLAGE' | translate }}
+              <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+            </label>
+            <select formControlName="village"
+                    (change)="onVillageChange($any($event.target).value)">
+              <option value="">{{ isLoadingVillages ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.VILLAGES.SELECT' | translate) }}</option>
+              <option *ngFor="let v of filteredVillages" [value]="v.id">{{ v.name }}</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.POSTAL_CODE' | translate }} <span class="text-red-500">*</span></label>
+            <input type="text" formControlName="postalCode" maxlength="6" class="font-mono"
+              [class.border-red-500]="isFieldInvalid(editBankForm, 'postalCode')" />
+            <small *ngIf="isFieldInvalid(editBankForm, 'postalCode')" class="text-red-500 text-[10px]">{{ 'BANKS.VALIDATION.POSTAL_INVALID' | translate }}</small>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Metadata row: created / updated -->
+    <div *ngIf="!isEditingBank" class="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+      <div>
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.CREATED_AT' | translate }}</p>
+        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">{{ bank?.createdAt | date:'MMM dd, yyyy' }}</p>
+      </div>
+      <div>
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.UPDATED_AT' | translate }}</p>
+        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">{{ bank?.updatedAt | date:'MMM dd, yyyy' }}</p>
+      </div>
+      <div *ngIf="bank?.slug">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.SLUG' | translate }}</p>
+        <p class="text-xs font-mono font-medium text-slate-600 dark:text-slate-400">{{ bank.slug }}</p>
+      </div>
+    </div>
+
+  </form>
+</div>
+
+<app-confirm-modal
+  [(visible)]="showDeleteBankModal"
+  [isProcessing]="isDeletingBank"
+  [title]="'BANKS.DELETE_MODAL.TITLE' | translate"
+  [confirmText]="'BANKS.DELETE_MODAL.CONFIRM_TEXT' | translate"
+  [processingText]="'BANKS.DELETE_MODAL.PROCESSING_TEXT' | translate"
+  (confirm)="executeDeleteBank()">
+  {{ 'BANKS.DELETE_MODAL.MESSAGE_P1' | translate }}
+  <span class="font-bold text-slate-900 dark:text-white">{{ bank?.name }}</span>{{ 'BANKS.DELETE_MODAL.MESSAGE_P2' | translate }}
+</app-confirm-modal>

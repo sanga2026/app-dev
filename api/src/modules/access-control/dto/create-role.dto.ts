@@ -14,6 +14,11 @@ export class CreateRoleDto {
   @IsBoolean() @IsOptional()
   isSystemRole?: boolean;
 
+  // Deliberately loose at the DTO layer (no @ValidateNested/strict per-resource
+  // shape) — the real shape lives in RoleEntity.PermissionMatrix and the
+  // portal's role.model.ts, both of which evolve independently as new
+  // resources/actions/flags are added; a rigid DTO schema here would need a
+  // matching edit every time either does.
   @IsObject() @IsNotEmpty()
-  permissions: Record<string, { read: boolean; create: boolean; update: boolean; delete: boolean }>;
+  permissions: Record<string, Record<string, boolean>>;
 }

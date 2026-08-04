@@ -3,6 +3,9 @@
 /node_modules
 /build
 
+# User-uploaded ticket attachments — local disk storage, not source
+/uploads
+
 # Logs
 logs
 *.log

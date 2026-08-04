@@ -1,0 +1,114 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <div>
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'BILLING_OVERVIEW.TITLE' | translate }}</h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BILLING_OVERVIEW.SUBTITLE' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="relative hidden sm:block group">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-primary-500 transition-colors pointer-events-none z-10"></i>
+        <input type="text" [(ngModel)]="searchQuery" [ngModelOptions]="{standalone:true}"
+               [placeholder]="'BILLING_OVERVIEW.SEARCH_PLACEHOLDER' | translate"
+               style="padding-left: 2.5rem !important"
+               class="w-64 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-900 dark:text-slate-100 transition-all" />
+      </div>
+      <button *ngIf="searchQuery" type="button" (click)="searchQuery = ''"
+              class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+      </button>
+    </div>
+  </div>
+
+  <!-- KPI cards -->
+  <div *ngIf="isLoading" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+    <div *ngFor="let _ of [1,2,3,4]" class="h-24 bg-slate-50 dark:bg-slate-800 rounded-2xl animate-pulse"></div>
+  </div>
+
+  <div *ngIf="!isLoading && overview as ov" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="card p-5">
+      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.TOTAL_BANKS' | translate }}</p>
+      <p class="text-lg font-black text-slate-900 dark:text-white">{{ ov.totalBanks }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.WITH_SUBSCRIPTION' | translate:{ count: ov.banksWithSubscription } }}</p>
+    </div>
+
+    <div class="card p-5">
+      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.CHARGED_SO_FAR' | translate }}</p>
+      <p class="text-lg font-black text-slate-900 dark:text-white">{{ formatCurrency(ov.totalChargedSoFar) }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.THIS_CYCLE' | translate }}</p>
+    </div>
+
+    <div class="card p-5 border-2 border-primary-100 dark:border-primary-900/40">
+      <p class="text-[10px] font-black text-primary-500 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.PROJECTED_REVENUE' | translate }}</p>
+      <p class="text-lg font-black text-primary-600 dark:text-primary-400">{{ formatCurrency(ov.totalProjectedRevenue) }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.ACROSS_ALL_BANKS' | translate }}</p>
+    </div>
+
+    <div class="card p-5">
+      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION' | translate }}</p>
+      <p class="text-lg font-black text-amber-500">{{ ov.totalBanks - ov.banksWithSubscription }}</p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION_HINT' | translate }}</p>
+    </div>
+  </div>
+
+  <!-- Per-bank breakdown -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+        <i class="pi pi-building-columns text-slate-400"></i>
+        {{ 'BILLING_OVERVIEW.BY_BANK_TITLE' | translate }}
+      </h3>
+      <app-record-count *ngIf="overview" [loaded]="filteredBanks.length" [total]="overview.totalBanks"></app-record-count>
+    </div>
+
+    <div *ngIf="isLoading" class="p-5 space-y-2">
+      <div *ngFor="let _ of [1,2,3,4,5]" class="h-10 bg-slate-50 dark:bg-slate-800 rounded-lg animate-pulse"></div>
+    </div>
+
+    <div *ngIf="!isLoading && filteredBanks.length === 0" class="text-center text-slate-400 text-sm py-12">
+      <i class="pi pi-building text-2xl mb-2 block text-slate-300"></i>
+      {{ 'BILLING_OVERVIEW.EMPTY' | translate }}
+    </div>
+
+    <div *ngIf="!isLoading && filteredBanks.length > 0" class="overflow-x-auto">
+      <table class="w-full data-table">
+        <thead>
+          <tr>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.BANK' | translate }}</th>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.PLAN' | translate }}</th>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.CYCLE' | translate }}</th>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.CHARGED_SO_FAR' | translate }}</th>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.PROJECTED' | translate }}</th>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.STATUS' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of filteredBanks" (click)="goToBank(row)" class="cursor-pointer">
+            <td class="max-w-[220px]">
+              <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{{ row.bankName }}</p>
+            </td>
+            <td class="whitespace-nowrap">
+              <span *ngIf="row.hasSubscription" class="badge text-[10px]" [class]="planBadgeClass(row.planCode)">{{ row.planName }}</span>
+              <span *ngIf="!row.hasSubscription" class="text-xs text-slate-400 italic">{{ 'BILLING_OVERVIEW.NO_PLAN' | translate }}</span>
+            </td>
+            <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+              {{ row.billingCycle ? (row.billingCycle | titlecase) : '—' }}
+            </td>
+            <td class="whitespace-nowrap font-semibold text-slate-700 dark:text-slate-200">
+              {{ row.hasSubscription ? formatCurrency(row.chargedSoFar) : '—' }}
+            </td>
+            <td class="whitespace-nowrap font-bold text-primary-600 dark:text-primary-400">
+              {{ row.hasSubscription ? formatCurrency(row.projectedTotal) : '—' }}
+            </td>
+            <td class="whitespace-nowrap">
+              <span class="badge text-[10px]" [class.badge-green]="row.isActive" [class.badge-red]="!row.isActive">
+                {{ (row.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.SUSPENDED') | translate }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

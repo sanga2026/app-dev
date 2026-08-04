@@ -1,18 +1,32 @@
 import {
   Injectable, NotFoundException, ConflictException,
-  ForbiddenException, BadRequestException, Logger,
+  BadRequestException, Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { AccountEntity, AccountStatus } from './entities/account.entity';
-import { TransactionEntity } from './entities/transaction.entity';
-import { CustomerEntity } from '../customers/entities/customer.entity';
+import { DataSource, Repository, MoreThanOrEqual } from 'typeorm';
+import { AccountEntity, AccountStatus, AccountType } from './entities/account.entity';
+import { TransactionEntity, TransactionChannel } from './entities/transaction.entity';
+import { CustomerEntity, KycStatus } from '../customers/entities/customer.entity';
+import { AccountProductEntity } from '../account-products/entities/account-product.entity';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { UserEntity } from '../users/entities/user.entity';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { generateReference } from '../../common/utils/reference-generator.util';
+import { computeDepositAccrual, INTEREST_BEARING_ACCOUNT_TYPES, RENEWABLE_DEPOSIT_TYPES } from './deposit-interest.util';
+import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
+import { resolveLoanProduct, computeAccrual } from '../loans/loan-interest.util';
+import { realizeDepositInterest as realizeDepositInterestCore, realizeLoanAccrual, renewDeposit, toLocalDateString } from './interest-realization.util';
+import { RecordLockService } from '../record-locks/record-lock.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
-  CreateAccountDto, UpdateAccountDto, UpdateAccountStatusDto, CreateTransactionDto,
+  CreateAccountDto, UpdateAccountDto, UpdateAccountStatusDto, CreateTransactionDto, RenewDepositDto,
 } from './dto/account.dto';
+
+// INTEREST_BEARING_ACCOUNT_TYPES and RENEWABLE_DEPOSIT_TYPES now both live in
+// deposit-interest.util.ts — the ONE shared lists interest-crediting.service.ts
+// and deposit-renewal.service.ts's scheduled jobs also import, so the manual
+// apply/renew paths here and the automatic jobs can never silently drift
+// onto different sets of account types.
 
 @Injectable()
 export class AccountsService {
@@ -25,25 +39,112 @@ export class AccountsService {
     private readonly txnRepo: Repository<TransactionEntity>,
     @InjectRepository(CustomerEntity)
     private readonly customerRepo: Repository<CustomerEntity>,
+    @InjectRepository(AccountProductEntity)
+    private readonly productRepo: Repository<AccountProductEntity>,
     private readonly nrService: NumberRangeService,
+    // Used only to look up LoanApplicationEntity for the "opened under a
+    // loan" display extras below — dataSource.manager.findOne() reaches any
+    // entity registered in the app's root TypeORM config without needing
+    // this module to import LoansModule (which would risk a circular
+    // module dependency, since loans already imports accounting entities).
+    private readonly dataSource: DataSource,
+    private readonly recordLockService: RecordLockService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   private assertScope(user: UserEntity, bankId: string, branchId?: string) {
-    if (user.roleType === UserRole.SUPER_ADMIN) return;
-    if (user.bankId !== bankId)
-      throw new ForbiddenException('Access Denied: Cross-bank operation not allowed.');
-    if (branchId && user.branchId && user.branchId !== branchId)
-      throw new ForbiddenException('Access Denied: Cross-branch operation not allowed.');
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'these account records');
+  }
+
+  // Read-only display extras — never persisted here. FD/RD accounts get the
+  // live (unpersisted) accrued-interest preview (see computeDepositAccrual's
+  // own doc comment); any account opened under a product gets that
+  // product's name/terms attached so the detail page can show what it was
+  // actually opened under, not just the account's own copied-down fields.
+  // A disbursed loan account additionally gets its live principal/interest
+  // breakdown and the loan application id, so the account-detail page (which
+  // staff may reach via the branch's Accounts list, not just Manage Loans)
+  // can show "what do I owe to close this" without a second navigation.
+  private async attachDisplayExtras(account: AccountEntity): Promise<AccountEntity & {
+    accruedInterest?: number; currentValue?: number;
+    nextAccrualAt?: Date | null;
+    product?: { productName: string; interestPayoutFreq: string | null; compoundingFreq: string | null } | null;
+    loanApplicationId?: string;
+    principalOutstanding?: number;
+    interestOutstanding?: number;
+    totalOutstanding?: number;
+    interestRate?: number | null;
+    interestAccrualFrequency?: string | null;
+    dueDate?: Date | null;
+    processingFeeCharged?: number | null;
+    shareCreditAmount?: number | null;
+    penalInterestRate?: number | null;
+    foreclosureChargePercent?: number | null;
+    isOverdue?: boolean;
+    accrualTimingMode?: string | null; // loans only — deposits already carry this as a real column on `account` itself
+  }> {
+    let extras: any = {};
+    if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
+      const { accruedInterest, nextAccrualAt } = computeDepositAccrual(account, new Date());
+      extras = { accruedInterest, nextAccrualAt, currentValue: Number((Number(account.currentBalance) + accruedInterest).toFixed(2)) };
+    }
+    if (account.productId) {
+      const product = await this.productRepo.findOne({ where: { id: account.productId } });
+      extras.product = product
+        ? { productName: product.productName, interestPayoutFreq: product.interestPayoutFreq, compoundingFreq: product.compoundingFreq }
+        : null;
+    }
+
+    const loan = await this.dataSource.getRepository(LoanApplicationEntity).findOne({ where: { loanAccountId: account.id } });
+    if (loan && loan.status === 'DISBURSED' && loan.principalOutstanding != null) {
+      const loanProduct = await resolveLoanProduct(this.dataSource.manager, loan.productId);
+      const accrual = computeAccrual(loan, loanProduct, new Date());
+      const principalOutstanding = Number(loan.principalOutstanding);
+      extras.loanApplicationId = loan.id;
+      extras.principalOutstanding = principalOutstanding;
+      extras.interestOutstanding = accrual.newInterestOutstanding;
+      extras.totalOutstanding = Number((principalOutstanding + accrual.newInterestOutstanding).toFixed(2));
+      extras.nextAccrualAt = accrual.nextAccrualAt;
+      // Terms actually charged/configured — snapshot fields from the loan
+      // itself (what really happened at disbursement) plus the resolved
+      // product's ongoing terms (penalty/foreclosure only ever matter while
+      // the loan is still open, so these are read fresh, not snapshotted).
+      extras.interestRate = loan.interestRate;
+      extras.interestAccrualFrequency = loanProduct?.interestAccrualFrequency ?? null;
+      extras.accrualTimingMode = loanProduct?.accrualTimingMode ?? null;
+      extras.dueDate = loan.dueDate;
+      extras.processingFeeCharged = loan.processingFeeCharged;
+      extras.shareCreditAmount = loan.shareCreditAmount;
+      extras.penalInterestRate = loanProduct?.penalInterestRate ?? null;
+      extras.foreclosureChargePercent = loanProduct?.foreclosureChargePercent ?? null;
+      extras.isOverdue = !!loan.dueDate && new Date().getTime() > new Date(loan.dueDate).getTime();
+    }
+
+    return { ...account, ...extras };
+  }
+
+  /** Recomputes this deposit account's accrued interest fresh (never trusts
+   * a caller-supplied/previously-displayed figure) and, if any is due,
+   * persists it — real balance update + a real CREDIT transaction. Shared by
+   * every place that realizes deposit interest on demand: a withdrawal/
+   * deposit touching the account (postTransaction), maturity renewal
+   * (renew), and the manual "Calculate & Apply Interest" action on
+   * account-detail (applyInterest) — previously duplicated between the
+   * first two. Returns the amount actually credited (0 if nothing was due).
+   * Caller is responsible for the account already being ACTIVE and an
+   * interest-bearing type. */
+  private async realizeDepositInterest(account: AccountEntity, user: UserEntity, note = 'Interest credited'): Promise<number> {
+    return realizeDepositInterestCore(this.dataSource.manager, account, user.id, note);
   }
 
   private async assertCustomerExists(bankId: string, branchId: string, customerId: string) {
-    const c = await this.customerRepo.findOne({
+    const customer = await this.customerRepo.findOne({
       where: { id: customerId, bankId, branchId },
     });
-    if (!c) throw new NotFoundException(`Customer not found in this branch.`);
-    return c;
+    if (!customer) throw new NotFoundException(`Customer not found in this branch.`);
+    return customer;
   }
 
   // ── CRUD ─────────────────────────────────────────────────────────────────
@@ -52,19 +153,323 @@ export class AccountsService {
     bankId: string, branchId: string, customerId: string,
     user: UserEntity,
   ): Promise<AccountEntity[]> {
-    this.assertScope(user, bankId);
+    this.assertScope(user, bankId, branchId);
     await this.assertCustomerExists(bankId, branchId, customerId);
-    return this.repo.find({
+    const accounts = await this.repo.find({
       where: { bankId, branchId, customerId },
       order: { createdAt: 'DESC' },
+      // Defensive cap — one customer's own accounts, not a transactional
+      // table; realistically single/low-double digits per person or business.
+      take: 200,
     });
+    // Same loan/deposit display extras findOneWithPreview() attaches — the
+    // customer's own account/loan-facility cards need principalOutstanding,
+    // dueDate, processingFeeCharged etc. too, not just the single-account view.
+    return Promise.all(accounts.map((a) => this.attachDisplayExtras(a)));
+  }
+
+  /**
+   * Branch-wide account list — every account at this branch across all
+   * customers, with optional type filter and search by account number or
+   * customer name. Backs the branch dashboard's "Accounts" page, which
+   * previously called this exact route with no matching backend endpoint
+   * (a silent 404 the frontend swallowed as "no accounts found").
+   */
+  async findAllForBranch(
+    bankId: string, branchId: string, user: UserEntity,
+    filters: { limit: number; offset: number; search?: string; accountType?: string; status?: string },
+  ): Promise<{ data: AccountEntity[]; total: number }> {
+    this.assertScope(user, bankId, branchId);
+
+    const query = this.repo
+      .createQueryBuilder('account')
+      .leftJoinAndSelect('account.customer', 'customer')
+      .where('account.bankId = :bankId', { bankId })
+      .andWhere('account.branchId = :branchId', { branchId });
+
+    if (filters.accountType) {
+      query.andWhere('account.accountType = :accountType', { accountType: filters.accountType });
+    }
+    if (filters.status) {
+      query.andWhere('account.status = :status', { status: filters.status });
+    }
+    if (filters.search) {
+      const term = `%${filters.search.trim()}%`;
+      query.andWhere(
+        '(account.accountNumber ILIKE :term OR customer.firstName ILIKE :term OR customer.lastName ILIKE :term)',
+        { term },
+      );
+    }
+
+    const [data, total] = await query
+      .orderBy('account.createdAt', 'DESC')
+      .skip(filters.offset)
+      .take(filters.limit)
+      .getManyAndCount();
+
+    return { data, total };
+  }
+
+  /**
+   * Single-account lookup by branch (no :customerId segment needed) — backs
+   * the Account Detail page reached from the branch-wide Accounts list, where
+   * the caller only knows the account, not which customer owns it.
+   */
+  async findOneForBranch(
+    bankId: string, branchId: string, accountId: string, user: UserEntity,
+  ): Promise<AccountEntity> {
+    this.assertScope(user, bankId, branchId);
+    const account = await this.repo.findOne({
+      where: { id: accountId, bankId, branchId },
+      relations: ['branch', 'customer'],
+    });
+    if (!account) throw new NotFoundException('Account not found.');
+    return account;
+  }
+
+  /** Same as findOneForBranch(), but with the live (unpersisted) FD/RD
+   * accrued-interest preview attached — for the GET route only. Internal
+   * callers that go on to save() the account use the plain entity above. */
+  async findOneForBranchWithPreview(
+    bankId: string, branchId: string, accountId: string, user: UserEntity,
+  ): Promise<AccountEntity> {
+    const account = await this.findOneForBranch(bankId, branchId, accountId, user);
+    return this.attachDisplayExtras(account) as any;
+  }
+
+  /**
+   * Everything a Statement/Passbook PDF needs in one call: the account (with
+   * bank/branch/customer loaded for the header) plus its transactions in
+   * chronological order (oldest first, so the running-balance column reads
+   * top-to-bottom the way a real passbook does — the opposite order from
+   * every other transaction listing above, which is newest-first for a UI feed).
+   * No pagination — a report is expected to cover its whole requested range,
+   * capped at REPORT_MAX_ROWS as a sanity ceiling rather than a real limit.
+   */
+  async getAccountStatementData(
+    bankId: string, branchId: string, accountId: string, user: UserEntity,
+    filters: { dateFrom?: string; dateTo?: string },
+  ): Promise<{ account: AccountEntity; transactions: TransactionEntity[] }> {
+    this.assertScope(user, bankId, branchId);
+    const account = await this.repo.findOne({
+      where: { id: accountId, bankId, branchId },
+      relations: ['branch', 'customer', 'bank'],
+    });
+    if (!account) throw new NotFoundException('Account not found.');
+
+    const query = this.txnRepo
+      .createQueryBuilder('txn')
+      .where('txn.accountId = :accountId', { accountId })
+      .andWhere('txn.bankId = :bankId', { bankId });
+    if (filters.dateFrom) query.andWhere('txn.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
+    if (filters.dateTo)   query.andWhere('txn.createdAt < :dateTo',    { dateTo: filters.dateTo });
+
+    const REPORT_MAX_ROWS = 10000;
+    const transactions = await query.orderBy('txn.createdAt', 'ASC').take(REPORT_MAX_ROWS).getMany();
+
+    return { account, transactions };
+  }
+
+  /** One account's transaction history, most recent first. */
+  async getAccountTransactions(
+    bankId: string, branchId: string, accountId: string, user: UserEntity,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ): Promise<{ data: TransactionEntity[]; total: number }> {
+    await this.findOneForBranch(bankId, branchId, accountId, user);
+
+    const query = this.txnRepo
+      .createQueryBuilder('txn')
+      .where('txn.accountId = :accountId', { accountId })
+      .andWhere('txn.bankId = :bankId', { bankId });
+
+    // dateTo is exclusive — see getBranchTransactions for the rationale.
+    if (filters.dateFrom) query.andWhere('txn.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
+    if (filters.dateTo)   query.andWhere('txn.createdAt < :dateTo',    { dateTo: filters.dateTo });
+
+    const [data, total] = await query
+      .orderBy('txn.createdAt', 'DESC')
+      .skip(filters.offset)
+      .take(filters.limit)
+      .getManyAndCount();
+
+    return { data, total };
+  }
+
+  /**
+   * Every transaction posted at this branch, across all accounts/customers —
+   * backs the branch-wide "Transactions" page. Joins account + customer so
+   * the list can show whose account and what type it was without N+1 fetches.
+   */
+  async getBranchTransactions(
+    bankId: string, branchId: string, user: UserEntity,
+    filters: { limit: number; offset: number; search?: string; type?: string; dateFrom?: string; dateTo?: string },
+  ): Promise<{ data: TransactionEntity[]; total: number }> {
+    this.assertScope(user, bankId, branchId);
+
+    const query = this.txnRepo
+      .createQueryBuilder('txn')
+      .leftJoinAndSelect('txn.account', 'account')
+      .leftJoinAndSelect('account.customer', 'customer')
+      .where('txn.bankId = :bankId', { bankId })
+      .andWhere('account.branchId = :branchId', { branchId });
+
+    if (filters.type) {
+      query.andWhere('txn.type = :type', { type: filters.type });
+    }
+    // dateTo is treated as an exclusive upper bound — matches the dashboard
+    // chart's bucketEnd (bucketStart + one bucket width), so clicking a
+    // chart point filters to exactly that bucket's rows, no double-counting
+    // at the boundary.
+    if (filters.dateFrom) query.andWhere('txn.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
+    if (filters.dateTo)   query.andWhere('txn.createdAt < :dateTo',    { dateTo: filters.dateTo });
+    if (filters.search) {
+      const term = `%${filters.search.trim()}%`;
+      query.andWhere(
+        `(txn.transactionNumber ILIKE :term OR account.accountNumber ILIKE :term
+          OR customer.firstName ILIKE :term OR customer.lastName ILIKE :term)`,
+        { term },
+      );
+    }
+
+    const [data, total] = await query
+      .orderBy('txn.createdAt', 'DESC')
+      .skip(filters.offset)
+      .take(filters.limit)
+      .getManyAndCount();
+
+    return { data, total };
+  }
+
+  /**
+   * Every transaction posted against ANY of one customer's accounts — the
+   * customer detail page's Transactions tab. Same query shape as
+   * getBranchTransactions, just scoped down one more level to a single
+   * customerId instead of the whole branch.
+   */
+  async getCustomerTransactions(
+    bankId: string, branchId: string, customerId: string, user: UserEntity,
+    filters: { limit: number; offset: number; search?: string; type?: string },
+  ): Promise<{ data: TransactionEntity[]; total: number }> {
+    this.assertScope(user, bankId, branchId);
+
+    const query = this.txnRepo
+      .createQueryBuilder('txn')
+      .leftJoinAndSelect('txn.account', 'account')
+      .where('txn.bankId = :bankId', { bankId })
+      .andWhere('account.branchId = :branchId', { branchId })
+      .andWhere('account.customerId = :customerId', { customerId });
+
+    if (filters.type) {
+      query.andWhere('txn.type = :type', { type: filters.type });
+    }
+    if (filters.search) {
+      const term = `%${filters.search.trim()}%`;
+      query.andWhere(
+        `(txn.transactionNumber ILIKE :term OR account.accountNumber ILIKE :term)`,
+        { term },
+      );
+    }
+
+    const [data, total] = await query
+      .orderBy('txn.createdAt', 'DESC')
+      .skip(filters.offset)
+      .take(filters.limit)
+      .getManyAndCount();
+
+    return { data, total };
+  }
+
+  /**
+   * Global "all accounts" surface for a platform/bank-wide viewer — a Super
+   * Admin sees every bank's accounts (optionally narrowed to one bank), a
+   * Bank Admin sees their own bank's accounts across every branch. Never
+   * called for a branch-scoped viewer (the controller refuses those before
+   * reaching here — this query only scopes down to a whole bank, which would
+   * over-expose sibling branches to a Branch Manager/Staff).
+   */
+  async findAllGlobal(
+    user: UserEntity,
+    filters: { limit: number; offset: number; search?: string; accountType?: string; status?: string; bankId?: string; branchId?: string },
+  ): Promise<{ data: AccountEntity[]; total: number }> {
+    const query = this.repo
+      .createQueryBuilder('account')
+      .leftJoinAndSelect('account.customer', 'customer')
+      .leftJoinAndSelect('account.branch', 'branch')
+      .leftJoinAndSelect('account.bank', 'bank');
+
+    if (!TenantScope.isPlatformUser(user)) {
+      query.where('account.bankId = :bankId', { bankId: user.bankId });
+    } else if (filters.bankId) {
+      query.where('account.bankId = :bankId', { bankId: filters.bankId });
+    }
+
+    if (filters.branchId) query.andWhere('account.branchId = :branchId', { branchId: filters.branchId });
+    if (filters.accountType) query.andWhere('account.accountType = :accountType', { accountType: filters.accountType });
+    if (filters.status) query.andWhere('account.status = :status', { status: filters.status });
+    if (filters.search) {
+      const term = `%${filters.search.trim()}%`;
+      query.andWhere(
+        '(account.accountNumber ILIKE :term OR customer.firstName ILIKE :term OR customer.lastName ILIKE :term)',
+        { term },
+      );
+    }
+
+    const [data, total] = await query
+      .orderBy('account.createdAt', 'DESC')
+      .skip(filters.offset)
+      .take(filters.limit)
+      .getManyAndCount();
+
+    return { data, total };
+  }
+
+  /** Global "all transactions" surface — same platform/bank-wide scoping as findAllGlobal(). */
+  async getAllTransactionsGlobal(
+    user: UserEntity,
+    filters: { limit: number; offset: number; search?: string; type?: string; bankId?: string; branchId?: string; dateFrom?: string; dateTo?: string },
+  ): Promise<{ data: TransactionEntity[]; total: number }> {
+    const query = this.txnRepo
+      .createQueryBuilder('txn')
+      .leftJoinAndSelect('txn.account', 'account')
+      .leftJoinAndSelect('account.customer', 'customer')
+      .leftJoinAndSelect('account.branch', 'branch')
+      .leftJoinAndSelect('account.bank', 'bank');
+
+    if (!TenantScope.isPlatformUser(user)) {
+      query.where('txn.bankId = :bankId', { bankId: user.bankId });
+    } else if (filters.bankId) {
+      query.where('txn.bankId = :bankId', { bankId: filters.bankId });
+    }
+
+    if (filters.branchId) query.andWhere('account.branchId = :branchId', { branchId: filters.branchId });
+    if (filters.type) query.andWhere('txn.type = :type', { type: filters.type });
+    // dateTo is exclusive — see getBranchTransactions for why (matches the
+    // dashboard chart's bucketEnd boundary).
+    if (filters.dateFrom) query.andWhere('txn.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
+    if (filters.dateTo)   query.andWhere('txn.createdAt < :dateTo',    { dateTo: filters.dateTo });
+    if (filters.search) {
+      const term = `%${filters.search.trim()}%`;
+      query.andWhere(
+        `(txn.transactionNumber ILIKE :term OR account.accountNumber ILIKE :term
+          OR customer.firstName ILIKE :term OR customer.lastName ILIKE :term)`,
+        { term },
+      );
+    }
+
+    const [data, total] = await query
+      .orderBy('txn.createdAt', 'DESC')
+      .skip(filters.offset)
+      .take(filters.limit)
+      .getManyAndCount();
+
+    return { data, total };
   }
 
   async findOne(
     bankId: string, branchId: string, customerId: string,
     accountId: string, user: UserEntity,
   ): Promise<AccountEntity> {
-    this.assertScope(user, bankId);
+    this.assertScope(user, bankId, branchId);
     const account = await this.repo.findOne({
       where: { id: accountId, bankId, branchId, customerId },
       relations: ['branch', 'customer'],
@@ -73,12 +478,68 @@ export class AccountsService {
     return account;
   }
 
+  /** Same as findOne(), but with the live (unpersisted) FD/RD accrued-interest
+   * preview attached — for the GET route only. */
+  async findOneWithPreview(
+    bankId: string, branchId: string, customerId: string,
+    accountId: string, user: UserEntity,
+  ): Promise<AccountEntity> {
+    const account = await this.findOne(bankId, branchId, customerId, accountId, user);
+    return this.attachDisplayExtras(account) as any;
+  }
+
   async create(
     bankId: string, branchId: string, customerId: string,
     dto: CreateAccountDto, user: UserEntity,
   ): Promise<AccountEntity> {
-    this.assertScope(user, bankId);
+    this.assertScope(user, bankId, branchId);
     const customer = await this.assertCustomerExists(bankId, branchId, customerId);
+
+    if (customer.kycStatus !== KycStatus.VERIFIED) {
+      throw new BadRequestException(
+        `Account Opening Blocked: Customer's KYC is ${customer.kycStatus}. An account cannot be opened until KYC is verified.`,
+      );
+    }
+
+    let product: AccountProductEntity | null = null;
+    let isSeniorCitizen = false;
+    if (dto.productId) {
+      product = await this.productRepo.findOne({
+        where: [{ id: dto.productId, bankId }, { id: dto.productId, bankId: null as any }],
+      });
+      if (!product) {
+        throw new NotFoundException('Selected account product was not found for this bank.');
+      }
+      if (!product.isActive) {
+        throw new BadRequestException(`Cannot open an account under a disabled product (${product.productName}).`);
+      }
+
+      // One ACTIVE account per product, per customer — a second "Prime Savings
+      // Account" for the same person is almost always a mis-click, not intent.
+      // Blocked only while the earlier one is still ACTIVE: once it's closed,
+      // frozen, dormant, etc. the same product is free to be opened again.
+      const duplicate = await this.repo.findOne({
+        where: { customerId, productId: dto.productId, status: AccountStatus.ACTIVE },
+      });
+      if (duplicate) {
+        throw new ConflictException(
+          `This customer already has an active account under this product (${duplicate.accountNumber}). Close or freeze it first if you need to open another one against the same product.`,
+        );
+      }
+
+      // Eligibility gate — a product marked senior-citizen-only can't be
+      // opened for a customer under 60. (nriOnly is NOT enforced here: this
+      // app has no residential-status/NRI field on CustomerEntity today, so
+      // there is nothing authoritative to check it against — configuring it
+      // is accepted but not yet enforceable without adding that field.)
+      const age = Math.floor((Date.now() - new Date(customer.dateOfBirth).getTime()) / (365.25 * 86400000));
+      isSeniorCitizen = age >= 60;
+      if (product.seniorCitizenOnly && !isSeniorCitizen) {
+        throw new BadRequestException(
+          `${product.productName} is restricted to senior citizens (60+). This customer is ${age}.`,
+        );
+      }
+    }
 
     // Generate account number from number range (SAVINGS type)
     const accountNumberType = `ACCOUNT_${dto.accountType}`;
@@ -95,9 +556,48 @@ export class AccountsService {
       }
     }
 
+    // Terms below are set authoritatively FROM THE PRODUCT (not trusted from
+    // dto) whenever one is selected — the frontend already patches these
+    // into its form for a good live preview, but a client is never the
+    // source of truth for what a product actually charges/allows; mirrors
+    // how loan disbursement fee/share-credit are always server-recomputed
+    // rather than trusting whatever the caller sent.
+    const productTerms = product ? {
+      interestRate: isSeniorCitizen && product.seniorCitizenExtraRate
+        ? Number((Number(product.interestRate ?? 0) + Number(product.seniorCitizenExtraRate)).toFixed(4))
+        : product.interestRate,
+      interestRateType:     product.interestRateType,
+      interestPayoutFreq:   product.interestPayoutFreq,
+      compoundingFreq:      product.compoundingFreq,
+      accrualTimingMode:    product.accrualTimingMode,
+      minimumBalance:       product.minimumBalance,
+      maximumBalance:       product.maximumBalance,
+      minimumOpeningAmount: product.minimumOpeningAmount,
+      dailyWithdrawalLimit: product.dailyWithdrawalLimit,
+      atmDailyLimit:        product.atmDailyLimit,
+      onlineTxnDailyLimit:  product.onlineTxnDailyLimit,
+    } : {};
+
+    const openedAt = dto.openedAt ? new Date(dto.openedAt) : new Date();
+
+    // FD/RD only: the frontend collects a maturity DATE, not a tenure in
+    // months, so this derives the term length DepositRenewalService needs to
+    // know how long to auto-renew for later — whole months between opening
+    // and maturity, rounded to the nearest month rather than floored, so a
+    // maturity date landing a day or two either side of an exact month
+    // boundary still resolves to the intended round-number tenure.
+    let tenureMonths: number | null = null;
+    if (RENEWABLE_DEPOSIT_TYPES.includes(dto.accountType) && dto.maturityDate) {
+      const maturity = new Date(dto.maturityDate);
+      const wholeMonths = (maturity.getFullYear() - openedAt.getFullYear()) * 12 + (maturity.getMonth() - openedAt.getMonth());
+      const dayAdjustment = maturity.getDate() >= openedAt.getDate() ? 0 : -1;
+      tenureMonths = Math.max(1, Math.round(wholeMonths + dayAdjustment));
+    }
+
     // Inherit IFSC + MICR from branch
     const account = this.repo.create({
       ...dto,
+      ...productTerms,
       accountNumber,
       bankId,
       branchId,
@@ -106,7 +606,9 @@ export class AccountsService {
       currentBalance: 0,
       availableBalance: 0,
       lienAmount: 0,
-      openedAt: dto.openedAt ? new Date(dto.openedAt) : new Date(),
+      openedAt,
+      tenureMonths,
+      nomineeRegistered: dto.nomineeRegistered ?? !!dto.nomineeName,
       createdBy: user.id,
       updatedBy: user.id,
     });
@@ -120,25 +622,45 @@ export class AccountsService {
     bankId: string, branchId: string, customerId: string,
     accountId: string, dto: UpdateAccountDto, user: UserEntity,
   ): Promise<AccountEntity> {
-    this.assertScope(user, bankId);
+    this.assertScope(user, bankId, branchId);
     const account = await this.findOne(bankId, branchId, customerId, accountId, user);
+
+    // 🛡️ EDIT-LOCK GUARD: someone else has this account open for editing
+    // right now. (No frontend edit form uses this route yet — wired for
+    // defense in depth so it's already correct if/when one is added.)
+    await this.recordLockService.checkLock('accounts', accountId, user, account.accountNumber);
 
     if (account.status === AccountStatus.CLOSED)
       throw new BadRequestException('Cannot modify a closed account.');
 
-    Object.assign(account, { ...dto, updatedBy: user.id });
-    return this.repo.save(account);
+    Object.assign(account, {
+      ...dto,
+      nomineeRegistered: dto.nomineeRegistered ?? (dto.nomineeName ? true : account.nomineeRegistered),
+      updatedBy: user.id,
+    });
+    const saved = await this.repo.save(account);
+    await this.recordLockService.release('accounts', accountId, user);
+    return saved;
   }
 
   async updateStatus(
     bankId: string, branchId: string, customerId: string,
     accountId: string, dto: UpdateAccountStatusDto, user: UserEntity,
   ): Promise<AccountEntity> {
-    this.assertScope(user, bankId);
+    this.assertScope(user, bankId, branchId);
     const account = await this.findOne(bankId, branchId, customerId, accountId, user);
 
     if (account.status === AccountStatus.CLOSED && dto.status !== AccountStatus.CLOSED)
       throw new BadRequestException('Cannot reopen a closed account.');
+
+    // Real-world banking rule: an account can only be closed once its balance
+    // is paid out — never with money still sitting in it. The teller withdraws
+    // (Debit) or transfers out the remaining balance first, then closes.
+    if (dto.status === AccountStatus.CLOSED && Number(account.availableBalance) !== 0) {
+      throw new BadRequestException(
+        `Cannot close this account — it still has an available balance of ₹${account.availableBalance}. Debit or transfer out the remaining balance first, then close it.`,
+      );
+    }
 
     account.status            = dto.status;
     account.statusReasonCode  = dto.statusReasonCode ?? null;
@@ -154,11 +676,68 @@ export class AccountsService {
     return saved;
   }
 
+  /**
+   * Renew a matured FD/RD at a new rate/tenure — the manual, branch-staff-
+   * triggered counterpart to DepositRenewalService's automatic job. Both
+   * paths call the exact same renewDeposit() (interest-realization.util.ts)
+   * so a manual renewal and an automatic one always apply identical rules:
+   * interest realized as of the ORIGINAL maturity date (not today), new term
+   * starting the day after maturity (not today) so a late manual renewal
+   * never costs the customer any days of interest.
+   */
+  async renew(
+    bankId: string, branchId: string, customerId: string,
+    accountId: string, dto: RenewDepositDto, user: UserEntity,
+  ): Promise<AccountEntity> {
+    this.assertScope(user, bankId, branchId);
+    const account = await this.findOne(bankId, branchId, customerId, accountId, user);
+
+    if (!RENEWABLE_DEPOSIT_TYPES.includes(account.accountType)) {
+      throw new BadRequestException(`Only Fixed/Recurring Deposit accounts can be renewed (this is a ${account.accountType} account).`);
+    }
+    if (account.status !== AccountStatus.ACTIVE) {
+      throw new BadRequestException(`Cannot renew an account with status: ${account.status}.`);
+    }
+    const now = new Date();
+    const maturityDate = account.maturityDate ? new Date(account.maturityDate) : null;
+    if (!maturityDate || maturityDate.getTime() > now.getTime()) {
+      throw new BadRequestException(
+        `This account has not matured yet (maturity date: ${maturityDate ? toLocalDateString(maturityDate) : 'not set'}). It can only be renewed on or after maturity.`,
+      );
+    }
+
+    const result = await this.dataSource.transaction((manager) =>
+      renewDeposit(manager, account, dto.newInterestRate, dto.newTenureMonths, user.id),
+    );
+
+    this.logger.log(
+      `[ACCOUNT_RENEWED] ${account.accountNumber} renewed at ${dto.newInterestRate}% for ${dto.newTenureMonths}mo ` +
+      `(effective ${toLocalDateString(result.renewalStartDate)}) by ${user.email}`,
+    );
+
+    // Transparency: the account's own creator (typically the branch staff who
+    // opened it, or a prior renewal's actor) gets notified even though this
+    // was a manual action they themselves may not have performed — e.g. a
+    // different staff member renewing on their colleague's customer. notify()
+    // no-ops silently when recipientId === actorId, so the common case of
+    // renewing your own customer's deposit doesn't self-notify.
+    if (account.createdBy) {
+      await this.notificationsService.notify(account.createdBy, {
+        type: 'DEPOSIT_RENEWED',
+        title: 'Deposit renewed',
+        message: `${account.accountNumber} was renewed to ${dto.newInterestRate}% until ${toLocalDateString(result.newMaturityDate)}.`,
+        link: `/branch/accounts/${account.id}`,
+      }, user.id);
+    }
+
+    return account;
+  }
+
   async remove(
     bankId: string, branchId: string, customerId: string,
     accountId: string, user: UserEntity,
   ): Promise<{ message: string }> {
-    this.assertScope(user, bankId);
+    this.assertScope(user, bankId, branchId);
     const account = await this.findOne(bankId, branchId, customerId, accountId, user);
 
     if (account.currentBalance !== 0)
@@ -166,7 +745,27 @@ export class AccountsService {
     if (account.status !== AccountStatus.CLOSED)
       throw new BadRequestException('Account must be CLOSED before deletion.');
 
-    await this.repo.remove(account);
+    // 🛡️ Transaction history is regulatory retention data — an account that
+    // ever posted so much as one transaction must never be hard-deleted (it
+    // stays CLOSED forever instead). Without this check, TransactionEntity's
+    // RESTRICT FK on accountId would throw a raw, unhandled DB error instead
+    // of a friendly one — this is a real, everyday deletion path (any
+    // erroneously-opened CLOSED zero-balance account), not an edge case.
+    const txnCount = await this.txnRepo.count({ where: { accountId } });
+    if (txnCount > 0) {
+      throw new BadRequestException(
+        `Cannot delete this account — it has ${txnCount} transaction(s) on record, which must be retained. Leave it CLOSED instead of deleting it.`,
+      );
+    }
+
+    try {
+      await this.repo.remove(account);
+    } catch (error: any) {
+      if (error?.code === '23503') {
+        throw new BadRequestException('Cannot delete this account — other records still reference it.');
+      }
+      throw error;
+    }
     this.logger.warn(`[ACCOUNT_DELETED] ${account.accountNumber} deleted by ${user.email}`);
     return { message: `Account ${account.accountNumber} deleted.` };
   }
@@ -175,7 +774,7 @@ export class AccountsService {
     bankId: string, branchId: string, customerId: string,
     accountId: string, dto: CreateTransactionDto, user: UserEntity,
   ): Promise<TransactionEntity> {
-    this.assertScope(user, bankId);
+    this.assertScope(user, bankId, branchId);
     const account = await this.findOne(bankId, branchId, customerId, accountId, user);
 
     if (account.status !== AccountStatus.ACTIVE)
@@ -183,14 +782,69 @@ export class AccountsService {
 
     const amount = Number(dto.amount);
 
+    // Deposit interest is only ever computed live (no cron) — realize it into
+    // the real balance the moment something actually touches the account,
+    // so a withdrawal is always evaluated against the account's true
+    // current value, not a stale principal-only figure. Mirrors exactly how
+    // loan repayments realize accrued interest before allocating a payment.
+    // Covers every interest-bearing type (savings included, not just FD/RD).
+    if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
+      await this.realizeDepositInterest(account, user);
+    }
+
+    const balanceBeforeTxn = Number(account.availableBalance);
+    const channel = (dto.channel as TransactionChannel) ?? TransactionChannel.BRANCH;
+
     if (dto.type === 'DEBIT') {
       if (amount > Number(account.availableBalance))
         throw new BadRequestException(
           `Insufficient balance. Available: ₹${account.availableBalance}, Requested: ₹${amount}.`
         );
+
+      // Product-configured limits — snapshotted onto the account at open
+      // time (see create()). Summed against TODAY's already-posted DEBITs
+      // so these are real daily caps, not per-transaction ones.
+      if (Number(account.dailyWithdrawalLimit) > 0 || Number(account.atmDailyLimit) > 0 || Number(account.onlineTxnDailyLimit) > 0) {
+        const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+        const todaysDebits = await this.txnRepo.find({
+          where: { accountId, type: 'DEBIT' as any, valueDate: MoreThanOrEqual(todayStart) },
+        });
+        const todaysTotal = todaysDebits.reduce((s, t) => s + Number(t.amount), 0);
+        if (Number(account.dailyWithdrawalLimit) > 0 && todaysTotal + amount > Number(account.dailyWithdrawalLimit)) {
+          throw new BadRequestException(
+            `Daily withdrawal limit exceeded. Limit: ₹${account.dailyWithdrawalLimit}, already withdrawn today: ₹${todaysTotal.toFixed(2)}, requested: ₹${amount}.`,
+          );
+        }
+        const channelLimit = channel === TransactionChannel.ATM ? Number(account.atmDailyLimit)
+          : channel === TransactionChannel.ONLINE ? Number(account.onlineTxnDailyLimit)
+          : null;
+        if (channelLimit != null && channelLimit > 0) {
+          const todaysChannelTotal = todaysDebits.filter(t => t.channel === channel).reduce((s, t) => s + Number(t.amount), 0);
+          if (todaysChannelTotal + amount > channelLimit) {
+            throw new BadRequestException(
+              `Daily ${channel} limit exceeded. Limit: ₹${channelLimit}, already used today: ₹${todaysChannelTotal.toFixed(2)}, requested: ₹${amount}.`,
+            );
+          }
+        }
+      }
+
       account.currentBalance   = Number((Number(account.currentBalance)   - amount).toFixed(2));
       account.availableBalance = Number((Number(account.availableBalance) - amount).toFixed(2));
     } else {
+      if (account.maximumBalance != null && Number(account.currentBalance) + amount > Number(account.maximumBalance)) {
+        throw new BadRequestException(
+          `This account's product caps the balance at ₹${account.maximumBalance}. Current: ₹${account.currentBalance}, deposit would exceed the cap by ₹${(Number(account.currentBalance) + amount - Number(account.maximumBalance)).toFixed(2)}.`,
+        );
+      }
+      // Only the account's very first-ever funding must clear the product's
+      // configured minimum opening amount — a ₹0-balance account is always
+      // either brand new or has since been fully drawn down, and either way
+      // this is the moment that matters for the rule.
+      if (Number(account.currentBalance) === 0 && account.minimumOpeningAmount != null && amount < Number(account.minimumOpeningAmount)) {
+        throw new BadRequestException(
+          `This account's product requires a minimum opening deposit of ₹${account.minimumOpeningAmount}. Requested: ₹${amount}.`,
+        );
+      }
       account.currentBalance   = Number((Number(account.currentBalance)   + amount).toFixed(2));
       account.availableBalance = Number((Number(account.availableBalance) + amount).toFixed(2));
     }
@@ -199,13 +853,63 @@ export class AccountsService {
     account.updatedBy = user.id;
     await this.repo.save(account);
 
+    // Non-maintenance penalty — charged once, the moment a DEBIT crosses the
+    // account BELOW its configured MAB (not on every subsequent transaction
+    // while it stays below, and not on a CREDIT that doesn't fix it). Product
+    // is looked up live here rather than snapshotted onto the account since
+    // this only runs on the (rare) threshold-crossing transaction, not the
+    // hot path every transaction takes.
+    if (dto.type === 'DEBIT' && Number(account.minimumBalance) > 0
+        && balanceBeforeTxn >= Number(account.minimumBalance) && Number(account.availableBalance) < Number(account.minimumBalance)
+        && account.productId) {
+      const product = await this.productRepo.findOne({ where: { id: account.productId } });
+      if (product && product.penaltyChargeType && product.penaltyChargeType !== 'NONE' && Number(product.penaltyChargeValue) > 0) {
+        const shortfall = Number(account.minimumBalance) - Number(account.availableBalance);
+        const penalty = product.penaltyChargeType === 'FLAT'
+          ? Number(product.penaltyChargeValue)
+          : Number((shortfall * (Number(product.penaltyChargeValue) / 100)).toFixed(2));
+        if (penalty > 0) {
+          account.currentBalance   = Number((Number(account.currentBalance)   - penalty).toFixed(2));
+          account.availableBalance = Number((Number(account.availableBalance) - penalty).toFixed(2));
+          await this.repo.save(account);
+          const penaltyTxn = new TransactionEntity();
+          penaltyTxn.accountId         = accountId;
+          penaltyTxn.bankId            = bankId;
+          penaltyTxn.transactionNumber = generateReference('TXN');
+          penaltyTxn.type              = 'DEBIT' as any;
+          penaltyTxn.amount            = penalty;
+          penaltyTxn.note              = `Non-maintenance penalty — balance fell below the ₹${account.minimumBalance} MAB.`;
+          penaltyTxn.channel           = TransactionChannel.BRANCH;
+          penaltyTxn.valueDate         = new Date();
+          penaltyTxn.runningBalanceSnapshot = account.currentBalance;
+          penaltyTxn.createdBy         = user.id;
+          penaltyTxn.updatedBy         = user.id;
+          await this.txnRepo.save(penaltyTxn);
+          this.logger.log(`[MAB_PENALTY] ₹${penalty} charged on ${account.accountNumber} — balance ₹${account.availableBalance} below MAB ₹${account.minimumBalance}`);
+        }
+      }
+    }
+
+    // Transaction references are purely a display/lookup convenience (see
+    // TransactionEntity.transactionNumber) — not a gapless audited sequence
+    // the way CIF/loan/account numbers are. Generating it via
+    // NumberRangeService would take a pessimistic-write lock on one shared
+    // counter row per bank on every single posted transaction — the
+    // highest-volume call in the app — serializing concurrent tellers
+    // against each other for no real benefit. A lock-free reference avoids
+    // that hot-row contention entirely.
+    const transactionNumber = generateReference('TXN');
+
     const txn = new TransactionEntity();
     txn.accountId              = accountId;
     txn.bankId                 = bankId;
+    txn.transactionNumber      = transactionNumber;
     txn.type                   = dto.type as any;
     txn.amount                 = amount;
     txn.note                   = dto.note ?? null;
     txn.reference              = dto.reference ?? null;
+    txn.channel                = (dto.channel as any) ?? TransactionChannel.BRANCH;
+    txn.valueDate              = dto.valueDate ? new Date(dto.valueDate) : new Date();
     txn.runningBalanceSnapshot = account.currentBalance;
     txn.createdBy              = user.id;
     txn.updatedBy              = user.id;
@@ -215,5 +919,47 @@ export class AccountsService {
       `[TXN] ${dto.type} ₹${amount} on ${account.accountNumber} by ${user.email} | Bal: ${account.currentBalance}`
     );
     return saved;
+  }
+
+  /**
+   * Manual "Calculate & Apply Interest" — the always-available fallback for
+   * whenever no automatic schedule (platform or bank tier — see
+   * InterestCreditingService) covers this account. Reachable by anyone who
+   * already holds Credit/Debit rights on this page (accounting:create/update
+   * — same gate, not the 'system-jobs' one, so Branch Staff can use it too;
+   * they're the ones actually handling these accounts for customers).
+   *
+   * Always recomputes fresh server-side — never trusts whatever
+   * account-detail's live preview last showed, exactly like every other
+   * persist path in this file. No-ops cleanly (type: 'NONE') if nothing is
+   * due right now rather than erroring, so the frontend can show a plain
+   * "nothing to apply" result instead of a failure.
+   */
+  async applyInterest(
+    bankId: string, branchId: string, customerId: string,
+    accountId: string, user: UserEntity,
+  ): Promise<{ type: 'DEPOSIT' | 'LOAN' | 'NONE'; amountApplied: number; newBalance?: number; newInterestOutstanding?: number }> {
+    this.assertScope(user, bankId, branchId);
+    const account = await this.findOne(bankId, branchId, customerId, accountId, user);
+
+    if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
+      if (account.status !== AccountStatus.ACTIVE) {
+        throw new BadRequestException(`Cannot apply interest to an account with status: ${account.status}.`);
+      }
+      const credited = await this.realizeDepositInterest(account, user, 'Interest credited (manual)');
+      return { type: 'DEPOSIT', amountApplied: credited, newBalance: Number(account.currentBalance) };
+    }
+
+    const loanRepo = this.dataSource.getRepository(LoanApplicationEntity);
+    const loan = await loanRepo.findOne({ where: { loanAccountId: account.id } });
+    if (loan && loan.status === 'DISBURSED' && loan.principalOutstanding != null) {
+      const result = await realizeLoanAccrual(this.dataSource.manager, loan, user.id);
+      if (result.amountApplied > 0) {
+        this.logger.log(`[LOAN_INTEREST_APPLIED] ₹${result.amountApplied} on loan ${loan.id} (account ${account.accountNumber}) by ${user.email}`);
+      }
+      return { type: 'LOAN', amountApplied: result.amountApplied, newInterestOutstanding: result.newInterestOutstanding };
+    }
+
+    return { type: 'NONE', amountApplied: 0 };
   }
 }

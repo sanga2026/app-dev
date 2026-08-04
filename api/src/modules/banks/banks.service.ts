@@ -15,9 +15,17 @@ import { Repository } from 'typeorm';
 import slugify from 'slugify';
 
 // Entities & Enums
-import { BankEntity } from './entities/bank.entity';
+import { BankEntity, BankDeploymentStatus } from './entities/bank.entity';
+import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { AccountProductEntity } from '../account-products/entities/account-product.entity';
+import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
+import { NumberRangeEntity } from '../number-ranges/entities/number-range.entity';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { BankDeployment } from '../../common/utils/bank-deployment.util';
+import { BankSubscriptionService } from './bank-subscription.service';
+import { BillingCycle } from './entities/bank-subscription.entity';
+import { RecordLockService } from '../record-locks/record-lock.service';
 
 // DTOs
 import { CreateBankDto } from './dto/create-bank.dto';
@@ -28,12 +36,50 @@ import { UpdateBankDto } from './dto/update-bank.dto';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 
 @Injectable()
-export class BankService {
-  private readonly logger = new Logger(BankService.name);
+export class BanksService {
+  private readonly logger = new Logger(BanksService.name);
+
+  private readonly BASELINE_NUMBER_RANGE_TYPES = ['BRANCH', 'CUSTOMER', 'SAVINGS', 'LOAN', 'LOAN_ACCOUNT'];
+
+  // Fields a bank profile update (PATCH /banks/:id/update) may never touch,
+  // even though the caller legitimately holds `banks.update` for their own
+  // institution. Changing any of these after the bank has real
+  // transactions/branches would corrupt consolidated reporting or break a
+  // uniqueness guarantee.
+  //
+  // Two other things that used to be self-service-editable here —
+  // deploymentStatus and subscriptionPlan — don't need a runtime check at
+  // all anymore: they're simply not fields UpdateBankDto declares, and the
+  // global ValidationPipe runs with `forbidNonWhitelisted: true` (main.ts),
+  // so a request body containing either one is rejected with a 400 before
+  // it ever reaches this method. Deploy status only moves through
+  // deploy()/undeploy() below; subscription plan only through
+  // BankSubscriptionService.changePlan().
+  // Note: 'slug' isn't even a field UpdateBankDto declares (it's
+  // server-generated, never user-submittable — see CreateBankDto), so it
+  // can never actually appear in `dto` below; it's kept in this list only
+  // as a documentation/defense-in-depth marker, hence the plain string[]
+  // typing rather than `keyof UpdateBankDto`.
+  private readonly immutableFields: string[] = [
+    'slug', 'taxIdentifier', 'registrationNumber', 'ifscPrefix', 'rbiLicenseNumber',
+    'panNumber', 'baseCurrency', 'timezone', 'bankCategory',
+  ];
 
   constructor(
     @InjectRepository(BankEntity)
     private readonly bankRepo: Repository<BankEntity>,
+    @InjectRepository(BranchEntity)
+    private readonly branchRepo: Repository<BranchEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
+    @InjectRepository(AccountProductEntity)
+    private readonly accountProductRepo: Repository<AccountProductEntity>,
+    @InjectRepository(BankProductEntity)
+    private readonly bankProductRepo: Repository<BankProductEntity>,
+    @InjectRepository(NumberRangeEntity)
+    private readonly numberRangeRepo: Repository<NumberRangeEntity>,
+    private readonly subscriptionService: BankSubscriptionService,
+    private readonly recordLockService: RecordLockService,
   ) {}
 
   /**
@@ -44,60 +90,98 @@ export class BankService {
 
 async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
   try {
-    // 1. Normalize Inputs (Prevention of case-sensitivity duplicates)
-    const normalizedTaxId = dto.taxIdentifier.trim().toUpperCase();
-    const normalizedIfsc = dto.ifscPrefix.trim().toUpperCase();
-    
-    // 🛡️ HACKER-FREE SLUG: Append TaxID slice to allow duplicate bank names while keeping URLs unique
+    // 1. Normalize Inputs — IFSC Prefix and Tax ID (GSTIN/PAN) are both
+    // optional: many cooperative banks/credit societies aren't NEFT/RTGS
+    // participants (no IFSC) and/or fall below the GST registration
+    // threshold (no GSTIN), and shouldn't be blocked from onboarding for it.
+    const normalizedTaxId = dto.taxIdentifier ? dto.taxIdentifier.trim().toUpperCase() : null;
+    const normalizedIfsc = dto.ifscPrefix ? dto.ifscPrefix.trim().toUpperCase() : null;
+    const normalizedRbiLicense = dto.rbiLicenseNumber ? dto.rbiLicenseNumber.trim().toUpperCase() : null;
+    const normalizedSwift = dto.swiftCode ? dto.swiftCode.trim().toUpperCase() : null;
+    const normalizedPan = dto.panNumber ? dto.panNumber.trim().toUpperCase() : null;
+
+    // 🛡️ HACKER-FREE SLUG: Append TaxID slice to allow duplicate bank names
+    // while keeping URLs unique; fall back to a short random suffix when
+    // there's no Tax ID to slice from.
     const baseSlug = slugify(dto.name, { lower: true, strict: true, trim: true });
-    const bankSlug = `${baseSlug}-${normalizedTaxId.slice(-4)}`;
+    const slugSuffix = normalizedTaxId ? normalizedTaxId.slice(-4) : Math.random().toString(36).slice(2, 6);
+    const bankSlug = `${baseSlug}-${slugSuffix}`;
 
     // 2. SURGICAL DUPLICATE CHECK (Check individual regulatory unique fields)
-    const existing = await this.bankRepo.findOne({
-      where: [
-        { slug: bankSlug }, 
-        { taxIdentifier: normalizedTaxId },
-        { ifscPrefix: normalizedIfsc }
-      ],
-    });
+    // — only ever check a field that was actually provided; two banks that
+    // both omit their Tax ID (or IFSC Prefix) must never collide with each
+    // other just because they share a null value.
+    const dupeConditions: any[] = [{ slug: bankSlug }];
+    if (normalizedTaxId) dupeConditions.push({ taxIdentifier: normalizedTaxId });
+    if (normalizedIfsc) dupeConditions.push({ ifscPrefix: normalizedIfsc });
+    if (normalizedRbiLicense) dupeConditions.push({ rbiLicenseNumber: normalizedRbiLicense });
+    if (normalizedSwift) dupeConditions.push({ swiftCode: normalizedSwift });
+    if (normalizedPan) dupeConditions.push({ panNumber: normalizedPan });
+
+    const existing = await this.bankRepo.findOne({ where: dupeConditions });
 
     if (existing) {
       // 🕵️ Pinpoint exactly which unique constraint was violated
       let conflictDetail = `Bank name '${dto.name}' is already registered with a similar profile.`;
-      
-      if (existing.taxIdentifier === normalizedTaxId) {
+
+      if (normalizedTaxId && existing.taxIdentifier === normalizedTaxId) {
         conflictDetail = `Tax ID (GSTIN/PAN) '${normalizedTaxId}' is already linked to another institution.`;
-      } else if (existing.ifscPrefix === normalizedIfsc) {
+      } else if (normalizedIfsc && existing.ifscPrefix === normalizedIfsc) {
         conflictDetail = `IFSC Prefix '${normalizedIfsc}' is already in use by another bank.`;
+      } else if (normalizedRbiLicense && existing.rbiLicenseNumber === normalizedRbiLicense) {
+        conflictDetail = `RBI License Number '${normalizedRbiLicense}' is already linked to another institution.`;
+      } else if (normalizedSwift && existing.swiftCode === normalizedSwift) {
+        conflictDetail = `SWIFT Code '${normalizedSwift}' is already in use by another bank.`;
+      } else if (normalizedPan && existing.panNumber === normalizedPan) {
+        conflictDetail = `PAN '${normalizedPan}' is already linked to another institution.`;
       }
 
       throw new ConflictException(conflictDetail);
     }
 
     // 3. CREATE ENTITY
+    // New tenants always start in DRAFT — blocked from real banking
+    // activity (see BankDeployment.assertDeployed()) until an admin runs
+    // the deploy checklist (branches/staff/products/number ranges) via
+    // POST /banks/:id/deploy.
+    // planId/billingCycle/promoCode are billing fields for
+    // BankSubscriptionEntity, not columns on BankEntity itself —
+    // destructured out here so they're never accidentally spread onto the
+    // bank row.
+    const { planId, billingCycle, promoCode, ...bankFields } = dto;
     const bank = this.bankRepo.create({
-      ...dto,
+      ...bankFields,
       slug: bankSlug,
       taxIdentifier: normalizedTaxId,
       ifscPrefix: normalizedIfsc,
+      rbiLicenseNumber: normalizedRbiLicense,
+      swiftCode: normalizedSwift,
+      panNumber: normalizedPan,
+      baseCurrency: dto.baseCurrency ? dto.baseCurrency.trim().toUpperCase() : 'INR',
       isActive: true,
-      settings: { 
-        ...dto.settings, // Preserve any other settings passed
-        subscriptionPlan: dto.subscriptionPlan 
-      },
+      deploymentStatus: BankDeploymentStatus.DRAFT,
       createdBy: requester.id,
       updatedBy: requester.id,
     });
 
     const savedBank = await this.bankRepo.save(bank);
-    
+
+    // 4. PROVISION BILLING: snapshot the chosen plan's current catalog
+    // terms onto a dedicated subscription row. See BankSubscriptionEntity
+    // for why this is a snapshot rather than a live reference to the
+    // catalog, and BankSubscriptionService.calculateCharge() for how the
+    // resulting charge is derived from usage.
+    const subscription = await this.subscriptionService.createForBank(
+      savedBank.id, planId, billingCycle ?? BillingCycle.MONTHLY, requester.id, promoCode,
+    );
+
     this.logger.log(`[TENANT_ONBOARD_SUCCESS]: ${savedBank.name} provisioned with Slug: ${savedBank.slug}`);
 
-    // 4. RETURN SUCCESSFUL RICH RESPONSE
+    // 5. RETURN SUCCESSFUL RICH RESPONSE
     return {
       success: true,
-      message: `Institution '${savedBank.name}' has been successfully provisioned on the ${dto.subscriptionPlan} plan.`,
-      data: savedBank,
+      message: `Institution '${savedBank.name}' has been successfully provisioned.`,
+      data: { ...savedBank, subscription },
     };
 
   } catch (error) {
@@ -120,27 +204,41 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
   async create(dto: CreateBankDto, requester: UserEntity) {
     try {
       const bankSlug = slugify(dto.name, { lower: true, strict: true, trim: true });
-      const normalizedTaxId = dto.taxIdentifier.trim().toUpperCase();
+      // Tax ID is optional (see onboardTenant() for why) — don't crash on
+      // absence, and don't let two banks that both omit it collide.
+      const normalizedTaxId = dto.taxIdentifier ? dto.taxIdentifier.trim().toUpperCase() : null;
+      const normalizedRbiLicense = dto.rbiLicenseNumber ? dto.rbiLicenseNumber.trim().toUpperCase() : null;
+      const normalizedSwift = dto.swiftCode ? dto.swiftCode.trim().toUpperCase() : null;
+      const normalizedPan = dto.panNumber ? dto.panNumber.trim().toUpperCase() : null;
 
-      const existing = await this.bankRepo.findOne({
-        where: [{ slug: bankSlug }, { taxIdentifier: normalizedTaxId }],
-      });
+      const dupeConditions: any[] = [{ slug: bankSlug }];
+      if (normalizedTaxId) dupeConditions.push({ taxIdentifier: normalizedTaxId });
+      if (normalizedRbiLicense) dupeConditions.push({ rbiLicenseNumber: normalizedRbiLicense });
+      if (normalizedSwift) dupeConditions.push({ swiftCode: normalizedSwift });
+      if (normalizedPan) dupeConditions.push({ panNumber: normalizedPan });
+
+      const existing = await this.bankRepo.findOne({ where: dupeConditions });
 
       if (existing) {
-        throw new ConflictException('A bank with this Name or Tax ID already exists.');
+        throw new ConflictException('A bank with this Name, Tax ID, RBI License Number, PAN, or SWIFT Code already exists.');
       }
 
       const bank = this.bankRepo.create({
         ...dto,
         slug: bankSlug,
         taxIdentifier: normalizedTaxId,
+        rbiLicenseNumber: normalizedRbiLicense,
+        swiftCode: normalizedSwift,
+        panNumber: normalizedPan,
+        baseCurrency: dto.baseCurrency ? dto.baseCurrency.trim().toUpperCase() : 'INR',
         isActive: true,
+        deploymentStatus: BankDeploymentStatus.DRAFT,
         createdBy: requester.id,
         updatedBy: requester.id,
       });
 
       const saved = await this.bankRepo.save(bank);
-      
+
       return {
         success: true,
         message: `Bank '${saved.name}' created successfully.`,
@@ -157,14 +255,41 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
    * 📊 FIND ALL: Global list for SUPER_ADMIN
    * 🚀 ADJUSTED: Supports limit/offset for Angular Table performance
    */
-  async findAll(limit: number = 10, offset: number = 0) {
+  async findAll(limit: number = 10, offset: number = 0, userContext?: UserEntity, search?: string, isActive?: boolean) {
     try {
-      const [banks, total] = await this.bankRepo.findAndCount({
-        take: limit,
-        skip: offset,
-        relations: ['creator', 'creator.role', 'updater', 'updater.role'],
-        order: { name: 'ASC' },
-      });
+      // 🛡️ TENANT SCOPING: non-platform callers (Bank Admin, Branch Manager/Staff)
+      // only ever get their own bank back — this is a platform-wide list endpoint,
+      // not something any tenant role should be able to enumerate freely.
+      const isPlatformUser = userContext && TenantScope.isPlatformUser(userContext);
+
+      const query = this.bankRepo
+        .createQueryBuilder('bank')
+        .leftJoinAndSelect('bank.creator', 'creator')
+        .leftJoinAndSelect('creator.role', 'creatorRole')
+        .leftJoinAndSelect('bank.updater', 'updater')
+        .leftJoinAndSelect('updater.role', 'updaterRole')
+        // 1:1 join — one extra row per bank, negligible cost — needed so
+        // the list table's Plan badge can render bank.subscription.plan.
+        .leftJoinAndSelect('bank.subscription', 'subscription');
+
+      if (userContext && !isPlatformUser) {
+        query.andWhere('bank.id = :bankId', { bankId: userContext.bankId ?? null });
+      }
+
+      if (search) {
+        query.andWhere(
+          '(bank.name ILIKE :s OR bank.ifscPrefix ILIKE :s OR bank.slug ILIKE :s)',
+          { s: `%${search}%` },
+        );
+      }
+
+      if (isActive !== undefined) {
+        query.andWhere('bank.isActive = :isActive', { isActive });
+      }
+
+      query.orderBy('bank.name', 'ASC').take(limit).skip(offset);
+
+      const [banks, total] = await query.getManyAndCount();
 
       return {
         success: true,
@@ -191,7 +316,7 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
 
       const bank = await this.bankRepo.findOne({
         where: searchCriteria,
-        relations: ['creator', 'creator.role', 'updater', 'updater.role'],
+        relations: ['creator', 'creator.role', 'updater', 'updater.role', 'subscription'],
       });
 
       if (!bank) {
@@ -199,11 +324,9 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
       }
 
       // 🔒 IAM SECURITY: Verify roleType based on DB schema
-      if (userContext && userContext.roleType !== UserRole.SUPER_ADMIN) {
-        if (bank.id !== userContext.bankId) {
-          this.logger.warn(`[SECURITY_ALERT] Tenant Bypass Attempt: ${userContext.email} -> ${bank.slug}`);
-          throw new ForbiddenException('Access Denied: This institution belongs to another tenant.');
-        }
+      if (userContext && !TenantScope.isPlatformUser(userContext) && bank.id !== userContext.bankId) {
+        this.logger.warn(`[SECURITY_ALERT] Tenant Bypass Attempt: ${userContext.email} -> ${bank.slug}`);
+        throw new ForbiddenException('Access Denied: This institution belongs to another tenant.');
       }
 
       return {
@@ -225,10 +348,18 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
       const result = await this.findOne(id);
       const bank = result.data;
 
-      // 🛡️ SECURITY: Immutable field protection
-      const immutableFields = ['slug', 'taxIdentifier', 'registrationNumber', 'ifscPrefix'];
-      const violations = immutableFields.filter(key => 
-        dto[key as keyof UpdateBankDto] && 
+      // 🛡️ EDIT-LOCK GUARD: someone else has this bank's profile open for
+      // editing right now.
+      await this.recordLockService.checkLock('banks', id, requester, bank.name);
+
+      // 🛡️ SECURITY: Immutable field protection — see `this.immutableFields`
+      // for what's blocked and why. A field only counts as a violation if
+      // the caller actually tried to CHANGE it (comparing against the
+      // current value) — re-submitting the form with its existing values
+      // unchanged, which every edit form in this app does for fields it
+      // doesn't let the user touch, must not be treated as an attack.
+      const violations = this.immutableFields.filter(key =>
+        dto[key as keyof UpdateBankDto] &&
         dto[key as keyof UpdateBankDto]?.toString().toLowerCase() !== bank[key as keyof BankEntity]?.toString().toLowerCase()
       );
 
@@ -238,12 +369,12 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
 
       const merged = this.bankRepo.merge(bank, {
         ...dto,
-        metadata: dto.metadata ? { ...bank.metadata, ...dto.metadata } : bank.metadata,
-        settings: dto.settings ? { ...bank.settings, ...dto.settings } : bank.settings,
         updatedBy: requester.id,
       });
 
       const saved = await this.bankRepo.save(merged);
+
+      await this.recordLockService.release('banks', id, requester);
 
       return {
         success: true,
@@ -262,7 +393,12 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
    */
   async updateStatus(id: string, isActive: boolean, user: UserEntity) {
     try {
-      const result = await this.findOne(id);
+      // Passing `user` here (not just the controller's own bankId resolution)
+      // is defense in depth — findOne()'s own tenant check is what actually
+      // stops a non-platform caller from reaching another bank's row if this
+      // service method is ever called from anywhere other than the
+      // already-scoped controller route above.
+      const result = await this.findOne(id, user);
       const bank = result.data;
 
       bank.isActive = isActive;
@@ -281,6 +417,214 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[BANK_STATUS_ERROR]: ${getErrorMessage(error)}`);
       throw new InternalServerErrorException('Failed to change bank operational status.');
+    }
+  }
+
+  /**
+   * 🚦 DEPLOY CHECKLIST: minimum viable setup a bank needs before its
+   * branches/tenants can start real banking activity. Reports every failing
+   * check at once rather than stopping at the first, so an admin can fix
+   * everything in one pass instead of hitting the endpoint repeatedly.
+   */
+  async getDeployChecklist(id: string, user: UserEntity) {
+    const result = await this.findOne(id, user);
+    const bank = result.data;
+
+    const activeBranches = await this.branchRepo.find({
+      where: { bankId: bank.id, isActive: true },
+      select: ['id', 'name'],
+    });
+    const hasBranch = activeBranches.length > 0;
+
+    let unstaffedBranches: string[] = [];
+    if (hasBranch) {
+      const staffed = await this.userRepo
+        .createQueryBuilder('u')
+        .select('u.branchId', 'branchId')
+        .where('u.branchId IN (:...ids)', { ids: activeBranches.map((b) => b.id) })
+        .andWhere('u.isActive = true')
+        .groupBy('u.branchId')
+        .getRawMany();
+      const staffedIds = new Set(staffed.map((s) => s.branchId));
+      unstaffedBranches = activeBranches.filter((b) => !staffedIds.has(b.id)).map((b) => b.name);
+    }
+    const allBranchesStaffed = hasBranch && unstaffedBranches.length === 0;
+
+    // Deliberately excludes platform-level global templates (bankId: null) —
+    // this checks whether THIS bank has configured its own product, not
+    // whether one happens to be reusable from the platform catalog.
+    const [accountProductCount, bankProductCount] = await Promise.all([
+      this.accountProductRepo.count({ where: { bankId: bank.id, isActive: true } }),
+      this.bankProductRepo.count({ where: { bankId: bank.id, isActive: true } }),
+    ]);
+    const hasProducts = accountProductCount > 0 || bankProductCount > 0;
+
+    const ranges = await this.numberRangeRepo.find({
+      where: { bankId: bank.id, isActive: true },
+      select: ['type'],
+    });
+    const presentTypes = new Set(ranges.map((r) => r.type));
+    const missingRangeTypes = this.BASELINE_NUMBER_RANGE_TYPES.filter((t) => !presentTypes.has(t));
+    const hasNumberRanges = missingRangeTypes.length === 0;
+
+    // Labels/detail text are composed client-side (translatable) from this
+    // structured `meta` — the API only reports counts/facts, never prose.
+    const checklist = [
+      {
+        key: 'BRANCH',
+        passed: hasBranch,
+        meta: { activeBranchCount: activeBranches.length },
+      },
+      {
+        key: 'BRANCH_STAFF',
+        passed: allBranchesStaffed,
+        meta: { hasBranch, unstaffedBranchNames: unstaffedBranches },
+      },
+      {
+        key: 'PRODUCTS',
+        passed: hasProducts,
+        meta: { accountProductCount, bankProductCount },
+      },
+      {
+        key: 'NUMBER_RANGES',
+        passed: hasNumberRanges,
+        meta: { missingTypes: missingRangeTypes },
+      },
+    ];
+
+    return {
+      success: true,
+      data: {
+        deploymentStatus: BankDeployment.getStatus(bank),
+        ready: checklist.every((c) => c.passed),
+        checklist,
+      },
+    };
+  }
+
+  /**
+   * 🚀 DEPLOY: flips a DRAFT bank to ACTIVE once every checklist item
+   * passes. This is the ONLY code path allowed to set deploymentStatus to
+   * ACTIVE — see `immutableFields`/UpdateBankDto for why the generic
+   * profile-update endpoint can never reach this column.
+   */
+  async deploy(id: string, user: UserEntity) {
+    const checklistResult = await this.getDeployChecklist(id, user);
+    const { ready, checklist } = checklistResult.data;
+
+    if (!ready) {
+      return {
+        success: false,
+        message: 'This bank is not ready to deploy yet — resolve the items below first.',
+        data: { deploymentStatus: BankDeploymentStatus.DRAFT, ready: false, checklist },
+      };
+    }
+
+    const result = await this.findOne(id, user);
+    const bank = result.data;
+    bank.deploymentStatus = BankDeploymentStatus.ACTIVE;
+    bank.updatedBy = user.id;
+    const saved = await this.bankRepo.save(bank);
+
+    this.logger.log(`[BANK_DEPLOYED]: ${saved.name} moved to ACTIVE by ${user.email}`);
+
+    return {
+      success: true,
+      message: `'${saved.name}' has been deployed. Tenants can now start banking activities.`,
+      data: { deploymentStatus: BankDeploymentStatus.ACTIVE, ready: true, checklist },
+    };
+  }
+
+  /**
+   * ⏸️ UNDEPLOY: moves an ACTIVE bank back to DRAFT, re-blocking new
+   * customer/account/loan activity (see BankDeployment.assertDeployed()).
+   * Deliberately does NOT touch any child entity (branches, users, roles,
+   * number ranges, products) — undeploying pauses new banking activity, it
+   * is not a bank-wide deactivation. Re-deploying afterwards works
+   * immediately since the underlying setup is untouched.
+   */
+  async undeploy(id: string, user: UserEntity) {
+    const result = await this.findOne(id, user);
+    const bank = result.data;
+
+    if (BankDeployment.getStatus(bank) === BankDeploymentStatus.DRAFT) {
+      return {
+        success: true,
+        message: `'${bank.name}' is already in Draft.`,
+        data: { deploymentStatus: BankDeploymentStatus.DRAFT },
+      };
+    }
+
+    bank.deploymentStatus = BankDeploymentStatus.DRAFT;
+    bank.updatedBy = user.id;
+    const saved = await this.bankRepo.save(bank);
+
+    this.logger.warn(`[BANK_UNDEPLOYED]: ${saved.name} moved back to DRAFT by ${user.email}`);
+
+    return {
+      success: true,
+      message: `'${saved.name}' has been moved back to Draft. New customer, account, and loan activity is blocked until it's deployed again.`,
+      data: { deploymentStatus: BankDeploymentStatus.DRAFT },
+    };
+  }
+
+  /**
+   * 🗑️ DELETE: soft-deletes a bank (sets deletedAt/deletedBy — see
+   * BaseBankingEntity — it's never physically removed from the database;
+   * banking/regulatory retention rules mean a tenant's historical record
+   * can never simply vanish). Guarded per
+   * [[feedback_referential_integrity_pattern]]: refuses to delete while
+   * any child branch or user still exists, and refuses entirely once the
+   * bank has ever gone live (ACTIVE) — a deployed institution can have
+   * real transaction history even after its branches/users are later
+   * removed, so deployment status is checked independently of the
+   * branch/user counts. The only banks this can ever remove are DRAFT
+   * mistakes with nothing built under them yet; anything further along
+   * must go through `updateStatus()` (suspend) instead.
+   */
+  async remove(id: string, user: UserEntity) {
+    try {
+      const result = await this.findOne(id, user);
+      const bank = result.data;
+
+      if (BankDeployment.getStatus(bank) === BankDeploymentStatus.ACTIVE) {
+        throw new BadRequestException(
+          `'${bank.name}' has been deployed and may have real banking activity under it. Deployed institutions cannot be deleted — use Suspend instead to block further activity.`,
+        );
+      }
+
+      const [branchCount, userCount] = await Promise.all([
+        this.branchRepo.count({ where: { bankId: bank.id } }),
+        this.userRepo.count({ where: { bankId: bank.id } }),
+      ]);
+
+      if (branchCount > 0) {
+        throw new ConflictException(
+          `Cannot delete '${bank.name}': ${branchCount} branch${branchCount === 1 ? '' : 'es'} still exist under this institution. Remove them first.`,
+        );
+      }
+      if (userCount > 0) {
+        throw new ConflictException(
+          `Cannot delete '${bank.name}': ${userCount} user${userCount === 1 ? '' : 's'} ${userCount === 1 ? 'is' : 'are'} still assigned to this institution. Remove them first.`,
+        );
+      }
+
+      bank.deletedBy = user.id;
+      await this.bankRepo.softRemove(bank);
+
+      this.logger.warn(`[BANK_DELETED]: ${bank.name} (${bank.id}) soft-deleted by ${user.email}`);
+
+      return { success: true, message: `'${bank.name}' has been deleted.` };
+    } catch (error) {
+      // Defense-in-depth: if a DB-level FK constraint fires despite the
+      // pre-checks above (e.g. a child table this method doesn't know
+      // about yet), surface it as a clear conflict rather than a raw 500.
+      if (error instanceof HttpException) throw error;
+      if ((error as any).code === '23503') {
+        throw new ConflictException(`Cannot delete this bank: related records still reference it.`);
+      }
+      this.logger.error(`[BANK_DELETE_ERROR]: ${getErrorMessage(error)}`);
+      throw new InternalServerErrorException('Failed to delete bank.');
     }
   }
 

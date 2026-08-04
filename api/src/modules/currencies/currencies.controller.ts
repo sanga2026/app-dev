@@ -4,8 +4,7 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserEntity } from '../users/entities/user.entity';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrenciesService } from './currencies.service';
 import { CreateCurrencyDto, UpdateCurrencyDto } from './dto/currency.dto';
 
@@ -17,6 +16,7 @@ export class CurrenciesController {
   constructor(private readonly service: CurrenciesService) {}
 
   @Get()
+  @RequirePermissions('currencies', 'read')
   @ApiOperation({ summary: 'List all currencies' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   findAll(@Query('activeOnly') activeOnly?: string) {
@@ -24,36 +24,37 @@ export class CurrenciesController {
   }
 
   @Get(':code')
+  @RequirePermissions('currencies', 'read')
   @ApiOperation({ summary: 'Get currency by code' })
   findOne(@Param('code') code: string) {
     return this.service.findOne(code);
   }
 
   @Post()
-  @ApiOperation({ summary: 'Create currency (Super Admin only)' })
-  create(@Body() dto: CreateCurrencyDto, @CurrentUser() user: UserEntity) {
-    return this.service.create(dto, user);
+  @RequirePermissions('currencies', 'create')
+  @ApiOperation({ summary: 'Create currency' })
+  create(@Body() dto: CreateCurrencyDto) {
+    return this.service.create(dto);
   }
 
   @Patch(':code')
-  @ApiOperation({ summary: 'Update currency (Super Admin only)' })
-  update(
-    @Param('code') code: string,
-    @Body() dto: UpdateCurrencyDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    return this.service.update(code, dto, user);
+  @RequirePermissions('currencies', 'update')
+  @ApiOperation({ summary: 'Update currency' })
+  update(@Param('code') code: string, @Body() dto: UpdateCurrencyDto) {
+    return this.service.update(code, dto);
   }
 
   @Patch(':code/status')
+  @RequirePermissions('currencies', 'update')
   @ApiOperation({ summary: 'Toggle currency active status' })
-  toggleStatus(@Param('code') code: string, @CurrentUser() user: UserEntity) {
-    return this.service.toggleStatus(code, user);
+  toggleStatus(@Param('code') code: string) {
+    return this.service.toggleStatus(code);
   }
 
   @Delete(':code')
-  @ApiOperation({ summary: 'Delete currency (Super Admin only)' })
-  remove(@Param('code') code: string, @CurrentUser() user: UserEntity) {
-    return this.service.remove(code, user);
+  @RequirePermissions('currencies', 'delete')
+  @ApiOperation({ summary: 'Delete currency' })
+  remove(@Param('code') code: string) {
+    return this.service.remove(code);
   }
 }

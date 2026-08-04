@@ -6,11 +6,12 @@ import { HttpClient } from '@angular/common/http';
 import { DialogModule } from 'primeng/dialog';
 import { Subject } from 'rxjs';
 import { takeUntil, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
+import { TranslateModule } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-customer-search-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule],
+  imports: [CommonModule, FormsModule, DialogModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
 <p-dialog [(visible)]="visible" (visibleChange)="visibleChange.emit($event)"
@@ -26,8 +27,8 @@ import { takeUntil, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/o
           <i class="pi pi-search text-primary-600 dark:text-primary-400"></i>
         </div>
         <div>
-          <p class="font-bold text-slate-900 dark:text-white">Find Customer</p>
-          <p class="text-xs text-slate-400">Search by name, phone, CIF or document number</p>
+          <p class="font-bold text-slate-900 dark:text-white">{{ 'DASHBOARD.QUICK_ACTIONS.FIND_CUSTOMER' | translate }}</p>
+          <p class="text-xs text-slate-400">{{ 'CUSTOMER_SEARCH_MODAL.SUBTITLE' | translate }}</p>
         </div>
       </div>
       <button (click)="close()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors">
@@ -37,11 +38,11 @@ import { takeUntil, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/o
 
     <!-- Search input -->
     <div class="px-5 pt-4 pb-2">
-      <div class="relative">
-        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+      <div class="input-icon-wrap">
+        <i class="pi pi-search"></i>
         <input type="text" [(ngModel)]="query" (ngModelChange)="onQueryChange($event)"
-               placeholder="Type name, phone, CIF..." autofocus
-               class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700
+               [placeholder]="'CUSTOMER_SEARCH_MODAL.INPUT_PLACEHOLDER' | translate" autofocus
+               class="w-full pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700
                       bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100
                       text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
                       transition-all" />
@@ -52,19 +53,19 @@ import { takeUntil, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/o
     </div>
 
     <!-- Results -->
-    <div class="overflow-y-auto max-h-72 custom-scrollbar px-3 pb-4">
+    <div class="overflow-y-auto max-h-72 modal-scrollbar px-3 pb-4">
 
       <!-- Initial state -->
       <div *ngIf="!query" class="py-8 text-center text-slate-400">
         <i class="pi pi-users text-3xl mb-2 block text-slate-300"></i>
-        <p class="text-sm">Start typing to search customers</p>
+        <p class="text-sm">{{ 'CUSTOMER_SEARCH_MODAL.START_TYPING' | translate }}</p>
       </div>
 
       <!-- No results -->
       <div *ngIf="query && !isSearching && results.length === 0" class="py-8 text-center text-slate-400">
         <i class="pi pi-id-card text-3xl mb-2 block text-slate-300"></i>
-        <p class="text-sm font-semibold">No customers found</p>
-        <p class="text-xs mt-1">Try a different name, phone or CIF number</p>
+        <p class="text-sm font-semibold">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
+        <p class="text-xs mt-1">{{ 'CUSTOMER_SEARCH_MODAL.TRY_DIFFERENT' | translate }}</p>
       </div>
 
       <!-- Results list -->
@@ -94,7 +95,7 @@ import { takeUntil, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/o
               [class.text-amber-700]="c.kycStatus === 'PENDING'"
               [class.bg-slate-100]="c.kycStatus !== 'VERIFIED' && c.kycStatus !== 'PENDING'"
               [class.text-slate-500]="c.kycStatus !== 'VERIFIED' && c.kycStatus !== 'PENDING'">
-          {{ c.kycStatus }}
+          {{ 'COMMON.KYC_STATUS.' + c.kycStatus | translate }}
         </span>
         <i class="pi pi-chevron-right text-xs text-slate-300 group-hover:text-slate-500 transition-colors shrink-0"></i>
       </div>
@@ -102,7 +103,7 @@ import { takeUntil, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/o
 
     <!-- Footer hint -->
     <div *ngIf="results.length > 0" class="px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 text-center">
-      <p class="text-xs text-slate-400">Click a customer to open their profile</p>
+      <p class="text-xs text-slate-400">{{ 'CUSTOMER_SEARCH_MODAL.CLICK_TO_OPEN' | translate }}</p>
     </div>
 
   </div>

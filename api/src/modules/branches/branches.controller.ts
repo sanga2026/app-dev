@@ -1,19 +1,20 @@
 import {
   Controller, Post, Body, Param, Get, Patch, Delete, Query,
   ParseBoolPipe, DefaultValuePipe, ParseIntPipe, ParseUUIDPipe,
-  Logger, HttpStatus, HttpCode, UseGuards, ForbiddenException,
+  Logger, HttpStatus, HttpCode, UseGuards,
   Inject, forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { BranchService } from './branches.service';
+import { BranchesService } from './branches.service';
 import { UsersService } from '../users/users.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserRole } from '../access-control/enums/user-role.enum';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
 import { CreateBranchDto } from './dto/create-branch.dto';
+import { UpdateBranchDto } from './dto/update-branch.dto';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 
 @ApiTags('Branch Management')
@@ -24,7 +25,7 @@ export class BranchesController {
   private readonly logger = new Logger(BranchesController.name);
 
   constructor(
-    private readonly branchService: BranchService,
+    private readonly branchService: BranchesService,
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
   ) {}
@@ -51,8 +52,9 @@ export class BranchesController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search: string,
     @CurrentUser() user: UserEntity,
+    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
   ) {
-    return await this.branchService.findAllByBank(bankId, user, { limit, offset, search });
+    return await this.branchService.findAllByBank(bankId, user, { limit, offset, search, isActive });
   }
 
   @Get(':branchId')
@@ -72,10 +74,10 @@ export class BranchesController {
   async update(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('branchId', ParseUUIDPipe) branchId: string,
-    @Body() dto: any,
+    @Body() dto: UpdateBranchDto,
     @CurrentUser() user: UserEntity,
   ) {
-    (['ifsc', 'branchCode', 'bankId'] as string[]).forEach(f => delete dto[f]);
+    (['ifsc', 'branchCode', 'bankId'] as string[]).forEach(f => delete (dto as any)[f]);
     return await this.branchService.update(bankId, branchId, dto, user);
   }
 
@@ -112,12 +114,11 @@ export class BranchesController {
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search?: string,
+    @Query('isManager') isManager?: string,
+    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
   ) {
-    const targetBankId = user.roleType === UserRole.SUPER_ADMIN ? bankId : user.bankId;
-    if (!targetBankId || targetBankId !== bankId) {
-      throw new ForbiddenException('Access Denied: Tenant mismatch.');
-    }
-    return await this.usersService.findBranchUsers(targetBankId, branchId, { limit, offset, search });
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'staff for this branch');
+    return await this.usersService.findBranchUsers(bankId, branchId, { limit, offset, search, isManager: isManager === 'true' ? true : undefined, isActive });
   }
 
   @Post(':branchId/staff')
@@ -130,8 +131,42 @@ export class BranchesController {
     @Body() dto: CreateUserDto,
     @CurrentUser() requester: UserEntity,
   ) {
+    TenantScope.assertBranchAccess(requester, bankId, branchId, 'staff for this branch');
     dto.bankId = bankId;
     (dto as any).branchId = branchId;
     return await this.usersService.createUser(dto, requester);
+  }
+}
+
+/**
+ * Global "all branches" surface — no bankId in the path. A Super Admin sees
+ * every bank's branches (optionally narrowed with ?bankId=), a Bank Admin
+ * sees their own bank's branches. A branch-scoped viewer (Branch Manager/
+ * Staff) is refused here — they only ever have the one branch they're
+ * already assigned to, so a cross-branch list has nothing to offer them.
+ * Branch creation itself still goes through the nested
+ * `POST /banks/:bankId/branches` route above — the frontend picks a bank
+ * first, then submits there — so this controller stays read-only.
+ */
+@ApiTags('Branch Management (Global)')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller('branches')
+export class BranchesGlobalController {
+  constructor(private readonly branchService: BranchesService) {}
+
+  @Get()
+  @RequirePermissions('branches', 'read')
+  @ApiOperation({ summary: 'List branches across banks (platform) or across one bank (bank admin)' })
+  async findAll(
+    @CurrentUser() user: UserEntity,
+    @Query('bankId') bankId?: string,
+    @Query('search') search?: string,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
+    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+  ) {
+    TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank branches view');
+    return await this.branchService.findAllGlobal(user, { limit: limit ?? 20, offset: offset ?? 0, search, bankIdFilter: bankId, isActive });
   }
 }

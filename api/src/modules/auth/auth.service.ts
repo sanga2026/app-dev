@@ -1,6 +1,6 @@
 import {
   Injectable, UnauthorizedException, ForbiddenException,
-  Logger, InternalServerErrorException, HttpException, BadRequestException,
+  Logger, InternalServerErrorException, HttpException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -8,17 +8,22 @@ import { UsersService } from '../users/users.service';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { UserEntity } from '../users/entities/user.entity';
-import { MoreThan, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ForgotPasswordDto } from '../users/dto/forgot-password.dto';
-import { MailService } from './mail/mail.service';
-import { ResetPasswordDto } from '../users/dto/reset-password.dto';
 import { SessionService } from './session/session.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
-import { simplifyUserAgent } from './session/session-utils';
+import { simplifyUserAgent } from './session/session.util';
 import { LoginDto } from './dto/login.dto';
+import { FeatureAccessService } from '../feature-access/feature-access.service';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { GlobalSettingsService } from '../global/global-settings.service';
 
 export interface LoginPayload { identifier: string; password: string; }
+
+// Fallback only — a Super Admin can override this live via the
+// MAX_LOGIN_ATTEMPTS platform setting (see resolveMaxLoginAttempts() below).
+// Applies whenever that setting is unset or invalid.
+const DEFAULT_MAX_LOGIN_ATTEMPTS = 3;
 
 @Injectable()
 export class AuthService {
@@ -30,9 +35,17 @@ export class AuthService {
     private readonly configService: ConfigService,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
-    private readonly mailService: MailService,
     private readonly sessionService: SessionService,
+    private readonly featureAccessService: FeatureAccessService,
+    private readonly systemLogging: SystemLoggingService,
+    private readonly globalSettings: GlobalSettingsService,
   ) {}
+
+  private async resolveMaxLoginAttempts(): Promise<number> {
+    const settings = await this.globalSettings.getAllSettings();
+    const value = Number(settings['MAX_LOGIN_ATTEMPTS']);
+    return Number.isFinite(value) && value > 0 ? value : DEFAULT_MAX_LOGIN_ATTEMPTS;
+  }
 
   private signTokens(userId: string, sessionId: string, user: UserEntity) {
     const payload = {
@@ -57,8 +70,28 @@ export class AuthService {
       const user = await this.usersService.findByIdentifier(identifier);
       if (!user || !user.password) throw new UnauthorizedException('Invalid email/username or password.');
       if (!user.isActive) throw new ForbiddenException('Account deactivated. Please contact your administrator.');
+      if (user.bankId && user.bank && !user.bank.isActive) {
+        throw new ForbiddenException(`'${user.bank.name}' has been suspended. Please contact the platform administrator.`);
+      }
+      // Checked before the password compare — an already-locked account must
+      // stay locked regardless of whether the correct password is presented,
+      // otherwise a legitimate-but-locked user typing their real password
+      // would slip straight through the lockout.
+      if (user.isLocked) {
+        throw new ForbiddenException('This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.');
+      }
       const isMatch = await bcrypt.compare(password, user.password);
-      if (!isMatch) throw new UnauthorizedException('Invalid email/username or password.');
+      if (!isMatch) {
+        await this.registerFailedLogin(user);
+        // registerFailedLogin() throws directly once the account actually
+        // locks (a distinct message telling them to contact an admin) —
+        // this generic one only fires for an attempt that didn't trip it.
+        throw new UnauthorizedException('Invalid email/username or password.');
+      }
+      if (user.failedLoginAttempts > 0) {
+        user.failedLoginAttempts = 0;
+        await this.userRepo.update(user.id, { failedLoginAttempts: 0 });
+      }
 
       const userAgent = req.headers['user-agent'] || 'Unknown Device';
       const ipAddress = req.ip || req.connection?.remoteAddress || '0.0.0.0';
@@ -73,6 +106,15 @@ export class AuthService {
         sessionId = session.id;
       } catch (e) {
         this.logger.error(`[SESSION_ERROR] ${user.id}: ${getErrorMessage(e)}`);
+        // Non-fatal by design (login still proceeds without a trackable
+        // session), but that's a real degradation — this user's session
+        // can't be listed/revoked later — worth a leader seeing, not just
+        // the console.
+        this.systemLogging.logError({
+          severity: 'WARNING', category: 'DATABASE',
+          message: 'Failed to create a session record during login — login succeeded but this session cannot be tracked or revoked.',
+          error: e, operation: 'AuthService.login()', userId: user.id, bankId: user.bankId, branchId: user.branchId,
+        }).catch(() => {});
       }
 
       const { accessToken, refreshToken } = this.signTokens(user.id, sessionId!, user);
@@ -86,20 +128,43 @@ export class AuthService {
         success: true,
         access_token: accessToken,
         refresh_token: refreshToken,
-        user: {
-          id: user.id, username: user.username,
-          fullName: `${user.firstName} ${user.lastName}`,
-          email: user.email, role: user.role?.role, roleName: user.role?.name,
-          permissions: user.role?.permissions || {},
-          bankId: user.bankId, branchId: user.branchId,
-          firstName: user.firstName, lastName: user.lastName,
-          phoneNumber: user.phoneNumber, roleType: user.roleType,
-        },
+        user: (await this.buildProfileResponse(user)).user,
       };
     } catch (e) {
       if (e instanceof HttpException) throw e;
       throw new InternalServerErrorException('An unexpected error occurred.');
     }
+  }
+
+  /**
+   * Single source of truth for the "user profile" shape the frontend caches
+   * (localStorage `auth_user`) — shared by login() and GET /auth/me so the
+   * two can never drift into disagreeing about what a fresh profile looks
+   * like.
+   */
+  async buildProfileResponse(user: UserEntity) {
+    // Not the security boundary (PermissionsGuard/JwtStrategy already
+    // enforce this server-side on every request) — this is purely so the
+    // frontend can hide an excluded feature's nav item/route proactively
+    // instead of only discovering the 403 after navigating to it.
+    const excludedFeatures = await this.featureAccessService.getExcludedFeaturesForBank(user.bankId);
+    return {
+      success: true,
+      user: {
+        id: user.id, username: user.username,
+        fullName: `${user.firstName} ${user.lastName}`,
+        email: user.email, role: user.role?.role, roleName: user.role?.name,
+        permissions: user.role?.permissions || {},
+        excludedFeatures,
+        bankId: user.bankId, branchId: user.branchId,
+        firstName: user.firstName, lastName: user.lastName,
+        phoneNumber: user.phoneNumber, roleType: user.roleType,
+        hierarchyLevel: user.hierarchyLevel,
+        isManager: user.isManager, isLoanApprover: user.isLoanApprover, isKycApprover: user.isKycApprover,
+        preferences: user.preferences,
+        mustChangePassword: user.mustChangePassword,
+      },
+    };
   }
 
   async refreshTokens(userId: string, sessionId: string) {
@@ -116,41 +181,29 @@ export class AuthService {
     catch (e) { this.logger.error(`recordLogin failed: ${getErrorMessage(e)}`); }
   }
 
-  async forgotPassword(forgotPasswordDto: ForgotPasswordDto) {
-    try {
-      const user = await this.userRepo.findOne({ where: { email: forgotPasswordDto.email } });
-      if (!user) return { message: 'If an account exists, a reset link has been sent.' };
-      const token = crypto.randomBytes(32).toString('hex');
-      const expires = new Date();
-      expires.setHours(expires.getHours() + 1);
-      user.resetToken = token;
-      user.resetTokenExpires = expires;
-      await this.userRepo.save(user);
-      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:4200';
-      const resetLink = `${frontendUrl}/reset-password?token=${token}`;
-      await this.mailService.sendPasswordReset(user.username, resetLink);
-      return { message: 'If an account exists, a reset link has been sent.' };
-    } catch (e) {
-      this.logger.error('Forgot password error:', e);
-      throw new InternalServerErrorException('Error processing request');
+  /**
+   * Increments the failed-attempt counter and locks the account outright
+   * once it reaches the platform's MAX_LOGIN_ATTEMPTS setting. Locking is
+   * permanent until an L1/L2/L3 admin issues this user a new password via
+   * UsersService.resetPasswordForUser() (which doubles as the unlock
+   * action) — there is no auto-expiry/cooldown by design, matching what
+   * was asked for: a human in the loop re-enables the account.
+   */
+  private async registerFailedLogin(user: UserEntity): Promise<void> {
+    const maxAttempts = await this.resolveMaxLoginAttempts();
+    const nextCount = user.failedLoginAttempts + 1;
+
+    if (nextCount >= maxAttempts) {
+      await this.userRepo.update(user.id, { failedLoginAttempts: nextCount, isLocked: true });
+      this.systemLogging.logError({
+        severity: 'WARNING', category: 'BUSINESS_LOGIC',
+        message: `Account locked after ${nextCount} consecutive failed login attempts.`,
+        operation: 'AuthService.login()', userId: user.id, bankId: user.bankId, branchId: user.branchId,
+      }).catch(() => {});
+      throw new ForbiddenException('This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.');
     }
+
+    await this.userRepo.update(user.id, { failedLoginAttempts: nextCount });
   }
 
-  async resetPassword(resetPasswordDto: ResetPasswordDto) {
-    const { token, password } = resetPasswordDto;
-    try {
-      const user = await this.userRepo.findOne({
-        where: { resetToken: token, resetTokenExpires: MoreThan(new Date()) },
-      });
-      if (!user) throw new BadRequestException('The reset link is invalid or has expired.');
-      user.password = await bcrypt.hash(password, await bcrypt.genSalt(12));
-      user.resetToken = null;
-      user.resetTokenExpires = null;
-      await this.userRepo.save(user);
-      return { success: true, message: 'Password successfully updated.' };
-    } catch (e) {
-      if (e instanceof BadRequestException) throw e;
-      throw new InternalServerErrorException('An unexpected error occurred during password reset.');
-    }
-  }
 }

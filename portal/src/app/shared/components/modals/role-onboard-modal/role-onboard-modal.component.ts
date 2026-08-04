@@ -9,179 +9,29 @@ import { HttpClient } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
+import { TooltipModule } from 'primeng/tooltip';
 
 import { ButtonComponent } from '../button/button.component';
 import { AuthService } from '../../../../features/auth/auth.service';
+import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
+import {
+  PERMISSION_RESOURCES, NAVIGATION_RESOURCES,
+  PermissionResourceDef as ResourceDef, NavResourceDef,
+} from '../../../models/role.model';
+import { getFieldErrorMessage } from '../../../utils/validation.util';
 
-// ─── Resource definitions ────────────────────────────────────────────────────
-// These MUST match the keys used in role.entity.ts PermissionMatrix
-// and the resource values used in @RequirePermissions() across all controllers.
-
-interface ResourceDef {
-  key: string;
-  label: string;
-  group: string;
-  actions: ActionDef[];
-}
-
-interface ActionDef {
-  key: string;
-  label: string;
-  icon: string;
-}
-
-const ALL_RESOURCES: ResourceDef[] = [
-  // ── Banking Operations ───────────────────────────────────────────────────
-  {
-    key: 'banks', label: 'Banks', group: 'Banking Operations',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-      { key: 'export', label: 'Export', icon: 'pi-download'    },
-    ],
-  },
-  {
-    key: 'branches', label: 'Branches', group: 'Banking Operations',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-    ],
-  },
-  {
-    key: 'accounting', label: 'Accounting', group: 'Banking Operations',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'export', label: 'Export', icon: 'pi-download'    },
-    ],
-  },
-  // ── Loan Operations ──────────────────────────────────────────────────────
-  {
-    key: 'loans', label: 'Loan Applications', group: 'Loan Operations',
-    actions: [
-      { key: 'read',     label: 'View',     icon: 'pi-eye'          },
-      { key: 'create',   label: 'Initiate', icon: 'pi-plus-circle'  },
-      { key: 'update',   label: 'Edit',     icon: 'pi-pencil'       },
-      { key: 'approve',  label: 'Approve',  icon: 'pi-check-circle' },
-      { key: 'reject',   label: 'Reject',   icon: 'pi-times-circle' },
-      { key: 'disburse', label: 'Disburse', icon: 'pi-send'         },
-      { key: 'export',   label: 'Export',   icon: 'pi-download'     },
-    ],
-  },
-  {
-    key: 'loan-products', label: 'Loan Products', group: 'Loan Operations',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-    ],
-  },
-  // ── Customer Management ──────────────────────────────────────────────────
-  {
-    key: 'customers', label: 'Customers', group: 'Customer Management',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Onboard',icon: 'pi-user-plus'   },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-      { key: 'export', label: 'Export', icon: 'pi-download'    },
-    ],
-  },
-  // ── User & Access Management ─────────────────────────────────────────────
-  {
-    key: 'users', label: 'Users & Staff', group: 'Access Management',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-    ],
-  },
-  {
-    key: 'roles', label: 'Roles & Permissions', group: 'Access Management',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-    ],
-  },
-  // ── Administration (Super Admin) ─────────────────────────────────────────
-  {
-    key: 'geography', label: 'Geography Master', group: 'Administration',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-    ],
-  },
-  {
-    key: 'currencies', label: 'Currencies', group: 'Administration',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'     },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'  },
-    ],
-  },
-  {
-    key: 'master-data', label: 'Master Data', group: 'Administration',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'         },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil'      },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash'       },
-    ],
-  },
-  {
-    key: 'global-settings', label: 'Global Settings', group: 'Administration',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'    },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil' },
-    ],
-  },
-  // ── Analytics & Audit ────────────────────────────────────────────────────
-  {
-    key: 'reports', label: 'Reports', group: 'Analytics & Audit',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'      },
-      { key: 'export', label: 'Export', icon: 'pi-download' },
-    ],
-  },
-  {
-    key: 'audit', label: 'Audit Logs', group: 'Analytics & Audit',
-    actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye'      },
-      { key: 'export', label: 'Export', icon: 'pi-download' },
-    ],
-  },
-];
-
-const NAV_RESOURCES = [
-  { key: 'banks',        label: 'Banks'        },
-  { key: 'branches',     label: 'Branches'     },
-  { key: 'customers',    label: 'Customers'    },
-  { key: 'loans',        label: 'Loans'        },
-  { key: 'accounting',   label: 'Accounting'   },
-  { key: 'master-data',  label: 'Master Data'  },
-  { key: 'geography',    label: 'Geography'    },
-  { key: 'currencies',   label: 'Currencies'   },
-];
+const ALL_RESOURCES = PERMISSION_RESOURCES;
+const NAV_RESOURCES: NavResourceDef[] = NAVIGATION_RESOURCES;
 
 @Component({
   selector: 'app-role-onboard-modal',
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, InputTextModule,
+    DialogModule, InputTextModule, TooltipModule,
   ],
   templateUrl: './role-onboard-modal.component.html',
 })
@@ -198,6 +48,7 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   private messageService = inject(MessageService);
   private cdr          = inject(ChangeDetectorRef);
   private authService  = inject(AuthService);
+  private translate    = inject(TranslateService);
   private destroy$     = new Subject<void>();
 
   public isSubmitting = false;
@@ -241,18 +92,25 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       navigation: this.fb.group(navGroup),
     };
 
+    // Whoever holds roles.grantAny is the platform's role administrator and
+    // must be able to configure any resource permission for any role —
+    // mirrors the backend's RolesService.canGrantAnyPermission, which
+    // bypasses the same escalation check (see role-general.component.ts for
+    // the fuller rationale). Only Super Admin carries this flag by default.
+    const canGrantAnyPermission = this.authService.hasPermission('roles', 'grantAny');
+
     ALL_RESOURCES.forEach(res => {
       const actionGroup: Record<string, any> = {};
       res.actions.forEach(act => {
-        const callerHas = this.authService.hasPermission(res.key, act.key);
+        const callerHas = canGrantAnyPermission || this.authService.hasPermission(res.key, act.key);
         actionGroup[act.key] = [{ value: false, disabled: !callerHas }];
       });
       permissionsConfig[res.key] = this.fb.group(actionGroup);
     });
 
     this.roleForm = this.fb.group({
-      name:        ['', Validators.required],
-      slug:        ['', [Validators.required, Validators.pattern(/^[A-Z0-9_]+$/)]],
+      name:        ['', [Validators.required, Validators.maxLength(100)]],
+      slug:        ['', [Validators.required, Validators.pattern(/^[A-Z0-9_]+$/), Validators.maxLength(50)]],
       description: [''],
       permissions: this.fb.group(permissionsConfig),
     });
@@ -307,6 +165,7 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     if (this.roleForm.invalid) {
       this.roleForm.markAllAsTouched();
       this.cdr.detectChanges();
+      scrollToFirstInvalidField(document.body);
       return;
     }
     this.isSubmitting = true;
@@ -342,5 +201,9 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public isFieldInvalid(field: string): boolean {
     const ctrl = this.roleForm.get(field);
     return !!(ctrl?.invalid && (ctrl.dirty || ctrl.touched));
+  }
+
+  public errorMsg(field: string, label: string): string {
+    return getFieldErrorMessage(this.roleForm.get(field), label, this.translate);
   }
 }

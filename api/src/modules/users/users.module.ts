@@ -6,16 +6,22 @@ import { UserEntity } from './entities/user.entity';
 import { BanksModule } from '../banks/banks.module';
 import { BranchesModule } from '../branches/branches.module';
 import { RoleEntity } from '../access-control/entities/role.entity';
+import { BranchEntity } from '../branches/entities/branch.entity';
+import { LoanApprovalLimitEntity } from '../loans/entities/loan-approval-limit.entity';
 import { AuditModule } from '../audit/audit.module';
+import { RecordLockModule } from '../record-locks/record-lock.module';
 
 @Module({
   // 1. Register the User Entity for TypeORM
   imports: [
-    TypeOrmModule.forFeature([UserEntity, RoleEntity]), // 👈 Also register RoleEntity for user-role relationships
+    // LoanApprovalLimitEntity is read-only here too — just so remove() can
+    // check whether the user being deleted is a configured loan approver.
+    TypeOrmModule.forFeature([UserEntity, RoleEntity, BranchEntity, LoanApprovalLimitEntity]),
       BanksModule,
       BranchesModule,
-      AuditModule
-    
+      AuditModule,
+      RecordLockModule,
+
   ],
   
   // 2. Register the Controller to handle HTTP requests

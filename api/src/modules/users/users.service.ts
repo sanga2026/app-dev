@@ -13,15 +13,22 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, In, IsNull, Repository } from 'typeorm';
+import { randomInt } from 'crypto';
 import { UserEntity } from './entities/user.entity';
-import { BankService } from '../banks/banks.service';
-import { BranchService } from '../branches/branches.service';
+import { BanksService } from '../banks/banks.service';
+import { BranchesService } from '../branches/branches.service';
+import { BranchEntity } from '../branches/entities/branch.entity';
+import { LoanApprovalLimitEntity } from '../loans/entities/loan-approval-limit.entity';
 import { RoleEntity } from '../access-control/entities/role.entity';
 import { UserRole } from '../access-control/enums/user-role.enum';
+import { HierarchyLevel } from './enums/hierarchy-level.enum';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { RoleHierarchy } from '../../common/utils/role-hierarchy.util';
 import * as bcrypt from 'bcrypt';
 import { UpdatePasswordDto } from './dto/update-password.dto';
 import { AuditService } from '../audit/audit.service';
+import { RecordLockService } from '../record-locks/record-lock.service';
 
 /**
  * Interface for User Search Filters
@@ -40,72 +47,37 @@ export class UsersService {
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
-    @Inject(forwardRef(() => BankService))
-    private readonly bankService: BankService,
-    private readonly branchService: BranchService,
+    @Inject(forwardRef(() => BanksService))
+    private readonly bankService: BanksService,
+    private readonly branchService: BranchesService,
     @InjectRepository(RoleEntity)
     private readonly roleRepo: Repository<RoleEntity>,
+    @InjectRepository(BranchEntity)
+    private readonly branchRepo: Repository<BranchEntity>,
+    @InjectRepository(LoanApprovalLimitEntity)
+    private readonly loanApprovalLimitRepo: Repository<LoanApprovalLimitEntity>,
     private readonly auditService: AuditService,
+    private readonly recordLockService: RecordLockService,
   ) {}
 
   /**
-   * CREATE SUPER ADMIN (Bootstrap)
-   * logic: Creates the Platform Owner with Global Scope (bankId: null).
+   * Invariant: the platform must always retain at least one active Super
+   * Admin — there's no self-service signup anymore (removed; the only way a
+   * Super Admin ever enters the system is the one-time database seed), so
+   * losing the last one would permanently lock everyone out of platform
+   * administration. Called before any operation that would remove a Super
+   * Admin's ability to act: deleting them, deactivating them, or demoting
+   * them to a lesser role. A no-op for anyone who isn't currently an active
+   * Super Admin, since removing/demoting them doesn't change that count.
    */
-  async createSuperAdmin(dto: any) {
-    try {
-      const { email, password } = dto;
-      const normalizedEmail = email.toLowerCase().trim();
-
-      // 1. Uniqueness Check
-      const existing = await this.userRepo.findOne({
-        where: { email: normalizedEmail },
-      });
-      if (existing)
-        throw new ConflictException(
-          'Identity Conflict: This email is already registered.',
-        );
-
-      // 2. Fetch the Master 'SUPER_ADMIN' role from DB
-      const saRole = await this.roleRepo.findOne({
-        where: { role: UserRole.SUPER_ADMIN },
-      });
-      if (!saRole)
-        throw new InternalServerErrorException(
-          'System Error: Super Admin role not initialized.',
-        );
-
-      // 3. Create Entity (Username and StaffID are auto-generated)
-      const user = this.userRepo.create({
-        ...dto,
-        email: normalizedEmail,
-        username: await this.generateUniqueUsername('SA'),
-        staffId: this.generateStaffId(),
-        roleId: saRole.id,
-        roleType: UserRole.SUPER_ADMIN,
-        bankId: null,
-        branchId: null,
-        isActive: true,
-      });
-
-      const saved = (await this.userRepo.save(user)) as unknown as UserEntity;
-
-      // Self-Audit (First user in the system)
-      await this.userRepo.update(saved.id, {
-        createdBy: saved.id,
-        updatedBy: saved.id,
-      });
-
-      return {
-        success: true,
-        message: 'Platform Owner onboarded successfully.',
-        data: saved,
-      };
-    } catch (error) {
-      if (error instanceof HttpException) throw error;
-      this.logger.error(`[BOOTSTRAP_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
-        'Failed to initialize Super Admin.',
+  private async assertNotLastActiveSuperAdmin(targetUser: UserEntity, action: string): Promise<void> {
+    if (targetUser.roleType !== UserRole.SUPER_ADMIN || !targetUser.isActive) return;
+    const activeSuperAdminCount = await this.userRepo.count({
+      where: { roleType: UserRole.SUPER_ADMIN, isActive: true },
+    });
+    if (activeSuperAdminCount <= 1) {
+      throw new ForbiddenException(
+        `Cannot ${action} the last remaining active Platform Owner — at least one must always exist to administer the platform.`,
       );
     }
   }
@@ -133,15 +105,9 @@ export class UsersService {
       if (!roleType)
         throw new BadRequestException('Role identifier (Slug) is required.');
 
-      if (roleType === UserRole.SUPER_ADMIN) {
-        throw new ForbiddenException(
-          'The SUPER_ADMIN role is restricted and cannot be assigned manually.',
-        );
-      }
       // 🚀 2. Tenant Lockdown (Moved UP for secure queries)
       // If Super Admin, they can assign users to ANY bank. Otherwise, lock to Admin's bank.
-      const targetBankId =
-        adminUser.roleType === UserRole.SUPER_ADMIN ? bankId : adminUser.bankId;
+      const targetBankId = TenantScope.resolveBankScope(adminUser, bankId);
 
       // 🛡️ 3. Smart Role Lookup (Global OR Tenant-Specific)
       const sanitizedSlug = roleType.toUpperCase().trim();
@@ -163,6 +129,16 @@ export class UsersService {
           `Role '${sanitizedSlug}' is invalid or not available for your institution.`,
         );
       }
+      if (!targetRole.isActive) {
+        throw new BadRequestException(`Role '${targetRole.name}' is disabled and cannot be assigned.`);
+      }
+
+      // hierarchyLevel is a derived FACT of bankId/branchId (+ the role's
+      // hierarchy.managerTier matrix flag, for the L3-manager/L4-staff split
+      // within branch scope), never an independent client input — see
+      // RoleHierarchy.computeLevel(). Computed once here, used for every
+      // hierarchy-related check/assignment below.
+      const computedLevel = RoleHierarchy.computeLevel(targetBankId, branchId, targetRole.permissions?.hierarchy?.managerTier);
 
       // 4. Security Guard: Prevent non-SuperAdmins from creating SuperAdmins
       if (
@@ -173,6 +149,44 @@ export class UsersService {
           'Security Policy: Only Platform Owners can onboard Super Admins.',
         );
       }
+
+      // 4a2. 🛡️ Same guard for SUPPORT: it's a bankId-null global-template role
+      // like BANK_ADMIN/STAFF, so without this it would otherwise sail through
+      // the RANK/hierarchyLevel/tenant-isolation checks below (Support ranks
+      // low by design — see role-hierarchy.util.ts — specifically so it can't
+      // manage the org chart, but that same low rank means any higher-ranked
+      // bank-level user could otherwise "create down" into it). A Support
+      // account is a platform identity — onboard it only via a Super Admin.
+      if (
+        targetRole.role === UserRole.SUPPORT &&
+        adminUser.roleType !== UserRole.SUPER_ADMIN
+      ) {
+        throw new ForbiddenException(
+          'Security Policy: Only Platform Owners can onboard Support staff.',
+        );
+      }
+
+      // 4b. 🛡️ HIERARCHY GUARD: requester must be at least as senior as the role
+      // being assigned — peer creation IS allowed (a Bank Admin may onboard
+      // another Bank Admin), but nobody may onboard a role above their own
+      // (e.g. a Branch Manager onboarding a Bank Admin). Platform users (Super
+      // Admin) bypass this entirely — the SUPER_ADMIN-specific guard above
+      // already covers the one case that matters for them.
+      if (!TenantScope.isPlatformUser(adminUser)) {
+        RoleHierarchy.assertCanCreate(adminUser.roleType, targetRole.role, 'onboard a user with this role');
+
+        // 🛡️ 4d. hierarchyLevel is the authorization gate that a bank-custom
+        // role's slug can't dodge (an unrecognized slug ranks lowest under
+        // assertCanCreate above, but a bank could still explicitly tag a
+        // custom role's user record as L1/L2 without this check). A branch
+        // user can never provision an L1/L2-tier account, and a bank user can
+        // never provision an L1-tier (platform-owner) account, no matter what
+        // the chosen role is named.
+        RoleHierarchy.assertHierarchyLevelAllows(adminUser.hierarchyLevel, computedLevel, 'assign this hierarchy level');
+      }
+
+      // 4c. Validate the explicit "reports to" pick — mandatory below L1
+      await this.validateReportsTo(dto.reportsToUserId, { bankId: targetBankId, subjectHierarchyLevel: computedLevel });
 
       // 5. Validate UUIDs if provided
       const uuidFields = { bankId: targetBankId, branchId };
@@ -187,17 +201,43 @@ export class UsersService {
         }
       }
 
-      // 🚀 6. Dynamic Prefix Logic
-      const roleCode = targetRole.role
+      // 5a. Auditor is branch-level by design (see RoleHierarchy.computeLevel) —
+      // a branch must be assigned at onboarding, same as Staff/Branch Manager/
+      // Loan/KYC Officer already require.
+      if (targetRole.role === UserRole.AUDITOR && !branchId) {
+        throw new BadRequestException('Branch is mandatory for the Auditor role.');
+      }
+
+      // 5b. If a branch is being assigned, it must exist and be operational.
+      if (branchId) {
+        const branch = await this.branchRepo.findOne({ where: { id: branchId, bankId: targetBankId ?? undefined } });
+        if (!branch) {
+          throw new NotFoundException('Selected branch was not found for this bank.');
+        }
+        if (!branch.isActive) {
+          throw new BadRequestException(`Cannot assign a user to suspended branch '${branch.name}'.`);
+        }
+      }
+
+      // 🚀 6. Dynamic Prefix Logic — initials of each word in the role slug
+      // (e.g. BRANCH_MANAGER -> "BM"). A single-word slug (STAFF, AUDITOR,
+      // CUSTOMER, or any bank-custom role named without an underscore) would
+      // otherwise produce a lone 1-character prefix; generateUniqueUsername()
+      // then can't pad it back to 2 chars, so the resulting username fails
+      // USERNAME_REGEX (exactly 2 letters + 8 digits) and that account can
+      // never log in with its username — only email. Falling back to the
+      // slug's first two letters keeps every generated username loggable.
+      const initials = targetRole.role
         .split('_')
         .map((w) => w[0])
         .join('')
         .toUpperCase();
+      const roleCode = initials.length >= 2 ? initials : targetRole.role.substring(0, 2).toUpperCase();
       let dynamicPrefix = targetBankId ? roleCode : roleCode;
 
       // 7. Generate Identifiers
       const username = await this.generateUniqueUsername(dynamicPrefix);
-      const staffId = this.generateStaffId();
+      const staffId = await this.generateStaffId();
 
       // 8. Create Entity
       const user = this.userRepo.create({
@@ -209,7 +249,13 @@ export class UsersService {
         branchId: branchId || null,
         roleId: targetRole.id, // Foreign Key to the Role entity
         roleType: targetRole.role, // String identifier for Guards
+        hierarchyLevel: computedLevel,
         isActive: true,
+        // The password on this DTO was set by whoever is creating this
+        // account (an admin), not chosen by the new user themselves — same
+        // "must pick your own password before doing anything else" rule as
+        // an admin-issued reset (see resetPasswordForUser()).
+        mustChangePassword: true,
         createdBy: adminUser.id,
         updatedBy: adminUser.id,
       });
@@ -259,11 +305,11 @@ export class UsersService {
         roleIdentifier,
       );
 
-    // 3. Fetch the new role
+    // 3. Fetch the new role (role slugs are stored uppercase, e.g. 'BANK_ADMIN')
     const newRole = await this.roleRepo.findOne({
       where: isUuid
         ? { id: roleIdentifier }
-        : { role: roleIdentifier.toLowerCase().trim() },
+        : { role: roleIdentifier.toUpperCase().trim() },
     });
 
     if (!newRole) {
@@ -271,19 +317,31 @@ export class UsersService {
         `Role assignment failed: '${roleIdentifier}' is not a valid role.`,
       );
     }
+    if (!newRole.isActive) {
+      throw new BadRequestException(`Role '${newRole.name}' is disabled and cannot be assigned.`);
+    }
 
     // 4. 🛡️ HIERARCHY GUARD
-    // Prevent Bank Admins from assigning a Super Admin role to anyone.
+    // Prevent Bank Admins from assigning a Super Admin (or Support) role to anyone —
+    // both are bankId-null platform identities, not org-chart roles a tenant grants.
     if (
-      newRole.role === UserRole.SUPER_ADMIN &&
+      (newRole.role === UserRole.SUPER_ADMIN || newRole.role === UserRole.SUPPORT) &&
       admin.role?.role !== UserRole.SUPER_ADMIN
     ) {
       this.logger.error(
-        `[SECURITY_VIOLATION]: ${admin.email} attempted to assign SUPER_ADMIN role.`,
+        `[SECURITY_VIOLATION]: ${admin.email} attempted to assign ${newRole.role} role.`,
       );
       throw new ForbiddenException(
         'Escalation Denied: You do not have the authority to assign a Global Role.',
       );
+    }
+
+    // 4b. 🛡️ RANK GUARD: requester must strictly outrank both the role being granted
+    // AND the target user's current role — stops a Branch Manager from promoting
+    // themselves (or anyone) to Bank Admin, or from touching an existing Bank Admin.
+    if (!TenantScope.isPlatformUser(admin)) {
+      RoleHierarchy.assertOutranks(admin.roleType, newRole.role, 'assign this role');
+      RoleHierarchy.assertOutranks(admin.roleType, targetUser.roleType, "modify this user's role");
     }
 
     // 5. 🛡️ TENANT ISOLATION
@@ -296,9 +354,25 @@ export class UsersService {
       }
     }
 
+    // 5b. 🛡️ Last-Super-Admin invariant — only relevant when moving someone AWAY from Super Admin.
+    if (newRole.role !== UserRole.SUPER_ADMIN) {
+      await this.assertNotLastActiveSuperAdmin(targetUser, 'demote');
+    }
+
+    // 5c. Auditor is branch-level by design (see RoleHierarchy.computeLevel) —
+    // this method never touches branchId, so reassigning someone without one
+    // to Auditor would otherwise silently create an invalid branch-less Auditor.
+    if (newRole.role === UserRole.AUDITOR && !targetUser.branchId) {
+      throw new BadRequestException('Branch is mandatory for the Auditor role — assign a branch to this user first.');
+    }
+
     // 6. Update and Audit
     targetUser.roleId = newRole.id;
     targetUser.roleType = newRole.role as UserRole; // Keep the enum in sync
+    // Resync hierarchyLevel — bankId/branchId are unchanged here, but the
+    // L3-manager-vs-L4-staff split depends on the (now new) role's
+    // hierarchy.managerTier flag too.
+    targetUser.hierarchyLevel = RoleHierarchy.computeLevel(targetUser.bankId, targetUser.branchId, newRole.permissions?.hierarchy?.managerTier);
     targetUser.updatedBy = admin.id;
 
     try {
@@ -335,7 +409,7 @@ export class UsersService {
         );
       }
 
-      const { role, branchId, staffId, isActive, search } = filters;
+      const { role, branchId, staffId, isActive, search, bankId, limit = 20, offset = 0 } = filters;
       const uuidRegex =
         /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -371,7 +445,7 @@ export class UsersService {
 
       // 🛡️ 4. TENANT ISOLATION
       // Now safe because we guaranteed 'requester' exists above
-      if (requester.role?.role !== UserRole.SUPER_ADMIN) {
+      if (!TenantScope.isPlatformUser(requester)) {
         if (!requester.bankId) {
           throw new ForbiddenException(
             'Access Denied: Your account is not linked to an institution.',
@@ -400,6 +474,12 @@ export class UsersService {
         }
       }
 
+      // Platform-user "All Banks" filter narrowing the cross-bank list down to
+      // one institution — a no-op (or a harmless empty result) for a
+      // bank-scoped requester, since they're already locked onto their own
+      // bankId above.
+      if (bankId && uuidRegex.test(bankId)) query.andWhere('user.bankId = :bankId', { bankId });
+
       if (branchId) query.andWhere('user.branchId = :branchId', { branchId });
       if (staffId)
         query.andWhere('user.staffId ILIKE :staffId', {
@@ -422,6 +502,8 @@ export class UsersService {
       // 7. EXECUTION
       const [users, total] = await query
         .orderBy('user.createdAt', 'DESC')
+        .take(limit)
+        .skip(offset)
         .getManyAndCount();
 
       return {
@@ -429,10 +511,10 @@ export class UsersService {
         message: `Successfully retrieved ${total} user(s).`,
         meta: {
           total,
-          filterContext:
-            requester.role?.role !== UserRole.SUPER_ADMIN
-              ? 'BANK_LEVEL'
-              : 'PLATFORM_LEVEL',
+          limit,
+          offset,
+          hasMore: offset + users.length < total,
+          filterContext: TenantScope.isPlatformUser(requester) ? 'PLATFORM_LEVEL' : 'BANK_LEVEL',
         },
         data: users,
       };
@@ -481,6 +563,11 @@ export class UsersService {
           'user.bankId',
           'user.branchId',
           'user.roleType',
+          'user.hierarchyLevel',
+          'user.reportsToUserId',
+          'user.isLoanApprover',
+          'user.isKycApprover',
+          'user.isManager',
           'user.createdBy',
           'user.createdAt',
           'user.updatedBy',
@@ -488,7 +575,16 @@ export class UsersService {
         ])
         // 2. Joins (Defined ONLY ONCE)
         .leftJoin('user.role', 'role')
-        .addSelect(['role.name'])
+        // id/role/isSystemRole are required by the portal's "Reports To" and
+        // Security Role editors to match this user's current role against the
+        // available-roles list — omitting them left role.id undefined, which
+        // made the role dropdown unable to preselect anything in edit mode.
+        // permissions is required so update()'s hierarchyLevel recompute can
+        // read role.permissions.hierarchy.managerTier even when this request
+        // doesn't itself change the role (see the TypeORM explicit-select gotcha
+        // this whitelist is prone to — a field silently reads undefined if it's
+        // not listed here, no error).
+        .addSelect(['role.id', 'role.name', 'role.role', 'role.isSystemRole', 'role.permissions'])
 
         .leftJoin('user.bank', 'bank')
         .addSelect(['bank.name'])
@@ -500,7 +596,11 @@ export class UsersService {
 
         // Join 'users' table again as 'updater'
         .leftJoin('user.updater', 'updater')
-        .addSelect(['updater.firstName', 'updater.lastName']);
+        .addSelect(['updater.firstName', 'updater.lastName'])
+
+        // Who this user reports to (for the "Reports To" picker's current-value display)
+        .leftJoin('user.reportsToUser', 'reportsToUser')
+        .addSelect(['reportsToUser.id', 'reportsToUser.firstName', 'reportsToUser.lastName', 'reportsToUser.username']);
 
       // 🔍 3. Identifier Identification
       if (isUuid) {
@@ -523,15 +623,20 @@ export class UsersService {
       }
 
       // 🛡️ 4. TENANT ISOLATION GUARD
-      if (requester && requester.role?.role !== UserRole.SUPER_ADMIN) {
-        // Note: user.bankId must be in the .select() list above for this to work
-        if (user.bankId !== requester.bankId) {
+      // Note: user.bankId/branchId must be in the .select() list above for this
+      // to work. Branch-level, not just bank-level: a Branch Manager/Staff must
+      // only reach users in their OWN branch, not every branch of their bank —
+      // TenantScope.assertBranchAccess() already correctly no-ops the branch
+      // comparison for a bank-level requester (branchId null), so Bank Admin
+      // keeps its legitimate bank-wide visibility.
+      if (requester) {
+        try {
+          TenantScope.assertBranchAccess(requester, user.bankId, user.branchId, 'this user profile');
+        } catch (e) {
           this.logger.warn(
-            `[SECURITY_VIOLATION]: ${requester.email} tried accessing cross-bank user: ${identifier}`,
+            `[SECURITY_VIOLATION]: ${requester.email} tried accessing out-of-scope user: ${identifier}`,
           );
-          throw new ForbiddenException(
-            'Access Denied: This user profile belongs to another institution.',
-          );
+          throw e;
         }
       }
 
@@ -546,7 +651,101 @@ export class UsersService {
       throw new InternalServerErrorException('Error retrieving user details.');
     }
   }
-  
+
+  /**
+   * 🌳 SHOW HIERARCHY: "who reports to whom" for a given user, derived purely from
+   * hierarchyLevel + bankId/branchId (no manual per-user manager assignment needed).
+   *  - L4 Branch Staff  -> reports to the branch's manager (BranchEntity.metadata.managerId
+   *    if set, else any active L3 in that branch) -> that manager's bank's L2(s) -> L1(s).
+   *  - L3 Branch Owner  -> reports to their bank's L2(s) -> L1(s). Direct reports: L4 staff in their branch.
+   *  - L2 Bank Owner    -> reports to L1(s). Direct reports: L3 managers in their bank.
+   *  - L1 Platform Owner-> top of the chain. Direct reports: all L2 bank owners.
+   */
+  /**
+   * Resolves exactly ONE immediate manager for a user — a person can only ever
+   * report to a single manager, so every branch here returns at most one match
+   * (via findOne, never find-many) even when several candidates technically
+   * qualify (e.g. more than one L2 bank owner). An explicit admin-curated
+   * reportsToUserId always wins over the inferred guess.
+   */
+  private async resolveImmediateManager(user: UserEntity): Promise<UserEntity | null> {
+    if (user.reportsToUserId) {
+      const explicit = await this.userRepo.findOne({ where: { id: user.reportsToUserId, isActive: true } });
+      if (explicit) return explicit;
+    }
+
+    switch (user.hierarchyLevel) {
+      case HierarchyLevel.L4_BRANCH_STAFF: {
+        if (!user.branchId) return null;
+        const branch = await this.branchRepo.findOne({ where: { id: user.branchId } });
+        const managerId = (branch?.metadata as any)?.managerId;
+        if (managerId) {
+          const explicitBranchManager = await this.userRepo.findOne({ where: { id: managerId, isActive: true } });
+          if (explicitBranchManager) return explicitBranchManager;
+        }
+        return await this.userRepo.findOne({ where: { branchId: user.branchId, hierarchyLevel: HierarchyLevel.L3_BRANCH_OWNER, isActive: true } });
+      }
+      case HierarchyLevel.L3_BRANCH_OWNER: {
+        if (!user.bankId) return null;
+        return await this.userRepo.findOne({ where: { bankId: user.bankId, hierarchyLevel: HierarchyLevel.L2_BANK_OWNER, isActive: true } });
+      }
+      case HierarchyLevel.L2_BANK_OWNER: {
+        return await this.userRepo.findOne({ where: { hierarchyLevel: HierarchyLevel.L1_PLATFORM_OWNER, isActive: true } });
+      }
+      default:
+        return null;
+    }
+  }
+
+  async getHierarchy(identifier: string, requester: UserEntity) {
+    const result = await this.findOne(identifier, requester);
+    const target = result.data as UserEntity;
+
+    const summarize = (u: UserEntity) => ({
+      id: u.id,
+      firstName: u.firstName,
+      lastName: u.lastName,
+      email: u.email,
+      username: u.username,
+      roleType: u.roleType,
+      hierarchyLevel: u.hierarchyLevel,
+      bankId: u.bankId,
+      branchId: u.branchId,
+    });
+
+    // Walk a strict single-file chain upward — immediate manager first, then
+    // that manager's own manager, and so on. Each hop resolves to at most one
+    // person, so this can never surface "reports to two people at once."
+    const reportsTo: Array<{ level: HierarchyLevel; user: ReturnType<typeof summarize> }> = [];
+    const directReports: Array<{ level: HierarchyLevel; user: ReturnType<typeof summarize> }> = [];
+
+    let cursor = target;
+    const seen = new Set<string>([target.id]);
+    for (let hops = 0; hops < 8; hops++) {
+      const manager = await this.resolveImmediateManager(cursor);
+      if (!manager || seen.has(manager.id)) break;
+      reportsTo.push({ level: manager.hierarchyLevel as HierarchyLevel, user: summarize(manager) });
+      seen.add(manager.id);
+      cursor = manager;
+    }
+
+    if (target.hierarchyLevel === HierarchyLevel.L3_BRANCH_OWNER && target.branchId) {
+      const staff = await this.userRepo.find({ where: { branchId: target.branchId, hierarchyLevel: HierarchyLevel.L4_BRANCH_STAFF, isActive: true } });
+      staff.forEach(s => directReports.push({ level: HierarchyLevel.L4_BRANCH_STAFF, user: summarize(s) }));
+    } else if (target.hierarchyLevel === HierarchyLevel.L2_BANK_OWNER && target.bankId) {
+      const managers = await this.userRepo.find({ where: { bankId: target.bankId, hierarchyLevel: HierarchyLevel.L3_BRANCH_OWNER, isActive: true } });
+      managers.forEach(m => directReports.push({ level: HierarchyLevel.L3_BRANCH_OWNER, user: summarize(m) }));
+    } else if (target.hierarchyLevel === HierarchyLevel.L1_PLATFORM_OWNER) {
+      const admins = await this.userRepo.find({ where: { hierarchyLevel: HierarchyLevel.L2_BANK_OWNER, isActive: true }, take: 100 });
+      admins.forEach(a => directReports.push({ level: HierarchyLevel.L2_BANK_OWNER, user: summarize(a) }));
+    }
+
+    return {
+      success: true,
+      data: { self: summarize(target), reportsTo, directReports },
+    };
+  }
+
   /**
    * 🔍 FIND ONE: Fetch specific user profile with strict tenant isolation
    */
@@ -554,7 +753,7 @@ export class UsersService {
     try {
       // 🛡️ 1. IAM SECURITY: Cross-Tenant Validation
       // Super Admins bypass this, but Bank Admins must match the target bankId
-      if (currentUser.roleType !== UserRole.SUPER_ADMIN && currentUser.bankId !== bankId) {
+      if (!TenantScope.isPlatformUser(currentUser) && currentUser.bankId !== bankId) {
         this.logger.warn(`[SECURITY_ALERT] User ${currentUser.email} attempted cross-tenant lookup for Bank ID: ${bankId}`);
         throw new ForbiddenException('Access Denied: You do not have permission to view users for this institution.');
       }
@@ -567,11 +766,12 @@ export class UsersService {
           id: userId,
           bankId: bankId, // 👈 Strict Tenant Lock
         },
-        relations: ['role'], // Vital for the UI Role Badges
+        relations: ['role', 'reportsToUser'], // Vital for the UI Role Badges + "Reports To" picker
         select: {
           // 🛡️ Explicitly define selection to ensure password hashes are NEVER sent to the UI
           id: true,
           bankId: true,
+          branchId: true,
           firstName: true,
           middleName: true,
           lastName: true,
@@ -581,6 +781,11 @@ export class UsersService {
           phoneNumber: true,
           isActive: true,
           roleType: true,
+          hierarchyLevel: true,
+          reportsToUserId: true,
+          isLoanApprover: true,
+          isKycApprover: true,
+          isManager: true,
           createdAt: true,
           updatedAt: true,
           role: {
@@ -588,6 +793,12 @@ export class UsersService {
             name: true,
             role: true,
             isSystemRole: true,
+          },
+          reportsToUser: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            username: true,
           },
         },
       });
@@ -619,9 +830,9 @@ export class UsersService {
 
   async findBankUsers(
     bankId: string,
-    filters: { limit: number; offset: number; search?: string },
+    filters: { limit: number; offset: number; search?: string; isManager?: boolean; hierarchyLevel?: string; isActive?: boolean },
   ) {
-    const { limit, offset, search } = filters;
+    const { limit, offset, search, isManager, hierarchyLevel, isActive } = filters;
 
     this.logger.log(`[FETCH_BANK_USERS] Filters: ${JSON.stringify(filters)}`);
 
@@ -635,12 +846,34 @@ export class UsersService {
         .select([
           'user.id', 'user.firstName', 'user.middleName', 'user.lastName', 'user.email',
           'user.username', 'user.staffId', 'user.phoneNumber',
-          'user.bankId', 'user.branchId', 'user.isActive',
+          'user.bankId', 'user.branchId', 'user.isActive', 'user.isManager', 'user.hierarchyLevel',
           'user.createdAt', 'user.updatedAt',
           'user.createdBy', 'user.updatedBy', 'user.roleId', 'user.roleType',
           'role.id', 'role.name', 'role.role' // Only these 3 fields! No permissions JSON.
         ])
-        .where('user.bankId = :bankId', { bankId });
+        // L1 (Platform Owner / Super Admin) accounts always have bankId=null —
+        // they're never a member of any one tenant. A Bank Admin's mandatory
+        // "Reports To" pick must be an L1, so an L1-scoped search deliberately
+        // searches platform-wide instead of scoping to this bank; every other
+        // level searches this bank's own roster as before.
+        .where(hierarchyLevel === 'L1' ? '1=1' : 'user.bankId = :bankId', hierarchyLevel === 'L1' ? {} : { bankId });
+
+      // 🚀 Manager-eligibility filter — used by the "Reports To" / branch-manager
+      // pickers so they only ever offer users explicitly flagged as eligible,
+      // not the entire bank roster.
+      if (isManager) {
+        query.andWhere('user.isManager = true');
+      }
+
+      // Restrict "Reports To" candidates to the exact required hierarchy tier
+      // (e.g. only L3 Branch Managers when onboarding an L4 Staff member).
+      if (hierarchyLevel) {
+        query.andWhere('user.hierarchyLevel = :hierarchyLevel', { hierarchyLevel });
+      }
+
+      if (isActive !== undefined) {
+        query.andWhere('user.isActive = :isActive', { isActive });
+      }
 
       // 🔍 Hacker-Free Search
       if (search) {
@@ -712,11 +945,101 @@ export class UsersService {
    * Security: Blocks modification of Email, BankId, and Username to preserve audit integrity.
    */
 
+  /**
+   * Validates an explicit "reports to" pick before it's persisted. Mandatory
+   * for everyone except L1 (Platform Owner — top of the chart, nobody senior
+   * to report to):
+   *  - required (non-null) for any subjectHierarchyLevel below L1
+   *  - can't report to yourself
+   *  - the candidate must exist, be active, be flagged isManager, and sit
+   *    exactly one hierarchy tier senior to the subject (L4 -> L3, L3 -> L2,
+   *    L2 -> L1) — this is the literal "Staff reports to Branch Manager,
+   *    Branch Manager reports to Bank Admin, Bank Admin reports to Super
+   *    Admin" chain
+   *  - must be tenant-reachable (same bank, or platform-level)
+   *  - can't create a reporting-chain loop (bounded walk — hierarchy is at
+   *    most 4 levels deep, so 10 hops is generous headroom)
+   */
+  private async validateReportsTo(
+    reportsToUserId: string | null | undefined,
+    context: { selfId?: string; bankId: string | null; subjectHierarchyLevel?: HierarchyLevel | null },
+  ): Promise<void> {
+    const isTopOfChart = context.subjectHierarchyLevel === HierarchyLevel.L1_PLATFORM_OWNER;
+
+    if (reportsToUserId === undefined || reportsToUserId === null) {
+      if (!isTopOfChart && context.subjectHierarchyLevel !== undefined) {
+        throw new BadRequestException(
+          'Reports To is mandatory for this hierarchy level — select who this user reports to.',
+        );
+      }
+      return;
+    }
+
+    if (context.selfId && reportsToUserId === context.selfId) {
+      throw new BadRequestException('A user cannot report to themself.');
+    }
+
+    const candidate = await this.userRepo.findOne({ where: { id: reportsToUserId } });
+    if (!candidate || !candidate.isActive) {
+      throw new BadRequestException('The selected manager is invalid or inactive.');
+    }
+
+    if (!candidate.isManager) {
+      throw new BadRequestException(`${candidate.firstName} ${candidate.lastName} is not flagged as a manager — enable "Manager" on their profile first, or pick someone else.`);
+    }
+
+    if (candidate.bankId !== null && candidate.bankId !== context.bankId) {
+      throw new ForbiddenException('The selected manager must belong to the same institution.');
+    }
+
+    if (context.subjectHierarchyLevel) {
+      const requiredLevel = RoleHierarchy.seniorLevelOf(context.subjectHierarchyLevel);
+      if (requiredLevel && candidate.hierarchyLevel !== requiredLevel) {
+        throw new BadRequestException(
+          `The selected manager must be at hierarchy level ${requiredLevel} (one tier senior) — ${candidate.firstName} ${candidate.lastName} is at ${candidate.hierarchyLevel ?? 'an unset level'}.`,
+        );
+      }
+    }
+
+    if (context.selfId) {
+      let cursor: string | null = candidate.reportsToUserId;
+      let hops = 0;
+      while (cursor && hops < 10) {
+        if (cursor === context.selfId) {
+          throw new BadRequestException('This selection would create a reporting-chain loop.');
+        }
+        const next = await this.userRepo.findOne({ where: { id: cursor }, select: ['id', 'reportsToUserId'] });
+        cursor = next?.reportsToUserId ?? null;
+        hops++;
+      }
+    }
+  }
+
   async update(id: string, dto: any, requester: UserEntity) {
 
     // 1. Fetch & Verify (Triggers Tenant Isolation Guard automatically)
     const result = await this.findOne(id, requester);
     const user = result.data;
+
+    // 1a. 🛡️ EDIT-LOCK GUARD: someone else has this profile open for editing
+    // right now. Covers all three routes that call this method (admin edit,
+    // self-service profile edit, and the nested bank-admin edit route).
+    await this.recordLockService.checkLock('users', id, requester, `${user.firstName} ${user.lastName}`.trim());
+
+    // 1b. 🛡️ RANK GUARD: a requester editing someone else's profile (email included —
+    // which could otherwise be swapped to an attacker-controlled address and used
+    // with the separate forgot-password flow) must strictly outrank that user.
+    if (user.id !== requester.id && !TenantScope.isPlatformUser(requester)) {
+      RoleHierarchy.assertOutranks(requester.roleType, user.roleType, "modify this user's profile");
+    }
+
+    // `findOne` above eagerly loads the `reportsToUser` relation object. If we
+    // leave it in place, TypeORM's save() re-derives the FK column from that
+    // (now possibly stale) relation object and silently overwrites whatever we
+    // merge into the `reportsToUserId` scalar below — so drop it before merging.
+    if ('reportsToUserId' in dto) {
+      (user as any).reportsToUser = null;
+    }
 
     // 2. Strip fields that must never be set via this endpoint
     const restrictedFields = ['password', 'staffId', 'bankId'];
@@ -744,8 +1067,15 @@ export class UsersService {
       if (!targetRole) {
         throw new BadRequestException(`The role with ID '${dto.roleId}' is invalid or not available for this institution.`);
       }
-      if (targetRole.role === UserRole.SUPER_ADMIN && requester.roleType !== UserRole.SUPER_ADMIN) {
-        throw new ForbiddenException('Security Policy: You do not have clearance to assign Platform Owner roles.');
+      if (!targetRole.isActive) {
+        throw new BadRequestException(`Role '${targetRole.name}' is disabled and cannot be assigned.`);
+      }
+      if ((targetRole.role === UserRole.SUPER_ADMIN || targetRole.role === UserRole.SUPPORT) && requester.roleType !== UserRole.SUPER_ADMIN) {
+        throw new ForbiddenException('Security Policy: You do not have clearance to assign Platform Owner or Support roles.');
+      }
+      if (!TenantScope.isPlatformUser(requester)) {
+        RoleHierarchy.assertOutranks(requester.roleType, targetRole.role, 'assign this role');
+        RoleHierarchy.assertOutranks(requester.roleType, user.roleType, "modify this user's role");
       }
 
       user.roleId   = targetRole.id;
@@ -768,10 +1098,17 @@ export class UsersService {
       if (!targetRole) {
         throw new BadRequestException(`The role '${sanitizedSlug}' is invalid or not available for this institution.`);
       }
+      if (!targetRole.isActive) {
+        throw new BadRequestException(`Role '${targetRole.name}' is disabled and cannot be assigned.`);
+      }
 
       // Prevent Bank Admins from turning themselves or others into Super Admins
-      if (targetRole.role === UserRole.SUPER_ADMIN && requester.roleType !== UserRole.SUPER_ADMIN) {
-        throw new ForbiddenException('Security Policy: You do not have clearance to assign Platform Owner roles.');
+      if ((targetRole.role === UserRole.SUPER_ADMIN || targetRole.role === UserRole.SUPPORT) && requester.roleType !== UserRole.SUPER_ADMIN) {
+        throw new ForbiddenException('Security Policy: You do not have clearance to assign Platform Owner or Support roles.');
+      }
+      if (!TenantScope.isPlatformUser(requester)) {
+        RoleHierarchy.assertOutranks(requester.roleType, targetRole.role, 'assign this role');
+        RoleHierarchy.assertOutranks(requester.roleType, user.roleType, "modify this user's role");
       }
 
       // ✅ Safely apply the Foreign Key and String Identifier
@@ -781,6 +1118,53 @@ export class UsersService {
       
       delete dto.roleType; // Remove from DTO so the blind .merge() below doesn't mess with it
     }
+
+    // 4b. If branchId is being changed, the new branch must exist, belong to
+    // this user's bank, and be operational.
+    if (dto.branchId && dto.branchId !== user.branchId) {
+      const branch = await this.branchRepo.findOne({ where: { id: dto.branchId, bankId: user.bankId ?? undefined } });
+      if (!branch) {
+        throw new NotFoundException('Selected branch was not found for this bank.');
+      }
+      if (!branch.isActive) {
+        throw new BadRequestException(`Cannot assign this user to suspended branch '${branch.name}'.`);
+      }
+    }
+
+    // 4c. Auditor is branch-level by design (see RoleHierarchy.computeLevel) —
+    // block removing their branch (or reassigning them to Auditor with none).
+    const finalRoleType = user.roleType;
+    const finalBranchId = dto.branchId !== undefined ? dto.branchId : user.branchId;
+    if (finalRoleType === UserRole.AUDITOR && !finalBranchId) {
+      throw new BadRequestException('Branch is mandatory for the Auditor role.');
+    }
+
+    // 4d. hierarchyLevel is a derived FACT of bankId/branchId/role — never
+    // client-settable (see RoleHierarchy.computeLevel()). Recomputed here using
+    // the FINAL role's hierarchy.managerTier flag (user.role is already the
+    // full, newly-loaded RoleEntity if this update changed the role above;
+    // otherwise it's the one findOne() loaded, which now selects .permissions
+    // too) and FINAL branchId (still only in dto until merge() below).
+    const computedLevel = RoleHierarchy.computeLevel(user.bankId, finalBranchId, user.role?.permissions?.hierarchy?.managerTier);
+
+    // 🛡️ Same hierarchyLevel gate as onboarding, checked against the computed
+    // target level rather than a client-supplied one — closes the old
+    // `dto.hierarchyLevel: null` bypass by construction, since there's nothing
+    // left for a caller to omit.
+    if (!TenantScope.isPlatformUser(requester)) {
+      RoleHierarchy.assertHierarchyLevelAllows(requester.hierarchyLevel, computedLevel, 'assign this hierarchy level');
+    }
+
+    // Validate the explicit "reports to" pick, if this update touches it — uses
+    // the computed level so the mandatory-unless-L1 rule and "must report to
+    // someone one tier senior" rule reflect the role/branch this update is
+    // actually landing on, not the user's pre-update state.
+    if ('reportsToUserId' in dto) {
+      await this.validateReportsTo(dto.reportsToUserId, { selfId: user.id, bankId: user.bankId, subjectHierarchyLevel: computedLevel });
+    }
+
+    user.hierarchyLevel = computedLevel;
+    delete dto.hierarchyLevel;
 
     // 5. 🚀 SAFE JSON PREFERENCES MERGE
     if (dto.preferences) {
@@ -803,6 +1187,7 @@ export class UsersService {
       const saved = await this.userRepo.save(updatedUser);
 
       this.logger.log(`[USER_UPDATE]: Profile ${saved.email} updated by ${requester.email}`);
+      await this.recordLockService.release('users', id, requester);
 
       // 8. 🎯 EFFICIENT RESPONSE MAPPING
       const publicProfile = {
@@ -849,10 +1234,9 @@ export class UsersService {
     }
 
     // 2. 🛡️ Tenant Isolation Security Check
-    // If the requester is not a Super Admin, they can ONLY delete users in their own bank
-    if (requester.roleType !== UserRole.SUPER_ADMIN && targetUser.bankId !== requester.bankId) {
-      throw new ForbiddenException('Security Policy: You can only delete users within your own institution.');
-    }
+    // Branch-level, not just bank-level — a Branch Manager may only delete
+    // users in their OWN branch, not every branch of their bank.
+    TenantScope.assertBranchAccess(requester, targetUser.bankId, targetUser.branchId, 'users outside your own scope');
 
     // 3. 🛡️ Prevent Self-Deletion
     if (targetUser.id === requester.id) {
@@ -860,9 +1244,33 @@ export class UsersService {
     }
 
     // 4. 🛡️ Privilege Guard
-    // Prevent Bank Admins from deleting Super Admins
-    if (targetUser.roleType === UserRole.SUPER_ADMIN && requester.roleType !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('Security Policy: You do not have clearance to delete Platform Owners.');
+    // Prevent Bank Admins from deleting Super Admins or Support staff — both
+    // are bankId-null platform identities that assertBranchAccess above would
+    // otherwise let anyone reach (a null targetBankId is treated as
+    // unrestricted "global" data by design, which is correct for reference
+    // data but not for another platform account).
+    if ((targetUser.roleType === UserRole.SUPER_ADMIN || targetUser.roleType === UserRole.SUPPORT) && requester.roleType !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Security Policy: You do not have clearance to delete Platform Owner or Support accounts.');
+    }
+
+    // 4a. 🛡️ RANK GUARD: only delete strictly lower-ranked users — otherwise a
+    // Branch Manager could delete a Bank Admin's account outright. Mirrors
+    // resetPasswordForUser/toggleStatus's identical guard.
+    if (!TenantScope.isPlatformUser(requester)) {
+      RoleHierarchy.assertOutranks(requester.roleType, targetUser.roleType, 'delete this user');
+    }
+
+    // 4a. 🛡️ Last-Super-Admin invariant — never let the platform end up with zero.
+    await this.assertNotLastActiveSuperAdmin(targetUser, 'delete');
+
+    // 4b. 🛡️ Loan-approver check — LoanApprovalLimitEntity.approverId has no
+    // onDelete override (default RESTRICT), so deleting a user configured as
+    // a branch loan approver would otherwise throw a raw, unhandled DB error.
+    const approvalLimitCount = await this.loanApprovalLimitRepo.count({ where: { approverId: targetUser.id } });
+    if (approvalLimitCount > 0) {
+      throw new ConflictException(
+        `Cannot delete this user — they are configured as a loan approver for ${approvalLimitCount} branch(es). Remove them from Loan Approval Limits first.`,
+      );
     }
 
     // 5. Execute Deletion
@@ -883,6 +1291,96 @@ export class UsersService {
     }
   }
 
+  async resetPasswordForUser(
+    id: string,
+    requester: UserEntity,
+    ip: string,
+    ua: string,
+  ) {
+    const targetUser = await this.userRepo.findOne({
+      where: { id },
+      relations: ['role'],
+    });
+
+    if (!targetUser) {
+      throw new NotFoundException('User account not found.');
+    }
+
+    // Branch-level, not just bank-level — see findOne()'s identical fix above
+    // for why a Branch Manager must not reach a sibling branch's staff here.
+    TenantScope.assertBranchAccess(requester, targetUser.bankId, targetUser.branchId, 'password resets outside your own scope');
+
+    if (targetUser.id === requester.id) {
+      throw new BadRequestException('You cannot reset your own password using this flow.');
+    }
+
+    if ((targetUser.roleType === UserRole.SUPER_ADMIN || targetUser.roleType === UserRole.SUPPORT) && requester.roleType !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Security Policy: You do not have clearance to reset Platform Owner or Support passwords.');
+    }
+
+    // 🛡️ RANK GUARD: only reset passwords for strictly lower-ranked users — otherwise
+    // a Branch Manager could reset (and thereby take over) a Bank Admin's account.
+    if (!TenantScope.isPlatformUser(requester)) {
+      RoleHierarchy.assertOutranks(requester.roleType, targetUser.roleType, "reset this user's password");
+    }
+
+    const wasLocked = targetUser.isLocked;
+    const temporaryPassword = this.generateTemporaryPassword();
+    const hashedNewPassword = await bcrypt.hash(temporaryPassword, 10);
+    targetUser.password = hashedNewPassword;
+    targetUser.updatedBy = requester.id;
+    targetUser.updatedAt = new Date();
+    // A fresh admin-issued password IS the unlock action (see UserEntity's
+    // isLocked doc comment) — no separate "unlock" endpoint/permission
+    // needed. Also forces the recipient to pick their own password on next
+    // login rather than keep using this one indefinitely.
+    targetUser.isLocked = false;
+    targetUser.failedLoginAttempts = 0;
+    targetUser.mustChangePassword = true;
+
+    await this.userRepo.save(targetUser);
+    await this.auditService.createLog(
+      targetUser.id,
+      wasLocked ? `Account unlocked and password reset by ${requester.email}` : `Password reset by ${requester.email}`,
+      ip,
+      ua,
+    );
+
+    return {
+      success: true,
+      message: wasLocked
+        ? 'Account unlocked and a new temporary password was generated.'
+        : 'Temporary password generated successfully.',
+      data: {
+        userId: targetUser.id,
+        temporaryPassword,
+        username: targetUser.username,
+        wasLocked,
+      },
+    };
+  }
+
+  private generateTemporaryPassword(): string {
+    // crypto.randomInt is a CSPRNG — Math.random() is predictable (its internal
+    // PRNG state can be reconstructed from a handful of observed outputs) and
+    // must never be used to generate anything that doubles as a real credential.
+    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const digits = '23456789';
+    let randomPart = '';
+    for (let i = 0; i < 6; i++) {
+      randomPart += charset[randomInt(charset.length)];
+    }
+    // The fixed "Bank@" prefix already guarantees the uppercase/lowercase/
+    // special-char classes AppValidators.PASSWORD_REGEX requires, but nothing
+    // above guaranteed a DIGIT ever landed in the random draw — an all-letters
+    // result (roughly 1-in-5 odds) silently produced a temp password that
+    // failed this app's own login validation, bricking that reset/onboarding
+    // until someone noticed. Appending one guaranteed digit closes the gap
+    // without shrinking the random part's entropy.
+    randomPart += digits[randomInt(digits.length)];
+    return `Bank@${randomPart}`;
+  }
+
   async updatePassword(
     id: string,
     updatePasswordDto: UpdatePasswordDto,
@@ -893,7 +1391,7 @@ export class UsersService {
 
     const user = await this.userRepo.findOne({
       where: { id },
-      select: ['id', 'password'],
+      select: ['id', 'password', 'mustChangePassword'],
     });
 
     if (!user) {
@@ -917,6 +1415,9 @@ export class UsersService {
 
     const hashedNewPassword = await bcrypt.hash(newPassword, 10);
     user.password = hashedNewPassword;
+    // Whatever forced this user in here (initial onboarding or an admin
+    // reset) is now satisfied — they've set their own password.
+    user.mustChangePassword = false;
     await this.userRepo.save(user);
 
     // ✅ SUCCESS: Capture the audit log
@@ -1031,15 +1532,27 @@ export class UsersService {
       );
     }
 
-    // 3. 🛡️ SUPER ADMIN PROTECTION
-    // Prevent Bank Admins from deactivating a Super Admin.
+    // 3. 🛡️ SUPER ADMIN / SUPPORT PROTECTION
+    // Prevent Bank Admins from (de)activating a Super Admin or Support account.
     if (
-      user.roleType === UserRole.SUPER_ADMIN &&
+      (user.roleType === UserRole.SUPER_ADMIN || user.roleType === UserRole.SUPPORT) &&
       requester.role?.role !== UserRole.SUPER_ADMIN
     ) {
       throw new ForbiddenException(
-        'Access Denied: You do not have authority to suspend a Platform Owner.',
+        'Access Denied: You do not have authority to suspend a Platform Owner or Support account.',
       );
+    }
+
+    // 3b. 🛡️ Last-Super-Admin invariant — only relevant when deactivating.
+    if (!isActive) {
+      await this.assertNotLastActiveSuperAdmin(user, 'deactivate');
+    }
+
+    // 3c. 🛡️ RANK GUARD: only change status for strictly lower-ranked users —
+    // otherwise a Branch Manager could deactivate (or reactivate) a Bank
+    // Admin's account. Mirrors resetPasswordForUser's identical guard.
+    if (user.id !== requester.id && !TenantScope.isPlatformUser(requester)) {
+      RoleHierarchy.assertOutranks(requester.roleType, user.roleType, "change this user's status");
     }
 
     // 4. Update status and audit trail
@@ -1073,10 +1586,20 @@ export class UsersService {
 
   /**
    * GENERATE STAFF ID: HDFC/SBI Standard
-   * Returns a 10-digit numeric string.
+   * Returns a unique 10-digit numeric string. Unlike generateUniqueUsername()
+   * just below (which already retries on collision), this previously had NO
+   * collision check at all — a collision against the @Unique staffId column
+   * would have surfaced as a raw unhandled DB error instead of just
+   * regenerating, exactly like the username generator already does.
    */
-  private generateStaffId(): string {
-    return Math.floor(1000000000 + Math.random() * 9000000000).toString();
+  private async generateStaffId(): Promise<string> {
+    const staffId = Math.floor(1000000000 + Math.random() * 9000000000).toString();
+    const exists = await this.userRepo.findOne({ where: { staffId } });
+    if (exists) {
+      this.logger.warn(`Staff ID Collision: ${staffId}. Regenerating...`);
+      return this.generateStaffId();
+    }
+    return staffId;
   }
 
   /**
@@ -1113,6 +1636,7 @@ export class UsersService {
         .createQueryBuilder('user')
         .addSelect('user.password')
         .leftJoinAndSelect('user.role', 'role')
+        .leftJoinAndSelect('user.bank', 'bank')
         .where(
           'user.email = :id OR user.username = :id OR user.staffId = :id',
           { id: identifier.trim() },
@@ -1134,21 +1658,25 @@ export class UsersService {
  * 👥 FETCH LOCAL BRANCH STAFF
  * Scoped strictly to the provided Tenant (bankId) AND Branch (branchId)
  */
-async findBranchUsers(bankId: string, branchId: string, query: { limit: number; offset: number; search?: string }) {
+async findBranchUsers(bankId: string, branchId: string, query: { limit: number; offset: number; search?: string; isManager?: boolean; isActive?: boolean }) {
   try {
-    let whereClause: any = { 
+    const managerFilter = query.isManager ? { isManager: true } : {};
+    const activeFilter = query.isActive !== undefined ? { isActive: query.isActive } : {};
+    let whereClause: any = {
       bankId: bankId,
-      branchId: branchId // 🚀 The critical branch isolation filter
+      branchId: branchId, // 🚀 The critical branch isolation filter
+      ...managerFilter,
+      ...activeFilter,
     };
 
     // Apply text search if provided
     if (query.search) {
       const searchTerm = `%${query.search.trim()}%`;
       whereClause = [
-        { bankId, branchId, firstName: ILike(searchTerm) },
-        { bankId, branchId, lastName: ILike(searchTerm) },
-        { bankId, branchId, email: ILike(searchTerm) },
-        { bankId, branchId, phoneNumber: ILike(searchTerm) }
+        { bankId, branchId, firstName: ILike(searchTerm), ...managerFilter, ...activeFilter },
+        { bankId, branchId, lastName: ILike(searchTerm), ...managerFilter, ...activeFilter },
+        { bankId, branchId, email: ILike(searchTerm), ...managerFilter, ...activeFilter },
+        { bankId, branchId, phoneNumber: ILike(searchTerm), ...managerFilter, ...activeFilter }
       ];
     }
 

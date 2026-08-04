@@ -26,9 +26,12 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
     const refreshToken: string = req.body?.refreshToken;
     if (!refreshToken) throw new UnauthorizedException('Refresh token missing.');
 
-    // Validate the session is still active
-    const isActive = await this.sessionService.isSessionActive(payload.sessionId);
-    if (!isActive) throw new UnauthorizedException('Session expired. Please log in again.');
+    // Validate this is genuinely the current, un-rotated token for this
+    // session — not just a validly-signed, unexpired one (see
+    // SessionService.validateRefreshToken()'s doc comment for why the old
+    // isActive-only check let a superseded/stolen token keep working).
+    const isValid = await this.sessionService.validateRefreshToken(payload.sessionId, refreshToken);
+    if (!isValid) throw new UnauthorizedException('Session expired. Please log in again.');
 
     return { ...payload, refreshToken };
   }

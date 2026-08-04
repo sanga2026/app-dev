@@ -1,0 +1,189 @@
+import { Component, Input, Output, EventEmitter, inject, OnInit, OnChanges, OnDestroy, SimpleChanges, ChangeDetectorRef } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { MessageService } from 'primeng/api';
+import { Router } from '@angular/router';
+import { Subject, interval } from 'rxjs';
+import { takeUntil, finalize } from 'rxjs/operators';
+import { TranslateService } from '@ngx-translate/core';
+
+import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component';
+import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
+import { AuthService } from '../../../../../auth/auth.service'; // 🚀 IMPORT AUTH SERVICE
+import { ToastModule } from 'primeng/toast';
+import { TooltipModule } from 'primeng/tooltip';
+import { PERMISSION_RESOURCES, NAVIGATION_RESOURCES } from '../../../../../../shared/models/role.model';
+import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
+
+@Component({
+  selector: 'app-role-general',
+  standalone: true,
+  imports: [CommonModule, ReactiveFormsModule, ButtonComponent, ConfirmModalComponent, HasPermissionDirective, ToastModule, TooltipModule],
+  templateUrl: './role-general.component.html'
+})
+export class RoleGeneralComponent implements OnInit, OnChanges, OnDestroy {
+  @Input() role: any;
+  @Input() bankId!: string;
+  @Output() refreshData = new EventEmitter<void>();
+
+  private http = inject(HttpClient);
+  private fb = inject(FormBuilder);
+  private messageService = inject(MessageService);
+  private translate = inject(TranslateService);
+  private router = inject(Router);
+  readonly authService = inject(AuthService); // public so template can call hasPermission()
+  private recordLockService = inject(RecordLockService);
+  private cdr = inject(ChangeDetectorRef);
+  private destroy$ = new Subject<void>();
+
+  public isEditing = false;
+  public isSaving = false;
+  public isDeleting = false;
+  public showDeleteModal = false;
+  public roleForm!: FormGroup;
+
+  // Single source of truth shared with the Create Role modal
+  // (role-onboard-modal.component.ts) — see role.model.ts for the full
+  // resource/action/description list and why each resource has the actions
+  // it has. Both editors now read from the exact same definition so they can
+  // never show different option sets again.
+  public systemResources = PERMISSION_RESOURCES;
+  public navigationResources = NAVIGATION_RESOURCES;
+
+  ngOnInit() {
+    this.initForm();
+    // Keep the edit lock alive while the form stays open.
+    interval(180_000).pipe(takeUntil(this.destroy$)).subscribe(() => {
+      if (this.isEditing && this.role?.id) {
+        this.recordLockService.heartbeat('roles', this.role.id, this.role?.name)
+          .pipe(takeUntil(this.destroy$))
+          .subscribe({ error: () => {} });
+      }
+    });
+  }
+
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['role'] && !changes['role'].firstChange) {
+      this.initForm();
+    }
+  }
+
+  ngOnDestroy() {
+    if (this.isEditing && this.role?.id) {
+      this.recordLockService.release('roles', this.role.id).subscribe({ error: () => {} });
+    }
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+private initForm() {
+  // Editors can only grant/edit permissions they themselves hold
+  // (validated again server-side by RolesService.validatePrivilegeEscalation) —
+  // EXCEPT whoever holds the roles.grantAny matrix flag, the platform's role
+  // administrator, who must be able to configure any resource permission for
+  // any role (e.g. granting a Bank Admin role "loans:approve"), even though
+  // their own account deliberately has no operational access to loans/
+  // customers/accounting themselves. The backend bypasses the escalation
+  // check the same way (RolesService.canGrantAnyPermission) — this mirrors
+  // that so the UI doesn't grey out toggles the server would have accepted
+  // anyway. Only Super Admin carries this flag by default (05_system_roles.seed.ts).
+  const canGrantAnyPermission = this.authService.hasPermission('roles', 'grantAny');
+
+  // ── Navigation group ─────────────────────────────────────────────────────
+  const navControls: Record<string, any> = {};
+  this.navigationResources.forEach(nav => {
+    // Can this editor change this nav item?
+    const canEdit = canGrantAnyPermission || this.authService.hasPermission('navigation', nav.key);
+    // Current value: explicit true/false from role, or false if null/absent
+    const currentVal = this.role?.permissions?.navigation?.[nav.key] ?? false;
+    navControls[nav.key] = [{ value: currentVal, disabled: !canEdit }];
+  });
+  const navigationGroup = this.fb.group(navControls);
+
+  const permissionsConfig: Record<string, any> = { navigation: navigationGroup };
+
+  // ── Data access groups ───────────────────────────────────────────────────
+  // Each resource's own real action set (from role.model.ts) — not a fixed
+  // ['read','create','update','delete'] for every resource, which used to
+  // silently hide loans:approve/disburse/reject/repay, users:changepassword,
+  // roles:grantAny/manageSystem, tickets:agent etc. from this editor entirely.
+  this.systemResources.forEach(res => {
+    const group: Record<string, any> = {};
+    res.actions.forEach(action => {
+      const canEdit = canGrantAnyPermission || this.authService.hasPermission(res.key, action.key);
+      const currentVal = this.role?.permissions?.[res.key]?.[action.key] ?? false;
+      group[action.key] = [{ value: currentVal, disabled: !canEdit }];
+    });
+    permissionsConfig[res.key] = this.fb.group(group);
+  });
+
+  this.roleForm = this.fb.group({
+    name:        [this.role?.name        || '', [Validators.required, Validators.maxLength(100)]],
+    description: [this.role?.description || ''],
+    permissions: this.fb.group(permissionsConfig),
+  });
+}
+
+  public toggleEdit() {
+    if (!this.isEditing) {
+      this.recordLockService.acquire('roles', this.role.id, this.role?.name, this.bankId)
+        .pipe(takeUntil(this.destroy$))
+        .subscribe({
+          next: () => { this.isEditing = true; this.cdr.detectChanges(); },
+          error: (err) => {
+            this.messageService.add({
+              severity: 'error',
+              summary: this.translate.instant('COMMON.ERROR'),
+              detail: err?.error?.message || this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.UPDATE_FAILED'),
+            });
+            this.cdr.detectChanges();
+          },
+        });
+      return;
+    }
+    this.isEditing = false;
+    this.initForm();
+    this.cdr.detectChanges();
+    this.recordLockService.release('roles', this.role.id).pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
+  }
+
+  public saveChanges() {
+    this.isSaving = true;
+    const payload = this.roleForm.getRawValue();
+
+    this.http.patch(`/roles/${this.role.id}`, payload)
+      .pipe(takeUntil(this.destroy$), finalize(() => this.isSaving = false))
+      .subscribe({
+        next: () => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.SAVED_TITLE'),
+            detail: this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.SAVED') });
+          this.isEditing = false;
+          this.refreshData.emit();
+          // Refresh the current user's permissions in localStorage so sidebar/guards
+          // reflect the new matrix immediately without requiring a re-login
+          this.authService.refreshPermissions().subscribe();
+        },
+        error: (err) => {
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err.error?.message || this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.UPDATE_FAILED') });
+        }
+      });
+  }
+
+  public executeDelete() {
+    this.isDeleting = true;
+    this.http.delete(`/roles/${this.role.id}`)
+      .pipe(takeUntil(this.destroy$), finalize(() => this.isDeleting = false))
+      .subscribe({
+        next: () => {
+          this.messageService.add({ severity: 'success', summary: 'Terminated', detail: 'Role deleted successfully.' });
+          this.router.navigate(['/banks', this.bankId], { queryParams: { tab: 'roles' } });
+        },
+        error: (err) => {
+          this.messageService.add({ severity: 'error', summary: 'Delete Failed', detail: err?.error?.message || 'Operation failed. Please try again.' });
+          this.showDeleteModal = false;
+        }
+      });
+  }
+}

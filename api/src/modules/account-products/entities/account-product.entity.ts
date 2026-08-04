@@ -9,6 +9,7 @@ import {
 
 export enum CompoundingFreq {
   DAILY       = 'DAILY',
+  WEEKLY      = 'WEEKLY',
   MONTHLY     = 'MONTHLY',
   QUARTERLY   = 'QUARTERLY',
   HALF_YEARLY = 'HALF_YEARLY',
@@ -38,13 +39,16 @@ export enum ProductCategory {
 export class AccountProductEntity extends BaseBankingEntity {
 
   // ── 1. TENANT ────────────────────────────────────────────────────────
+  // NULL = platform-level template (created by a Super Admin, reusable by
+  // every bank's branches). A UUID = that one bank's own product, same
+  // "global template vs bank-scoped" split RoleEntity already uses.
   @Index()
-  @Column({ type: 'uuid' })
-  bankId: string;
+  @Column({ type: 'uuid', nullable: true })
+  bankId: string | null;
 
-  @ManyToOne(() => BankEntity, { onDelete: 'CASCADE' })
+  @ManyToOne(() => BankEntity, { nullable: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'bankId' })
-  bank: BankEntity;
+  bank: BankEntity | null;
 
   // ── 2. IDENTITY ───────────────────────────────────────────────────────
   /** Auto-generated: SAVINGS, PERSONAL_LOAN, PERSONAL_LOAN_2 etc. Read-only after creation. */
@@ -120,6 +124,17 @@ export class AccountProductEntity extends BaseBankingEntity {
   // Interest earned = P × (1 + r/n)^(n×t) − P
   // where n = compoundingFreq per year, r = annual rate, t = years
 
+  // Whether a period (the compoundingFreq/interestAccrualFrequency above)
+  // completes on a fixed rolling window from the account's own anchor time
+  // ('ROLLING_24H', the original and default behavior) or at the next
+  // calendar boundary ('CALENDAR_BOUNDARY', e.g. midnight for Daily) — see
+  // common/utils/accrual-period.util.ts for the full rationale. Deposits
+  // snapshot this onto AccountEntity.accrualTimingMode at open time (same
+  // pattern as interestRate/compoundingFreq); loans read it live via
+  // resolveLoanProduct(), same as interestAccrualFrequency/penalInterestRate.
+  @Column({ type: 'varchar', length: 20, default: 'ROLLING_24H' })
+  accrualTimingMode: string;
+
   // ── 6. TENURE ─────────────────────────────────────────────────────────
   @Column({ type: 'int', nullable: true })
   minTenureMonths: number | null; // null = no minimum
@@ -129,6 +144,23 @@ export class AccountProductEntity extends BaseBankingEntity {
 
   @Column({ type: 'int', nullable: true })
   defaultTenureMonths: number | null;  // pre-filled when opening
+
+  // ── 6b. RENEWAL (FD/RD only) ──────────────────────────────────────────
+  // Whether a matured deposit opened under this product gets renewed
+  // automatically by DepositRenewalService's scheduled job, or sits MATURED
+  // awaiting a branch staff member to renew it manually via account-detail.
+  // Manual renewal is always available on any matured deposit regardless of
+  // this flag — this only controls the automatic job's behavior.
+  @Column({ type: 'boolean', default: false })
+  autoRenewalEnabled: boolean;
+
+  // Added on top of the account's existing rate when the automatic job
+  // renews a matured deposit — 0 (default) keeps the same rate; a positive
+  // value is the branch/bank's chosen rate bump for auto-renewals. Not used
+  // for manual renewal, where staff enter the new rate directly.
+  @Column({ type: 'numeric', precision: 6, scale: 4, default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  autoRenewalRateAdjustmentPercent: number;
 
   // ── 7. LOAN-SPECIFIC FIELDS ───────────────────────────────────────────
   @Column({
@@ -143,6 +175,9 @@ export class AccountProductEntity extends BaseBankingEntity {
   })
   maxLoanAmount: number | null;
 
+  // Superseded by processingFeeType/processingFeeValue below (which support a
+  // FLAT rupee amount, not just a percentage) — kept for any pre-existing
+  // rows, no longer written by the product form.
   @Column({
     type: 'numeric', precision: 6, scale: 4, nullable: true,
     transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
@@ -160,6 +195,30 @@ export class AccountProductEntity extends BaseBankingEntity {
     transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
   })
   penalInterestRate: number | null;     // extra % on overdue instalments
+
+  // Null type = no processing fee configured. FLAT = processingFeeValue is a
+  // flat rupee amount; PERCENTAGE = processingFeeValue is a percent of the
+  // disbursed amount (e.g. 3.5 = 3.5%). LOAN products only.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  processingFeeType: 'FLAT' | 'PERCENTAGE' | null;
+
+  @Column({
+    type: 'numeric', precision: 15, scale: 4, nullable: true,
+    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+  })
+  processingFeeValue: number | null;
+
+  // Same FLAT/PERCENTAGE semantics as processingFee* above, but for the
+  // amount credited to the customer's Share Account at disbursement — null
+  // type = no share-credit rule for this product. LOAN products only.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  shareCreditType: 'FLAT' | 'PERCENTAGE' | null;
+
+  @Column({
+    type: 'numeric', precision: 15, scale: 4, nullable: true,
+    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+  })
+  shareCreditValue: number | null;
 
   // ── 8. PENALTY / NON-MAINTENANCE ─────────────────────────────────────
   @Column({ type: 'enum', enum: PenaltyChargeType, default: PenaltyChargeType.NONE })
@@ -190,20 +249,7 @@ export class AccountProductEntity extends BaseBankingEntity {
   })
   onlineTxnDailyLimit: number;
 
-  // ── 10. AUTO INTEREST CREDIT CONFIG ──────────────────────────────────
-  /**
-   * If true, the system auto-credits interest to the account on the
-   * creditDayOfMonth of every payoutFreq period.
-   * The scheduled job reads this flag and the interestRate / compoundingFreq
-   * to calculate and post the credit transaction.
-   */
-  @Column({ type: 'boolean', default: true })
-  autoInterestCredit: boolean;
-
-  @Column({ type: 'smallint', default: 1 })
-  creditDayOfMonth: number;       // 1-28; day to credit interest each period
-
-  // ── 11. ELIGIBILITY ───────────────────────────────────────────────────
+  // ── 10. ELIGIBILITY ───────────────────────────────────────────────────
   @Column({ type: 'boolean', default: false })
   seniorCitizenOnly: boolean;
 
@@ -216,7 +262,7 @@ export class AccountProductEntity extends BaseBankingEntity {
   })
   seniorCitizenExtraRate: number | null;  // Extra % rate for senior citizens (e.g. 0.50)
 
-  // ── 12. EXTENSIBILITY ────────────────────────────────────────────────
+  // ── 11. EXTENSIBILITY ────────────────────────────────────────────────
   @Column({ type: 'jsonb', nullable: true })
   features: Record<string, any> | null;
   /*

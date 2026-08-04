@@ -11,7 +11,7 @@ export class StateEntity {
   @Column({ type: 'char', length: 2 })
   countryCode: string;
 
-  @ManyToOne(() => CountryEntity, (country) => country.states, { onDelete: 'CASCADE' })
+  @ManyToOne(() => CountryEntity, (country) => country.states, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'countryCode' })
   country: CountryEntity;
 

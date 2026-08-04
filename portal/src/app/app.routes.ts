@@ -1,46 +1,111 @@
 import { Routes } from '@angular/router';
 import { LayoutComponent } from './layout/main-layout/layout.component';
-import { authGuard } from './core/guards/auth-guard';
+import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
+import { forcePasswordChangeGuard } from './core/guards/force-password-change.guard';
 import { permissionGuard } from './core/guards/permission.guard';
 import { branchGuard } from './core/guards/branch.guard';
+import { notBranchScopedGuard } from './core/guards/not-branch-scoped.guard';
+import { platformOnlyGuard } from './core/guards/platform-only.guard';
+import { branchDashboardRedirectGuard } from './core/guards/branch-dashboard-redirect.guard';
 
 export const routes: Routes = [
   // ─── Public (guest-only) ──────────────────────────────────────────────────
   {
     path: 'login',
-    loadComponent: () => import('./features/auth/login/login').then(m => m.LoginComponent),
+    loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent),
     canActivate: [guestGuard],
   },
+
+  // Standalone (no app shell) — reachable any time the user is logged in,
+  // whether they were forced here (mustChangePassword) or navigated here
+  // voluntarily. Deliberately NOT nested under LayoutComponent below: a
+  // user who still must set their own password shouldn't see the full
+  // sidebar/nav for pages forcePasswordChangeGuard is about to bounce them
+  // right back out of.
   {
-    path: 'signup',
-    loadComponent: () => import('./features/auth/signup/signup').then(m => m.SignupComponent),
-    canActivate: [guestGuard],
-  },
-  {
-    path: 'reset-password',
-    loadComponent: () => import('./features/auth/reset-password/reset-password.component').then(m => m.ResetPasswordComponent),
-    canActivate: [guestGuard],
+    path: 'change-password',
+    loadComponent: () => import('./features/auth/change-password/change-password.component').then(m => m.ChangePasswordComponent),
+    canActivate: [authGuard],
   },
 
   // ─── Protected (auth required) ───────────────────────────────────────────
   {
     path: '',
     component: LayoutComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, forcePasswordChangeGuard],
     children: [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
 
-      // Dashboard (role-scoped — shows branch panel for branch users automatically)
+      // Dashboard — bank/platform-tier overview. Branch-scoped users are
+      // redirected to their own Home (/branch/dashboard) before the
+      // permission check even runs, so this route/component only ever
+      // needs to handle the Bank Admin / Super Admin view.
       {
         path: 'dashboard',
-        loadComponent: () => import('./features/dashboard/dashboard').then(m => m.DashboardComponent),
+        loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
+        canActivate: [branchDashboardRedirectGuard, permissionGuard],
+        data: { resource: 'dashboard' },
       },
 
       // Profile
       {
         path: 'profile',
         loadComponent: () => import('./features/profile/profile.component').then(m => m.ProfileComponent),
+      },
+
+      // About — company/product info, "how it works", leadership, support
+      // contact. Deliberately no `resource`/permission gate: every
+      // authenticated role sees this, same as Profile above.
+      {
+        path: 'about',
+        loadComponent: () => import('./features/about/about.component').then(m => m.AboutComponent),
+      },
+
+      // Notifications — a personal inbox every authenticated user has,
+      // same "no extra route guard" treatment as /profile above.
+      {
+        path: 'notifications',
+        loadComponent: () => import('./features/notifications/notifications.component').then(m => m.NotificationsComponent),
+      },
+
+      // My Tasks — an approver's loan queue (visible to any user with loans:read,
+      // both branch- and bank-scoped; the backend further restricts approve/reject
+      // to whoever's actually a configured approver for that loan's branch).
+      {
+        path: 'my-tasks',
+        loadComponent: () => import('./features/my-tasks/my-tasks.component').then(m => m.MyTasksComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'loans' },
+      },
+
+      // ─── SUPPORT TICKETS ──────────────────────────────────────────────────
+      // Bank/branch-level tenants raise tickets to the platform team here;
+      // Super Admin sees every bank's queue on the exact same route (the
+      // component branches its own view by isPlatformViewer, same pattern as
+      // the other global-* list pages).
+      {
+        path: 'tickets',
+        loadComponent: () => import('./features/tickets/tickets-list.component').then(m => m.TicketsListComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'tickets' },
+      },
+      // ─── REPORTS (Tax/CA/compliance) ────────────────────────────────────
+      // Bank Admin (own bank) and Branch Manager (own branch) only, per the
+      // `reports` permission key — reachable at both scopes on this one
+      // route (no notBranchScopedGuard), the actual scoping happens
+      // server-side via ReportsService.resolveScope().
+      {
+        path: 'reports',
+        loadComponent: () => import('./features/reports/reports.component').then(m => m.ReportsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'reports' },
+      },
+      {
+        path: 'tickets/:id',
+        loadComponent: () => import('./features/tickets/ticket-detail.component').then(m => m.TicketDetailComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'tickets' },
       },
 
       // Access denied — shown when permissionGuard blocks a route
@@ -63,7 +128,7 @@ export const routes: Routes = [
       },
       {
         path: 'branch/customers/:customerId',
-        loadComponent: () => import('./features/super-admin/banks/branch-detail/customer-detail/customer-detail.component').then(m => m.CustomerDetailComponent),
+        loadComponent: () => import('./features/admin/banks/branch-detail/customer-detail/customer-detail.component').then(m => m.CustomerDetailComponent),
         canActivate: [authGuard, permissionGuard],
         data: { resource: 'customers' },
       },
@@ -74,44 +139,100 @@ export const routes: Routes = [
         data: { resource: 'accounting' },
       },
       {
+        path: 'branch/accounts/:accountId',
+        loadComponent: () => import('./features/branch/account-detail/account-detail.component').then(m => m.AccountDetailComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'accounting' },
+      },
+      {
+        path: 'branch/transactions',
+        loadComponent: () => import('./features/branch/branch-transactions/branch-transactions.component').then(m => m.BranchTransactionsComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'accounting' },
+      },
+      {
         path: 'branch/staff',
-        loadComponent: () => import('./features/super-admin/banks/branch-detail/tabs/branch-users/branch-staff.component').then(m => m.BranchStaffComponent),
+        loadComponent: () => import('./features/admin/banks/branch-detail/tabs/branch-users/branch-users.component').then(m => m.BranchUsersComponent),
         canActivate: [authGuard, permissionGuard],
         data: { resource: 'users' },
+      },
+      {
+        path: 'branch/loan-approvals',
+        loadComponent: () => import('./features/branch/branch-loan-approval-limits/branch-loan-approval-limits.component').then(m => m.BranchLoanApprovalLimitsComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'loan-approval-limits' },
+      },
+      // Billing transparency for branch-scoped staff — the bank-wide
+      // Subscription tab lives on /banks/:id (blocked for them by
+      // notBranchScopedGuard, and they have no "Banks" nav item at all), so
+      // this reuses that exact same component fed their own bankId instead.
+      {
+        path: 'branch/subscription',
+        loadComponent: () => import('./features/branch/branch-subscription/branch-subscription.component').then(m => m.BranchSubscriptionComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'banks' },
       },
 
       // ─── BANKS ────────────────────────────────────────────────────────────
       {
         path: 'banks',
-        loadComponent: () => import('./features/super-admin/banks/banks.component').then(m => m.BanksComponent),
-        canActivate: [permissionGuard],
+        loadComponent: () => import('./features/admin/banks/banks.component').then(m => m.BanksComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'banks' },
       },
       {
         path: 'banks/:id',
-        loadComponent: () => import('./features/super-admin/banks/bank-detail/bank-detail.component').then(m => m.BankDetailComponent),
-        canActivate: [permissionGuard],
+        loadComponent: () => import('./features/admin/banks/bank-detail/bank-detail.component').then(m => m.BankDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'banks' },
+      },
+      // Bank Admin's own-bank shortcuts — same BankDetailComponent as
+      // banks/:id, reached with no route id (it falls back to the caller's
+      // own bankId) and its tab strip restricted to a single tab via
+      // `restrictTabs`, so it reads as a dedicated page rather than the
+      // multi-tab tenant-management view. Lets a Bank Admin reach their own
+      // General Info / Subscription without going through the "Banks" list,
+      // which for them only ever contains one row anyway.
+      {
+        path: 'bank/profile',
+        loadComponent: () => import('./features/admin/banks/bank-detail/bank-detail.component').then(m => m.BankDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'banks', restrictTabs: ['general'] },
+      },
+      {
+        path: 'bank/subscription',
+        loadComponent: () => import('./features/admin/banks/bank-detail/bank-detail.component').then(m => m.BankDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'banks', restrictTabs: ['subscription'] },
+      },
+      // Platform-wide billing rollup across every bank — Super Admin/Support
+      // only (platformOnlyGuard), distinct from the Bank Admin "own bank"
+      // shortcut above.
+      {
+        path: 'billing-overview',
+        loadComponent: () => import('./features/admin/billing-overview/billing-overview.component').then(m => m.BillingOverviewComponent),
+        canActivate: [permissionGuard, platformOnlyGuard],
         data: { resource: 'banks' },
       },
 
       // ─── BRANCHES ─────────────────────────────────────────────────────────
       {
         path: 'banks/:bankId/branches/:branchId',
-        loadComponent: () => import('./features/super-admin/banks/branch-detail/branch-detail.component').then(m => m.BranchDetailComponent),
-        canActivate: [permissionGuard],
+        loadComponent: () => import('./features/admin/banks/branch-detail/branch-detail.component').then(m => m.BranchDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'branches' },
       },
 
-      // ─── USERS / ADMINS / STAFF ───────────────────────────────────────────
+      // ─── USERS / STAFF ────────────────────────────────────────────────────
       {
-        path: 'banks/:bankId/admins/:adminId',
-        loadComponent: () => import('./features/super-admin/banks/admin-detail/admin-detail.component').then(m => m.AdminDetailComponent),
-        canActivate: [permissionGuard],
+        path: 'banks/:bankId/users/:userId',
+        loadComponent: () => import('./features/admin/banks/user-detail/user-detail.component').then(m => m.UserDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'users' },
       },
       {
-        path: 'banks/:bankId/branches/:branchId/staff/:adminId',
-        loadComponent: () => import('./features/super-admin/banks/admin-detail/admin-detail.component').then(m => m.AdminDetailComponent),
+        path: 'banks/:bankId/branches/:branchId/staff/:userId',
+        loadComponent: () => import('./features/admin/banks/user-detail/user-detail.component').then(m => m.UserDetailComponent),
         canActivate: [permissionGuard],
         data: { resource: 'users' },
       },
@@ -119,17 +240,27 @@ export const routes: Routes = [
       // ─── LOAN PRODUCTS ────────────────────────────────────────────────────
       {
         path: 'banks/:bankId/loans/:loanId',
-        loadComponent: () => import('./features/super-admin/banks/loan-detail/loan-detail.component').then(m => m.LoanDetailComponent),
-        canActivate: [permissionGuard],
-        data: { resource: 'loan-products' },
+        loadComponent: () => import('./features/admin/banks/loan-detail/loan-detail.component').then(m => m.LoanDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'bank-products' },
       },
 
       // ─── CUSTOMERS ────────────────────────────────────────────────────────
+      // Branch-scoped users reach a customer via /branch/customers/:customerId instead.
       {
         path: 'banks/:bankId/branches/:branchId/customers/:customerId',
-        loadComponent: () => import('./features/super-admin/banks/branch-detail/customer-detail/customer-detail.component').then(m => m.CustomerDetailComponent),
-        canActivate: [permissionGuard],
+        loadComponent: () => import('./features/admin/banks/branch-detail/customer-detail/customer-detail.component').then(m => m.CustomerDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'customers' },
+      },
+      // Admin-path twin of /branch/accounts/:accountId — same AccountDetailComponent,
+      // reached by a Bank Admin/Super Admin drilling into a specific branch rather
+      // than a branch-scoped viewer's own self-service accounts list.
+      {
+        path: 'banks/:bankId/branches/:branchId/accounts/:accountId',
+        loadComponent: () => import('./features/branch/account-detail/account-detail.component').then(m => m.AccountDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'accounting' },
       },
 
       // ─── MANAGE USERS (global — scoped by JWT automatically) ─────────────
@@ -141,52 +272,128 @@ export const routes: Routes = [
       },
       // System user detail (super admin / no bank context)
       {
-        path: 'users/:adminId',
-        loadComponent: () => import('./features/super-admin/banks/admin-detail/admin-detail.component').then(m => m.AdminDetailComponent),
+        path: 'users/:userId',
+        loadComponent: () => import('./features/admin/banks/user-detail/user-detail.component').then(m => m.UserDetailComponent),
         canActivate: [permissionGuard],
         data: { resource: 'users' },
+      },
+
+      // ─── CROSS-BANK CUSTOMERS / ACCOUNTING (platform: every bank, read-only;
+      // bank admin: their own bank across every branch) — a branch-scoped
+      // viewer never reaches these (blocked by notBranchScopedGuard here and
+      // refused server-side too), they use /branch/customers and
+      // /branch/accounts + /branch/transactions instead. ──────────────────
+      {
+        path: 'branches',
+        loadComponent: () => import('./features/global-branches/global-branches.component').then(m => m.GlobalBranchesComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'branches' },
+      },
+      {
+        path: 'customers',
+        loadComponent: () => import('./features/global-customers/global-customers.component').then(m => m.GlobalCustomersComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'customers' },
+      },
+      {
+        path: 'accounting',
+        loadComponent: () => import('./features/global-accounting/global-accounting.component').then(m => m.GlobalAccountingComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'accounting' },
+      },
+      {
+        path: 'loans',
+        loadComponent: () => import('./features/global-loans/global-loans.component').then(m => m.GlobalLoansComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'loans' },
+      },
+      // Detail page is deliberately NOT notBranchScopedGuard-gated — the
+      // backend (MakerCheckerService.getLoanDetail(), via GET
+      // /maker-checker/:id) already enforces real row-level isolation for a
+      // branch-scoped caller (403s on any loan outside their own branch),
+      // so this is safe to share between the bank-wide list (/loans) and
+      // the branch-scoped list (/branch/loans) below — both just navigate
+      // here with a loanId.
+      {
+        path: 'loans/:loanId',
+        loadComponent: () => import('./features/loan-application-detail/loan-application-detail.component').then(m => m.LoanApplicationDetailComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'loans' },
+      },
+      // Branch-scoped "Manage Loans" — same GlobalLoansComponent, which
+      // detects the caller's own branchId and swaps to the branch-nested
+      // GET /banks/:bankId/branches/:branchId/loans endpoint instead of the
+      // bank-wide /loans one (see BranchLoansController on the backend).
+      {
+        path: 'branch/loans',
+        loadComponent: () => import('./features/global-loans/global-loans.component').then(m => m.GlobalLoansComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'loans' },
       },
 
       // ─── ROLES ────────────────────────────────────────────────────────────
       {
         path: 'banks/:bankId/roles/:roleId',
-        loadComponent: () => import('./features/super-admin/banks/role-detail/role-detail.component').then(m => m.RoleDetailComponent),
-        canActivate: [permissionGuard],
+        loadComponent: () => import('./features/admin/banks/role-detail/role-detail.component').then(m => m.RoleDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'roles' },
       },
       // Global roles list (super admin)
       {
         path: 'roles',
-        loadComponent: () => import('./features/super-admin/roles/roles.component').then(m => m.RolesComponent),
-        canActivate: [permissionGuard],
+        loadComponent: () => import('./features/admin/roles/roles.component').then(m => m.RolesComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'roles' },
       },
       // Global role detail (for system roles without bankId)
       {
         path: 'roles/:roleId',
-        loadComponent: () => import('./features/super-admin/banks/role-detail/role-detail.component').then(m => m.RoleDetailComponent),
-        canActivate: [permissionGuard],
+        loadComponent: () => import('./features/admin/banks/role-detail/role-detail.component').then(m => m.RoleDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'roles' },
       },
 
+      // ─── NUMBER RANGES ────────────────────────────────────────────────────
+      // Self-service page for a bank-scoped user — same component the Bank
+      // Detail "Number Ranges" tab uses, pre-scoped to their own bank.
+      {
+        path: 'number-ranges',
+        loadComponent: () => import('./features/manage-number-ranges/manage-number-ranges.component').then(m => m.ManageNumberRangesComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'number-ranges' },
+      },
+
       // ─── ACCOUNT PRODUCTS ─────────────────────────────────────────────────
+      // Global "Manage Bank Products" (platform templates + every bank's own products)
+      {
+        path: 'account-products',
+        loadComponent: () => import('./features/manage-bank-products/manage-bank-products.component').then(m => m.ManageBankProductsComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'account-products' },
+      },
       {
         path: 'banks/:bankId/account-products/:productId',
-        loadComponent: () => import('./features/super-admin/banks/account-product-detail/account-product-detail.component').then(m => m.AccountProductDetailComponent),
-        canActivate: [permissionGuard],
-        data: { resource: 'banks' },
+        loadComponent: () => import('./features/admin/banks/account-product-detail/account-product-detail.component').then(m => m.AccountProductDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'account-products' },
+      },
+      {
+        path: 'account-products/:productId',
+        loadComponent: () => import('./features/admin/banks/account-product-detail/account-product-detail.component').then(m => m.AccountProductDetailComponent),
+        canActivate: [permissionGuard, notBranchScopedGuard],
+        data: { resource: 'account-products' },
       },
 
       // ─── MASTER DATA ──────────────────────────────────────────────────────
       {
         path: 'master-data',
-        loadComponent: () => import('./features/super-admin/master-data/master-data.component').then(m => m.MasterDataComponent),
+        loadComponent: () => import('./features/admin/master-data/master-data.component').then(m => m.MasterDataComponent),
         canActivate: [permissionGuard],
         data: { resource: 'master-data' },
       },
       {
         path: 'geography',
-        loadComponent: () => import('./features/super-admin/geography/geography.component').then(m => m.GeographyComponent),
+        loadComponent: () => import('./features/admin/geography/geography.component').then(m => m.GeographyComponent),
         canActivate: [permissionGuard],
         data: { resource: 'geography' },
       },
@@ -194,9 +401,86 @@ export const routes: Routes = [
       // ─── CURRENCIES ───────────────────────────────────────────────────────
       {
         path: 'currencies',
-        loadComponent: () => import('./features/super-admin/currencies/currencies.component').then(m => m.CurrenciesComponent),
+        loadComponent: () => import('./features/admin/currencies/currencies.component').then(m => m.CurrenciesComponent),
         canActivate: [permissionGuard],
         data: { resource: 'currencies' },
+      },
+
+      // ─── SUBSCRIPTION PLANS (platform billing catalog) ───────────────────
+      {
+        path: 'subscription-plans',
+        loadComponent: () => import('./features/admin/subscription-plans/subscription-plans.component').then(m => m.SubscriptionPlansComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'subscription-plans' },
+      },
+      // ─── PROMOTIONS (platform discount/offer catalog) ────────────────────
+      {
+        path: 'promotions',
+        loadComponent: () => import('./features/admin/promotions/promotions.component').then(m => m.PromotionsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'promotions' },
+      },
+      // ─── FEATURE ACCESS (per-bank feature exclusion) ─────────────────────
+      {
+        path: 'feature-access',
+        loadComponent: () => import('./features/admin/feature-access/feature-access.component').then(m => m.FeatureAccessComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'feature-access' },
+      },
+      // ─── SYSTEM JOBS (background automation — L1/Super Admin only) ──────
+      {
+        path: 'system-jobs',
+        loadComponent: () => import('./features/admin/system-jobs/system-jobs.component').then(m => m.SystemJobsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'system-jobs' },
+      },
+      {
+        path: 'system-jobs/interest-crediting',
+        loadComponent: () => import('./features/admin/system-jobs/interest-crediting-runs/interest-crediting-runs.component').then(m => m.InterestCreditingRunsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'system-jobs' },
+      },
+      {
+        path: 'system-jobs/deposit-renewal',
+        loadComponent: () => import('./features/admin/system-jobs/deposit-renewal-runs/deposit-renewal-runs.component').then(m => m.DepositRenewalRunsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'system-jobs' },
+      },
+      // ─── SYSTEM LOGS (error/incident visibility — L1/L2/L3) ─────────────
+      {
+        path: 'system-logs',
+        loadComponent: () => import('./features/admin/system-logs/system-logs.component').then(m => m.SystemLogsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'system-logs' },
+      },
+
+      // ─── CUSTOM FIELDS ────────────────────────────────────────────────────
+      {
+        path: 'custom-fields',
+        loadComponent: () => import('./features/admin/custom-fields/custom-fields.component').then(m => m.CustomFieldsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'custom-fields' },
+      },
+
+      // ─── PLATFORM SETTINGS ────────────────────────────────────────────────
+      // Super-Admin-only feature toggles (currently: staff chat). Gated on
+      // 'global-settings', a permission only the SUPER_ADMIN system role has.
+      {
+        path: 'platform-settings',
+        loadComponent: () => import('./features/admin/platform-settings/platform-settings.component').then(m => m.PlatformSettingsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'global-settings' },
+      },
+
+      // ─── SUPPORT TEAM ─────────────────────────────────────────────────────
+      // Onboard/manage platform-wide Support agents. Gated on 'support-team',
+      // a permission only the SUPER_ADMIN system role has — Support itself
+      // never sees this screen (it manages tickets, not its own roster).
+      {
+        path: 'support-team',
+        loadComponent: () => import('./features/admin/support-team/support-team.component').then(m => m.SupportTeamComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'support-team' },
       },
     ],
   },

@@ -22,6 +22,11 @@ export class SearchLoanDto {
   branchId?: string;
 
   @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  customerId?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)

@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { TranslateService } from '@ngx-translate/core';
+import { RealtimeService } from '../../core/services/realtime.service';
 
 export interface AccessLog {
   id: string;
@@ -38,6 +39,7 @@ export class AuthService {
   private router = inject(Router);
   private http = inject(HttpClient);
   private translate = inject(TranslateService);
+  private realtimeService = inject(RealtimeService);
 
   private readonly TOKEN_KEY = 'auth_token';
   private readonly USER_KEY = 'auth_user';
@@ -46,16 +48,23 @@ export class AuthService {
 
   public sidebarState$ = new BehaviorSubject<boolean>(false);
   public isDarkMode$ = new BehaviorSubject<boolean>(false);
-  public language$ = new BehaviorSubject<string>('en-US');
+  // 'en' — must match one of app.component.ts's registered langs
+  // (en/kn/hi) and an actual file in assets/i18n/; 'en-US' doesn't exist as
+  // a file, so using it as a default caused a 404 on every page load for any
+  // user who'd never explicitly saved a language preference (i.e. everyone
+  // until they visited the profile page and picked one).
+  public language$ = new BehaviorSubject<string>('en');
   public dashboardLayout$ = new BehaviorSubject<string>('compact');
   public emailAlerts$ = new BehaviorSubject<boolean>(false);
   public smsAlerts$ = new BehaviorSubject<boolean>(false);
+  public inAppAlerts$ = new BehaviorSubject<boolean>(true);
 
   // Tracks whether a silent token refresh is in progress (prevents duplicate refresh calls)
   private _refreshing = false;
 
   constructor() {
     setTimeout(() => this.initializeStates(), 0);
+    if (this.isLoggedIn()) this.realtimeService.connect(this.getToken()!);
   }
 
   /* ── Authentication ─────────────────────────────────────────────────── */
@@ -72,10 +81,12 @@ export class AuthService {
       sessionStorage.setItem(this.REFRESH_KEY, refreshToken);
     }
     this.initializeStates();
+    this.realtimeService.connect(token);
   }
 
   logout() {
     this.clearAllStorage();
+    this.realtimeService.disconnect();
     this.router.navigate(['/login']);
   }
 
@@ -192,25 +203,68 @@ export class AuthService {
         // Configured: respect explicit true/false; undefined key = not listed = show
         return navConfig[action] !== false;
       }
-      return userPermissions[resource]?.[action] === true;
+
+      const directGrant = userPermissions[resource]?.[action] === true;
+      if (directGrant) return true;
+
+      // Backward compatibility: older roles may not have a dedicated changepassword flag.
+      // If they already allow updates for the same resource, treat that as sufficient.
+      if (action === 'changepassword') {
+        return userPermissions[resource]?.update === true;
+      }
+
+      return false;
     }
 
     // Empty matrix fallback: only SUPER_ADMIN gets access (bootstrap / first-run)
     return this.isSuperAdmin();
   }
 
+  /**
+   * Platform-level feature exclusion (see FeatureAccessService on the
+   * backend) — a SEPARATE gate from hasPermission() above: this asks "does
+   * my institution even have this feature right now", not "does my role
+   * grant it". Purely a UX convenience for hiding nav items/routes
+   * proactively; the real enforcement is server-side (PermissionsGuard),
+   * so this never needs to be treated as a security boundary here.
+   */
+  public isFeatureExcluded(featureKey: string): boolean {
+    const excluded: string[] = this.getUserProfile()?.excludedFeatures ?? [];
+    return excluded.includes(featureKey);
+  }
+
   /* ── Password Management ────────────────────────────────────────────── */
 
-  forgotPassword(email: string): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/forgot-password`, { email });
-  }
-
-  confirmResetPassword(token: string, password: string): Observable<any> {
-    return this.http.post(`${environment.apiUrl}/auth/reset-password`, { token, password });
-  }
-
   updatePassword(userId: string, payload: { currentPassword: string; newPassword: string }): Observable<any> {
-    return this.http.put(`${environment.apiUrl}/users/${userId}/password`, payload);
+    return this.http.put(`${environment.apiUrl}/users/${userId}/password`, payload).pipe(
+      tap(() => {
+        // Whatever forced this user in (initial onboarding or an admin
+        // reset — see UserEntity.mustChangePassword's doc comment on the
+        // backend) is now satisfied. Cleared here rather than only on the
+        // server so ChangePasswordComponent's post-submit redirect and
+        // forcePasswordChangeGuard both see the update immediately, without
+        // needing a round trip to GET /auth/me first.
+        const profile = this.getUserProfile();
+        if (profile?.mustChangePassword) {
+          this.setSession(this.getToken() || '', { ...profile, mustChangePassword: false }, this.getRefreshToken() || undefined);
+        }
+      }),
+    );
+  }
+
+  /**
+   * Where a fresh login (or a just-completed forced password change) should
+   * land. Not a security boundary — every destination route still enforces
+   * its own guards — just avoids landing branch-scoped staff on the
+   * bank-wide Dashboard they have no board for, and landing a ticket agent
+   * (the tickets.agent matrix flag) on the queue that's their whole job
+   * instead of Dashboard.
+   */
+  resolvePostLoginRoute(): string {
+    const profile = this.getUserProfile();
+    if (this.hasPermission('tickets', 'agent')) return '/tickets';
+    const isBranchScoped = !!profile?.branchId;
+    return isBranchScoped ? '/branch/dashboard' : '/dashboard';
   }
 
   updateAdmin(id: string, payload: any): Observable<any> {
@@ -227,8 +281,13 @@ export class AuthService {
 
   /* ── Account & Audit ────────────────────────────────────────────────── */
 
+  // Self-service only — hits PATCH /users/:id/profile (not the admin
+  // PATCH /users/:id), since that admin route requires the 'users' update
+  // permission a role like Staff/Loan Officer/KYC Officer may not have, but
+  // every authenticated user must still be able to save their own name/
+  // phone/preferences (theme, language, notification toggles, ...).
   updateUserProfile(userId: string, payload: any): Observable<any> {
-    return this.http.patch(`${environment.apiUrl}/users/${userId}`, payload).pipe(
+    return this.http.patch(`${environment.apiUrl}/users/${userId}/profile`, payload).pipe(
       tap((response: any) => {
         if (response?.data) {
           const updatedProfile = { ...this.getUserProfile(), ...response.data };
@@ -238,33 +297,56 @@ export class AuthService {
     );
   }
 
-  getAccessLogs(userId: string, limit = 10, offset = 0): Observable<AccessLog[]> {
-    return this.http.get<AccessLog[]>(`${environment.apiUrl}/audit/logs/${userId}`, {
-      params: { limit: limit.toString(), offset: offset.toString() },
-    });
+  getAccessLogs(userId: string, limit = 10, offset = 0, search = ''): Observable<AccessLog[]> {
+    const params: Record<string, string> = { limit: limit.toString(), offset: offset.toString() };
+    if (search) params['search'] = search;
+    return this.http.get<AccessLog[]>(`${environment.apiUrl}/audit/logs/${userId}`, { params });
   }
 
   /**
    * Re-fetches the current user's profile from the API and refreshes the stored permissions.
    * Call this after a role's permissions are updated so the UI reflects the new access immediately
    * without requiring a full logout/login.
+   *
+   * Previously called GET /users/:id — but that endpoint deliberately trims
+   * the returned `role` down to `{ id, role, name, isSystemRole }` (no
+   * `permissions`), so `user?.role?.permissions` was always undefined and
+   * this silently did nothing on every single call. GET /auth/me returns the
+   * exact same profile shape login() does (permissions included), so this is
+   * the one endpoint actually meant for this refresh.
    */
   refreshPermissions(): Observable<any> {
     const profile = this.getUserProfile();
     if (!profile?.id) return new Observable(s => s.complete());
-    return this.http.get<any>(`${environment.apiUrl}/users/${profile.id}`).pipe(
+    return this.http.get<any>(`${environment.apiUrl}/auth/me`).pipe(
       tap((res: any) => {
-        const user = res.data ?? res;
-        if (user?.role?.permissions) {
-          const updated = { ...profile, permissions: user.role.permissions };
+        if (res?.user) {
+          const updated = { ...profile, ...res.user };
           localStorage.setItem(this.USER_KEY, JSON.stringify(updated));
         }
       })
     );
   }
 
+  /**
+   * Merges a partial `preferences` object into the cached profile without the
+   * clearAllStorage()/realtime-reconnect side effects setSession() carries —
+   * used for lightweight self-service preference writes (e.g. chat sound/
+   * background) that don't need a fresh login session.
+   */
+  updateCachedPreferences(partial: Record<string, any>) {
+    const profile = this.getUserProfile();
+    if (!profile) return;
+    const updated = { ...profile, preferences: { ...(profile.preferences || {}), ...partial } };
+    localStorage.setItem(this.USER_KEY, JSON.stringify(updated));
+  }
+
   getSessions(): Observable<UserSession[]> {
     return this.http.get<UserSession[]>(`${environment.apiUrl}/sessions`);
+  }
+
+  getHierarchy(userId: string): Observable<any> {
+    return this.http.get<any>(`${environment.apiUrl}/users/${userId}/hierarchy`);
   }
 
   revokeSession(sessionId: string): Observable<any> {
@@ -280,10 +362,11 @@ export class AuthService {
       const isDark = user.preferences.theme === 'dark';
       this.isDarkMode$.next(isDark);
       this.applyThemeToDocument(isDark);
-      this.setLanguageState(user.preferences.language || 'en-US');
+      this.setLanguageState(user.preferences.language || 'en');
       this.dashboardLayout$.next(user.preferences.dashboard_layout || 'compact');
       this.emailAlerts$.next(user.preferences.notification_toggles?.email_alerts ?? true);
       this.smsAlerts$.next(user.preferences.notification_toggles?.sms_alerts ?? false);
+      this.inAppAlerts$.next(user.preferences.notification_toggles?.in_app_alerts ?? true);
     }
   }
 
@@ -302,4 +385,5 @@ export class AuthService {
   setDashboardLayoutState(layout: string) { this.dashboardLayout$.next(layout); }
   setEmailAlertsState(enabled: boolean) { this.emailAlerts$.next(enabled); }
   setSmsAlertsState(enabled: boolean) { this.smsAlerts$.next(enabled); }
+  setInAppAlertsState(enabled: boolean) { this.inAppAlerts$.next(enabled); }
 }

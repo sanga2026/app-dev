@@ -1,0 +1,488 @@
+<div class="animate-fade-in-up space-y-6">
+
+  <!-- ── Page Header ─────────────────────────────────────────── -->
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">{{ 'USER_DETAIL.GENERAL.TITLE' | translate }}</h2>
+      <p class="page-subtitle">{{ 'USER_DETAIL.GENERAL.SUBTITLE' | translate }}</p>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <ng-container *appHasPermission="['users', 'changepassword']">
+        <button *ngIf="!isEditing" type="button" (click)="openResetPasswordModal()"
+                class="btn-secondary px-4 py-2 text-sm gap-1.5">
+          <i class="pi pi-key text-xs"></i>
+          {{ 'USER_DETAIL.GENERAL.RESET_PASSWORD_BTN' | translate }}
+        </button>
+      </ng-container>
+
+      <ng-container *appHasPermission="['users', 'delete']">
+        <button *ngIf="!isEditing" type="button" (click)="confirmDelete()"
+                class="btn-danger px-4 py-2 text-sm gap-1.5">
+          <i class="pi pi-trash text-xs"></i>
+          {{ 'COMMON.ACTIONS.DELETE' | translate }}
+        </button>
+      </ng-container>
+
+      <ng-container *appHasPermission="['users', 'update']">
+        <button *ngIf="!isEditing" type="button" (click)="toggleEditMode()"
+                class="btn-primary px-4 py-2 text-sm gap-1.5">
+          <i class="pi pi-pencil text-xs"></i>
+          {{ 'COMMON.ACTIONS.EDIT' | translate }}
+        </button>
+        <button *ngIf="isEditing" type="button" (click)="cancelEditMode()"
+                [disabled]="isSaving" class="btn-secondary px-4 py-2 text-sm">
+          {{ 'COMMON.ACTIONS.CANCEL' | translate }}
+        </button>
+        <button *ngIf="isEditing" type="button" (click)="saveDetails()"
+                [disabled]="isSaving" class="btn-primary px-4 py-2 text-sm gap-2">
+          <i *ngIf="isSaving" class="pi pi-spin pi-spinner text-xs"></i>
+          <i *ngIf="!isSaving" class="pi pi-check text-xs"></i>
+          {{ 'COMMON.ACTIONS.SAVE' | translate }}
+        </button>
+      </ng-container>
+    </div>
+  </div>
+
+  <!-- ── Primary Details Card ────────────────────────────────── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="flex items-center gap-2">
+        <i class="pi pi-id-card text-primary-500 text-base"></i>
+        <span class="text-sm font-bold text-slate-800 dark:text-slate-100">
+          {{ 'USER_DETAIL.GENERAL.SECTION_TITLE' | translate }}
+        </span>
+      </div>
+    </div>
+
+    <div class="card-body">
+
+      <!-- ── VIEW MODE ── -->
+      <div *ngIf="!isEditing" class="grid grid-cols-2 md:grid-cols-4 gap-6">
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate }}
+          </p>
+          <p class="text-sm font-bold text-slate-900 dark:text-slate-200 font-mono">
+            {{ user?.username || ('COMMON.NOT_AVAILABLE' | translate) }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'COMMON.FORM.EMAIL' | translate }}
+          </p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-slate-200">
+            {{ user?.email || ('COMMON.NOT_AVAILABLE' | translate) }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'COMMON.FORM.PHONE' | translate }}
+          </p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-slate-200 font-mono">
+            {{ user?.phoneNumber || user?.phone || ('COMMON.NOT_AVAILABLE' | translate) }}
+          </p>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.SECURITY_ROLE' | translate }}
+          </p>
+          <div class="flex items-center gap-2">
+            <span class="badge"
+                  [class.badge-blue]="user?.role?.isSystemRole !== false"
+                  [class.badge-purple]="user?.role?.isSystemRole === false">
+              {{ user?.role?.name || (user?.roleType ? (roleTypeLabel(user.roleType) | translate) : ('COMMON.NOT_AVAILABLE' | translate)) }}
+            </span>
+          </div>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.HIERARCHY_LEVEL' | translate }}
+          </p>
+          <span class="badge badge-blue">{{ hierarchyLevelLabel(user?.hierarchyLevel) }}</span>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.REPORTS_TO' | translate }}
+          </p>
+          <span *ngIf="user?.reportsToUser" class="badge badge-purple">
+            <i class="pi pi-user"></i> {{ user.reportsToUser.firstName }} {{ user.reportsToUser.lastName }}
+          </span>
+          <span *ngIf="!user?.reportsToUser" class="badge badge-gray">{{ 'COMMON.NOT_AVAILABLE' | translate }}</span>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.LOAN_APPROVER' | translate }}
+          </p>
+          <span class="badge" [class.badge-green]="user?.isLoanApprover" [class.badge-gray]="!user?.isLoanApprover">
+            <i class="pi" [class.pi-check-circle]="user?.isLoanApprover" [class.pi-times-circle]="!user?.isLoanApprover"></i>
+            {{ (user?.isLoanApprover ? 'COMMON.YES' : 'COMMON.NO') | translate }}
+          </span>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.KYC_APPROVER' | translate }}
+          </p>
+          <span class="badge" [class.badge-green]="user?.isKycApprover" [class.badge-gray]="!user?.isKycApprover">
+            <i class="pi" [class.pi-check-circle]="user?.isKycApprover" [class.pi-times-circle]="!user?.isKycApprover"></i>
+            {{ (user?.isKycApprover ? 'COMMON.YES' : 'COMMON.NO') | translate }}
+          </span>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.IS_MANAGER' | translate }}
+          </p>
+          <span class="badge" [class.badge-green]="user?.isManager" [class.badge-gray]="!user?.isManager">
+            <i class="pi" [class.pi-check-circle]="user?.isManager" [class.pi-times-circle]="!user?.isManager"></i>
+            {{ (user?.isManager ? 'COMMON.YES' : 'COMMON.NO') | translate }}
+          </span>
+        </div>
+
+      </div>
+
+      <!-- ── EDIT MODE ── -->
+      <form *ngIf="isEditing" [formGroup]="editForm" autocomplete="off" class="space-y-5 animate-fade-in-up">
+
+        <!-- Username (immutable — this is the permanent ID) -->
+        <div class="flex items-center gap-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50">
+          <i class="pi pi-info-circle text-amber-500 shrink-0"></i>
+          <p class="text-xs text-amber-700 dark:text-amber-400">
+            <span class="font-bold">{{ 'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate }}: </span>
+            <span class="font-mono">{{ user?.username }}</span>
+            {{ 'USER_DETAIL.GENERAL.USERNAME_NOTE' | translate }}
+          </p>
+        </div>
+
+        <!-- Email (editable — username is the immutable identifier) -->
+        <div class="form-group">
+          <label>
+            {{ 'COMMON.FORM.EMAIL' | translate }}
+            <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+          </label>
+          <div class="input-icon-wrap">
+            <i class="pi pi-envelope"></i>
+            <input type="email" formControlName="email" autocomplete="off" maxlength="100"
+                   [placeholder]="'USER_DETAIL.GENERAL.EMAIL_PLACEHOLDER' | translate"
+                   [class.border-red-400]="isInvalid('email')" />
+          </div>
+          <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'USER_DETAIL.GENERAL.EMAIL_ERROR' | translate }}
+          </p>
+        </div>
+
+        <!-- Name row -->
+        <div class="grid grid-cols-3 gap-3">
+
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
+            <input type="text" formControlName="firstName" [placeholder]="'USER_DETAIL.GENERAL.FIRST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
+                   [class.border-red-400]="isInvalid('firstName')" />
+            <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', 'First Name') }}
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label>
+              {{ 'COMMON.FORM.MIDDLE_NAME' | translate }}
+              <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+            </label>
+            <input type="text" formControlName="middleName" [placeholder]="'USER_DETAIL.GENERAL.MIDDLE_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100" />
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
+            <input type="text" formControlName="lastName" [placeholder]="'USER_DETAIL.GENERAL.LAST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
+                   [class.border-red-400]="isInvalid('lastName')" />
+            <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', 'Last Name') }}
+            </p>
+          </div>
+
+        </div>
+
+        <!-- Phone + Role -->
+        <div class="grid grid-cols-2 gap-4">
+
+          <!-- Phone -->
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
+            <div class="flex gap-2">
+              <select formControlName="phoneCode"
+                      class="w-28 flex-shrink-0 rounded-xl border border-slate-200 dark:border-slate-700
+                             bg-slate-50 dark:bg-slate-800/60 text-sm px-2 py-2.5 outline-none
+                             focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
+                             text-slate-800 dark:text-slate-100">
+                <option *ngFor="let code of countryCodes" [value]="code.value">{{ code.label }}</option>
+              </select>
+              <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phone" placeholder="9876543210" maxlength="10" autocomplete="off"
+                     [class.border-red-400]="isInvalid('phone')" />
+            </div>
+            <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phone', 'Phone Number') }}
+            </p>
+          </div>
+
+          <!-- Security Role — searchable dropdown -->
+          <div class="form-group">
+            <label class="flex items-center justify-between">
+              <span>{{ 'USER_DETAIL.GENERAL.SECURITY_ROLE' | translate }} <span class="text-red-500">*</span></span>
+              <span *ngIf="isLoadingRoles" class="flex items-center gap-1 text-[11px] text-slate-400">
+                <i class="pi pi-spinner pi-spin text-[10px]"></i> {{ 'USER_DETAIL.GENERAL.LOADING_SHORT' | translate }}
+              </span>
+            </label>
+
+            <p-dropdown
+              formControlName="roleId"
+              [options]="availableRoles"
+              optionLabel="name"
+              optionValue="id"
+              [filter]="true"
+              filterBy="name,role"
+              [filterPlaceholder]="'USER_DETAIL.GENERAL.SEARCH_ROLES_PLACEHOLDER' | translate"
+              [placeholder]="'USER_DETAIL.GENERAL.SELECT_ROLE_PLACEHOLDER' | translate"
+              [disabled]="isLoadingRoles"
+              appendTo="body"
+              styleClass="w-full"
+              [class.ng-invalid]="isInvalid('roleId')"
+              [class.ng-dirty]="isInvalid('roleId')">
+
+              <ng-template pTemplate="selectedItem" let-role>
+                <div *ngIf="role" class="flex items-center gap-2">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider"
+                        [class.bg-blue-100]="role.isSystemRole"
+                        [class.text-blue-700]="role.isSystemRole"
+                        [class.bg-purple-100]="!role.isSystemRole"
+                        [class.text-purple-700]="!role.isSystemRole">
+                    {{ (role.isSystemRole ? 'USER_DETAIL.GENERAL.ROLE_SYSTEM' : 'USER_DETAIL.GENERAL.ROLE_CUSTOM') | translate }}
+                  </span>
+                  <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ role.name }}</span>
+                </div>
+              </ng-template>
+
+              <ng-template pTemplate="item" let-role>
+                <div class="flex items-center gap-3 py-1">
+                  <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                       [class.bg-blue-50]="role.isSystemRole"
+                       [class.bg-purple-50]="!role.isSystemRole">
+                    <i class="pi text-sm"
+                       [class.pi-shield]="role.isSystemRole" [class.text-blue-600]="role.isSystemRole"
+                       [class.pi-lock-open]="!role.isSystemRole" [class.text-purple-600]="!role.isSystemRole"></i>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{{ role.name }}</p>
+                  </div>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        [class.bg-blue-100]="role.isSystemRole" [class.text-blue-600]="role.isSystemRole"
+                        [class.bg-purple-100]="!role.isSystemRole" [class.text-purple-600]="!role.isSystemRole">
+                    {{ (role.isSystemRole ? 'USER_DETAIL.GENERAL.ROLE_SYSTEM' : 'USER_DETAIL.GENERAL.ROLE_CUSTOM') | translate }}
+                  </span>
+                </div>
+              </ng-template>
+
+              <ng-template pTemplate="empty">
+                <div class="flex flex-col items-center py-5 text-slate-400">
+                  <i class="pi pi-shield text-2xl mb-1"></i>
+                  <span class="text-xs">{{ 'USER_DETAIL.GENERAL.NO_ROLES_FOUND' | translate }}</span>
+                </div>
+              </ng-template>
+
+            </p-dropdown>
+
+            <p *ngIf="isInvalid('roleId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'USER_DETAIL.GENERAL.SELECT_ROLE_ERROR' | translate }}
+            </p>
+          </div>
+
+        </div>
+
+        <!-- Hierarchy Level + Loan Approver + KYC Approver -->
+        <div class="grid grid-cols-3 gap-4">
+
+          <div class="form-group">
+            <label>{{ 'USER_DETAIL.GENERAL.HIERARCHY_LEVEL' | translate }}</label>
+            <div class="flex items-center h-[42px]">
+              <span class="badge badge-amber">{{ computedHierarchyLevelLabel }}</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1">{{ 'USER_DETAIL.GENERAL.HIERARCHY_HINT' | translate }}</p>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'USER_DETAIL.GENERAL.LOAN_APPROVER' | translate }}</label>
+            <div class="flex items-center gap-3 h-[42px]">
+              <p-inputSwitch formControlName="isLoanApprover"></p-inputSwitch>
+              <span class="text-xs text-slate-500 dark:text-slate-400">
+                {{ (editForm.get('isLoanApprover')?.value ? 'USER_DETAIL.GENERAL.LOAN_APPROVER_ON' : 'USER_DETAIL.GENERAL.LOAN_APPROVER_OFF') | translate }}
+              </span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'USER_DETAIL.GENERAL.KYC_APPROVER' | translate }}</label>
+            <div class="flex items-center gap-3 h-[42px]">
+              <p-inputSwitch formControlName="isKycApprover"></p-inputSwitch>
+              <span class="text-xs text-slate-500 dark:text-slate-400">
+                {{ (editForm.get('isKycApprover')?.value ? 'USER_DETAIL.GENERAL.KYC_APPROVER_ON' : 'USER_DETAIL.GENERAL.KYC_APPROVER_OFF') | translate }}
+              </span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Is Manager — flags this user as eligible to be picked in "Reports To" pickers -->
+        <div class="grid grid-cols-3 gap-4">
+          <div class="form-group">
+            <label>{{ 'USER_DETAIL.GENERAL.IS_MANAGER' | translate }}</label>
+            <div class="flex items-center gap-3 h-[42px]">
+              <p-inputSwitch formControlName="isManager"></p-inputSwitch>
+              <span class="text-xs text-slate-500 dark:text-slate-400">
+                {{ (editForm.get('isManager')?.value ? 'USER_DETAIL.GENERAL.IS_MANAGER_ON' : 'USER_DETAIL.GENERAL.IS_MANAGER_OFF') | translate }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reports To (optional) — search an existing user in this bank -->
+        <div class="form-group reportsto-autocomplete">
+          <label>{{ 'USER_DETAIL.GENERAL.REPORTS_TO' | translate }}
+            <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+          </label>
+          <div class="relative max-w-md">
+            <div class="input-icon-wrap">
+              <i class="pi"
+                 [class.pi-user]="!resolvedReportsTo"
+                 [class.pi-check-circle]="!!resolvedReportsTo"
+                 [class.text-emerald-500]="!!resolvedReportsTo"></i>
+              <input type="text"
+                     [(ngModel)]="reportsToQuery"
+                     [ngModelOptions]="{ standalone: true }"
+                     (ngModelChange)="onReportsToQueryChange($event)"
+                     [placeholder]="'USER_ONBOARD_MODAL.REPORTS_TO_PLACEHOLDER' | translate"
+                     autocomplete="off"
+                     [style.padding-right.rem]="resolvedReportsTo ? 2 : null"
+                     [class.border-emerald-400]="!!resolvedReportsTo"
+                     [class.bg-emerald-50]="!!resolvedReportsTo"
+                     [class.dark:bg-emerald-900\/20]="!!resolvedReportsTo" />
+              <i *ngIf="isSearchingReportsTo"
+                 class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            </div>
+
+            <button *ngIf="resolvedReportsTo"
+                    type="button" (click)="clearReportsTo()"
+                    class="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-red-400 hover:text-red-600 focus:outline-none">
+              <i class="pi pi-times-circle text-sm"></i>
+            </button>
+
+            <div *ngIf="showReportsToDropdown && (reportsToSuggestions.length > 0 || isSearchingReportsTo)"
+                 class="absolute top-full left-0 right-0 mt-1 z-50
+                        bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700
+                        shadow-xl overflow-hidden">
+              <div *ngIf="isSearchingReportsTo && reportsToSuggestions.length === 0"
+                   class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
+                <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'COMMON.MISC.LOADING' | translate }}
+              </div>
+              <button *ngFor="let u of reportsToSuggestions" type="button"
+                      (click)="selectReportsTo(u)"
+                      class="w-full flex items-center gap-3 px-4 py-2.5 text-left
+                             hover:bg-primary-50 dark:hover:bg-primary-900/20
+                             border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
+                <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-900/30
+                            text-indigo-600 text-[10px] font-bold flex items-center justify-center shrink-0 uppercase">
+                  {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ u.firstName }} {{ u.lastName }}</p>
+                  <p class="text-[10px] text-slate-400">{{ u.role?.name || (roleTypeLabel(u.roleType) | translate) }}</p>
+                </div>
+              </button>
+              <div *ngIf="!isSearchingReportsTo && reportsToSuggestions.length === 0"
+                   class="px-4 py-3 text-sm text-slate-400 text-center">{{ 'USER_ONBOARD_MODAL.REPORTS_TO_NO_RESULTS' | translate }}</div>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── Reset Password Dialog ─────────────────────────────────── -->
+<p-dialog [(visible)]="showResetPasswordModal" appendTo="body" [modal]="true"
+          [style]="{ width: '480px' }" [showHeader]="false"
+          contentStyleClass="p-0 bg-transparent">
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 border border-slate-200 dark:border-slate-700 animate-scale-in">
+    <div class="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-4">
+      <i class="pi pi-key text-3xl text-amber-500"></i>
+    </div>
+    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">{{ 'USER_DETAIL.RESET_MODAL.TITLE' | translate }}</h3>
+    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+      {{ 'USER_DETAIL.RESET_MODAL.MESSAGE' | translate }} <span class="font-semibold text-slate-800 dark:text-slate-200">{{ user?.firstName }} {{ user?.lastName }}</span>.
+      <span *ngIf="user?.isLocked" class="block mt-2 text-amber-600 dark:text-amber-400 font-medium">
+        <i class="pi pi-lock text-xs mr-1"></i>{{ 'USER_DETAIL.RESET_MODAL.WILL_UNLOCK' | translate }}
+      </span>
+    </p>
+
+    <div *ngIf="generatedTemporaryPassword" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-900/20 p-4 mb-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">{{ 'USER_DETAIL.RESET_MODAL.TEMP_PASSWORD_LABEL' | translate }}</p>
+      <p class="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300 break-all">{{ generatedTemporaryPassword }}</p>
+    </div>
+
+    <div class="flex gap-3">
+      <button type="button" (click)="showResetPasswordModal = false"
+              class="btn-secondary flex-1 py-2.5">
+        {{ (generatedTemporaryPassword ? 'COMMON.CLOSE' : 'COMMON.ACTIONS.CANCEL') | translate }}
+      </button>
+      <button *ngIf="!generatedTemporaryPassword" type="button" (click)="resetPassword()"
+              [disabled]="isResettingPassword" class="btn-primary flex-1 py-2.5 gap-2">
+        <i *ngIf="isResettingPassword" class="pi pi-spin pi-spinner text-xs"></i>
+        <i *ngIf="!isResettingPassword" class="pi pi-key text-xs"></i>
+        {{ 'USER_DETAIL.RESET_MODAL.GENERATE_BTN' | translate }}
+      </button>
+    </div>
+  </div>
+</p-dialog>
+
+<!-- ── Delete Confirmation Dialog ─────────────────────────────── -->
+<p-dialog [(visible)]="showDeleteModal" appendTo="body" [modal]="true"
+          [style]="{ width: '420px' }" [showHeader]="false"
+          contentStyleClass="p-0 bg-transparent">
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6
+              border border-slate-200 dark:border-slate-700 text-center animate-scale-in">
+    <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30
+                flex items-center justify-center mx-auto mb-4">
+      <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
+    </div>
+    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">
+      {{ 'USER_DETAIL.DELETE_MODAL.TITLE' | translate }}
+    </h3>
+    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+      {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }}
+      <span class="font-bold text-slate-900 dark:text-white">
+        {{ user?.firstName }} {{ user?.lastName }}
+      </span>
+      {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}
+    </p>
+    <div class="flex gap-3">
+      <button type="button" (click)="showDeleteModal = false"
+              class="btn-secondary flex-1 py-2.5">
+        {{ 'COMMON.ACTIONS.CANCEL' | translate }}
+      </button>
+      <ng-container *appHasPermission="['users', 'delete']">
+        <button type="button" (click)="executeDelete()"
+                [disabled]="isDeleting" class="btn-danger flex-1 py-2.5 gap-2">
+          <i *ngIf="isDeleting" class="pi pi-spin pi-spinner text-xs"></i>
+          {{ 'USER_DETAIL.DELETE_MODAL.BTN_TERMINATE' | translate }}
+        </button>
+      </ng-container>
+    </div>
+  </div>
+</p-dialog>

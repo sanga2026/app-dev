@@ -5,6 +5,8 @@ import { seedIndiaStates } from './03_india_states.seed';
 import { seedDocumentTypes } from './04_document_types.seed';
 import { seedSystemRoles } from './05_system_roles.seed';
 import { seedSuperAdminUser } from './06_super_admin.seed';
+import { seedSubscriptionPlans } from './07_subscription_plans.seed';
+import { seedPromotions } from './08_promotions.seed';
 
 async function runSeeds() {
   console.log('🌱 Initializing database connection...');
@@ -30,6 +32,12 @@ async function runSeeds() {
 
     console.log('▶  Running: Super Admin User');
     await seedSuperAdminUser();
+
+    console.log('▶  Running: Subscription Plans');
+    await seedSubscriptionPlans();
+
+    console.log('▶  Running: Promotions');
+    await seedPromotions();
 
     console.log('\n🎉 All seeds completed successfully!');
   } catch (error) {

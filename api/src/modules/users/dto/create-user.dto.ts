@@ -1,24 +1,24 @@
 // src/modules/users/dto/create-user.dto.ts
 
-import { 
-  IsOptional, 
-  IsUUID, 
-  IsEnum, 
-  IsBoolean, 
-  IsObject, 
-  MaxLength, 
-  IsString, 
+import {
+  IsOptional,
+  IsUUID,
+  IsEnum,
+  IsBoolean,
+  IsObject,
+  MaxLength,
+  IsString,
   IsNotEmpty,
   Matches,
-  IsEmail
+  IsEmail,
 } from 'class-validator';
 // 🚀 Reusing our centralized "Banking-Grade" decorators!
-import { 
-  IsBankName, 
-  IsBankEmail, 
-  IsBankMobile, 
-  IsBankPassword 
-} from '../../../common/decorators/is-bank-validated';
+import {
+  IsBankName,
+  IsBankEmail,
+  IsBankMobile,
+  IsBankPassword
+} from '../../../common/decorators/is-bank-validated.decorator';
 import { UserRole } from '../../access-control/enums/user-role.enum';
 import { Optional } from '@nestjs/common/decorators/core/optional.decorator';
 
@@ -37,8 +37,10 @@ export class CreateUserDto {
   @IsBankName('last') // Ensures 1-100 chars, no weird symbols
   lastName: string;
 
+  // Length must mirror UserEntity.email's varchar(100).
   @IsOptional()
   @IsEmail({}, { message: 'Invalid email address format' })
+  @MaxLength(100, { message: 'Email cannot exceed 100 characters' })
   email?: string | null;
 
   @IsOptional()
@@ -81,6 +83,31 @@ export class CreateUserDto {
   @IsOptional()
   @IsEnum(UserRole, { message: 'Invalid Role Type provided' })
   role?: UserRole | null;
+
+  /* =========================================================================
+   * 3b. ORGANIZATIONAL HIERARCHY
+   * ========================================================================= */
+
+  // hierarchyLevel is NOT client-settable — it's a derived fact of bankId/
+  // branchId/role, computed server-side via RoleHierarchy.computeLevel() in
+  // UsersService.createUser(). The "is this level allowed" and "is Reports To
+  // mandatory for this level" checks now both happen in the service, against
+  // that computed value, once bankId/branchId/role are all resolved.
+  @IsOptional()
+  @IsUUID('4', { message: 'reportsToUserId must be a valid UUID v4' })
+  reportsToUserId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isLoanApprover?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isKycApprover?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isManager?: boolean;
 
   /* =========================================================================
    * 4. STATUS & PREFERENCES

@@ -1,0 +1,180 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+  <div class="mb-6">
+    <h1 class="text-xl font-black text-slate-900 dark:text-white">System Jobs</h1>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">Background automation running across the whole platform — schedules and on-demand runs. View a job's recent-runs history from its card below.</p>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier">Background automation for your bank — schedules and on-demand runs, covering every branch under you. View a job's recent-runs history from its card below.</p>
+  </div>
+
+  <!-- Feature-excluded: bank tier only, real-time from the login/profile payload -->
+  <div *ngIf="featureExcluded" class="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 shadow-sm p-6 flex items-start gap-3">
+    <i class="pi pi-lock text-amber-500 text-lg mt-0.5"></i>
+    <div>
+      <p class="text-sm font-bold text-amber-800 dark:text-amber-300">Bank-level job scheduling isn't available for your institution</p>
+      <p class="text-xs text-amber-700 dark:text-amber-400 mt-1">
+        The platform team has disabled this feature for your bank. Interest is still credited via the platform-wide schedule (if one is active) or manually per account —
+        see the "Calculate & Apply Interest" button on any account's detail page.
+      </p>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ Interest Crediting job card ═══════════════════ -->
+  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30">
+        <i class="pi pi-percentage text-white text-lg"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-bold text-slate-800 dark:text-white">Automatic Interest Crediting</p>
+        <p class="text-xs text-slate-400 mt-0.5" *ngIf="isPlatformTier">
+          Credits real interest transactions on every deposit account whose configured frequency has come due,
+          and keeps every disbursed loan's accrued interest current — every bank and branch not already covered by their own bank-level schedule.
+        </p>
+        <p class="text-xs text-slate-400 mt-0.5" *ngIf="!isPlatformTier">
+          Credits real interest transactions on every deposit account whose configured frequency has come due,
+          and keeps every disbursed loan's accrued interest current — across every branch in your bank.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a routerLink="/system-jobs/interest-crediting" class="btn-secondary px-4 py-2 text-sm gap-2">
+          <i class="pi pi-history"></i> View Recent Runs
+        </a>
+        <button (click)="runInterestCreditingNow()" [disabled]="runningInterestJob" class="btn-secondary px-4 py-2 text-sm gap-2 disabled:opacity-50">
+          <i class="pi" [class.pi-spin]="runningInterestJob" [class.pi-spinner]="runningInterestJob" [class.pi-play]="!runningInterestJob"></i>
+          {{ runningInterestJob ? 'Running…' : 'Run Now' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Dynamic schedule — no default; genuinely "not scheduled" until an
+         admin opts in via the Schedule Job modal, which is the opt-in
+         action itself. Pause/Cancel here always target this card's own
+         default scope (platform-wide for a platform-tier viewer, own bank
+         for a bank-tier one) — scheduling a DIFFERENT bank as a platform
+         admin is done through the modal's Bank parameter and doesn't
+         change what this card displays. -->
+    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Schedule</p>
+
+      <div *ngIf="loadingSchedule" class="text-xs text-slate-400">Loading…</div>
+
+      <div *ngIf="!loadingSchedule" class="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!schedule">
+            Not scheduled — {{ isPlatformTier ? 'accounts fall back to each bank\'s own schedule or manual crediting.' : 'your accounts fall back to the platform schedule (if any) or manual crediting.' }}
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="schedule && !schedule.isPaused">
+            Runs {{ frequencyLabel(schedule.frequency).toLowerCase() }}, {{ schedule.hour | number:'2.0-0' }}:{{ schedule.minute | number:'2.0-0' }} (server time)
+          </p>
+          <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="schedule && schedule.isPaused">
+            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(schedule.frequency).toLowerCase() }}, {{ schedule.hour | number:'2.0-0' }}:{{ schedule.minute | number:'2.0-0' }}, not currently firing
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button (click)="showScheduleModal = true" class="btn-primary px-3 py-2 text-sm gap-1.5">
+            <i class="pi pi-calendar-plus"></i> {{ schedule ? 'Edit Schedule' : 'Schedule Job' }}
+          </button>
+          <ng-container *ngIf="schedule">
+            <button (click)="togglePause()" [disabled]="pausingSchedule" class="btn-secondary px-3 py-2 text-sm gap-1.5 disabled:opacity-50">
+              <i class="pi" [class.pi-spin]="pausingSchedule" [class.pi-spinner]="pausingSchedule"
+                 [class.pi-pause]="!pausingSchedule && !schedule.isPaused" [class.pi-play]="!pausingSchedule && schedule.isPaused"></i>
+              {{ schedule.isPaused ? 'Resume' : 'Pause' }}
+            </button>
+            <button (click)="cancelSchedule()" [disabled]="cancellingSchedule" class="btn-secondary px-3 py-2 text-sm gap-1.5 text-red-500 disabled:opacity-50">
+              <i class="pi" [class.pi-spin]="cancellingSchedule" [class.pi-spinner]="cancellingSchedule" [class.pi-times]="!cancellingSchedule"></i>
+              Cancel
+            </button>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ Deposit Renewal job card ═══════════════════ -->
+  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-500 shadow-lg shadow-blue-500/30">
+        <i class="pi pi-refresh text-white text-lg"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-bold text-slate-800 dark:text-white">Automatic Deposit Renewal</p>
+        <p class="text-xs text-slate-400 mt-0.5" *ngIf="isPlatformTier">
+          Renews matured Fixed/Recurring Deposits whose account product has auto-renewal enabled — realizes interest as of the original maturity date, then starts the new
+          term the day after, at the product's configured rate adjustment. Every bank and branch not already covered by their own bank-level schedule.
+        </p>
+        <p class="text-xs text-slate-400 mt-0.5" *ngIf="!isPlatformTier">
+          Renews matured Fixed/Recurring Deposits whose account product has auto-renewal enabled — across every branch in your bank. Products without auto-renewal, and any
+          matured deposit this job skips, are always still renewable manually from account-detail.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a routerLink="/system-jobs/deposit-renewal" class="btn-secondary px-4 py-2 text-sm gap-2">
+          <i class="pi pi-history"></i> View Recent Runs
+        </a>
+        <button (click)="runDepositRenewalNow()" [disabled]="runningRenewalJob" class="btn-secondary px-4 py-2 text-sm gap-2 disabled:opacity-50">
+          <i class="pi" [class.pi-spin]="runningRenewalJob" [class.pi-spinner]="runningRenewalJob" [class.pi-play]="!runningRenewalJob"></i>
+          {{ runningRenewalJob ? 'Running…' : 'Run Now' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Schedule</p>
+
+      <div *ngIf="loadingScheduleRenewal" class="text-xs text-slate-400">Loading…</div>
+
+      <div *ngIf="!loadingScheduleRenewal" class="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!scheduleRenewal">
+            Not scheduled — {{ isPlatformTier ? 'matured deposits fall back to each bank\'s own schedule or manual renewal.' : 'your matured deposits fall back to the platform schedule (if any) or manual renewal.' }}
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="scheduleRenewal && !scheduleRenewal.isPaused">
+            Runs {{ frequencyLabel(scheduleRenewal.frequency).toLowerCase() }}, {{ scheduleRenewal.hour | number:'2.0-0' }}:{{ scheduleRenewal.minute | number:'2.0-0' }} (server time)
+          </p>
+          <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="scheduleRenewal && scheduleRenewal.isPaused">
+            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(scheduleRenewal.frequency).toLowerCase() }}, {{ scheduleRenewal.hour | number:'2.0-0' }}:{{ scheduleRenewal.minute | number:'2.0-0' }}, not currently firing
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button (click)="showRenewalScheduleModal = true" class="btn-primary px-3 py-2 text-sm gap-1.5">
+            <i class="pi pi-calendar-plus"></i> {{ scheduleRenewal ? 'Edit Schedule' : 'Schedule Job' }}
+          </button>
+          <ng-container *ngIf="scheduleRenewal">
+            <button (click)="toggleRenewalPause()" [disabled]="pausingScheduleRenewal" class="btn-secondary px-3 py-2 text-sm gap-1.5 disabled:opacity-50">
+              <i class="pi" [class.pi-spin]="pausingScheduleRenewal" [class.pi-spinner]="pausingScheduleRenewal"
+                 [class.pi-pause]="!pausingScheduleRenewal && !scheduleRenewal.isPaused" [class.pi-play]="!pausingScheduleRenewal && scheduleRenewal.isPaused"></i>
+              {{ scheduleRenewal.isPaused ? 'Resume' : 'Pause' }}
+            </button>
+            <button (click)="cancelRenewalSchedule()" [disabled]="cancellingScheduleRenewal" class="btn-secondary px-3 py-2 text-sm gap-1.5 text-red-500 disabled:opacity-50">
+              <i class="pi" [class.pi-spin]="cancellingScheduleRenewal" [class.pi-spinner]="cancellingScheduleRenewal" [class.pi-times]="!cancellingScheduleRenewal"></i>
+              Cancel
+            </button>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<app-schedule-job-modal
+  [(visible)]="showScheduleModal"
+  jobKey="interest-crediting"
+  jobTitle="Automatic Interest Crediting"
+  jobIcon="pi-percentage"
+  jobIconGradient="from-emerald-500 to-teal-500"
+  [isPlatformTier]="isPlatformTier"
+  [ownBankId]="ownBankId"
+  (scheduled)="onInterestScheduled($event)">
+</app-schedule-job-modal>
+
+<app-schedule-job-modal
+  [(visible)]="showRenewalScheduleModal"
+  jobKey="deposit-renewal"
+  jobTitle="Automatic Deposit Renewal"
+  jobIcon="pi-refresh"
+  jobIconGradient="from-blue-500 to-indigo-500"
+  [isPlatformTier]="isPlatformTier"
+  [ownBankId]="ownBankId"
+  (scheduled)="onRenewalScheduled($event)">
+</app-schedule-job-modal>

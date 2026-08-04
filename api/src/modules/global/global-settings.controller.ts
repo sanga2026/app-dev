@@ -1,25 +1,23 @@
 // src/modules/global-settings/global-settings.controller.ts
 
-import { 
-  Controller, 
-  Get, 
-  Post, 
-  Patch, 
-  Param, 
-  Body, 
-  UseGuards, 
-  SetMetadata, 
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Param,
+  Body,
+  UseGuards,
   HttpCode,
   HttpStatus
 } from '@nestjs/common';
 import { GlobalSettingsService } from './global-settings.service';
 import { CreateSettingDto, UpdateSettingDto } from './dto/global-setting.dto';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'; 
-import { RolesGuard } from '../auth/guards/roles.guard';       
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
-import { UserRole } from '../access-control/enums/user-role.enum';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 
 @Controller('global-settings')
 export class GlobalSettingsController {
@@ -38,8 +36,8 @@ export class GlobalSettingsController {
 
   // 🛡️ 2. SECURE POST (Super Admin Only)
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard) // 👈 Triple-Lock specific to POST
-  @SetMetadata('roles', [UserRole.SUPER_ADMIN])
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('global-settings', 'create')
   @HttpCode(HttpStatus.CREATED)
   async createSetting(
     @Body() dto: CreateSettingDto,
@@ -60,8 +58,8 @@ export class GlobalSettingsController {
 
   // 🛡️ 3. SECURE PATCH (Super Admin Only)
   @Patch(':key') // 👈 Changed from ':id' back to ':key' to match the Param
-  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard) // 👈 Triple-Lock specific to PATCH
-  @SetMetadata('roles', [UserRole.SUPER_ADMIN])
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('global-settings', 'update')
   async updateSetting(
     @Param('key') key: string, // 👈 Now this will correctly map to the URL
     @Body() dto: UpdateSettingDto,

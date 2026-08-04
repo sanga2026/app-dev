@@ -18,7 +18,3 @@ export function getErrorMessage(error: unknown): string {
 
   return String(error);
 }
-
-export function hasErrorCode(error: unknown): error is { code: string } {
-  return typeof error === 'object' && error !== null && 'code' in error;
-}

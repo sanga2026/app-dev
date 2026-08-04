@@ -1,0 +1,241 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <div>
+    <h1 class="text-xl font-black text-slate-900 dark:text-white">System Logs</h1>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">Every system failure, backend error, and interrupted service across the whole platform — in one place, so it can be acted on.</p>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="isBankTier">System failures and errors across every branch in your bank.</p>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">System failures and errors for your branch.</p>
+  </div>
+
+  <!-- Filters — search + dropdowns row, then pills row below (standard
+       two-row layout used across this app's other filterable list pages). -->
+  <div class="card p-4 space-y-3">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
+      <div class="relative xl:col-span-1">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+        <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" placeholder="Search message or reason…"
+               style="padding-left: 2.5rem !important"
+               class="w-full pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      </div>
+      <select [(ngModel)]="filterCategory" (ngModelChange)="onFilterChange()"
+              class="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40">
+        <option [ngValue]="null">All Categories</option>
+        <option *ngFor="let c of categories" [ngValue]="c.value">{{ c.label }}</option>
+      </select>
+      <select [(ngModel)]="filterResolved" (ngModelChange)="onFilterChange()"
+              class="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40">
+        <option value="">All</option>
+        <option value="false">Unresolved</option>
+        <option value="true">Resolved</option>
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
+               class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        <input type="date" [(ngModel)]="filterDateTo" (ngModelChange)="onFilterChange()"
+               class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" *ngIf="isPlatformTier">
+      <app-bank-filter [selectedBankId]="filterBankId" (selectedBankIdChange)="onBankFilterChange($event)" placeholder="All Banks"></app-bank-filter>
+      <app-branch-filter [bankId]="filterBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" placeholder="All Branches"></app-branch-filter>
+    </div>
+
+    <!-- Severity pills -->
+    <div class="flex flex-wrap gap-1.5">
+      <button type="button" (click)="filterSeverity = null; onFilterChange()"
+              class="px-3 py-1.5 rounded-full text-xs font-bold transition-all"
+              [class.bg-slate-800]="!filterSeverity" [class.text-white]="!filterSeverity"
+              [class.dark:bg-slate-200]="!filterSeverity" [class.dark:text-slate-900]="!filterSeverity"
+              [class.bg-slate-100]="filterSeverity" [class.dark:bg-slate-800]="filterSeverity" [class.text-slate-500]="filterSeverity">
+        All Severities
+      </button>
+      <button type="button" *ngFor="let s of severities" (click)="filterSeverity = s; onFilterChange()"
+              class="px-3 py-1.5 rounded-full text-xs font-bold transition-all border-2"
+              [class]="filterSeverity === s ? severityStyle[s] + ' border-current' : 'bg-transparent text-slate-400 border-transparent hover:text-slate-600'">
+        {{ s }}
+      </button>
+      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all ml-auto">
+        <i class="pi pi-filter-slash text-[10px]"></i> Clear Filters
+      </button>
+    </div>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading && logs.length === 0" [lines]="6"></app-loading-skeleton>
+
+  <app-empty-state *ngIf="!loading && logs.length === 0"
+                   icon="pi-check-circle"
+                   title="No log entries"
+                   message="Nothing matches these filters — widen the date range or clear a filter. A clean slate here is a good sign.">
+  </app-empty-state>
+
+  <!-- Table -->
+  <div *ngIf="logs.length > 0" class="card overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Log Entries</p>
+      <app-record-count [loaded]="logs.length" [total]="total"></app-record-count>
+    </div>
+    <div class="overflow-x-auto max-h-[32rem] overflow-y-auto" appInfiniteScroll [scrollDisabled]="loading || !hasMore" (scrolled)="loadMore()">
+      <table class="w-full data-table">
+        <thead>
+          <tr>
+            <th>Severity</th>
+            <th>Message</th>
+            <th>Operation</th>
+            <th>Bank / Branch</th>
+            <th>When</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let log of logs" (click)="openDetail(log)" class="cursor-pointer">
+            <td class="whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold" [class]="severityStyle[log.severity]">{{ log.severity }}</span>
+            </td>
+            <td class="max-w-[260px]">
+              <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{{ log.message }}</p>
+              <p class="text-[10px] text-slate-400">{{ categoryLabel(log.category) }}</p>
+            </td>
+            <td class="max-w-[220px]">
+              <p class="text-xs text-slate-500 dark:text-slate-400 font-mono truncate" [title]="log.operation">{{ log.operation || '—' }}</p>
+            </td>
+            <td class="max-w-[130px]">
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+                <span *ngIf="!log.bankId">Platform-wide</span>
+                <span *ngIf="log.bankId">{{ log.bankId | slice:0:8 }}{{ log.branchId ? ' / ' + (log.branchId | slice:0:8) : ' (all branches)' }}</span>
+              </p>
+            </td>
+            <td class="whitespace-nowrap">{{ log.createdAt | date:'dd MMM, h:mm a' }}</td>
+            <td class="whitespace-nowrap">
+              <span *ngIf="log.resolved" class="badge badge-green text-[10px]"><i class="pi pi-check text-[9px]"></i> Resolved</span>
+              <span *ngIf="!log.resolved" class="badge badge-red text-[10px]">Open</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div *ngIf="loading && logs.length > 0" class="flex justify-center items-center gap-2 py-4">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">Loading…</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail drill-down — deliberately OUTSIDE the animated root container above:
+     animate-fade-in-up uses fill-mode "both", so the entrance animation's
+     final `transform: translateY(0)` permanently stays applied to that div
+     even after the animation ends. Any non-none transform on an ancestor
+     creates a new containing block for `position: fixed` descendants, which
+     silently breaks BOTH this modal's true-viewport centering (it centers
+     on that ancestor's box instead) AND backdrop-filter (blur renders
+     relative to the wrong compositing context) — matches the sibling-not-
+     nested pattern account-detail.component.ts's own modals already use. -->
+<div *ngIf="loadingDetail || selectedLog" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" (click)="closeDetail()">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700
+                w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden animate-scale-in" (click)="$event.stopPropagation()">
+
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0"
+           [class]="selectedLog ? severityStyle[selectedLog.severity] + ' bg-opacity-30' : ''">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span *ngIf="selectedLog" class="px-2 py-0.5 rounded-lg text-[10px] font-bold" [class]="severityStyle[selectedLog.severity]">{{ selectedLog.severity }}</span>
+            <span *ngIf="selectedLog" class="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">{{ categoryLabel(selectedLog.category) }}</span>
+          </div>
+          <p class="text-sm font-bold text-slate-900 dark:text-white mt-1" *ngIf="selectedLog">{{ selectedLog.message }}</p>
+        </div>
+        <button type="button" (click)="closeDetail()" class="text-slate-400 hover:text-red-500 transition-colors shrink-0">
+          <i class="pi pi-times text-sm"></i>
+        </button>
+      </div>
+
+      <div class="overflow-y-auto flex-1 p-5 space-y-5">
+        <div *ngIf="loadingDetail" class="flex items-center justify-center gap-2 py-10 text-slate-400 text-sm">
+          <i class="pi pi-spin pi-spinner"></i> Loading…
+        </div>
+
+        <ng-container *ngIf="!loadingDetail && selectedLog">
+
+          <!-- Key facts -->
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">When</p>
+              <p class="text-slate-700 dark:text-slate-300">{{ selectedLog.createdAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Operation</p>
+              <p class="text-slate-700 dark:text-slate-300 font-mono">{{ selectedLog.operation || '—' }}</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Where</p>
+              <p class="text-slate-700 dark:text-slate-300">
+                <span *ngIf="!selectedLog.bankId">Platform-wide / global</span>
+                <span *ngIf="selectedLog.bankId && !selectedLog.branchId" class="font-mono">Bank {{ selectedLog.bankId | slice:0:8 }} (all branches)</span>
+                <span *ngIf="selectedLog.branchId" class="font-mono">Branch {{ selectedLog.branchId | slice:0:8 }}</span>
+              </p>
+            </div>
+            <div *ngIf="selectedLog.httpMethod || selectedLog.path">
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Request</p>
+              <p class="text-slate-700 dark:text-slate-300 font-mono truncate">{{ selectedLog.httpMethod }} {{ selectedLog.path }} <span *ngIf="selectedLog.statusCode">({{ selectedLog.statusCode }})</span></p>
+            </div>
+          </div>
+
+          <!-- Why -->
+          <div *ngIf="selectedLog.reason">
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Why It Happened</p>
+            <p class="text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-3">{{ selectedLog.reason }}</p>
+          </div>
+
+          <!-- Step-by-step breadcrumbs -->
+          <div *ngIf="selectedLog.breadcrumbs?.length">
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Step-by-Step Trail</p>
+            <div class="space-y-2">
+              <div *ngFor="let b of selectedLog.breadcrumbs; let i = index" class="flex gap-3">
+                <div class="flex flex-col items-center shrink-0">
+                  <div class="w-5 h-5 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-600 dark:text-primary-400 text-[10px] font-bold flex items-center justify-center">{{ i + 1 }}</div>
+                  <div *ngIf="i < selectedLog.breadcrumbs.length - 1" class="w-px flex-1 bg-slate-200 dark:bg-slate-700 mt-1"></div>
+                </div>
+                <div class="pb-2 min-w-0 flex-1">
+                  <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ b.step }}</p>
+                  <p class="text-[10px] text-slate-400">{{ b.at | date:'h:mm:ss.SSS a' }}</p>
+                  <pre *ngIf="b.data" class="text-[10px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 rounded-lg px-2.5 py-1.5 mt-1 overflow-x-auto">{{ b.data | json }}</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Context -->
+          <div *ngIf="selectedLog.context">
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Context</p>
+            <pre class="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-3 overflow-x-auto whitespace-pre-wrap">{{ selectedLog.context | json }}</pre>
+          </div>
+
+          <!-- Stack trace -->
+          <details *ngIf="selectedLog.stackTrace">
+            <summary class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 cursor-pointer select-none">Stack Trace</summary>
+            <pre class="text-[10px] text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/10 rounded-xl px-4 py-3 mt-1.5 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed">{{ selectedLog.stackTrace }}</pre>
+          </details>
+
+          <!-- Resolution -->
+          <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div *ngIf="selectedLog.resolved" class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3">
+              <p class="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                <i class="pi pi-check-circle text-[11px]"></i> Marked resolved {{ selectedLog.resolvedAt | date:'dd MMM yyyy, h:mm a' }}
+              </p>
+              <p *ngIf="selectedLog.resolutionNotes" class="text-xs text-emerald-600 dark:text-emerald-500 mt-1">{{ selectedLog.resolutionNotes }}</p>
+            </div>
+            <div *ngIf="!selectedLog.resolved" class="space-y-2">
+              <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Mark Resolved</label>
+              <textarea [(ngModel)]="resolutionNotes" rows="2" placeholder="What was done about it? (optional)"
+                        class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40"></textarea>
+              <button type="button" (click)="markResolved()" [disabled]="resolving" class="btn-primary px-4 py-2 text-sm gap-2 !bg-emerald-600 hover:!bg-emerald-700 disabled:opacity-50">
+                <i class="pi" [class.pi-spin]="resolving" [class.pi-spinner]="resolving" [class.pi-check]="!resolving"></i>
+                {{ resolving ? 'Saving…' : 'Mark Resolved' }}
+              </button>
+            </div>
+          </div>
+        </ng-container>
+      </div>
+    </div>
+  </div>
