@@ -33,14 +33,19 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(@Body() loginDto: LoginDto, @Req() req: Request) {
     if (!loginDto.identifier || !loginDto.password) {
-      throw new UnauthorizedException('Email/Username and password are required.');
+      throw new UnauthorizedException(
+        'Email/Username and password are required.',
+      );
     }
 
     try {
       return await this.authService.login(loginDto, req);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`[AUTH_FAILED]: Login failed for '${loginDto.identifier}'. Reason: ${errorMessage}`);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `[AUTH_FAILED]: Login failed for '${loginDto.identifier}'. Reason: ${errorMessage}`,
+      );
       throw error;
     }
   }

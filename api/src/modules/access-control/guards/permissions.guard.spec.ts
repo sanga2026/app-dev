@@ -5,7 +5,9 @@ import { PermissionsGuard } from './permissions.guard';
 describe('PermissionsGuard', () => {
   it('grants changepassword when update access exists for the same resource', () => {
     const reflector = {
-      getAllAndOverride: jest.fn().mockReturnValue({ resource: 'users', action: 'changepassword' }),
+      getAllAndOverride: jest
+        .fn()
+        .mockReturnValue({ resource: 'users', action: 'changepassword' }),
     } as unknown as Reflector;
 
     const guard = new PermissionsGuard(reflector);

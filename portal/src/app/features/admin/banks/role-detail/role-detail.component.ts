@@ -1,16 +1,12 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
-import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
-import { ConfirmModalComponent } from '../../../../shared/components/modals/confirm-modal/confirm-modal.component';
-import { RoleOnboardModalComponent } from '../../../../shared/components/modals/role-onboard-modal/role-onboard-modal.component';
-import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { RoleGeneralComponent } from './tabs/role-general/role-general.component';
 import { RoleUsersComponent } from './tabs/role-users/role-users.component';
 import { ToastModule } from 'primeng/toast';
@@ -23,13 +19,8 @@ import { readListFilters, writeListFilters } from '../../../../core/utils/list-f
   imports: [
     CommonModule,
     TranslateModule,
-    RouterLink,
-    ButtonComponent,
     ToastModule,
-    ConfirmModalComponent,
     BackButtonComponent,
-    RoleOnboardModalComponent,
-    HasPermissionDirective,
     RoleGeneralComponent,
     RoleUsersComponent
   ],

@@ -11,7 +11,10 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 const RETENTION_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 @Module({
-  imports: [TypeOrmModule.forFeature([NotificationEntity, UserEntity]), GlobalSettingsModule],
+  imports: [
+    TypeOrmModule.forFeature([NotificationEntity, UserEntity]),
+    GlobalSettingsModule,
+  ],
   controllers: [NotificationsController],
   providers: [NotificationsService],
   exports: [NotificationsService],
@@ -24,7 +27,10 @@ export class NotificationsModule implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     setTimeout(() => this.runSweep(), 30_000);
-    this.sweepTimer = setInterval(() => this.runSweep(), RETENTION_SWEEP_INTERVAL_MS);
+    this.sweepTimer = setInterval(
+      () => this.runSweep(),
+      RETENTION_SWEEP_INTERVAL_MS,
+    );
   }
 
   onModuleDestroy() {
@@ -33,7 +39,9 @@ export class NotificationsModule implements OnModuleInit, OnModuleDestroy {
 
   private runSweep() {
     this.notificationsService.purgeOldNotifications().catch((err) => {
-      this.logger.error(`Notification retention sweep failed: ${err instanceof Error ? err.message : err}`);
+      this.logger.error(
+        `Notification retention sweep failed: ${err instanceof Error ? err.message : err}`,
+      );
     });
   }
 }

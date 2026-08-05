@@ -19,7 +19,9 @@ const RESOURCE_LABELS: Record<string, string> = {
 };
 
 function displayNameOf(user: UserEntity): string {
-  return `${user.firstName} ${user.lastName}`.trim() || user.email || 'another user';
+  return (
+    `${user.firstName} ${user.lastName}`.trim() || user.email || 'another user'
+  );
 }
 
 function resourceLabel(resource: string): string {
@@ -59,11 +61,20 @@ export class RecordLockService {
   ) {}
 
   private isExpired(lock: RecordLockEntity, now: Date): boolean {
-    return now.getTime() - lock.lastHeartbeatAt.getTime() > RecordLockService.TTL_MINUTES * 60 * 1000;
+    return (
+      now.getTime() - lock.lastHeartbeatAt.getTime() >
+      RecordLockService.TTL_MINUTES * 60 * 1000
+    );
   }
 
-  private lockedMessage(resource: string, displayName: string | undefined, lockedByName: string): string {
-    const subject = displayName ? `${resourceLabel(resource)} "${displayName}"` : resourceLabel(resource);
+  private lockedMessage(
+    resource: string,
+    displayName: string | undefined,
+    lockedByName: string,
+  ): string {
+    const subject = displayName
+      ? `${resourceLabel(resource)} "${displayName}"`
+      : resourceLabel(resource);
     return `The ${subject} is currently locked by ${lockedByName}. Please wait until it's unlocked.`;
   }
 
@@ -71,8 +82,13 @@ export class RecordLockService {
    * another browser, another device) — distinct wording from lockedMessage()
    * since naming them as their own lock-holder ("locked by You") would read
    * strangely; this instead tells them where to go look. */
-  private selfLockedMessage(resource: string, displayName: string | undefined): string {
-    const subject = displayName ? `${resourceLabel(resource)} "${displayName}"` : `this ${resourceLabel(resource)}`;
+  private selfLockedMessage(
+    resource: string,
+    displayName: string | undefined,
+  ): string {
+    const subject = displayName
+      ? `${resourceLabel(resource)} "${displayName}"`
+      : `this ${resourceLabel(resource)}`;
     return `You already have ${subject} open for editing in another tab or window. Finish or cancel that one first.`;
   }
 
@@ -118,9 +134,13 @@ export class RecordLockService {
 
       if (existing && !this.isExpired(existing, now)) {
         if (existing.lockedByUserId === user.id) {
-          throw this.lockConflict(this.selfLockedMessage(resource, displayName));
+          throw this.lockConflict(
+            this.selfLockedMessage(resource, displayName),
+          );
         }
-        throw this.lockConflict(this.lockedMessage(resource, displayName, existing.lockedByName));
+        throw this.lockConflict(
+          this.lockedMessage(resource, displayName, existing.lockedByName),
+        );
       }
 
       if (existing) {
@@ -156,9 +176,13 @@ export class RecordLockService {
           const winner = await repo.findOne({ where: { resource, entityId } });
           if (winner && !this.isExpired(winner, now)) {
             if (winner.lockedByUserId === user.id) {
-              throw this.lockConflict(this.selfLockedMessage(resource, displayName));
+              throw this.lockConflict(
+                this.selfLockedMessage(resource, displayName),
+              );
             }
-            throw this.lockConflict(this.lockedMessage(resource, displayName, winner.lockedByName));
+            throw this.lockConflict(
+              this.lockedMessage(resource, displayName, winner.lockedByName),
+            );
           }
         }
         throw error;
@@ -191,8 +215,14 @@ export class RecordLockService {
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (existing && existing.lockedByUserId !== user.id && !this.isExpired(existing, now)) {
-        throw this.lockConflict(this.lockedMessage(resource, displayName, existing.lockedByName));
+      if (
+        existing &&
+        existing.lockedByUserId !== user.id &&
+        !this.isExpired(existing, now)
+      ) {
+        throw this.lockConflict(
+          this.lockedMessage(resource, displayName, existing.lockedByName),
+        );
       }
 
       if (existing) {
@@ -203,7 +233,8 @@ export class RecordLockService {
       }
 
       const created = repo.create({
-        resource, entityId,
+        resource,
+        entityId,
         lockedByUserId: user.id,
         lockedByName: displayNameOf(user),
         lockedAt: now,
@@ -222,12 +253,21 @@ export class RecordLockService {
    * called acquire() at all — a direct PATCH by the lock's rightful holder
    * must never be blocked by its own lock).
    */
-  async checkLock(resource: string, entityId: string, user: UserEntity, displayName?: string): Promise<void> {
-    const existing = await this.lockRepo.findOne({ where: { resource, entityId } });
+  async checkLock(
+    resource: string,
+    entityId: string,
+    user: UserEntity,
+    displayName?: string,
+  ): Promise<void> {
+    const existing = await this.lockRepo.findOne({
+      where: { resource, entityId },
+    });
     if (!existing) return;
     if (existing.lockedByUserId === user.id) return;
     if (this.isExpired(existing, new Date())) return;
-    throw this.lockConflict(this.lockedMessage(resource, displayName, existing.lockedByName));
+    throw this.lockConflict(
+      this.lockedMessage(resource, displayName, existing.lockedByName),
+    );
   }
 
   /**
@@ -237,7 +277,11 @@ export class RecordLockService {
    * (releasing a lock you no longer hold is a normal, harmless race, not a
    * bug). Hard delete only — see RecordLockEntity's class comment.
    */
-  async release(resource: string, entityId: string, user: UserEntity): Promise<void> {
+  async release(
+    resource: string,
+    entityId: string,
+    user: UserEntity,
+  ): Promise<void> {
     await this.lockRepo.delete({ resource, entityId, lockedByUserId: user.id });
   }
 }

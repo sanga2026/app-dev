@@ -11,8 +11,8 @@ import { FeatureExclusionEntity } from '../modules/feature-access/entities/featu
 import { UsageLogEntity } from '../modules/banks/entities/usage-log.entity';
 import { BranchEntity } from '../modules/branches/entities/branch.entity';
 import { CustomerEntity } from '../modules/customers/entities/customer.entity';
-import { AccountEntity }        from '../modules/accounting/entities/account.entity';
-import { AccountProductEntity }  from '../modules/account-products/entities/account-product.entity';
+import { AccountEntity } from '../modules/accounting/entities/account.entity';
+import { AccountProductEntity } from '../modules/account-products/entities/account-product.entity';
 import { TransactionEntity } from '../modules/accounting/entities/transaction.entity';
 import { LoanApplicationEntity } from '../modules/loans/entities/loan-application.entity';
 import { LoanAuditLogEntity } from '../modules/loans/entities/loan-audit-log.entity';

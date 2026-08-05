@@ -7,7 +7,13 @@ import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([AccountEntity, TransactionEntity, LoanApplicationEntity])],
+  imports: [
+    TypeOrmModule.forFeature([
+      AccountEntity,
+      TransactionEntity,
+      LoanApplicationEntity,
+    ]),
+  ],
   controllers: [ReportsController],
   providers: [ReportsService],
 })

@@ -1,9 +1,15 @@
 import { EntityManager } from 'typeorm';
 import { AccountEntity } from './entities/account.entity';
-import { TransactionEntity, TransactionChannel } from './entities/transaction.entity';
+import {
+  TransactionEntity,
+  TransactionChannel,
+} from './entities/transaction.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { computeDepositAccrual } from './deposit-interest.util';
-import { resolveLoanProduct, computeAccrual } from '../loans/loan-interest.util';
+import {
+  resolveLoanProduct,
+  computeAccrual,
+} from '../loans/loan-interest.util';
 import { generateReference } from '../../common/utils/reference-generator.util';
 
 /**
@@ -45,20 +51,35 @@ export async function realizeDepositInterest(
   note: string,
   asOf: Date = new Date(),
 ): Promise<number> {
-  const { accruedInterest, newLastInterestAppliedDate } = computeDepositAccrual(account, asOf);
+  const { accruedInterest, newLastInterestAppliedDate } = computeDepositAccrual(
+    account,
+    asOf,
+  );
   if (accruedInterest <= 0) return 0;
 
-  account.currentBalance = Number((Number(account.currentBalance) + accruedInterest).toFixed(2));
-  account.availableBalance = Number((Number(account.availableBalance) + accruedInterest).toFixed(2));
+  account.currentBalance = Number(
+    (Number(account.currentBalance) + accruedInterest).toFixed(2),
+  );
+  account.availableBalance = Number(
+    (Number(account.availableBalance) + accruedInterest).toFixed(2),
+  );
   account.lastInterestAppliedDate = newLastInterestAppliedDate;
   await manager.save(account);
-  await manager.save(manager.create(TransactionEntity, {
-    accountId: account.id, bankId: account.bankId, transactionNumber: generateReference('TXN'),
-    type: 'CREDIT', amount: accruedInterest, note,
-    channel: TransactionChannel.SYSTEM, valueDate: asOf,
-    runningBalanceSnapshot: account.currentBalance,
-    createdBy: actorId, updatedBy: actorId,
-  } as any));
+  await manager.save(
+    manager.create(TransactionEntity, {
+      accountId: account.id,
+      bankId: account.bankId,
+      transactionNumber: generateReference('TXN'),
+      type: 'CREDIT',
+      amount: accruedInterest,
+      note,
+      channel: TransactionChannel.SYSTEM,
+      valueDate: asOf,
+      runningBalanceSnapshot: account.currentBalance,
+      createdBy: actorId,
+      updatedBy: actorId,
+    } as any),
+  );
   return accruedInterest;
 }
 
@@ -107,14 +128,20 @@ export async function renewDeposit(
   const oldInterestRate = account.interestRate;
 
   const interestRealized = await realizeDepositInterest(
-    manager, account, actorId, 'Maturity interest credited', oldMaturityDate,
+    manager,
+    account,
+    actorId,
+    'Maturity interest credited',
+    oldMaturityDate,
   );
 
   const renewalStartDate = new Date(oldMaturityDate);
   renewalStartDate.setDate(renewalStartDate.getDate() + 1);
 
   const newMaturityDate = new Date(
-    renewalStartDate.getFullYear(), renewalStartDate.getMonth() + newTenureMonths, renewalStartDate.getDate(),
+    renewalStartDate.getFullYear(),
+    renewalStartDate.getMonth() + newTenureMonths,
+    renewalStartDate.getDate(),
   );
 
   account.interestRate = newInterestRate;
@@ -125,8 +152,12 @@ export async function renewDeposit(
   await manager.save(account);
 
   return {
-    interestRealized, oldInterestRate, newInterestRate,
-    oldMaturityDate, newMaturityDate, renewalStartDate,
+    interestRealized,
+    oldInterestRate,
+    newInterestRate,
+    oldMaturityDate,
+    newMaturityDate,
+    renewalStartDate,
     balanceAfter: Number(account.currentBalance),
   };
 }
@@ -152,11 +183,19 @@ export async function realizeLoanAccrual(
   asOf: Date = new Date(),
 ): Promise<LoanAccrualResult> {
   if (loan.status !== 'DISBURSED' || loan.principalOutstanding == null) {
-    return { amountApplied: 0, newInterestOutstanding: Number(loan.interestOutstanding ?? 0), interestAccrualFrequency: null };
+    return {
+      amountApplied: 0,
+      newInterestOutstanding: Number(loan.interestOutstanding ?? 0),
+      interestAccrualFrequency: null,
+    };
   }
   const product = await resolveLoanProduct(manager, loan.productId);
   const accrual = computeAccrual(loan, product, asOf);
-  const delta = Number((accrual.newInterestOutstanding - Number(loan.interestOutstanding ?? 0)).toFixed(2));
+  const delta = Number(
+    (
+      accrual.newInterestOutstanding - Number(loan.interestOutstanding ?? 0)
+    ).toFixed(2),
+  );
   if (delta > 0) {
     loan.interestOutstanding = accrual.newInterestOutstanding;
     loan.lastInterestAccrualDate = accrual.newLastAccrualDate;
@@ -169,7 +208,10 @@ export async function realizeLoanAccrual(
   }
   return {
     amountApplied: Math.max(delta, 0),
-    newInterestOutstanding: delta > 0 ? accrual.newInterestOutstanding : Number(loan.interestOutstanding ?? 0),
+    newInterestOutstanding:
+      delta > 0
+        ? accrual.newInterestOutstanding
+        : Number(loan.interestOutstanding ?? 0),
     interestAccrualFrequency: product?.interestAccrualFrequency ?? null,
   };
 }

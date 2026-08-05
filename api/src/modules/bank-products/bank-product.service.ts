@@ -12,7 +12,7 @@ import { Repository } from 'typeorm';
 
 import { BankProductEntity } from './entities/bank-product.entity'; // Adjust this path if needed
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
-import { UserEntity } from '../users/entities/user.entity';         // Adjust this path if needed
+import { UserEntity } from '../users/entities/user.entity'; // Adjust this path if needed
 import { BanksService } from '../banks/banks.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
@@ -38,9 +38,15 @@ export class BankProductService {
    * Resolves products by either UUID or Slug, and mathematically guarantees
    * that users can only fetch products belonging to their specific tenant.
    */
-  private async getProductWithIsolation(identifier: string, user: UserEntity): Promise<BankProductEntity> {
+  private async getProductWithIsolation(
+    identifier: string,
+    user: UserEntity,
+  ): Promise<BankProductEntity> {
     // Determine if the identifier is a UUID or a Slug
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier);
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        identifier,
+      );
     const whereClause: any = isUuid ? { id: identifier } : { slug: identifier };
 
     // 🔒 Enforce DB-Level Tenant Isolation
@@ -51,7 +57,9 @@ export class BankProductService {
     const product = await this.productRepo.findOne({ where: whereClause });
 
     if (!product) {
-      throw new NotFoundException(`Product '${identifier}' not found or access denied.`);
+      throw new NotFoundException(
+        `Product '${identifier}' not found or access denied.`,
+      );
     }
 
     return product;
@@ -65,7 +73,7 @@ export class BankProductService {
     return name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-') // Replace non-alphanumeric with hyphens
-      .replace(/(^-|-$)+/g, '');   // Remove leading/trailing hyphens
+      .replace(/(^-|-$)+/g, ''); // Remove leading/trailing hyphens
   }
 
   /**
@@ -74,12 +82,24 @@ export class BankProductService {
    * Runs on both create (full dto) and update (merged product) so a partial
    * PATCH can't leave the product in a self-contradictory state either.
    */
-  private assertRangesCoherent(product: { minLoanAmount: number; maxLoanAmount: number | null; minTenureMonths: number; maxTenureMonths: number }) {
-    if (product.maxLoanAmount != null && Number(product.maxLoanAmount) < Number(product.minLoanAmount)) {
-      throw new ConflictException('Maximum loan amount cannot be less than the minimum loan amount.');
+  private assertRangesCoherent(product: {
+    minLoanAmount: number;
+    maxLoanAmount: number | null;
+    minTenureMonths: number;
+    maxTenureMonths: number;
+  }) {
+    if (
+      product.maxLoanAmount != null &&
+      Number(product.maxLoanAmount) < Number(product.minLoanAmount)
+    ) {
+      throw new ConflictException(
+        'Maximum loan amount cannot be less than the minimum loan amount.',
+      );
     }
     if (Number(product.minTenureMonths) > Number(product.maxTenureMonths)) {
-      throw new ConflictException('Minimum tenure cannot be greater than the maximum tenure.');
+      throw new ConflictException(
+        'Minimum tenure cannot be greater than the maximum tenure.',
+      );
     }
   }
 
@@ -90,13 +110,15 @@ export class BankProductService {
   /**
    * 📝 CREATE PRODUCT
    */
-  async createProduct(bankId: string, dto: any, user: UserEntity) {
+  async createProduct(bankId: string, dto: any, _user: UserEntity) {
     try {
       // 1. Bank must exist and be operational — a disabled bank shouldn't
       // gain new loan products.
       const bankResult = await this.banksService.findOne(bankId);
       if (!bankResult.data.isActive) {
-        throw new ForbiddenException('Cannot create a product for a disabled bank.');
+        throw new ForbiddenException(
+          'Cannot create a product for a disabled bank.',
+        );
       }
 
       // 2. Uniqueness Check (Per Bank) — mirrors the DB-level
@@ -108,9 +130,13 @@ export class BankProductService {
       const existing = await this.productRepo.findOne({
         where: { bankId, productCode: dto.productCode },
       });
-  this.logger.log(`[PRODUCT_CREATED] ${existing ? 'Duplicate found for productCode' : 'No duplicates, proceeding with creation'} for Bank UUID: ${bankId} ${dto.productCode}`);
+      this.logger.log(
+        `[PRODUCT_CREATED] ${existing ? 'Duplicate found for productCode' : 'No duplicates, proceeding with creation'} for Bank UUID: ${bankId} ${dto.productCode}`,
+      );
       if (existing) {
-        throw new ConflictException(`A product with code '${dto.productCode}' already exists for this bank.`);
+        throw new ConflictException(
+          `A product with code '${dto.productCode}' already exists for this bank.`,
+        );
       }
 
       // 3. Create & Save
@@ -121,19 +147,24 @@ export class BankProductService {
       });
       this.assertRangesCoherent(product as unknown as BankProductEntity);
 
-      const savedProduct = await this.productRepo.save(product) as unknown as BankProductEntity;
-      this.logger.log(`[PRODUCT_CREATED] ${savedProduct.productCode} mapped to Bank: ${bankId}`);
-      
+      const savedProduct = (await this.productRepo.save(
+        product,
+      )) as unknown as BankProductEntity;
+      this.logger.log(
+        `[PRODUCT_CREATED] ${savedProduct.productCode} mapped to Bank: ${bankId}`,
+      );
+
       return {
         success: true,
         message: 'Product successfully provisioned.',
-        data: savedProduct
+        data: savedProduct,
       };
-
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to create the financial product.');
+      throw new InternalServerErrorException(
+        'Failed to create the financial product.',
+      );
     }
   }
 
@@ -151,47 +182,57 @@ export class BankProductService {
 
       // 3. Save to database
       const updatedProduct = await this.productRepo.save(product);
-      
+
       return {
         success: true,
         message: 'Product configurations updated.',
-        data: updatedProduct
+        data: updatedProduct,
       };
-
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to update product details.');
+      throw new InternalServerErrorException(
+        'Failed to update product details.',
+      );
     }
   }
 
   /**
    * 🛑 TOGGLE PRODUCT STATUS
    */
-  async toggleProductStatus(identifier: string, isActive: boolean, user: UserEntity) {
+  async toggleProductStatus(
+    identifier: string,
+    isActive: boolean,
+    user: UserEntity,
+  ) {
     try {
       const product = await this.getProductWithIsolation(identifier, user);
-      
+
       product.isActive = isActive;
       await this.productRepo.save(product);
 
       return {
         success: true,
         message: `Product is now ${isActive ? 'Operational' : 'Disabled'}.`,
-        data: { id: product.id, isActive: product.isActive }
+        data: { id: product.id, isActive: product.isActive },
       };
-
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_STATUS_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to toggle product status.');
+      throw new InternalServerErrorException(
+        'Failed to toggle product status.',
+      );
     }
   }
 
   /**
    * 📊 GET PRODUCTS BY BANK
    */
-  async getProductsByBank(targetBankId: string | null, isActive: boolean | undefined, user: UserEntity) {
+  async getProductsByBank(
+    targetBankId: string | null,
+    isActive: boolean | undefined,
+    _user: UserEntity,
+  ) {
     try {
       const whereClause: any = {};
 
@@ -207,18 +248,19 @@ export class BankProductService {
 
       const [products, total] = await this.productRepo.findAndCount({
         where: whereClause,
-        order: { productName: 'ASC' }
+        order: { productName: 'ASC' },
       });
 
       return {
         success: true,
         total,
-        data: products
+        data: products,
       };
-
     } catch (error) {
       this.logger.error(`[PRODUCT_FETCH_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to retrieve product directory.');
+      throw new InternalServerErrorException(
+        'Failed to retrieve product directory.',
+      );
     }
   }
 
@@ -228,16 +270,17 @@ export class BankProductService {
   async getProduct(identifier: string, user: UserEntity) {
     try {
       const product = await this.getProductWithIsolation(identifier, user);
-      
+
       return {
         success: true,
-        data: product
+        data: product,
       };
-
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_GET_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to fetch product details.');
+      throw new InternalServerErrorException(
+        'Failed to fetch product details.',
+      );
     }
   }
 
@@ -253,7 +296,9 @@ export class BankProductService {
       // LoanApplicationEntity.productId has no FK constraint (see entity
       // comment for why), so this would otherwise delete silently while
       // existing loans keep pointing at a productId that no longer resolves.
-      const loanCount = await this.loanRepo.count({ where: { productId: product.id } });
+      const loanCount = await this.loanRepo.count({
+        where: { productId: product.id },
+      });
       if (loanCount > 0) {
         throw new ConflictException(
           `Cannot delete this product — ${loanCount} loan(s) were created against it. Deactivate it instead if it shouldn't be offered anymore.`,
@@ -262,12 +307,11 @@ export class BankProductService {
 
       // 2. Delete the record
       await this.productRepo.remove(product);
-      
+
       return {
         success: true,
-        message: 'Financial product permanently deleted.'
+        message: 'Financial product permanently deleted.',
       };
-
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_DELETE_ERROR]: ${getErrorMessage(error)}`);

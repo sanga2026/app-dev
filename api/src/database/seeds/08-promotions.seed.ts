@@ -1,5 +1,8 @@
 import { AppDataSource } from '../../config/data-source';
-import { PromotionEntity, PromotionDiscountType } from '../../modules/banks/entities/promotion.entity';
+import {
+  PromotionEntity,
+  PromotionDiscountType,
+} from '../../modules/banks/entities/promotion.entity';
 import { BillingCycle } from '../../modules/banks/entities/bank-subscription.entity';
 
 /**
@@ -29,7 +32,8 @@ export async function seedPromotions() {
     {
       code: 'QUARTERLY5',
       name: 'Quarterly Commitment Discount',
-      description: 'Standing 5% discount for banks that commit to Quarterly billing — applied automatically, no code needed.',
+      description:
+        'Standing 5% discount for banks that commit to Quarterly billing — applied automatically, no code needed.',
       discountType: PromotionDiscountType.PERCENTAGE,
       discountValue: 5,
       applicableBillingCycles: [BillingCycle.QUARTERLY],
@@ -41,7 +45,8 @@ export async function seedPromotions() {
     {
       code: 'ANNUAL15',
       name: 'Annual Commitment Discount',
-      description: 'Standing 15% discount for banks that commit to Annual billing — applied automatically, no code needed.',
+      description:
+        'Standing 15% discount for banks that commit to Annual billing — applied automatically, no code needed.',
       discountType: PromotionDiscountType.PERCENTAGE,
       discountValue: 15,
       applicableBillingCycles: [BillingCycle.ANNUAL],

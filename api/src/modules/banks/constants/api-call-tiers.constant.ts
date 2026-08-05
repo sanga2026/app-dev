@@ -30,7 +30,13 @@
  */
 export type ApiCallTier = 'READ' | 'WRITE' | 'WORKFLOW';
 
-const WORKFLOW_ACTIONS = new Set(['approve', 'disburse', 'reject', 'export', 'changepassword']);
+const WORKFLOW_ACTIONS = new Set([
+  'approve',
+  'disburse',
+  'reject',
+  'export',
+  'changepassword',
+]);
 const WRITE_ACTIONS = new Set(['create', 'update', 'delete']);
 
 export function classifyAction(action: string): ApiCallTier {

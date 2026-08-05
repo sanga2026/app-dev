@@ -1,6 +1,13 @@
 import {
-  Controller, Get, Post, Delete, Body, Param,
-  UseGuards, ForbiddenException, ParseUUIDPipe,
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+  ForbiddenException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { IsUUID } from 'class-validator';
@@ -34,13 +41,18 @@ export class FeatureAccessController {
 
   private assertPlatform(user: UserEntity): void {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Only platform staff can manage feature access.');
+      throw new ForbiddenException(
+        'Only platform staff can manage feature access.',
+      );
     }
   }
 
   @Get()
   @RequirePermissions('feature-access', 'read')
-  @ApiOperation({ summary: 'List controllable features and which banks are excluded from each' })
+  @ApiOperation({
+    summary:
+      'List controllable features and which banks are excluded from each',
+  })
   async listAll(@CurrentUser() user: UserEntity) {
     this.assertPlatform(user);
     return await this.featureAccessService.listAll();
@@ -55,7 +67,11 @@ export class FeatureAccessController {
     @CurrentUser() user: UserEntity,
   ) {
     this.assertPlatform(user);
-    return await this.featureAccessService.exclude(featureKey, dto.bankId, user.id);
+    return await this.featureAccessService.exclude(
+      featureKey,
+      dto.bankId,
+      user.id,
+    );
   }
 
   @Delete(':featureKey/exclude/:bankId')

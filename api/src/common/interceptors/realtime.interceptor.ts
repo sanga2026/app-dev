@@ -1,4 +1,9 @@
-import { Injectable, NestInterceptor, ExecutionContext, CallHandler } from '@nestjs/common';
+import {
+  Injectable,
+  NestInterceptor,
+  ExecutionContext,
+  CallHandler,
+} from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -11,8 +16,12 @@ const REALTIME_METHODS: Record<string, 'created' | 'updated' | 'deleted'> = {
 };
 
 const SKIP_PATHS = [
-  '/auth/login', '/auth/logout', '/auth/refresh',
-  '/auth/forgot-password', '/auth/reset-password', '/health',
+  '/auth/login',
+  '/auth/logout',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/health',
   // Record-lock bookkeeping isn't a real resource change — skip it so
   // acquire/heartbeat/release don't broadcast bogus "resource changed"
   // events under a garbage resource name like "acquire"/"heartbeat".
@@ -22,8 +31,19 @@ const SKIP_PATHS = [
 // Trailing path segments that are actions on a resource, not the resource name
 // itself — e.g. .../customers/:id/verify-kyc should resolve to "customers".
 const ACTION_SUFFIXES = new Set([
-  'update', 'status', 'verify-kyc', 'reject-kyc', 'approve', 'reject', 'disburse',
-  'reset-password', 'assign-role', 'initiate', 'delete', 'toggle', 'password',
+  'update',
+  'status',
+  'verify-kyc',
+  'reject-kyc',
+  'approve',
+  'reject',
+  'disburse',
+  'reset-password',
+  'assign-role',
+  'initiate',
+  'delete',
+  'toggle',
+  'password',
 ]);
 
 // Path segments whose real meaning to the frontend is a different resource
@@ -51,11 +71,13 @@ export class RealtimeInterceptor implements NestInterceptor {
     if (!action) return next.handle();
 
     const path: string = req.path || '';
-    if (SKIP_PATHS.some(skip => path.includes(skip))) return next.handle();
+    if (SKIP_PATHS.some((skip) => path.includes(skip))) return next.handle();
 
     const resource = this.extractResource(path);
-    const bankId: string | null = req.params?.bankId || req.user?.bankId || null;
-    const branchId: string | null = req.params?.branchId || req.user?.branchId || null;
+    const bankId: string | null =
+      req.params?.bankId || req.user?.bankId || null;
+    const branchId: string | null =
+      req.params?.branchId || req.user?.branchId || null;
 
     return next.handle().pipe(
       tap((response) => {
@@ -75,7 +97,7 @@ export class RealtimeInterceptor implements NestInterceptor {
     const words = path
       .replace(/^\/api\/v\d+\//, '')
       .split('/')
-      .filter(seg => seg && !this.looksLikeId(seg));
+      .filter((seg) => seg && !this.looksLikeId(seg));
 
     while (words.length > 1 && ACTION_SUFFIXES.has(words[words.length - 1])) {
       words.pop();

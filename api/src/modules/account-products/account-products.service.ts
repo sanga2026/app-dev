@@ -1,26 +1,48 @@
 import {
-  Injectable, NotFoundException, ForbiddenException, ConflictException, Logger,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  ConflictException,
+  Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Like, IsNull } from 'typeorm';
-import { AccountProductEntity, ProductCategory, PenaltyChargeType } from './entities/account-product.entity';
-import { AccountType, AccountEntity } from '../accounting/entities/account.entity';
+import {
+  AccountProductEntity,
+  ProductCategory,
+  PenaltyChargeType,
+} from './entities/account-product.entity';
+import {
+  AccountType,
+  AccountEntity,
+} from '../accounting/entities/account.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import {
-  CreateAccountProductDto, UpdateAccountProductDto,
+  CreateAccountProductDto,
+  UpdateAccountProductDto,
 } from './dto/account-product.dto';
 import { RecordLockService } from '../record-locks/record-lock.service';
 
 // Which AccountType values belong to LOAN vs DEPOSIT
 const LOAN_TYPES: AccountType[] = [
-  AccountType.HOME_LOAN, AccountType.PERSONAL_LOAN, AccountType.AUTO_LOAN,
-  AccountType.GOLD_LOAN, AccountType.EDUCATION_LOAN,
-  AccountType.CASH_CREDIT, AccountType.OVERDRAFT,
-  AccountType.AGRICULTURE_LOAN, AccountType.MICROFINANCE, AccountType.CONSUMER_DURABLE_LOAN,
-  AccountType.TERM_LOAN, AccountType.WORKING_CAPITAL, AccountType.TRADE_FINANCE,
-  AccountType.SYNDICATED_LOAN, AccountType.BILL_DISCOUNTING, AccountType.LOAN_AGAINST_DEPOSIT,
+  AccountType.HOME_LOAN,
+  AccountType.PERSONAL_LOAN,
+  AccountType.AUTO_LOAN,
+  AccountType.GOLD_LOAN,
+  AccountType.EDUCATION_LOAN,
+  AccountType.CASH_CREDIT,
+  AccountType.OVERDRAFT,
+  AccountType.AGRICULTURE_LOAN,
+  AccountType.MICROFINANCE,
+  AccountType.CONSUMER_DURABLE_LOAN,
+  AccountType.TERM_LOAN,
+  AccountType.WORKING_CAPITAL,
+  AccountType.TRADE_FINANCE,
+  AccountType.SYNDICATED_LOAN,
+  AccountType.BILL_DISCOUNTING,
+  AccountType.LOAN_AGAINST_DEPOSIT,
 ];
 
 @Injectable()
@@ -39,7 +61,9 @@ export class AccountProductsService {
 
   /** Refuse to delete a product that at least one open account was created against. */
   private async assertNotInUse(product: AccountProductEntity) {
-    const inUse = await this.accountRepo.count({ where: { productId: product.id } });
+    const inUse = await this.accountRepo.count({
+      where: { productId: product.id },
+    });
     if (inUse > 0) {
       throw new ConflictException(
         `Cannot delete '${product.productName}': ${inUse} account${inUse === 1 ? ' is' : 's are'} still open against this product.`,
@@ -48,7 +72,11 @@ export class AccountProductsService {
   }
 
   private assertScope(user: UserEntity, bankId: string) {
-    TenantScope.assertBankAccess(user, bankId, 'account products for this institution');
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      'account products for this institution',
+    );
   }
 
   /** Derive ProductCategory from AccountType */
@@ -74,7 +102,9 @@ export class AccountProductsService {
     const bankScope = bankId ? { bankId } : { bankId: IsNull() };
 
     // Check if base code is free
-    const existing = await this.repo.findOne({ where: { ...bankScope, productCode: base } });
+    const existing = await this.repo.findOne({
+      where: { ...bankScope, productCode: base },
+    });
     if (!existing) return base;
 
     // Find next available suffix
@@ -83,11 +113,11 @@ export class AccountProductsService {
       select: ['productCode'],
     });
     const usedSuffixes = withPrefix
-      .map(p => {
+      .map((p) => {
         const suffix = p.productCode.slice(base.length + 1);
         return parseInt(suffix, 10);
       })
-      .filter(n => !isNaN(n));
+      .filter((n) => !isNaN(n));
     const next = usedSuffixes.length > 0 ? Math.max(...usedSuffixes) + 1 : 2;
     return `${base}_${next}`;
   }
@@ -103,7 +133,9 @@ export class AccountProductsService {
   findAll(bankId: string, activeOnly = false): Promise<AccountProductEntity[]> {
     const scopes = [{ bankId }, { bankId: IsNull() }];
     return this.repo.find({
-      where: activeOnly ? scopes.map(s => ({ ...s, isActive: true })) : scopes,
+      where: activeOnly
+        ? scopes.map((s) => ({ ...s, isActive: true }))
+        : scopes,
       order: { productCategory: 'ASC', accountType: 'ASC', productName: 'ASC' },
       // Defensive cap — this is an admin-curated catalog (realistically dozens
       // of products per bank), not a transactional table, so a manual "load
@@ -132,7 +164,8 @@ export class AccountProductsService {
 
   async findOne(bankId: string, id: string): Promise<AccountProductEntity> {
     const product = await this.repo.findOne({ where: { id, bankId } });
-    if (!product) throw new NotFoundException(`Account product '${id}' not found.`);
+    if (!product)
+      throw new NotFoundException(`Account product '${id}' not found.`);
     return product;
   }
 
@@ -145,7 +178,10 @@ export class AccountProductsService {
    * under every other bank relying on it (only a Platform Admin can, via
    * the global routes).
    */
-  async findOneForBank(bankId: string, id: string): Promise<AccountProductEntity> {
+  async findOneForBank(
+    bankId: string,
+    id: string,
+  ): Promise<AccountProductEntity> {
     const product = await this.repo.findOne({ where: { id } });
     if (!product || (product.bankId !== null && product.bankId !== bankId)) {
       throw new NotFoundException(`Account product '${id}' not found.`);
@@ -160,13 +196,22 @@ export class AccountProductsService {
    * Admin — a bank can reuse a shared template but shouldn't be able to edit
    * or delete it out from under every other bank relying on it.
    */
-  async findOneGlobal(id: string, user: UserEntity): Promise<AccountProductEntity> {
-    const product = await this.repo.findOne({ where: { id }, relations: ['bank'] });
-    if (!product) throw new NotFoundException(`Account product '${id}' not found.`);
+  async findOneGlobal(
+    id: string,
+    user: UserEntity,
+  ): Promise<AccountProductEntity> {
+    const product = await this.repo.findOne({
+      where: { id },
+      relations: ['bank'],
+    });
+    if (!product)
+      throw new NotFoundException(`Account product '${id}' not found.`);
     if (product.bankId) {
       this.assertScope(user, product.bankId);
     } else if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Access Denied: Only a Platform Admin can modify a platform-level product template.');
+      throw new ForbiddenException(
+        'Access Denied: Only a Platform Admin can modify a platform-level product template.',
+      );
     }
     return product;
   }
@@ -202,17 +247,24 @@ export class AccountProductsService {
     user: UserEntity,
   ): Promise<AccountProductEntity> {
     if (!dto.accountType) {
-      throw new Error('accountType is required when creating an account product.');
+      throw new Error(
+        'accountType is required when creating an account product.',
+      );
     }
 
     if (bankId) {
       const bank = await this.bankRepo.findOne({ where: { id: bankId } });
       if (!bank) throw new NotFoundException('Bank not found.');
-      if (!bank.isActive) throw new ForbiddenException('Cannot create a product for a disabled bank.');
+      if (!bank.isActive)
+        throw new ForbiddenException(
+          'Cannot create a product for a disabled bank.',
+        );
     }
 
     const productCode = await this.generateProductCode(
-      bankId, dto.accountType, dto.accountSubtype,
+      bankId,
+      dto.accountType,
+      dto.accountSubtype,
     );
     const productCategory = this.deriveCategory(dto.accountType);
     const { bankId: _ignored, ...rest } = dto;
@@ -235,7 +287,9 @@ export class AccountProductsService {
     });
 
     const saved = await this.repo.save(product);
-    this.logger.log(`[PRODUCT_CREATED] ${saved.productCode} (${saved.accountType}) for bank=${bankId ?? 'PLATFORM'} by ${user.email}`);
+    this.logger.log(
+      `[PRODUCT_CREATED] ${saved.productCode} (${saved.accountType}) for bank=${bankId ?? 'PLATFORM'} by ${user.email}`,
+    );
     return saved;
   }
 
@@ -249,7 +303,12 @@ export class AccountProductsService {
   ): Promise<AccountProductEntity> {
     this.assertScope(user, bankId);
     const product = await this.findOne(bankId, id);
-    await this.recordLockService.checkLock('account-products', id, user, product.productName);
+    await this.recordLockService.checkLock(
+      'account-products',
+      id,
+      user,
+      product.productName,
+    );
     // productCode and accountType are immutable after creation
     const { accountType: _type, ...updateFields } = dto as any;
     Object.assign(product, { ...updateFields, updatedBy: user.id });
@@ -259,18 +318,30 @@ export class AccountProductsService {
   }
 
   async toggleStatus(
-    bankId: string, id: string, isActive: boolean, user: UserEntity,
+    bankId: string,
+    id: string,
+    isActive: boolean,
+    user: UserEntity,
   ): Promise<AccountProductEntity> {
     this.assertScope(user, bankId);
     const product = await this.findOne(bankId, id);
-    product.isActive  = isActive;
+    product.isActive = isActive;
     product.updatedBy = user.id;
     return this.repo.save(product);
   }
 
-  async updateGlobal(id: string, dto: UpdateAccountProductDto, user: UserEntity): Promise<AccountProductEntity> {
+  async updateGlobal(
+    id: string,
+    dto: UpdateAccountProductDto,
+    user: UserEntity,
+  ): Promise<AccountProductEntity> {
     const product = await this.findOneGlobal(id, user);
-    await this.recordLockService.checkLock('account-products', id, user, product.productName);
+    await this.recordLockService.checkLock(
+      'account-products',
+      id,
+      user,
+      product.productName,
+    );
     const { accountType: _type, ...updateFields } = dto as any;
     Object.assign(product, { ...updateFields, updatedBy: user.id });
     const saved = await this.repo.save(product);
@@ -278,9 +349,13 @@ export class AccountProductsService {
     return saved;
   }
 
-  async toggleStatusGlobal(id: string, isActive: boolean, user: UserEntity): Promise<AccountProductEntity> {
+  async toggleStatusGlobal(
+    id: string,
+    isActive: boolean,
+    user: UserEntity,
+  ): Promise<AccountProductEntity> {
     const product = await this.findOneGlobal(id, user);
-    product.isActive  = isActive;
+    product.isActive = isActive;
     product.updatedBy = user.id;
     return this.repo.save(product);
   }
@@ -288,7 +363,9 @@ export class AccountProductsService {
   // ── DELETE ────────────────────────────────────────────────────────────
 
   async remove(
-    bankId: string, id: string, user: UserEntity,
+    bankId: string,
+    id: string,
+    user: UserEntity,
   ): Promise<{ message: string }> {
     this.assertScope(user, bankId);
     const product = await this.findOne(bankId, id);
@@ -297,7 +374,10 @@ export class AccountProductsService {
     return { message: `Product '${product.productName}' deleted.` };
   }
 
-  async removeGlobal(id: string, user: UserEntity): Promise<{ message: string }> {
+  async removeGlobal(
+    id: string,
+    user: UserEntity,
+  ): Promise<{ message: string }> {
     const product = await this.findOneGlobal(id, user);
     await this.assertNotInUse(product);
     await this.repo.remove(product);

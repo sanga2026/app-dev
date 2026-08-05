@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { SystemLogsService } from './system-logs.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -29,7 +38,8 @@ export class SystemLogsController {
     return this.svc.list(user, {
       severity: severity || undefined,
       category: category || undefined,
-      resolved: resolved === 'true' ? true : resolved === 'false' ? false : undefined,
+      resolved:
+        resolved === 'true' ? true : resolved === 'false' ? false : undefined,
       bankId: bankId || undefined,
       branchId: branchId || undefined,
       dateFrom: dateFrom || undefined,
@@ -42,7 +52,10 @@ export class SystemLogsController {
 
   @Get(':id')
   @RequirePermissions('system-logs', 'read')
-  getOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  getOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return this.svc.getOne(id, user);
   }
 

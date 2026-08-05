@@ -4,7 +4,7 @@ import {
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import { CommonModule, DecimalPipe, TitleCasePipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink, Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subject, interval } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
@@ -78,7 +78,7 @@ const DEPOSIT_WITH_TENURE = ['FIXED_DEPOSIT','RECURRING_DEPOSIT'];
   selector: 'app-account-product-detail',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, ReactiveFormsModule, RouterLink,
+    CommonModule, FormsModule, ReactiveFormsModule,
     DialogModule, HasPermissionDirective, TooltipModule,
     DecimalPipe, TitleCasePipe, BackButtonComponent,
   ],

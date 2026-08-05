@@ -1,6 +1,18 @@
 import {
-  Controller, Get, Post, Patch, Delete, Param, Body, Query,
-  UseGuards, ParseUUIDPipe, ParseBoolPipe, ParseEnumPipe, HttpCode, HttpStatus,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+  ParseUUIDPipe,
+  ParseBoolPipe,
+  ParseEnumPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { CustomFieldsService } from './custom-fields.service';
@@ -24,20 +36,30 @@ export class CustomFieldsController {
   @RequirePermissions('custom-fields', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Define a new custom field for an entity type' })
-  async create(@Body() dto: CreateCustomFieldDefinitionDto, @CurrentUser() user: UserEntity) {
+  async create(
+    @Body() dto: CreateCustomFieldDefinitionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.service.create(dto, user);
   }
 
   @Get()
   @RequirePermissions('custom-fields', 'read')
   @ApiOperation({ summary: 'List custom field definitions for an entity type' })
-  async findAll(@Query('entityType', new ParseEnumPipe(CustomFieldEntityType)) entityType: CustomFieldEntityType, @CurrentUser() user: UserEntity) {
+  async findAll(
+    @Query('entityType', new ParseEnumPipe(CustomFieldEntityType))
+    entityType: CustomFieldEntityType,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.service.findAll(entityType, user);
   }
 
   @Get(':id')
   @RequirePermissions('custom-fields', 'read')
-  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.service.findOne(id, user);
   }
 
@@ -63,7 +85,10 @@ export class CustomFieldsController {
 
   @Delete(':id')
   @RequirePermissions('custom-fields', 'delete')
-  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.service.remove(id, user);
   }
 }

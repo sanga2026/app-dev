@@ -1,6 +1,16 @@
 import {
-  Controller, Post, Patch, Delete, Body, Param, Get, Query,
-  UseGuards, Logger, HttpCode, HttpStatus
+  Controller,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Get,
+  Query,
+  UseGuards,
+  Logger,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { DocumentTypeService } from './document-type.service';
@@ -28,7 +38,10 @@ export class DocumentTypeController {
   @RequirePermissions('master-data', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a global document type (Super Admin only)' })
-  async create(@Body() dto: CreateDocumentTypeDto, @CurrentUser() user: UserEntity) {
+  async create(
+    @Body() dto: CreateDocumentTypeDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     this.logger.log(`[MASTER_DATA_CREATE] '${dto.id}' by ${user.email}`);
     return await this.docService.create(dto, user);
   }
@@ -58,7 +71,7 @@ export class DocumentTypeController {
   @Post('sync')
   @RequirePermissions('master-data', 'update')
   @ApiOperation({ summary: 'Force refresh of in-memory document registry' })
-  async syncCache(@CurrentUser() user: UserEntity) {
+  async syncCache() {
     await this.docService.refreshCache();
     return { success: true, message: 'Document registry synchronised.' };
   }

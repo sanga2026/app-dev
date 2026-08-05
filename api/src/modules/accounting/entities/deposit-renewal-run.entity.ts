@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+} from 'typeorm';
 
 // A persisted record of one DepositRenewalService.run() — same three-tier
 // fan-out (platform-total / per-bank / per-branch rows sharing one
@@ -40,7 +46,13 @@ export class DepositRenewalRunEntity {
   @Column({ type: 'int', default: 0 })
   accountsRenewed: number;
 
-  @Column({ type: 'numeric', precision: 18, scale: 2, default: 0, transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   totalInterestRealized: number;
 
   @Column({ type: 'jsonb', default: [] })
@@ -55,7 +67,7 @@ export class DepositRenewalRunEntity {
 
 export interface DepositRenewalRunDetailItem {
   id: string;
-  reference: string;       // accountNumber
+  reference: string; // accountNumber
   accountType: string;
   oldInterestRate: number | null;
   newInterestRate: number;

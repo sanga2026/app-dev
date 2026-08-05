@@ -15,6 +15,7 @@ import {
   UpdateSettingDto,
   SettingType,
 } from './dto/global-setting.dto';
+import { getErrorMessage } from '../../common/utils/error-handler.util';
 
 @Injectable()
 export class GlobalSettingsService {
@@ -38,18 +39,23 @@ export class GlobalSettingsService {
 
     const settings = await this.settingRepo.find();
 
-    this.cache = settings.reduce((acc, item) => {
-      try {
-        let val: any = item.value;
-        if (item.type === 'json') val = JSON.parse(item.value);
-        if (item.type === 'number') val = Number(item.value);
-        if (item.type === 'boolean') val = item.value === 'true';
-        acc[item.key] = val;
-      } catch {
-        this.logger.error(`[GLOBAL_SETTING_CORRUPT]: '${item.key}' has a value that doesn't match its declared type '${item.type}' — omitted from the response.`);
-      }
-      return acc;
-    }, {} as Record<string, any>);
+    this.cache = settings.reduce(
+      (acc, item) => {
+        try {
+          let val: any = item.value;
+          if (item.type === 'json') val = JSON.parse(item.value);
+          if (item.type === 'number') val = Number(item.value);
+          if (item.type === 'boolean') val = item.value === 'true';
+          acc[item.key] = val;
+        } catch {
+          this.logger.error(
+            `[GLOBAL_SETTING_CORRUPT]: '${item.key}' has a value that doesn't match its declared type '${item.type}' — omitted from the response.`,
+          );
+        }
+        return acc;
+      },
+      {} as Record<string, any>,
+    );
 
     return this.cache;
   }
@@ -153,7 +159,9 @@ export class GlobalSettingsService {
       try {
         JSON.parse(value);
       } catch (e) {
-        throw new BadRequestException('Invalid JSON format provided.');
+        throw new BadRequestException(
+          `Invalid JSON format provided: ${getErrorMessage(e)}`,
+        );
       }
     }
   }

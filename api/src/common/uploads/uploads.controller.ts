@@ -1,14 +1,29 @@
 import {
-  Controller, Post, Param, UseGuards, UseInterceptors, UploadedFile,
+  Controller,
+  Post,
+  Param,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiBearerAuth, ApiConsumes, ApiOperation } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { UserEntity } from '../../modules/users/entities/user.entity';
 import { GlobalSettingsService } from '../../modules/global-settings/global-settings.service';
-import { buildDynamicContextUploadOptions, toUploadedAttachment, resolveMaxUploadBytes, assertWithinUploadLimit } from './uploads.util';
+import {
+  buildDynamicContextUploadOptions,
+  toUploadedAttachment,
+  resolveMaxUploadBytes,
+  assertWithinUploadLimit,
+} from './uploads.util';
 
 // Every non-ticket place in the app that lets someone attach a document —
 // KYC proof on a customer, supporting documents on a loan application, a file
@@ -17,7 +32,7 @@ import { buildDynamicContextUploadOptions, toUploadedAttachment, resolveMaxUploa
 // the mime/size policy lives in exactly one place (upload.util.ts) instead of
 // being copy-pasted per feature.
 const UPLOAD_CONTEXTS = ['customers', 'loans', 'chat'] as const;
-type UploadContext = typeof UPLOAD_CONTEXTS[number];
+type UploadContext = (typeof UPLOAD_CONTEXTS)[number];
 
 @ApiTags('Uploads')
 @ApiBearerAuth()
@@ -28,15 +43,26 @@ export class UploadsController {
 
   @Post(':context')
   @ApiConsumes('multipart/form-data')
-  @ApiOperation({ summary: 'Upload a single document/image for the given context — size cap set by the platform MAX_UPLOAD_SIZE_MB setting' })
-  @UseInterceptors(FileInterceptor('file', buildDynamicContextUploadOptions(UPLOAD_CONTEXTS)))
+  @ApiOperation({
+    summary:
+      'Upload a single document/image for the given context — size cap set by the platform MAX_UPLOAD_SIZE_MB setting',
+  })
+  @UseInterceptors(
+    FileInterceptor('file', buildDynamicContextUploadOptions(UPLOAD_CONTEXTS)),
+  )
   async upload(
     @Param('context') context: UploadContext,
     @UploadedFile() file: Express.Multer.File,
     @CurrentUser() user: UserEntity,
   ) {
     if (!file) throw new BadRequestException('No file was uploaded.');
-    assertWithinUploadLimit(file, await resolveMaxUploadBytes(this.globalSettings));
-    return { success: true, data: toUploadedAttachment(context, file, user.id) };
+    assertWithinUploadLimit(
+      file,
+      await resolveMaxUploadBytes(this.globalSettings),
+    );
+    return {
+      success: true,
+      data: toUploadedAttachment(context, file, user.id),
+    };
   }
 }

@@ -1,4 +1,11 @@
-import { Controller, Get, Query, UseGuards, DefaultValuePipe, ParseIntPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Query,
+  UseGuards,
+  DefaultValuePipe,
+  ParseIntPipe,
+} from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -22,7 +29,10 @@ export class CustomerTasksController {
 
   @Get('my-kyc-tasks')
   @RequirePermissions('customers', 'read')
-  @ApiOperation({ summary: "Fetch the current user's KYC approver queue: pending customers awaiting their review, plus their own verify/reject history" })
+  @ApiOperation({
+    summary:
+      "Fetch the current user's KYC approver queue: pending customers awaiting their review, plus their own verify/reject history",
+  })
   async getMyKycTasks(
     @Query('status') status: string,
     @CurrentUser() user: UserEntity,
@@ -30,6 +40,12 @@ export class CustomerTasksController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search?: string,
   ) {
-    return await this.customersService.getMyKycTasks(user, status, limit, offset, search);
+    return await this.customersService.getMyKycTasks(
+      user,
+      status,
+      limit,
+      offset,
+      search,
+    );
   }
 }

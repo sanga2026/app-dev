@@ -1,4 +1,10 @@
-import { Injectable, NestInterceptor, ExecutionContext, CallHandler, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NestInterceptor,
+  ExecutionContext,
+  CallHandler,
+  Logger,
+} from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { DataSource } from 'typeorm';
@@ -53,8 +59,13 @@ export class UsageMeterInterceptor implements NestInterceptor {
     // tenant — skip rather than log a row nobody's charge calc ever reads.
     if (!bankId) return;
 
-    this.dataSource.getRepository(UsageLogEntity)
+    this.dataSource
+      .getRepository(UsageLogEntity)
       .insert({ bankId, branchId, userId, resource, action })
-      .catch((err) => this.logger.error(`Usage log write failed: ${err instanceof Error ? err.message : err}`));
+      .catch((err) =>
+        this.logger.error(
+          `Usage log write failed: ${err instanceof Error ? err.message : err}`,
+        ),
+      );
   }
 }

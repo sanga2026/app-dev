@@ -1,5 +1,8 @@
 import { AppDataSource } from '../../config/data-source';
-import { DocumentTypeEntity, DocumentCategory } from '../../modules/master-data/entities/document-type.entity';
+import {
+  DocumentTypeEntity,
+  DocumentCategory,
+} from '../../modules/master-data/entities/document-type.entity';
 
 export async function seedDocumentTypes() {
   const repo = AppDataSource.getRepository(DocumentTypeEntity);
@@ -92,7 +95,8 @@ export async function seedDocumentTypes() {
       id: 'GSTIN',
       name: 'GSTIN Certificate',
       category: DocumentCategory.BUSINESS,
-      validationRegex: '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$',
+      validationRegex:
+        '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$',
       placeholder: '27AAPFU0939F1ZV',
       country: 'INDIA',
       isActive: true,

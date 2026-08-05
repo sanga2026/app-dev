@@ -1,5 +1,12 @@
-import { AccountEntity, AccountType, InterestPayoutFreq } from './entities/account.entity';
-import { resolveElapsedPeriods, AccrualTimingMode } from '../../common/utils/accrual-period.util';
+import {
+  AccountEntity,
+  AccountType,
+  InterestPayoutFreq,
+} from './entities/account.entity';
+import {
+  resolveElapsedPeriods,
+  AccrualTimingMode,
+} from '../../common/utils/accrual-period.util';
 
 // THE single source of truth for "which account types actually earn
 // interest" — accounts.service.ts (manual apply/renew, live preview) and
@@ -8,8 +15,12 @@ import { resolveElapsedPeriods, AccrualTimingMode } from '../../common/utils/acc
 // apart on which types they treat as interest-bearing. CURRENT is
 // deliberately excluded (no real bank pays interest on a current account).
 export const INTEREST_BEARING_ACCOUNT_TYPES: AccountType[] = [
-  AccountType.SAVINGS, AccountType.SAVINGS_BASIC, AccountType.NRE_SAVINGS, AccountType.NRO_SAVINGS,
-  AccountType.FIXED_DEPOSIT, AccountType.RECURRING_DEPOSIT,
+  AccountType.SAVINGS,
+  AccountType.SAVINGS_BASIC,
+  AccountType.NRE_SAVINGS,
+  AccountType.NRO_SAVINGS,
+  AccountType.FIXED_DEPOSIT,
+  AccountType.RECURRING_DEPOSIT,
 ];
 
 // Same rationale as INTEREST_BEARING_ACCOUNT_TYPES above — the ONE shared
@@ -17,7 +28,10 @@ export const INTEREST_BEARING_ACCOUNT_TYPES: AccountType[] = [
 // deposit-renewal.service.ts (the scheduled job's eligibility query) both
 // import. Only FD/RD have a maturityDate/tenure concept to renew; a savings
 // account earns interest but is never "renewed."
-export const RENEWABLE_DEPOSIT_TYPES: AccountType[] = [AccountType.FIXED_DEPOSIT, AccountType.RECURRING_DEPOSIT];
+export const RENEWABLE_DEPOSIT_TYPES: AccountType[] = [
+  AccountType.FIXED_DEPOSIT,
+  AccountType.RECURRING_DEPOSIT,
+];
 
 // AT_MATURITY has no intermediate period boundary — treated as DAILY so
 // interest accrues continuously and gets realized (credited) at whatever
@@ -53,26 +67,55 @@ export interface DepositAccrualResult {
 // however-frequently that period elapses; interestPayoutFreq is the
 // fallback for a product that never set a distinct compounding frequency.
 export function computeDepositAccrual(
-  account: Pick<AccountEntity, 'currentBalance' | 'interestRate' | 'interestPayoutFreq' | 'compoundingFreq' | 'lastInterestAppliedDate' | 'openedAt' | 'accrualTimingMode'>,
+  account: Pick<
+    AccountEntity,
+    | 'currentBalance'
+    | 'interestRate'
+    | 'interestPayoutFreq'
+    | 'compoundingFreq'
+    | 'lastInterestAppliedDate'
+    | 'openedAt'
+    | 'accrualTimingMode'
+  >,
   asOf: Date,
 ): DepositAccrualResult {
-  const frequency = account.compoundingFreq ?? account.interestPayoutFreq ?? InterestPayoutFreq.QUARTERLY;
+  const frequency =
+    account.compoundingFreq ??
+    account.interestPayoutFreq ??
+    InterestPayoutFreq.QUARTERLY;
   const periodDays = PERIOD_DAYS[frequency] ?? PERIOD_DAYS.QUARTERLY;
-  const mode: AccrualTimingMode = (account.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H';
+  const mode: AccrualTimingMode =
+    (account.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H';
 
   const principal = Number(account.currentBalance ?? 0);
   const annualRate = Number(account.interestRate ?? 0);
   const anchor = account.lastInterestAppliedDate
     ? new Date(account.lastInterestAppliedDate)
-    : (account.openedAt ? new Date(account.openedAt) : asOf);
+    : account.openedAt
+      ? new Date(account.openedAt)
+      : asOf;
 
-  const { elapsedPeriods, newAnchor, nextBoundaryAt } = resolveElapsedPeriods(anchor, asOf, frequency, periodDays, mode);
+  const { elapsedPeriods, newAnchor, nextBoundaryAt } = resolveElapsedPeriods(
+    anchor,
+    asOf,
+    frequency,
+    periodDays,
+    mode,
+  );
 
   if (principal <= 0 || annualRate <= 0) {
-    return { accruedInterest: 0, newLastInterestAppliedDate: anchor, nextAccrualAt: null };
+    return {
+      accruedInterest: 0,
+      newLastInterestAppliedDate: anchor,
+      nextAccrualAt: null,
+    };
   }
   if (elapsedPeriods === 0) {
-    return { accruedInterest: 0, newLastInterestAppliedDate: anchor, nextAccrualAt: nextBoundaryAt };
+    return {
+      accruedInterest: 0,
+      newLastInterestAppliedDate: anchor,
+      nextAccrualAt: nextBoundaryAt,
+    };
   }
 
   const onePeriodInterest = principal * (annualRate / 100) * (periodDays / 365);

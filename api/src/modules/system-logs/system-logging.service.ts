@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { SystemLogEntity, SystemLogSeverity, SystemLogCategory, SystemLogBreadcrumb } from './entities/system-log.entity';
+import {
+  SystemLogEntity,
+  SystemLogSeverity,
+  SystemLogCategory,
+  SystemLogBreadcrumb,
+} from './entities/system-log.entity';
 
 export interface LogErrorInput {
   severity: SystemLogSeverity;
@@ -50,7 +55,8 @@ export class SystemLoggingService {
   private readonly logger = new Logger(SystemLoggingService.name);
 
   constructor(
-    @InjectRepository(SystemLogEntity) private readonly repo: Repository<SystemLogEntity>,
+    @InjectRepository(SystemLogEntity)
+    private readonly repo: Repository<SystemLogEntity>,
   ) {}
 
   startTrail(): SystemLogTrail {
@@ -60,7 +66,10 @@ export class SystemLoggingService {
   async logError(input: LogErrorInput): Promise<void> {
     try {
       const err = input.error as any;
-      const reason: string | null = err?.message ?? (typeof input.error === 'string' ? input.error : null) ?? null;
+      const reason: string | null =
+        err?.message ??
+        (typeof input.error === 'string' ? input.error : null) ??
+        null;
       const stackTrace: string | null = err?.stack ?? null;
 
       const log = this.repo.create({
@@ -78,16 +87,22 @@ export class SystemLoggingService {
         statusCode: input.statusCode ?? null,
         ipAddress: input.ipAddress ?? null,
         context: input.context ?? null,
-        breadcrumbs: input.breadcrumbs && input.breadcrumbs.length ? input.breadcrumbs : null,
+        breadcrumbs:
+          input.breadcrumbs && input.breadcrumbs.length
+            ? input.breadcrumbs
+            : null,
       });
       await this.repo.save(log);
 
       if (input.severity === 'CRITICAL') {
-        this.logger.error(`[SYSTEM_LOG] ${input.category} — ${input.message}`, stackTrace ?? undefined);
+        this.logger.error(
+          `[SYSTEM_LOG] ${input.category} — ${input.message}`,
+          stackTrace ?? undefined,
+        );
       }
     } catch (writeErr) {
       // Logging must never cascade into a second failure.
-      this.logger.error('Failed to persist system log:', writeErr as any);
+      this.logger.error('Failed to persist system log:', writeErr);
     }
   }
 }

@@ -3,10 +3,39 @@ import { RoleEntity } from '../../modules/access-control/entities/role.entity';
 import { UserRole } from '../../modules/access-control/enums/user-role.enum';
 import { IsNull } from 'typeorm';
 
-const FULL_ACCESS = { read: true, create: true, update: true, delete: true, approve: true, disburse: true, repay: true, reject: true, export: true, changepassword: true };
-const READ_ONLY   = { read: true, create: false, update: false, delete: false, changepassword: false };
-const READ_WRITE  = { read: true, create: true, update: true, delete: false, changepassword: false };
-const NO_ACCESS   = { read: false, create: false, update: false, delete: false, changepassword: false };
+const FULL_ACCESS = {
+  read: true,
+  create: true,
+  update: true,
+  delete: true,
+  approve: true,
+  disburse: true,
+  repay: true,
+  reject: true,
+  export: true,
+  changepassword: true,
+};
+const READ_ONLY = {
+  read: true,
+  create: false,
+  update: false,
+  delete: false,
+  changepassword: false,
+};
+const READ_WRITE = {
+  read: true,
+  create: true,
+  update: true,
+  delete: false,
+  changepassword: false,
+};
+const NO_ACCESS = {
+  read: false,
+  create: false,
+  update: false,
+  delete: false,
+  changepassword: false,
+};
 
 // Sidebar visibility per role tier — deliberately curated, not auto-derived
 // from the CRUD matrix (a role can have read access to a resource for lookup/
@@ -30,33 +59,180 @@ const NO_ACCESS   = { read: false, create: false, update: false, delete: false, 
 // reuse `billing` (their own bank's Subscription) instead — see the two new
 // nav items in layout.component.ts and BankDetailComponent's `restrictTabs`
 // route-data handling.
-const NAV_PLATFORM = { banks: true, 'bank-management': true, 'bank-profile': false, 'billing-overview': true, 'subscription-plans': true, promotions: true, 'feature-access': true, branches: true, customers: true, accounting: true, users: true, loans: true, 'loan-approval-limits': true, roles: true, geography: true, currencies: true, 'master-data': true, 'custom-fields': true, 'account-products': true, tickets: true, 'support-team': true, billing: true, 'system-logs': true };
+const NAV_PLATFORM = {
+  banks: true,
+  'bank-management': true,
+  'bank-profile': false,
+  'billing-overview': true,
+  'subscription-plans': true,
+  promotions: true,
+  'feature-access': true,
+  branches: true,
+  customers: true,
+  accounting: true,
+  users: true,
+  loans: true,
+  'loan-approval-limits': true,
+  roles: true,
+  geography: true,
+  currencies: true,
+  'master-data': true,
+  'custom-fields': true,
+  'account-products': true,
+  tickets: true,
+  'support-team': true,
+  billing: true,
+  'system-logs': true,
+};
 // geography/currencies/master-data are READ_ONLY for Bank Admin (below) — pure
 // lookup data, no edit capability — so they're hidden here the same way
 // Branch Manager's nav already hides them, rather than cluttering the sidebar
 // with a tab that does nothing. custom-fields stays visible: Bank Admin has
 // full CRUD there (bank-scoped custom fields are actually theirs to manage).
-const NAV_BANK      = { banks: true, 'bank-management': false, 'bank-profile': true, branches: true, customers: true,  accounting: true,  users: true, loans: true, 'loan-approval-limits': true, roles: true, geography: false, currencies: false, 'master-data': false, 'custom-fields': true, 'account-products': true, tickets: true, billing: true, 'system-jobs': true, 'system-logs': true };
+const NAV_BANK = {
+  banks: true,
+  'bank-management': false,
+  'bank-profile': true,
+  branches: true,
+  customers: true,
+  accounting: true,
+  users: true,
+  loans: true,
+  'loan-approval-limits': true,
+  roles: true,
+  geography: false,
+  currencies: false,
+  'master-data': false,
+  'custom-fields': true,
+  'account-products': true,
+  tickets: true,
+  billing: true,
+  'system-jobs': true,
+  'system-logs': true,
+};
 // loans: true unlocks BOTH "My Tasks" and "Manage Loans" for Branch Staff —
 // see NAV.LOANS/NAV.MY_TASKS in layout.component.ts. loan-approval-limits
 // stays false deliberately: that's the split-out resource for configuring
 // WHO can approve loans, which stays a Branch Manager+ concern even though
 // Staff can now act on loan applications themselves (create/read/update,
 // plus disburse — see the `loans` permission block on the STAFF role below).
-const NAV_BRANCH_MGR= { banks: false, 'bank-management': false, 'bank-profile': false, customers: true,  accounting: true,  users: true, loans: true, 'loan-approval-limits': true, roles: false, geography: false, currencies: false, 'master-data': false, 'custom-fields': false, tickets: true, billing: true, 'system-logs': true };
-const NAV_BRANCH_STAFF = { banks: false, 'bank-management': false, 'bank-profile': false, customers: true, accounting: true, users: false, loans: true, 'loan-approval-limits': false, roles: false, geography: false, currencies: false, 'master-data': false, 'custom-fields': false, tickets: true, billing: false };
+const NAV_BRANCH_MGR = {
+  banks: false,
+  'bank-management': false,
+  'bank-profile': false,
+  customers: true,
+  accounting: true,
+  users: true,
+  loans: true,
+  'loan-approval-limits': true,
+  roles: false,
+  geography: false,
+  currencies: false,
+  'master-data': false,
+  'custom-fields': false,
+  tickets: true,
+  billing: true,
+  'system-logs': true,
+};
+const NAV_BRANCH_STAFF = {
+  banks: false,
+  'bank-management': false,
+  'bank-profile': false,
+  customers: true,
+  accounting: true,
+  users: false,
+  loans: true,
+  'loan-approval-limits': false,
+  roles: false,
+  geography: false,
+  currencies: false,
+  'master-data': false,
+  'custom-fields': false,
+  tickets: true,
+  billing: false,
+};
 // Bank-wide read-only oversight — sees the same top-level sections a Bank
 // Admin would, minus anything write-capable (users/roles/settings). Keeps
 // the multi-bank list (bank-management: true) since Auditor can be assigned
 // oversight across more than one tenant, unlike Bank Admin.
-const NAV_AUDITOR   = { banks: true, 'bank-management': true, 'bank-profile': false, branches: true, customers: true, accounting: true, loans: true, 'loan-approval-limits': false, audit: true, users: false, roles: false, geography: false, currencies: false, 'master-data': false, 'custom-fields': false, tickets: true, billing: false };
+const NAV_AUDITOR = {
+  banks: true,
+  'bank-management': true,
+  'bank-profile': false,
+  branches: true,
+  customers: true,
+  accounting: true,
+  loans: true,
+  'loan-approval-limits': false,
+  audit: true,
+  users: false,
+  roles: false,
+  geography: false,
+  currencies: false,
+  'master-data': false,
+  'custom-fields': false,
+  tickets: true,
+  billing: false,
+};
 // Single-purpose specialist sidebars — only the section they actually act on.
-const NAV_LOAN_OFFICER = { banks: false, 'bank-management': false, 'bank-profile': false, branches: false, customers: true, accounting: true, loans: true, 'loan-approval-limits': false, users: false, roles: false, geography: false, currencies: false, 'master-data': false, 'custom-fields': false, tickets: true, billing: false };
-const NAV_KYC_OFFICER  = { banks: false, 'bank-management': false, 'bank-profile': false, branches: false, customers: true, accounting: false, loans: false, 'loan-approval-limits': false, users: false, roles: false, geography: false, currencies: false, 'master-data': false, 'custom-fields': false, tickets: true, billing: false };
+const NAV_LOAN_OFFICER = {
+  banks: false,
+  'bank-management': false,
+  'bank-profile': false,
+  branches: false,
+  customers: true,
+  accounting: true,
+  loans: true,
+  'loan-approval-limits': false,
+  users: false,
+  roles: false,
+  geography: false,
+  currencies: false,
+  'master-data': false,
+  'custom-fields': false,
+  tickets: true,
+  billing: false,
+};
+const NAV_KYC_OFFICER = {
+  banks: false,
+  'bank-management': false,
+  'bank-profile': false,
+  branches: false,
+  customers: true,
+  accounting: false,
+  loans: false,
+  'loan-approval-limits': false,
+  users: false,
+  roles: false,
+  geography: false,
+  currencies: false,
+  'master-data': false,
+  'custom-fields': false,
+  tickets: true,
+  billing: false,
+};
 // Platform Support: tickets + global reference-data maintenance only — no
 // bank/branch/customer/loan/accounting/user/role visibility at all, unlike
 // Super Admin's read-only oversight into those.
-const NAV_SUPPORT      = { banks: false, 'bank-management': false, 'bank-profile': false, branches: false, customers: false, accounting: false, users: false, loans: false, 'loan-approval-limits': false, roles: false, geography: true, currencies: true, 'master-data': true, 'custom-fields': true, 'account-products': false, tickets: true, billing: false };
+const NAV_SUPPORT = {
+  banks: false,
+  'bank-management': false,
+  'bank-profile': false,
+  branches: false,
+  customers: false,
+  accounting: false,
+  users: false,
+  loans: false,
+  'loan-approval-limits': false,
+  roles: false,
+  geography: true,
+  currencies: true,
+  'master-data': true,
+  'custom-fields': true,
+  'account-products': false,
+  tickets: true,
+  billing: false,
+};
 
 export async function seedSystemRoles() {
   const repo = AppDataSource.getRepository(RoleEntity);
@@ -65,18 +241,19 @@ export async function seedSystemRoles() {
     {
       role: UserRole.SUPER_ADMIN,
       name: 'Super Administrator',
-      description: 'Platform owner. Manages tenant banks, platform configuration, and role templates. Has read-only visibility into every bank\'s customers/accounts/transactions for oversight and support — never create/update/delete on tenant operational data, which stays the bank\'s and branch\'s to actually operate.',
+      description:
+        "Platform owner. Manages tenant banks, platform configuration, and role templates. Has read-only visibility into every bank's customers/accounts/transactions for oversight and support — never create/update/delete on tenant operational data, which stays the bank's and branch's to actually operate.",
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_PLATFORM,
+        navigation: NAV_PLATFORM,
         // Platform identity — hidden from bank-scoped role pickers (see
         // RolesService.findAll()). Matrix-driven, not a hardcoded
         // [SUPER_ADMIN, SUPPORT] slug list.
-        hierarchy:        { platformIdentity: true },
-        platform:         FULL_ACCESS,
-        banks:            FULL_ACCESS,
+        hierarchy: { platformIdentity: true },
+        platform: FULL_ACCESS,
+        banks: FULL_ACCESS,
         // Platform billing config (the plan catalog banks subscribe
         // against) — deliberately Super-Admin-only, never even read-only
         // for any tenant role, unlike `banks` itself which Bank Admin/
@@ -84,16 +261,16 @@ export async function seedSystemRoles() {
         'subscription-plans': FULL_ACCESS,
         promotions: FULL_ACCESS,
         'feature-access': FULL_ACCESS,
-        'system-jobs':    FULL_ACCESS,
-        'system-logs':    { read: true, update: true },
-        branches:         FULL_ACCESS,
+        'system-jobs': FULL_ACCESS,
+        'system-logs': { read: true, update: true },
+        branches: FULL_ACCESS,
         // 🛡️ Platform team gets READ-ONLY visibility into customers/accounting
         // (below) for cross-bank oversight/support — via the global (no bankId
         // in the path) list endpoints only. Create/update/delete/approve on
         // this data stays with the bank (all branches) and branch (own branch)
         // tiers, who actually operate it day-to-day.
-        customers:        READ_ONLY,
-        loans:            READ_ONLY,
+        customers: READ_ONLY,
+        loans: READ_ONLY,
         // Split out from `loans` — configuring WHO can approve loans (and up
         // to what amount) is a distinct, more sensitive concern than acting
         // on loan applications themselves. See LoanApprovalLimitsController;
@@ -101,43 +278,43 @@ export async function seedSystemRoles() {
         // that could edit its OWN loan application (e.g. Branch Staff)
         // could also reconfigure the branch's entire approval structure.
         'loan-approval-limits': FULL_ACCESS,
-        'bank-products':  NO_ACCESS,
+        'bank-products': NO_ACCESS,
         // Unlike customers/loans/accounting, account products can be defined
         // at the PLATFORM level (bankId null — reusable templates every bank's
         // branches can pick up) alongside each bank's own products, so the
         // platform owner needs full CRUD here despite having no access to any
         // bank's other operational data.
         'account-products': FULL_ACCESS,
-        accounting:       READ_ONLY,
-        users:            FULL_ACCESS,
+        accounting: READ_ONLY,
+        users: FULL_ACCESS,
         // grantAny/manageSystem: Super Admin is the platform's role administrator —
         // can grant a permission it doesn't personally hold, and can edit/deactivate/
         // delete SYSTEM role templates. Matrix-driven (not a hardcoded SUPER_ADMIN
         // check) so this authority could be reassigned to another template later
         // without a code change; see RolesService.canGrantAnyPermission/canManageSystemRoles.
-        roles:            { ...FULL_ACCESS, grantAny: true, manageSystem: true },
-        geography:        FULL_ACCESS,
-        currencies:       FULL_ACCESS,
-        'master-data':    FULL_ACCESS,
-        'number-ranges':  FULL_ACCESS,
-        'custom-fields':  FULL_ACCESS,
-        audit:            FULL_ACCESS,
+        roles: { ...FULL_ACCESS, grantAny: true, manageSystem: true },
+        geography: FULL_ACCESS,
+        currencies: FULL_ACCESS,
+        'master-data': FULL_ACCESS,
+        'number-ranges': FULL_ACCESS,
+        'custom-fields': FULL_ACCESS,
+        audit: FULL_ACCESS,
         'global-settings': FULL_ACCESS,
-        reports:          FULL_ACCESS,
-        dashboard:        READ_ONLY,
+        reports: FULL_ACCESS,
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
+        notifications: { read: true },
         // The platform team responds to tickets, it doesn't raise them against
         // itself — TicketsService.create() refuses a platform caller outright
         // regardless of this flag, so `create:true` here only ever reaches the
         // add-comment endpoint (a reply is modeled as a create too). Full
         // delete so a mistaken/spam ticket can be purged.
-        tickets:          { read: true, create: true, update: true, delete: true },
+        tickets: { read: true, create: true, update: true, delete: true },
         // The platform team has no bankId, and chat is strictly a same-bank
         // staff channel (branch/bank users only) — no 'chat' key at all means
         // PermissionsGuard denies it outright, which is the correct behavior
@@ -145,50 +322,57 @@ export async function seedSystemRoles() {
         // Onboarding/managing Support staff accounts — the actual API calls
         // the Support Team screen makes (GET/POST /users) are gated by the
         // 'users' permission above; this key only gates the frontend route.
-        'support-team':   FULL_ACCESS,
+        'support-team': FULL_ACCESS,
       },
     },
     {
       role: UserRole.SUPPORT,
       name: 'Platform Support',
-      description: 'Handles the platform\'s support queue (tickets across every bank) and maintains global reference data (master data, currencies, geography, custom fields) — deliberately no access to banks, users, roles, loans, accounting, or platform settings. Support accounts can only be created by a Super Admin via the dedicated Support Staff screen, never through a bank/branch user-onboarding flow, and this role never appears in a bank-scoped role picker.',
+      description:
+        "Handles the platform's support queue (tickets across every bank) and maintains global reference data (master data, currencies, geography, custom fields) — deliberately no access to banks, users, roles, loans, accounting, or platform settings. Support accounts can only be created by a Super Admin via the dedicated Support Staff screen, never through a bank/branch user-onboarding flow, and this role never appears in a bank-scoped role picker.",
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_SUPPORT,
-        hierarchy:        { platformIdentity: true },
-        platform:         NO_ACCESS,
-        banks:            NO_ACCESS,
+        navigation: NAV_SUPPORT,
+        hierarchy: { platformIdentity: true },
+        platform: NO_ACCESS,
+        banks: NO_ACCESS,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs':    NO_ACCESS,
-        'system-logs':    NO_ACCESS,
-        branches:         NO_ACCESS,
-        customers:        NO_ACCESS,
-        loans:            NO_ACCESS,
+        'system-jobs': NO_ACCESS,
+        'system-logs': NO_ACCESS,
+        branches: NO_ACCESS,
+        customers: NO_ACCESS,
+        loans: NO_ACCESS,
         'loan-approval-limits': NO_ACCESS,
-        'bank-products':  NO_ACCESS,
+        'bank-products': NO_ACCESS,
         'account-products': NO_ACCESS,
-        accounting:       NO_ACCESS,
-        users:            NO_ACCESS,
-        roles:            NO_ACCESS,
-        geography:        FULL_ACCESS,
-        currencies:       FULL_ACCESS,
-        'master-data':    FULL_ACCESS,
-        'number-ranges':  NO_ACCESS,
-        'custom-fields':  FULL_ACCESS,
-        audit:            READ_ONLY,
+        accounting: NO_ACCESS,
+        users: NO_ACCESS,
+        roles: NO_ACCESS,
+        geography: FULL_ACCESS,
+        currencies: FULL_ACCESS,
+        'master-data': FULL_ACCESS,
+        'number-ranges': NO_ACCESS,
+        'custom-fields': FULL_ACCESS,
+        audit: READ_ONLY,
         'global-settings': NO_ACCESS,
-        reports:          NO_ACCESS,
-        dashboard:        READ_ONLY,
-        notifications:    { read: true },
+        reports: NO_ACCESS,
+        dashboard: READ_ONLY,
+        notifications: { read: true },
         // The one resource Support genuinely operates on end-to-end: view every
         // bank's tickets, reply, assign/reassign, and purge spam/duplicates.
         // agent: true — eligible for auto-assign/workload (see TicketsService.
         // getActiveTicketAgents()); matrix-driven, not a hardcoded role check.
-        tickets:          { read: true, create: true, update: true, delete: true, agent: true },
+        tickets: {
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+          agent: true,
+        },
         // No 'chat' key — same reasoning as Super Admin: no bankId, and chat is
         // a same-bank staff channel only.
       },
@@ -196,13 +380,14 @@ export async function seedSystemRoles() {
     {
       role: UserRole.BANK_ADMIN,
       name: 'Bank Administrator',
-      description: 'Manages all operations within their assigned bank and all its branches.',
+      description:
+        'Manages all operations within their assigned bank and all its branches.',
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_BANK,
-        banks:            { read: true,  create: false, update: true,  delete: false },
+        navigation: NAV_BANK,
+        banks: { read: true, create: false, update: true, delete: false },
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
@@ -212,96 +397,135 @@ export async function seedSystemRoles() {
         // at all. Gated additionally by the 'system-jobs' Feature Access
         // flag (a Super Admin can exclude a specific bank from scheduling
         // their own job) — see InterestCreditingService.assertBankFeatureAvailable.
-        'system-jobs':    { read: true, create: true, update: true, delete: true },
+        'system-jobs': { read: true, create: true, update: true, delete: true },
         // Sees their own bank's system logs (plus branch-level rows below
         // it and any platform-wide/global event) — read + mark-resolved
         // only, logs are system-generated, never manually created/deleted.
-        'system-logs':    { read: true, update: true },
-        branches:         { read: true,  create: true,  update: true,  delete: false },
-        customers:        { read: true,  create: true,  update: true,  delete: false, export: true, approve: true, reject: true },
+        'system-logs': { read: true, update: true },
+        branches: { read: true, create: true, update: true, delete: false },
+        customers: {
+          read: true,
+          create: true,
+          update: true,
+          delete: false,
+          export: true,
+          approve: true,
+          reject: true,
+        },
         // bankWideApprover: true — blanket loan-approval authority across the
         // whole bank regardless of branch-level LoanApprovalLimitEntity config
         // (see TenantScope.isBankWideLoanApprover()); matrix-driven, not a
         // hardcoded BANK_ADMIN check.
-        loans:            { read: true,  create: true,  update: true,  approve: true, disburse: true, repay: true, reject: true, delete: false, bankWideApprover: true },
+        loans: {
+          read: true,
+          create: true,
+          update: true,
+          approve: true,
+          disburse: true,
+          repay: true,
+          reject: true,
+          delete: false,
+          bankWideApprover: true,
+        },
         'loan-approval-limits': FULL_ACCESS,
-        'bank-products':  { read: true,  create: true,  update: true,  delete: false },
-        'account-products': { read: true,  create: true, update: true,  delete: false },
-        users:            { read: true,  create: true,  update: true,  delete: false },
-        roles:            { read: true,  create: true,  update: true,  delete: false },
-        geography:        READ_ONLY,
-        currencies:       READ_ONLY,
-        'master-data':    READ_ONLY,
+        'bank-products': {
+          read: true,
+          create: true,
+          update: true,
+          delete: false,
+        },
+        'account-products': {
+          read: true,
+          create: true,
+          update: true,
+          delete: false,
+        },
+        users: { read: true, create: true, update: true, delete: false },
+        roles: { read: true, create: true, update: true, delete: false },
+        geography: READ_ONLY,
+        currencies: READ_ONLY,
+        'master-data': READ_ONLY,
         // Bank-specific numbering sequences (customer/account/transaction IDs)
         // are the bank's own configuration to set up — previously incorrectly
         // gated on the platform-only 'master-data' permission, which silently
         // locked every tenant (including Bank Admin) out of ever configuring
         // their own bank's number ranges.
-        'number-ranges':  { read: true,  create: true,  update: true,  delete: false },
-        'custom-fields':  { read: true,  create: true,  update: true,  delete: true },
+        'number-ranges': {
+          read: true,
+          create: true,
+          update: true,
+          delete: false,
+        },
+        'custom-fields': {
+          read: true,
+          create: true,
+          update: true,
+          delete: true,
+        },
         // Bank Admin can also close/freeze accounts (status changes) and hard-delete
         // an erroneous CLOSED zero-balance account — the highest bank-level authority.
-        accounting:       { read: true,  create: true,  update: true,  delete: true },
-        audit:            { read: true,  create: false, update: false, delete: false },
+        accounting: { read: true, create: true, update: true, delete: true },
+        audit: { read: true, create: false, update: false, delete: false },
         'global-settings': NO_ACCESS,
-        reports:          { read: true,  export: true },
-        dashboard:        READ_ONLY,
+        reports: { read: true, export: true },
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
+        notifications: { read: true },
         // Raises + tracks their own bank's tickets to the platform team; can't
         // delete one (audit trail stays intact — only the platform can purge).
-        tickets:          { read: true, create: true, update: true, delete: false },
-        chat:             { read: true, create: true, update: true, delete: true },
+        tickets: { read: true, create: true, update: true, delete: false },
+        chat: { read: true, create: true, update: true, delete: true },
       },
     },
     {
       role: UserRole.AUDITOR,
       name: 'Auditor',
-      description: 'Bank-wide read-only oversight for compliance/audit review — no create, update, delete, or approval authority anywhere.',
+      description:
+        'Bank-wide read-only oversight for compliance/audit review — no create, update, delete, or approval authority anywhere.',
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_AUDITOR,
-        banks:            READ_ONLY,
+        navigation: NAV_AUDITOR,
+        banks: READ_ONLY,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs':    NO_ACCESS,
-        'system-logs':    NO_ACCESS,
-        branches:         READ_ONLY,
-        customers:        READ_ONLY,
-        loans:            READ_ONLY,
+        'system-jobs': NO_ACCESS,
+        'system-logs': NO_ACCESS,
+        branches: READ_ONLY,
+        customers: READ_ONLY,
+        loans: READ_ONLY,
         'loan-approval-limits': READ_ONLY,
-        'bank-products':  READ_ONLY,
+        'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
-        users:            NO_ACCESS,
-        roles:            NO_ACCESS,
-        geography:        NO_ACCESS,
-        currencies:       NO_ACCESS,
-        'master-data':    NO_ACCESS,
-        'number-ranges':  NO_ACCESS,
-        'custom-fields':  NO_ACCESS,
-        accounting:       READ_ONLY,
-        audit:            READ_ONLY,
+        users: NO_ACCESS,
+        roles: NO_ACCESS,
+        geography: NO_ACCESS,
+        currencies: NO_ACCESS,
+        'master-data': NO_ACCESS,
+        'number-ranges': NO_ACCESS,
+        'custom-fields': NO_ACCESS,
+        accounting: READ_ONLY,
+        audit: READ_ONLY,
         'global-settings': NO_ACCESS,
-        reports:          { read: true, export: true },
-        dashboard:        READ_ONLY,
+        reports: { read: true, export: true },
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
+        notifications: { read: true },
         // Read-only everywhere, tickets included — can see their bank's
         // support history for compliance review, but never file or comment.
-        tickets:          READ_ONLY,
+        tickets: READ_ONLY,
         // Deliberately no 'chat' key — staff-to-staff DMs are private working
         // communication, not an operational record Auditor's read-only
         // oversight mandate is meant to cover. Denied outright.
@@ -310,170 +534,207 @@ export async function seedSystemRoles() {
     {
       role: UserRole.BRANCH_MANAGER,
       name: 'Branch Manager',
-      description: 'Manages operations within their assigned branch including approvals.',
+      description:
+        'Manages operations within their assigned branch including approvals.',
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_BRANCH_MGR,
+        navigation: NAV_BRANCH_MGR,
         // managerTier: true — reaches L3 (manager tier) within branch scope
         // instead of L4 (see RoleHierarchy.computeLevel()); matrix-driven,
         // not a hardcoded `role === 'BRANCH_MANAGER'` check.
-        hierarchy:        { managerTier: true },
-        banks:            READ_ONLY,
+        hierarchy: { managerTier: true },
+        banks: READ_ONLY,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs':    NO_ACCESS,
+        'system-jobs': NO_ACCESS,
         // L3 leader — sees their own branch's system logs (plus any
         // bank-level or platform-wide/global event above it). Read +
         // mark-resolved only, same as Bank Admin.
-        'system-logs':    { read: true, update: true },
-        branches:         { read: true,  create: false, update: true,  delete: false },
-        customers:        { read: true,  create: true,  update: true,  delete: false, export: true, approve: true, reject: true },
-        loans:            { read: true,  create: true,  update: true,  approve: true, disburse: true, repay: true, reject: true, delete: false },
+        'system-logs': { read: true, update: true },
+        branches: { read: true, create: false, update: true, delete: false },
+        customers: {
+          read: true,
+          create: true,
+          update: true,
+          delete: false,
+          export: true,
+          approve: true,
+          reject: true,
+        },
+        loans: {
+          read: true,
+          create: true,
+          update: true,
+          approve: true,
+          disburse: true,
+          repay: true,
+          reject: true,
+          delete: false,
+        },
         // Branch Manager actively configures this for their own branch
         // (TenantScope.assertBranchAccess in LoanApprovalLimitsService still
         // confines them to their own branch's rows regardless of this flag).
         'loan-approval-limits': FULL_ACCESS,
-        'bank-products':  READ_ONLY,
+        'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
-        users:            { read: true,  create: true,  update: true,  delete: false },
+        users: { read: true, create: true, update: true, delete: false },
         // Branch Manager may define their own bank-scoped custom roles (e.g. a
         // branch-specific variant of Staff) — system role templates remain
         // untouchable regardless (RolesService blocks editing/deleting those
         // for anyone but a Super Admin, independent of this flag).
-        roles:            { read: true,  create: true,  update: true,  delete: false },
-        geography:        READ_ONLY,
-        currencies:       READ_ONLY,
-        'master-data':    READ_ONLY,
-        'number-ranges':  READ_ONLY,
-        'custom-fields':  READ_ONLY,
+        roles: { read: true, create: true, update: true, delete: false },
+        geography: READ_ONLY,
+        currencies: READ_ONLY,
+        'master-data': READ_ONLY,
+        'number-ranges': READ_ONLY,
+        'custom-fields': READ_ONLY,
         // Branch Manager can close/freeze accounts (status changes) — the
         // approval-level authority for their branch — but not hard-delete records.
-        accounting:       { read: true,  create: true,  update: true,  delete: false },
-        audit:            READ_ONLY,
+        accounting: { read: true, create: true, update: true, delete: false },
+        audit: READ_ONLY,
         'global-settings': NO_ACCESS,
-        reports:          { read: true,  export: false },
-        dashboard:        READ_ONLY,
+        reports: { read: true, export: false },
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
-        tickets:          { read: true, create: true, update: true, delete: false },
-        chat:             { read: true, create: true, update: true, delete: true },
+        notifications: { read: true },
+        tickets: { read: true, create: true, update: true, delete: false },
+        chat: { read: true, create: true, update: true, delete: true },
       },
     },
     {
       role: UserRole.LOAN_OFFICER,
       name: 'Loan Officer',
-      description: 'Reviews and acts on loan applications for their branch. Approval/disbursal authority is still gated by the branch\'s configured loan approval limits, same as Branch Manager/Staff — this role only grants the ability to reach those actions in the first place.',
+      description:
+        "Reviews and acts on loan applications for their branch. Approval/disbursal authority is still gated by the branch's configured loan approval limits, same as Branch Manager/Staff — this role only grants the ability to reach those actions in the first place.",
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_LOAN_OFFICER,
-        banks:            NO_ACCESS,
+        navigation: NAV_LOAN_OFFICER,
+        banks: NO_ACCESS,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs':    NO_ACCESS,
-        'system-logs':    NO_ACCESS,
-        branches:         NO_ACCESS,
-        customers:        READ_ONLY,
-        loans:            { read: true, create: true, update: true, approve: true, disburse: true, repay: true, reject: true, delete: false },
+        'system-jobs': NO_ACCESS,
+        'system-logs': NO_ACCESS,
+        branches: NO_ACCESS,
+        customers: READ_ONLY,
+        loans: {
+          read: true,
+          create: true,
+          update: true,
+          approve: true,
+          disburse: true,
+          repay: true,
+          reject: true,
+          delete: false,
+        },
         // A specialist processor of loan applications, not a configurer of
         // the branch's approval structure — that stays Branch Manager's job.
         'loan-approval-limits': NO_ACCESS,
-        'bank-products':  READ_ONLY,
+        'bank-products': READ_ONLY,
         'account-products': NO_ACCESS,
-        users:            NO_ACCESS,
-        roles:            NO_ACCESS,
-        geography:        NO_ACCESS,
-        currencies:       NO_ACCESS,
-        'master-data':    NO_ACCESS,
-        'number-ranges':  NO_ACCESS,
-        'custom-fields':  NO_ACCESS,
-        accounting:       READ_ONLY,
-        audit:            NO_ACCESS,
+        users: NO_ACCESS,
+        roles: NO_ACCESS,
+        geography: NO_ACCESS,
+        currencies: NO_ACCESS,
+        'master-data': NO_ACCESS,
+        'number-ranges': NO_ACCESS,
+        'custom-fields': NO_ACCESS,
+        accounting: READ_ONLY,
+        audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
-        reports:          NO_ACCESS,
-        dashboard:        READ_ONLY,
+        reports: NO_ACCESS,
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
-        tickets:          { read: true, create: true, update: true, delete: false },
-        chat:             { read: true, create: true, update: true, delete: true },
+        notifications: { read: true },
+        tickets: { read: true, create: true, update: true, delete: false },
+        chat: { read: true, create: true, update: true, delete: true },
       },
     },
     {
       role: UserRole.KYC_OFFICER,
       name: 'KYC Officer',
-      description: 'Reviews and approves/rejects customer KYC for their branch. Only actually routed KYC tasks (customers at a branch with no other approver, or where this user is flagged isKycApprover) reach them, same gating every other role\'s KYC approval authority already uses.',
+      description:
+        "Reviews and approves/rejects customer KYC for their branch. Only actually routed KYC tasks (customers at a branch with no other approver, or where this user is flagged isKycApprover) reach them, same gating every other role's KYC approval authority already uses.",
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_KYC_OFFICER,
-        banks:            NO_ACCESS,
+        navigation: NAV_KYC_OFFICER,
+        banks: NO_ACCESS,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs':    NO_ACCESS,
-        'system-logs':    NO_ACCESS,
-        branches:         NO_ACCESS,
-        customers:        { read: true, create: false, update: false, delete: false, approve: true, reject: true },
-        loans:            NO_ACCESS,
+        'system-jobs': NO_ACCESS,
+        'system-logs': NO_ACCESS,
+        branches: NO_ACCESS,
+        customers: {
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+          approve: true,
+          reject: true,
+        },
+        loans: NO_ACCESS,
         'loan-approval-limits': NO_ACCESS,
-        'bank-products':  NO_ACCESS,
+        'bank-products': NO_ACCESS,
         'account-products': NO_ACCESS,
-        users:            NO_ACCESS,
-        roles:            NO_ACCESS,
-        geography:        NO_ACCESS,
-        currencies:       NO_ACCESS,
-        'master-data':    NO_ACCESS,
-        'number-ranges':  NO_ACCESS,
-        'custom-fields':  NO_ACCESS,
-        accounting:       NO_ACCESS,
-        audit:            NO_ACCESS,
+        users: NO_ACCESS,
+        roles: NO_ACCESS,
+        geography: NO_ACCESS,
+        currencies: NO_ACCESS,
+        'master-data': NO_ACCESS,
+        'number-ranges': NO_ACCESS,
+        'custom-fields': NO_ACCESS,
+        accounting: NO_ACCESS,
+        audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
-        reports:          NO_ACCESS,
-        dashboard:        READ_ONLY,
+        reports: NO_ACCESS,
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
-        tickets:          { read: true, create: true, update: true, delete: false },
-        chat:             { read: true, create: true, update: true, delete: true },
+        notifications: { read: true },
+        tickets: { read: true, create: true, update: true, delete: false },
+        chat: { read: true, create: true, update: true, delete: true },
       },
     },
     {
       role: UserRole.STAFF,
       name: 'Branch Staff',
-      description: 'Handles day-to-day branch operations (data entry, customer service).',
+      description:
+        'Handles day-to-day branch operations (data entry, customer service).',
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        navigation:       NAV_BRANCH_STAFF,
-        banks:            READ_ONLY,
+        navigation: NAV_BRANCH_STAFF,
+        banks: READ_ONLY,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs':    NO_ACCESS,
-        'system-logs':    NO_ACCESS,
-        branches:         READ_ONLY,
-        customers:        READ_WRITE,
+        'system-jobs': NO_ACCESS,
+        'system-logs': NO_ACCESS,
+        branches: READ_ONLY,
+        customers: READ_WRITE,
         // disburse: true — once a branch manager approves a loan a Branch
         // Staff member originated, either of them may execute the actual
         // disbursement; approval already provides the independent maker-
@@ -482,7 +743,16 @@ export async function seedSystemRoles() {
         // in MakerCheckerService.disburseRequest() for the branch-isolation
         // backstop either way). approve/reject stay false — that decision
         // is deliberately Branch Manager's alone.
-        loans:            { read: true,  create: true,  update: true,  approve: false, disburse: true, repay: true, reject: false, delete: false },
+        loans: {
+          read: true,
+          create: true,
+          update: true,
+          approve: false,
+          disburse: true,
+          repay: true,
+          reject: false,
+          delete: false,
+        },
         // NO_ACCESS is the actual fix here: previously this page was gated
         // by `loans:update` (Staff needs that to edit their OWN loan
         // applications), which meant Staff could ALSO create/edit/delete
@@ -491,87 +761,97 @@ export async function seedSystemRoles() {
         // resource, so Staff keeps loan-application edit rights without
         // touching the approval structure itself.
         'loan-approval-limits': NO_ACCESS,
-        'bank-products':  READ_ONLY,
+        'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
         // The "Manage Users" screen (branch staff directory) is withheld from
         // Branch Staff — it's a Branch Manager+ administrative screen, not a
         // day-to-day teller task. See layout.component.ts's NAV.MANAGE_USERS
         // item, which is wired to this exact permission (Branch Manager keeps
         // READ_ONLY, unaffected).
-        users:            NO_ACCESS,
-        roles:            READ_ONLY,
-        geography:        READ_ONLY,
-        currencies:       READ_ONLY,
-        'master-data':    READ_ONLY,
-        'number-ranges':  READ_ONLY,
-        'custom-fields':  READ_ONLY,
+        users: NO_ACCESS,
+        roles: READ_ONLY,
+        geography: READ_ONLY,
+        currencies: READ_ONLY,
+        'master-data': READ_ONLY,
+        'number-ranges': READ_ONLY,
+        'custom-fields': READ_ONLY,
         // Staff can open accounts and post transactions, but closing/freezing
         // an account is deliberately withheld — that needs Branch Manager+
         // sign-off, the same segregation-of-duties split loan approval already uses.
-        accounting:       { read: true,  create: true,  update: false, delete: false },
-        audit:            NO_ACCESS,
+        accounting: { read: true, create: true, update: false, delete: false },
+        audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
-        reports:          NO_ACCESS,
+        reports: NO_ACCESS,
         // Branch Staff land on their own Branch Home (/branch/dashboard) after
         // login and via the sidebar's "Home" item — the platform-wide
         // Dashboard (bank-wide aggregate stats) is redundant for them, so this
         // is explicitly withheld rather than left as the READ_ONLY every other
         // role gets. See layout.component.ts's NAV.DASHBOARD item, which is
         // wired to this exact permission.
-        dashboard:        NO_ACCESS,
+        dashboard: NO_ACCESS,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
-        tickets:          { read: true, create: true, update: true, delete: false },
-        chat:             { read: true, create: true, update: true, delete: true },
+        notifications: { read: true },
+        tickets: { read: true, create: true, update: true, delete: false },
+        chat: { read: true, create: true, update: true, delete: true },
       },
     },
     {
       role: UserRole.CUSTOMER,
       name: 'Customer',
-      description: 'End user with access to their own accounts and loan applications.',
+      description:
+        'End user with access to their own accounts and loan applications.',
       bankId: null,
       isSystemRole: true,
       isActive: true,
       permissions: {
-        banks:            NO_ACCESS,
+        banks: NO_ACCESS,
         'subscription-plans': NO_ACCESS,
         promotions: NO_ACCESS,
         'feature-access': NO_ACCESS,
-        'system-jobs':    NO_ACCESS,
-        'system-logs':    NO_ACCESS,
-        branches:         READ_ONLY,
-        customers:        { read: true, create: false, update: true, delete: false },
-        loans:            { read: true, create: true,  update: false, approve: false, disburse: false, repay: false, reject: false, delete: false },
+        'system-jobs': NO_ACCESS,
+        'system-logs': NO_ACCESS,
+        branches: READ_ONLY,
+        customers: { read: true, create: false, update: true, delete: false },
+        loans: {
+          read: true,
+          create: true,
+          update: false,
+          approve: false,
+          disburse: false,
+          repay: false,
+          reject: false,
+          delete: false,
+        },
         'loan-approval-limits': NO_ACCESS,
-        'bank-products':  READ_ONLY,
+        'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
-        users:            NO_ACCESS,
-        roles:            NO_ACCESS,
-        geography:        READ_ONLY,
-        currencies:       READ_ONLY,
-        'master-data':    READ_ONLY,
-        'number-ranges':  NO_ACCESS,
-        'custom-fields':  NO_ACCESS,
-        accounting:       { read: true, create: false, update: false, delete: false },
-        audit:            NO_ACCESS,
+        users: NO_ACCESS,
+        roles: NO_ACCESS,
+        geography: READ_ONLY,
+        currencies: READ_ONLY,
+        'master-data': READ_ONLY,
+        'number-ranges': NO_ACCESS,
+        'custom-fields': NO_ACCESS,
+        accounting: { read: true, create: false, update: false, delete: false },
+        audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
-        reports:          NO_ACCESS,
-        dashboard:        READ_ONLY,
+        reports: NO_ACCESS,
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here
         // rather than assumed. See NotificationsService for why 'read' is the
         // only action that exists (a self-scoped inbox has no meaningful
         // create/update/delete split from the matrix's point of view).
-        notifications:    { read: true },
+        notifications: { read: true },
         // Tickets are the B2B channel between a bank/branch operator and the
         // platform team — a retail end customer never files one.
-        tickets:          NO_ACCESS,
+        tickets: NO_ACCESS,
         // No 'chat' key at all — internal staff DMs are for bank/branch
         // employees only, denied outright for the retail customer role.
       },

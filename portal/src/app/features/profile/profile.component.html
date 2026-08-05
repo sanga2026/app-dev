@@ -434,7 +434,7 @@
                 <button (click)="refreshLogs()" [disabled]="isLoadingLogs" class="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 transition-all active:rotate-180 duration-500">
                   <i class="pi pi-refresh text-xs" [ngClass]="{ 'pi-spin': isLoadingLogs }"></i>
                 </button>
-                <span *ngIf="accessLogs?.length" class="text-[10px] text-blue-600 font-bold bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded">
+                <span *ngIf="accessLogs.length" class="text-[10px] text-blue-600 font-bold bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded">
                   {{ 'PROFILE.LOGS.LAST_ACTIVITIES' | translate: { count: accessLogs.length } }}
                 </span>
               </div>
@@ -576,7 +576,7 @@
           </div>
 
           <!-- Direct Reports — fan out below self as a single row, like a Teams org chart -->
-          <ng-container *ngIf="hierarchyData.directReports?.length">
+          <ng-container *ngIf="hierarchyData.directReports.length">
             <div class="org-connector w-px h-5 bg-gray-300 dark:bg-gray-600"></div>
             <div *ngIf="hierarchyData.directReports.length > 1" class="h-px bg-gray-300 dark:bg-gray-600"
                  [style.width.%]="90"></div>
@@ -623,7 +623,7 @@
             </div>
           </ng-container>
 
-          <p *ngIf="!hierarchyData.reportsTo?.length && !hierarchyData.directReports?.length"
+          <p *ngIf="!hierarchyData.reportsTo.length && !hierarchyData.directReports.length"
              class="text-center text-xs text-gray-400 py-4">
             {{ 'PROFILE.HIERARCHY.EMPTY' | translate }}
           </p>

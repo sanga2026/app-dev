@@ -1,4 +1,14 @@
-import { IsString, IsNumber, Min, IsNotEmpty, IsUUID, IsOptional, IsEmail, IsArray, ValidateNested } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  Min,
+  IsNotEmpty,
+  IsUUID,
+  IsOptional,
+  IsEmail,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 
@@ -49,7 +59,9 @@ export class CreateLoanApplicationDto {
   @IsUUID('4', { message: 'Bank Identifier (bankId) must be a valid UUID.' })
   bankId?: string;
 
-  @IsUUID('4', { message: 'Branch Identifier (branchId) must be a valid UUID.' })
+  @IsUUID('4', {
+    message: 'Branch Identifier (branchId) must be a valid UUID.',
+  })
   branchId: string;
 
   // Preferred path: applying for an existing, already-onboarded customer.

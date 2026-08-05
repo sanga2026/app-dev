@@ -3,7 +3,7 @@ import { BaseBankingEntity } from '../../../common/entities/base-banking.entity'
 import { BillingCycle } from './bank-subscription.entity';
 
 export enum PromotionDiscountType {
-  PERCENTAGE  = 'PERCENTAGE',
+  PERCENTAGE = 'PERCENTAGE',
   FLAT_AMOUNT = 'FLAT_AMOUNT',
 }
 
@@ -47,7 +47,11 @@ export class PromotionEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 500, nullable: true })
   description: string | null;
 
-  @Column({ type: 'enum', enum: PromotionDiscountType, default: PromotionDiscountType.PERCENTAGE })
+  @Column({
+    type: 'enum',
+    enum: PromotionDiscountType,
+    default: PromotionDiscountType.PERCENTAGE,
+  })
   discountType: PromotionDiscountType;
 
   // PERCENTAGE: 0-100, applied against the cycle's base fee. FLAT_AMOUNT: a

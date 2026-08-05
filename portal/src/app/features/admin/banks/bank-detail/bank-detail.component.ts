@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -28,7 +28,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/modals/conf
   selector: 'app-bank-detail',
   standalone: true,
   imports: [
-    CommonModule, TranslateModule, ToastModule, TooltipModule, RouterLink,
+    CommonModule, TranslateModule, ToastModule, TooltipModule,
     BankGeneralComponent, BankSubscriptionComponent, BankUsersComponent, BankBranchesComponent,
     BankProductsComponent, BankRolesComponent, BankNumberRangesComponent,
     BankAccountProductsComponent, HasPermissionDirective, BackButtonComponent,

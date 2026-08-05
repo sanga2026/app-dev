@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, MinLength } from 'class-validator';
+import { IsNotEmpty } from 'class-validator';
 import { IsBankPassword } from '../../../common/decorators/is-bank-validated.decorator';
 
 export class UpdatePasswordDto {

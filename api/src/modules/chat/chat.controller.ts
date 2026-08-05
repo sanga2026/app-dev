@@ -1,4 +1,17 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, ParseUUIDPipe, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -19,7 +32,10 @@ export class ChatController {
 
   @Get('contacts')
   @RequirePermissions('chat', 'read')
-  @ApiOperation({ summary: "Paginated, name-searchable list of same-bank colleagues with last message + unread count, most recently active first" })
+  @ApiOperation({
+    summary:
+      'Paginated, name-searchable list of same-bank colleagues with last message + unread count, most recently active first',
+  })
   async listContacts(
     @CurrentUser() user: UserEntity,
     @Query('search') search?: string,
@@ -36,14 +52,20 @@ export class ChatController {
 
   @Get('unread-count')
   @RequirePermissions('chat', 'read')
-  @ApiOperation({ summary: 'Total unread message count across all conversations, for the floating bubble badge' })
+  @ApiOperation({
+    summary:
+      'Total unread message count across all conversations, for the floating bubble badge',
+  })
   async unreadCount(@CurrentUser() user: UserEntity) {
     return { success: true, data: await this.service.getUnreadSummary(user) };
   }
 
   @Get('messages/:userId')
   @RequirePermissions('chat', 'read')
-  @ApiOperation({ summary: "Open (or page further back into) the thread with a colleague — the initial page auto-marks their messages to me as read" })
+  @ApiOperation({
+    summary:
+      'Open (or page further back into) the thread with a colleague — the initial page auto-marks their messages to me as read',
+  })
   async getConversation(
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() user: UserEntity,
@@ -59,37 +81,71 @@ export class ChatController {
 
   @Patch('messages/:userId/read')
   @RequirePermissions('chat', 'read')
-  @ApiOperation({ summary: "Mark a colleague's messages to me as read without re-fetching (and resetting) the loaded page of history" })
-  async markRead(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      "Mark a colleague's messages to me as read without re-fetching (and resetting) the loaded page of history",
+  })
+  async markRead(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return { success: true, data: await this.service.markRead(user, userId) };
   }
 
   @Post('messages')
   @RequirePermissions('chat', 'create')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Send a direct message (text and/or attachments) to a same-bank colleague' })
-  async sendMessage(@Body() dto: SendChatMessageDto, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      'Send a direct message (text and/or attachments) to a same-bank colleague',
+  })
+  async sendMessage(
+    @Body() dto: SendChatMessageDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     return { success: true, data: await this.service.sendMessage(user, dto) };
   }
 
   @Patch('messages/:id')
   @RequirePermissions('chat', 'update')
-  @ApiOperation({ summary: "Edit the text of one of my own messages" })
-  async editMessage(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EditChatMessageDto, @CurrentUser() user: UserEntity) {
-    return { success: true, data: await this.service.editMessage(user, id, dto.message) };
+  @ApiOperation({ summary: 'Edit the text of one of my own messages' })
+  async editMessage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: EditChatMessageDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return {
+      success: true,
+      data: await this.service.editMessage(user, id, dto.message),
+    };
   }
 
   @Delete('messages/:id')
   @RequirePermissions('chat', 'delete')
-  @ApiOperation({ summary: 'Delete one of my own messages (content is cleared; a placeholder remains for conversation continuity)' })
-  async deleteMessage(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      'Delete one of my own messages (content is cleared; a placeholder remains for conversation continuity)',
+  })
+  async deleteMessage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return { success: true, data: await this.service.deleteMessage(user, id) };
   }
 
   @Patch('preferences')
   @RequirePermissions('chat', 'read')
-  @ApiOperation({ summary: "Update the caller's own chat sound/background/composer preferences" })
-  async updatePreferences(@Body() dto: UpdateChatPreferencesDto, @CurrentUser() user: UserEntity) {
-    return { success: true, data: await this.service.updatePreferences(user, dto) };
+  @ApiOperation({
+    summary:
+      "Update the caller's own chat sound/background/composer preferences",
+  })
+  async updatePreferences(
+    @Body() dto: UpdateChatPreferencesDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return {
+      success: true,
+      data: await this.service.updatePreferences(user, dto),
+    };
   }
 }

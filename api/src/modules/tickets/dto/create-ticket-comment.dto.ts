@@ -1,4 +1,11 @@
-import { IsString, MinLength, IsOptional, IsArray, IsBoolean, ValidateNested } from 'class-validator';
+import {
+  IsString,
+  MinLength,
+  IsOptional,
+  IsArray,
+  IsBoolean,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { TicketAttachmentDto } from './create-ticket.dto';
 

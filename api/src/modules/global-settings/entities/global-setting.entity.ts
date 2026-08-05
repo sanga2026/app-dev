@@ -1,4 +1,10 @@
-import { Entity, Column, PrimaryColumn, UpdateDateColumn, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  PrimaryColumn,
+  UpdateDateColumn,
+  CreateDateColumn,
+} from 'typeorm';
 
 @Entity('global_settings')
 export class GlobalSettingEntity {
@@ -14,7 +20,7 @@ export class GlobalSettingEntity {
   @Column({ nullable: true })
   description: string; // To help the Super Admin understand what this setting does
 
-@Column({ name: 'created_by', type: 'uuid', nullable: true })
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy: string | null;
 
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })

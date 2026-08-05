@@ -14,4 +14,5 @@ export const SKIP_PERMISSION_CHECK_KEY = 'skip_permission_check';
  * — which silently 403s these routes for any role without that resource's
  * CRUD permission, even though the route was never meant to be gated by it.
  */
-export const SkipPermissionCheck = () => SetMetadata(SKIP_PERMISSION_CHECK_KEY, true);
+export const SkipPermissionCheck = () =>
+  SetMetadata(SKIP_PERMISSION_CHECK_KEY, true);

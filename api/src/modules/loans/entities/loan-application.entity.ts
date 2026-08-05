@@ -11,7 +11,6 @@ import { CustomerEntity } from '../../customers/entities/customer.entity';
 @Entity('loan_applications')
 @Unique(['bankId', 'loanNumber'])
 export class LoanApplicationEntity extends BaseBankingEntity {
-
   // --- 1. TENANT & HIERARCHY (All UUIDs - No Length) ---
   @Index()
   @Column({ type: 'uuid' })
@@ -25,9 +24,9 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   @Column({ type: 'uuid' })
   customerId: string;
 
-  @ManyToOne(() => CustomerEntity, (customer) => customer.loans, { 
-    nullable: false, 
-    onDelete: 'RESTRICT' 
+  @ManyToOne(() => CustomerEntity, (customer) => customer.loans, {
+    nullable: false,
+    onDelete: 'RESTRICT',
   })
   @JoinColumn({ name: 'customerId' })
   customer: CustomerEntity;
@@ -76,7 +75,7 @@ export class LoanApplicationEntity extends BaseBankingEntity {
     precision: 15,
     scale: 2,
     default: 0,
-    transformer: { to: (v: number) => v, from: (v: string) => parseFloat(v) }
+    transformer: { to: (v: number) => v, from: (v: string) => parseFloat(v) },
   })
   loanAmount: number;
 
@@ -87,8 +86,14 @@ export class LoanApplicationEntity extends BaseBankingEntity {
 
   // EMI amount — absent before. Distinct from loanAmount (principal).
   @Column({
-    type: 'decimal', precision: 15, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) },
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
   })
   emiAmount: number | null;
 
@@ -96,8 +101,14 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // time, independent of whatever the product's rate is configured as today
   // (which may change later without retroactively altering already-sanctioned loans).
   @Column({
-    type: 'decimal', precision: 6, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) },
+    type: 'decimal',
+    precision: 6,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
   })
   interestRate: number | null;
 
@@ -105,8 +116,14 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // disbursement, part-drawdown facilities, etc.) — `loanAmount` above stays
   // the sanctioned/requested amount; this is what actually went out the door.
   @Column({
-    type: 'decimal', precision: 15, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) },
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
   })
   disbursedAmount: number | null;
 
@@ -151,7 +168,16 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // Sanctioned/disbursed principal still owed — starts equal to
   // disbursedAmount, decreases only as repayments allocate a principal
   // portion (see MakerCheckerService.recordRepayment()).
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   principalOutstanding: number | null;
 
   // Accrued-but-unpaid interest, computed lazily (no background job — see
@@ -159,7 +185,16 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // to "now" whenever the loan is viewed or a repayment is posted. A
   // repayment clears this before touching principal, so a customer paying
   // an amount <= this value is, mechanically, making an interest-only payment.
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   interestOutstanding: number | null;
 
   // Anchor point for the lazy-accrual calculation — advances only by whole
@@ -172,19 +207,46 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // Processing fee actually charged at disbursement (0 if the product had
   // none configured) — snapshot, independent of the product's config
   // changing later.
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   processingFeeCharged: number | null;
 
   // Amount credited to the customer's Share Account at disbursement (0 if
   // the product had no share-credit rule, or the customer had no eligible
   // Share Account and disbursement proceeded without one).
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   shareCreditAmount: number | null;
 
   // Foreclosure charge actually applied when this loan was closed via
   // MakerCheckerService.settleLoan() in FULL mode (null until then) — a
   // snapshot, same philosophy as processingFeeCharged/shareCreditAmount above.
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   foreclosureChargeApplied: number | null;
 
   // Which Share Account (AccountEntity.id) received shareCreditAmount, if
@@ -233,5 +295,12 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // at application time, reviewable by whoever approves/rejects/disburses.
   // Same UploadedAttachment shape as tickets/customers/chat (see common/uploads).
   @Column({ type: 'jsonb', default: [] })
-  documents: Array<{ url: string; filename: string; mimeType: string; size: number; uploadedAt: string; uploadedBy: string }>;
+  documents: Array<{
+    url: string;
+    filename: string;
+    mimeType: string;
+    size: number;
+    uploadedAt: string;
+    uploadedBy: string;
+  }>;
 }

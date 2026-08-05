@@ -35,9 +35,21 @@ export interface ControllableFeature {
 }
 
 export const CONTROLLABLE_FEATURES: ControllableFeature[] = [
-  { key: 'chat', labelKey: 'FEATURE_ACCESS.FEATURES.CHAT', descriptionKey: 'FEATURE_ACCESS.FEATURES.CHAT_DESC' },
-  { key: 'notifications', labelKey: 'FEATURE_ACCESS.FEATURES.NOTIFICATIONS', descriptionKey: 'FEATURE_ACCESS.FEATURES.NOTIFICATIONS_DESC' },
-  { key: 'custom-fields', labelKey: 'FEATURE_ACCESS.FEATURES.CUSTOM_FIELDS', descriptionKey: 'FEATURE_ACCESS.FEATURES.CUSTOM_FIELDS_DESC' },
+  {
+    key: 'chat',
+    labelKey: 'FEATURE_ACCESS.FEATURES.CHAT',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.CHAT_DESC',
+  },
+  {
+    key: 'notifications',
+    labelKey: 'FEATURE_ACCESS.FEATURES.NOTIFICATIONS',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.NOTIFICATIONS_DESC',
+  },
+  {
+    key: 'custom-fields',
+    labelKey: 'FEATURE_ACCESS.FEATURES.CUSTOM_FIELDS',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.CUSTOM_FIELDS_DESC',
+  },
   // Bank-level interest-crediting SCHEDULING specifically (not the manual
   // per-account "Calculate & Apply Interest" fallback on account-detail,
   // which is deliberately always available regardless of this flag — see
@@ -59,7 +71,13 @@ export const CONTROLLABLE_FEATURES: ControllableFeature[] = [
   // in-page "not available" message. Enforcement for this key is manual
   // (see InterestCreditingService.assertBankFeatureAvailable()), not
   // PermissionsGuard's automatic resource-wide block.
-  { key: 'bank-job-scheduling', labelKey: 'FEATURE_ACCESS.FEATURES.SYSTEM_JOBS', descriptionKey: 'FEATURE_ACCESS.FEATURES.SYSTEM_JOBS_DESC' },
+  {
+    key: 'bank-job-scheduling',
+    labelKey: 'FEATURE_ACCESS.FEATURES.SYSTEM_JOBS',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.SYSTEM_JOBS_DESC',
+  },
 ];
 
-export const CONTROLLABLE_FEATURE_KEYS = new Set(CONTROLLABLE_FEATURES.map((f) => f.key));
+export const CONTROLLABLE_FEATURE_KEYS = new Set(
+  CONTROLLABLE_FEATURES.map((f) => f.key),
+);

@@ -4,7 +4,6 @@ import { LoanApplicationEntity } from './loan-application.entity';
 
 @Entity('loan_audit_logs')
 export class LoanAuditLogEntity extends BaseBankingEntity {
-
   // --- 1. RELATIONSHIP LINK (UUID - No Length) ---
   @Index()
   @Column({ type: 'uuid', nullable: false })

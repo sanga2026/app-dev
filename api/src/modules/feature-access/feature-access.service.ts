@@ -1,9 +1,19 @@
-import { Injectable, Logger, BadRequestException, ConflictException, HttpException, InternalServerErrorException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { FeatureExclusionEntity } from './entities/feature-exclusion.entity';
-import { CONTROLLABLE_FEATURES, CONTROLLABLE_FEATURE_KEYS } from './constants/controllable-features.constant';
+import {
+  CONTROLLABLE_FEATURES,
+  CONTROLLABLE_FEATURE_KEYS,
+} from './constants/controllable-features.constant';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 
@@ -40,7 +50,9 @@ export class FeatureAccessService {
 
   private assertControllable(featureKey: string) {
     if (!CONTROLLABLE_FEATURE_KEYS.has(featureKey)) {
-      throw new BadRequestException(`'${featureKey}' is not a platform-controllable feature.`);
+      throw new BadRequestException(
+        `'${featureKey}' is not a platform-controllable feature.`,
+      );
     }
   }
 
@@ -50,7 +62,10 @@ export class FeatureAccessService {
     const exclusions = await this.exclusionRepo.find();
     const bankIds = [...new Set(exclusions.map((e) => e.bankId))];
     const banks = bankIds.length
-      ? await this.bankRepo.find({ where: bankIds.map((id) => ({ id })), select: ['id', 'name'] })
+      ? await this.bankRepo.find({
+          where: bankIds.map((id) => ({ id })),
+          select: ['id', 'name'],
+        })
       : [];
     const bankById = new Map(banks.map((b) => [b.id, b.name]));
 
@@ -58,7 +73,10 @@ export class FeatureAccessService {
       ...feature,
       excludedBanks: exclusions
         .filter((e) => e.featureKey === feature.key)
-        .map((e) => ({ bankId: e.bankId, bankName: bankById.get(e.bankId) ?? 'Unknown bank' })),
+        .map((e) => ({
+          bankId: e.bankId,
+          bankName: bankById.get(e.bankId) ?? 'Unknown bank',
+        })),
     }));
     return { success: true, data };
   }
@@ -66,28 +84,50 @@ export class FeatureAccessService {
   async exclude(featureKey: string, bankId: string, requesterId: string) {
     try {
       this.assertControllable(featureKey);
-      const existing = await this.exclusionRepo.findOne({ where: { featureKey, bankId } });
-      if (existing) throw new ConflictException('This bank is already excluded from this feature.');
+      const existing = await this.exclusionRepo.findOne({
+        where: { featureKey, bankId },
+      });
+      if (existing)
+        throw new ConflictException(
+          'This bank is already excluded from this feature.',
+        );
 
-      const bank = await this.bankRepo.findOne({ where: { id: bankId }, select: ['id', 'name'] });
+      const bank = await this.bankRepo.findOne({
+        where: { id: bankId },
+        select: ['id', 'name'],
+      });
       if (!bank) throw new BadRequestException('Bank not found.');
 
-      const row = this.exclusionRepo.create({ featureKey, bankId, createdBy: requesterId });
+      const row = this.exclusionRepo.create({
+        featureKey,
+        bankId,
+        createdBy: requesterId,
+      });
       await this.exclusionRepo.save(row);
 
-      this.logger.log(`[FEATURE_EXCLUDED]: bank ${bankId} excluded from '${featureKey}' by ${requesterId}`);
-      return { success: true, message: `${bank.name} excluded from this feature.` };
+      this.logger.log(
+        `[FEATURE_EXCLUDED]: bank ${bankId} excluded from '${featureKey}' by ${requesterId}`,
+      );
+      return {
+        success: true,
+        message: `${bank.name} excluded from this feature.`,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[FEATURE_EXCLUDE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to exclude bank from feature.');
+      throw new InternalServerErrorException(
+        'Failed to exclude bank from feature.',
+      );
     }
   }
 
   async include(featureKey: string, bankId: string) {
     this.assertControllable(featureKey);
     await this.exclusionRepo.delete({ featureKey, bankId });
-    return { success: true, message: 'Bank re-included — this feature is available for them again.' };
+    return {
+      success: true,
+      message: 'Bank re-included — this feature is available for them again.',
+    };
   }
 
   /** Used by JwtStrategy/AuthService — every feature key this bank is
@@ -95,7 +135,10 @@ export class FeatureAccessService {
    * or a bank with no exclusions, never null/undefined. */
   async getExcludedFeaturesForBank(bankId: string | null): Promise<string[]> {
     if (!bankId) return [];
-    const rows = await this.exclusionRepo.find({ where: { bankId }, select: ['featureKey'] });
+    const rows = await this.exclusionRepo.find({
+      where: { bankId },
+      select: ['featureKey'],
+    });
     return rows.map((r) => r.featureKey);
   }
 }

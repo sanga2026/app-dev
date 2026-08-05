@@ -43,6 +43,6 @@ import { AccountProductEntity } from '../account-products/entities/account-produ
   ],
   controllers: [LoanOnboardingController, LoanApprovalLimitsController],
   providers: [LoanApprovalLimitsService],
-  exports: [TypeOrmModule]
+  exports: [TypeOrmModule],
 })
 export class LoansModule {}

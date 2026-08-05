@@ -1,8 +1,18 @@
-import { Injectable, Logger, NotFoundException, ConflictException, HttpException, InternalServerErrorException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  HttpException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { SubscriptionPlanEntity, BillingModel } from './entities/subscription-plan.entity';
+import {
+  SubscriptionPlanEntity,
+  BillingModel,
+} from './entities/subscription-plan.entity';
 import { CreateSubscriptionPlanDto } from './dto/create-subscription-plan.dto';
 import { UpdateSubscriptionPlanDto } from './dto/update-subscription-plan.dto';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
@@ -44,21 +54,34 @@ export class SubscriptionPlansService {
    *    metering applies at all.
    *  - TIERED: whatever the caller actually submitted.
    */
-  private normalizeFields(dto: CreateSubscriptionPlanDto | UpdateSubscriptionPlanDto) {
+  private normalizeFields(
+    dto: CreateSubscriptionPlanDto | UpdateSubscriptionPlanDto,
+  ) {
     if (dto.billingModel === BillingModel.PAY_AS_YOU_GO) {
       return {
         ...dto,
-        includedBranches: 0, includedUsers: 0, includedConcurrentSessions: 0,
-        includedReadsPerMonth: 0, includedWritesPerMonth: 0, includedWorkflowActionsPerMonth: 0,
+        includedBranches: 0,
+        includedUsers: 0,
+        includedConcurrentSessions: 0,
+        includedReadsPerMonth: 0,
+        includedWritesPerMonth: 0,
+        includedWorkflowActionsPerMonth: 0,
       };
     }
     if (dto.billingModel === BillingModel.CUSTOM) {
       return {
         ...dto,
-        includedBranches: UNLIMITED_CAP, includedUsers: UNLIMITED_CAP, includedConcurrentSessions: UNLIMITED_CAP,
-        includedReadsPerMonth: UNLIMITED_CAP, includedWritesPerMonth: UNLIMITED_CAP, includedWorkflowActionsPerMonth: UNLIMITED_CAP,
-        overagePricePerBranch: 0, overagePricePerUser: 0,
-        overagePricePerRead: 0, overagePricePerWrite: 0, overagePricePerWorkflowAction: 0,
+        includedBranches: UNLIMITED_CAP,
+        includedUsers: UNLIMITED_CAP,
+        includedConcurrentSessions: UNLIMITED_CAP,
+        includedReadsPerMonth: UNLIMITED_CAP,
+        includedWritesPerMonth: UNLIMITED_CAP,
+        includedWorkflowActionsPerMonth: UNLIMITED_CAP,
+        overagePricePerBranch: 0,
+        overagePricePerUser: 0,
+        overagePricePerRead: 0,
+        overagePricePerWrite: 0,
+        overagePricePerWorkflowAction: 0,
       };
     }
     return dto;
@@ -73,7 +96,10 @@ export class SubscriptionPlansService {
    */
   async findAll(activeOnly = false) {
     const where = activeOnly ? { isActive: true } : {};
-    const plans = await this.planRepo.find({ where, order: { basePriceMonthly: 'ASC' } });
+    const plans = await this.planRepo.find({
+      where,
+      order: { basePriceMonthly: 'ASC' },
+    });
     return { success: true, data: plans };
   }
 
@@ -85,25 +111,44 @@ export class SubscriptionPlansService {
 
   async create(dto: CreateSubscriptionPlanDto, requesterId: string) {
     try {
-      const existing = await this.planRepo.findOne({ where: { code: dto.code } });
+      const existing = await this.planRepo.findOne({
+        where: { code: dto.code },
+      });
       if (existing) {
-        throw new ConflictException(`A plan with code '${dto.code}' already exists.`);
+        throw new ConflictException(
+          `A plan with code '${dto.code}' already exists.`,
+        );
       }
 
       const normalized = this.normalizeFields(dto);
-      const plan = this.planRepo.create({ ...normalized, isActive: true, createdBy: requesterId, updatedBy: requesterId });
+      const plan = this.planRepo.create({
+        ...normalized,
+        isActive: true,
+        createdBy: requesterId,
+        updatedBy: requesterId,
+      });
       const saved = await this.planRepo.save(plan);
 
       this.logger.log(`[PLAN_CREATED]: ${saved.code} by ${requesterId}`);
-      return { success: true, message: `Plan '${saved.name}' created.`, data: saved };
+      return {
+        success: true,
+        message: `Plan '${saved.name}' created.`,
+        data: saved,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PLAN_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to create subscription plan.');
+      throw new InternalServerErrorException(
+        'Failed to create subscription plan.',
+      );
     }
   }
 
-  async update(id: string, dto: UpdateSubscriptionPlanDto, requesterId: string) {
+  async update(
+    id: string,
+    dto: UpdateSubscriptionPlanDto,
+    requesterId: string,
+  ) {
     try {
       const result = await this.findOne(id);
       const plan = result.data;
@@ -112,15 +157,27 @@ export class SubscriptionPlansService {
       // only present if the caller is actually changing it; otherwise use
       // whatever the plan is already set to, so a plain "edit the price"
       // update doesn't accidentally reset an unrelated field's caps.
-      const normalized = this.normalizeFields({ ...dto, billingModel: dto.billingModel ?? plan.billingModel });
-      const merged = this.planRepo.merge(plan, { ...normalized, updatedBy: requesterId });
+      const normalized = this.normalizeFields({
+        ...dto,
+        billingModel: dto.billingModel ?? plan.billingModel,
+      });
+      const merged = this.planRepo.merge(plan, {
+        ...normalized,
+        updatedBy: requesterId,
+      });
       const saved = await this.planRepo.save(merged);
 
-      return { success: true, message: `Plan '${saved.name}' updated. Existing subscribers keep their previously-snapshotted terms until moved to this plan again.`, data: saved };
+      return {
+        success: true,
+        message: `Plan '${saved.name}' updated. Existing subscribers keep their previously-snapshotted terms until moved to this plan again.`,
+        data: saved,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PLAN_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to update subscription plan.');
+      throw new InternalServerErrorException(
+        'Failed to update subscription plan.',
+      );
     }
   }
 

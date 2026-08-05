@@ -1,4 +1,10 @@
-import { forwardRef, Module, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import {
+  forwardRef,
+  Module,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
+} from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BankEntity } from './entities/bank.entity';
 import { BankSubscriptionEntity } from './entities/bank-subscription.entity';
@@ -32,26 +38,54 @@ const REMINDER_SWEEP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      BankEntity, BankSubscriptionEntity, SubscriptionPlanEntity, PromotionEntity, UsageLogEntity, BranchEntity, UserEntity,
-      AccountProductEntity, BankProductEntity, NumberRangeEntity,
+      BankEntity,
+      BankSubscriptionEntity,
+      SubscriptionPlanEntity,
+      PromotionEntity,
+      UsageLogEntity,
+      BranchEntity,
+      UserEntity,
+      AccountProductEntity,
+      BankProductEntity,
+      NumberRangeEntity,
     ]),
     forwardRef(() => UsersModule),
     NotificationsModule,
     RecordLockModule,
   ],
-  controllers: [BanksController, SubscriptionPlansController, PromotionsController],
-  providers: [BanksService, BankSubscriptionService, SubscriptionPlansService, PromotionsService, BillingReminderService],
-  exports: [BanksService, BankSubscriptionService, SubscriptionPlansService, PromotionsService],
+  controllers: [
+    BanksController,
+    SubscriptionPlansController,
+    PromotionsController,
+  ],
+  providers: [
+    BanksService,
+    BankSubscriptionService,
+    SubscriptionPlansService,
+    PromotionsService,
+    BillingReminderService,
+  ],
+  exports: [
+    BanksService,
+    BankSubscriptionService,
+    SubscriptionPlansService,
+    PromotionsService,
+  ],
 })
 export class BanksModule implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BanksModule.name);
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly billingReminderService: BillingReminderService) {}
+  constructor(
+    private readonly billingReminderService: BillingReminderService,
+  ) {}
 
   onModuleInit() {
     setTimeout(() => this.runSweep(), 30_000);
-    this.sweepTimer = setInterval(() => this.runSweep(), REMINDER_SWEEP_INTERVAL_MS);
+    this.sweepTimer = setInterval(
+      () => this.runSweep(),
+      REMINDER_SWEEP_INTERVAL_MS,
+    );
   }
 
   onModuleDestroy() {
@@ -60,7 +94,9 @@ export class BanksModule implements OnModuleInit, OnModuleDestroy {
 
   private runSweep() {
     this.billingReminderService.sendDueReminders().catch((err) => {
-      this.logger.error(`Billing reminder sweep failed: ${err instanceof Error ? err.message : err}`);
+      this.logger.error(
+        `Billing reminder sweep failed: ${err instanceof Error ? err.message : err}`,
+      );
     });
   }
 }

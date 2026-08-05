@@ -1,13 +1,13 @@
 // src/modules/master-data/entities/document-type.entity.ts
 
-import { 
-  Entity, 
-  Column, 
-  PrimaryColumn, 
-  CreateDateColumn, 
-  UpdateDateColumn, 
-  ManyToOne, 
-  JoinColumn
+import {
+  Entity,
+  Column,
+  PrimaryColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
 import { UserEntity } from '../../users/entities/user.entity';
 
@@ -19,14 +19,13 @@ export enum DocumentCategory {
   IDENTITY = 'IDENTITY',
   ADDRESS = 'ADDRESS',
   BUSINESS = 'BUSINESS',
-  INCOME = 'INCOME'
+  INCOME = 'INCOME',
 }
 
 @Entity('document_types')
 export class DocumentTypeEntity {
-  
   // --- 1. CORE IDENTITY ---
-  
+
   /**
    * Primary ID is the readable code (e.g., 'PAN', 'PASSPORT', 'VOTER_ID')
    * This acts as a Natural Key, making foreign keys in other tables highly readable.
@@ -37,10 +36,10 @@ export class DocumentTypeEntity {
   @Column({ type: 'varchar', length: 100 })
   name: string; // Display Name (e.g., 'Permanent Account Number')
 
-  @Column({ 
-    type: 'enum', 
-    enum: DocumentCategory, 
-    default: DocumentCategory.IDENTITY 
+  @Column({
+    type: 'enum',
+    enum: DocumentCategory,
+    default: DocumentCategory.IDENTITY,
   })
   category: DocumentCategory;
 
@@ -53,7 +52,7 @@ export class DocumentTypeEntity {
   isMandatory: boolean; // Useful if a specific doc is globally required
 
   /**
-   * REGEX VALIDATION: 
+   * REGEX VALIDATION:
    * Frontend & Backend can safely share this.
    * e.g., PAN: ^[A-Z]{5}[0-9]{4}[A-Z]{1}$
    */

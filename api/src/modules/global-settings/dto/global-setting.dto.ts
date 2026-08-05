@@ -1,6 +1,6 @@
 // src/modules/global-settings/dto/global-setting.dto.ts
 
-import { IsString, IsNotEmpty, IsEnum, IsOptional, ValidateIf } from 'class-validator';
+import { IsString, IsNotEmpty, IsEnum, IsOptional } from 'class-validator';
 
 export enum SettingType {
   STRING = 'string',

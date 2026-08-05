@@ -1,4 +1,11 @@
-import { IsOptional, IsBoolean, IsString, MaxLength, IsArray, IsUUID } from 'class-validator';
+import {
+  IsOptional,
+  IsBoolean,
+  IsString,
+  MaxLength,
+  IsArray,
+  IsUUID,
+} from 'class-validator';
 
 export class UpdateChatPreferencesDto {
   @IsOptional()

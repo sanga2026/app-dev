@@ -1,7 +1,19 @@
 import {
-  Controller, Get, Post, Patch, Body, Param, Query,
-  UseGuards, UseInterceptors, ClassSerializerInterceptor, ForbiddenException,
-  ParseUUIDPipe, ParseBoolPipe, HttpCode, HttpStatus,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  ClassSerializerInterceptor,
+  ForbiddenException,
+  ParseUUIDPipe,
+  ParseBoolPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
@@ -34,7 +46,9 @@ export class PromotionsController {
 
   private assertPlatform(user: UserEntity): void {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Only platform staff can access the promotions catalog.');
+      throw new ForbiddenException(
+        'Only platform staff can access the promotions catalog.',
+      );
     }
   }
 
@@ -42,7 +56,8 @@ export class PromotionsController {
   @RequirePermissions('promotions', 'read')
   @ApiOperation({ summary: 'List the promotions catalog' })
   async findAll(
-    @Query('activeOnly', new ParseBoolPipe({ optional: true })) activeOnly: boolean | undefined,
+    @Query('activeOnly', new ParseBoolPipe({ optional: true }))
+    activeOnly: boolean | undefined,
     @CurrentUser() user: UserEntity,
   ) {
     this.assertPlatform(user);
@@ -52,7 +67,10 @@ export class PromotionsController {
   @Get(':id')
   @RequirePermissions('promotions', 'read')
   @ApiOperation({ summary: 'Fetch a single promotion' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     this.assertPlatform(user);
     return await this.promotionsService.findOne(id);
   }
@@ -61,14 +79,17 @@ export class PromotionsController {
   @RequirePermissions('promotions', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new promotion' })
-  async create(@Body() dto: CreatePromotionDto, @CurrentUser() user: UserEntity) {
+  async create(
+    @Body() dto: CreatePromotionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     this.assertPlatform(user);
     return await this.promotionsService.create(dto, user.id);
   }
 
   @Patch(':id')
   @RequirePermissions('promotions', 'update')
-  @ApiOperation({ summary: 'Update a promotion\'s terms/eligibility' })
+  @ApiOperation({ summary: "Update a promotion's terms/eligibility" })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePromotionDto,

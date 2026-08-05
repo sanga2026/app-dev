@@ -1,4 +1,13 @@
-import { IsString, IsOptional, IsNumber, IsEnum, Min, MinLength, MaxLength, Matches } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsNumber,
+  IsEnum,
+  Min,
+  MinLength,
+  MaxLength,
+  Matches,
+} from 'class-validator';
 import { BillingModel } from '../entities/subscription-plan.entity';
 
 export class CreateSubscriptionPlanDto {
@@ -13,7 +22,9 @@ export class CreateSubscriptionPlanDto {
   // to 0 server-side, regardless of what the client submits — the client
   // form adapts its own fields for UX, but the server is the actual
   // source of truth per the "core logic must live in the API" rule).
-  @IsEnum(BillingModel, { message: 'billingModel must be one of TIERED, PAY_AS_YOU_GO, or CUSTOM.' })
+  @IsEnum(BillingModel, {
+    message: 'billingModel must be one of TIERED, PAY_AS_YOU_GO, or CUSTOM.',
+  })
   billingModel: BillingModel;
 
   // Uppercase alnum + underscore — matches the style of other short system
@@ -22,7 +33,10 @@ export class CreateSubscriptionPlanDto {
   // only ever reference `planId`, but the code is still user-facing enough
   // (badge styling, exports) that changing it later would be confusing.
   @IsString()
-  @Matches(/^[A-Z0-9_]{2,50}$/, { message: 'Plan code must be 2-50 uppercase letters, numbers, or underscores (e.g. GOLD, ENTERPRISE_2027).' })
+  @Matches(/^[A-Z0-9_]{2,50}$/, {
+    message:
+      'Plan code must be 2-50 uppercase letters, numbers, or underscores (e.g. GOLD, ENTERPRISE_2027).',
+  })
   code: string;
 
   @IsOptional()
@@ -58,7 +72,10 @@ export class CreateSubscriptionPlanDto {
   includedWritesPerMonth: number;
 
   // approve/disburse/reject/export/changepassword calls, any resource.
-  @IsNumber({}, { message: 'includedWorkflowActionsPerMonth must be a number.' })
+  @IsNumber(
+    {},
+    { message: 'includedWorkflowActionsPerMonth must be a number.' },
+  )
   @Min(0)
   includedWorkflowActionsPerMonth: number;
 

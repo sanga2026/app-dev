@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { AccountEntity } from '../accounting/entities/account.entity';
@@ -15,9 +19,12 @@ export interface ReportScope {
 @Injectable()
 export class ReportsService {
   constructor(
-    @InjectRepository(AccountEntity) private readonly accountRepo: Repository<AccountEntity>,
-    @InjectRepository(TransactionEntity) private readonly txnRepo: Repository<TransactionEntity>,
-    @InjectRepository(LoanApplicationEntity) private readonly loanRepo: Repository<LoanApplicationEntity>,
+    @InjectRepository(AccountEntity)
+    private readonly accountRepo: Repository<AccountEntity>,
+    @InjectRepository(TransactionEntity)
+    private readonly txnRepo: Repository<TransactionEntity>,
+    @InjectRepository(LoanApplicationEntity)
+    private readonly loanRepo: Repository<LoanApplicationEntity>,
   ) {}
 
   /**
@@ -28,9 +35,16 @@ export class ReportsService {
    * its branches via the query param; a branch-level user (Branch Manager)
    * is force-scoped to their own bank AND branch, ignoring any query param.
    */
-  resolveScope(user: UserEntity, queryBankId?: string, queryBranchId?: string): ReportScope {
+  resolveScope(
+    user: UserEntity,
+    queryBankId?: string,
+    queryBranchId?: string,
+  ): ReportScope {
     if (!TenantScope.isPlatformUser(user)) {
-      return { bankId: user.bankId ?? undefined, branchId: user.branchId ?? queryBranchId };
+      return {
+        bankId: user.bankId ?? undefined,
+        branchId: user.branchId ?? queryBranchId,
+      };
     }
     return { bankId: queryBankId, branchId: queryBranchId };
   }
@@ -47,7 +61,11 @@ export class ReportsService {
    * a clean 400. `required` covers asOfDate, the one field these reports
    * can't run without.
    */
-  private assertValidDateString(value: string | undefined, fieldName: string, required = false): void {
+  private assertValidDateString(
+    value: string | undefined,
+    fieldName: string,
+    required = false,
+  ): void {
     if (value === undefined || value === '') {
       if (required) throw new BadRequestException(`${fieldName} is required.`);
       return;
@@ -67,23 +85,36 @@ export class ReportsService {
    * a dedicated flag column, since this text is the one thing both paths
    * reliably agree on today.
    */
-  async getInterestSummary(scope: ReportScope, dateFrom?: string, dateTo?: string) {
+  async getInterestSummary(
+    scope: ReportScope,
+    dateFrom?: string,
+    dateTo?: string,
+  ) {
     this.assertValidDateString(dateFrom, 'dateFrom');
     this.assertValidDateString(dateTo, 'dateTo');
-    const query = this.txnRepo.createQueryBuilder('t')
+    const query = this.txnRepo
+      .createQueryBuilder('t')
       .leftJoinAndSelect('t.account', 'a')
       .leftJoinAndSelect('a.customer', 'c')
       .where(`t.note ILIKE 'Interest credited%'`);
-    if (scope.bankId) query.andWhere('t.bankId = :bankId', { bankId: scope.bankId });
-    if (scope.branchId) query.andWhere('a.branchId = :branchId', { branchId: scope.branchId });
+    if (scope.bankId)
+      query.andWhere('t.bankId = :bankId', { bankId: scope.bankId });
+    if (scope.branchId)
+      query.andWhere('a.branchId = :branchId', { branchId: scope.branchId });
     if (dateFrom) query.andWhere('t.createdAt >= :dateFrom', { dateFrom });
     if (dateTo) query.andWhere('t.createdAt < :dateTo', { dateTo });
 
     const txns = await query.getMany();
 
-    const byAccount = new Map<string, { account: AccountEntity; total: number }>();
+    const byAccount = new Map<
+      string,
+      { account: AccountEntity; total: number }
+    >();
     for (const t of txns) {
-      const entry = byAccount.get(t.accountId) ?? { account: t.account, total: 0 };
+      const entry = byAccount.get(t.accountId) ?? {
+        account: t.account,
+        total: 0,
+      };
       entry.total += Number(t.amount);
       byAccount.set(t.accountId, entry);
     }
@@ -99,7 +130,9 @@ export class ReportsService {
       }))
       .sort((a, b) => b.totalInterest - a.totalInterest);
 
-    const grandTotal = Number(data.reduce((sum, r) => sum + r.totalInterest, 0).toFixed(2));
+    const grandTotal = Number(
+      data.reduce((sum, r) => sum + r.totalInterest, 0).toFixed(2),
+    );
     return { data, grandTotal };
   }
 
@@ -111,28 +144,47 @@ export class ReportsService {
    * no tracked-split repayments in the window is omitted entirely rather
    * than shown with a fabricated ₹0.00 row.
    */
-  async getLoanInterestSummary(scope: ReportScope, dateFrom?: string, dateTo?: string) {
+  async getLoanInterestSummary(
+    scope: ReportScope,
+    dateFrom?: string,
+    dateTo?: string,
+  ) {
     this.assertValidDateString(dateFrom, 'dateFrom');
     this.assertValidDateString(dateTo, 'dateTo');
-    const loanQuery = this.loanRepo.createQueryBuilder('loan')
+    const loanQuery = this.loanRepo
+      .createQueryBuilder('loan')
       .leftJoinAndSelect('loan.customer', 'customer')
       .where('loan.loanAccountId IS NOT NULL');
-    if (scope.bankId) loanQuery.andWhere('loan.bankId = :bankId', { bankId: scope.bankId });
-    if (scope.branchId) loanQuery.andWhere('loan.branchId = :branchId', { branchId: scope.branchId });
+    if (scope.bankId)
+      loanQuery.andWhere('loan.bankId = :bankId', { bankId: scope.bankId });
+    if (scope.branchId)
+      loanQuery.andWhere('loan.branchId = :branchId', {
+        branchId: scope.branchId,
+      });
     const loans = await loanQuery.getMany();
-    if (loans.length === 0) return { data: [], grandTotal: { interestPaid: 0, principalPaid: 0 } };
+    if (loans.length === 0)
+      return { data: [], grandTotal: { interestPaid: 0, principalPaid: 0 } };
 
-    const loanAccountIds = loans.map((l) => l.loanAccountId!) as string[];
-    const txnQuery = this.txnRepo.createQueryBuilder('t')
+    const loanAccountIds = loans.map((l) => l.loanAccountId!);
+    const txnQuery = this.txnRepo
+      .createQueryBuilder('t')
       .where('t.accountId IN (:...ids)', { ids: loanAccountIds })
-      .andWhere('(t.interestComponent IS NOT NULL OR t.principalComponent IS NOT NULL)');
+      .andWhere(
+        '(t.interestComponent IS NOT NULL OR t.principalComponent IS NOT NULL)',
+      );
     if (dateFrom) txnQuery.andWhere('t.createdAt >= :dateFrom', { dateFrom });
     if (dateTo) txnQuery.andWhere('t.createdAt < :dateTo', { dateTo });
     const txns = await txnQuery.getMany();
 
-    const totalsByAccount = new Map<string, { interest: number; principal: number }>();
+    const totalsByAccount = new Map<
+      string,
+      { interest: number; principal: number }
+    >();
     for (const t of txns) {
-      const cur = totalsByAccount.get(t.accountId) ?? { interest: 0, principal: 0 };
+      const cur = totalsByAccount.get(t.accountId) ?? {
+        interest: 0,
+        principal: 0,
+      };
       cur.interest += Number(t.interestComponent ?? 0);
       cur.principal += Number(t.principalComponent ?? 0);
       totalsByAccount.set(t.accountId, cur);
@@ -149,42 +201,78 @@ export class ReportsService {
           loanType: loan.loanType,
           interestPaid: Number(totals.interest.toFixed(2)),
           principalPaid: Number(totals.principal.toFixed(2)),
-          outstandingPrincipal: loan.principalOutstanding != null ? Number(loan.principalOutstanding) : null,
-          outstandingInterest: loan.interestOutstanding != null ? Number(loan.interestOutstanding) : null,
+          outstandingPrincipal:
+            loan.principalOutstanding != null
+              ? Number(loan.principalOutstanding)
+              : null,
+          outstandingInterest:
+            loan.interestOutstanding != null
+              ? Number(loan.interestOutstanding)
+              : null,
         };
       })
       .filter((r): r is NonNullable<typeof r> => r !== null)
       .sort((a, b) => b.interestPaid - a.interestPaid);
 
     const grandTotal = {
-      interestPaid: Number(data.reduce((s, r) => s + r.interestPaid, 0).toFixed(2)),
-      principalPaid: Number(data.reduce((s, r) => s + r.principalPaid, 0).toFixed(2)),
+      interestPaid: Number(
+        data.reduce((s, r) => s + r.interestPaid, 0).toFixed(2),
+      ),
+      principalPaid: Number(
+        data.reduce((s, r) => s + r.principalPaid, 0).toFixed(2),
+      ),
     };
     return { data, grandTotal };
   }
 
   /** Single loan's interest/principal-paid totals for a period, plus enough
    * loan/customer/account context to render the Certificate PDF. */
-  async getLoanCertificateData(loanId: string, user: UserEntity, dateFrom?: string, dateTo?: string) {
+  async getLoanCertificateData(
+    loanId: string,
+    user: UserEntity,
+    dateFrom?: string,
+    dateTo?: string,
+  ) {
     this.assertValidDateString(dateFrom, 'dateFrom');
     this.assertValidDateString(dateTo, 'dateTo');
-    const loan = await this.loanRepo.findOne({ where: { id: loanId }, relations: ['customer'] });
+    const loan = await this.loanRepo.findOne({
+      where: { id: loanId },
+      relations: ['customer'],
+    });
     if (!loan) throw new NotFoundException('Loan not found.');
-    TenantScope.assertBranchAccess(user, loan.bankId, loan.branchId, 'this loan');
-    if (!loan.loanAccountId) throw new NotFoundException('This loan has no associated loan account.');
+    TenantScope.assertBranchAccess(
+      user,
+      loan.bankId,
+      loan.branchId,
+      'this loan',
+    );
+    if (!loan.loanAccountId)
+      throw new NotFoundException('This loan has no associated loan account.');
 
-    const account = await this.accountRepo.findOne({ where: { id: loan.loanAccountId }, relations: ['branch', 'bank'] });
+    const account = await this.accountRepo.findOne({
+      where: { id: loan.loanAccountId },
+      relations: ['branch', 'bank'],
+    });
     if (!account) throw new NotFoundException('Loan account not found.');
 
-    const txnQuery = this.txnRepo.createQueryBuilder('t')
+    const txnQuery = this.txnRepo
+      .createQueryBuilder('t')
       .where('t.accountId = :accountId', { accountId: loan.loanAccountId })
-      .andWhere('(t.interestComponent IS NOT NULL OR t.principalComponent IS NOT NULL)');
+      .andWhere(
+        '(t.interestComponent IS NOT NULL OR t.principalComponent IS NOT NULL)',
+      );
     if (dateFrom) txnQuery.andWhere('t.createdAt >= :dateFrom', { dateFrom });
     if (dateTo) txnQuery.andWhere('t.createdAt < :dateTo', { dateTo });
     const txns = await txnQuery.getMany();
 
-    const interestPaid = Number(txns.reduce((s, t) => s + Number(t.interestComponent ?? 0), 0).toFixed(2));
-    const principalPaid = Number(txns.reduce((s, t) => s + Number(t.principalComponent ?? 0), 0).toFixed(2));
+    const interestPaid = Number(
+      txns.reduce((s, t) => s + Number(t.interestComponent ?? 0), 0).toFixed(2),
+    );
+    const principalPaid = Number(
+      txns
+        .reduce((s, t) => s + Number(t.principalComponent ?? 0), 0)
+        .toFixed(2),
+    );
 
     return { loan, account, interestPaid, principalPaid };
   }
@@ -197,17 +285,24 @@ export class ReportsService {
    * than read from a column that's never populated).
    */
   async getNpaReport(scope: ReportScope) {
-    const loanQuery = this.loanRepo.createQueryBuilder('loan')
+    const loanQuery = this.loanRepo
+      .createQueryBuilder('loan')
       .leftJoinAndSelect('loan.customer', 'customer')
       .where('loan.status = :status', { status: 'DISBURSED' })
       .andWhere('loan.principalOutstanding IS NOT NULL')
       .andWhere('loan.loanAccountId IS NOT NULL');
-    if (scope.bankId) loanQuery.andWhere('loan.bankId = :bankId', { bankId: scope.bankId });
-    if (scope.branchId) loanQuery.andWhere('loan.branchId = :branchId', { branchId: scope.branchId });
+    if (scope.bankId)
+      loanQuery.andWhere('loan.bankId = :bankId', { bankId: scope.bankId });
+    if (scope.branchId)
+      loanQuery.andWhere('loan.branchId = :branchId', {
+        branchId: scope.branchId,
+      });
     const loans = await loanQuery.getMany();
     if (loans.length === 0) return { data: [] };
 
-    const accounts = await this.accountRepo.find({ where: { id: In(loans.map((l) => l.loanAccountId!)) } });
+    const accounts = await this.accountRepo.find({
+      where: { id: In(loans.map((l) => l.loanAccountId!)) },
+    });
     const accountById = new Map(accounts.map((a) => [a.id, a]));
     const now = Date.now();
 
@@ -215,8 +310,13 @@ export class ReportsService {
       .map((loan) => {
         const account = accountById.get(loan.loanAccountId!);
         const isExplicitNpa = account?.status === 'NPA';
-        const daysOverdue = loan.dueDate ? Math.floor((now - new Date(loan.dueDate).getTime()) / 86400000) : null;
-        const isComputedOverdue = daysOverdue !== null && daysOverdue > 0 && Number(loan.principalOutstanding) > 0;
+        const daysOverdue = loan.dueDate
+          ? Math.floor((now - new Date(loan.dueDate).getTime()) / 86400000)
+          : null;
+        const isComputedOverdue =
+          daysOverdue !== null &&
+          daysOverdue > 0 &&
+          Number(loan.principalOutstanding) > 0;
         if (!isExplicitNpa && !isComputedOverdue) return null;
         return {
           loanId: loan.id,
@@ -224,9 +324,13 @@ export class ReportsService {
           customerName: this.fullName(loan.customer),
           loanType: loan.loanType,
           accountStatus: account?.status ?? null,
-          daysOverdue: daysOverdue !== null && daysOverdue > 0 ? daysOverdue : 0,
+          daysOverdue:
+            daysOverdue !== null && daysOverdue > 0 ? daysOverdue : 0,
           principalOutstanding: Number(loan.principalOutstanding),
-          interestOutstanding: loan.interestOutstanding != null ? Number(loan.interestOutstanding) : 0,
+          interestOutstanding:
+            loan.interestOutstanding != null
+              ? Number(loan.interestOutstanding)
+              : 0,
         };
       })
       .filter((r): r is NonNullable<typeof r> => r !== null)
@@ -238,22 +342,40 @@ export class ReportsService {
   /** As-of-date balance for a single account — same "last transaction's
    * runningBalanceSnapshot at/before the date, else current balance" math
    * the account Statement's opening-balance figure already uses. */
-  async getBalanceConfirmationData(accountId: string, asOfDate: string, scope: ReportScope, user: UserEntity) {
+  async getBalanceConfirmationData(
+    accountId: string,
+    asOfDate: string,
+    scope: ReportScope,
+    user: UserEntity,
+  ) {
     this.assertValidDateString(asOfDate, 'asOfDate', true);
-    const account = await this.accountRepo.findOne({ where: { id: accountId }, relations: ['branch', 'customer', 'bank'] });
+    const account = await this.accountRepo.findOne({
+      where: { id: accountId },
+      relations: ['branch', 'customer', 'bank'],
+    });
     if (!account) throw new NotFoundException('Account not found.');
-    TenantScope.assertBranchAccess(user, account.bankId, account.branchId, 'this account');
-    if (scope.bankId && account.bankId !== scope.bankId) throw new NotFoundException('Account not found.');
-    if (scope.branchId && account.branchId !== scope.branchId) throw new NotFoundException('Account not found.');
+    TenantScope.assertBranchAccess(
+      user,
+      account.bankId,
+      account.branchId,
+      'this account',
+    );
+    if (scope.bankId && account.bankId !== scope.bankId)
+      throw new NotFoundException('Account not found.');
+    if (scope.branchId && account.branchId !== scope.branchId)
+      throw new NotFoundException('Account not found.');
 
     const asOf = new Date(`${asOfDate}T23:59:59.999`);
-    const lastTxn = await this.txnRepo.createQueryBuilder('t')
+    const lastTxn = await this.txnRepo
+      .createQueryBuilder('t')
       .where('t.accountId = :accountId', { accountId })
       .andWhere('t.createdAt <= :asOf', { asOf })
       .orderBy('t.createdAt', 'DESC')
       .getOne();
 
-    const balance = lastTxn ? Number(lastTxn.runningBalanceSnapshot) : Number(account.currentBalance);
+    const balance = lastTxn
+      ? Number(lastTxn.runningBalanceSnapshot)
+      : Number(account.currentBalance);
     return { account, asOfDate: asOf, balance };
   }
 }

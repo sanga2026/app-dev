@@ -1,6 +1,10 @@
 import {
-  Injectable, UnauthorizedException, ForbiddenException,
-  Logger, InternalServerErrorException, HttpException,
+  Injectable,
+  UnauthorizedException,
+  ForbiddenException,
+  Logger,
+  InternalServerErrorException,
+  HttpException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -18,7 +22,10 @@ import { FeatureAccessService } from '../feature-access/feature-access.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 
-export interface LoginPayload { identifier: string; password: string; }
+export interface LoginPayload {
+  identifier: string;
+  password: string;
+}
 
 // Fallback only — a Super Admin can override this live via the
 // MAX_LOGIN_ATTEMPTS platform setting (see resolveMaxLoginAttempts() below).
@@ -44,22 +51,30 @@ export class AuthService {
   private async resolveMaxLoginAttempts(): Promise<number> {
     const settings = await this.globalSettings.getAllSettings();
     const value = Number(settings['MAX_LOGIN_ATTEMPTS']);
-    return Number.isFinite(value) && value > 0 ? value : DEFAULT_MAX_LOGIN_ATTEMPTS;
+    return Number.isFinite(value) && value > 0
+      ? value
+      : DEFAULT_MAX_LOGIN_ATTEMPTS;
   }
 
   private signTokens(userId: string, sessionId: string, user: UserEntity) {
     const payload = {
-      sub: userId, sessionId,
-      username: user.username, email: user.email,
-      role: user.role?.role, bankId: user.bankId, branchId: user.branchId,
+      sub: userId,
+      sessionId,
+      username: user.username,
+      email: user.email,
+      role: user.role?.role,
+      bankId: user.bankId,
+      branchId: user.branchId,
     };
     const accessToken = this.jwtService.sign(payload, {
       secret: this.configService.get<string>('JWT_ACCESS_SECRET'),
-      expiresIn: (this.configService.get<string>('JWT_EXPIRATION') || '8h') as any,
+      expiresIn: (this.configService.get<string>('JWT_EXPIRATION') ||
+        '8h') as any,
     });
     const refreshToken = this.jwtService.sign(payload, {
       secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-      expiresIn: (this.configService.get<string>('REFRESH_TOKEN_EXPIRATION') || '7d') as any,
+      expiresIn: (this.configService.get<string>('REFRESH_TOKEN_EXPIRATION') ||
+        '7d') as any,
     });
     return { accessToken, refreshToken };
   }
@@ -68,17 +83,25 @@ export class AuthService {
     try {
       const { identifier, password } = loginDto;
       const user = await this.usersService.findByIdentifier(identifier);
-      if (!user || !user.password) throw new UnauthorizedException('Invalid email/username or password.');
-      if (!user.isActive) throw new ForbiddenException('Account deactivated. Please contact your administrator.');
+      if (!user || !user.password)
+        throw new UnauthorizedException('Invalid email/username or password.');
+      if (!user.isActive)
+        throw new ForbiddenException(
+          'Account deactivated. Please contact your administrator.',
+        );
       if (user.bankId && user.bank && !user.bank.isActive) {
-        throw new ForbiddenException(`'${user.bank.name}' has been suspended. Please contact the platform administrator.`);
+        throw new ForbiddenException(
+          `'${user.bank.name}' has been suspended. Please contact the platform administrator.`,
+        );
       }
       // Checked before the password compare — an already-locked account must
       // stay locked regardless of whether the correct password is presented,
       // otherwise a legitimate-but-locked user typing their real password
       // would slip straight through the lockout.
       if (user.isLocked) {
-        throw new ForbiddenException('This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.');
+        throw new ForbiddenException(
+          'This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.',
+        );
       }
       const isMatch = await bcrypt.compare(password, user.password);
       if (!isMatch) {
@@ -107,7 +130,9 @@ export class AuthService {
       let sessionId: string | null = null;
       try {
         const session = await this.sessionService.createSession({
-          userId: user.id, device: cleanDeviceName, ipAddress,
+          userId: user.id,
+          device: cleanDeviceName,
+          ipAddress,
           refreshTokenHash: `TEMP_${user.id}_${Date.now()}`,
         });
         sessionId = session.id;
@@ -117,16 +142,31 @@ export class AuthService {
         // session), but that's a real degradation — this user's session
         // can't be listed/revoked later — worth a leader seeing, not just
         // the console.
-        this.systemLogging.logError({
-          severity: 'WARNING', category: 'DATABASE',
-          message: 'Failed to create a session record during login — login succeeded but this session cannot be tracked or revoked.',
-          error: e, operation: 'AuthService.login()', userId: user.id, bankId: user.bankId, branchId: user.branchId,
-        }).catch(() => {});
+        this.systemLogging
+          .logError({
+            severity: 'WARNING',
+            category: 'DATABASE',
+            message:
+              'Failed to create a session record during login — login succeeded but this session cannot be tracked or revoked.',
+            error: e,
+            operation: 'AuthService.login()',
+            userId: user.id,
+            bankId: user.bankId,
+            branchId: user.branchId,
+          })
+          .catch(() => {});
       }
 
-      const { accessToken, refreshToken } = this.signTokens(user.id, sessionId!, user);
+      const { accessToken, refreshToken } = this.signTokens(
+        user.id,
+        sessionId!,
+        user,
+      );
       if (sessionId) {
-        const hash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+        const hash = crypto
+          .createHash('sha256')
+          .update(refreshToken)
+          .digest('hex');
         await this.sessionService.updateRefreshTokenHash(sessionId, hash);
       }
       this.recordLogin(user.id);
@@ -154,20 +194,29 @@ export class AuthService {
     // enforce this server-side on every request) — this is purely so the
     // frontend can hide an excluded feature's nav item/route proactively
     // instead of only discovering the 403 after navigating to it.
-    const excludedFeatures = await this.featureAccessService.getExcludedFeaturesForBank(user.bankId);
+    const excludedFeatures =
+      await this.featureAccessService.getExcludedFeaturesForBank(user.bankId);
     return {
       success: true,
       user: {
-        id: user.id, username: user.username,
+        id: user.id,
+        username: user.username,
         fullName: `${user.firstName} ${user.lastName}`,
-        email: user.email, role: user.role?.role, roleName: user.role?.name,
+        email: user.email,
+        role: user.role?.role,
+        roleName: user.role?.name,
         permissions: user.role?.permissions || {},
         excludedFeatures,
-        bankId: user.bankId, branchId: user.branchId,
-        firstName: user.firstName, lastName: user.lastName,
-        phoneNumber: user.phoneNumber, roleType: user.roleType,
+        bankId: user.bankId,
+        branchId: user.branchId,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phoneNumber: user.phoneNumber,
+        roleType: user.roleType,
         hierarchyLevel: user.hierarchyLevel,
-        isManager: user.isManager, isLoanApprover: user.isLoanApprover, isKycApprover: user.isKycApprover,
+        isManager: user.isManager,
+        isLoanApprover: user.isLoanApprover,
+        isKycApprover: user.isKycApprover,
         preferences: user.preferences,
         mustChangePassword: user.mustChangePassword,
       },
@@ -175,17 +224,28 @@ export class AuthService {
   }
 
   async refreshTokens(userId: string, sessionId: string) {
-    const user = await this.userRepo.findOne({ where: { id: userId }, relations: ['role'] });
-    if (!user || !user.isActive) throw new UnauthorizedException('User not found or deactivated.');
-    const { accessToken, refreshToken: newRT } = this.signTokens(userId, sessionId, user);
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      relations: ['role'],
+    });
+    if (!user || !user.isActive)
+      throw new UnauthorizedException('User not found or deactivated.');
+    const { accessToken, refreshToken: newRT } = this.signTokens(
+      userId,
+      sessionId,
+      user,
+    );
     const hash = crypto.createHash('sha256').update(newRT).digest('hex');
     await this.sessionService.updateRefreshTokenHash(sessionId, hash);
     return { access_token: accessToken, refresh_token: newRT };
   }
 
   async recordLogin(userId: string): Promise<void> {
-    try { await this.userRepo.update(userId, { lastLoginAt: new Date() }); }
-    catch (e) { this.logger.error(`recordLogin failed: ${getErrorMessage(e)}`); }
+    try {
+      await this.userRepo.update(userId, { lastLoginAt: new Date() });
+    } catch (e) {
+      this.logger.error(`recordLogin failed: ${getErrorMessage(e)}`);
+    }
   }
 
   /**
@@ -210,17 +270,27 @@ export class AuthService {
     const nextCount = user.failedLoginAttempts + 1;
 
     if (nextCount >= maxAttempts) {
-      await this.userRepo.update(user.id, { failedLoginAttempts: nextCount, isLocked: true });
-      this.systemLogging.logError({
-        severity: 'WARNING', category: 'BUSINESS_LOGIC',
-        message: `Account locked after ${nextCount} consecutive failed login attempts.`,
-        operation: 'AuthService.login()', userId: user.id, bankId: user.bankId, branchId: user.branchId,
-      }).catch(() => {});
-      throw new ForbiddenException('This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.');
+      await this.userRepo.update(user.id, {
+        failedLoginAttempts: nextCount,
+        isLocked: true,
+      });
+      this.systemLogging
+        .logError({
+          severity: 'WARNING',
+          category: 'BUSINESS_LOGIC',
+          message: `Account locked after ${nextCount} consecutive failed login attempts.`,
+          operation: 'AuthService.login()',
+          userId: user.id,
+          bankId: user.bankId,
+          branchId: user.branchId,
+        })
+        .catch(() => {});
+      throw new ForbiddenException(
+        'This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.',
+      );
     }
 
     await this.userRepo.update(user.id, { failedLoginAttempts: nextCount });
     return maxAttempts - nextCount;
   }
-
 }

@@ -9,7 +9,11 @@ import { mkdirSync, unlink } from 'fs';
 // (support tickets, KYC proofs, loan supporting documents, chat file shares)
 // is a screenshot/scan/statement, never an executable or arbitrary file type.
 export const ALLOWED_UPLOAD_MIME_TYPES = new Set([
-  'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'application/pdf',
 ]);
 
 // multer's own hard limit — an absolute ceiling no platform setting can ever
@@ -37,7 +41,9 @@ export interface UploadedAttachment {
  * string chosen by the calling controller (never taken from user input), so
  * there's no path-traversal surface even though the folder varies by feature.
  */
-export function buildUploadInterceptorOptions(subfolder: string): MulterOptions {
+export function buildUploadInterceptorOptions(
+  subfolder: string,
+): MulterOptions {
   const dir = join(process.cwd(), 'uploads', subfolder);
   mkdirSync(dir, { recursive: true });
 
@@ -46,12 +52,18 @@ export function buildUploadInterceptorOptions(subfolder: string): MulterOptions 
       destination: dir,
       // Never trust the original filename for the on-disk path — a fresh
       // random name plus the (validated) extension is the only thing written.
-      filename: (_req, file, cb) => cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+      filename: (_req, file, cb) =>
+        cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
     }),
     limits: { fileSize: UPLOAD_HARD_CEILING_BYTES },
     fileFilter: (_req, file, cb) => {
       if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.mimetype)) {
-        cb(new BadRequestException('Only PNG, JPEG, WEBP, GIF images or PDF files are allowed.'), false);
+        cb(
+          new BadRequestException(
+            'Only PNG, JPEG, WEBP, GIF images or PDF files are allowed.',
+          ),
+          false,
+        );
         return;
       }
       cb(null, true);
@@ -68,25 +80,36 @@ export function buildUploadInterceptorOptions(subfolder: string): MulterOptions 
  * whitelist the caller controls, never taken from user input beyond matching
  * against it, so this can't be used to write outside `uploads/`.
  */
-export function buildDynamicContextUploadOptions(allowedContexts: readonly string[]): MulterOptions {
+export function buildDynamicContextUploadOptions(
+  allowedContexts: readonly string[],
+): MulterOptions {
   return {
     storage: diskStorage({
       destination: (req, _file, cb) => {
         const context = String(req.params?.context ?? '');
         if (!allowedContexts.includes(context)) {
-          cb(new BadRequestException(`Unknown upload context '${context}'.`), '');
+          cb(
+            new BadRequestException(`Unknown upload context '${context}'.`),
+            '',
+          );
           return;
         }
         const dir = join(process.cwd(), 'uploads', context);
         mkdirSync(dir, { recursive: true });
         cb(null, dir);
       },
-      filename: (_req, file, cb) => cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+      filename: (_req, file, cb) =>
+        cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
     }),
     limits: { fileSize: UPLOAD_HARD_CEILING_BYTES },
     fileFilter: (_req, file, cb) => {
       if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.mimetype)) {
-        cb(new BadRequestException('Only PNG, JPEG, WEBP, GIF images or PDF files are allowed.'), false);
+        cb(
+          new BadRequestException(
+            'Only PNG, JPEG, WEBP, GIF images or PDF files are allowed.',
+          ),
+          false,
+        );
         return;
       }
       cb(null, true);
@@ -94,7 +117,11 @@ export function buildDynamicContextUploadOptions(allowedContexts: readonly strin
   };
 }
 
-export function toUploadedAttachment(subfolder: string, file: Express.Multer.File, uploadedBy: string): UploadedAttachment {
+export function toUploadedAttachment(
+  subfolder: string,
+  file: Express.Multer.File,
+  uploadedBy: string,
+): UploadedAttachment {
   return {
     url: `/uploads/${subfolder}/${file.filename}`,
     filename: file.originalname,
@@ -112,10 +139,15 @@ export function toUploadedAttachment(subfolder: string, file: Express.Multer.Fil
  * one method it needs rather than the concrete GlobalSettingsService type,
  * so this file doesn't have to import across module boundaries.
  */
-export async function resolveMaxUploadBytes(settingsSource: { getAllSettings(): Promise<Record<string, any>> }): Promise<number> {
+export async function resolveMaxUploadBytes(settingsSource: {
+  getAllSettings(): Promise<Record<string, any>>;
+}): Promise<number> {
   const settings = await settingsSource.getAllSettings();
   const configuredMb = Number(settings['MAX_UPLOAD_SIZE_MB']);
-  const mb = Number.isFinite(configuredMb) && configuredMb > 0 ? configuredMb : DEFAULT_MAX_UPLOAD_SIZE_MB;
+  const mb =
+    Number.isFinite(configuredMb) && configuredMb > 0
+      ? configuredMb
+      : DEFAULT_MAX_UPLOAD_SIZE_MB;
   return Math.min(mb * 1024 * 1024, UPLOAD_HARD_CEILING_BYTES);
 }
 
@@ -125,10 +157,15 @@ export async function resolveMaxUploadBytes(settingsSource: { getAllSettings(): 
  * and deletes the now-rejected file so a stricter-than-default setting never
  * leaves orphaned uploads behind.
  */
-export function assertWithinUploadLimit(file: Express.Multer.File, maxBytes: number): void {
+export function assertWithinUploadLimit(
+  file: Express.Multer.File,
+  maxBytes: number,
+): void {
   if (file.size > maxBytes) {
     if (file.path) unlink(file.path, () => {}); // best-effort cleanup, never blocks the error response on it
     const maxMb = (maxBytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '');
-    throw new BadRequestException(`File exceeds the maximum allowed size of ${maxMb}MB.`);
+    throw new BadRequestException(
+      `File exceeds the maximum allowed size of ${maxMb}MB.`,
+    );
   }
 }

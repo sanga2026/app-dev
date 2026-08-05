@@ -77,11 +77,17 @@ export class TenantScope {
    * Throws unless the requester is platform-level or belongs to targetBankId.
    * A null targetBankId (a global/platform-owned resource) is never restricted.
    */
-  static assertBankAccess(user: UserEntity, targetBankId: string | null | undefined, context = 'this institution'): void {
+  static assertBankAccess(
+    user: UserEntity,
+    targetBankId: string | null | undefined,
+    context = 'this institution',
+  ): void {
     if (this.isPlatformUser(user)) return;
     if (!targetBankId) return;
     if (user.bankId !== targetBankId) {
-      throw new ForbiddenException(`Access Denied: You do not have permission to access ${context}.`);
+      throw new ForbiddenException(
+        `Access Denied: You do not have permission to access ${context}.`,
+      );
     }
   }
 
@@ -100,7 +106,9 @@ export class TenantScope {
     this.assertBankAccess(user, targetBankId, context);
     if (this.isPlatformUser(user)) return;
     if (user.branchId && targetBranchId && user.branchId !== targetBranchId) {
-      throw new ForbiddenException(`Access Denied: You do not have permission to access ${context}.`);
+      throw new ForbiddenException(
+        `Access Denied: You do not have permission to access ${context}.`,
+      );
     }
   }
 
@@ -109,7 +117,10 @@ export class TenantScope {
    * platform users may target any bank they specify; everyone else is forced
    * onto their own bankId regardless of what was requested.
    */
-  static resolveBankScope(user: UserEntity, requestedBankId?: string | null): string | null {
+  static resolveBankScope(
+    user: UserEntity,
+    requestedBankId?: string | null,
+  ): string | null {
     return this.isPlatformUser(user) ? (requestedBankId ?? null) : user.bankId;
   }
 
@@ -129,10 +140,17 @@ export class TenantScope {
    * accident. Explicitly excluding the CUSTOMER role closes that ahead of
    * time rather than relying on it never existing.
    */
-  static assertBankOrPlatformStaff(user: UserEntity, context = 'this cross-branch view'): void {
-    const isCustomer = user.roleType === UserRole.CUSTOMER || user.role?.role === UserRole.CUSTOMER;
+  static assertBankOrPlatformStaff(
+    user: UserEntity,
+    context = 'this cross-branch view',
+  ): void {
+    const isCustomer =
+      user.roleType === UserRole.CUSTOMER ||
+      user.role?.role === UserRole.CUSTOMER;
     if (isCustomer || user.branchId) {
-      throw new ForbiddenException(`Access Denied: ${context} is only available to bank-wide and platform-level staff.`);
+      throw new ForbiddenException(
+        `Access Denied: ${context} is only available to bank-wide and platform-level staff.`,
+      );
     }
   }
 
@@ -151,7 +169,11 @@ export class TenantScope {
    * own doc comment above), which must NOT inherit loan-approval authority.
    */
   static isBankWideLoanApprover(user: UserEntity): boolean {
-    return this.isPlatformRole(user.roleType) || this.isPlatformRole(user.role?.role) || user.role?.permissions?.loans?.bankWideApprover === true;
+    return (
+      this.isPlatformRole(user.roleType) ||
+      this.isPlatformRole(user.role?.role) ||
+      user.role?.permissions?.loans?.bankWideApprover === true
+    );
   }
 
   /**

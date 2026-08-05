@@ -1,5 +1,13 @@
 // src/audit/audit.controller.ts
-import { Controller, ForbiddenException, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuditService } from './audit.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -13,13 +21,13 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
 
-@Get('logs/:userId')
+  @Get('logs/:userId')
   async getUserLogs(
     @Param('userId') requestedUserId: string,
-    @Query('limit') limit: string,  // 📥 Incoming from Frontend params
+    @Query('limit') limit: string, // 📥 Incoming from Frontend params
     @Query('offset') offset: string, // 📥 Incoming from Frontend params
     @Query('search') search: string,
-    @Req() req: any
+    @Req() req: any,
   ) {
     const loggedInUserId = req.user.id;
     const canViewOthersLogs = req.user.role?.permissions?.audit?.read === true;
@@ -27,7 +35,9 @@ export class AuditController {
     // 🛡️ SECURITY BARRIER (IDOR Protection): self-service always allowed,
     // cross-user access requires the 'audit:read' permission grant.
     if (loggedInUserId !== requestedUserId && !canViewOthersLogs) {
-      throw new ForbiddenException('Security Violation: You are not authorized to view these access logs.');
+      throw new ForbiddenException(
+        'Security Violation: You are not authorized to view these access logs.',
+      );
     }
 
     // 🔢 Parse and Validate Pagination (Hacker-Free Parsing)
@@ -36,6 +46,12 @@ export class AuditController {
     const parsedOffset = parseInt(offset, 10) || 0;
 
     // Pass the parsed numbers to your Audit Service
-    return this.auditService.getUserLogs(requestedUserId, parsedLimit, parsedOffset, req.user, search);
+    return this.auditService.getUserLogs(
+      requestedUserId,
+      parsedLimit,
+      parsedOffset,
+      req.user,
+      search,
+    );
   }
 }

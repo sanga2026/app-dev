@@ -75,7 +75,9 @@ export class RoleHierarchy {
   ): HierarchyLevel {
     if (!bankId && !branchId) return HierarchyLevel.L1_PLATFORM_OWNER;
     if (bankId && !branchId) return HierarchyLevel.L2_BANK_OWNER;
-    return isManagerTier ? HierarchyLevel.L3_BRANCH_OWNER : HierarchyLevel.L4_BRANCH_STAFF;
+    return isManagerTier
+      ? HierarchyLevel.L3_BRANCH_OWNER
+      : HierarchyLevel.L4_BRANCH_STAFF;
   }
 
   /** Numeric seniority for a hierarchy level — lower = more senior. Null/undefined ranks as Infinity (least senior). */
@@ -84,9 +86,13 @@ export class RoleHierarchy {
   }
 
   /** The level immediately senior to `level` (e.g. L4 -> L3), or null for L1 (top of the chart, nobody to report to) or an unrecognized level. */
-  static seniorLevelOf(level: HierarchyLevel | null | undefined): HierarchyLevel | null {
+  static seniorLevelOf(
+    level: HierarchyLevel | null | undefined,
+  ): HierarchyLevel | null {
     const rank = this.rankOfLevel(level);
-    const entry = Object.entries(HIERARCHY_RANK).find(([, r]) => r === rank - 1);
+    const entry = Object.entries(HIERARCHY_RANK).find(
+      ([, r]) => r === rank - 1,
+    );
     return entry ? (entry[0] as HierarchyLevel) : null;
   }
 
@@ -97,7 +103,11 @@ export class RoleHierarchy {
    * assigning themselves the Bank Admin role, or resetting a Bank Admin's
    * password.
    */
-  static assertOutranks(requesterRole: string | null | undefined, targetRole: string | null | undefined, action = 'perform this action'): void {
+  static assertOutranks(
+    requesterRole: string | null | undefined,
+    targetRole: string | null | undefined,
+    action = 'perform this action',
+  ): void {
     if (this.rankOf(requesterRole) <= this.rankOf(targetRole)) {
       throw new ForbiddenException(
         `Access Denied: You do not have the authority to ${action} — their role is equal to or outranks yours.`,
@@ -114,7 +124,11 @@ export class RoleHierarchy {
    * onboard a Bank Admin. Since SUPER_ADMIN sits at the top rank, this also
    * naturally enforces "only a Super Admin can onboard another Super Admin."
    */
-  static assertCanCreate(requesterRole: string | null | undefined, targetRole: string | null | undefined, action = 'onboard this role'): void {
+  static assertCanCreate(
+    requesterRole: string | null | undefined,
+    targetRole: string | null | undefined,
+    action = 'onboard this role',
+  ): void {
     if (this.rankOf(requesterRole) < this.rankOf(targetRole)) {
       throw new ForbiddenException(
         `Access Denied: You do not have the authority to ${action} — it outranks yours.`,
@@ -132,8 +146,14 @@ export class RoleHierarchy {
    * user is allowed to provision. A missing requesterLevel (shouldn't happen
    * once the field is mandatory, but defensively) is treated as no authority.
    */
-  static assertHierarchyLevelAllows(requesterLevel: HierarchyLevel | null | undefined, targetLevel: HierarchyLevel, action = 'assign this hierarchy level'): void {
-    const requesterRank = requesterLevel ? HIERARCHY_RANK[requesterLevel] : Infinity;
+  static assertHierarchyLevelAllows(
+    requesterLevel: HierarchyLevel | null | undefined,
+    targetLevel: HierarchyLevel,
+    action = 'assign this hierarchy level',
+  ): void {
+    const requesterRank = requesterLevel
+      ? HIERARCHY_RANK[requesterLevel]
+      : Infinity;
     const targetRank = HIERARCHY_RANK[targetLevel];
     if (requesterRank > targetRank) {
       throw new ForbiddenException(

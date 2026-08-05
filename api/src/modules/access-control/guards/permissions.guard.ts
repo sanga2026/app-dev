@@ -9,7 +9,6 @@ import {
 import { Reflector } from '@nestjs/core';
 import { REQUIRE_PERMISSIONS_KEY } from '../../../common/decorators/require-permissions.decorator';
 import { SKIP_PERMISSION_CHECK_KEY } from '../../../common/decorators/skip-permission-check.decorator';
-import { UserRole } from '../enums/user-role.enum';
 import { PermissionAction } from '../entities/role.entity';
 
 @Injectable()
@@ -23,7 +22,9 @@ export class PermissionsGuard implements CanActivate {
     const user = request.user;
 
     if (!user) {
-      throw new UnauthorizedException('Authentication required to verify permissions.');
+      throw new UnauthorizedException(
+        'Authentication required to verify permissions.',
+      );
     }
 
     // mustChangePassword enforcement lives in JwtAuthGuard (runs before this
@@ -34,33 +35,45 @@ export class PermissionsGuard implements CanActivate {
     // own profile) do their own "is this actually me?" check in the handler —
     // skip the resource/action check entirely rather than let the URL-based
     // fallback below silently 403 them for roles with no 'users' permission.
-    const skipCheck = this.reflector.getAllAndOverride<boolean>(SKIP_PERMISSION_CHECK_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const skipCheck = this.reflector.getAllAndOverride<boolean>(
+      SKIP_PERMISSION_CHECK_KEY,
+      [context.getHandler(), context.getClass()],
+    );
     if (skipCheck) {
       // Still a real feature usage (e.g. "change my own password") even
       // though it bypasses the permission check itself — stash a best-effort
       // resource/action so UsageMeterInterceptor can still count it.
-      this.stashMeteringContext(request, this.extractResourceFromUrl(request), this.mapMethodToAction(request.method));
+      this.stashMeteringContext(
+        request,
+        this.extractResourceFromUrl(request),
+        this.mapMethodToAction(request.method),
+      );
       return true;
     }
 
     const roleSlug = user.roleType || user.role?.role;
 
     if (!user.role || !user.role.permissions) {
-      this.logger.warn(`Permission Denied: User ${user.email} lacks a populated permissions object.`);
-      throw new ForbiddenException('Access Denied: Your account profile is missing assigned permissions.');
+      this.logger.warn(
+        `Permission Denied: User ${user.email} lacks a populated permissions object.`,
+      );
+      throw new ForbiddenException(
+        'Access Denied: Your account profile is missing assigned permissions.',
+      );
     }
 
     // Extract resource from decorator metadata (takes priority over URL extraction)
-    const decoratorMeta = this.reflector.getAllAndOverride<{ resource: string; action: PermissionAction } | null>(
-      REQUIRE_PERMISSIONS_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const decoratorMeta = this.reflector.getAllAndOverride<{
+      resource: string;
+      action: PermissionAction;
+    } | null>(REQUIRE_PERMISSIONS_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
 
     let resource: string;
-    let requiredAction: PermissionAction | null = decoratorMeta?.action ?? null;
+    const requiredAction: PermissionAction | null =
+      decoratorMeta?.action ?? null;
 
     if (decoratorMeta?.resource) {
       resource = decoratorMeta.resource;
@@ -77,27 +90,36 @@ export class PermissionsGuard implements CanActivate {
     // this check is a no-op for them. See CONTROLLABLE_FEATURES for the
     // fixed, curated catalog of which resources can ever appear here.
     if (user.excludedFeatures?.includes(resource)) {
-      throw new ForbiddenException(`This feature has been disabled for your institution by the platform.`);
+      throw new ForbiddenException(
+        `This feature has been disabled for your institution by the platform.`,
+      );
     }
 
     const resourcePerms = user.role.permissions[resource];
 
     if (!resourcePerms) {
-      this.logger.warn(`[SECURITY] ${user.email} attempted to access restricted resource: ${resource}`);
-      throw new ForbiddenException(`Access Violation: Your role does not grant access to the '${resource}' module.`);
+      this.logger.warn(
+        `[SECURITY] ${user.email} attempted to access restricted resource: ${resource}`,
+      );
+      throw new ForbiddenException(
+        `Access Violation: Your role does not grant access to the '${resource}' module.`,
+      );
     }
 
     // If decorator specifies a custom action (e.g. approve, disburse), check it directly
     if (requiredAction) {
       const directGrant = resourcePerms[requiredAction] === true;
-      const fallbackGrant = requiredAction === 'changepassword' && resourcePerms.update === true;
+      const fallbackGrant =
+        requiredAction === 'changepassword' && resourcePerms.update === true;
 
       if (!directGrant && !fallbackGrant) {
         throw new ForbiddenException(
           `Operation Blocked: Your role cannot perform '${requiredAction}' on ${resource}.`,
         );
       }
-      this.logger.verbose(`Permission Granted: ${user.email} (${roleSlug}) -> ${requiredAction} /${resource}`);
+      this.logger.verbose(
+        `Permission Granted: ${user.email} (${roleSlug}) -> ${requiredAction} /${resource}`,
+      );
       this.stashMeteringContext(request, resource, requiredAction);
       return true;
     }
@@ -110,7 +132,9 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException(this.buildDenialMessage(action, resource));
     }
 
-    this.logger.verbose(`Permission Granted: ${user.email} (${roleSlug}) -> ${method} /${resource}`);
+    this.logger.verbose(
+      `Permission Granted: ${user.email} (${roleSlug}) -> ${method} /${resource}`,
+    );
     this.stashMeteringContext(request, resource, action);
     return true;
   }
@@ -139,34 +163,48 @@ export class PermissionsGuard implements CanActivate {
    * what the permission matrix itself just checked. Never set on a request
    * this guard rejects (throws before reaching here) — a 403 is never billed.
    */
-  private stashMeteringContext(request: any, resource: string, action: PermissionAction | null): void {
+  private stashMeteringContext(
+    request: any,
+    resource: string,
+    action: PermissionAction | null,
+  ): void {
     request.meteredResource = resource;
     request.meteredAction = action;
   }
 
   private mapMethodToAction(method: string): PermissionAction | null {
     switch (method) {
-      case 'GET':    return 'read';
-      case 'POST':   return 'create';
+      case 'GET':
+        return 'read';
+      case 'POST':
+        return 'create';
       case 'PATCH':
-      case 'PUT':    return 'update';
-      case 'DELETE': return 'delete';
-      default:       return null;
+      case 'PUT':
+        return 'update';
+      case 'DELETE':
+        return 'delete';
+      default:
+        return null;
     }
   }
 
-  private buildDenialMessage(action: PermissionAction, resource: string): string {
+  private buildDenialMessage(
+    action: PermissionAction,
+    resource: string,
+  ): string {
     const messages: Record<string, string> = {
-      read:     `Access Violation: You do not have permission to view ${resource}.`,
-      create:   `Operation Blocked: Your role cannot create new ${resource}.`,
-      update:   `Update Denied: Insufficient privileges to modify ${resource}.`,
-      delete:   `Critical Violation: Your role is not authorized to delete ${resource}.`,
-      approve:  `Approval Blocked: Your role cannot approve ${resource}.`,
+      read: `Access Violation: You do not have permission to view ${resource}.`,
+      create: `Operation Blocked: Your role cannot create new ${resource}.`,
+      update: `Update Denied: Insufficient privileges to modify ${resource}.`,
+      delete: `Critical Violation: Your role is not authorized to delete ${resource}.`,
+      approve: `Approval Blocked: Your role cannot approve ${resource}.`,
       disburse: `Disbursement Blocked: Your role cannot disburse ${resource}.`,
-      reject:   `Rejection Blocked: Your role cannot reject ${resource}.`,
+      reject: `Rejection Blocked: Your role cannot reject ${resource}.`,
       changepassword: `Password Reset Blocked: Your role cannot change passwords for ${resource}.`,
-      export:   `Export Blocked: Your role cannot export ${resource}.`,
+      export: `Export Blocked: Your role cannot export ${resource}.`,
     };
-    return messages[action] ?? `Permission denied for '${action}' on ${resource}.`;
+    return (
+      messages[action] ?? `Permission denied for '${action}' on ${resource}.`
+    );
   }
 }

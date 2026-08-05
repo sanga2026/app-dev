@@ -50,7 +50,10 @@ export class SessionService {
     return await this.sessionRepo.save(newSession);
   }
   async updateRefreshTokenHash(sessionId: string, hash: string): Promise<void> {
-    await this.sessionRepo.update(sessionId, { refreshTokenHash: hash, lastActive: new Date() });
+    await this.sessionRepo.update(sessionId, {
+      refreshTokenHash: hash,
+      lastActive: new Date(),
+    });
   }
 
   /**
@@ -66,7 +69,7 @@ export class SessionService {
   /**
    * Centralizes the 'isCurrent' identification logic to protect the active session.
    */
-async findAllByUserId(
+  async findAllByUserId(
     userId: string,
     currentUA?: string,
     currentIP?: string,
@@ -111,7 +114,7 @@ async findAllByUserId(
         };
       })
       .sort((a, b) => {
-        // 🚀 THE ADJUSTMENT: 
+        // 🚀 THE ADJUSTMENT:
         // If 'a' is current, move it to the top (-1)
         // If 'b' is current, move it to the top (1)
         // Otherwise, keep the original 'DESC' order (0)
@@ -123,17 +126,17 @@ async findAllByUserId(
 
   // modules/session/session.service.ts
 
-async isSessionActive(sessionId: string): Promise<boolean> {
-  const session = await this.sessionRepo.findOne({
-    where: {
-      id: sessionId,
-      isActive: true
-    },
-  });
+  async isSessionActive(sessionId: string): Promise<boolean> {
+    const session = await this.sessionRepo.findOne({
+      where: {
+        id: sessionId,
+        isActive: true,
+      },
+    });
 
-  // Returns true if found and active, false otherwise
-  return !!session;
-}
+    // Returns true if found and active, false otherwise
+    return !!session;
+  }
 
   /**
    * Verifies the presented refresh token is the one currently on file for
@@ -146,10 +149,18 @@ async isSessionActive(sessionId: string): Promise<boolean> {
    * still-active-session token is what a replayed/stolen token looks like,
    * so treat it as a confirmed compromise rather than a soft failure.
    */
-  async validateRefreshToken(sessionId: string, refreshToken: string): Promise<boolean> {
-    const session = await this.sessionRepo.findOne({ where: { id: sessionId, isActive: true } });
+  async validateRefreshToken(
+    sessionId: string,
+    refreshToken: string,
+  ): Promise<boolean> {
+    const session = await this.sessionRepo.findOne({
+      where: { id: sessionId, isActive: true },
+    });
     if (!session) return false;
-    const presentedHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+    const presentedHash = crypto
+      .createHash('sha256')
+      .update(refreshToken)
+      .digest('hex');
     if (presentedHash !== session.refreshTokenHash) {
       await this.sessionRepo.update(sessionId, { isActive: false });
       return false;

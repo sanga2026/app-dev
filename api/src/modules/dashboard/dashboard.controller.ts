@@ -1,5 +1,10 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
@@ -14,8 +19,18 @@ export class DashboardController {
 
   @Get('stats')
   @ApiOperation({ summary: 'Get role-scoped dashboard statistics' })
-  @ApiQuery({ name: 'bankId', required: false, description: 'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate' })
-  @ApiQuery({ name: 'branchId', required: false, description: 'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)' })
+  @ApiQuery({
+    name: 'bankId',
+    required: false,
+    description:
+      'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate',
+  })
+  @ApiQuery({
+    name: 'branchId',
+    required: false,
+    description:
+      'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)',
+  })
   getStats(
     @CurrentUser() user: UserEntity,
     @Query('bankId') bankId?: string,
@@ -25,12 +40,38 @@ export class DashboardController {
   }
 
   @Get('charts')
-  @ApiOperation({ summary: 'Get time-series chart data with period filter, or an explicit from/to custom range' })
-  @ApiQuery({ name: 'period', enum: ['1D','1W','1M','3M','6M','1Y','2Y','3Y'], required: false })
-  @ApiQuery({ name: 'from', required: false, description: 'ISO date — with `to`, overrides `period` with a custom range' })
-  @ApiQuery({ name: 'to', required: false, description: 'ISO date — with `from`, overrides `period` with a custom range' })
-  @ApiQuery({ name: 'bankId', required: false, description: 'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate' })
-  @ApiQuery({ name: 'branchId', required: false, description: 'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)' })
+  @ApiOperation({
+    summary:
+      'Get time-series chart data with period filter, or an explicit from/to custom range',
+  })
+  @ApiQuery({
+    name: 'period',
+    enum: ['1D', '1W', '1M', '3M', '6M', '1Y', '2Y', '3Y'],
+    required: false,
+  })
+  @ApiQuery({
+    name: 'from',
+    required: false,
+    description: 'ISO date — with `to`, overrides `period` with a custom range',
+  })
+  @ApiQuery({
+    name: 'to',
+    required: false,
+    description:
+      'ISO date — with `from`, overrides `period` with a custom range',
+  })
+  @ApiQuery({
+    name: 'bankId',
+    required: false,
+    description:
+      'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate',
+  })
+  @ApiQuery({
+    name: 'branchId',
+    required: false,
+    description:
+      'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)',
+  })
   getCharts(
     @CurrentUser() user: UserEntity,
     @Query('period') period = '1M',

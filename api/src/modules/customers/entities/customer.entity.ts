@@ -1,13 +1,13 @@
 // src/modules/customers/entities/customer.entity.ts
 
-import { 
-  Entity, 
-  Column, 
-  OneToMany, 
-  Index, 
-  ManyToOne, 
-  JoinColumn, 
-  Unique
+import {
+  Entity,
+  Column,
+  OneToMany,
+  Index,
+  ManyToOne,
+  JoinColumn,
+  Unique,
 } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
@@ -20,7 +20,7 @@ export enum KycStatus {
   PENDING = 'PENDING',
   VERIFIED = 'VERIFIED',
   REJECTED = 'REJECTED',
-  EXPIRED = 'EXPIRED'
+  EXPIRED = 'EXPIRED',
 }
 
 /**
@@ -30,7 +30,7 @@ export enum CustomerCategory {
   PUBLIC = 'PUBLIC',
   STAFF = 'STAFF',
   SENIOR_CITIZEN = 'SENIOR_CITIZEN',
-  CORPORATE = 'CORPORATE'
+  CORPORATE = 'CORPORATE',
 }
 
 /**
@@ -40,14 +40,14 @@ export enum CustomerCategory {
  * whether the bank must report the customer's balances to tax authorities.
  */
 export enum FatcaCrsStatus {
-  PENDING           = 'PENDING',            // not yet collected
-  NOT_REPORTABLE    = 'NOT_REPORTABLE',     // declared, resident only in India
-  REPORTABLE_US     = 'REPORTABLE_US',      // US person — FATCA reportable
-  REPORTABLE_OTHER  = 'REPORTABLE_OTHER',   // reportable to another CRS jurisdiction
+  PENDING = 'PENDING', // not yet collected
+  NOT_REPORTABLE = 'NOT_REPORTABLE', // declared, resident only in India
+  REPORTABLE_US = 'REPORTABLE_US', // US person — FATCA reportable
+  REPORTABLE_OTHER = 'REPORTABLE_OTHER', // reportable to another CRS jurisdiction
 }
 
 @Entity('customers')
-@Unique(['bankId', 'branchId', 'governmentId'])  // 🛡️ Core uniqueness constraint per tenant
+@Unique(['bankId', 'branchId', 'governmentId']) // 🛡️ Core uniqueness constraint per tenant
 // customerNumber (CIF) only needs to be unique WITHIN a bank — each bank's
 // NumberRangeService sequence starts fresh from its own configured range, so
 // two different banks legitimately produce the same CIF (e.g. both banks'
@@ -56,7 +56,6 @@ export enum FatcaCrsStatus {
 // hit a raw Postgres 23505 and fell through to a generic 500 error.
 @Unique(['bankId', 'customerNumber'])
 export class CustomerEntity extends BaseBankingEntity {
-
   // ==========================================
   // 1. HIERARCHY & TENANCY
   // ==========================================
@@ -83,7 +82,8 @@ export class CustomerEntity extends BaseBankingEntity {
     type: 'varchar',
     length: 50,
     nullable: false,
-    comment: 'Internal UCIC (e.g., SBI-CUS-1001) — unique per bank, see @Unique(bankId, customerNumber) above',
+    comment:
+      'Internal UCIC (e.g., SBI-CUS-1001) — unique per bank, see @Unique(bankId, customerNumber) above',
   })
   customerNumber: string;
 
@@ -103,8 +103,13 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 100 })
   lastName: string;
 
-  @Column({ type: 'varchar', length: 150, nullable: true, comment: 'Father/Husband/Proprietor Name' })
-  guardianName: string; 
+  @Column({
+    type: 'varchar',
+    length: 150,
+    nullable: true,
+    comment: 'Father/Husband/Proprietor Name',
+  })
+  guardianName: string;
 
   @Column({ type: 'date', nullable: true })
   dateOfBirth: Date;
@@ -115,13 +120,17 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 20, nullable: true })
   maritalStatus: string;
 
-  @Column({ type: 'date', nullable: true, comment: 'Marrte Date from legacy form' })
+  @Column({
+    type: 'date',
+    nullable: true,
+    comment: 'Marrte Date from legacy form',
+  })
   marriageDate: Date;
 
   @Column({
     type: 'enum',
     enum: CustomerCategory,
-    default: CustomerCategory.PUBLIC
+    default: CustomerCategory.PUBLIC,
   })
   customerCategory: CustomerCategory;
 
@@ -137,7 +146,12 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 20 })
   phoneNumber: string;
 
-  @Column({ type: 'varchar', length: 20, nullable: true, comment: 'Secondary/Landline Phone' })
+  @Column({
+    type: 'varchar',
+    length: 20,
+    nullable: true,
+    comment: 'Secondary/Landline Phone',
+  })
   alternatePhoneNumber: string;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
@@ -169,7 +183,7 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({
     type: 'enum',
     enum: KycStatus,
-    default: KycStatus.PENDING
+    default: KycStatus.PENDING,
   })
   kycStatus: KycStatus;
 
@@ -183,10 +197,15 @@ export class CustomerEntity extends BaseBankingEntity {
   kycRejectionReason: string;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
-  governmentIdType: string; 
+  governmentIdType: string;
 
   @Index()
-  @Column({ type: 'varchar', length: 50, nullable: true, comment: 'Primary unique ID for constraint' })
+  @Column({
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+    comment: 'Primary unique ID for constraint',
+  })
   governmentId: string;
 
   @Index()
@@ -209,7 +228,11 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 10, nullable: true })
   panNumber: string | null;
 
-  @Column({ type: 'enum', enum: FatcaCrsStatus, default: FatcaCrsStatus.PENDING })
+  @Column({
+    type: 'enum',
+    enum: FatcaCrsStatus,
+    default: FatcaCrsStatus.PENDING,
+  })
   fatcaCrsStatus: FatcaCrsStatus;
 
   @Column({ type: 'timestamp', nullable: true })
@@ -239,7 +262,14 @@ export class CustomerEntity extends BaseBankingEntity {
   // onboarding, reviewable by whoever verifies/rejects this customer's KYC.
   // Same UploadedAttachment shape as tickets/loans/chat (see common/uploads).
   @Column({ type: 'jsonb', default: [] })
-  documents: Array<{ url: string; filename: string; mimeType: string; size: number; uploadedAt: string; uploadedBy: string }>;
+  documents: Array<{
+    url: string;
+    filename: string;
+    mimeType: string;
+    size: number;
+    uploadedAt: string;
+    uploadedBy: string;
+  }>;
 
   // ==========================================
   // 6. RELATIONS

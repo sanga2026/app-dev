@@ -1,6 +1,11 @@
 import {
-  Injectable, ConflictException, BadRequestException, Logger,
-  NotFoundException, InternalServerErrorException, HttpException,
+  Injectable,
+  ConflictException,
+  BadRequestException,
+  Logger,
+  NotFoundException,
+  InternalServerErrorException,
+  HttpException,
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -47,41 +52,66 @@ export class CustomersService {
       const targetBankId = TenantScope.resolveBankScope(user, dto.bankId);
 
       if (!targetBankId) {
-        throw new BadRequestException('Institutional Error: Target Bank ID is required.');
+        throw new BadRequestException(
+          'Institutional Error: Target Bank ID is required.',
+        );
       }
 
       // 🛡️ 2. BANK EXISTENCE & STATUS GUARD
-      const bankResult = await this.bankService.findOne(targetBankId, user) as any;
+      const bankResult = (await this.bankService.findOne(
+        targetBankId,
+        user,
+      )) as any;
       const bank = bankResult.data;
 
-      const isBankOperational = bank.isActive !== undefined ? bank.isActive : bank.status === 'ACTIVE';
+      const isBankOperational =
+        bank.isActive !== undefined ? bank.isActive : bank.status === 'ACTIVE';
       if (!isBankOperational) {
-        throw new BadRequestException(`Onboarding Blocked: Parent Bank '${bank.name}' is currently Inactive.`);
+        throw new BadRequestException(
+          `Onboarding Blocked: Parent Bank '${bank.name}' is currently Inactive.`,
+        );
       }
       BankDeployment.assertDeployed(bank);
 
       // 🛡️ 3. BRANCH VALIDATION
-      if (!dto.branchId) throw new BadRequestException('Operational Error: A Home Branch must be assigned.');
-      
-      const branchResult = await this.branchService.findOne(dto.bankId, dto.branchId, user) as any;
+      if (!dto.branchId)
+        throw new BadRequestException(
+          'Operational Error: A Home Branch must be assigned.',
+        );
+
+      const branchResult = (await this.branchService.findOne(
+        dto.bankId,
+        dto.branchId,
+        user,
+      )) as any;
       const branch = branchResult.data;
 
       if (!branch.isActive) {
-        throw new BadRequestException(`Onboarding Blocked: Branch '${branch.name}' is suspended.`);
+        throw new BadRequestException(
+          `Onboarding Blocked: Branch '${branch.name}' is suspended.`,
+        );
       }
-      
+
       if (branch.bankId !== bank.id) {
-        throw new ForbiddenException('Security Violation: Selected branch does not belong to the verified Bank.');
+        throw new ForbiddenException(
+          'Security Violation: Selected branch does not belong to the verified Bank.',
+        );
       }
 
       // 🛡️ 4. DOCUMENT & KYC VALIDATION (Matches entity fields)
-      const docType = this.masterData.getDocumentDetails(dto.governmentIdType?.toUpperCase());
+      const docType = this.masterData.getDocumentDetails(
+        dto.governmentIdType?.toUpperCase(),
+      );
       if (!docType) {
-        throw new BadRequestException(`Compliance Error: Government ID type '${dto.governmentIdType}' is not supported.`);
+        throw new BadRequestException(
+          `Compliance Error: Government ID type '${dto.governmentIdType}' is not supported.`,
+        );
       }
 
       if (!dto.governmentId) {
-        throw new BadRequestException('Compliance Error: Government ID identifier value is mandatory.');
+        throw new BadRequestException(
+          'Compliance Error: Government ID identifier value is mandatory.',
+        );
       }
 
       // 🛡️ Mirrors the frontend's dynamic per-document-type pattern check — the
@@ -95,23 +125,37 @@ export class CustomersService {
           pattern = null as any;
         }
         if (pattern && !pattern.test(dto.governmentId.trim())) {
-          throw new BadRequestException(`Compliance Error: Government ID does not match the expected format for '${docType.name}'.`);
+          throw new BadRequestException(
+            `Compliance Error: Government ID does not match the expected format for '${docType.name}'.`,
+          );
         }
       }
 
       // 🛡️ 5. GLOBAL DUPLICATE CHECK (Enforces @Unique(['bankId', 'governmentId']))
       const existing = await this.customerRepository.findOne({
-        where: { governmentId: dto.governmentId.trim().toUpperCase(), bankId: bank.id },
+        where: {
+          governmentId: dto.governmentId.trim().toUpperCase(),
+          bankId: bank.id,
+        },
       });
       if (existing) {
-        throw new ConflictException(`Identity Conflict: Customer with this ID is already registered at ${bank.name}.`);
+        throw new ConflictException(
+          `Identity Conflict: Customer with this ID is already registered at ${bank.name}.`,
+        );
       }
 
       // 🛡️ 6. CUSTOM FIELDS: validate against this bank's registered definitions
-      await this.customFieldsService.validateSubmittedValues(bank.id, CustomFieldEntityType.CUSTOMER, dto.metadata);
+      await this.customFieldsService.validateSubmittedValues(
+        bank.id,
+        CustomFieldEntityType.CUSTOMER,
+        dto.metadata,
+      );
 
       // 🛡️ 7. CUSTOMER NUMBER (CIF) GENERATION
-      const customerNo = await this.nrService.getNextNumber(bank.id, 'CUSTOMER');
+      const customerNo = await this.nrService.getNextNumber(
+        bank.id,
+        'CUSTOMER',
+      );
 
       // 🛡️ 8. KYC APPROVAL ROUTING: if this branch has no designated KYC approver,
       // there's no one to review it — auto-verify on creation. Otherwise it stays
@@ -134,8 +178,13 @@ export class CustomersService {
         branchId: branch.id,
         governmentId: dto.governmentId.trim().toUpperCase(),
         governmentIdType: docType.id,
-        panNumber: dto.panNumber?.trim() ? dto.panNumber.trim().toUpperCase() : null,
-        fatcaCrsDeclaredAt: dto.fatcaCrsStatus && dto.fatcaCrsStatus !== 'PENDING' ? new Date() : null,
+        panNumber: dto.panNumber?.trim()
+          ? dto.panNumber.trim().toUpperCase()
+          : null,
+        fatcaCrsDeclaredAt:
+          dto.fatcaCrsStatus && dto.fatcaCrsStatus !== 'PENDING'
+            ? new Date()
+            : null,
         kycStatus: autoVerify ? KycStatus.VERIFIED : KycStatus.PENDING,
         kycVerifiedAt: autoVerify ? new Date() : null,
         isActive: true,
@@ -145,7 +194,9 @@ export class CustomersService {
         updatedBy: user.id,
       });
 
-      const saved = await this.customerRepository.save(customer) as unknown as CustomerEntity;
+      const saved = (await this.customerRepository.save(
+        customer,
+      )) as unknown as CustomerEntity;
 
       // Mirrors MakerCheckerService.createRequest()'s notifyApproverId pattern
       // for loans — fired only after save() has actually committed; notify()
@@ -165,7 +216,7 @@ export class CustomersService {
         id: user.id,
         firstName: user.firstName,
         lastName: user.lastName,
-        role: { name: user.role?.name || 'Authorized User' }
+        role: { name: user.role?.name || 'Authorized User' },
       };
 
       return {
@@ -180,7 +231,9 @@ export class CustomersService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[CUSTOMER_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException("Critical failure during customer onboarding process.");
+      throw new InternalServerErrorException(
+        'Critical failure during customer onboarding process.',
+      );
     }
   }
 
@@ -189,9 +242,12 @@ export class CustomersService {
    */
   async findOne(identifier: string, user: UserEntity) {
     try {
-      const isUuid = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(identifier);
-      
-      let searchCriteria: any = {};
+      const isUuid =
+        /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+          identifier,
+        );
+
+      const searchCriteria: any = {};
       if (isUuid) {
         searchCriteria.id = identifier;
       } else if (identifier.includes('-')) {
@@ -202,7 +258,7 @@ export class CustomersService {
       }
 
       // Explicit select map targeting exact entity columns
-      const customer = await this.customerRepository.findOne({ 
+      const customer = await this.customerRepository.findOne({
         where: searchCriteria,
         select: {
           id: true,
@@ -245,20 +301,29 @@ export class CustomersService {
             caste: true,
             annualIncome: true,
             riskCategory: true,
-            tags: true
+            tags: true,
           },
           createdAt: true,
           updatedAt: true,
           bank: { id: true, name: true, slug: true },
           branch: { id: true, name: true, ifsc: true },
           creator: { firstName: true, lastName: true, role: { name: true } },
-          updater: { firstName: true, lastName: true, role: { name: true } }
+          updater: { firstName: true, lastName: true, role: { name: true } },
         },
-        relations: ['bank', 'branch', 'creator', 'creator.role', 'updater', 'updater.role']
+        relations: [
+          'bank',
+          'branch',
+          'creator',
+          'creator.role',
+          'updater',
+          'updater.role',
+        ],
       });
 
       if (!customer) {
-        throw new NotFoundException(`Customer record '${identifier}' not found.`);
+        throw new NotFoundException(
+          `Customer record '${identifier}' not found.`,
+        );
       }
 
       // 🛡️ Multi-Tenant Isolation Enforcement — branch-level, not just
@@ -270,18 +335,29 @@ export class CustomersService {
       // the branch comparison for a bank-level requester, so Bank Admin
       // keeps its legitimate bank-wide visibility.
       try {
-        TenantScope.assertBranchAccess(user, customer.bankId, customer.branchId, 'this customer record');
+        TenantScope.assertBranchAccess(
+          user,
+          customer.bankId,
+          customer.branchId,
+          'this customer record',
+        );
       } catch (e) {
-        this.logger.warn(`[SECURITY_ALERT]: User ${user.email} attempted cross-tenant access to Customer ${identifier}`);
+        this.logger.warn(
+          `[SECURITY_ALERT]: User ${user.email} attempted cross-tenant access to Customer ${identifier}`,
+        );
         throw e;
       }
 
       return { success: true, statusCode: 200, data: customer };
-
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      this.logger.error(`[CUSTOMER_FETCH_ERROR]: ${getErrorMessage(error)}`, error instanceof Error ? error.stack : '');
-      throw new InternalServerErrorException("An error occurred while retrieving customer details.");
+      this.logger.error(
+        `[CUSTOMER_FETCH_ERROR]: ${getErrorMessage(error)}`,
+        error instanceof Error ? error.stack : '',
+      );
+      throw new InternalServerErrorException(
+        'An error occurred while retrieving customer details.',
+      );
     }
   }
 
@@ -297,23 +373,43 @@ export class CustomersService {
       // editing right now — reject before touching anything else. See
       // RecordLockService for the friendly "locked by X" message and expiry
       // rules.
-      await this.recordLockService.checkLock('customers', id, user, `${customer.firstName} ${customer.lastName}`.trim());
+      await this.recordLockService.checkLock(
+        'customers',
+        id,
+        user,
+        `${customer.firstName} ${customer.lastName}`.trim(),
+      );
 
       // 🛡️ 1. SECURITY STATUS GUARD
       if (customer.isBlacklisted || customer.isLocked || !customer.isActive) {
-        const reason = customer.isBlacklisted ? 'BLACKLISTED' :
-                       customer.isLocked ? 'LOCKED' : 'INACTIVE';
-        throw new ForbiddenException(`Update Denied: Account status is marked as ${reason}. Profile modifications frozen.`);
+        const reason = customer.isBlacklisted
+          ? 'BLACKLISTED'
+          : customer.isLocked
+            ? 'LOCKED'
+            : 'INACTIVE';
+        throw new ForbiddenException(
+          `Update Denied: Account status is marked as ${reason}. Profile modifications frozen.`,
+        );
       }
 
       // 🛡️ 2. IMMUTABILITY GUARD (Matches your schema architecture)
-      const lockedFields = ['bankId', 'branchId', 'customerNumber', 'governmentId', 'governmentIdType'];
+      const lockedFields = [
+        'bankId',
+        'branchId',
+        'customerNumber',
+        'governmentId',
+        'governmentIdType',
+      ];
       const illegalChanges = lockedFields.filter(
-        field => dto[field] !== undefined && dto[field].toString() !== customer[field]?.toString()
+        (field) =>
+          dto[field] !== undefined &&
+          dto[field].toString() !== customer[field]?.toString(),
       );
 
       if (illegalChanges.length > 0) {
-        throw new BadRequestException(`Security Policy: Permanent operational keys (${illegalChanges.join(', ')}) cannot be altered.`);
+        throw new BadRequestException(
+          `Security Policy: Permanent operational keys (${illegalChanges.join(', ')}) cannot be altered.`,
+        );
       }
 
       // 🛡️ 3. SANITIZATION & METADATA MERGING
@@ -323,20 +419,32 @@ export class CustomersService {
         lastName: dto.lastName?.trim() ?? customer.lastName,
         phoneNumber: dto.phoneNumber?.trim() ?? customer.phoneNumber,
         email: dto.email?.toLowerCase().trim() ?? customer.email,
-        panNumber: dto.panNumber?.trim() ? dto.panNumber.trim().toUpperCase() : customer.panNumber,
-        fatcaCrsDeclaredAt: dto.fatcaCrsStatus && dto.fatcaCrsStatus !== 'PENDING' && dto.fatcaCrsStatus !== customer.fatcaCrsStatus
-          ? new Date() : customer.fatcaCrsDeclaredAt,
-        metadata: dto.metadata ? { ...customer.metadata, ...dto.metadata } : customer.metadata,
+        panNumber: dto.panNumber?.trim()
+          ? dto.panNumber.trim().toUpperCase()
+          : customer.panNumber,
+        fatcaCrsDeclaredAt:
+          dto.fatcaCrsStatus &&
+          dto.fatcaCrsStatus !== 'PENDING' &&
+          dto.fatcaCrsStatus !== customer.fatcaCrsStatus
+            ? new Date()
+            : customer.fatcaCrsDeclaredAt,
+        metadata: dto.metadata
+          ? { ...customer.metadata, ...dto.metadata }
+          : customer.metadata,
         updatedBy: user.id,
         updatedAt: new Date(),
       };
 
       // Strip keys just in case
-      lockedFields.forEach(field => delete updatedData[field]);
+      lockedFields.forEach((field) => delete updatedData[field]);
 
       // 🛡️ 4. CUSTOM FIELDS: validate the merged bag against this bank's registered definitions
       if (dto.metadata) {
-        await this.customFieldsService.validateSubmittedValues(customer.bankId, CustomFieldEntityType.CUSTOMER, updatedData.metadata);
+        await this.customFieldsService.validateSubmittedValues(
+          customer.bankId,
+          CustomFieldEntityType.CUSTOMER,
+          updatedData.metadata,
+        );
       }
 
       const merged = this.customerRepository.merge(customer, updatedData);
@@ -355,7 +463,9 @@ export class CustomersService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[CUSTOMER_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException("Technical failure during profile update execution.");
+      throw new InternalServerErrorException(
+        'Technical failure during profile update execution.',
+      );
     }
   }
 
@@ -380,16 +490,33 @@ export class CustomersService {
       const query = this.customerRepository
         .createQueryBuilder('customer')
         .select([
-          'customer.id', 'customer.bankId', 'customer.branchId', 'customer.customerNumber',
-          'customer.title', 'customer.firstName', 'customer.middleName', 'customer.lastName',
-          'customer.customerCategory', 'customer.email', 'customer.phoneNumber',
-          'customer.city', 'customer.state', 'customer.kycStatus',
-          'customer.governmentIdType', 'customer.governmentId',
-          'customer.isActive', 'customer.isBlacklisted', 'customer.isLocked', 'customer.createdAt',
+          'customer.id',
+          'customer.bankId',
+          'customer.branchId',
+          'customer.customerNumber',
+          'customer.title',
+          'customer.firstName',
+          'customer.middleName',
+          'customer.lastName',
+          'customer.customerCategory',
+          'customer.email',
+          'customer.phoneNumber',
+          'customer.city',
+          'customer.state',
+          'customer.kycStatus',
+          'customer.governmentIdType',
+          'customer.governmentId',
+          'customer.isActive',
+          'customer.isBlacklisted',
+          'customer.isLocked',
+          'customer.createdAt',
         ])
-        .leftJoin('customer.bank', 'bank').addSelect(['bank.id', 'bank.name'])
-        .leftJoin('customer.branch', 'branch').addSelect(['branch.id', 'branch.name', 'branch.ifsc'])
-        .leftJoin('customer.creator', 'creator').addSelect(['creator.firstName', 'creator.lastName']);
+        .leftJoin('customer.bank', 'bank')
+        .addSelect(['bank.id', 'bank.name'])
+        .leftJoin('customer.branch', 'branch')
+        .addSelect(['branch.id', 'branch.name', 'branch.ifsc'])
+        .leftJoin('customer.creator', 'creator')
+        .addSelect(['creator.firstName', 'creator.lastName']);
 
       // 🛡️ 1. MULTI-TENANT ROUTING ISOLATION
       if (!TenantScope.isPlatformUser(user)) {
@@ -399,21 +526,26 @@ export class CustomersService {
       }
 
       // 🛡️ 2. HIERARCHICAL MAPPING
-      if (branchId) query.andWhere('customer.branchId = :branchId', { branchId });
-      if (isActive !== undefined) query.andWhere('customer.isActive = :isActive', { isActive });
-      if (kycStatus) query.andWhere('customer.kycStatus = :kycStatus', { kycStatus });
+      if (branchId)
+        query.andWhere('customer.branchId = :branchId', { branchId });
+      if (isActive !== undefined)
+        query.andWhere('customer.isActive = :isActive', { isActive });
+      if (kycStatus)
+        query.andWhere('customer.kycStatus = :kycStatus', { kycStatus });
 
       // 🔍 3. FUZZY MATCH ENGINE
       if (search) {
         const searchTerm = `%${search.trim()}%`;
-        query.andWhere(new Brackets((qb) => {
-          qb.where('customer.firstName ILIKE :s', { s: searchTerm })
-            .orWhere('customer.lastName ILIKE :s', { s: searchTerm })
-            .orWhere('customer.phoneNumber ILIKE :s', { s: searchTerm })
-            .orWhere('customer.governmentId ILIKE :s', { s: searchTerm })
-            .orWhere('customer.customerNumber ILIKE :s', { s: searchTerm })
-            .orWhere('customer.email ILIKE :s', { s: searchTerm });
-        }));
+        query.andWhere(
+          new Brackets((qb) => {
+            qb.where('customer.firstName ILIKE :s', { s: searchTerm })
+              .orWhere('customer.lastName ILIKE :s', { s: searchTerm })
+              .orWhere('customer.phoneNumber ILIKE :s', { s: searchTerm })
+              .orWhere('customer.governmentId ILIKE :s', { s: searchTerm })
+              .orWhere('customer.customerNumber ILIKE :s', { s: searchTerm })
+              .orWhere('customer.email ILIKE :s', { s: searchTerm });
+          }),
+        );
       }
 
       const [customers, total] = await query
@@ -427,13 +559,22 @@ export class CustomersService {
         statusCode: 200,
         count: customers.length,
         message: `Successfully indexed ${customers.length} records.`,
-        meta: { total, limit, offset, hasMore: offset + customers.length < total },
+        meta: {
+          total,
+          limit,
+          offset,
+          hasMore: offset + customers.length < total,
+        },
         data: customers,
       };
-
     } catch (error) {
-      this.logger.error(`[CUSTOMER_LIST_ERROR]: ${getErrorMessage(error)}`, error instanceof Error ? error.stack : '');
-      throw new InternalServerErrorException("Failed to compile customer master records directory.");
+      this.logger.error(
+        `[CUSTOMER_LIST_ERROR]: ${getErrorMessage(error)}`,
+        error instanceof Error ? error.stack : '',
+      );
+      throw new InternalServerErrorException(
+        'Failed to compile customer master records directory.',
+      );
     }
   }
 
@@ -442,54 +583,67 @@ export class CustomersService {
    */
   async updateStatus(
     identifier: string,
-    statusDto: { isActive?: boolean; isBlacklisted?: boolean; isLocked?: boolean },
-    user: UserEntity
+    statusDto: {
+      isActive?: boolean;
+      isBlacklisted?: boolean;
+      isLocked?: boolean;
+    },
+    user: UserEntity,
   ) {
     try {
       const result = await this.findOne(identifier, user);
       const customer = result.data;
 
-      this.logger.warn(`[STATUS_MUTATION] Context execution by ${user.email} targeting Customer CIF: ${customer.customerNumber}`);
+      this.logger.warn(
+        `[STATUS_MUTATION] Context execution by ${user.email} targeting Customer CIF: ${customer.customerNumber}`,
+      );
 
       // 🛡️ 1. APPLY SCHEMATIC MUTATIONS
-      if (statusDto.isActive !== undefined) customer.isActive = statusDto.isActive;
-      if (statusDto.isBlacklisted !== undefined) customer.isBlacklisted = statusDto.isBlacklisted;
-      if (statusDto.isLocked !== undefined) customer.isLocked = statusDto.isLocked;
+      if (statusDto.isActive !== undefined)
+        customer.isActive = statusDto.isActive;
+      if (statusDto.isBlacklisted !== undefined)
+        customer.isBlacklisted = statusDto.isBlacklisted;
+      if (statusDto.isLocked !== undefined)
+        customer.isLocked = statusDto.isLocked;
 
       // 🛡️ 2. REGULATORY CASCADE RULES
       if (customer.isBlacklisted) {
         customer.isActive = false;
-        this.logger.warn(`[AML_COMPLIANCE] Auto-Deactivating localized profile ${customer.customerNumber} due to systemic blacklist assignment.`);
+        this.logger.warn(
+          `[AML_COMPLIANCE] Auto-Deactivating localized profile ${customer.customerNumber} due to systemic blacklist assignment.`,
+        );
       }
 
       customer.updatedBy = user.id;
       customer.updatedAt = new Date();
 
       const saved = await this.customerRepository.save(customer);
-      
+
       const updaterInfo = {
         firstName: user.firstName,
         lastName: user.lastName,
-        role: { name: user.role?.name || 'Authorized Systems' }
+        role: { name: user.role?.name || 'Authorized Systems' },
       };
 
       return {
         success: true,
         message: `Security matrix matrices updated for Customer profile ${saved.customerNumber}.`,
-        data: { 
-          id: saved.id, 
-          isActive: saved.isActive, 
-          isBlacklisted: saved.isBlacklisted, 
+        data: {
+          id: saved.id,
+          isActive: saved.isActive,
+          isBlacklisted: saved.isBlacklisted,
           isLocked: saved.isLocked,
           kycStatus: saved.kycStatus,
           kycVerifiedAt: saved.kycVerifiedAt,
-          updater: updaterInfo, 
+          updater: updaterInfo,
         },
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[STATUS_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException("Failed to resolve profile status modification request.");
+      throw new InternalServerErrorException(
+        'Failed to resolve profile status modification request.',
+      );
     }
   }
 
@@ -499,12 +653,19 @@ export class CustomersService {
    * configured KYC approver for that specific branch.
    */
   private assertCanActOnKyc(customer: CustomerEntity, requester: UserEntity) {
-    TenantScope.assertBranchAccess(requester, customer.bankId, customer.branchId, "this customer's KYC");
+    TenantScope.assertBranchAccess(
+      requester,
+      customer.bankId,
+      customer.branchId,
+      "this customer's KYC",
+    );
 
     if (TenantScope.isBankWideKycApprover(requester)) return;
 
     if (!requester.isKycApprover) {
-      throw new ForbiddenException('Access Denied: You are not a configured KYC approver for this branch.');
+      throw new ForbiddenException(
+        'Access Denied: You are not a configured KYC approver for this branch.',
+      );
     }
   }
 
@@ -512,15 +673,23 @@ export class CustomersService {
    * Fetches the full (unrestricted-select) entity for a KYC mutation, applying
    * the same tenant-isolation + PENDING-status guard both verify/reject need.
    */
-  private async loadPendingCustomerForKyc(id: string, user: UserEntity): Promise<CustomerEntity> {
+  private async loadPendingCustomerForKyc(
+    id: string,
+    user: UserEntity,
+  ): Promise<CustomerEntity> {
     const customer = await this.customerRepository.findOne({ where: { id } });
-    if (!customer) throw new NotFoundException(`Customer record '${id}' not found.`);
+    if (!customer)
+      throw new NotFoundException(`Customer record '${id}' not found.`);
 
     if (!TenantScope.isPlatformUser(user) && customer.bankId !== user.bankId) {
-      throw new ForbiddenException('Access Denied: You do not have permission to access this customer record.');
+      throw new ForbiddenException(
+        'Access Denied: You do not have permission to access this customer record.',
+      );
     }
     if (customer.kycStatus !== KycStatus.PENDING) {
-      throw new BadRequestException(`Workflow Violation: Customer KYC is ${customer.kycStatus}, but PENDING is required.`);
+      throw new BadRequestException(
+        `Workflow Violation: Customer KYC is ${customer.kycStatus}, but PENDING is required.`,
+      );
     }
     this.assertCanActOnKyc(customer, user);
     return customer;
@@ -541,16 +710,26 @@ export class CustomersService {
       customer.updatedAt = new Date();
 
       const saved = await this.customerRepository.save(customer);
-      this.logger.log(`[KYC_VERIFIED] Customer ${saved.customerNumber} verified by ${user.email}`);
+      this.logger.log(
+        `[KYC_VERIFIED] Customer ${saved.customerNumber} verified by ${user.email}`,
+      );
 
-      await this.notificationsService.notify(saved.createdBy, {
-        type: 'KYC_VERIFIED',
-        title: 'KYC verified',
-        message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) has been verified.`,
-        link: `/branch/customers/${saved.id}`,
-      }, user.id);
+      await this.notificationsService.notify(
+        saved.createdBy,
+        {
+          type: 'KYC_VERIFIED',
+          title: 'KYC verified',
+          message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) has been verified.`,
+          link: `/branch/customers/${saved.id}`,
+        },
+        user.id,
+      );
 
-      return { success: true, message: `KYC verified for customer ${saved.customerNumber}.`, data: saved };
+      return {
+        success: true,
+        message: `KYC verified for customer ${saved.customerNumber}.`,
+        data: saved,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[KYC_VERIFY_ERROR]: ${getErrorMessage(error)}`);
@@ -572,16 +751,26 @@ export class CustomersService {
       customer.updatedAt = new Date();
 
       const saved = await this.customerRepository.save(customer);
-      this.logger.log(`[KYC_REJECTED] Customer ${saved.customerNumber} rejected by ${user.email}: ${reason}`);
+      this.logger.log(
+        `[KYC_REJECTED] Customer ${saved.customerNumber} rejected by ${user.email}: ${reason}`,
+      );
 
-      await this.notificationsService.notify(saved.createdBy, {
-        type: 'KYC_REJECTED',
-        title: 'KYC rejected',
-        message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) was rejected: ${reason}`,
-        link: `/branch/customers/${saved.id}`,
-      }, user.id);
+      await this.notificationsService.notify(
+        saved.createdBy,
+        {
+          type: 'KYC_REJECTED',
+          title: 'KYC rejected',
+          message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) was rejected: ${reason}`,
+          link: `/branch/customers/${saved.id}`,
+        },
+        user.id,
+      );
 
-      return { success: true, message: `KYC rejected for customer ${saved.customerNumber}.`, data: saved };
+      return {
+        success: true,
+        message: `KYC rejected for customer ${saved.customerNumber}.`,
+        data: saved,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[KYC_REJECT_ERROR]: ${getErrorMessage(error)}`);
@@ -605,12 +794,20 @@ export class CustomersService {
    * where they're a configured approver, plus their own verify/reject history.
    * Mirrors MakerCheckerService.getMyTasks() for loans.
    */
-  async getMyKycTasks(user: UserEntity, status?: string, limit = 10, offset = 0, search?: string) {
+  async getMyKycTasks(
+    user: UserEntity,
+    status?: string,
+    limit = 10,
+    offset = 0,
+    search?: string,
+  ) {
     const myBranches = await this.userRepository.find({
       where: { id: user.id, isKycApprover: true, isActive: true },
       select: ['branchId'],
     });
-    const branchIds = [...new Set(myBranches.map((u) => u.branchId).filter(Boolean))] as string[];
+    const branchIds = [
+      ...new Set(myBranches.map((u) => u.branchId).filter(Boolean)),
+    ] as string[];
 
     // A Bank Admin (or platform user) sees every PENDING KYC that's a genuine
     // escalation across their whole bank (see KYC_ESCALATION_SQL) — not
@@ -622,35 +819,56 @@ export class CustomersService {
 
     if (status === 'PENDING') {
       if (isBankWideEscalationPoint && user.bankId) {
-        query.where(`customer.bankId = :bankId AND customer.kycStatus = :status AND ${CustomersService.KYC_ESCALATION_SQL}`, { bankId: user.bankId, status: 'PENDING' });
+        query.where(
+          `customer.bankId = :bankId AND customer.kycStatus = :status AND ${CustomersService.KYC_ESCALATION_SQL}`,
+          { bankId: user.bankId, status: 'PENDING' },
+        );
       } else if (branchIds.length > 0) {
-        query.where('customer.branchId IN (:...branchIds)', { branchIds })
+        query
+          .where('customer.branchId IN (:...branchIds)', { branchIds })
           .andWhere('customer.kycStatus = :status', { status: 'PENDING' });
       } else {
-        return { success: true, data: [], meta: { total: 0, limit, offset, hasMore: false } };
+        return {
+          success: true,
+          data: [],
+          meta: { total: 0, limit, offset, hasMore: false },
+        };
       }
     } else if (status === 'VERIFIED' || status === 'REJECTED') {
-      query.where('customer.kycVerifiedBy = :approverId', { approverId: user.id })
+      query
+        .where('customer.kycVerifiedBy = :approverId', { approverId: user.id })
         .andWhere('customer.kycStatus = :status', { status });
     } else {
-      query.where(new Brackets((qb) => {
-        if (isBankWideEscalationPoint && user.bankId) {
-          qb.where(`customer.bankId = :bankId AND customer.kycStatus = :pending AND ${CustomersService.KYC_ESCALATION_SQL}`, { bankId: user.bankId, pending: 'PENDING' });
-        } else if (branchIds.length > 0) {
-          qb.where('customer.branchId IN (:...branchIds) AND customer.kycStatus = :pending', { branchIds, pending: 'PENDING' });
-        }
-        qb.orWhere('customer.kycVerifiedBy = :approverId', { approverId: user.id });
-      }));
+      query.where(
+        new Brackets((qb) => {
+          if (isBankWideEscalationPoint && user.bankId) {
+            qb.where(
+              `customer.bankId = :bankId AND customer.kycStatus = :pending AND ${CustomersService.KYC_ESCALATION_SQL}`,
+              { bankId: user.bankId, pending: 'PENDING' },
+            );
+          } else if (branchIds.length > 0) {
+            qb.where(
+              'customer.branchId IN (:...branchIds) AND customer.kycStatus = :pending',
+              { branchIds, pending: 'PENDING' },
+            );
+          }
+          qb.orWhere('customer.kycVerifiedBy = :approverId', {
+            approverId: user.id,
+          });
+        }),
+      );
     }
 
     if (search) {
       const term = `%${search.trim()}%`;
-      query.andWhere(new Brackets((qb) => {
-        qb.where('customer.firstName ILIKE :term', { term })
-          .orWhere('customer.lastName ILIKE :term', { term })
-          .orWhere('customer.customerNumber ILIKE :term', { term })
-          .orWhere('customer.phoneNumber ILIKE :term', { term });
-      }));
+      query.andWhere(
+        new Brackets((qb) => {
+          qb.where('customer.firstName ILIKE :term', { term })
+            .orWhere('customer.lastName ILIKE :term', { term })
+            .orWhere('customer.customerNumber ILIKE :term', { term })
+            .orWhere('customer.phoneNumber ILIKE :term', { term });
+        }),
+      );
     }
 
     const [rawData, total] = await query
@@ -663,15 +881,29 @@ export class CustomersService {
     // customer onboarded by one of the requester's direct reports, so the
     // reading pane can highlight it without changing who can see or act on
     // the shared approval queue.
-    const makerIds = [...new Set(rawData.map((c) => c.createdBy).filter(Boolean))];
-    const directReportIds = makerIds.length > 0
-      ? new Set((await this.userRepository.find({
-          where: { id: In(makerIds), reportsToUserId: user.id },
-          select: ['id'],
-        })).map((u) => u.id))
-      : new Set<string>();
-    const data = rawData.map((c) => ({ ...c, isFromDirectReport: directReportIds.has(c.createdBy) }));
+    const makerIds = [
+      ...new Set(rawData.map((c) => c.createdBy).filter(Boolean)),
+    ];
+    const directReportIds =
+      makerIds.length > 0
+        ? new Set(
+            (
+              await this.userRepository.find({
+                where: { id: In(makerIds), reportsToUserId: user.id },
+                select: ['id'],
+              })
+            ).map((u) => u.id),
+          )
+        : new Set<string>();
+    const data = rawData.map((c) => ({
+      ...c,
+      isFromDirectReport: directReportIds.has(c.createdBy),
+    }));
 
-    return { success: true, data, meta: { total, limit, offset, hasMore: offset + data.length < total } };
+    return {
+      success: true,
+      data,
+      meta: { total, limit, offset, hasMore: offset + data.length < total },
+    };
   }
 }

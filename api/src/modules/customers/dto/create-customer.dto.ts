@@ -1,70 +1,110 @@
 import {
-  IsString, IsNotEmpty, IsOptional, IsEmail,
-  IsDateString, IsEnum, MaxLength, IsObject, Matches, IsArray, ValidateNested,
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsEmail,
+  IsDateString,
+  IsEnum,
+  MaxLength,
+  IsObject,
+  Matches,
+  IsArray,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CustomerCategory, FatcaCrsStatus } from '../entities/customer.entity';
-import { IsBankName, IsBankPan, IsBankPostalCode } from '../../../common/decorators/is-bank-validated.decorator';
+import {
+  IsBankName,
+  IsBankPan,
+  IsBankPostalCode,
+} from '../../../common/decorators/is-bank-validated.decorator';
 import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 
 export class CreateCustomerDto {
-  // 🛡️ The Controller will inject BankId & BranchId, but we allow them here 
+  // 🛡️ The Controller will inject BankId & BranchId, but we allow them here
   // so SuperAdmins can explicitly pass them in the body if needed.
   @IsOptional() @IsString() bankId?: string;
   @IsOptional() @IsString() branchId?: string;
 
   // --- Identity ---
   // 🚀 FIXED: Renamed to perfectly match the frontend payload and the DB Entity
-  @IsString() @IsNotEmpty() @MaxLength(20)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
   governmentIdType: string;
 
   // 🚀 FIXED: Renamed to perfectly match the frontend payload and the DB Entity
-  @IsString() @IsNotEmpty() @MaxLength(50)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
   governmentId: string;
 
   // --- Personal Info ---
-  @IsString() @IsNotEmpty() @MaxLength(10)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(10)
   title: string;
 
-  @IsString() @IsNotEmpty() @MaxLength(100)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   @IsBankName('first')
   firstName: string;
 
-  @IsOptional() @IsString() @MaxLength(100)
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
   @IsBankName('middle')
   middleName?: string;
 
-  @IsString() @IsNotEmpty() @MaxLength(100)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   @IsBankName('last')
   lastName: string;
 
-  @IsOptional() @IsString() @MaxLength(150)
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
   guardianName?: string;
 
   @IsDateString()
   dateOfBirth: string;
 
-  @IsString() @IsNotEmpty() @MaxLength(20)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
   gender: string;
 
   @IsEnum(CustomerCategory)
   customerCategory: CustomerCategory;
 
-  @IsString() @IsNotEmpty() @MaxLength(20)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
   maritalStatus: string;
 
-  @IsOptional() @IsDateString()
+  @IsOptional()
+  @IsDateString()
   marriageDate?: string;
 
   // --- Contact Info ---
-  @IsString() @IsNotEmpty() @MaxLength(20)
-  @Matches(/^\+?[1-9]\d{1,14}$/, { message: 'Phone number must be a valid E.164 format' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  @Matches(/^\+?[1-9]\d{1,14}$/, {
+    message: 'Phone number must be a valid E.164 format',
+  })
   phoneNumber: string;
 
-  @IsOptional() @IsString() @MaxLength(20)
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
   alternatePhoneNumber?: string;
 
-  @IsOptional() @IsEmail() @MaxLength(150)
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(150)
   email?: string;
 
   // --- Address ---
@@ -93,10 +133,12 @@ export class CreateCustomerDto {
 
   // Distinct from governmentId — PAN is checked independently of whichever
   // document (Aadhaar/Voter ID/Passport) was used for primary identity KYC.
-  @IsOptional() @IsBankPan()
+  @IsOptional()
+  @IsBankPan()
   panNumber?: string;
 
-  @IsOptional() @IsEnum(FatcaCrsStatus)
+  @IsOptional()
+  @IsEnum(FatcaCrsStatus)
   fatcaCrsStatus?: FatcaCrsStatus;
 
   // --- Custom Fields ---

@@ -47,7 +47,9 @@ export class CreateBankDto {
   // RBI regulatory classification — not required for backwards compatibility
   // with pre-existing rows, but every new bank should declare one.
   @IsOptional()
-  @IsEnum(BankCategory, { message: 'bankCategory must be a valid regulatory classification.' })
+  @IsEnum(BankCategory, {
+    message: 'bankCategory must be a valid regulatory classification.',
+  })
   bankCategory?: BankCategory;
 
   // --- 2. REGULATORY & COMPLIANCE ---
@@ -96,7 +98,10 @@ export class CreateBankDto {
   // regulatory profile only, never in any date-math (deploy checklist,
   // billing, etc. are all independent of this field).
   @IsOptional()
-  @IsDateString({}, { message: 'establishedDate must be a valid date (YYYY-MM-DD).' })
+  @IsDateString(
+    {},
+    { message: 'establishedDate must be a valid date (YYYY-MM-DD).' },
+  )
   establishedDate?: string;
 
   // --- 3. HQ CONTACT & ADDRESS ---
@@ -114,7 +119,9 @@ export class CreateBankDto {
   @IsNotEmpty({ message: 'HQ Phone number is mandatory.' })
   @IsString()
   @MaxLength(20, { message: 'HQ Phone cannot exceed 20 characters.' })
-  @Matches(/^\+?[1-9]\d{1,14}$/, { message: 'HQ Phone must be a valid E.164 format (e.g., +919876543210)' })
+  @Matches(/^\+?[1-9]\d{1,14}$/, {
+    message: 'HQ Phone must be a valid E.164 format (e.g., +919876543210)',
+  })
   hqPhone: string;
 
   @IsNotEmpty({
@@ -162,7 +169,9 @@ export class CreateBankDto {
   // consolidated reporting.
   @IsOptional()
   @IsString()
-  @Length(3, 3, { message: 'baseCurrency must be a 3-letter ISO 4217 code (e.g. INR).' })
+  @Length(3, 3, {
+    message: 'baseCurrency must be a 3-letter ISO 4217 code (e.g. INR).',
+  })
   baseCurrency?: string;
 
   @IsOptional()

@@ -50,7 +50,8 @@ export async function seedSuperAdminUser() {
   // back to a fresh CSPRNG-random password instead, printed once below the
   // same way a temp password reset already works elsewhere in this app.
   const usingGeneratedPassword = !process.env.SUPER_ADMIN_PASSWORD;
-  const password = process.env.SUPER_ADMIN_PASSWORD || generateRandomSeedPassword();
+  const password =
+    process.env.SUPER_ADMIN_PASSWORD || generateRandomSeedPassword();
   const hashedPassword = await bcrypt.hash(password, 12);
 
   const user = userRepo.create({
@@ -79,6 +80,8 @@ export async function seedSuperAdminUser() {
 
   console.log(`✅ Super Admin user seeded`);
   console.log(`   Email: ${email}`);
-  console.log(`   Password: ${password}${usingGeneratedPassword ? ' (randomly generated — SUPER_ADMIN_PASSWORD was not set)' : ''}`);
+  console.log(
+    `   Password: ${password}${usingGeneratedPassword ? ' (randomly generated — SUPER_ADMIN_PASSWORD was not set)' : ''}`,
+  );
   console.log(`   ⚠️  Change this password immediately after first login!`);
 }

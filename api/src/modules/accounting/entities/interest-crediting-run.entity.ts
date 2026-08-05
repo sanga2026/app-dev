@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+} from 'typeorm';
 
 // A persisted record of one InterestCreditingService.run() — otherwise this
 // job's activity only ever existed in server console logs, invisible to
@@ -51,7 +57,13 @@ export class InterestCreditingRunEntity {
   @Column({ type: 'int', default: 0 })
   depositAccountsCredited: number;
 
-  @Column({ type: 'numeric', precision: 18, scale: 2, default: 0, transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   totalDepositInterestCredited: number;
 
   @Column({ type: 'int', default: 0 })
@@ -60,7 +72,13 @@ export class InterestCreditingRunEntity {
   @Column({ type: 'int', default: 0 })
   loansAccrued: number;
 
-  @Column({ type: 'numeric', precision: 18, scale: 2, default: 0, transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   totalLoanInterestAccrued: number;
 
   @Column({ type: 'jsonb', default: [] })
@@ -78,11 +96,11 @@ export class InterestCreditingRunEntity {
 export interface InterestCreditingRunDetailItem {
   type: 'DEPOSIT' | 'LOAN';
   id: string;
-  reference: string;      // accountNumber for deposits, loanNumber (or id) for loans
-  accountType?: string;   // deposit accounts only
+  reference: string; // accountNumber for deposits, loanNumber (or id) for loans
+  accountType?: string; // deposit accounts only
   interestRate?: number | null;
   interestFrequency?: string | null; // deposit payout freq / loan accrual freq
-  balanceAfter?: number;  // new currentBalance (deposits) / new interestOutstanding (loans)
+  balanceAfter?: number; // new currentBalance (deposits) / new interestOutstanding (loans)
   amount: number;
   customerName?: string | null;
 }

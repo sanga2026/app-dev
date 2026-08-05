@@ -1,15 +1,28 @@
-import { Injectable, NestInterceptor, ExecutionContext, CallHandler, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NestInterceptor,
+  ExecutionContext,
+  CallHandler,
+  Logger,
+} from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { DataSource } from 'typeorm';
-import { DataAuditLogEntity, DataAuditAction } from '../../modules/audit/entities/data-audit-log.entity';
+import {
+  DataAuditLogEntity,
+  DataAuditAction,
+} from '../../modules/audit/entities/data-audit-log.entity';
 import { sanitizeSensitiveFields } from '../utils/sanitize.util';
 
 const AUDITABLE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 const SKIP_PATHS = [
-  '/auth/login', '/auth/logout', '/auth/refresh',
-  '/auth/forgot-password', '/auth/reset-password', '/health',
+  '/auth/login',
+  '/auth/logout',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/health',
   // Record-lock bookkeeping (acquire/heartbeat/release) fires every few
   // minutes per open edit session — not a real audit-worthy mutation.
   '/record-locks',
@@ -28,7 +41,7 @@ export class AuditInterceptor implements NestInterceptor {
     if (!AUDITABLE_METHODS.has(method)) return next.handle();
 
     const path: string = req.path || '';
-    if (SKIP_PATHS.some(skip => path.includes(skip))) return next.handle();
+    if (SKIP_PATHS.some((skip) => path.includes(skip))) return next.handle();
 
     const userId: string | null = req.user?.id ?? null;
     const ipAddress: string = req.ip || req.connection?.remoteAddress || null;
@@ -41,19 +54,33 @@ export class AuditInterceptor implements NestInterceptor {
         next: (response) => {
           const entityId = this.extractEntityId(response);
           this.saveAuditLog({
-            userId, resource, action, entityId,
+            userId,
+            resource,
+            action,
+            entityId,
             requestBody,
             responseSnapshot: this.truncateSnapshot(response),
-            ipAddress, statusCode: '200',
-          }).catch(err => this.logger.error('Audit log write failed:', err));
+            ipAddress,
+            statusCode: '200',
+          }).catch((err) => this.logger.error('Audit log write failed:', err));
         },
         error: (err) => {
           if (err?.status && err.status >= 500) {
             this.saveAuditLog({
-              userId, resource, action, entityId: null,
-              requestBody, responseSnapshot: null, ipAddress,
+              userId,
+              resource,
+              action,
+              entityId: null,
+              requestBody,
+              responseSnapshot: null,
+              ipAddress,
               statusCode: String(err.status || 500),
-            }).catch(() => {});
+            }).catch((auditErr) =>
+              this.logger.error(
+                'Audit log write failed (error path):',
+                auditErr,
+              ),
+            );
           }
         },
       }),
@@ -91,11 +118,19 @@ export class AuditInterceptor implements NestInterceptor {
       // wrapper's contents; a real create/update Customer response would
       // otherwise leak the exact same plaintext KYC identifiers this
       // sanitizer already strips from the request body.
-      if (typeof data === 'object' && data.data && typeof data.data === 'object') {
+      if (
+        typeof data === 'object' &&
+        data.data &&
+        typeof data.data === 'object'
+      ) {
         return { ...data, data: sanitizeSensitiveFields(data.data) };
       }
-      return typeof data === 'object' ? sanitizeSensitiveFields(data) : { value: data };
-    } catch { return null; }
+      return typeof data === 'object'
+        ? sanitizeSensitiveFields(data)
+        : { value: data };
+    } catch {
+      return null;
+    }
   }
 
   private async saveAuditLog(data: {

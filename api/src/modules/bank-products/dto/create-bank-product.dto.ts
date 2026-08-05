@@ -17,9 +17,19 @@ import { Type } from 'class-transformer';
 // Must mirror the portal's bank-product-onboard-modal `loanTypes` list exactly —
 // that form is this DTO's only real caller, and its dropdown emits these codes.
 const LOAN_PRODUCT_CODES = [
-  'PERSONAL_LOAN', 'HOME_LOAN', 'AUTO_LOAN', 'EDUCATION_LOAN',
-  'GOLD_LOAN', 'AGRICULTURE_LOAN', 'MICROFINANCE', 'CONSUMER_DURABLE_LOAN',
-  'TERM_LOAN', 'WORKING_CAPITAL', 'TRADE_FINANCE', 'SYNDICATED_LOAN', 'BILL_DISCOUNTING',
+  'PERSONAL_LOAN',
+  'HOME_LOAN',
+  'AUTO_LOAN',
+  'EDUCATION_LOAN',
+  'GOLD_LOAN',
+  'AGRICULTURE_LOAN',
+  'MICROFINANCE',
+  'CONSUMER_DURABLE_LOAN',
+  'TERM_LOAN',
+  'WORKING_CAPITAL',
+  'TRADE_FINANCE',
+  'SYNDICATED_LOAN',
+  'BILL_DISCOUNTING',
   'LOAN_AGAINST_DEPOSIT',
 ] as const;
 
@@ -45,7 +55,9 @@ export class CreateBankProductDto {
   productName: string;
 
   @IsNotEmpty({ message: 'Product type is mandatory.' })
-  @IsIn(LOAN_PRODUCT_CODES, { message: `productCode must be one of: ${LOAN_PRODUCT_CODES.join(', ')}` })
+  @IsIn(LOAN_PRODUCT_CODES, {
+    message: `productCode must be one of: ${LOAN_PRODUCT_CODES.join(', ')}`,
+  })
   productCode: string;
 
   @IsOptional()
@@ -56,18 +68,33 @@ export class CreateBankProductDto {
   // --- 3. FINANCIAL SPECIFICATIONS ---
 
   @IsNotEmpty({ message: 'Interest rate is mandatory.' })
-  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Interest rate must be a number with up to 2 decimal places.' })
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'Interest rate must be a number with up to 2 decimal places.' },
+  )
   @Min(0, { message: 'Interest rate cannot be negative.' })
   @Max(100, { message: 'Interest rate cannot exceed 100%.' })
   interestRate: number;
 
   @IsNotEmpty({ message: 'Minimum loan amount is mandatory.' })
-  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Minimum loan amount must be a number with up to 2 decimal places.' })
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    {
+      message:
+        'Minimum loan amount must be a number with up to 2 decimal places.',
+    },
+  )
   @Min(0, { message: 'Minimum loan amount cannot be negative.' })
   minLoanAmount: number;
 
   @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Maximum loan amount must be a number with up to 2 decimal places.' })
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    {
+      message:
+        'Maximum loan amount must be a number with up to 2 decimal places.',
+    },
+  )
   @Min(0, { message: 'Maximum loan amount cannot be negative.' })
   maxLoanAmount?: number;
 
@@ -95,11 +122,22 @@ export class CreateBankProductDto {
   // --- 3B. INTEREST ACCRUAL / FEE / SHARE-CREDIT CONFIG ---
 
   @IsOptional()
-  @IsIn(['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'], { message: 'interestAccrualFrequency must be one of: DAILY, WEEKLY, MONTHLY, QUARTERLY, HALF_YEARLY, YEARLY' })
-  interestAccrualFrequency?: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'HALF_YEARLY' | 'YEARLY';
+  @IsIn(['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'], {
+    message:
+      'interestAccrualFrequency must be one of: DAILY, WEEKLY, MONTHLY, QUARTERLY, HALF_YEARLY, YEARLY',
+  })
+  interestAccrualFrequency?:
+    | 'DAILY'
+    | 'WEEKLY'
+    | 'MONTHLY'
+    | 'QUARTERLY'
+    | 'HALF_YEARLY'
+    | 'YEARLY';
 
   @IsOptional()
-  @IsIn(['FLAT', 'PERCENTAGE'], { message: 'processingFeeType must be FLAT or PERCENTAGE' })
+  @IsIn(['FLAT', 'PERCENTAGE'], {
+    message: 'processingFeeType must be FLAT or PERCENTAGE',
+  })
   processingFeeType?: 'FLAT' | 'PERCENTAGE';
 
   @IsOptional()
@@ -108,7 +146,9 @@ export class CreateBankProductDto {
   processingFeeValue?: number;
 
   @IsOptional()
-  @IsIn(['FLAT', 'PERCENTAGE'], { message: 'shareCreditType must be FLAT or PERCENTAGE' })
+  @IsIn(['FLAT', 'PERCENTAGE'], {
+    message: 'shareCreditType must be FLAT or PERCENTAGE',
+  })
   shareCreditType?: 'FLAT' | 'PERCENTAGE';
 
   @IsOptional()

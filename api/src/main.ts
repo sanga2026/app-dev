@@ -1,7 +1,11 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
-import { ClassSerializerInterceptor, Logger, ValidationPipe } from '@nestjs/common';
+import {
+  ClassSerializerInterceptor,
+  Logger,
+  ValidationPipe,
+} from '@nestjs/common';
 import { json } from 'express';
 import helmet from 'helmet';
 import { join } from 'path';
@@ -26,21 +30,23 @@ async function bootstrap() {
   // (e.g. hitting an endpoint directly in a browser to eyeball a response)
   // can trip strict directives in ways that aren't worth chasing locally.
   const isProduction = process.env.NODE_ENV === 'production';
-  app.use(helmet({
-    contentSecurityPolicy: isProduction
-      ? {
-          directives: {
-            defaultSrc: ["'none'"],
-            frameAncestors: ["'none'"],
-            scriptSrc: ["'none'"],
-            styleSrc: ["'none'"],
-            objectSrc: ["'none'"],
-            imgSrc: ["'self'"],
-          },
-        }
-      : false,
-    crossOriginEmbedderPolicy: false,
-  }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: isProduction
+        ? {
+            directives: {
+              defaultSrc: ["'none'"],
+              frameAncestors: ["'none'"],
+              scriptSrc: ["'none'"],
+              styleSrc: ["'none'"],
+              objectSrc: ["'none'"],
+              imgSrc: ["'self'"],
+            },
+          }
+        : false,
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
 
   app.setGlobalPrefix('api/v1');
 
@@ -52,17 +58,25 @@ async function bootstrap() {
     origin: frontendUrl,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'x-tenant-id', 'X-Tenant-ID'],
+    allowedHeaders: [
+      'Content-Type',
+      'Accept',
+      'Authorization',
+      'x-tenant-id',
+      'X-Tenant-ID',
+    ],
   });
 
   app.use(json({ limit: '100kb' }));
 
-  app.useGlobalPipes(new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-    stopAtFirstError: true,
-  }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      stopAtFirstError: true,
+    }),
+  );
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
@@ -80,18 +94,28 @@ async function bootstrap() {
 
   process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled promise rejection', reason as any);
-    systemLogging.logError({
-      severity: 'CRITICAL', category: 'SYSTEM',
-      message: 'Unhandled promise rejection.', error: reason, operation: 'Process',
-    }).catch(() => {});
+    systemLogging
+      .logError({
+        severity: 'CRITICAL',
+        category: 'SYSTEM',
+        message: 'Unhandled promise rejection.',
+        error: reason,
+        operation: 'Process',
+      })
+      .catch(() => {});
   });
 
   process.on('uncaughtException', (err) => {
     logger.error('Uncaught exception', err.stack);
-    systemLogging.logError({
-      severity: 'CRITICAL', category: 'SYSTEM',
-      message: 'Uncaught exception.', error: err, operation: 'Process',
-    }).catch(() => {});
+    systemLogging
+      .logError({
+        severity: 'CRITICAL',
+        category: 'SYSTEM',
+        message: 'Uncaught exception.',
+        error: err,
+        operation: 'Process',
+      })
+      .catch(() => {});
     // Node's own guidance: process state may be corrupt after this — let it
     // exit rather than keep serving requests in an unknown state. The
     // process manager (or a container restart policy) is responsible for
@@ -100,10 +124,14 @@ async function bootstrap() {
 
   const gracefulShutdown = (signal: string) => {
     logger.log(`${signal} received — shutting down gracefully.`);
-    systemLogging.logError({
-      severity: 'INFO', category: 'STARTUP_SHUTDOWN',
-      message: `Server shutting down (${signal}).`, operation: 'Server Shutdown',
-    }).finally(() => process.exit(0));
+    systemLogging
+      .logError({
+        severity: 'INFO',
+        category: 'STARTUP_SHUTDOWN',
+        message: `Server shutting down (${signal}).`,
+        operation: 'Server Shutdown',
+      })
+      .finally(() => process.exit(0));
   };
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));

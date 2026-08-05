@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, RouterLink, Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -24,7 +24,6 @@ import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,
-    RouterLink,
     BackButtonComponent,
     ButtonComponent,
     ConfirmModalComponent,

@@ -1,11 +1,17 @@
 import {
-  Injectable, Logger, NotFoundException, ForbiddenException,
-  BadRequestException, ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
 import {
-  CustomFieldDefinitionEntity, CustomFieldEntityType, CustomFieldDataType,
+  CustomFieldDefinitionEntity,
+  CustomFieldEntityType,
+  CustomFieldDataType,
 } from './entities/custom-field-definition.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
@@ -30,7 +36,9 @@ export class CustomFieldsService {
     try {
       new RegExp(pattern);
     } catch {
-      throw new BadRequestException(`'${pattern}' is not a valid regular expression.`);
+      throw new BadRequestException(
+        `'${pattern}' is not a valid regular expression.`,
+      );
     }
   }
 
@@ -49,7 +57,9 @@ export class CustomFieldsService {
       },
     });
     if (existing) {
-      throw new ConflictException(`A custom field '${sanitizedKey}' already exists for ${dto.entityType}.`);
+      throw new ConflictException(
+        `A custom field '${sanitizedKey}' already exists for ${dto.entityType}.`,
+      );
     }
 
     const field = this.repo.create({
@@ -63,7 +73,9 @@ export class CustomFieldsService {
 
   // 📊 FIND ALL — global templates + this bank's own fields (Super Admin sees everything)
   async findAll(entityType: CustomFieldEntityType, user: UserEntity) {
-    const whereClause: FindOptionsWhere<CustomFieldDefinitionEntity> | FindOptionsWhere<CustomFieldDefinitionEntity>[] =
+    const whereClause:
+      | FindOptionsWhere<CustomFieldDefinitionEntity>
+      | FindOptionsWhere<CustomFieldDefinitionEntity>[] =
       TenantScope.isPlatformUser(user)
         ? { entityType }
         : [
@@ -84,16 +96,26 @@ export class CustomFieldsService {
   async findOne(id: string, user: UserEntity) {
     const field = await this.repo.findOne({ where: { id } });
     if (!field) throw new NotFoundException('Custom field not found.');
-    TenantScope.assertBankAccess(user, field.bankId, 'a custom field belonging to another institution');
+    TenantScope.assertBankAccess(
+      user,
+      field.bankId,
+      'a custom field belonging to another institution',
+    );
     return field;
   }
 
-  async update(id: string, dto: UpdateCustomFieldDefinitionDto, user: UserEntity) {
+  async update(
+    id: string,
+    dto: UpdateCustomFieldDefinitionDto,
+    user: UserEntity,
+  ) {
     this.assertValidRegex(dto.validationRegex);
     const field = await this.findOne(id, user);
 
     if (field.bankId === null && !TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Global custom field templates cannot be modified. Create a bank-specific field instead.');
+      throw new ForbiddenException(
+        'Global custom field templates cannot be modified. Create a bank-specific field instead.',
+      );
     }
 
     Object.assign(field, dto);
@@ -104,11 +126,16 @@ export class CustomFieldsService {
     const field = await this.findOne(id, user);
 
     if (field.bankId === null && !TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Global custom field templates cannot be deleted.');
+      throw new ForbiddenException(
+        'Global custom field templates cannot be deleted.',
+      );
     }
 
     await this.repo.remove(field);
-    return { success: true, message: `Custom field '${field.fieldKey}' deleted.` };
+    return {
+      success: true,
+      message: `Custom field '${field.fieldKey}' deleted.`,
+    };
   }
 
   async updateStatus(id: string, isActive: boolean, user: UserEntity) {
@@ -139,13 +166,15 @@ export class CustomFieldsService {
       ],
     });
 
-    const byKey = new Map(definitions.map(d => [d.fieldKey, d]));
+    const byKey = new Map(definitions.map((d) => [d.fieldKey, d]));
     const values = submitted ?? {};
 
     // Whitelist: every submitted key must be a known, active field
     for (const key of Object.keys(values)) {
       if (!byKey.has(key)) {
-        throw new BadRequestException(`Unknown custom field '${key}'. It is not defined for your institution.`);
+        throw new BadRequestException(
+          `Unknown custom field '${key}'. It is not defined for your institution.`,
+        );
       }
     }
 
@@ -154,7 +183,9 @@ export class CustomFieldsService {
       const isMissing = value === undefined || value === null || value === '';
 
       if (def.isRequired && isMissing) {
-        throw new BadRequestException(`Custom field '${def.label}' is required.`);
+        throw new BadRequestException(
+          `Custom field '${def.label}' is required.`,
+        );
       }
       if (isMissing) continue;
 
@@ -162,11 +193,16 @@ export class CustomFieldsService {
     }
   }
 
-  private assertValueMatchesType(def: CustomFieldDefinitionEntity, value: any): void {
+  private assertValueMatchesType(
+    def: CustomFieldDefinitionEntity,
+    value: any,
+  ): void {
     switch (def.dataType) {
       case CustomFieldDataType.TEXT:
         if (typeof value !== 'string') {
-          throw new BadRequestException(`Custom field '${def.label}' must be text.`);
+          throw new BadRequestException(
+            `Custom field '${def.label}' must be text.`,
+          );
         }
         if (def.validationRegex) {
           // A syntactically-invalid regex saved onto the definition (e.g. an
@@ -179,10 +215,14 @@ export class CustomFieldsService {
           try {
             matches = new RegExp(def.validationRegex).test(value);
           } catch {
-            throw new BadRequestException(`Custom field '${def.label}' has a misconfigured format rule — contact your administrator.`);
+            throw new BadRequestException(
+              `Custom field '${def.label}' has a misconfigured format rule — contact your administrator.`,
+            );
           }
           if (!matches) {
-            throw new BadRequestException(`Custom field '${def.label}' is not in the expected format.`);
+            throw new BadRequestException(
+              `Custom field '${def.label}' is not in the expected format.`,
+            );
           }
         }
         break;
@@ -190,33 +230,53 @@ export class CustomFieldsService {
       case CustomFieldDataType.NUMBER: {
         const num = Number(value);
         if (Number.isNaN(num)) {
-          throw new BadRequestException(`Custom field '${def.label}' must be a number.`);
+          throw new BadRequestException(
+            `Custom field '${def.label}' must be a number.`,
+          );
         }
-        if (def.minValue !== null && def.minValue !== undefined && num < Number(def.minValue)) {
-          throw new BadRequestException(`Custom field '${def.label}' must be at least ${def.minValue}.`);
+        if (
+          def.minValue !== null &&
+          def.minValue !== undefined &&
+          num < Number(def.minValue)
+        ) {
+          throw new BadRequestException(
+            `Custom field '${def.label}' must be at least ${def.minValue}.`,
+          );
         }
-        if (def.maxValue !== null && def.maxValue !== undefined && num > Number(def.maxValue)) {
-          throw new BadRequestException(`Custom field '${def.label}' must be at most ${def.maxValue}.`);
+        if (
+          def.maxValue !== null &&
+          def.maxValue !== undefined &&
+          num > Number(def.maxValue)
+        ) {
+          throw new BadRequestException(
+            `Custom field '${def.label}' must be at most ${def.maxValue}.`,
+          );
         }
         break;
       }
 
       case CustomFieldDataType.BOOLEAN:
         if (typeof value !== 'boolean') {
-          throw new BadRequestException(`Custom field '${def.label}' must be true or false.`);
+          throw new BadRequestException(
+            `Custom field '${def.label}' must be true or false.`,
+          );
         }
         break;
 
       case CustomFieldDataType.DATE:
         if (Number.isNaN(Date.parse(value))) {
-          throw new BadRequestException(`Custom field '${def.label}' must be a valid date.`);
+          throw new BadRequestException(
+            `Custom field '${def.label}' must be a valid date.`,
+          );
         }
         break;
 
       case CustomFieldDataType.SELECT: {
-        const allowed = (def.options || []).map(o => o.value);
+        const allowed = (def.options || []).map((o) => o.value);
         if (!allowed.includes(value)) {
-          throw new BadRequestException(`Custom field '${def.label}' must be one of: ${allowed.join(', ')}.`);
+          throw new BadRequestException(
+            `Custom field '${def.label}' must be one of: ${allowed.join(', ')}.`,
+          );
         }
         break;
       }

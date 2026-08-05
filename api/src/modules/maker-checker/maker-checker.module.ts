@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { MakerCheckerController, LoansGlobalController, BranchLoansController } from './maker-checker.controller';
+import {
+  MakerCheckerController,
+  LoansGlobalController,
+  BranchLoansController,
+} from './maker-checker.controller';
 import { MakerCheckerService } from './maker-checker.service';
 import { NumberRangeModule } from '../number-ranges/number-range.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -13,9 +17,13 @@ import { NotificationsModule } from '../notifications/notifications.module';
     NumberRangeModule, // for loanNumber generation
     NotificationsModule,
   ],
-  controllers: [MakerCheckerController, LoansGlobalController, BranchLoansController],
+  controllers: [
+    MakerCheckerController,
+    LoansGlobalController,
+    BranchLoansController,
+  ],
   providers: [MakerCheckerService],
   // Logic: Exporting the service so the LoansModule can inject it
-  exports: [MakerCheckerService], 
+  exports: [MakerCheckerService],
 })
 export class MakerCheckerModule {}

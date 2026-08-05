@@ -19,26 +19,61 @@ import { BadRequestException } from '@nestjs/common';
  * lets a DAILY-compounding account get credited close to its 24h mark
  * instead of up to 24h late.
  */
-export type JobFrequency = 'DAILY' | 'EVERY_12_HOURS' | 'EVERY_6_HOURS' | 'HOURLY';
+export type JobFrequency =
+  | 'DAILY'
+  | 'EVERY_12_HOURS'
+  | 'EVERY_6_HOURS'
+  | 'HOURLY';
 
-export const JOB_FREQUENCY_OPTIONS: { value: JobFrequency; label: string; description: string }[] = [
-  { value: 'DAILY', label: 'Daily', description: 'Once a day, at the configured time.' },
-  { value: 'EVERY_12_HOURS', label: 'Every 12 Hours', description: 'Twice a day, 12 hours apart, starting from the configured time.' },
-  { value: 'EVERY_6_HOURS', label: 'Every 6 Hours', description: 'Four times a day, 6 hours apart, starting from the configured time.' },
-  { value: 'HOURLY', label: 'Hourly', description: 'Every hour, at the configured minute — the hour itself is ignored.' },
+export const JOB_FREQUENCY_OPTIONS: {
+  value: JobFrequency;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'DAILY',
+    label: 'Daily',
+    description: 'Once a day, at the configured time.',
+  },
+  {
+    value: 'EVERY_12_HOURS',
+    label: 'Every 12 Hours',
+    description:
+      'Twice a day, 12 hours apart, starting from the configured time.',
+  },
+  {
+    value: 'EVERY_6_HOURS',
+    label: 'Every 6 Hours',
+    description:
+      'Four times a day, 6 hours apart, starting from the configured time.',
+  },
+  {
+    value: 'HOURLY',
+    label: 'Hourly',
+    description:
+      'Every hour, at the configured minute — the hour itself is ignored.',
+  },
 ];
 
 const VALID_FREQUENCIES = new Set(JOB_FREQUENCY_OPTIONS.map((o) => o.value));
 
-export function assertValidFrequency(frequency: string): asserts frequency is JobFrequency {
+export function assertValidFrequency(
+  frequency: string,
+): asserts frequency is JobFrequency {
   if (!VALID_FREQUENCIES.has(frequency as JobFrequency)) {
-    throw new BadRequestException(`frequency must be one of: ${JOB_FREQUENCY_OPTIONS.map((o) => o.value).join(', ')}.`);
+    throw new BadRequestException(
+      `frequency must be one of: ${JOB_FREQUENCY_OPTIONS.map((o) => o.value).join(', ')}.`,
+    );
   }
 }
 
 /** Builds the 6-field (seconds-included) cron expression this app's
  * `cron` package expects, from a validated frequency + hour/minute. */
-export function buildCronExpression(frequency: JobFrequency, hour: number, minute: number): string {
+export function buildCronExpression(
+  frequency: JobFrequency,
+  hour: number,
+  minute: number,
+): string {
   switch (frequency) {
     case 'HOURLY':
       return `0 ${minute} * * * *`;

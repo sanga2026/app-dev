@@ -2,7 +2,10 @@ import { EntityManager } from 'typeorm';
 import { LoanApplicationEntity } from './entities/loan-application.entity';
 import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
-import { resolveElapsedPeriods, AccrualTimingMode } from '../../common/utils/accrual-period.util';
+import {
+  resolveElapsedPeriods,
+  AccrualTimingMode,
+} from '../../common/utils/accrual-period.util';
 
 // Decoupled from both product entities on purpose — a loan's productId may
 // point at either an AccountProductEntity (LOAN category — the current,
@@ -34,12 +37,16 @@ export async function resolveLoanProduct(
 ): Promise<LoanProductConfig | null> {
   if (!productId) return null;
 
-  const accountProduct = await manager.findOne(AccountProductEntity, { where: { id: productId } });
+  const accountProduct = await manager.findOne(AccountProductEntity, {
+    where: { id: productId },
+  });
   if (accountProduct) {
     return {
       productName: accountProduct.productName,
       interestAccrualFrequency: accountProduct.compoundingFreq ?? 'MONTHLY',
-      accrualTimingMode: (accountProduct.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H',
+      accrualTimingMode:
+        (accountProduct.accrualTimingMode as AccrualTimingMode) ??
+        'ROLLING_24H',
       penalInterestRate: accountProduct.penalInterestRate,
       processingFeeType: accountProduct.processingFeeType,
       processingFeeValue: accountProduct.processingFeeValue,
@@ -49,7 +56,9 @@ export async function resolveLoanProduct(
     };
   }
 
-  const bankProduct = await manager.findOne(BankProductEntity, { where: { id: productId } });
+  const bankProduct = await manager.findOne(BankProductEntity, {
+    where: { id: productId },
+  });
   if (bankProduct) {
     return {
       productName: bankProduct.productName,
@@ -106,8 +115,18 @@ export interface AccrualResult {
 // starting on/after it cost base+penalty. Loans/products predating this
 // feature (dueDate or penalInterestRate null) behave exactly as before.
 export function computeAccrual(
-  loan: Pick<LoanApplicationEntity, 'principalOutstanding' | 'interestOutstanding' | 'interestRate' | 'lastInterestAccrualDate' | 'dueDate'>,
-  product: Pick<LoanProductConfig, 'interestAccrualFrequency' | 'accrualTimingMode' | 'penalInterestRate'> | null,
+  loan: Pick<
+    LoanApplicationEntity,
+    | 'principalOutstanding'
+    | 'interestOutstanding'
+    | 'interestRate'
+    | 'lastInterestAccrualDate'
+    | 'dueDate'
+  >,
+  product: Pick<
+    LoanProductConfig,
+    'interestAccrualFrequency' | 'accrualTimingMode' | 'penalInterestRate'
+  > | null,
   asOf: Date,
 ): AccrualResult {
   const frequency = product?.interestAccrualFrequency ?? 'MONTHLY';
@@ -116,14 +135,26 @@ export function computeAccrual(
 
   const principal = Number(loan.principalOutstanding ?? 0);
   const currentInterest = Number(loan.interestOutstanding ?? 0);
-  const anchor = loan.lastInterestAccrualDate ? new Date(loan.lastInterestAccrualDate) : asOf;
+  const anchor = loan.lastInterestAccrualDate
+    ? new Date(loan.lastInterestAccrualDate)
+    : asOf;
   const baseAnnualRate = Number(loan.interestRate ?? 0);
   const penaltyRate = Number(product?.penalInterestRate ?? 0);
 
-  const { elapsedPeriods, newAnchor, nextBoundaryAt } = resolveElapsedPeriods(anchor, asOf, frequency, periodDays, mode);
+  const { elapsedPeriods, newAnchor, nextBoundaryAt } = resolveElapsedPeriods(
+    anchor,
+    asOf,
+    frequency,
+    periodDays,
+    mode,
+  );
 
   if (elapsedPeriods === 0) {
-    return { newInterestOutstanding: currentInterest, newLastAccrualDate: anchor, nextAccrualAt: nextBoundaryAt };
+    return {
+      newInterestOutstanding: currentInterest,
+      newLastAccrualDate: anchor,
+      nextAccrualAt: nextBoundaryAt,
+    };
   }
 
   // Split elapsed periods into "before due date" (base rate) vs
@@ -139,14 +170,28 @@ export function computeAccrual(
       periodsAtBaseRate = 0;
       periodsAtPenaltyRate = elapsedPeriods;
     } else if (dueDate.getTime() < asOf.getTime()) {
-      const periodsBeforeDue = resolveElapsedPeriods(anchor, dueDate, frequency, periodDays, mode).elapsedPeriods;
-      periodsAtBaseRate = Math.min(elapsedPeriods, Math.max(0, periodsBeforeDue));
+      const periodsBeforeDue = resolveElapsedPeriods(
+        anchor,
+        dueDate,
+        frequency,
+        periodDays,
+        mode,
+      ).elapsedPeriods;
+      periodsAtBaseRate = Math.min(
+        elapsedPeriods,
+        Math.max(0, periodsBeforeDue),
+      );
       periodsAtPenaltyRate = elapsedPeriods - periodsAtBaseRate;
     }
   }
 
-  const baseInterest = periodsAtBaseRate * principal * (baseAnnualRate / 100) * (periodDays / 365);
-  const penaltyInterest = periodsAtPenaltyRate * principal * ((baseAnnualRate + penaltyRate) / 100) * (periodDays / 365);
+  const baseInterest =
+    periodsAtBaseRate * principal * (baseAnnualRate / 100) * (periodDays / 365);
+  const penaltyInterest =
+    periodsAtPenaltyRate *
+    principal *
+    ((baseAnnualRate + penaltyRate) / 100) *
+    (periodDays / 365);
   const accrued = baseInterest + penaltyInterest;
 
   return {

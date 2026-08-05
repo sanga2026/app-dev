@@ -20,7 +20,12 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 @Module({
   imports: [TypeOrmModule.forFeature([SystemLogEntity]), GlobalSettingsModule],
   controllers: [SystemLogsController],
-  providers: [SystemLoggingService, SystemLogsService, SystemHeartbeatService, SystemDbHealthService],
+  providers: [
+    SystemLoggingService,
+    SystemLogsService,
+    SystemHeartbeatService,
+    SystemDbHealthService,
+  ],
   exports: [SystemLoggingService, SystemLogsService],
 })
 export class SystemLogsModule {}

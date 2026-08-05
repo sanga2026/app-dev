@@ -1,8 +1,21 @@
 import {
-  Controller, Post, Body, Param, Get, Patch,
-  Query, Logger, HttpStatus, HttpCode,
-  UseGuards, BadRequestException, ForbiddenException,
-  ParseBoolPipe, ParseUUIDPipe, DefaultValuePipe, ParseIntPipe,
+  Controller,
+  Post,
+  Body,
+  Param,
+  Get,
+  Patch,
+  Query,
+  Logger,
+  HttpStatus,
+  HttpCode,
+  UseGuards,
+  BadRequestException,
+  ForbiddenException,
+  ParseBoolPipe,
+  ParseUUIDPipe,
+  DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { CustomersService } from './customers.service';
@@ -35,13 +48,28 @@ export class CustomersController {
     @Body() dto: CreateCustomerDto,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
     dto.bankId = bankId;
     dto.branchId = branchId;
-    const requiredKyc = ['governmentId', 'governmentIdType', 'firstName', 'lastName', 'phoneNumber'];
-    const missing = requiredKyc.filter(field => !dto[field as keyof CreateCustomerDto]);
+    const requiredKyc = [
+      'governmentId',
+      'governmentIdType',
+      'firstName',
+      'lastName',
+      'phoneNumber',
+    ];
+    const missing = requiredKyc.filter(
+      (field) => !dto[field as keyof CreateCustomerDto],
+    );
     if (missing.length > 0) {
-      throw new BadRequestException(`KYC Violation: Missing mandatory fields: ${missing.join(', ')}`);
+      throw new BadRequestException(
+        `KYC Violation: Missing mandatory fields: ${missing.join(', ')}`,
+      );
     }
     return await this.customerService.create(dto, user);
   }
@@ -52,14 +80,29 @@ export class CustomersController {
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('branchId', ParseUUIDPipe) branchId: string,
     @CurrentUser() user: UserEntity,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
     @Query('search') search?: string,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
     @Query('kycStatus') kycStatus?: string,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
-    return await this.customerService.findAll(user, branchId, isActive, search, limit, offset, undefined, kycStatus);
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
+    return await this.customerService.findAll(
+      user,
+      branchId,
+      isActive,
+      search,
+      limit,
+      offset,
+      undefined,
+      kycStatus,
+    );
   }
 
   @Get(':identifier')
@@ -70,7 +113,12 @@ export class CustomersController {
     @Param('identifier') identifier: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
     return await this.customerService.findOne(identifier, user);
   }
 
@@ -83,11 +131,28 @@ export class CustomersController {
     @Body() dto: UpdateCustomerDto,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
-    const securityFlags = ['isActive', 'isBlacklisted', 'isLocked', 'kycStatus', 'customerNumber', 'governmentId', 'governmentIdType'];
-    const violations = securityFlags.filter(f => dto[f as keyof UpdateCustomerDto] !== undefined);
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
+    const securityFlags = [
+      'isActive',
+      'isBlacklisted',
+      'isLocked',
+      'kycStatus',
+      'customerNumber',
+      'governmentId',
+      'governmentIdType',
+    ];
+    const violations = securityFlags.filter(
+      (f) => dto[f as keyof UpdateCustomerDto] !== undefined,
+    );
     if (violations.length > 0) {
-      throw new ForbiddenException(`Security Violation: [${violations.join(', ')}] cannot be altered via profile update.`);
+      throw new ForbiddenException(
+        `Security Violation: [${violations.join(', ')}] cannot be altered via profile update.`,
+      );
     }
     return await this.customerService.update(id, dto, user);
   }
@@ -101,7 +166,12 @@ export class CustomersController {
     @Body() statusDto: UpdateCustomerStatusDto,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
     if (Object.keys(statusDto).length === 0) {
       throw new BadRequestException('Provide at least one status flag.');
     }
@@ -116,7 +186,12 @@ export class CustomersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
     return await this.customerService.verifyKyc(id, user);
   }
 
@@ -129,7 +204,12 @@ export class CustomersController {
     @Body() dto: RejectKycDto,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
     return await this.customerService.rejectKyc(id, dto.reason, user);
   }
 }
@@ -156,13 +236,26 @@ export class CustomersGlobalController {
     @CurrentUser() user: UserEntity,
     @Query('bankId') bankId?: string,
     @Query('branchId') branchId?: string,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
     @Query('search') search?: string,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
     @Query('kycStatus') kycStatus?: string,
   ) {
-    TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank customers view');
-    return await this.customerService.findAll(user, branchId, isActive, search, limit, offset, bankId, kycStatus);
+    TenantScope.assertBankOrPlatformStaff(
+      user,
+      'The cross-bank customers view',
+    );
+    return await this.customerService.findAll(
+      user,
+      branchId,
+      isActive,
+      search,
+      limit,
+      offset,
+      bankId,
+      kycStatus,
+    );
   }
 }

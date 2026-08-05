@@ -1,22 +1,14 @@
 // src/modules/number-ranges/entities/number-range.entity.ts
 
-import { 
-  Entity, 
-  Column, 
-  Index, 
-  Unique, 
-  ManyToOne, 
-  JoinColumn 
-} from 'typeorm';
+import { Entity, Column, Index, Unique, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
 
 @Entity('number_ranges')
 @Unique(['bankId', 'type']) // 🛡️ CRITICAL: Prevents duplicate sequences for the same bank/type
 export class NumberRangeEntity extends BaseBankingEntity {
-  
   // --- 1. TENANT LINKAGE (The Institutional Anchor) ---
-  
+
   @Index()
   @Column({ type: 'uuid', nullable: false })
   bankId: string;
@@ -27,27 +19,27 @@ export class NumberRangeEntity extends BaseBankingEntity {
 
   // --- 2. SEQUENCE IDENTITY ---
 
-  @Column({ 
-    type: 'varchar', 
+  @Column({
+    type: 'varchar',
     length: 50,
-    comment: 'Target entity: LOAN, SAVINGS, CUSTOMER, TRANSACTION' 
+    comment: 'Target entity: LOAN, SAVINGS, CUSTOMER, TRANSACTION',
   })
   type: string;
 
-  @Column({ 
-    type: 'varchar', 
-    length: 10, 
-    comment: 'Static prefix: LON, CUS, ACC', 
-    nullable : true
+  @Column({
+    type: 'varchar',
+    length: 10,
+    comment: 'Static prefix: LON, CUS, ACC',
+    nullable: true,
   })
   prefix?: string;
 
-  @Column({ 
-    type: 'varchar', 
-    length: 5, 
-    default: '-', 
-    comment: 'Separator between prefix and number', 
-    nullable : true
+  @Column({
+    type: 'varchar',
+    length: 5,
+    default: '-',
+    comment: 'Separator between prefix and number',
+    nullable: true,
   })
   separator?: string;
 
@@ -62,10 +54,10 @@ export class NumberRangeEntity extends BaseBankingEntity {
   @Column({ type: 'int', default: 99999999 })
   endNumber: number;
 
-  @Column({ 
-    type: 'int', 
-    default: 6, 
-    comment: 'Min digits for padding: 1001 becomes 001001 if padding is 6' 
+  @Column({
+    type: 'int',
+    default: 6,
+    comment: 'Min digits for padding: 1001 becomes 001001 if padding is 6',
   })
   padding: number;
 
@@ -73,7 +65,7 @@ export class NumberRangeEntity extends BaseBankingEntity {
 
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
-  
+
   @Column({ type: 'boolean', default: false })
   isExhausted: boolean;
 

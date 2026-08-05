@@ -6,13 +6,17 @@ import { Request } from 'express';
 import { SessionService } from '../session/session.service';
 
 @Injectable()
-export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh') {
+export class JwtRefreshStrategy extends PassportStrategy(
+  Strategy,
+  'jwt-refresh',
+) {
   constructor(
     private readonly configService: ConfigService,
     private readonly sessionService: SessionService,
   ) {
     const secret = configService.get<string>('JWT_REFRESH_SECRET');
-    if (!secret) throw new Error('FATAL: JWT_REFRESH_SECRET is missing in .env');
+    if (!secret)
+      throw new Error('FATAL: JWT_REFRESH_SECRET is missing in .env');
 
     super({
       jwtFromRequest: ExtractJwt.fromBodyField('refreshToken'),
@@ -24,14 +28,19 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refresh'
 
   async validate(req: Request, payload: any) {
     const refreshToken: string = req.body?.refreshToken;
-    if (!refreshToken) throw new UnauthorizedException('Refresh token missing.');
+    if (!refreshToken)
+      throw new UnauthorizedException('Refresh token missing.');
 
     // Validate this is genuinely the current, un-rotated token for this
     // session — not just a validly-signed, unexpired one (see
     // SessionService.validateRefreshToken()'s doc comment for why the old
     // isActive-only check let a superseded/stolen token keep working).
-    const isValid = await this.sessionService.validateRefreshToken(payload.sessionId, refreshToken);
-    if (!isValid) throw new UnauthorizedException('Session expired. Please log in again.');
+    const isValid = await this.sessionService.validateRefreshToken(
+      payload.sessionId,
+      refreshToken,
+    );
+    if (!isValid)
+      throw new UnauthorizedException('Session expired. Please log in again.');
 
     return { ...payload, refreshToken };
   }

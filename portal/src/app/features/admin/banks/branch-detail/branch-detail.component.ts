@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, RouterLink, Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -10,7 +10,6 @@ import { AuthService } from '../../../auth/auth.service';
 
 // 🚀 Inject Child Tabs as you build them
 import { BranchGeneralComponent } from './tabs/branch-general/branch-general.component';
-import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
 import { ToastModule } from 'primeng/toast';
 import { BranchUsersComponent } from './tabs/branch-users/branch-users.component';
 import { BranchCustomersComponent } from './tabs/branch-customers/branch-customers.component';
@@ -25,8 +24,6 @@ import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.
   imports: [
     CommonModule,
     TranslateModule,
-    RouterLink,
-    ButtonComponent,
     BackButtonComponent,
     BranchGeneralComponent, // 👈 The General Tab,
     BranchUsersComponent,

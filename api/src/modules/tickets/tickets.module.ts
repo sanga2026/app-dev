@@ -9,7 +9,11 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TicketEntity, TicketCommentEntity, UserEntity]), GlobalSettingsModule, NotificationsModule],
+  imports: [
+    TypeOrmModule.forFeature([TicketEntity, TicketCommentEntity, UserEntity]),
+    GlobalSettingsModule,
+    NotificationsModule,
+  ],
   controllers: [TicketsController],
   providers: [TicketsService],
 })

@@ -16,6 +16,6 @@ import { RecordLockModule } from '../record-locks/record-lock.module';
   ],
   controllers: [RolesController],
   providers: [RolesService],
-  exports: [RolesService] // Export in case UsersModule needs to check role details later
+  exports: [RolesService], // Export in case UsersModule needs to check role details later
 })
 export class RolesModule {}

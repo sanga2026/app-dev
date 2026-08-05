@@ -1,6 +1,12 @@
 // src/modules/banks/dto/onboard-bank.dto.ts
 
-import { IsUUID, IsOptional, IsEnum, IsString, MaxLength } from 'class-validator';
+import {
+  IsUUID,
+  IsOptional,
+  IsEnum,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { CreateBankDto } from './create-bank.dto';
 import { BillingCycle } from '../entities/bank-subscription.entity';
 
@@ -15,12 +21,16 @@ import { BillingCycle } from '../entities/bank-subscription.entity';
  * alongside the bank itself — see BankSubscriptionService.createForBank().
  */
 export class OnboardBankDto extends CreateBankDto {
-
-  @IsUUID(undefined, { message: 'planId must be a valid subscription plan ID — fetch the active catalog from GET /subscription-plans?activeOnly=true.' })
+  @IsUUID(undefined, {
+    message:
+      'planId must be a valid subscription plan ID — fetch the active catalog from GET /subscription-plans?activeOnly=true.',
+  })
   planId: string;
 
   @IsOptional()
-  @IsEnum(BillingCycle, { message: 'billingCycle must be one of MONTHLY, QUARTERLY, or ANNUAL.' })
+  @IsEnum(BillingCycle, {
+    message: 'billingCycle must be one of MONTHLY, QUARTERLY, or ANNUAL.',
+  })
   billingCycle?: BillingCycle;
 
   // Optional code-gated promotion applied at onboarding — see
@@ -29,5 +39,4 @@ export class OnboardBankDto extends CreateBankDto {
   @IsString()
   @MaxLength(50)
   promoCode?: string;
-
 }

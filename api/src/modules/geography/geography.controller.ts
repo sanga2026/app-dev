@@ -1,16 +1,34 @@
 import {
-  Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, ParseUUIDPipe
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { GeographyService } from './geography.service';
 import {
-  CreateCountryDto, UpdateCountryDto,
-  CreateStateDto, UpdateStateDto,
-  CreateTownDto, UpdateTownDto,
-  CreateVillageDto, UpdateVillageDto,
+  CreateCountryDto,
+  UpdateCountryDto,
+  CreateStateDto,
+  UpdateStateDto,
+  CreateTownDto,
+  UpdateTownDto,
+  CreateVillageDto,
+  UpdateVillageDto,
 } from './dto/geography.dto';
 
 @ApiTags('Geography')
@@ -70,13 +88,19 @@ export class GeographyController {
 
   @Post('countries/:countryCode/states')
   @RequirePermissions('geography', 'create')
-  createState(@Param('countryCode') countryCode: string, @Body() dto: CreateStateDto) {
+  createState(
+    @Param('countryCode') countryCode: string,
+    @Body() dto: CreateStateDto,
+  ) {
     return this.service.createState(countryCode, dto);
   }
 
   @Patch('states/:id')
   @RequirePermissions('geography', 'update')
-  updateState(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStateDto) {
+  updateState(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateStateDto,
+  ) {
     return this.service.updateState(id, dto);
   }
 
@@ -95,13 +119,19 @@ export class GeographyController {
 
   @Post('states/:stateId/towns')
   @RequirePermissions('geography', 'create')
-  createTown(@Param('stateId', ParseUUIDPipe) stateId: string, @Body() dto: CreateTownDto) {
+  createTown(
+    @Param('stateId', ParseUUIDPipe) stateId: string,
+    @Body() dto: CreateTownDto,
+  ) {
     return this.service.createTown(stateId, dto);
   }
 
   @Patch('towns/:id')
   @RequirePermissions('geography', 'update')
-  updateTown(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTownDto) {
+  updateTown(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTownDto,
+  ) {
     return this.service.updateTown(id, dto);
   }
 
@@ -120,13 +150,19 @@ export class GeographyController {
 
   @Post('towns/:townId/villages')
   @RequirePermissions('geography', 'create')
-  createVillage(@Param('townId', ParseUUIDPipe) townId: string, @Body() dto: CreateVillageDto) {
+  createVillage(
+    @Param('townId', ParseUUIDPipe) townId: string,
+    @Body() dto: CreateVillageDto,
+  ) {
     return this.service.createVillage(townId, dto);
   }
 
   @Patch('villages/:id')
   @RequirePermissions('geography', 'update')
-  updateVillage(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVillageDto) {
+  updateVillage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateVillageDto,
+  ) {
     return this.service.updateVillage(id, dto);
   }
 

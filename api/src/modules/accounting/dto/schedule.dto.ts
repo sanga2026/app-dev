@@ -4,7 +4,12 @@ import { IsInt, IsOptional, IsBoolean, IsIn, Min, Max } from 'class-validator';
 // literal list (not an @IsEnum against the type, which doesn't exist at
 // runtime since it's a TS string-union, not a real enum) so class-validator
 // has something concrete to check against.
-const JOB_FREQUENCIES = ['DAILY', 'EVERY_12_HOURS', 'EVERY_6_HOURS', 'HOURLY'] as const;
+const JOB_FREQUENCIES = [
+  'DAILY',
+  'EVERY_12_HOURS',
+  'EVERY_6_HOURS',
+  'HOURLY',
+] as const;
 
 /**
  * Replaces the plain `InterestScheduleBody`/`RenewalScheduleBody` TS
@@ -21,40 +26,52 @@ const JOB_FREQUENCIES = ['DAILY', 'EVERY_12_HOURS', 'EVERY_6_HOURS', 'HOURLY'] a
  */
 export class SetInterestScheduleDto {
   @IsInt({ message: 'hour must be a whole number.' })
-  @Min(0) @Max(23, { message: 'hour must be 0-23.' })
+  @Min(0)
+  @Max(23, { message: 'hour must be 0-23.' })
   hour: number;
 
   @IsInt({ message: 'minute must be a whole number.' })
-  @Min(0) @Max(59, { message: 'minute must be 0-59.' })
+  @Min(0)
+  @Max(59, { message: 'minute must be 0-59.' })
   minute: number;
 
   @IsOptional()
-  @IsIn(JOB_FREQUENCIES, { message: `frequency must be one of: ${JOB_FREQUENCIES.join(', ')}` })
+  @IsIn(JOB_FREQUENCIES, {
+    message: `frequency must be one of: ${JOB_FREQUENCIES.join(', ')}`,
+  })
   frequency?: string;
 
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   includeDeposits?: boolean;
 
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   includeLoans?: boolean;
 
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   notifyOnCredit?: boolean;
 }
 
 export class SetRenewalScheduleDto {
   @IsInt({ message: 'hour must be a whole number.' })
-  @Min(0) @Max(23, { message: 'hour must be 0-23.' })
+  @Min(0)
+  @Max(23, { message: 'hour must be 0-23.' })
   hour: number;
 
   @IsInt({ message: 'minute must be a whole number.' })
-  @Min(0) @Max(59, { message: 'minute must be 0-59.' })
+  @Min(0)
+  @Max(59, { message: 'minute must be 0-59.' })
   minute: number;
 
   @IsOptional()
-  @IsIn(JOB_FREQUENCIES, { message: `frequency must be one of: ${JOB_FREQUENCIES.join(', ')}` })
+  @IsIn(JOB_FREQUENCIES, {
+    message: `frequency must be one of: ${JOB_FREQUENCIES.join(', ')}`,
+  })
   frequency?: string;
 
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   notifyOnRenewal?: boolean;
 }

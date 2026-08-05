@@ -9,13 +9,18 @@ import { BankDeploymentStatus } from '../../modules/banks/entities/bank.entity';
  * assertDeployed() rather than re-implementing the DRAFT/ACTIVE check.
  */
 export class BankDeployment {
-  static getStatus(bank: { deploymentStatus?: BankDeploymentStatus | null } | null | undefined): BankDeploymentStatus {
+  static getStatus(
+    bank: { deploymentStatus?: BankDeploymentStatus | null } | null | undefined,
+  ): BankDeploymentStatus {
     return bank?.deploymentStatus === BankDeploymentStatus.DRAFT
       ? BankDeploymentStatus.DRAFT
       : BankDeploymentStatus.ACTIVE;
   }
 
-  static assertDeployed(bank: { name: string; deploymentStatus?: BankDeploymentStatus | null }): void {
+  static assertDeployed(bank: {
+    name: string;
+    deploymentStatus?: BankDeploymentStatus | null;
+  }): void {
     if (this.getStatus(bank) === BankDeploymentStatus.DRAFT) {
       throw new BadRequestException(
         `'${bank.name}' has not been deployed yet. An administrator must complete the bank's deploy checklist (branches, staff, products, number ranges) before banking activities can begin.`,

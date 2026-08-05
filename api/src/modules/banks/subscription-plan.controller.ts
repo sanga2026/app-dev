@@ -1,7 +1,19 @@
 import {
-  Controller, Get, Post, Patch, Body, Param, Query,
-  UseGuards, UseInterceptors, ClassSerializerInterceptor, ForbiddenException,
-  ParseUUIDPipe, ParseBoolPipe, HttpCode, HttpStatus,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  ClassSerializerInterceptor,
+  ForbiddenException,
+  ParseUUIDPipe,
+  ParseBoolPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
@@ -44,7 +56,9 @@ export class SubscriptionPlansController {
 
   private assertPlatform(user: UserEntity): void {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Only platform staff can access the subscription plan catalog.');
+      throw new ForbiddenException(
+        'Only platform staff can access the subscription plan catalog.',
+      );
     }
   }
 
@@ -52,7 +66,8 @@ export class SubscriptionPlansController {
   @RequirePermissions('subscription-plans', 'read')
   @ApiOperation({ summary: 'List the subscription plan catalog' })
   async findAll(
-    @Query('activeOnly', new ParseBoolPipe({ optional: true })) activeOnly: boolean | undefined,
+    @Query('activeOnly', new ParseBoolPipe({ optional: true }))
+    activeOnly: boolean | undefined,
     @CurrentUser() user: UserEntity,
   ) {
     this.assertPlatform(user);
@@ -62,7 +77,10 @@ export class SubscriptionPlansController {
   @Get(':id')
   @RequirePermissions('subscription-plans', 'read')
   @ApiOperation({ summary: 'Fetch a single subscription plan' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     this.assertPlatform(user);
     return await this.plansService.findOne(id);
   }
@@ -71,14 +89,17 @@ export class SubscriptionPlansController {
   @RequirePermissions('subscription-plans', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new subscription plan' })
-  async create(@Body() dto: CreateSubscriptionPlanDto, @CurrentUser() user: UserEntity) {
+  async create(
+    @Body() dto: CreateSubscriptionPlanDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     this.assertPlatform(user);
     return await this.plansService.create(dto, user.id);
   }
 
   @Patch(':id')
   @RequirePermissions('subscription-plans', 'update')
-  @ApiOperation({ summary: 'Update a subscription plan\'s pricing/caps' })
+  @ApiOperation({ summary: "Update a subscription plan's pricing/caps" })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateSubscriptionPlanDto,

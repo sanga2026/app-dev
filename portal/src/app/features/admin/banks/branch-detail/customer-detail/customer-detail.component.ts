@@ -5,7 +5,7 @@ import {
   ChangeDetectorRef, ChangeDetectionStrategy
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, RouterLink, Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
@@ -37,7 +37,7 @@ import { RecordLockService } from '../../../../../shared/services/record-lock.se
   selector: 'app-customer-detail',
   standalone: true,
   imports: [
-    CommonModule, RouterLink, ReactiveFormsModule, TranslateModule,
+    CommonModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
     DigitsOnlyDirective,

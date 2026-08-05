@@ -7,12 +7,22 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { DataSource, EntityManager, Brackets, In } from 'typeorm';
-import { CustomerEntity, KycStatus } from '../customers/entities/customer.entity';
+import {
+  CustomerEntity,
+  KycStatus,
+} from '../customers/entities/customer.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { LoanAuditLogEntity } from '../loans/entities/loan-audit-log.entity';
 import { LoanApprovalLimitEntity } from '../loans/entities/loan-approval-limit.entity';
-import { AccountEntity, AccountType, AccountStatus } from '../accounting/entities/account.entity';
-import { TransactionEntity, TransactionChannel } from '../accounting/entities/transaction.entity';
+import {
+  AccountEntity,
+  AccountType,
+  AccountStatus,
+} from '../accounting/entities/account.entity';
+import {
+  TransactionEntity,
+  TransactionChannel,
+} from '../accounting/entities/transaction.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
@@ -24,7 +34,10 @@ import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { generateReference } from '../../common/utils/reference-generator.util';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { computeAccrual, resolveLoanProduct } from '../loans/loan-interest.util';
+import {
+  computeAccrual,
+  resolveLoanProduct,
+} from '../loans/loan-interest.util';
 import { SystemLogTrail } from '../system-logs/system-logging.service';
 
 @Injectable()
@@ -99,7 +112,10 @@ export class MakerCheckerService {
             // Every customer gets a primary Savings "Wallet" at the onboarding branch
             let walletAccountNumber: string;
             try {
-              walletAccountNumber = await this.nrService.getNextNumber(dto.bankId, 'SAVINGS');
+              walletAccountNumber = await this.nrService.getNextNumber(
+                dto.bankId,
+                'SAVINGS',
+              );
             } catch {
               walletAccountNumber = `SA-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
             }
@@ -133,16 +149,25 @@ export class MakerCheckerService {
         // created under a pre-migration product.
         if (dto.productId) {
           const accountProduct = await manager.findOne(AccountProductEntity, {
-            where: [{ id: dto.productId, bankId: dto.bankId }, { id: dto.productId, bankId: null as any }],
+            where: [
+              { id: dto.productId, bankId: dto.bankId },
+              { id: dto.productId, bankId: null as any },
+            ],
           });
-          const product = accountProduct ?? await manager.findOne(BankProductEntity, {
-            where: { id: dto.productId, bankId: dto.bankId },
-          });
+          const product =
+            accountProduct ??
+            (await manager.findOne(BankProductEntity, {
+              where: { id: dto.productId, bankId: dto.bankId },
+            }));
           if (!product) {
-            throw new NotFoundException('Selected loan product was not found for this bank.');
+            throw new NotFoundException(
+              'Selected loan product was not found for this bank.',
+            );
           }
           if (!product.isActive) {
-            throw new BadRequestException(`Cannot initiate a loan under a disabled product (${product.productName}).`);
+            throw new BadRequestException(
+              `Cannot initiate a loan under a disabled product (${product.productName}).`,
+            );
           }
 
           // Amount/tenure bounds were previously enforced client-side only —
@@ -150,20 +175,42 @@ export class MakerCheckerService {
           // the product's configured limits. Each bound is optional on a
           // product (null = "no limit configured"), so only enforce the
           // ones actually set, exactly matching the frontend's validation.
-          const requestedAmountForGate = Number(dto.requestedAmount ?? dto.loanAmount ?? 0);
-          if (product.minLoanAmount != null && requestedAmountForGate < Number(product.minLoanAmount)) {
-            throw new BadRequestException(`Requested amount is below this product's minimum of ₹${product.minLoanAmount}.`);
+          const requestedAmountForGate = Number(
+            dto.requestedAmount ?? dto.loanAmount ?? 0,
+          );
+          if (
+            product.minLoanAmount != null &&
+            requestedAmountForGate < Number(product.minLoanAmount)
+          ) {
+            throw new BadRequestException(
+              `Requested amount is below this product's minimum of ₹${product.minLoanAmount}.`,
+            );
           }
-          if (product.maxLoanAmount != null && requestedAmountForGate > Number(product.maxLoanAmount)) {
-            throw new BadRequestException(`Requested amount exceeds this product's maximum of ₹${product.maxLoanAmount}.`);
+          if (
+            product.maxLoanAmount != null &&
+            requestedAmountForGate > Number(product.maxLoanAmount)
+          ) {
+            throw new BadRequestException(
+              `Requested amount exceeds this product's maximum of ₹${product.maxLoanAmount}.`,
+            );
           }
           const requestedTermForGate = dto.termInMonths ?? dto.tenureMonths;
           if (requestedTermForGate != null) {
-            if (product.minTenureMonths != null && Number(requestedTermForGate) < Number(product.minTenureMonths)) {
-              throw new BadRequestException(`Requested term is below this product's minimum of ${product.minTenureMonths} months.`);
+            if (
+              product.minTenureMonths != null &&
+              Number(requestedTermForGate) < Number(product.minTenureMonths)
+            ) {
+              throw new BadRequestException(
+                `Requested term is below this product's minimum of ${product.minTenureMonths} months.`,
+              );
             }
-            if (product.maxTenureMonths != null && Number(requestedTermForGate) > Number(product.maxTenureMonths)) {
-              throw new BadRequestException(`Requested term exceeds this product's maximum of ${product.maxTenureMonths} months.`);
+            if (
+              product.maxTenureMonths != null &&
+              Number(requestedTermForGate) > Number(product.maxTenureMonths)
+            ) {
+              throw new BadRequestException(
+                `Requested term exceeds this product's maximum of ${product.maxTenureMonths} months.`,
+              );
             }
           }
         }
@@ -179,19 +226,24 @@ export class MakerCheckerService {
           order: { maxApprovalAmount: 'ASC' },
         });
 
-        const requestedAmount = Number(dto.requestedAmount ?? dto.loanAmount ?? 0);
+        const requestedAmount = Number(
+          dto.requestedAmount ?? dto.loanAmount ?? 0,
+        );
         let initialStatus = 'PENDING';
         let autoApproveNote = '';
         let assignedApproverId: string | null = null;
 
         if (approvalLimits.length === 0) {
           initialStatus = 'APPROVED';
-          autoApproveNote = ' No approval rules are configured for this branch — auto-approved.';
+          autoApproveNote =
+            ' No approval rules are configured for this branch — auto-approved.';
         } else {
           const sufficientApprover = approvalLimits.find(
             (l) => Number(l.maxApprovalAmount) >= requestedAmount,
           );
-          assignedApproverId = sufficientApprover ? sufficientApprover.approverId : null;
+          assignedApproverId = sufficientApprover
+            ? sufficientApprover.approverId
+            : null;
         }
 
         // 3b. Human-readable reference — same sequence pattern as CIF/account/
@@ -226,7 +278,8 @@ export class MakerCheckerService {
           // Only meaningful while PENDING — stays null on an auto-approved
           // loan (initialStatus === 'APPROVED'), since there's no one left
           // to route it to.
-          assignedApproverId: initialStatus === 'PENDING' ? assignedApproverId : null,
+          assignedApproverId:
+            initialStatus === 'PENDING' ? assignedApproverId : null,
           makerId: dto.makerId || 'SYSTEM_MAKER',
           notes: dto.notes,
           documents: dto.documents ?? [],
@@ -242,7 +295,9 @@ export class MakerCheckerService {
           'DRAFT',
           initialStatus,
           dto.makerId,
-          initialStatus === 'APPROVED' ? 'No branch approval rules configured.' : undefined,
+          initialStatus === 'APPROVED'
+            ? 'No branch approval rules configured.'
+            : undefined,
         );
 
         if (initialStatus === 'PENDING') {
@@ -262,13 +317,15 @@ export class MakerCheckerService {
           loanId: savedLoan.id,
           loanNumber: savedLoan.loanNumber,
           status: initialStatus,
-          message: initialStatus === 'APPROVED'
-            ? `Loan ${loanNumber} initiated and auto-approved.${autoApproveNote}`
-            : `Loan ${loanNumber} initiated and pending approver review.`,
+          message:
+            initialStatus === 'APPROVED'
+              ? `Loan ${loanNumber} initiated and auto-approved.${autoApproveNote}`
+              : `Loan ${loanNumber} initiated and pending approver review.`,
         };
       } catch (error) {
         this.logger.error(`[MAKER ERROR] ${getErrorMessage(error)}`);
-        throw error instanceof BadRequestException || error instanceof NotFoundException
+        throw error instanceof BadRequestException ||
+          error instanceof NotFoundException
           ? error
           : new InternalServerErrorException(getErrorMessage(error));
       }
@@ -340,19 +397,25 @@ export class MakerCheckerService {
         );
         return { success: true, message: 'Loan application approved.' };
       } catch (error) {
-        this.logger.error(`[CHECKER ERROR] Approval failed: ${getErrorMessage(error)}`);
+        this.logger.error(
+          `[CHECKER ERROR] Approval failed: ${getErrorMessage(error)}`,
+        );
         throw error;
       }
     });
 
     // Fired only after the transaction has actually committed — notify() never
     // throws, so this can't affect the response above either way.
-    await this.notificationsService.notify(makerId, {
-      type: 'LOAN_APPROVED',
-      title: 'Loan application approved',
-      message: `Loan application ${loanNumber ?? id} was approved.`,
-      link: '/my-tasks',
-    }, requester.id);
+    await this.notificationsService.notify(
+      makerId,
+      {
+        type: 'LOAN_APPROVED',
+        title: 'Loan application approved',
+        message: `Loan application ${loanNumber ?? id} was approved.`,
+        link: '/my-tasks',
+      },
+      requester.id,
+    );
 
     return result;
   }
@@ -387,12 +450,16 @@ export class MakerCheckerService {
       return { success: true, message: 'Loan rejected.' };
     });
 
-    await this.notificationsService.notify(makerId, {
-      type: 'LOAN_REJECTED',
-      title: 'Loan application rejected',
-      message: `Loan application ${loanNumber ?? id} was rejected: ${reason}`,
-      link: '/my-tasks',
-    }, requester.id);
+    await this.notificationsService.notify(
+      makerId,
+      {
+        type: 'LOAN_REJECTED',
+        title: 'Loan application rejected',
+        message: `Loan application ${loanNumber ?? id} was rejected: ${reason}`,
+        link: '/my-tasks',
+      },
+      requester.id,
+    );
 
     return result;
   }
@@ -411,8 +478,15 @@ export class MakerCheckerService {
     const result = await this.dataSource.transaction(async (manager) => {
       try {
         const loan = await this.findAndValidateLoan(manager, id, 'APPROVED');
-        TenantScope.assertBranchAccess(requester, loan.bankId, loan.branchId, 'this loan application');
-        trail.step('Loan validated (APPROVED, scope confirmed)', { loanId: id });
+        TenantScope.assertBranchAccess(
+          requester,
+          loan.bankId,
+          loan.branchId,
+          'this loan application',
+        );
+        trail.step('Loan validated (APPROVED, scope confirmed)', {
+          loanId: id,
+        });
 
         // Logic: Verify target Savings Account exists within the SAME Bank
         // AND is actually ACTIVE — previously this query had no status
@@ -434,7 +508,11 @@ export class MakerCheckerService {
           // active" so the disburser gets an actionable message instead of
           // a generic "no wallet" when the real fix is reactivating it.
           const anyWallet = await manager.findOne(AccountEntity, {
-            where: { customerId: loan.customerId, accountType: AccountType.SAVINGS, bankId: loan.bankId },
+            where: {
+              customerId: loan.customerId,
+              accountType: AccountType.SAVINGS,
+              bankId: loan.bankId,
+            },
           });
           throw new BadRequestException(
             anyWallet
@@ -447,14 +525,18 @@ export class MakerCheckerService {
         // Actual disbursed amount can differ from the sanctioned loanAmount
         // (partial disbursement / part-drawdown facilities) — default to the
         // full sanctioned amount unless the disburser specifies otherwise.
-        const disbursedAmount = Number(body?.disbursedAmount ?? loan.loanAmount);
+        const disbursedAmount = Number(
+          body?.disbursedAmount ?? loan.loanAmount,
+        );
         // A malformed override (non-numeric, negative, zero) previously sailed
         // straight through — NaN comparisons are always false, so the
         // "fees exceed disbursed amount" guard below silently never fired for
         // one, and the bad value would have reached the wallet-credit step
         // and DB insert instead of failing here with a clear message.
         if (!Number.isFinite(disbursedAmount) || disbursedAmount <= 0) {
-          throw new BadRequestException('disbursedAmount must be a positive number.');
+          throw new BadRequestException(
+            'disbursedAmount must be a positive number.',
+          );
         }
 
         // Processing fee + share-credit are configured on the loan's product
@@ -467,28 +549,54 @@ export class MakerCheckerService {
         // omitting the override behaves exactly as before.
         const product = await resolveLoanProduct(manager, loan.productId);
 
-        const computeCharge = (type: 'FLAT' | 'PERCENTAGE' | null, value: number | null): number => {
+        const computeCharge = (
+          type: 'FLAT' | 'PERCENTAGE' | null,
+          value: number | null,
+        ): number => {
           if (!type || value == null) return 0;
-          return Number((type === 'FLAT' ? value : disbursedAmount * (value / 100)).toFixed(2));
+          return Number(
+            (type === 'FLAT' ? value : disbursedAmount * (value / 100)).toFixed(
+              2,
+            ),
+          );
         };
 
-        const processingFee = body?.processingFeeOverride != null
-          ? Number(body.processingFeeOverride)
-          : computeCharge(product?.processingFeeType ?? null, product?.processingFeeValue ?? null);
-        const shareCredit = body?.shareCreditOverride != null
-          ? Number(body.shareCreditOverride)
-          : computeCharge(product?.shareCreditType ?? null, product?.shareCreditValue ?? null);
+        const processingFee =
+          body?.processingFeeOverride != null
+            ? Number(body.processingFeeOverride)
+            : computeCharge(
+                product?.processingFeeType ?? null,
+                product?.processingFeeValue ?? null,
+              );
+        const shareCredit =
+          body?.shareCreditOverride != null
+            ? Number(body.shareCreditOverride)
+            : computeCharge(
+                product?.shareCreditType ?? null,
+                product?.shareCreditValue ?? null,
+              );
 
-        if (!Number.isFinite(processingFee) || processingFee < 0 || !Number.isFinite(shareCredit) || shareCredit < 0) {
-          throw new BadRequestException('processingFeeOverride and shareCreditOverride must be non-negative numbers.');
+        if (
+          !Number.isFinite(processingFee) ||
+          processingFee < 0 ||
+          !Number.isFinite(shareCredit) ||
+          shareCredit < 0
+        ) {
+          throw new BadRequestException(
+            'processingFeeOverride and shareCreditOverride must be non-negative numbers.',
+          );
         }
 
         if (processingFee + shareCredit > disbursedAmount) {
           throw new BadRequestException(
-            'Disbursement Blocked: this product\'s processing fee + share-credit exceed the disbursed amount — check the product configuration.',
+            "Disbursement Blocked: this product's processing fee + share-credit exceed the disbursed amount — check the product configuration.",
           );
         }
-        trail.step('Fees computed', { disbursedAmount, processingFee, shareCredit });
+        trail.step('Fees computed', {
+          disbursedAmount,
+          processingFee,
+          shareCredit,
+        });
 
         // Share-credit requires an existing, active Share Account for this
         // customer at this bank — mirrors the SAVINGS-wallet requirement
@@ -508,14 +616,21 @@ export class MakerCheckerService {
               'Disbursement Blocked: this product credits a Share Account, but the customer has no active Share Account in this bank — open one first.',
             );
           }
-          trail.step('Share account verified', { shareAccountId: shareAccount.id });
+          trail.step('Share account verified', {
+            shareAccountId: shareAccount.id,
+          });
         }
 
-        const netToWallet = Number((disbursedAmount - processingFee - shareCredit).toFixed(2));
+        const netToWallet = Number(
+          (disbursedAmount - processingFee - shareCredit).toFixed(2),
+        );
 
         let loanAccountNumber: string;
         try {
-          loanAccountNumber = await this.nrService.getNextNumber(loan.bankId, 'LOAN_ACCOUNT');
+          loanAccountNumber = await this.nrService.getNextNumber(
+            loan.bankId,
+            'LOAN_ACCOUNT',
+          );
         } catch {
           loanAccountNumber = `LN-${Date.now()}`;
         }
@@ -524,7 +639,9 @@ export class MakerCheckerService {
         // (HOME_LOAN/AUTO_LOAN/etc.) instead of always tagging it
         // PERSONAL_LOAN — falls back to PERSONAL_LOAN only for loan types
         // with no matching AccountType member (e.g. WORKING_CAPITAL).
-        const derivedAccountType = (AccountType as Record<string, AccountType>)[loan.loanType] ?? AccountType.PERSONAL_LOAN;
+        const derivedAccountType =
+          (AccountType as Record<string, AccountType>)[loan.loanType] ??
+          AccountType.PERSONAL_LOAN;
 
         // 1. Create the Loan Account (The debt record) — currentBalance
         // represents principal OWED, mirrored by loan.principalOutstanding below.
@@ -566,14 +683,21 @@ export class MakerCheckerService {
             updatedBy: requester.id,
           }),
         );
-        trail.step('Loan account created', { loanAccountId: loanAccount.id, loanAccountNumber: loanAccount.accountNumber });
+        trail.step('Loan account created', {
+          loanAccountId: loanAccount.id,
+          loanAccountNumber: loanAccount.accountNumber,
+        });
 
         // 2. Credit the customer's wallet with what's actually left after fee
         // + share-credit (previously this method verified the wallet existed
         // but never actually credited it — a pre-existing gap fixed here).
         if (netToWallet > 0) {
-          wallet.currentBalance = Number((Number(wallet.currentBalance) + netToWallet).toFixed(2));
-          wallet.availableBalance = Number((Number(wallet.availableBalance) + netToWallet).toFixed(2));
+          wallet.currentBalance = Number(
+            (Number(wallet.currentBalance) + netToWallet).toFixed(2),
+          );
+          wallet.availableBalance = Number(
+            (Number(wallet.availableBalance) + netToWallet).toFixed(2),
+          );
           wallet.lastTransactionDate = new Date();
           wallet.updatedBy = requester.id;
           await manager.save(wallet);
@@ -598,8 +722,12 @@ export class MakerCheckerService {
 
         // 3. Credit the Share Account, if this product has a share-credit rule.
         if (shareAccount && shareCredit > 0) {
-          shareAccount.currentBalance = Number((Number(shareAccount.currentBalance) + shareCredit).toFixed(2));
-          shareAccount.availableBalance = Number((Number(shareAccount.availableBalance) + shareCredit).toFixed(2));
+          shareAccount.currentBalance = Number(
+            (Number(shareAccount.currentBalance) + shareCredit).toFixed(2),
+          );
+          shareAccount.availableBalance = Number(
+            (Number(shareAccount.availableBalance) + shareCredit).toFixed(2),
+          );
           shareAccount.lastTransactionDate = new Date();
           shareAccount.updatedBy = requester.id;
           await manager.save(shareAccount);
@@ -629,21 +757,34 @@ export class MakerCheckerService {
         // application) — this is what finally makes availableBalance =
         // currentBalance - lienAmount a real invariant instead of a comment.
         if (loan.linkedDepositAccountId) {
-          const linkedDeposit = await manager.findOne(AccountEntity, { where: { id: loan.linkedDepositAccountId, bankId: loan.bankId } });
+          const linkedDeposit = await manager.findOne(AccountEntity, {
+            where: { id: loan.linkedDepositAccountId, bankId: loan.bankId },
+          });
           if (!linkedDeposit || linkedDeposit.status !== AccountStatus.ACTIVE) {
-            throw new BadRequestException('Disbursement Blocked: the linked deposit account is no longer active.');
+            throw new BadRequestException(
+              'Disbursement Blocked: the linked deposit account is no longer active.',
+            );
           }
-          const maxBorrowable = Number(linkedDeposit.currentBalance) * 0.90;
+          const maxBorrowable = Number(linkedDeposit.currentBalance) * 0.9;
           if (disbursedAmount > maxBorrowable) {
             throw new BadRequestException(
               `Disbursement Blocked: disbursed amount exceeds 90% of the linked deposit's current balance (max: ₹${maxBorrowable.toFixed(2)}).`,
             );
           }
-          linkedDeposit.lienAmount = Number((Number(linkedDeposit.lienAmount) + disbursedAmount).toFixed(2));
-          linkedDeposit.availableBalance = Number((Number(linkedDeposit.availableBalance) - disbursedAmount).toFixed(2));
+          linkedDeposit.lienAmount = Number(
+            (Number(linkedDeposit.lienAmount) + disbursedAmount).toFixed(2),
+          );
+          linkedDeposit.availableBalance = Number(
+            (Number(linkedDeposit.availableBalance) - disbursedAmount).toFixed(
+              2,
+            ),
+          );
           linkedDeposit.updatedBy = requester.id;
           await manager.save(linkedDeposit);
-          trail.step('Deposit lien placed', { linkedDepositAccountId: linkedDeposit.id, disbursedAmount });
+          trail.step('Deposit lien placed', {
+            linkedDepositAccountId: linkedDeposit.id,
+            disbursedAmount,
+          });
         }
 
         // 4. Update loan status + interest-accrual/fee/share-credit snapshots
@@ -671,9 +812,13 @@ export class MakerCheckerService {
         // tenure-unit convention the Apply-for-Loan form and every loan/
         // account display now use (see isDailyLoanFrequency()).
         loan.dueDate = loan.tenureMonths
-          ? (product?.interestAccrualFrequency === 'DAILY'
-              ? new Date(disbursedAt.getTime() + loan.tenureMonths * 86400000)
-              : new Date(disbursedAt.getFullYear(), disbursedAt.getMonth() + loan.tenureMonths, disbursedAt.getDate()))
+          ? product?.interestAccrualFrequency === 'DAILY'
+            ? new Date(disbursedAt.getTime() + loan.tenureMonths * 86400000)
+            : new Date(
+                disbursedAt.getFullYear(),
+                disbursedAt.getMonth() + loan.tenureMonths,
+                disbursedAt.getDate(),
+              )
           : null;
         await manager.save(loan);
         makerId = loan.makerId;
@@ -700,17 +845,22 @@ export class MakerCheckerService {
         };
       } catch (error: any) {
         this.logger.error(`[DISBURSE ERROR] ${getErrorMessage(error)}`);
-        if (error && typeof error === 'object') error.systemLogBreadcrumbs = trail.steps;
+        if (error && typeof error === 'object')
+          error.systemLogBreadcrumbs = trail.steps;
         throw error;
       }
     });
 
-    await this.notificationsService.notify(makerId, {
-      type: 'LOAN_DISBURSED',
-      title: 'Loan disbursed',
-      message: `Loan application ${loanNumber ?? id} has been disbursed.`,
-      link: '/my-tasks',
-    }, requester.id);
+    await this.notificationsService.notify(
+      makerId,
+      {
+        type: 'LOAN_DISBURSED',
+        title: 'Loan disbursed',
+        message: `Loan application ${loanNumber ?? id} has been disbursed.`,
+        link: '/my-tasks',
+      },
+      requester.id,
+    );
 
     return result;
   }
@@ -730,22 +880,35 @@ export class MakerCheckerService {
   async recordRepayment(id: string, body: any, requester: UserEntity) {
     const result = await this.dataSource.transaction(async (manager) => {
       const loan = await this.findAndValidateLoan(manager, id, 'DISBURSED');
-      TenantScope.assertBranchAccess(requester, loan.bankId, loan.branchId, 'this loan application');
+      TenantScope.assertBranchAccess(
+        requester,
+        loan.bankId,
+        loan.branchId,
+        'this loan application',
+      );
 
       if (!loan.loanAccountId) {
-        throw new BadRequestException('This loan has no associated loan account to repay against.');
+        throw new BadRequestException(
+          'This loan has no associated loan account to repay against.',
+        );
       }
-      const account = await manager.findOne(AccountEntity, { where: { id: loan.loanAccountId } });
+      const account = await manager.findOne(AccountEntity, {
+        where: { id: loan.loanAccountId },
+      });
       if (!account) {
         throw new NotFoundException('Loan account not found.');
       }
       if (account.status !== AccountStatus.ACTIVE) {
-        throw new BadRequestException(`Cannot post a repayment against an account with status: ${account.status}.`);
+        throw new BadRequestException(
+          `Cannot post a repayment against an account with status: ${account.status}.`,
+        );
       }
 
       const amount = Number(body?.amount);
       if (!amount || amount <= 0) {
-        throw new BadRequestException('Repayment amount must be a positive number.');
+        throw new BadRequestException(
+          'Repayment amount must be a positive number.',
+        );
       }
 
       let interestPaid = 0;
@@ -760,19 +923,30 @@ export class MakerCheckerService {
 
       if (loan.principalOutstanding != null) {
         const product = await resolveLoanProduct(manager, loan.productId);
-        const { newInterestOutstanding, newLastAccrualDate } = computeAccrual(loan, product, new Date());
+        const { newInterestOutstanding, newLastAccrualDate } = computeAccrual(
+          loan,
+          product,
+          new Date(),
+        );
 
-        const totalOutstanding = Number(loan.principalOutstanding) + newInterestOutstanding;
+        const totalOutstanding =
+          Number(loan.principalOutstanding) + newInterestOutstanding;
         if (amount > totalOutstanding) {
           throw new BadRequestException(
             `Payment of ₹${amount} exceeds total outstanding (₹${totalOutstanding.toFixed(2)}) — cannot overpay.`,
           );
         }
 
-        interestPaid = Number(Math.min(amount, newInterestOutstanding).toFixed(2));
+        interestPaid = Number(
+          Math.min(amount, newInterestOutstanding).toFixed(2),
+        );
         principalPaid = Number((amount - interestPaid).toFixed(2));
-        remainingInterest = Number((newInterestOutstanding - interestPaid).toFixed(2));
-        remainingPrincipal = Number((Number(loan.principalOutstanding) - principalPaid).toFixed(2));
+        remainingInterest = Number(
+          (newInterestOutstanding - interestPaid).toFixed(2),
+        );
+        remainingPrincipal = Number(
+          (Number(loan.principalOutstanding) - principalPaid).toFixed(2),
+        );
 
         loan.interestOutstanding = remainingInterest;
         loan.principalOutstanding = remainingPrincipal;
@@ -783,12 +957,27 @@ export class MakerCheckerService {
         // full (no proportional partial release) so the deposit becomes
         // freely withdrawable/closable again, exactly as before it secured
         // this loan.
-        if (loan.linkedDepositAccountId && remainingPrincipal === 0 && remainingInterest === 0) {
-          const linkedDeposit = await manager.findOne(AccountEntity, { where: { id: loan.linkedDepositAccountId } });
+        if (
+          loan.linkedDepositAccountId &&
+          remainingPrincipal === 0 &&
+          remainingInterest === 0
+        ) {
+          const linkedDeposit = await manager.findOne(AccountEntity, {
+            where: { id: loan.linkedDepositAccountId },
+          });
           if (linkedDeposit) {
             const releaseAmount = Number(loan.disbursedAmount ?? 0);
-            linkedDeposit.lienAmount = Number(Math.max(0, Number(linkedDeposit.lienAmount) - releaseAmount).toFixed(2));
-            linkedDeposit.availableBalance = Number((Number(linkedDeposit.availableBalance) + releaseAmount).toFixed(2));
+            linkedDeposit.lienAmount = Number(
+              Math.max(
+                0,
+                Number(linkedDeposit.lienAmount) - releaseAmount,
+              ).toFixed(2),
+            );
+            linkedDeposit.availableBalance = Number(
+              (Number(linkedDeposit.availableBalance) + releaseAmount).toFixed(
+                2,
+              ),
+            );
             linkedDeposit.updatedBy = requester.id;
             await manager.save(linkedDeposit);
           }
@@ -808,8 +997,12 @@ export class MakerCheckerService {
           `Insufficient outstanding principal balance. Available: ₹${account.availableBalance}, Requested: ₹${principalPaid}.`,
         );
       }
-      account.currentBalance = Number((Number(account.currentBalance) - principalPaid).toFixed(2));
-      account.availableBalance = Number((Number(account.availableBalance) - principalPaid).toFixed(2));
+      account.currentBalance = Number(
+        (Number(account.currentBalance) - principalPaid).toFixed(2),
+      );
+      account.availableBalance = Number(
+        (Number(account.availableBalance) - principalPaid).toFixed(2),
+      );
       account.lastTransactionDate = new Date();
       account.updatedBy = requester.id;
       await manager.save(account);
@@ -823,7 +1016,8 @@ export class MakerCheckerService {
           amount,
           note: body?.note ?? 'Loan repayment',
           reference: body?.reference ?? loan.loanNumber ?? undefined,
-          channel: (body?.channel as TransactionChannel) ?? TransactionChannel.BRANCH,
+          channel:
+            (body?.channel as TransactionChannel) ?? TransactionChannel.BRANCH,
           valueDate: new Date(),
           runningBalanceSnapshot: account.currentBalance,
           interestComponent: hasRealSplit ? interestPaid : null,
@@ -833,7 +1027,13 @@ export class MakerCheckerService {
         }),
       );
 
-      return { success: true, interestPaid, principalPaid, remainingPrincipal, remainingInterest };
+      return {
+        success: true,
+        interestPaid,
+        principalPaid,
+        remainingPrincipal,
+        remainingInterest,
+      };
     });
 
     return result;
@@ -869,164 +1069,239 @@ export class MakerCheckerService {
   async settleLoan(id: string, body: any, requester: UserEntity) {
     const mode = body?.mode;
     if (!['FULL', 'INTEREST_ONLY', 'PRINCIPAL_ONLY'].includes(mode)) {
-      throw new BadRequestException('mode must be one of FULL, INTEREST_ONLY, PRINCIPAL_ONLY.');
+      throw new BadRequestException(
+        'mode must be one of FULL, INTEREST_ONLY, PRINCIPAL_ONLY.',
+      );
     }
 
     const trail = new SystemLogTrail();
     const result = await this.dataSource.transaction(async (manager) => {
-     try {
-      const loan = await this.findAndValidateLoan(manager, id, 'DISBURSED');
-      TenantScope.assertBranchAccess(requester, loan.bankId, loan.branchId, 'this loan application');
-      trail.step('Loan validated (DISBURSED, scope confirmed)', { loanId: id, mode });
+      try {
+        const loan = await this.findAndValidateLoan(manager, id, 'DISBURSED');
+        TenantScope.assertBranchAccess(
+          requester,
+          loan.bankId,
+          loan.branchId,
+          'this loan application',
+        );
+        trail.step('Loan validated (DISBURSED, scope confirmed)', {
+          loanId: id,
+          mode,
+        });
 
-      if (!loan.loanAccountId) {
-        throw new BadRequestException('This loan has no associated loan account to settle.');
-      }
-      const account = await manager.findOne(AccountEntity, { where: { id: loan.loanAccountId } });
-      if (!account) {
-        throw new NotFoundException('Loan account not found.');
-      }
-      if (account.status !== AccountStatus.ACTIVE) {
-        throw new BadRequestException(`Cannot settle a loan against an account with status: ${account.status}.`);
-      }
-      if (loan.principalOutstanding == null) {
-        throw new BadRequestException('This loan predates the accrual model and cannot be settled through this action.');
-      }
-      trail.step('Loan account verified', { loanAccountId: account.id });
-
-      const product = await resolveLoanProduct(manager, loan.productId);
-      const { newInterestOutstanding, newLastAccrualDate } = computeAccrual(loan, product, new Date());
-      const principalOutstanding = Number(loan.principalOutstanding);
-      trail.step('Accrual computed', { newInterestOutstanding, principalOutstanding });
-
-      let interestPaid = 0;
-      let principalPaid = 0;
-      let foreclosureCharge = 0;
-
-      if (mode === 'FULL') {
-        interestPaid = newInterestOutstanding;
-        principalPaid = principalOutstanding;
-        const foreclosureChargePercent = product?.foreclosureChargePercent ?? 0;
-        foreclosureCharge = foreclosureChargePercent
-          ? Number((principalOutstanding * (foreclosureChargePercent / 100)).toFixed(2))
-          : 0;
-      } else if (mode === 'INTEREST_ONLY') {
-        if (newInterestOutstanding <= 0) {
-          throw new BadRequestException('There is no accrued interest to pay on this loan right now.');
-        }
-        const requested = Number(body?.amount);
-        if (!Number.isFinite(requested) || requested <= 0) {
-          throw new BadRequestException('Enter a valid amount greater than ₹0.');
-        }
-        if (requested > newInterestOutstanding) {
+        if (!loan.loanAccountId) {
           throw new BadRequestException(
-            `Amount cannot exceed the outstanding interest of ₹${newInterestOutstanding.toFixed(2)}.`,
+            'This loan has no associated loan account to settle.',
           );
         }
-        interestPaid = Number(requested.toFixed(2));
-      } else {
-        // PRINCIPAL_ONLY — always the full remaining principal, never a
-        // client-supplied amount; interest is deliberately left outstanding.
-        principalPaid = principalOutstanding;
-      }
-
-      trail.step('Settlement amounts determined', { mode, interestPaid, principalPaid, foreclosureCharge });
-      const totalAmount = Number((interestPaid + principalPaid + foreclosureCharge).toFixed(2));
-      // Same shadow-ledger rule as recordRepayment() above: the account's
-      // balance mirrors principalOutstanding only, never interest or the
-      // foreclosure charge, so it's checked/decremented against
-      // principalPaid — NOT totalAmount. An interest-only settlement
-      // (principalPaid: 0) correctly leaves it untouched here.
-      if (principalPaid > Number(account.availableBalance)) {
-        throw new BadRequestException(
-          `Insufficient outstanding principal balance. Available: ₹${account.availableBalance}, Required: ₹${principalPaid}.`,
-        );
-      }
-
-      trail.step('Balance check passed');
-      const remainingInterest = Number((newInterestOutstanding - interestPaid).toFixed(2));
-      const remainingPrincipal = Number((principalOutstanding - principalPaid).toFixed(2));
-
-      loan.interestOutstanding = remainingInterest;
-      loan.principalOutstanding = remainingPrincipal;
-      loan.lastInterestAccrualDate = newLastAccrualDate;
-
-      const closed = mode === 'FULL';
-      if (closed) {
-        loan.status = 'CLOSED';
-        loan.foreclosureChargeApplied = foreclosureCharge;
-      }
-      await manager.save(loan);
-      trail.step('Loan record updated', { remainingPrincipal, remainingInterest, closed });
-
-      // Loan Against Deposit: once fully paid off, release the lien in full —
-      // same logic as recordRepayment().
-      if (loan.linkedDepositAccountId && remainingPrincipal === 0 && remainingInterest === 0) {
-        const linkedDeposit = await manager.findOne(AccountEntity, { where: { id: loan.linkedDepositAccountId } });
-        if (linkedDeposit) {
-          const releaseAmount = Number(loan.disbursedAmount ?? 0);
-          linkedDeposit.lienAmount = Number(Math.max(0, Number(linkedDeposit.lienAmount) - releaseAmount).toFixed(2));
-          linkedDeposit.availableBalance = Number((Number(linkedDeposit.availableBalance) + releaseAmount).toFixed(2));
-          linkedDeposit.updatedBy = requester.id;
-          await manager.save(linkedDeposit);
+        const account = await manager.findOne(AccountEntity, {
+          where: { id: loan.loanAccountId },
+        });
+        if (!account) {
+          throw new NotFoundException('Loan account not found.');
         }
+        if (account.status !== AccountStatus.ACTIVE) {
+          throw new BadRequestException(
+            `Cannot settle a loan against an account with status: ${account.status}.`,
+          );
+        }
+        if (loan.principalOutstanding == null) {
+          throw new BadRequestException(
+            'This loan predates the accrual model and cannot be settled through this action.',
+          );
+        }
+        trail.step('Loan account verified', { loanAccountId: account.id });
+
+        const product = await resolveLoanProduct(manager, loan.productId);
+        const { newInterestOutstanding, newLastAccrualDate } = computeAccrual(
+          loan,
+          product,
+          new Date(),
+        );
+        const principalOutstanding = Number(loan.principalOutstanding);
+        trail.step('Accrual computed', {
+          newInterestOutstanding,
+          principalOutstanding,
+        });
+
+        let interestPaid = 0;
+        let principalPaid = 0;
+        let foreclosureCharge = 0;
+
+        if (mode === 'FULL') {
+          interestPaid = newInterestOutstanding;
+          principalPaid = principalOutstanding;
+          const foreclosureChargePercent =
+            product?.foreclosureChargePercent ?? 0;
+          foreclosureCharge = foreclosureChargePercent
+            ? Number(
+                (
+                  principalOutstanding *
+                  (foreclosureChargePercent / 100)
+                ).toFixed(2),
+              )
+            : 0;
+        } else if (mode === 'INTEREST_ONLY') {
+          if (newInterestOutstanding <= 0) {
+            throw new BadRequestException(
+              'There is no accrued interest to pay on this loan right now.',
+            );
+          }
+          const requested = Number(body?.amount);
+          if (!Number.isFinite(requested) || requested <= 0) {
+            throw new BadRequestException(
+              'Enter a valid amount greater than ₹0.',
+            );
+          }
+          if (requested > newInterestOutstanding) {
+            throw new BadRequestException(
+              `Amount cannot exceed the outstanding interest of ₹${newInterestOutstanding.toFixed(2)}.`,
+            );
+          }
+          interestPaid = Number(requested.toFixed(2));
+        } else {
+          // PRINCIPAL_ONLY — always the full remaining principal, never a
+          // client-supplied amount; interest is deliberately left outstanding.
+          principalPaid = principalOutstanding;
+        }
+
+        trail.step('Settlement amounts determined', {
+          mode,
+          interestPaid,
+          principalPaid,
+          foreclosureCharge,
+        });
+        const totalAmount = Number(
+          (interestPaid + principalPaid + foreclosureCharge).toFixed(2),
+        );
+        // Same shadow-ledger rule as recordRepayment() above: the account's
+        // balance mirrors principalOutstanding only, never interest or the
+        // foreclosure charge, so it's checked/decremented against
+        // principalPaid — NOT totalAmount. An interest-only settlement
+        // (principalPaid: 0) correctly leaves it untouched here.
+        if (principalPaid > Number(account.availableBalance)) {
+          throw new BadRequestException(
+            `Insufficient outstanding principal balance. Available: ₹${account.availableBalance}, Required: ₹${principalPaid}.`,
+          );
+        }
+
+        trail.step('Balance check passed');
+        const remainingInterest = Number(
+          (newInterestOutstanding - interestPaid).toFixed(2),
+        );
+        const remainingPrincipal = Number(
+          (principalOutstanding - principalPaid).toFixed(2),
+        );
+
+        loan.interestOutstanding = remainingInterest;
+        loan.principalOutstanding = remainingPrincipal;
+        loan.lastInterestAccrualDate = newLastAccrualDate;
+
+        const closed = mode === 'FULL';
+        if (closed) {
+          loan.status = 'CLOSED';
+          loan.foreclosureChargeApplied = foreclosureCharge;
+        }
+        await manager.save(loan);
+        trail.step('Loan record updated', {
+          remainingPrincipal,
+          remainingInterest,
+          closed,
+        });
+
+        // Loan Against Deposit: once fully paid off, release the lien in full —
+        // same logic as recordRepayment().
+        if (
+          loan.linkedDepositAccountId &&
+          remainingPrincipal === 0 &&
+          remainingInterest === 0
+        ) {
+          const linkedDeposit = await manager.findOne(AccountEntity, {
+            where: { id: loan.linkedDepositAccountId },
+          });
+          if (linkedDeposit) {
+            const releaseAmount = Number(loan.disbursedAmount ?? 0);
+            linkedDeposit.lienAmount = Number(
+              Math.max(
+                0,
+                Number(linkedDeposit.lienAmount) - releaseAmount,
+              ).toFixed(2),
+            );
+            linkedDeposit.availableBalance = Number(
+              (Number(linkedDeposit.availableBalance) + releaseAmount).toFixed(
+                2,
+              ),
+            );
+            linkedDeposit.updatedBy = requester.id;
+            await manager.save(linkedDeposit);
+          }
+        }
+
+        account.currentBalance = Number(
+          (Number(account.currentBalance) - principalPaid).toFixed(2),
+        );
+        account.availableBalance = Number(
+          (Number(account.availableBalance) - principalPaid).toFixed(2),
+        );
+        account.lastTransactionDate = new Date();
+        account.updatedBy = requester.id;
+        if (closed) {
+          account.status = AccountStatus.CLOSED;
+          account.closedAt = new Date();
+        }
+        await manager.save(account);
+        trail.step('Loan account balance updated', {
+          newBalance: account.currentBalance,
+          closed,
+        });
+
+        const noteByMode: Record<string, string> = {
+          FULL: 'Loan closed — full settlement',
+          INTEREST_ONLY: 'Loan settlement — interest-only repayment',
+          PRINCIPAL_ONLY: 'Loan settlement — principal-only repayment',
+        };
+        await manager.save(
+          manager.create(TransactionEntity, {
+            accountId: account.id,
+            bankId: loan.bankId,
+            transactionNumber: generateReference('TXN'),
+            type: 'DEBIT',
+            amount: totalAmount,
+            note: noteByMode[mode],
+            reference: loan.loanNumber ?? undefined,
+            channel:
+              (body?.channel as TransactionChannel) ??
+              TransactionChannel.BRANCH,
+            valueDate: new Date(),
+            runningBalanceSnapshot: account.currentBalance,
+            // Always a real computed split here (unlike recordRepayment()) —
+            // the guard above already rejects any loan predating the accrual
+            // model before reaching this point. Foreclosure charge is a fee,
+            // deliberately excluded from both components.
+            interestComponent: interestPaid,
+            principalComponent: principalPaid,
+            createdBy: requester.id,
+            updatedBy: requester.id,
+          }),
+        );
+        trail.step('Settlement transaction posted', { totalAmount });
+
+        return {
+          success: true,
+          mode,
+          interestPaid,
+          principalPaid,
+          foreclosureCharge,
+          totalAmount,
+          remainingPrincipal,
+          remainingInterest,
+          closed,
+        };
+      } catch (error: any) {
+        if (error && typeof error === 'object')
+          error.systemLogBreadcrumbs = trail.steps;
+        throw error;
       }
-
-      account.currentBalance = Number((Number(account.currentBalance) - principalPaid).toFixed(2));
-      account.availableBalance = Number((Number(account.availableBalance) - principalPaid).toFixed(2));
-      account.lastTransactionDate = new Date();
-      account.updatedBy = requester.id;
-      if (closed) {
-        account.status = AccountStatus.CLOSED;
-        account.closedAt = new Date();
-      }
-      await manager.save(account);
-      trail.step('Loan account balance updated', { newBalance: account.currentBalance, closed });
-
-      const noteByMode: Record<string, string> = {
-        FULL: 'Loan closed — full settlement',
-        INTEREST_ONLY: 'Loan settlement — interest-only repayment',
-        PRINCIPAL_ONLY: 'Loan settlement — principal-only repayment',
-      };
-      await manager.save(
-        manager.create(TransactionEntity, {
-          accountId: account.id,
-          bankId: loan.bankId,
-          transactionNumber: generateReference('TXN'),
-          type: 'DEBIT',
-          amount: totalAmount,
-          note: noteByMode[mode],
-          reference: loan.loanNumber ?? undefined,
-          channel: (body?.channel as TransactionChannel) ?? TransactionChannel.BRANCH,
-          valueDate: new Date(),
-          runningBalanceSnapshot: account.currentBalance,
-          // Always a real computed split here (unlike recordRepayment()) —
-          // the guard above already rejects any loan predating the accrual
-          // model before reaching this point. Foreclosure charge is a fee,
-          // deliberately excluded from both components.
-          interestComponent: interestPaid,
-          principalComponent: principalPaid,
-          createdBy: requester.id,
-          updatedBy: requester.id,
-        }),
-      );
-      trail.step('Settlement transaction posted', { totalAmount });
-
-      return {
-        success: true,
-        mode,
-        interestPaid,
-        principalPaid,
-        foreclosureCharge,
-        totalAmount,
-        remainingPrincipal,
-        remainingInterest,
-        closed,
-      };
-     } catch (error: any) {
-       if (error && typeof error === 'object') error.systemLogBreadcrumbs = trail.steps;
-       throw error;
-     }
     });
 
     return result;
@@ -1070,7 +1345,15 @@ export class MakerCheckerService {
    */
   async findAllGlobal(
     user: UserEntity,
-    filters: { limit: number; offset: number; search?: string; status?: string; loanType?: string; bankId?: string; branchId?: string },
+    filters: {
+      limit: number;
+      offset: number;
+      search?: string;
+      status?: string;
+      loanType?: string;
+      bankId?: string;
+      branchId?: string;
+    },
   ): Promise<{ data: LoanApplicationEntity[]; total: number }> {
     const query = this.dataSource
       .getRepository(LoanApplicationEntity)
@@ -1089,10 +1372,21 @@ export class MakerCheckerService {
       // AccountProductEntity system + legacy BankProductEntity) since a
       // loan's productId may point at either depending on when it was
       // created — COALESCE picks whichever one actually has a matching row.
-      .leftJoin(AccountProductEntity, 'apProduct', 'apProduct.id = loan."productId"')
-      .leftJoin(BankProductEntity, 'bpProduct', 'bpProduct.id = loan."productId"')
+      .leftJoin(
+        AccountProductEntity,
+        'apProduct',
+        'apProduct.id = loan."productId"',
+      )
+      .leftJoin(
+        BankProductEntity,
+        'bpProduct',
+        'bpProduct.id = loan."productId"',
+      )
       .addSelect('COALESCE("apProduct"."id", "bpProduct"."id")', 'product_id')
-      .addSelect('COALESCE("apProduct"."productName", "bpProduct"."productName")', 'product_productName');
+      .addSelect(
+        'COALESCE("apProduct"."productName", "bpProduct"."productName")',
+        'product_productName',
+      );
 
     if (!TenantScope.isPlatformUser(user)) {
       query.andWhere('loan.bankId = :bankId', { bankId: user.bankId });
@@ -1100,9 +1394,16 @@ export class MakerCheckerService {
       query.andWhere('loan.bankId = :bankId', { bankId: filters.bankId });
     }
 
-    if (filters.branchId) query.andWhere('loan.branchId = :branchId', { branchId: filters.branchId });
-    if (filters.status) query.andWhere('loan.status = :status', { status: filters.status });
-    if (filters.loanType) query.andWhere('loan.loanType = :loanType', { loanType: filters.loanType });
+    if (filters.branchId)
+      query.andWhere('loan.branchId = :branchId', {
+        branchId: filters.branchId,
+      });
+    if (filters.status)
+      query.andWhere('loan.status = :status', { status: filters.status });
+    if (filters.loanType)
+      query.andWhere('loan.loanType = :loanType', {
+        loanType: filters.loanType,
+      });
     if (filters.search) {
       const term = `%${filters.search.trim()}%`;
       query.andWhere(
@@ -1124,9 +1425,15 @@ export class MakerCheckerService {
 
     const data = entities.map((loan, i) => ({
       ...loan,
-      branch: raw[i]?.branch_id ? { id: raw[i].branch_id, name: raw[i].branch_name } : null,
-      bank: raw[i]?.bank_id ? { id: raw[i].bank_id, name: raw[i].bank_name } : null,
-      product: raw[i]?.product_id ? { id: raw[i].product_id, productName: raw[i].product_productName } : null,
+      branch: raw[i]?.branch_id
+        ? { id: raw[i].branch_id, name: raw[i].branch_name }
+        : null,
+      bank: raw[i]?.bank_id
+        ? { id: raw[i].bank_id, name: raw[i].bank_name }
+        : null,
+      product: raw[i]?.product_id
+        ? { id: raw[i].product_id, productName: raw[i].product_productName }
+        : null,
     })) as unknown as LoanApplicationEntity[];
 
     return { data, total };
@@ -1157,8 +1464,16 @@ export class MakerCheckerService {
       .addSelect(['disburser.id', 'disburser.firstName', 'disburser.lastName'])
       // Informational only — who the maker reports to, so an approver can
       // see at a glance whether this came from one of their own reports.
-      .leftJoin(UserEntity, 'makerManager', 'makerManager.id = maker."reportsToUserId"')
-      .addSelect(['makerManager.id', 'makerManager.firstName', 'makerManager.lastName'])
+      .leftJoin(
+        UserEntity,
+        'makerManager',
+        'makerManager.id = maker."reportsToUserId"',
+      )
+      .addSelect([
+        'makerManager.id',
+        'makerManager.firstName',
+        'makerManager.lastName',
+      ])
       .where('loan.id = :id', { id });
 
     if (!TenantScope.isPlatformUser(user)) {
@@ -1167,9 +1482,15 @@ export class MakerCheckerService {
 
     const { entities, raw } = await query.getRawAndEntities();
     const loan = entities[0];
-    if (!loan) throw new NotFoundException('Loan not found or access restricted.');
+    if (!loan)
+      throw new NotFoundException('Loan not found or access restricted.');
 
-    TenantScope.assertBranchAccess(user, loan.bankId, loan.branchId, 'this loan application');
+    TenantScope.assertBranchAccess(
+      user,
+      loan.bankId,
+      loan.branchId,
+      'this loan application',
+    );
 
     // While PENDING, surface exactly who this loan is routed to — directly
     // answers "who will approve it" instead of leaving the maker to guess or
@@ -1187,14 +1508,18 @@ export class MakerCheckerService {
         .createQueryBuilder('limit')
         .leftJoin(UserEntity, 'approver', 'approver.id = "limit"."approverId"')
         .addSelect(['approver.firstName', 'approver.lastName'])
-        .where('"limit"."approverId" = :approverId', { approverId: loan.assignedApproverId })
+        .where('"limit"."approverId" = :approverId', {
+          approverId: loan.assignedApproverId,
+        })
         .andWhere('"limit"."branchId" = :branchId', { branchId: loan.branchId })
         .getRawOne();
       if (limit) {
-        pendingApprovers = [{
-          name: `${limit.approver_firstName} ${limit.approver_lastName}`,
-          maxApprovalAmount: parseFloat(limit.limit_maxApprovalAmount),
-        }];
+        pendingApprovers = [
+          {
+            name: `${limit.approver_firstName} ${limit.approver_lastName}`,
+            maxApprovalAmount: parseFloat(limit.limit_maxApprovalAmount),
+          },
+        ];
       }
     }
 
@@ -1213,44 +1538,89 @@ export class MakerCheckerService {
     // what backs the `product` field in the response below, replacing the
     // old single-table raw-SQL join so pending/approved loans still show
     // their configured product's terms, whichever product system it's from.
-    const productConfig = await resolveLoanProduct(this.dataSource.manager, loan.productId);
+    const productConfig = await resolveLoanProduct(
+      this.dataSource.manager,
+      loan.productId,
+    );
     if (loan.status === 'DISBURSED' && loan.principalOutstanding != null) {
       const accrual = computeAccrual(loan, productConfig, new Date());
       principalOutstanding = Number(loan.principalOutstanding);
       interestOutstanding = accrual.newInterestOutstanding;
-      totalOutstanding = Number((principalOutstanding + interestOutstanding).toFixed(2));
+      totalOutstanding = Number(
+        (principalOutstanding + interestOutstanding).toFixed(2),
+      );
     }
 
     // Loan Against Deposit — surface which deposit secures this loan.
-    let linkedDeposit: { accountNumber: string; currentBalance: number; lienAmount: number } | null = null;
+    let linkedDeposit: {
+      accountNumber: string;
+      currentBalance: number;
+      lienAmount: number;
+    } | null = null;
     if (loan.linkedDepositAccountId) {
-      const deposit = await this.dataSource.getRepository(AccountEntity).findOne({ where: { id: loan.linkedDepositAccountId } });
+      const deposit = await this.dataSource
+        .getRepository(AccountEntity)
+        .findOne({ where: { id: loan.linkedDepositAccountId } });
       if (deposit) {
-        linkedDeposit = { accountNumber: deposit.accountNumber, currentBalance: Number(deposit.currentBalance), lienAmount: Number(deposit.lienAmount) };
+        linkedDeposit = {
+          accountNumber: deposit.accountNumber,
+          currentBalance: Number(deposit.currentBalance),
+          lienAmount: Number(deposit.lienAmount),
+        };
       }
     }
 
     return {
       ...loan,
-      branch: raw[0]?.branch_id ? { id: raw[0].branch_id, name: raw[0].branch_name } : null,
-      bank: raw[0]?.bank_id ? { id: raw[0].bank_id, name: raw[0].bank_name } : null,
-      maker: raw[0]?.maker_id ? { id: raw[0].maker_id, firstName: raw[0].maker_firstName, lastName: raw[0].maker_lastName } : null,
-      checker: raw[0]?.checker_id ? { id: raw[0].checker_id, firstName: raw[0].checker_firstName, lastName: raw[0].checker_lastName } : null,
-      disburser: raw[0]?.disburser_id ? { id: raw[0].disburser_id, firstName: raw[0].disburser_firstName, lastName: raw[0].disburser_lastName } : null,
-      makerReportsTo: raw[0]?.makerManager_id ? { id: raw[0].makerManager_id, firstName: raw[0].makerManager_firstName, lastName: raw[0].makerManager_lastName } : null,
+      branch: raw[0]?.branch_id
+        ? { id: raw[0].branch_id, name: raw[0].branch_name }
+        : null,
+      bank: raw[0]?.bank_id
+        ? { id: raw[0].bank_id, name: raw[0].bank_name }
+        : null,
+      maker: raw[0]?.maker_id
+        ? {
+            id: raw[0].maker_id,
+            firstName: raw[0].maker_firstName,
+            lastName: raw[0].maker_lastName,
+          }
+        : null,
+      checker: raw[0]?.checker_id
+        ? {
+            id: raw[0].checker_id,
+            firstName: raw[0].checker_firstName,
+            lastName: raw[0].checker_lastName,
+          }
+        : null,
+      disburser: raw[0]?.disburser_id
+        ? {
+            id: raw[0].disburser_id,
+            firstName: raw[0].disburser_firstName,
+            lastName: raw[0].disburser_lastName,
+          }
+        : null,
+      makerReportsTo: raw[0]?.makerManager_id
+        ? {
+            id: raw[0].makerManager_id,
+            firstName: raw[0].makerManager_firstName,
+            lastName: raw[0].makerManager_lastName,
+          }
+        : null,
       isFromDirectReport: raw[0]?.makerManager_id === user.id,
-      product: productConfig ? {
-        id: loan.productId,
-        productName: productConfig.productName,
-        interestAccrualFrequency: productConfig.interestAccrualFrequency,
-        accrualTimingMode: productConfig.accrualTimingMode,
-        processingFeeType: productConfig.processingFeeType,
-        processingFeeValue: productConfig.processingFeeValue,
-        shareCreditType: productConfig.shareCreditType,
-        shareCreditValue: productConfig.shareCreditValue,
-        penalInterestRate: productConfig.penalInterestRate,
-        foreclosureChargePercent: productConfig.foreclosureChargePercent,
-      } : null,
+      product: productConfig
+        ? {
+            id: loan.productId,
+            productName: productConfig.productName,
+            interestAccrualFrequency: productConfig.interestAccrualFrequency,
+            accrualTimingMode: productConfig.accrualTimingMode,
+            processingFeeType: productConfig.processingFeeType,
+            processingFeeValue: productConfig.processingFeeValue,
+            shareCreditType: productConfig.shareCreditType,
+            shareCreditValue: productConfig.shareCreditValue,
+            penalInterestRate: productConfig.penalInterestRate,
+            foreclosureChargePercent: productConfig.foreclosureChargePercent,
+          }
+        : null,
       pendingApprovers,
       principalOutstanding,
       interestOutstanding,
@@ -1267,24 +1637,45 @@ export class MakerCheckerService {
    * Read-only — never persists anything, same as getLoanDetail()'s preview.
    */
   async getClosurePreview(id: string, days: number, user: UserEntity) {
-    const loan = await this.dataSource.getRepository(LoanApplicationEntity).findOne({ where: { id } });
+    const loan = await this.dataSource
+      .getRepository(LoanApplicationEntity)
+      .findOne({ where: { id } });
     if (!loan) throw new NotFoundException('Loan not found.');
-    TenantScope.assertBranchAccess(user, loan.bankId, loan.branchId, 'this loan application');
+    TenantScope.assertBranchAccess(
+      user,
+      loan.bankId,
+      loan.branchId,
+      'this loan application',
+    );
 
     if (loan.status !== 'DISBURSED' || loan.principalOutstanding == null) {
-      throw new BadRequestException('Closure preview is only available for a disbursed loan tracked under the accrual model.');
+      throw new BadRequestException(
+        'Closure preview is only available for a disbursed loan tracked under the accrual model.',
+      );
     }
 
-    const product = await resolveLoanProduct(this.dataSource.manager, loan.productId);
+    const product = await resolveLoanProduct(
+      this.dataSource.manager,
+      loan.productId,
+    );
     const asOfDate = new Date(Date.now() + Math.max(0, days) * 86400000);
     const accrual = computeAccrual(loan, product, asOfDate);
 
     const principalOutstanding = Number(loan.principalOutstanding);
     const interestOutstanding = accrual.newInterestOutstanding;
     const foreclosureChargePercent = product?.foreclosureChargePercent ?? null;
-    const foreclosureCharge = foreclosureChargePercent ? Number((principalOutstanding * (foreclosureChargePercent / 100)).toFixed(2)) : 0;
-    const totalPayableToClose = Number((principalOutstanding + interestOutstanding + foreclosureCharge).toFixed(2));
-    const isOverdue = !!loan.dueDate && asOfDate.getTime() > new Date(loan.dueDate).getTime();
+    const foreclosureCharge = foreclosureChargePercent
+      ? Number(
+          (principalOutstanding * (foreclosureChargePercent / 100)).toFixed(2),
+        )
+      : 0;
+    const totalPayableToClose = Number(
+      (principalOutstanding + interestOutstanding + foreclosureCharge).toFixed(
+        2,
+      ),
+    );
+    const isOverdue =
+      !!loan.dueDate && asOfDate.getTime() > new Date(loan.dueDate).getTime();
 
     return {
       days: Math.max(0, days),
@@ -1332,8 +1723,15 @@ export class MakerCheckerService {
    * otherwise the only way to know "did the loan I submitted go through"
    * would be to ask someone else.
    */
-  async getMyTasks(requester: UserEntity, status?: string, limit = 10, offset = 0, search?: string) {
-    const isBankWideEscalationPoint = TenantScope.isBankWideLoanApprover(requester);
+  async getMyTasks(
+    requester: UserEntity,
+    status?: string,
+    limit = 10,
+    offset = 0,
+    search?: string,
+  ) {
+    const isBankWideEscalationPoint =
+      TenantScope.isBankWideLoanApprover(requester);
 
     const query = this.dataSource
       .getRepository(LoanApplicationEntity)
@@ -1343,45 +1741,82 @@ export class MakerCheckerService {
       // as findAllGlobal/getLoanDetail: `loan.loanType` alone is just the raw
       // category code, not fit to show directly in the inbox subject line.
       // Joined against both product tables — see findAllGlobal's comment.
-      .leftJoin(AccountProductEntity, 'apProduct', 'apProduct.id = loan."productId"')
-      .leftJoin(BankProductEntity, 'bpProduct', 'bpProduct.id = loan."productId"')
+      .leftJoin(
+        AccountProductEntity,
+        'apProduct',
+        'apProduct.id = loan."productId"',
+      )
+      .leftJoin(
+        BankProductEntity,
+        'bpProduct',
+        'bpProduct.id = loan."productId"',
+      )
       .addSelect('COALESCE("apProduct"."id", "bpProduct"."id")', 'product_id')
-      .addSelect('COALESCE("apProduct"."productName", "bpProduct"."productName")', 'product_productName');
+      .addSelect(
+        'COALESCE("apProduct"."productName", "bpProduct"."productName")',
+        'product_productName',
+      );
 
     if (status === 'PENDING') {
-      query.where(new Brackets((qb) => {
-        if (isBankWideEscalationPoint && requester.bankId) {
-          qb.where(`loan.bankId = :bankId AND ${MakerCheckerService.ESCALATION_SQL}`, { bankId: requester.bankId });
-        } else {
-          qb.where('loan.assignedApproverId = :requesterId', { requesterId: requester.id });
-        }
-        qb.orWhere('loan.makerId = :makerId', { makerId: requester.id });
-      })).andWhere('loan.status = :status', { status: 'PENDING' });
+      query
+        .where(
+          new Brackets((qb) => {
+            if (isBankWideEscalationPoint && requester.bankId) {
+              qb.where(
+                `loan.bankId = :bankId AND ${MakerCheckerService.ESCALATION_SQL}`,
+                { bankId: requester.bankId },
+              );
+            } else {
+              qb.where('loan.assignedApproverId = :requesterId', {
+                requesterId: requester.id,
+              });
+            }
+            qb.orWhere('loan.makerId = :makerId', { makerId: requester.id });
+          }),
+        )
+        .andWhere('loan.status = :status', { status: 'PENDING' });
     } else if (status === 'APPROVED' || status === 'REJECTED') {
-      query.where(new Brackets((qb) => {
-        qb.where('loan.checkerId = :checkerId', { checkerId: requester.id })
-          .orWhere('loan.makerId = :makerId', { makerId: requester.id });
-      })).andWhere('loan.status = :status', { status });
+      query
+        .where(
+          new Brackets((qb) => {
+            qb.where('loan.checkerId = :checkerId', {
+              checkerId: requester.id,
+            }).orWhere('loan.makerId = :makerId', { makerId: requester.id });
+          }),
+        )
+        .andWhere('loan.status = :status', { status });
     } else {
-      query.where(new Brackets((qb) => {
-        if (isBankWideEscalationPoint && requester.bankId) {
-          qb.where(`loan.bankId = :bankId AND loan.status = :pending AND ${MakerCheckerService.ESCALATION_SQL}`, { bankId: requester.bankId, pending: 'PENDING' });
-        } else {
-          qb.where('loan.assignedApproverId = :requesterId AND loan.status = :pending', { requesterId: requester.id, pending: 'PENDING' });
-        }
-        qb.orWhere('loan.checkerId = :checkerId', { checkerId: requester.id });
-        qb.orWhere('loan.makerId = :makerId', { makerId: requester.id });
-      }));
+      query.where(
+        new Brackets((qb) => {
+          if (isBankWideEscalationPoint && requester.bankId) {
+            qb.where(
+              `loan.bankId = :bankId AND loan.status = :pending AND ${MakerCheckerService.ESCALATION_SQL}`,
+              { bankId: requester.bankId, pending: 'PENDING' },
+            );
+          } else {
+            qb.where(
+              'loan.assignedApproverId = :requesterId AND loan.status = :pending',
+              { requesterId: requester.id, pending: 'PENDING' },
+            );
+          }
+          qb.orWhere('loan.checkerId = :checkerId', {
+            checkerId: requester.id,
+          });
+          qb.orWhere('loan.makerId = :makerId', { makerId: requester.id });
+        }),
+      );
     }
 
     if (search) {
       const term = `%${search.trim()}%`;
-      query.andWhere(new Brackets((qb) => {
-        qb.where('customer.firstName ILIKE :term', { term })
-          .orWhere('customer.lastName ILIKE :term', { term })
-          .orWhere('loan.loanNumber ILIKE :term', { term })
-          .orWhere('loan.loanType ILIKE :term', { term });
-      }));
+      query.andWhere(
+        new Brackets((qb) => {
+          qb.where('customer.firstName ILIKE :term', { term })
+            .orWhere('customer.lastName ILIKE :term', { term })
+            .orWhere('loan.loanNumber ILIKE :term', { term })
+            .orWhere('loan.loanType ILIKE :term', { term });
+        }),
+      );
     }
 
     const total = await query.getCount();
@@ -1395,21 +1830,33 @@ export class MakerCheckerService {
       .getRawAndEntities();
     const rawData = entities.map((loan, i) => ({
       ...loan,
-      product: raw[i]?.product_id ? { id: raw[i].product_id, productName: raw[i].product_productName } : null,
+      product: raw[i]?.product_id
+        ? { id: raw[i].product_id, productName: raw[i].product_productName }
+        : null,
     }));
 
     // Informational only, never gates visibility or authority — flags any
     // loan whose maker directly reports to the requester, so the reading
     // pane can highlight "this is one of your direct reports' submissions"
     // without changing who can see or act on the shared approval queue.
-    const makerIds = [...new Set(rawData.map((l) => l.makerId).filter(Boolean))];
-    const directReportIds = makerIds.length > 0
-      ? new Set((await this.dataSource.getRepository(UserEntity).find({
-          where: { id: In(makerIds), reportsToUserId: requester.id },
-          select: ['id'],
-        })).map((u) => u.id))
-      : new Set<string>();
-    const data = rawData.map((loan) => ({ ...loan, isFromDirectReport: directReportIds.has(loan.makerId) }));
+    const makerIds = [
+      ...new Set(rawData.map((l) => l.makerId).filter(Boolean)),
+    ];
+    const directReportIds =
+      makerIds.length > 0
+        ? new Set(
+            (
+              await this.dataSource.getRepository(UserEntity).find({
+                where: { id: In(makerIds), reportsToUserId: requester.id },
+                select: ['id'],
+              })
+            ).map((u) => u.id),
+          )
+        : new Set<string>();
+    const data = rawData.map((loan) => ({
+      ...loan,
+      isFromDirectReport: directReportIds.has(loan.makerId),
+    }));
 
     return {
       success: true,
@@ -1492,8 +1939,17 @@ export class MakerCheckerService {
    * A branch approver configured for a lower amount is blocked with a
    * message pointing at Bank Admin, rather than silently allowed through.
    */
-  private async assertCanActOnLoan(manager: EntityManager, requester: UserEntity, loan: LoanApplicationEntity) {
-    TenantScope.assertBranchAccess(requester, loan.bankId, loan.branchId, 'this loan application');
+  private async assertCanActOnLoan(
+    manager: EntityManager,
+    requester: UserEntity,
+    loan: LoanApplicationEntity,
+  ) {
+    TenantScope.assertBranchAccess(
+      requester,
+      loan.bankId,
+      loan.branchId,
+      'this loan application',
+    );
 
     if (TenantScope.isBankWideLoanApprover(requester)) {
       return;
@@ -1510,7 +1966,7 @@ export class MakerCheckerService {
       throw new ForbiddenException(
         loan.assignedApproverId
           ? 'Access Denied: This loan is routed to a different approver.'
-          : 'Access Denied: This loan requires Bank Admin approval — it exceeds every configured branch approver\'s limit.',
+          : "Access Denied: This loan requires Bank Admin approval — it exceeds every configured branch approver's limit.",
       );
     }
 
@@ -1518,10 +1974,16 @@ export class MakerCheckerService {
     // limit covered this loan at creation time — in case limits changed
     // (e.g. an admin lowered this approver's own limit) after routing.
     const limit = await manager.findOne(LoanApprovalLimitEntity, {
-      where: { branchId: loan.branchId, approverId: requester.id, isActive: true },
+      where: {
+        branchId: loan.branchId,
+        approverId: requester.id,
+        isActive: true,
+      },
     });
     if (!limit) {
-      throw new ForbiddenException('Access Denied: You are not a configured approver for this branch.');
+      throw new ForbiddenException(
+        'Access Denied: You are not a configured approver for this branch.',
+      );
     }
     if (Number(loan.loanAmount) > Number(limit.maxApprovalAmount)) {
       throw new ForbiddenException(

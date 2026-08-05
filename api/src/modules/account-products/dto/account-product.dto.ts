@@ -1,13 +1,26 @@
 import {
-  IsString, IsOptional, IsEnum, IsNumber, IsBoolean, IsObject,
-  IsInt, MaxLength, Min, Max, IsUUID, IsIn
+  IsString,
+  IsOptional,
+  IsEnum,
+  IsNumber,
+  IsBoolean,
+  IsObject,
+  IsInt,
+  MaxLength,
+  Min,
+  Max,
+  IsUUID,
+  IsIn,
 } from 'class-validator';
 import { PartialType } from '@nestjs/swagger';
 import {
-  AccountType, InterestRateType, InterestPayoutFreq,
+  AccountType,
+  InterestRateType,
+  InterestPayoutFreq,
 } from '../../accounting/entities/account.entity';
 import {
-  CompoundingFreq, PenaltyChargeType, ProductCategory,
+  CompoundingFreq,
+  PenaltyChargeType,
 } from '../entities/account-product.entity';
 
 export class CreateAccountProductDto {
@@ -17,129 +30,196 @@ export class CreateAccountProductDto {
   // bank-scoped controller (banks/:bankId/account-products) always takes the
   // bankId from the URL and ignores this field entirely.
   // null/omitted = platform-level template.
-  @IsOptional() @IsUUID('4')
+  @IsOptional()
+  @IsUUID('4')
   bankId?: string | null;
 
-  @IsString() @MaxLength(100)
+  @IsString()
+  @MaxLength(100)
   productName: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   description?: string;
 
   /** Required on CREATE, ignored on UPDATE (immutable) */
-  @IsOptional() @IsEnum(AccountType)
+  @IsOptional()
+  @IsEnum(AccountType)
   accountType?: AccountType;
 
   /** Dynamic sub-type (validated against accountType on service layer) */
-  @IsOptional() @IsString() @MaxLength(50)
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
   accountSubtype?: string;
 
-  @IsOptional() @IsString() @MaxLength(3)
+  @IsOptional()
+  @IsString()
+  @MaxLength(3)
   currency?: string;
 
   // ── Balance ──────────────────────────────────────────────────────────────
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   minimumOpeningAmount?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   minimumBalance?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   maximumBalance?: number;
 
   // ── Interest ──────────────────────────────────────────────────────────────
-  @IsOptional() @IsNumber() @Min(0) @Max(100)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
   interestRate?: number;
 
-  @IsOptional() @IsEnum(InterestRateType)
+  @IsOptional()
+  @IsEnum(InterestRateType)
   interestRateType?: InterestRateType;
 
-  @IsOptional() @IsEnum(InterestPayoutFreq)
+  @IsOptional()
+  @IsEnum(InterestPayoutFreq)
   interestPayoutFreq?: InterestPayoutFreq;
 
-  @IsOptional() @IsEnum(CompoundingFreq)
+  @IsOptional()
+  @IsEnum(CompoundingFreq)
   compoundingFreq?: CompoundingFreq;
 
-  @IsOptional() @IsNumber() @Min(0) @Max(5)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(5)
   seniorCitizenExtraRate?: number;
 
-  @IsOptional() @IsIn(['ROLLING_24H', 'CALENDAR_BOUNDARY'])
+  @IsOptional()
+  @IsIn(['ROLLING_24H', 'CALENDAR_BOUNDARY'])
   accrualTimingMode?: string;
 
   // ── Tenure ────────────────────────────────────────────────────────────────
-  @IsOptional() @IsInt() @Min(1)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   minTenureMonths?: number;
 
-  @IsOptional() @IsInt() @Min(1)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   maxTenureMonths?: number;
 
-  @IsOptional() @IsInt() @Min(1)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   defaultTenureMonths?: number;
 
   // ── Renewal (FD/RD) ─────────────────────────────────────────────────────
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   autoRenewalEnabled?: boolean;
 
-  @IsOptional() @IsNumber() @Min(0) @Max(10)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(10)
   autoRenewalRateAdjustmentPercent?: number;
 
   // ── Loan ──────────────────────────────────────────────────────────────────
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   minLoanAmount?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   maxLoanAmount?: number;
 
-  @IsOptional() @IsNumber() @Min(0) @Max(10)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(10)
   processingFeePercent?: number;
 
-  @IsOptional() @IsNumber() @Min(0) @Max(10)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(10)
   foreclosureChargePercent?: number;
 
-  @IsOptional() @IsNumber() @Min(0) @Max(30)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(30)
   penalInterestRate?: number;
 
-  @IsOptional() @IsIn(['FLAT', 'PERCENTAGE'])
+  @IsOptional()
+  @IsIn(['FLAT', 'PERCENTAGE'])
   processingFeeType?: 'FLAT' | 'PERCENTAGE' | null;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   processingFeeValue?: number | null;
 
-  @IsOptional() @IsIn(['FLAT', 'PERCENTAGE'])
+  @IsOptional()
+  @IsIn(['FLAT', 'PERCENTAGE'])
   shareCreditType?: 'FLAT' | 'PERCENTAGE' | null;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   shareCreditValue?: number | null;
 
   // ── Penalty ───────────────────────────────────────────────────────────────
-  @IsOptional() @IsEnum(PenaltyChargeType)
+  @IsOptional()
+  @IsEnum(PenaltyChargeType)
   penaltyChargeType?: PenaltyChargeType;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   penaltyChargeValue?: number;
 
   // ── Limits ────────────────────────────────────────────────────────────────
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   dailyWithdrawalLimit?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   atmDailyLimit?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   onlineTxnDailyLimit?: number;
 
-  @IsOptional() @IsNumber() @Min(0)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   overdraftLimit?: number;
 
   // ── Eligibility ───────────────────────────────────────────────────────────
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   seniorCitizenOnly?: boolean;
 
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   nriOnly?: boolean;
 
   // ── Features ──────────────────────────────────────────────────────────────
-  @IsOptional() @IsObject()
+  @IsOptional()
+  @IsObject()
   features?: Record<string, any>;
 }
 
@@ -149,4 +229,6 @@ export class CreateAccountProductDto {
 // AccountProductsService.update()/updateGlobal() both destructure it out of
 // the incoming DTO before applying, so even if a caller submits it here it's
 // silently ignored rather than changing the row.
-export class UpdateAccountProductDto extends PartialType(CreateAccountProductDto) {}
+export class UpdateAccountProductDto extends PartialType(
+  CreateAccountProductDto,
+) {}

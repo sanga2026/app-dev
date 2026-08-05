@@ -21,10 +21,10 @@ export class AppValidators {
   static readonly UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    /* =========================================================================
+  /* =========================================================================
    * BANKING & COMPLIANCE REGEX
    * ========================================================================= */
-  
+
   // 🏦 IFSC Prefix: Exactly 4 letters (Case-insensitive 'i' flag for better UX)
   static readonly IFSC_PREFIX_REGEX = /^[A-Z]{4}$/i;
 
@@ -38,8 +38,10 @@ export class AppValidators {
   static readonly POSTAL_CODE_REGEX = /^[1-9][0-9]{5}$/;
 
   // 🌐 Corporate Website URL
-  static readonly URL_REGEX = /^((https?:\/\/)?(www\.)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(\/[a-zA-Z0-9.-]*)*\/?$/;
-  public static readonly CIN_REGEX = /^[LUu][0-9]{5}[A-Za-z]{2}[0-9]{4}[A-Za-z]{3}[0-9]{6}$/;
+  static readonly URL_REGEX =
+    /^((https?:\/\/)?(www\.)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(\/[a-zA-Z0-9.-]*)*\/?$/;
+  public static readonly CIN_REGEX =
+    /^[LUu][0-9]{5}[A-Za-z]{2}[0-9]{4}[A-Za-z]{3}[0-9]{6}$/;
 
   // 🏦 MICR Code: exactly 9 digits
   static readonly MICR_CODE_REGEX = /^[0-9]{9}$/;

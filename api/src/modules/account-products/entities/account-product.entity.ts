@@ -1,32 +1,32 @@
-import {
-  Entity, Column, Index, Unique, ManyToOne, JoinColumn
-} from 'typeorm';
+import { Entity, Column, Index, Unique, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
-import { BankEntity }        from '../../banks/entities/bank.entity';
+import { BankEntity } from '../../banks/entities/bank.entity';
 import {
-  AccountType, InterestRateType, InterestPayoutFreq,
+  AccountType,
+  InterestRateType,
+  InterestPayoutFreq,
 } from '../../accounting/entities/account.entity';
 
 export enum CompoundingFreq {
-  DAILY       = 'DAILY',
-  WEEKLY      = 'WEEKLY',
-  MONTHLY     = 'MONTHLY',
-  QUARTERLY   = 'QUARTERLY',
+  DAILY = 'DAILY',
+  WEEKLY = 'WEEKLY',
+  MONTHLY = 'MONTHLY',
+  QUARTERLY = 'QUARTERLY',
   HALF_YEARLY = 'HALF_YEARLY',
-  YEARLY      = 'YEARLY',
+  YEARLY = 'YEARLY',
 }
 
 export enum PenaltyChargeType {
-  FLAT       = 'FLAT',
+  FLAT = 'FLAT',
   PERCENTAGE = 'PERCENTAGE',
-  NONE       = 'NONE',
+  NONE = 'NONE',
 }
 
 /** Groups products for UI display — drives which config sections are visible */
 export enum ProductCategory {
-  DEPOSIT = 'DEPOSIT',   // Savings, Current, FD, RD, NRE, NRO
-  LOAN    = 'LOAN',      // Home, Personal, Auto, Gold, Education, OD, CC
-  SERVICE = 'SERVICE',   // Locker, Insurance, etc. (future)
+  DEPOSIT = 'DEPOSIT', // Savings, Current, FD, RD, NRE, NRO
+  LOAN = 'LOAN', // Home, Personal, Auto, Gold, Education, OD, CC
+  SERVICE = 'SERVICE', // Locker, Insurance, etc. (future)
 }
 
 /**
@@ -37,7 +37,6 @@ export enum ProductCategory {
 @Entity('account_products')
 @Unique('UQ_PRODUCT_CODE', ['bankId', 'productCode'])
 export class AccountProductEntity extends BaseBankingEntity {
-
   // ── 1. TENANT ────────────────────────────────────────────────────────
   // NULL = platform-level template (created by a Super Admin, reusable by
   // every bank's branches). A UUID = that one bank's own product, same
@@ -69,7 +68,11 @@ export class AccountProductEntity extends BaseBankingEntity {
   accountSubtype: string | null;
 
   /** UI grouping: DEPOSIT | LOAN | SERVICE — derived from accountType on save */
-  @Column({ type: 'enum', enum: ProductCategory, default: ProductCategory.DEPOSIT })
+  @Column({
+    type: 'enum',
+    enum: ProductCategory,
+    default: ProductCategory.DEPOSIT,
+  })
   productCategory: ProductCategory;
 
   @Column({ type: 'boolean', default: true })
@@ -81,43 +84,67 @@ export class AccountProductEntity extends BaseBankingEntity {
 
   // ── 4. BALANCE RULES ─────────────────────────────────────────────────
   @Column({
-    type: 'numeric', precision: 18, scale: 2, default: 0,
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
   })
-  minimumOpeningAmount: number;   // min deposit to open account
+  minimumOpeningAmount: number; // min deposit to open account
 
   @Column({
-    type: 'numeric', precision: 18, scale: 2, default: 0,
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
   })
-  minimumBalance: number;         // MAB / minimum maintained balance
+  minimumBalance: number; // MAB / minimum maintained balance
 
   @Column({
-    type: 'numeric', precision: 18, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
-  maximumBalance: number | null;  // cap for PMJDY / SB basic accounts
+  maximumBalance: number | null; // cap for PMJDY / SB basic accounts
 
   // ── 5. INTEREST / RETURN CONFIGURATION ───────────────────────────────
   @Column({
-    type: 'numeric', precision: 7, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 7,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
-  interestRate: number | null;    // Annual rate % (e.g. 3.5000 = 3.5%)
+  interestRate: number | null; // Annual rate % (e.g. 3.5000 = 3.5%)
 
   @Column({
-    type: 'enum', enum: InterestRateType, default: InterestRateType.FIXED
+    type: 'enum',
+    enum: InterestRateType,
+    default: InterestRateType.FIXED,
   })
   interestRateType: InterestRateType;
 
   @Column({
-    type: 'enum', enum: InterestPayoutFreq, nullable: true,
+    type: 'enum',
+    enum: InterestPayoutFreq,
+    nullable: true,
     default: InterestPayoutFreq.QUARTERLY,
   })
   interestPayoutFreq: InterestPayoutFreq | null;
 
   @Column({
-    type: 'enum', enum: CompoundingFreq, nullable: true,
+    type: 'enum',
+    enum: CompoundingFreq,
+    nullable: true,
     default: CompoundingFreq.QUARTERLY,
   })
   compoundingFreq: CompoundingFreq | null;
@@ -143,7 +170,7 @@ export class AccountProductEntity extends BaseBankingEntity {
   maxTenureMonths: number | null; // null = perpetual
 
   @Column({ type: 'int', nullable: true })
-  defaultTenureMonths: number | null;  // pre-filled when opening
+  defaultTenureMonths: number | null; // pre-filled when opening
 
   // ── 6b. RENEWAL (FD/RD only) ──────────────────────────────────────────
   // Whether a matured deposit opened under this product gets renewed
@@ -158,20 +185,37 @@ export class AccountProductEntity extends BaseBankingEntity {
   // renews a matured deposit — 0 (default) keeps the same rate; a positive
   // value is the branch/bank's chosen rate bump for auto-renewals. Not used
   // for manual renewal, where staff enter the new rate directly.
-  @Column({ type: 'numeric', precision: 6, scale: 4, default: 0,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 6,
+    scale: 4,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   autoRenewalRateAdjustmentPercent: number;
 
   // ── 7. LOAN-SPECIFIC FIELDS ───────────────────────────────────────────
   @Column({
-    type: 'numeric', precision: 18, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
   minLoanAmount: number | null;
 
   @Column({
-    type: 'numeric', precision: 18, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
   maxLoanAmount: number | null;
 
@@ -179,22 +223,40 @@ export class AccountProductEntity extends BaseBankingEntity {
   // FLAT rupee amount, not just a percentage) — kept for any pre-existing
   // rows, no longer written by the product form.
   @Column({
-    type: 'numeric', precision: 6, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 6,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
-  processingFeePercent: number | null;  // e.g. 0.5000 = 0.5%
+  processingFeePercent: number | null; // e.g. 0.5000 = 0.5%
 
   @Column({
-    type: 'numeric', precision: 6, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 6,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
   foreclosureChargePercent: number | null;
 
   @Column({
-    type: 'numeric', precision: 6, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 6,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
-  penalInterestRate: number | null;     // extra % on overdue instalments
+  penalInterestRate: number | null; // extra % on overdue instalments
 
   // Null type = no processing fee configured. FLAT = processingFeeValue is a
   // flat rupee amount; PERCENTAGE = processingFeeValue is a percent of the
@@ -203,8 +265,14 @@ export class AccountProductEntity extends BaseBankingEntity {
   processingFeeType: 'FLAT' | 'PERCENTAGE' | null;
 
   @Column({
-    type: 'numeric', precision: 15, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 15,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
   processingFeeValue: number | null;
 
@@ -215,36 +283,58 @@ export class AccountProductEntity extends BaseBankingEntity {
   shareCreditType: 'FLAT' | 'PERCENTAGE' | null;
 
   @Column({
-    type: 'numeric', precision: 15, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 15,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
   shareCreditValue: number | null;
 
   // ── 8. PENALTY / NON-MAINTENANCE ─────────────────────────────────────
-  @Column({ type: 'enum', enum: PenaltyChargeType, default: PenaltyChargeType.NONE })
+  @Column({
+    type: 'enum',
+    enum: PenaltyChargeType,
+    default: PenaltyChargeType.NONE,
+  })
   penaltyChargeType: PenaltyChargeType;
 
   @Column({
-    type: 'numeric', precision: 14, scale: 2, default: 0,
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 0,
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
   })
-  penaltyChargeValue: number;           // ₹ or % depending on penaltyChargeType
+  penaltyChargeValue: number; // ₹ or % depending on penaltyChargeType
 
   // ── 9. TRANSACTION LIMITS ─────────────────────────────────────────────
   @Column({
-    type: 'numeric', precision: 14, scale: 2, default: 25000,
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 25000,
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
   })
   dailyWithdrawalLimit: number;
 
   @Column({
-    type: 'numeric', precision: 14, scale: 2, default: 10000,
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 10000,
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
   })
   atmDailyLimit: number;
 
   @Column({
-    type: 'numeric', precision: 14, scale: 2, default: 200000,
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 200000,
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
   })
   onlineTxnDailyLimit: number;
@@ -260,8 +350,14 @@ export class AccountProductEntity extends BaseBankingEntity {
   // field is still the one actually enforced; this is only the product-level
   // default new accounts of this type get pre-filled with.
   @Column({
-    type: 'numeric', precision: 14, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
   overdraftLimit: number | null;
 
@@ -273,10 +369,16 @@ export class AccountProductEntity extends BaseBankingEntity {
   nriOnly: boolean;
 
   @Column({
-    type: 'numeric', precision: 5, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+    type: 'numeric',
+    precision: 5,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
   })
-  seniorCitizenExtraRate: number | null;  // Extra % rate for senior citizens (e.g. 0.50)
+  seniorCitizenExtraRate: number | null; // Extra % rate for senior citizens (e.g. 0.50)
 
   // ── 11. EXTENSIBILITY ────────────────────────────────────────────────
   @Column({ type: 'jsonb', nullable: true })

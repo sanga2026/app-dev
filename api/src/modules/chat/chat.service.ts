@@ -1,4 +1,10 @@
-import { Injectable, Logger, ForbiddenException, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ForbiddenException,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, In, LessThan } from 'typeorm';
 import { ChatMessageEntity } from './entities/chat-message.entity';
@@ -48,8 +54,10 @@ export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
   constructor(
-    @InjectRepository(ChatMessageEntity) private readonly repo: Repository<ChatMessageEntity>,
-    @InjectRepository(UserEntity) private readonly userRepo: Repository<UserEntity>,
+    @InjectRepository(ChatMessageEntity)
+    private readonly repo: Repository<ChatMessageEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
     private readonly gateway: RealtimeGateway,
     private readonly globalSettings: GlobalSettingsService,
   ) {}
@@ -59,7 +67,9 @@ export class ChatService {
   // goes through this helper instead of re-checking `!user.bankId` inline.
   private requireBankId(user: UserEntity): string {
     if (!user.bankId) {
-      throw new ForbiddenException('Chat is only available to bank and branch staff accounts.');
+      throw new ForbiddenException(
+        'Chat is only available to bank and branch staff accounts.',
+      );
     }
     return user.bankId;
   }
@@ -68,27 +78,36 @@ export class ChatService {
   // neither is the platform team (no bankId), and the target account is real
   // and active. Never trusts a client-supplied bankId; always re-derives from
   // the actual user rows.
-  private async assertSameBank(user: UserEntity, otherUserId: string): Promise<UserEntity> {
+  private async assertSameBank(
+    user: UserEntity,
+    otherUserId: string,
+  ): Promise<UserEntity> {
     const bankId = this.requireBankId(user);
     const other = await this.userRepo.findOne({ where: { id: otherUserId } });
     if (!other || !other.isActive) {
       throw new NotFoundException('That colleague could not be found.');
     }
     if (other.bankId !== bankId) {
-      throw new ForbiddenException('Access Denied: You can only chat with colleagues at your own bank.');
+      throw new ForbiddenException(
+        'Access Denied: You can only chat with colleagues at your own bank.',
+      );
     }
     return other;
   }
 
   private buildColleagueQuery(bankId: string, meId: string, search?: string) {
-    const qb = this.userRepo.createQueryBuilder('u')
+    const qb = this.userRepo
+      .createQueryBuilder('u')
       .leftJoinAndSelect('u.role', 'role')
       .where('u."bankId" = :bankId', { bankId })
       .andWhere('u."isActive" = true')
       .andWhere('u.id != :me', { me: meId });
     const trimmed = search?.trim();
     if (trimmed) {
-      qb.andWhere('(u."firstName" ILIKE :search OR u."lastName" ILIKE :search)', { search: `%${trimmed}%` });
+      qb.andWhere(
+        '(u."firstName" ILIKE :search OR u."lastName" ILIKE :search)',
+        { search: `%${trimmed}%` },
+      );
     }
     return qb;
   }
@@ -101,16 +120,35 @@ export class ChatService {
    * subquery against chat_messages), then alphabetically for contacts never
    * messaged yet.
    */
-  async listContacts(user: UserEntity, query: ListContactsQuery = {}): Promise<{ data: ChatContact[]; meta: PageMeta }> {
-    if (!user.bankId) return { data: [], meta: { total: 0, limit: 0, offset: 0, hasMore: false } };
+  async listContacts(
+    user: UserEntity,
+    query: ListContactsQuery = {},
+  ): Promise<{ data: ChatContact[]; meta: PageMeta }> {
+    if (!user.bankId)
+      return {
+        data: [],
+        meta: { total: 0, limit: 0, offset: 0, hasMore: false },
+      };
 
-    const limit = Math.min(query.limit && query.limit > 0 ? query.limit : CONTACTS_DEFAULT_LIMIT, CONTACTS_MAX_LIMIT);
+    const limit = Math.min(
+      query.limit && query.limit > 0 ? query.limit : CONTACTS_DEFAULT_LIMIT,
+      CONTACTS_MAX_LIMIT,
+    );
     const offset = query.offset && query.offset > 0 ? query.offset : 0;
 
-    const total = await this.buildColleagueQuery(user.bankId, user.id, query.search).getCount();
-    if (total === 0) return { data: [], meta: { total: 0, limit, offset, hasMore: false } };
+    const total = await this.buildColleagueQuery(
+      user.bankId,
+      user.id,
+      query.search,
+    ).getCount();
+    if (total === 0)
+      return { data: [], meta: { total: 0, limit, offset, hasMore: false } };
 
-    const others = await this.buildColleagueQuery(user.bankId, user.id, query.search)
+    const others = await this.buildColleagueQuery(
+      user.bankId,
+      user.id,
+      query.search,
+    )
       .addSelect(
         `(SELECT MAX(m."created_at") FROM chat_messages m
           WHERE (m."senderId" = u.id AND m."recipientId" = :currentUserId AND m."isDeleted" = false)
@@ -124,7 +162,8 @@ export class ChatService {
       .offset(offset)
       .getMany();
 
-    if (!others.length) return { data: [], meta: { total, limit, offset, hasMore: false } };
+    if (!others.length)
+      return { data: [], meta: { total, limit, offset, hasMore: false } };
 
     const otherIds = others.map((c) => c.id);
     const [sentOrReceived, unreadRows] = await Promise.all([
@@ -136,18 +175,28 @@ export class ChatService {
         order: { createdAt: 'DESC' },
       }),
       this.repo.find({
-        where: { bankId: user.bankId, recipientId: user.id, senderId: In(otherIds), readAt: IsNull() },
+        where: {
+          bankId: user.bankId,
+          recipientId: user.id,
+          senderId: In(otherIds),
+          readAt: IsNull(),
+        },
       }),
     ]);
 
     const lastMessageByContact = new Map<string, ChatMessageEntity>();
     for (const msg of sentOrReceived) {
-      const contactId = msg.senderId === user.id ? msg.recipientId : msg.senderId;
-      if (!lastMessageByContact.has(contactId)) lastMessageByContact.set(contactId, msg);
+      const contactId =
+        msg.senderId === user.id ? msg.recipientId : msg.senderId;
+      if (!lastMessageByContact.has(contactId))
+        lastMessageByContact.set(contactId, msg);
     }
     const unreadCountByContact = new Map<string, number>();
     for (const msg of unreadRows) {
-      unreadCountByContact.set(msg.senderId, (unreadCountByContact.get(msg.senderId) ?? 0) + 1);
+      unreadCountByContact.set(
+        msg.senderId,
+        (unreadCountByContact.get(msg.senderId) ?? 0) + 1,
+      );
     }
 
     const data: ChatContact[] = others.map((c) => ({
@@ -162,7 +211,10 @@ export class ChatService {
       unreadCount: unreadCountByContact.get(c.id) ?? 0,
     }));
 
-    return { data, meta: { total, limit, offset, hasMore: offset + others.length < total } };
+    return {
+      data,
+      meta: { total, limit, offset, hasMore: offset + others.length < total },
+    };
   }
 
   /**
@@ -171,12 +223,20 @@ export class ChatService {
    * as `before` to page further back (classic "scroll up to load older"
    * infinite-scroll pattern) instead of ever fetching the whole history at once.
    */
-  async getConversation(user: UserEntity, otherUserId: string, query: GetConversationQuery = {}): Promise<{ data: ChatMessageEntity[]; meta: { hasMore: boolean } }> {
+  async getConversation(
+    user: UserEntity,
+    otherUserId: string,
+    query: GetConversationQuery = {},
+  ): Promise<{ data: ChatMessageEntity[]; meta: { hasMore: boolean } }> {
     const bankId = this.requireBankId(user);
     const other = await this.assertSameBank(user, otherUserId);
-    const limit = Math.min(query.limit && query.limit > 0 ? query.limit : MESSAGES_DEFAULT_LIMIT, MESSAGES_MAX_LIMIT);
+    const limit = Math.min(
+      query.limit && query.limit > 0 ? query.limit : MESSAGES_DEFAULT_LIMIT,
+      MESSAGES_MAX_LIMIT,
+    );
 
-    const qb = this.repo.createQueryBuilder('m')
+    const qb = this.repo
+      .createQueryBuilder('m')
       .where(
         '((m."senderId" = :me AND m."recipientId" = :other) OR (m."senderId" = :other AND m."recipientId" = :me))',
         { me: user.id, other: other.id },
@@ -214,32 +274,53 @@ export class ChatService {
    * without re-fetching (and thereby resetting) whatever page of history the
    * client currently has loaded.
    */
-  private async markThreadRead(user: UserEntity, other: UserEntity, bankId: string): Promise<string[]> {
+  private async markThreadRead(
+    user: UserEntity,
+    other: UserEntity,
+    bankId: string,
+  ): Promise<string[]> {
     const unread = await this.repo.find({
-      where: { bankId, senderId: other.id, recipientId: user.id, readAt: IsNull() },
+      where: {
+        bankId,
+        senderId: other.id,
+        recipientId: user.id,
+        readAt: IsNull(),
+      },
       select: { id: true },
     });
     if (!unread.length) return [];
     const readAt = new Date();
     const ids = unread.map((m) => m.id);
     await this.repo.update({ id: In(ids) }, { readAt });
-    this.gateway.emitToUser(other.id, 'chat:read', { readerId: user.id, messageIds: ids, readAt });
+    this.gateway.emitToUser(other.id, 'chat:read', {
+      readerId: user.id,
+      messageIds: ids,
+      readAt,
+    });
     return ids;
   }
 
-  async markRead(user: UserEntity, otherUserId: string): Promise<{ markedCount: number }> {
+  async markRead(
+    user: UserEntity,
+    otherUserId: string,
+  ): Promise<{ markedCount: number }> {
     const bankId = this.requireBankId(user);
     const other = await this.assertSameBank(user, otherUserId);
     const ids = await this.markThreadRead(user, other, bankId);
     return { markedCount: ids.length };
   }
 
-  async sendMessage(user: UserEntity, dto: SendChatMessageDto): Promise<ChatMessageEntity> {
+  async sendMessage(
+    user: UserEntity,
+    dto: SendChatMessageDto,
+  ): Promise<ChatMessageEntity> {
     if (dto.recipientId === user.id) {
       throw new BadRequestException('You cannot send a message to yourself.');
     }
     if (!dto.message?.trim() && !(dto.attachments && dto.attachments.length)) {
-      throw new BadRequestException('A message or at least one attachment is required.');
+      throw new BadRequestException(
+        'A message or at least one attachment is required.',
+      );
     }
     const bankId = this.requireBankId(user);
     const recipient = await this.assertSameBank(user, dto.recipientId);
@@ -263,19 +344,30 @@ export class ChatService {
     return saved;
   }
 
-  private async findOwnMessage(user: UserEntity, messageId: string): Promise<ChatMessageEntity> {
+  private async findOwnMessage(
+    user: UserEntity,
+    messageId: string,
+  ): Promise<ChatMessageEntity> {
     const message = await this.repo.findOne({ where: { id: messageId } });
     if (!message) throw new NotFoundException('Message not found.');
     if (message.senderId !== user.id) {
-      throw new ForbiddenException('You can only edit or delete your own messages.');
+      throw new ForbiddenException(
+        'You can only edit or delete your own messages.',
+      );
     }
     return message;
   }
 
-  async editMessage(user: UserEntity, messageId: string, newText: string): Promise<ChatMessageEntity> {
+  async editMessage(
+    user: UserEntity,
+    messageId: string,
+    newText: string,
+  ): Promise<ChatMessageEntity> {
     const message = await this.findOwnMessage(user, messageId);
     if (message.isDeleted) {
-      throw new BadRequestException('This message was deleted and can no longer be edited.');
+      throw new BadRequestException(
+        'This message was deleted and can no longer be edited.',
+      );
     }
     message.message = newText.trim();
     message.editedAt = new Date();
@@ -286,7 +378,10 @@ export class ChatService {
     return saved;
   }
 
-  async deleteMessage(user: UserEntity, messageId: string): Promise<{ id: string }> {
+  async deleteMessage(
+    user: UserEntity,
+    messageId: string,
+  ): Promise<{ id: string }> {
     const message = await this.findOwnMessage(user, messageId);
     if (!message.isDeleted) {
       message.isDeleted = true;
@@ -295,8 +390,16 @@ export class ChatService {
       await this.repo.save(message);
     }
 
-    const payload = { id: message.id, senderId: message.senderId, recipientId: message.recipientId };
-    this.gateway.emitToUser(message.recipientId, 'chat:message-deleted', payload);
+    const payload = {
+      id: message.id,
+      senderId: message.senderId,
+      recipientId: message.recipientId,
+    };
+    this.gateway.emitToUser(
+      message.recipientId,
+      'chat:message-deleted',
+      payload,
+    );
     this.gateway.emitToUser(message.senderId, 'chat:message-deleted', payload);
     return { id: message.id };
   }
@@ -309,7 +412,10 @@ export class ChatService {
     return { totalUnread };
   }
 
-  async updatePreferences(user: UserEntity, dto: UpdateChatPreferencesDto): Promise<Record<string, any>> {
+  async updatePreferences(
+    user: UserEntity,
+    dto: UpdateChatPreferencesDto,
+  ): Promise<Record<string, any>> {
     const preferences = { ...(user.preferences || {}) };
     preferences.chat = { ...(preferences.chat || {}), ...dto };
     await this.userRepo.update(user.id, { preferences });
@@ -332,7 +438,9 @@ export class ChatService {
     const result = await this.repo.delete({ createdAt: LessThan(cutoff) });
     const affected = result.affected ?? 0;
     if (affected > 0) {
-      this.logger.log(`Chat retention cleanup: purged ${affected} message(s) older than ${days} day(s).`);
+      this.logger.log(
+        `Chat retention cleanup: purged ${affected} message(s) older than ${days} day(s).`,
+      );
     }
     return affected;
   }

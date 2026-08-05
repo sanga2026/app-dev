@@ -10,14 +10,13 @@ import { takeUntil, finalize } from 'rxjs/operators';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { ButtonComponent } from '../../ui/button/button.component';
-import { HasPermissionDirective } from '../../../directives/has-permission.directive';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 
 @Component({
   selector: 'app-bank-product-onboard-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, DialogModule, InputTextModule, ButtonComponent, HasPermissionDirective],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, DialogModule, InputTextModule, ButtonComponent],
   templateUrl: './bank-product-onboard-modal.component.html'
 })
 export class BankProductOnboardModalComponent implements OnInit, OnDestroy {

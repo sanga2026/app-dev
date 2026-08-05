@@ -13,7 +13,10 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 const RETENTION_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ChatMessageEntity, UserEntity]), GlobalSettingsModule],
+  imports: [
+    TypeOrmModule.forFeature([ChatMessageEntity, UserEntity]),
+    GlobalSettingsModule,
+  ],
   controllers: [ChatController],
   providers: [ChatService],
 })
@@ -27,7 +30,10 @@ export class ChatModule implements OnModuleInit, OnModuleDestroy {
     // Run once shortly after boot, then on the fixed interval — a fresh
     // deploy self-heals instead of waiting up to 6h for the first sweep.
     setTimeout(() => this.runSweep(), 30_000);
-    this.sweepTimer = setInterval(() => this.runSweep(), RETENTION_SWEEP_INTERVAL_MS);
+    this.sweepTimer = setInterval(
+      () => this.runSweep(),
+      RETENTION_SWEEP_INTERVAL_MS,
+    );
   }
 
   onModuleDestroy() {
@@ -36,7 +42,9 @@ export class ChatModule implements OnModuleInit, OnModuleDestroy {
 
   private runSweep() {
     this.chatService.purgeOldMessages().catch((err) => {
-      this.logger.error(`Chat retention sweep failed: ${err instanceof Error ? err.message : err}`);
+      this.logger.error(
+        `Chat retention sweep failed: ${err instanceof Error ? err.message : err}`,
+      );
     });
   }
 }

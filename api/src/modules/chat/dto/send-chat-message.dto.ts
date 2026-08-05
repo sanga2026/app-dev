@@ -1,4 +1,11 @@
-import { IsUUID, IsOptional, IsString, MaxLength, IsArray, ValidateNested } from 'class-validator';
+import {
+  IsUUID,
+  IsOptional,
+  IsString,
+  MaxLength,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 

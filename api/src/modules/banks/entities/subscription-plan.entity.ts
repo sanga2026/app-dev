@@ -27,9 +27,9 @@ import { BaseBankingEntity } from '../../../common/entities/base-banking.entity'
  *    explicit instead of pretending to calculate something it can't see.
  */
 export enum BillingModel {
-  TIERED        = 'TIERED',
+  TIERED = 'TIERED',
   PAY_AS_YOU_GO = 'PAY_AS_YOU_GO',
-  CUSTOM        = 'CUSTOM',
+  CUSTOM = 'CUSTOM',
 }
 
 /**

@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { SystemLoggingService } from './system-logging.service';
 
@@ -32,7 +37,9 @@ export class SystemDbHealthService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    this.interval = setInterval(() => this.check().catch(() => {}), CHECK_INTERVAL_MS);
+    this.interval = setInterval(() => {
+      this.check().catch(() => {});
+    }, CHECK_INTERVAL_MS);
   }
 
   onModuleDestroy(): void {
@@ -45,8 +52,10 @@ export class SystemDbHealthService implements OnModuleInit, OnModuleDestroy {
       if (!this.lastKnownHealthy) {
         this.lastKnownHealthy = true;
         await this.systemLogging.logError({
-          severity: 'WARNING', category: 'DATABASE',
-          message: 'Database connection restored.', operation: 'DB Health Check',
+          severity: 'WARNING',
+          category: 'DATABASE',
+          message: 'Database connection restored.',
+          operation: 'DB Health Check',
         });
       }
     } catch (e) {
@@ -54,8 +63,11 @@ export class SystemDbHealthService implements OnModuleInit, OnModuleDestroy {
         this.lastKnownHealthy = false;
         this.logger.error('Database connection appears to be down.');
         await this.systemLogging.logError({
-          severity: 'CRITICAL', category: 'DATABASE',
-          message: 'Database connection lost.', error: e, operation: 'DB Health Check',
+          severity: 'CRITICAL',
+          category: 'DATABASE',
+          message: 'Database connection lost.',
+          error: e,
+          operation: 'DB Health Check',
         });
       }
     }

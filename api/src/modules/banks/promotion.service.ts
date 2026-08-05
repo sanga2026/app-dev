@@ -1,8 +1,19 @@
-import { Injectable, Logger, NotFoundException, ConflictException, BadRequestException, HttpException, InternalServerErrorException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  HttpException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { PromotionEntity, PromotionDiscountType } from './entities/promotion.entity';
+import {
+  PromotionEntity,
+  PromotionDiscountType,
+} from './entities/promotion.entity';
 import { BillingCycle } from './entities/bank-subscription.entity';
 import { CreatePromotionDto } from './dto/create-promotion.dto';
 import { UpdatePromotionDto } from './dto/update-promotion.dto';
@@ -27,16 +38,27 @@ export class PromotionsService {
     private readonly promoRepo: Repository<PromotionEntity>,
   ) {}
 
-  private assertValidDiscount(discountType?: PromotionDiscountType, discountValue?: number) {
-    if (discountType === PromotionDiscountType.PERCENTAGE && (discountValue ?? 0) > 100) {
-      throw new BadRequestException('A percentage discount cannot exceed 100%.');
+  private assertValidDiscount(
+    discountType?: PromotionDiscountType,
+    discountValue?: number,
+  ) {
+    if (
+      discountType === PromotionDiscountType.PERCENTAGE &&
+      (discountValue ?? 0) > 100
+    ) {
+      throw new BadRequestException(
+        'A percentage discount cannot exceed 100%.',
+      );
     }
   }
 
   // Validity is mandatory on every promotion (see CreatePromotionDto) — the
   // decorators alone can't compare two fields against each other, so the
   // ordering check lives here.
-  private assertValidWindow(validFrom?: string | Date | null, validUntil?: string | Date | null) {
+  private assertValidWindow(
+    validFrom?: string | Date | null,
+    validUntil?: string | Date | null,
+  ) {
     if (!validFrom || !validUntil) return; // update() with neither field touched — nothing to re-check
     if (new Date(validFrom) >= new Date(validUntil)) {
       throw new BadRequestException('validUntil must be after validFrom.');
@@ -45,7 +67,10 @@ export class PromotionsService {
 
   async findAll(activeOnly = false) {
     const where = activeOnly ? { isActive: true } : {};
-    const promotions = await this.promoRepo.find({ where, order: { createdAt: 'DESC' } });
+    const promotions = await this.promoRepo.find({
+      where,
+      order: { createdAt: 'DESC' },
+    });
     return { success: true, data: promotions };
   }
 
@@ -59,7 +84,10 @@ export class PromotionsService {
     try {
       const code = dto.code.toUpperCase();
       const existing = await this.promoRepo.findOne({ where: { code } });
-      if (existing) throw new ConflictException(`A promotion with code '${code}' already exists.`);
+      if (existing)
+        throw new ConflictException(
+          `A promotion with code '${code}' already exists.`,
+        );
       this.assertValidDiscount(dto.discountType, dto.discountValue);
       this.assertValidWindow(dto.validFrom, dto.validUntil);
 
@@ -77,7 +105,11 @@ export class PromotionsService {
       const saved = await this.promoRepo.save(promo);
 
       this.logger.log(`[PROMOTION_CREATED]: ${saved.code} by ${requesterId}`);
-      return { success: true, message: `Promotion '${saved.name}' created.`, data: saved };
+      return {
+        success: true,
+        message: `Promotion '${saved.name}' created.`,
+        data: saved,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PROMOTION_CREATE_ERROR]: ${getErrorMessage(error)}`);
@@ -100,13 +132,21 @@ export class PromotionsService {
 
       const merged = this.promoRepo.merge(promo, {
         ...dto,
-        ...(dto.validFrom !== undefined ? { validFrom: dto.validFrom ? new Date(dto.validFrom) : null } : {}),
-        ...(dto.validUntil !== undefined ? { validUntil: dto.validUntil ? new Date(dto.validUntil) : null } : {}),
+        ...(dto.validFrom !== undefined
+          ? { validFrom: dto.validFrom ? new Date(dto.validFrom) : null }
+          : {}),
+        ...(dto.validUntil !== undefined
+          ? { validUntil: dto.validUntil ? new Date(dto.validUntil) : null }
+          : {}),
         updatedBy: requesterId,
       });
       const saved = await this.promoRepo.save(merged);
 
-      return { success: true, message: `Promotion '${saved.name}' updated. Banks already subscribed under it keep their snapshotted discount.`, data: saved };
+      return {
+        success: true,
+        message: `Promotion '${saved.name}' updated. Banks already subscribed under it keep their snapshotted discount.`,
+        data: saved,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PROMOTION_UPDATE_ERROR]: ${getErrorMessage(error)}`);
@@ -144,23 +184,34 @@ export class PromotionsService {
    *    none match — this is what makes the standing cycle incentive
    *    (Quarterly/Annual discounts) data-driven instead of hardcoded.
    */
-  async resolveForSubscribe(billingCycle: BillingCycle, cycleBase: number, code?: string | null): Promise<PromotionEntity | null> {
+  async resolveForSubscribe(
+    billingCycle: BillingCycle,
+    cycleBase: number,
+    code?: string | null,
+  ): Promise<PromotionEntity | null> {
     const now = new Date();
     const isEligible = (p: PromotionEntity) =>
       p.isActive &&
       (!p.validFrom || p.validFrom <= now) &&
       (!p.validUntil || p.validUntil >= now) &&
-      (!p.applicableBillingCycles || p.applicableBillingCycles.includes(billingCycle));
+      (!p.applicableBillingCycles ||
+        p.applicableBillingCycles.includes(billingCycle));
 
     if (code) {
-      const promo = await this.promoRepo.findOne({ where: { code: code.toUpperCase() } });
+      const promo = await this.promoRepo.findOne({
+        where: { code: code.toUpperCase() },
+      });
       if (!promo || !isEligible(promo)) {
-        throw new BadRequestException(`Promotion code '${code}' is not valid for this billing cycle right now.`);
+        throw new BadRequestException(
+          `Promotion code '${code}' is not valid for this billing cycle right now.`,
+        );
       }
       return promo;
     }
 
-    const autoApplyCandidates = await this.promoRepo.find({ where: { isActive: true, autoApply: true } });
+    const autoApplyCandidates = await this.promoRepo.find({
+      where: { isActive: true, autoApply: true },
+    });
     const candidates = autoApplyCandidates.filter(isEligible);
     if (!candidates.length) return null;
 
@@ -169,6 +220,9 @@ export class PromotionsService {
         ? cycleBase * (Number(p.discountValue) / 100)
         : Number(p.discountValue);
 
-    return candidates.reduce((best, p) => (amountFor(p) > amountFor(best) ? p : best), candidates[0]);
+    return candidates.reduce(
+      (best, p) => (amountFor(p) > amountFor(best) ? p : best),
+      candidates[0],
+    );
   }
 }

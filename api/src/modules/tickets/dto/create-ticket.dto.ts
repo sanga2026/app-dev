@@ -1,4 +1,13 @@
-import { IsString, MinLength, MaxLength, IsEnum, IsOptional, IsUUID, IsArray, ValidateNested } from 'class-validator';
+import {
+  IsString,
+  MinLength,
+  MaxLength,
+  IsEnum,
+  IsOptional,
+  IsUUID,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { TicketCategory, TicketPriority } from '../entities/ticket.entity';
 import { AttachmentDto as TicketAttachmentDto } from '../../../common/uploads/attachment.dto';
@@ -16,7 +25,9 @@ export class CreateTicketDto {
   title: string;
 
   @IsString()
-  @MinLength(10, { message: 'Please describe the issue in at least 10 characters.' })
+  @MinLength(10, {
+    message: 'Please describe the issue in at least 10 characters.',
+  })
   description: string;
 
   @IsEnum(TicketCategory)

@@ -1,8 +1,22 @@
 import {
-  Controller, Post, Body, Param, Get, Patch, Delete, Query,
-  ParseBoolPipe, DefaultValuePipe, ParseIntPipe, ParseUUIDPipe,
-  Logger, HttpStatus, HttpCode, UseGuards,
-  Inject, forwardRef,
+  Controller,
+  Post,
+  Body,
+  Param,
+  Get,
+  Patch,
+  Delete,
+  Query,
+  ParseBoolPipe,
+  DefaultValuePipe,
+  ParseIntPipe,
+  ParseUUIDPipe,
+  Logger,
+  HttpStatus,
+  HttpCode,
+  UseGuards,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { BranchesService } from './branches.service';
@@ -52,9 +66,15 @@ export class BranchesController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search: string,
     @CurrentUser() user: UserEntity,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
   ) {
-    return await this.branchService.findAllByBank(bankId, user, { limit, offset, search, isActive });
+    return await this.branchService.findAllByBank(bankId, user, {
+      limit,
+      offset,
+      search,
+      isActive,
+    });
   }
 
   @Get(':branchId')
@@ -77,7 +97,9 @@ export class BranchesController {
     @Body() dto: UpdateBranchDto,
     @CurrentUser() user: UserEntity,
   ) {
-    (['ifsc', 'branchCode', 'bankId'] as string[]).forEach(f => delete (dto as any)[f]);
+    (['ifsc', 'branchCode', 'bankId'] as string[]).forEach(
+      (f) => delete (dto as any)[f],
+    );
     return await this.branchService.update(bankId, branchId, dto, user);
   }
 
@@ -90,7 +112,12 @@ export class BranchesController {
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.branchService.updateStatus(bankId, branchId, isActive, user);
+    return await this.branchService.updateStatus(
+      bankId,
+      branchId,
+      isActive,
+      user,
+    );
   }
 
   @Delete(':branchId')
@@ -115,10 +142,22 @@ export class BranchesController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search?: string,
     @Query('isManager') isManager?: string,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'staff for this branch');
-    return await this.usersService.findBranchUsers(bankId, branchId, { limit, offset, search, isManager: isManager === 'true' ? true : undefined, isActive });
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'staff for this branch',
+    );
+    return await this.usersService.findBranchUsers(bankId, branchId, {
+      limit,
+      offset,
+      search,
+      isManager: isManager === 'true' ? true : undefined,
+      isActive,
+    });
   }
 
   @Post(':branchId/staff')
@@ -131,7 +170,12 @@ export class BranchesController {
     @Body() dto: CreateUserDto,
     @CurrentUser() requester: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(requester, bankId, branchId, 'staff for this branch');
+    TenantScope.assertBranchAccess(
+      requester,
+      bankId,
+      branchId,
+      'staff for this branch',
+    );
     dto.bankId = bankId;
     (dto as any).branchId = branchId;
     return await this.usersService.createUser(dto, requester);
@@ -157,16 +201,26 @@ export class BranchesGlobalController {
 
   @Get()
   @RequirePermissions('branches', 'read')
-  @ApiOperation({ summary: 'List branches across banks (platform) or across one bank (bank admin)' })
+  @ApiOperation({
+    summary:
+      'List branches across banks (platform) or across one bank (bank admin)',
+  })
   async findAll(
     @CurrentUser() user: UserEntity,
     @Query('bankId') bankId?: string,
     @Query('search') search?: string,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit?: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
   ) {
     TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank branches view');
-    return await this.branchService.findAllGlobal(user, { limit: limit ?? 20, offset: offset ?? 0, search, bankIdFilter: bankId, isActive });
+    return await this.branchService.findAllGlobal(user, {
+      limit: limit ?? 20,
+      offset: offset ?? 0,
+      search,
+      bankIdFilter: bankId,
+      isActive,
+    });
   }
 }

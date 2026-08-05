@@ -1,5 +1,13 @@
 import {
-  Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, ParseUUIDPipe,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -8,7 +16,10 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { LoanApprovalLimitsService } from './loan-approval-limit.service';
-import { CreateLoanApprovalLimitDto, UpdateLoanApprovalLimitDto } from './dto/loan-approval-limit.dto';
+import {
+  CreateLoanApprovalLimitDto,
+  UpdateLoanApprovalLimitDto,
+} from './dto/loan-approval-limit.dto';
 
 /**
  * The branch's loan-approval "table" — which users can approve loans there and
@@ -42,7 +53,9 @@ export class LoanApprovalLimitsController {
 
   @Post()
   @RequirePermissions('loan-approval-limits', 'create')
-  @ApiOperation({ summary: 'Designate a user as a loan approver for this branch' })
+  @ApiOperation({
+    summary: 'Designate a user as a loan approver for this branch',
+  })
   async create(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('branchId', ParseUUIDPipe) branchId: string,
@@ -66,7 +79,10 @@ export class LoanApprovalLimitsController {
   @Delete(':id')
   @RequirePermissions('loan-approval-limits', 'delete')
   @ApiOperation({ summary: 'Remove an approver from this branch' })
-  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.service.remove(id, user);
   }
 }

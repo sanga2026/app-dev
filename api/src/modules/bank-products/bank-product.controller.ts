@@ -1,7 +1,19 @@
 import {
-  Controller, Post, Body, Get, Patch, Delete, Param,
-  Query, UseGuards, Logger, ParseBoolPipe, ParseUUIDPipe,
-  HttpCode, HttpStatus, BadRequestException,
+  Controller,
+  Post,
+  Body,
+  Get,
+  Patch,
+  Delete,
+  Param,
+  Query,
+  UseGuards,
+  Logger,
+  ParseBoolPipe,
+  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -31,7 +43,11 @@ export class BankProductController {
     @Body() dto: CreateBankProductDto,
     @CurrentUser() user: UserEntity,
   ) {
-    TenantScope.assertBankAccess(user, bankId, 'bank products for this institution');
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      'bank products for this institution',
+    );
     return await this.bankProductService.createProduct(bankId, dto, user);
   }
 
@@ -40,17 +56,28 @@ export class BankProductController {
   async getProducts(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @CurrentUser() user: UserEntity,
-    @Query('limit') limit: number = 10,
-    @Query('offset') offset: number = 0,
     @Query('search') search?: string,
     @Query('onlyActive') onlyActive?: string,
     @Query('isActive') isActiveParam?: string,
   ) {
-    TenantScope.assertBankAccess(user, bankId, 'bank products for this institution');
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      'bank products for this institution',
+    );
     // isActive is the tri-state filter (true/false/omitted-for-all); onlyActive
     // is the older boolean show-active-only flag, kept for any existing caller.
-    const isActive = isActiveParam !== undefined ? isActiveParam === 'true' : (onlyActive === 'true' ? true : undefined);
-    return await this.bankProductService.getProductsByBank(bankId, isActive, user);
+    const isActive =
+      isActiveParam !== undefined
+        ? isActiveParam === 'true'
+        : onlyActive === 'true'
+          ? true
+          : undefined;
+    return await this.bankProductService.getProductsByBank(
+      bankId,
+      isActive,
+      user,
+    );
   }
 
   @Get(':productId')
@@ -71,7 +98,8 @@ export class BankProductController {
     @Body() dto: UpdateBankProductDto,
     @CurrentUser() user: UserEntity,
   ) {
-    if (Object.keys(dto).length === 0) throw new BadRequestException('Request body empty.');
+    if (Object.keys(dto).length === 0)
+      throw new BadRequestException('Request body empty.');
     return await this.bankProductService.updateProduct(productId, dto, user);
   }
 
@@ -83,7 +111,11 @@ export class BankProductController {
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.bankProductService.toggleProductStatus(productId, isActive, user);
+    return await this.bankProductService.toggleProductStatus(
+      productId,
+      isActive,
+      user,
+    );
   }
 
   @Delete(':productId')

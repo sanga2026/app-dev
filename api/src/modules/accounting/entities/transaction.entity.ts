@@ -4,20 +4,19 @@ import { AccountEntity } from './account.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
 
 export enum TransactionChannel {
-  BRANCH  = 'BRANCH',
-  ATM     = 'ATM',
-  ONLINE  = 'ONLINE',
-  MOBILE  = 'MOBILE',
-  NEFT    = 'NEFT',
-  RTGS    = 'RTGS',
-  IMPS    = 'IMPS',
-  UPI     = 'UPI',
-  SYSTEM  = 'SYSTEM',   // interest posting, auto-sweeps, batch jobs, etc.
+  BRANCH = 'BRANCH',
+  ATM = 'ATM',
+  ONLINE = 'ONLINE',
+  MOBILE = 'MOBILE',
+  NEFT = 'NEFT',
+  RTGS = 'RTGS',
+  IMPS = 'IMPS',
+  UPI = 'UPI',
+  SYSTEM = 'SYSTEM', // interest posting, auto-sweeps, batch jobs, etc.
 }
 
 @Entity('transactions')
 export class TransactionEntity extends BaseBankingEntity {
-
   @Index()
   @Column({ type: 'uuid' })
   bankId: string;
@@ -72,7 +71,11 @@ export class TransactionEntity extends BaseBankingEntity {
   // BRANCH, but this is what lets reporting distinguish NEFT/RTGS/UPI/ATM
   // activity instead of everything looking like a generic branch posting.
   @Index()
-  @Column({ type: 'enum', enum: TransactionChannel, default: TransactionChannel.BRANCH })
+  @Column({
+    type: 'enum',
+    enum: TransactionChannel,
+    default: TransactionChannel.BRANCH,
+  })
   channel: TransactionChannel;
 
   // The accounting date the funds actually become effective — normally same
@@ -89,11 +92,27 @@ export class TransactionEntity extends BaseBankingEntity {
   // written). Null on every other transaction type — including loan
   // repayments recorded BEFORE this column existed, which the Loan Interest
   // Certificate report must show as "not available", never a fabricated 0.
-  @Column({ type: 'numeric', precision: 15, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'numeric',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   interestComponent: number | null;
 
-  @Column({ type: 'numeric', precision: 15, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'numeric',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   principalComponent: number | null;
 }

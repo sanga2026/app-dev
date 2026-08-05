@@ -21,7 +21,7 @@ describe('UsersService.resetPasswordForUser', () => {
     };
 
     auditService = {
-      createLog: jest.fn().mockImplementation(async () => undefined),
+      createLog: jest.fn().mockImplementation(() => Promise.resolve(undefined)),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -56,7 +56,12 @@ describe('UsersService.resetPasswordForUser', () => {
     userRepo.findOne.mockResolvedValue(targetUser);
     userRepo.save.mockResolvedValue({ ...targetUser, password: 'new-hash' });
 
-    const result = await service.resetPasswordForUser('user-1', requester, '127.0.0.1', 'jest');
+    const result = await service.resetPasswordForUser(
+      'user-1',
+      requester,
+      '127.0.0.1',
+      'jest',
+    );
 
     expect(userRepo.save).toHaveBeenCalled();
     expect(result.success).toBe(true);

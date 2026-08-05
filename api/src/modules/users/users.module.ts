@@ -16,20 +16,24 @@ import { RecordLockModule } from '../record-locks/record-lock.module';
   imports: [
     // LoanApprovalLimitEntity is read-only here too — just so remove() can
     // check whether the user being deleted is a configured loan approver.
-    TypeOrmModule.forFeature([UserEntity, RoleEntity, BranchEntity, LoanApprovalLimitEntity]),
-      BanksModule,
-      BranchesModule,
-      AuditModule,
-      RecordLockModule,
-
+    TypeOrmModule.forFeature([
+      UserEntity,
+      RoleEntity,
+      BranchEntity,
+      LoanApprovalLimitEntity,
+    ]),
+    BanksModule,
+    BranchesModule,
+    AuditModule,
+    RecordLockModule,
   ],
-  
+
   // 2. Register the Controller to handle HTTP requests
   controllers: [UsersController],
-  
+
   // 3. Register the Service to handle business logic
   providers: [UsersService],
-  
+
   // 4. Export the Service so other modules can use it
   exports: [UsersService],
 })

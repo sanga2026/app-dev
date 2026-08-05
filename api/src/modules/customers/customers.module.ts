@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CustomersService } from './customers.service';
-import { CustomersController, CustomersGlobalController } from './customers.controller';
+import {
+  CustomersController,
+  CustomersGlobalController,
+} from './customers.controller';
 import { CustomerTasksController } from './customer-tasks.controller';
 import { CustomerEntity } from './entities/customer.entity';
 import { UserEntity } from '../users/entities/user.entity';
@@ -26,7 +29,11 @@ import { RecordLockModule } from '../record-locks/record-lock.module';
     NotificationsModule,
     RecordLockModule,
   ],
-  controllers: [CustomersController, CustomersGlobalController, CustomerTasksController],
+  controllers: [
+    CustomersController,
+    CustomersGlobalController,
+    CustomerTasksController,
+  ],
   providers: [CustomersService],
   exports: [CustomersService], // Export if other modules need to use customer logic
 })

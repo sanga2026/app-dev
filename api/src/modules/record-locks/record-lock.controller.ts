@@ -1,10 +1,21 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { RecordLockService } from './record-lock.service';
-import { AcquireLockDto, HeartbeatLockDto, ReleaseLockDto } from './dto/record-lock.dto';
+import {
+  AcquireLockDto,
+  HeartbeatLockDto,
+  ReleaseLockDto,
+} from './dto/record-lock.dto';
 
 /**
  * Deliberately `JwtAuthGuard` only — no `PermissionsGuard`/`@RequirePermissions`.
@@ -26,17 +37,34 @@ export class RecordLockController {
 
   @Post('acquire')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Claim the edit lock on a record (or renew your own)' })
+  @ApiOperation({
+    summary: 'Claim the edit lock on a record (or renew your own)',
+  })
   async acquire(@Body() dto: AcquireLockDto, @CurrentUser() user: UserEntity) {
-    const lock = await this.recordLockService.acquire(dto.resource, dto.entityId, user, dto.displayName, dto.bankId, dto.branchId);
+    const lock = await this.recordLockService.acquire(
+      dto.resource,
+      dto.entityId,
+      user,
+      dto.displayName,
+      dto.bankId,
+      dto.branchId,
+    );
     return { success: true, data: lock };
   }
 
   @Post('heartbeat')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Keep an already-claimed edit lock alive' })
-  async heartbeat(@Body() dto: HeartbeatLockDto, @CurrentUser() user: UserEntity) {
-    const lock = await this.recordLockService.heartbeat(dto.resource, dto.entityId, user, dto.displayName);
+  async heartbeat(
+    @Body() dto: HeartbeatLockDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const lock = await this.recordLockService.heartbeat(
+      dto.resource,
+      dto.entityId,
+      user,
+      dto.displayName,
+    );
     return { success: true, data: lock };
   }
 

@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  WebSocketGateway, WebSocketServer, OnGatewayConnection, OnGatewayDisconnect,
+  WebSocketGateway,
+  WebSocketServer,
+  OnGatewayConnection,
+  OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
@@ -32,7 +35,9 @@ export interface RealtimeChangeEvent {
     credentials: true,
   },
 })
-export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class RealtimeGateway
+  implements OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(RealtimeGateway.name);
 
   @WebSocketServer()
@@ -45,7 +50,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   handleConnection(client: Socket) {
     try {
-      const token = client.handshake.auth?.token || client.handshake.query?.token;
+      const token =
+        client.handshake.auth?.token || client.handshake.query?.token;
       if (!token || typeof token !== 'string') {
         client.disconnect(true);
         return;
@@ -76,8 +82,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   broadcast(event: RealtimeChangeEvent) {
-    if (event.bankId) this.server.to(`bank:${event.bankId}`).emit('change', event);
-    if (event.branchId) this.server.to(`branch:${event.branchId}`).emit('change', event);
+    if (event.bankId)
+      this.server.to(`bank:${event.bankId}`).emit('change', event);
+    if (event.branchId)
+      this.server.to(`branch:${event.branchId}`).emit('change', event);
     if (!event.bankId) this.server.to('platform').emit('change', event);
   }
 

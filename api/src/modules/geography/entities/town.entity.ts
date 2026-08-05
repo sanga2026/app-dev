@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, OneToMany, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  OneToMany,
+  Index,
+} from 'typeorm';
 import { StateEntity } from './state.entity';
 import { VillageEntity } from './village.entity';
 
@@ -11,7 +19,9 @@ export class TownEntity {
   @Column({ type: 'uuid' })
   stateId: string;
 
-  @ManyToOne(() => StateEntity, (state) => state.towns, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => StateEntity, (state) => state.towns, {
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'stateId' })
   state: StateEntity;
 

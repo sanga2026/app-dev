@@ -9,7 +9,7 @@ import {
   Body,
   UseGuards,
   HttpCode,
-  HttpStatus
+  HttpStatus,
 } from '@nestjs/common';
 import { GlobalSettingsService } from './global-settings.service';
 import { CreateSettingDto, UpdateSettingDto } from './dto/global-setting.dto';
@@ -66,11 +66,11 @@ export class GlobalSettingsController {
     @CurrentUser() admin: UserEntity,
   ) {
     const sanitizedKey = key.toUpperCase().trim();
-    
+
     const updatedSetting = await this.settingsService.updateSetting(
-      sanitizedKey, 
-      dto, 
-      admin.id
+      sanitizedKey,
+      dto,
+      admin.id,
     );
 
     return {

@@ -55,7 +55,10 @@ export class UsersController {
   @Post('onboard')
   @RequirePermissions('users', 'create')
   @HttpCode(HttpStatus.CREATED)
-  async createUser(@Body() dto: CreateUserDto, @CurrentUser() admin: UserEntity) {
+  async createUser(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() admin: UserEntity,
+  ) {
     // 🛡️ 1. TENANT ENFORCEMENT: A Bank Admin can ONLY onboard users for their own bank.
     if (admin.role?.role === UserRole.BANK_ADMIN) {
       dto.bankId = admin.bankId; // Force the bankId to match the admin's bank context
@@ -68,7 +71,8 @@ export class UsersController {
     // RoleEntity (not the raw, client-supplied dto.roleType) regardless.
     if (
       admin.role?.role !== UserRole.SUPER_ADMIN &&
-      (dto.roleType === UserRole.SUPER_ADMIN || dto.roleType === UserRole.SUPPORT)
+      (dto.roleType === UserRole.SUPER_ADMIN ||
+        dto.roleType === UserRole.SUPPORT)
     ) {
       throw new ForbiddenException(
         'Escalation Denied: Insufficient authority to create a Super Admin or Support account.',
@@ -200,13 +204,17 @@ export class UsersController {
    */
   @Get(':identifier/hierarchy')
   @RequirePermissions('users', 'read')
-  @ApiOperation({ summary: "Fetch a user's reporting chain and direct reports" })
+  @ApiOperation({
+    summary: "Fetch a user's reporting chain and direct reports",
+  })
   async getHierarchy(
     @Param('identifier') identifier: string,
     @CurrentUser() requester: UserEntity,
   ) {
     if (!identifier || identifier.trim().length === 0) {
-      throw new BadRequestException('A valid user identifier must be provided.');
+      throw new BadRequestException(
+        'A valid user identifier must be provided.',
+      );
     }
     return await this.usersService.getHierarchy(identifier.trim(), requester);
   }
@@ -258,7 +266,7 @@ export class UsersController {
   @RequirePermissions('users', 'delete')
   async remove(
     @Param('id', ParseUUIDPipe) id: string, // Forces the ID to be a valid UUID before hitting the service
-    @CurrentUser() requester: UserEntity    // Grabs the user making the request from the JWT token
+    @CurrentUser() requester: UserEntity, // Grabs the user making the request from the JWT token
   ) {
     return await this.usersService.remove(id, requester);
   }

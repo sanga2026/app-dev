@@ -15,12 +15,10 @@ import {
 // 🚀 Reusing our centralized "Banking-Grade" decorators!
 import {
   IsBankName,
-  IsBankEmail,
   IsBankMobile,
-  IsBankPassword
+  IsBankPassword,
 } from '../../../common/decorators/is-bank-validated.decorator';
 import { UserRole } from '../../access-control/enums/user-role.enum';
-import { Optional } from '@nestjs/common/decorators/core/optional.decorator';
 
 export class CreateUserDto {
   /* =========================================================================
@@ -31,7 +29,9 @@ export class CreateUserDto {
   firstName: string;
 
   @IsOptional()
-  @Matches(/^[a-zA-Z\s\.\-]{0,100}$/, { message: 'Middle name contains invalid characters' })
+  @Matches(/^[a-zA-Z\s.-]{0,100}$/, {
+    message: 'Middle name contains invalid characters',
+  })
   middleName?: string | null;
 
   @IsBankName('last') // Ensures 1-100 chars, no weird symbols

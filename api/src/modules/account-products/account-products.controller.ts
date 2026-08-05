@@ -1,18 +1,35 @@
 import {
-  Controller, Get, Post, Patch, Delete,
-  Param, Body, Query, UseGuards, ParseUUIDPipe,
-  HttpCode, HttpStatus, ParseBoolPipe, DefaultValuePipe,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
+  ParseBoolPipe,
+  DefaultValuePipe,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
-import { JwtAuthGuard }       from '../auth/guards/jwt-auth.guard';
-import { PermissionsGuard }   from '../access-control/guards/permissions.guard';
-import { RequirePermissions }  from '../../common/decorators/require-permissions.decorator';
-import { CurrentUser }         from '../../common/decorators/current-user.decorator';
-import { UserEntity }          from '../users/entities/user.entity';
-import { TenantScope }         from '../../common/utils/tenant-scope.util';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+} from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../access-control/guards/permissions.guard';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { UserEntity } from '../users/entities/user.entity';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { AccountProductsService } from './account-products.service';
 import {
-  CreateAccountProductDto, UpdateAccountProductDto,
+  CreateAccountProductDto,
+  UpdateAccountProductDto,
 } from './dto/account-product.dto';
 
 /**
@@ -32,7 +49,10 @@ export class AccountProductsGlobalController {
 
   @Get()
   @RequirePermissions('account-products', 'read')
-  @ApiOperation({ summary: 'List account products (all banks for a Platform Admin; own bank + platform templates otherwise)' })
+  @ApiOperation({
+    summary:
+      'List account products (all banks for a Platform Admin; own bank + platform templates otherwise)',
+  })
   findAll(@CurrentUser() user: UserEntity) {
     return this.svc.findAllGlobal(user);
   }
@@ -40,34 +60,57 @@ export class AccountProductsGlobalController {
   @Post()
   @RequirePermissions('account-products', 'create')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create an account product — omit bankId for a platform-level template' })
-  create(@Body() dto: CreateAccountProductDto, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      'Create an account product — omit bankId for a platform-level template',
+  })
+  create(
+    @Body() dto: CreateAccountProductDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     const bankId = TenantScope.resolveBankScope(user, dto.bankId);
     return this.svc.createGlobal(bankId, dto, user);
   }
 
   @Get(':id')
   @RequirePermissions('account-products', 'read')
-  @ApiOperation({ summary: 'Get a single account product by id, regardless of which bank owns it' })
-  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      'Get a single account product by id, regardless of which bank owns it',
+  })
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return this.svc.findOneGlobal(id, user);
   }
 
   @Patch(':id')
   @RequirePermissions('account-products', 'update')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAccountProductDto, @CurrentUser() user: UserEntity) {
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateAccountProductDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     return this.svc.updateGlobal(id, dto, user);
   }
 
   @Patch(':id/status')
   @RequirePermissions('account-products', 'update')
-  toggleStatus(@Param('id', ParseUUIDPipe) id: string, @Body('isActive', ParseBoolPipe) isActive: boolean, @CurrentUser() user: UserEntity) {
+  toggleStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('isActive', ParseBoolPipe) isActive: boolean,
+    @CurrentUser() user: UserEntity,
+  ) {
     return this.svc.toggleStatusGlobal(id, isActive, user);
   }
 
   @Delete(':id')
   @RequirePermissions('account-products', 'delete')
-  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return this.svc.removeGlobal(id, user);
   }
 }
@@ -85,8 +128,8 @@ export class AccountProductsController {
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   findAll(
     @Param('bankId', ParseUUIDPipe) bankId: string,
-    @Query('activeOnly', new DefaultValuePipe(false), ParseBoolPipe) activeOnly: boolean,
-    @CurrentUser() user: UserEntity,
+    @Query('activeOnly', new DefaultValuePipe(false), ParseBoolPipe)
+    activeOnly: boolean,
   ) {
     return this.svc.findAll(bankId, activeOnly);
   }
@@ -95,8 +138,7 @@ export class AccountProductsController {
   @RequirePermissions('account-products', 'read')
   findOne(
     @Param('bankId', ParseUUIDPipe) bankId: string,
-    @Param('id',     ParseUUIDPipe) id: string,
-    @CurrentUser() user: UserEntity,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.svc.findOneForBank(bankId, id);
   }
@@ -104,7 +146,9 @@ export class AccountProductsController {
   @Post()
   @RequirePermissions('account-products', 'create')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create an account product (Bank Admin / Super Admin)' })
+  @ApiOperation({
+    summary: 'Create an account product (Bank Admin / Super Admin)',
+  })
   create(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Body() dto: CreateAccountProductDto,
@@ -118,7 +162,7 @@ export class AccountProductsController {
   @ApiOperation({ summary: 'Update account product' })
   update(
     @Param('bankId', ParseUUIDPipe) bankId: string,
-    @Param('id',     ParseUUIDPipe) id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAccountProductDto,
     @CurrentUser() user: UserEntity,
   ) {
@@ -130,7 +174,7 @@ export class AccountProductsController {
   @ApiOperation({ summary: 'Activate or deactivate an account product' })
   toggleStatus(
     @Param('bankId', ParseUUIDPipe) bankId: string,
-    @Param('id',     ParseUUIDPipe) id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
   ) {
@@ -142,7 +186,7 @@ export class AccountProductsController {
   @ApiOperation({ summary: 'Delete an account product' })
   remove(
     @Param('bankId', ParseUUIDPipe) bankId: string,
-    @Param('id',     ParseUUIDPipe) id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
   ) {
     return this.svc.remove(bankId, id, user);

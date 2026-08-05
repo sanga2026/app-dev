@@ -1,4 +1,17 @@
-import { IsString, IsOptional, IsNotEmpty, IsNumber, IsEnum, IsBoolean, IsArray, IsDateString, Min, MinLength, MaxLength, Matches } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsNotEmpty,
+  IsNumber,
+  IsEnum,
+  IsBoolean,
+  IsArray,
+  IsDateString,
+  Min,
+  MinLength,
+  MaxLength,
+  Matches,
+} from 'class-validator';
 import { PromotionDiscountType } from '../entities/promotion.entity';
 import { BillingCycle } from '../entities/bank-subscription.entity';
 
@@ -12,7 +25,10 @@ export class CreatePromotionDto {
   // codes. Immutable after creation (see UpdatePromotionDto) — a bank may
   // already have this snapshotted as `promotionCode` on its subscription.
   @IsString()
-  @Matches(/^[A-Z0-9_]{2,50}$/, { message: 'Promotion code must be 2-50 uppercase letters, numbers, or underscores (e.g. ANNUAL15, LAUNCH2026).' })
+  @Matches(/^[A-Z0-9_]{2,50}$/, {
+    message:
+      'Promotion code must be 2-50 uppercase letters, numbers, or underscores (e.g. ANNUAL15, LAUNCH2026).',
+  })
   code: string;
 
   @IsOptional()
@@ -20,7 +36,9 @@ export class CreatePromotionDto {
   @MaxLength(500, { message: 'Description cannot exceed 500 characters.' })
   description?: string;
 
-  @IsEnum(PromotionDiscountType, { message: 'discountType must be PERCENTAGE or FLAT_AMOUNT.' })
+  @IsEnum(PromotionDiscountType, {
+    message: 'discountType must be PERCENTAGE or FLAT_AMOUNT.',
+  })
   discountType: PromotionDiscountType;
 
   // PERCENTAGE is capped at 100 in PromotionsService — a single decorator
@@ -31,7 +49,11 @@ export class CreatePromotionDto {
 
   @IsOptional()
   @IsArray()
-  @IsEnum(BillingCycle, { each: true, message: 'applicableBillingCycles must each be MONTHLY, QUARTERLY, or ANNUAL.' })
+  @IsEnum(BillingCycle, {
+    each: true,
+    message:
+      'applicableBillingCycles must each be MONTHLY, QUARTERLY, or ANNUAL.',
+  })
   applicableBillingCycles?: BillingCycle[] | null;
 
   @IsOptional()
@@ -46,11 +68,20 @@ export class CreatePromotionDto {
   // campaign running forever by default. Cross-field ordering
   // (validUntil > validFrom) is enforced in PromotionsService, not here —
   // class-validator decorators can't compare two fields against each other.
-  @IsNotEmpty({ message: 'validFrom is mandatory — every promotion must have an explicit validity window.' })
+  @IsNotEmpty({
+    message:
+      'validFrom is mandatory — every promotion must have an explicit validity window.',
+  })
   @IsDateString({}, { message: 'validFrom must be a valid date (YYYY-MM-DD).' })
   validFrom: string;
 
-  @IsNotEmpty({ message: 'validUntil is mandatory — every promotion must have an explicit validity window.' })
-  @IsDateString({}, { message: 'validUntil must be a valid date (YYYY-MM-DD).' })
+  @IsNotEmpty({
+    message:
+      'validUntil is mandatory — every promotion must have an explicit validity window.',
+  })
+  @IsDateString(
+    {},
+    { message: 'validUntil must be a valid date (YYYY-MM-DD).' },
+  )
   validUntil: string;
 }

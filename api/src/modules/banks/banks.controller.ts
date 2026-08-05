@@ -1,13 +1,28 @@
 // src/modules/banks/banks.controller.ts
 
 import {
-  Controller, Post, Body, Get, Param, Patch, Query,
-  Logger, HttpCode, HttpStatus, UseGuards,
-  ForbiddenException, BadRequestException,
-  ParseUUIDPipe, ParseBoolPipe, DefaultValuePipe, ParseIntPipe,
-  UseInterceptors, ClassSerializerInterceptor,
-  Inject, forwardRef,
-  Delete
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  Patch,
+  Query,
+  Logger,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+  ForbiddenException,
+  BadRequestException,
+  ParseUUIDPipe,
+  ParseBoolPipe,
+  DefaultValuePipe,
+  ParseIntPipe,
+  UseInterceptors,
+  ClassSerializerInterceptor,
+  Inject,
+  forwardRef,
+  Delete,
 } from '@nestjs/common';
 import { BanksService } from './banks.service';
 import { BankSubscriptionService } from './bank-subscription.service';
@@ -46,8 +61,13 @@ export class BanksController {
   @RequirePermissions('banks', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Onboard a new institutional tenant' })
-  async onboardBank(@Body() dto: OnboardBankDto, @CurrentUser() user: UserEntity) {
-    this.logger.log(`[REGULATORY]: ${user.email} onboarding new Bank: ${dto.name}`);
+  async onboardBank(
+    @Body() dto: OnboardBankDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    this.logger.log(
+      `[REGULATORY]: ${user.email} onboarding new Bank: ${dto.name}`,
+    );
     return await this.bankService.onboardTenant(dto, user);
   }
 
@@ -59,9 +79,16 @@ export class BanksController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @CurrentUser() user: UserEntity,
     @Query('search') search?: string,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
   ) {
-    return await this.bankService.findAll(limit, offset, user, search, isActive);
+    return await this.bankService.findAll(
+      limit,
+      offset,
+      user,
+      search,
+      isActive,
+    );
   }
 
   /**
@@ -75,10 +102,15 @@ export class BanksController {
    */
   @Get('billing-overview')
   @RequirePermissions('banks', 'read')
-  @ApiOperation({ summary: 'Platform-wide billing rollup across every bank (platform staff only)' })
+  @ApiOperation({
+    summary:
+      'Platform-wide billing rollup across every bank (platform staff only)',
+  })
   async getPlatformBillingOverview(@CurrentUser() user: UserEntity) {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Only platform staff can view the platform-wide billing overview.');
+      throw new ForbiddenException(
+        'Only platform staff can view the platform-wide billing overview.',
+      );
     }
     const data = await this.subscriptionService.getPlatformBillingOverview();
     return { success: true, data };
@@ -87,9 +119,15 @@ export class BanksController {
   @Get(':id')
   @RequirePermissions('banks', 'read')
   @ApiOperation({ summary: 'Fetch specific bank profile' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    if (!targetBankId)
+      throw new ForbiddenException(
+        'Access Denied: No institutional link found.',
+      );
     return await this.bankService.findOne(targetBankId, user);
   }
 
@@ -103,9 +141,12 @@ export class BanksController {
   ) {
     const isPlatform = TenantScope.isPlatformUser(user);
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new BadRequestException('Bank identification failed.');
+    if (!targetBankId)
+      throw new BadRequestException('Bank identification failed.');
     if (!isPlatform) {
-      (['ifscPrefix', 'taxIdentifier'] as (keyof UpdateBankDto)[]).forEach(f => delete dto[f]);
+      (['ifscPrefix', 'taxIdentifier'] as (keyof UpdateBankDto)[]).forEach(
+        (f) => delete dto[f],
+      );
     }
     return await this.bankService.update(targetBankId, dto, user);
   }
@@ -119,7 +160,10 @@ export class BanksController {
     @CurrentUser() user: UserEntity,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    if (!targetBankId)
+      throw new ForbiddenException(
+        'Access Denied: No institutional link found.',
+      );
     return await this.bankService.updateStatus(targetBankId, isActive, user);
   }
 
@@ -132,29 +176,49 @@ export class BanksController {
   @Delete(':id')
   @RequirePermissions('banks', 'delete')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Delete a DRAFT bank that has no branches or users under it yet' })
-  async removeBank(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary: 'Delete a DRAFT bank that has no branches or users under it yet',
+  })
+  async removeBank(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.bankService.remove(id, user);
   }
 
   @Get(':id/deploy-checklist')
   @RequirePermissions('banks', 'read')
-  @ApiOperation({ summary: 'Check whether a bank has the minimum setup required to go live' })
-  async getDeployChecklist(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary: 'Check whether a bank has the minimum setup required to go live',
+  })
+  async getDeployChecklist(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.bankService.getDeployChecklist(id, user);
   }
 
   @Post(':id/deploy')
   @RequirePermissions('banks', 'update')
-  @ApiOperation({ summary: 'Deploy a DRAFT bank to ACTIVE once its setup checklist passes' })
-  async deploy(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary: 'Deploy a DRAFT bank to ACTIVE once its setup checklist passes',
+  })
+  async deploy(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.bankService.deploy(id, user);
   }
 
   @Post(':id/undeploy')
   @RequirePermissions('banks', 'update')
-  @ApiOperation({ summary: 'Move an ACTIVE bank back to Draft, blocking new banking activity' })
-  async undeploy(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary: 'Move an ACTIVE bank back to Draft, blocking new banking activity',
+  })
+  async undeploy(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.bankService.undeploy(id, user);
   }
 
@@ -170,25 +234,44 @@ export class BanksController {
 
   @Get(':id/subscription')
   @RequirePermissions('banks', 'read')
-  @ApiOperation({ summary: 'View a bank\'s current subscription plan, live usage, and calculated monthly charge' })
-  async getSubscription(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      "View a bank's current subscription plan, live usage, and calculated monthly charge",
+  })
+  async getSubscription(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    if (!targetBankId)
+      throw new ForbiddenException(
+        'Access Denied: No institutional link found.',
+      );
     return await this.subscriptionService.getForBank(targetBankId);
   }
 
   @Patch(':id/subscription')
   @RequirePermissions('banks', 'update')
-  @ApiOperation({ summary: 'Change a bank\'s subscription plan (platform staff only)' })
+  @ApiOperation({
+    summary: "Change a bank's subscription plan (platform staff only)",
+  })
   async updateSubscription(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateBankSubscriptionDto,
     @CurrentUser() user: UserEntity,
   ) {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException('Only platform staff can change a subscription plan.');
+      throw new ForbiddenException(
+        'Only platform staff can change a subscription plan.',
+      );
     }
-    return await this.subscriptionService.changePlan(id, dto.planId, dto.billingCycle, user.id, dto.promoCode);
+    return await this.subscriptionService.changePlan(
+      id,
+      dto.planId,
+      dto.billingCycle,
+      user.id,
+      dto.promoCode,
+    );
   }
 
   /**
@@ -202,16 +285,25 @@ export class BanksController {
    */
   @Get(':id/subscription/usage-breakdown')
   @RequirePermissions('banks', 'read')
-  @ApiOperation({ summary: 'View this month\'s API usage broken down by feature (resource) and operation' })
+  @ApiOperation({
+    summary:
+      "View this month's API usage broken down by feature (resource) and operation",
+  })
   async getUsageBreakdown(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
     @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    if (!targetBankId)
+      throw new ForbiddenException(
+        'Access Denied: No institutional link found.',
+      );
     const effectiveBranchId = user.branchId ?? branchId;
-    const data = await this.subscriptionService.getUsageBreakdown(targetBankId, effectiveBranchId);
+    const data = await this.subscriptionService.getUsageBreakdown(
+      targetBankId,
+      effectiveBranchId,
+    );
     return { success: true, data };
   }
 
@@ -224,13 +316,24 @@ export class BanksController {
    */
   @Get(':id/subscription/usage-by-branch')
   @RequirePermissions('banks', 'read')
-  @ApiOperation({ summary: 'View this month\'s API usage grouped by branch (bank/platform staff only)' })
-  async getUsageByBranch(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      "View this month's API usage grouped by branch (bank/platform staff only)",
+  })
+  async getUsageByBranch(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     if (user.branchId) {
-      throw new ForbiddenException('Branch-level users cannot view the bank-wide branch breakdown — see your own branch\'s usage via usage-breakdown instead.');
+      throw new ForbiddenException(
+        "Branch-level users cannot view the bank-wide branch breakdown — see your own branch's usage via usage-breakdown instead.",
+      );
     }
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    if (!targetBankId)
+      throw new ForbiddenException(
+        'Access Denied: No institutional link found.',
+      );
     const data = await this.subscriptionService.getUsageByBranch(targetBankId);
     return { success: true, data };
   }
@@ -244,11 +347,21 @@ export class BanksController {
    */
   @Get(':id/subscription/billing-progress')
   @RequirePermissions('banks', 'read')
-  @ApiOperation({ summary: 'View how much of this cycle\'s bill has accrued so far vs. the projected total' })
-  async getBillingProgress(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      "View how much of this cycle's bill has accrued so far vs. the projected total",
+  })
+  async getBillingProgress(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
-    const data = await this.subscriptionService.getBillingProgress(targetBankId);
+    if (!targetBankId)
+      throw new ForbiddenException(
+        'Access Denied: No institutional link found.',
+      );
+    const data =
+      await this.subscriptionService.getBillingProgress(targetBankId);
     return { success: true, data };
   }
 
@@ -260,7 +373,10 @@ export class BanksController {
    */
   @Get(':id/subscription/usage-trend')
   @RequirePermissions('banks', 'read')
-  @ApiOperation({ summary: 'View daily API call volume (Reads/Writes/Workflow) over a recent window' })
+  @ApiOperation({
+    summary:
+      'View daily API call volume (Reads/Writes/Workflow) over a recent window',
+  })
   async getUsageTrend(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
@@ -268,10 +384,17 @@ export class BanksController {
     @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
-    if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
+    if (!targetBankId)
+      throw new ForbiddenException(
+        'Access Denied: No institutional link found.',
+      );
     const effectiveBranchId = user.branchId ?? branchId;
     const parsedDays = Math.min(90, Math.max(1, Number(days) || 30));
-    const data = await this.subscriptionService.getUsageTrend(targetBankId, parsedDays, effectiveBranchId);
+    const data = await this.subscriptionService.getUsageTrend(
+      targetBankId,
+      parsedDays,
+      effectiveBranchId,
+    );
     return { success: true, data };
   }
 
@@ -314,7 +437,12 @@ export class BanksController {
     @CurrentUser() requester: UserEntity,
   ) {
     TenantScope.assertBankAccess(requester, bankId);
-    return await this.usersService.resetPasswordForUser(userId, requester, 'bank-context', 'bank-context');
+    return await this.usersService.resetPasswordForUser(
+      userId,
+      requester,
+      'bank-context',
+      'bank-context',
+    );
   }
 
   @Patch(':bankId/users/:userId/update')
@@ -351,11 +479,20 @@ export class BanksController {
     @Query('search') search?: string,
     @Query('isManager') isManager?: string,
     @Query('hierarchyLevel') hierarchyLevel?: string,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, bankId);
-    if (!targetBankId) throw new ForbiddenException('No institutional link found.');
-    return await this.usersService.findBankUsers(targetBankId, { limit, offset, search, isManager: isManager === 'true' ? true : undefined, hierarchyLevel, isActive });
+    if (!targetBankId)
+      throw new ForbiddenException('No institutional link found.');
+    return await this.usersService.findBankUsers(targetBankId, {
+      limit,
+      offset,
+      search,
+      isManager: isManager === 'true' ? true : undefined,
+      hierarchyLevel,
+      isActive,
+    });
   }
 
   @Get('/:bankId/users/:userId')

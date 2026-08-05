@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SystemLogEntity } from './entities/system-log.entity';
@@ -34,13 +38,19 @@ export interface SystemLogFilters {
 @Injectable()
 export class SystemLogsService {
   constructor(
-    @InjectRepository(SystemLogEntity) private readonly repo: Repository<SystemLogEntity>,
+    @InjectRepository(SystemLogEntity)
+    private readonly repo: Repository<SystemLogEntity>,
   ) {}
 
-  private applyScope(qb: ReturnType<Repository<SystemLogEntity>['createQueryBuilder']>, user: UserEntity) {
+  private applyScope(
+    qb: ReturnType<Repository<SystemLogEntity>['createQueryBuilder']>,
+    user: UserEntity,
+  ) {
     const scope = TenantScope.getScopeLevel(user);
     if (scope === ScopeLevel.BANK) {
-      qb.andWhere('(log.bankId = :bankId OR log.bankId IS NULL)', { bankId: user.bankId });
+      qb.andWhere('(log.bankId = :bankId OR log.bankId IS NULL)', {
+        bankId: user.bankId,
+      });
     } else if (scope === ScopeLevel.BRANCH) {
       qb.andWhere(
         '(log.branchId = :branchId OR (log.bankId = :bankId AND log.branchId IS NULL) OR log.bankId IS NULL)',
@@ -54,14 +64,20 @@ export class SystemLogsService {
   // garbage string would otherwise reach Postgres as an uncaught
   // "invalid input syntax for type timestamp" 500 (the same class of bug
   // found and fixed across Reports/Billing this review round).
-  private assertValidDateString(value: string | undefined, fieldName: string): void {
+  private assertValidDateString(
+    value: string | undefined,
+    fieldName: string,
+  ): void {
     if (!value) return;
     if (Number.isNaN(new Date(value).getTime())) {
       throw new BadRequestException(`${fieldName} must be a valid date.`);
     }
   }
 
-  async list(user: UserEntity, filters: SystemLogFilters): Promise<{ data: SystemLogEntity[]; total: number }> {
+  async list(
+    user: UserEntity,
+    filters: SystemLogFilters,
+  ): Promise<{ data: SystemLogEntity[]; total: number }> {
     this.assertValidDateString(filters.dateFrom, 'dateFrom');
     this.assertValidDateString(filters.dateTo, 'dateTo');
     const qb = this.repo.createQueryBuilder('log');
@@ -70,19 +86,31 @@ export class SystemLogsService {
     // Platform viewers may additionally narrow to one bank/branch — everyone
     // else is already forced onto their own by applyScope() above.
     if (scope === ScopeLevel.PLATFORM) {
-      if (filters.branchId) qb.andWhere('log.branchId = :fBranchId', { fBranchId: filters.branchId });
-      else if (filters.bankId) qb.andWhere('log.bankId = :fBankId', { fBankId: filters.bankId });
+      if (filters.branchId)
+        qb.andWhere('log.branchId = :fBranchId', {
+          fBranchId: filters.branchId,
+        });
+      else if (filters.bankId)
+        qb.andWhere('log.bankId = :fBankId', { fBankId: filters.bankId });
     }
 
-    if (filters.severity) qb.andWhere('log.severity = :severity', { severity: filters.severity });
-    if (filters.category) qb.andWhere('log.category = :category', { category: filters.category });
-    if (filters.resolved != null) qb.andWhere('log.resolved = :resolved', { resolved: filters.resolved });
-    if (filters.dateFrom) qb.andWhere('log.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
-    if (filters.dateTo) qb.andWhere('log.createdAt <= :dateTo', { dateTo: filters.dateTo });
+    if (filters.severity)
+      qb.andWhere('log.severity = :severity', { severity: filters.severity });
+    if (filters.category)
+      qb.andWhere('log.category = :category', { category: filters.category });
+    if (filters.resolved != null)
+      qb.andWhere('log.resolved = :resolved', { resolved: filters.resolved });
+    if (filters.dateFrom)
+      qb.andWhere('log.createdAt >= :dateFrom', { dateFrom: filters.dateFrom });
+    if (filters.dateTo)
+      qb.andWhere('log.createdAt <= :dateTo', { dateTo: filters.dateTo });
     if (filters.search) {
-      qb.andWhere('(log.message ILIKE :search OR log.reason ILIKE :search OR log.operation ILIKE :search)', {
-        search: `%${filters.search}%`,
-      });
+      qb.andWhere(
+        '(log.message ILIKE :search OR log.reason ILIKE :search OR log.operation ILIKE :search)',
+        {
+          search: `%${filters.search}%`,
+        },
+      );
     }
 
     qb.orderBy('log.createdAt', 'DESC')
@@ -100,7 +128,11 @@ export class SystemLogsService {
     return log;
   }
 
-  async resolve(id: string, user: UserEntity, resolutionNotes?: string): Promise<SystemLogEntity> {
+  async resolve(
+    id: string,
+    user: UserEntity,
+    resolutionNotes?: string,
+  ): Promise<SystemLogEntity> {
     const log = await this.repo.findOne({ where: { id } });
     if (!log) throw new NotFoundException('Log entry not found.');
     this.assertVisible(log, user);
@@ -116,8 +148,13 @@ export class SystemLogsService {
   private assertVisible(log: SystemLogEntity, user: UserEntity): void {
     if (TenantScope.isPlatformUser(user)) return;
     if (log.bankId === null) return; // platform-wide/global event
-    if (log.bankId !== user.bankId) throw new NotFoundException('Log entry not found.');
-    if (user.branchId && log.branchId !== null && log.branchId !== user.branchId) {
+    if (log.bankId !== user.bankId)
+      throw new NotFoundException('Log entry not found.');
+    if (
+      user.branchId &&
+      log.branchId !== null &&
+      log.branchId !== user.branchId
+    ) {
       throw new NotFoundException('Log entry not found.');
     }
   }

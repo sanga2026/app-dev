@@ -1,4 +1,10 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { SystemLoggingService } from './system-logging.service';
 import { sanitizeSensitiveFields } from '../../common/utils/sanitize.util';
 
@@ -30,10 +36,16 @@ export class SystemLogExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest();
 
     const isHttpException = exception instanceof HttpException;
-    const status = isHttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+    const status = isHttpException
+      ? exception.getStatus()
+      : HttpStatus.INTERNAL_SERVER_ERROR;
     const body = isHttpException
       ? exception.getResponse()
-      : { statusCode: status, message: 'Internal server error', error: 'Internal Server Error' };
+      : {
+          statusCode: status,
+          message: 'Internal server error',
+          error: 'Internal Server Error',
+        };
 
     // Record-lock conflicts ("You already have X open for editing...") are
     // an expected, self-correcting business state — not an operational
@@ -41,36 +53,45 @@ export class SystemLogExceptionFilter implements ExceptionFilter {
     // log: it captures genuine unhandled runtime dumps, not routine caught
     // exceptions the app already handles correctly. See
     // RecordLockService.lockConflict()'s doc comment for the full rationale.
-    const isExpectedLockConflict = (exception as any)?.isExpectedLockConflict === true;
+    const isExpectedLockConflict =
+      (exception as any)?.isExpectedLockConflict === true;
 
-    if (!isExpectedLockConflict && (status >= 500 || NOTEWORTHY_4XX.has(status))) {
+    if (
+      !isExpectedLockConflict &&
+      (status >= 500 || NOTEWORTHY_4XX.has(status))
+    ) {
       const user = request.user;
       const rawMessage = isHttpException
         ? (body as any)?.message
-        : (exception as any)?.message ?? 'Unhandled server error';
+        : ((exception as any)?.message ?? 'Unhandled server error');
       const message = Array.isArray(rawMessage) ? rawMessage[0] : rawMessage;
 
-      this.systemLogging.logError({
-        severity: status >= 500 ? 'CRITICAL' : 'ERROR',
-        category: 'API_ERROR',
-        message: String(message ?? 'Request failed').slice(0, 500),
-        error: exception,
-        operation: `${request.method} ${request.route?.path ?? request.path ?? ''}`,
-        bankId: user?.bankId ?? null,
-        branchId: user?.branchId ?? null,
-        userId: user?.id ?? null,
-        httpMethod: request.method,
-        path: request.originalUrl ?? request.path,
-        statusCode: status,
-        ipAddress: request.ip ?? request.connection?.remoteAddress ?? null,
-        context: { query: request.query, body: sanitizeSensitiveFields(request.body) },
-        // Populated by services that thread a SystemLogTrail through a
-        // multi-step flow (see maker-checker.service.ts's disburseRequest/
-        // settleLoan) — gives the detail view real "what happened, in what
-        // order" context instead of just a stack trace, without a second
-        // write path (this filter stays the one place that persists).
-        breadcrumbs: (exception as any)?.systemLogBreadcrumbs ?? null,
-      }).catch(() => {});
+      this.systemLogging
+        .logError({
+          severity: status >= 500 ? 'CRITICAL' : 'ERROR',
+          category: 'API_ERROR',
+          message: String(message ?? 'Request failed').slice(0, 500),
+          error: exception,
+          operation: `${request.method} ${request.route?.path ?? request.path ?? ''}`,
+          bankId: user?.bankId ?? null,
+          branchId: user?.branchId ?? null,
+          userId: user?.id ?? null,
+          httpMethod: request.method,
+          path: request.originalUrl ?? request.path,
+          statusCode: status,
+          ipAddress: request.ip ?? request.connection?.remoteAddress ?? null,
+          context: {
+            query: request.query,
+            body: sanitizeSensitiveFields(request.body),
+          },
+          // Populated by services that thread a SystemLogTrail through a
+          // multi-step flow (see maker-checker.service.ts's disburseRequest/
+          // settleLoan) — gives the detail view real "what happened, in what
+          // order" context instead of just a stack trace, without a second
+          // write path (this filter stays the one place that persists).
+          breadcrumbs: (exception as any)?.systemLogBreadcrumbs ?? null,
+        })
+        .catch(() => {});
     }
 
     response.status(status).json(body);

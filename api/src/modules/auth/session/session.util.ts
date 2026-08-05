@@ -5,7 +5,7 @@ export function simplifyUserAgent(ua: string): string {
 
   const isMobile = /Mobile|Android|iPhone|iPad/i.test(ua);
   const platform = isMobile ? 'Mobile' : 'Desktop';
-  
+
   let browser = 'Unknown Browser';
   if (/chrome|crios/i.test(ua) && !/edge|opr/i.test(ua)) browser = 'Chrome';
   else if (/safari/i.test(ua) && !/chrome|crios/i.test(ua)) browser = 'Safari';

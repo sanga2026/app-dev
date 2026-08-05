@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { SettingType } from '../global-settings/dto/global-setting.dto';
 import { SystemLoggingService } from './system-logging.service';
@@ -50,10 +55,14 @@ export class SystemHeartbeatService implements OnModuleInit, OnModuleDestroy {
       await this.beat();
     } catch (e) {
       // Never let the heartbeat mechanism itself block startup.
-      this.logger.warn('Heartbeat startup check failed (non-fatal): ' + (e as any)?.message);
+      this.logger.warn(
+        'Heartbeat startup check failed (non-fatal): ' + e?.message,
+      );
     }
 
-    this.interval = setInterval(() => this.beat().catch(() => {}), HEARTBEAT_INTERVAL_MS);
+    this.interval = setInterval(() => {
+      this.beat().catch(() => {});
+    }, HEARTBEAT_INTERVAL_MS);
   }
 
   onModuleDestroy(): void {
@@ -64,12 +73,19 @@ export class SystemHeartbeatService implements OnModuleInit, OnModuleDestroy {
     const value = JSON.stringify({ lastSeenAt: new Date().toISOString() });
     const existing = await this.globalSettings.getAllSettings();
     if (existing[HEARTBEAT_KEY] !== undefined) {
-      await this.globalSettings.updateSetting(HEARTBEAT_KEY, { value, type: SettingType.JSON }, null);
+      await this.globalSettings.updateSetting(
+        HEARTBEAT_KEY,
+        { value, type: SettingType.JSON },
+        null,
+      );
     } else {
       await this.globalSettings.createSetting(
         {
-          key: HEARTBEAT_KEY, value, type: SettingType.JSON,
-          description: 'Last-known-alive timestamp, used to detect apparent downtime on the next boot. Managed automatically — do not edit.',
+          key: HEARTBEAT_KEY,
+          value,
+          type: SettingType.JSON,
+          description:
+            'Last-known-alive timestamp, used to detect apparent downtime on the next boot. Managed automatically — do not edit.',
         },
         null,
       );

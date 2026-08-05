@@ -1,11 +1,11 @@
-import { 
-  IsString, 
-  IsNotEmpty, 
-  MaxLength, 
-  IsOptional, 
-  IsBoolean, 
+import {
+  IsString,
+  IsNotEmpty,
+  MaxLength,
+  IsOptional,
+  IsBoolean,
   IsEnum,
-  Matches
+  Matches,
 } from 'class-validator';
 import { PartialType, OmitType } from '@nestjs/swagger';
 import { DocumentCategory } from '../entities/document-type.entity';
@@ -16,9 +16,11 @@ import { DocumentCategory } from '../entities/document-type.entity';
 export class CreateDocumentTypeDto {
   @IsString()
   @IsNotEmpty({ message: 'Document ID code is required (e.g., PAN, AADHAAR).' })
-  @Matches(/^[A-Z_]+$/, { message: 'ID must contain only uppercase letters and underscores.' })
+  @Matches(/^[A-Z_]+$/, {
+    message: 'ID must contain only uppercase letters and underscores.',
+  })
   @MaxLength(20)
-  id: string; 
+  id: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Document display name is required.' })
@@ -39,7 +41,10 @@ export class CreateDocumentTypeDto {
 
   // Made mandatory based on your controller logic
   @IsString()
-  @IsNotEmpty({ message: 'A Regex validation pattern is required to enforce data integrity.' })
+  @IsNotEmpty({
+    message:
+      'A Regex validation pattern is required to enforce data integrity.',
+  })
   @MaxLength(255)
   validationRegex: string;
 
@@ -59,7 +64,7 @@ export class CreateDocumentTypeDto {
 // ==========================================
 // We explicitly omit 'id' because the primary key should NEVER be updated.
 export class UpdateDocumentTypeDto extends PartialType(
-  OmitType(CreateDocumentTypeDto, ['id'] as const)
+  OmitType(CreateDocumentTypeDto, ['id'] as const),
 ) {}
 
 // ==========================================

@@ -1,9 +1,20 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+} from 'typeorm';
 
 export type SystemLogSeverity = 'CRITICAL' | 'ERROR' | 'WARNING' | 'INFO';
 export type SystemLogCategory =
-  | 'API_ERROR' | 'BUSINESS_LOGIC' | 'DATABASE' | 'EXTERNAL_SERVICE'
-  | 'SCHEDULED_JOB' | 'STARTUP_SHUTDOWN' | 'SYSTEM';
+  | 'API_ERROR'
+  | 'BUSINESS_LOGIC'
+  | 'DATABASE'
+  | 'EXTERNAL_SERVICE'
+  | 'SCHEDULED_JOB'
+  | 'STARTUP_SHUTDOWN'
+  | 'SYSTEM';
 
 export interface SystemLogBreadcrumb {
   step: string;

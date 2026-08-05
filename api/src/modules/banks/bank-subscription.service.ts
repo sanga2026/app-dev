@@ -1,14 +1,27 @@
-import { Injectable, Logger, NotFoundException, HttpException, InternalServerErrorException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  HttpException,
+  InternalServerErrorException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { BankSubscriptionEntity, BillingCycle } from './entities/bank-subscription.entity';
+import {
+  BankSubscriptionEntity,
+  BillingCycle,
+} from './entities/bank-subscription.entity';
 import { SubscriptionPlanEntity } from './entities/subscription-plan.entity';
 import { UsageLogEntity } from './entities/usage-log.entity';
 import { BankEntity } from './entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
-import { ApiCallTier, classifyAction } from './constants/api-call-tiers.constant';
+import {
+  ApiCallTier,
+  classifyAction,
+} from './constants/api-call-tiers.constant';
 import { PromotionsService } from './promotion.service';
 import { PromotionDiscountType } from './entities/promotion.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
@@ -127,10 +140,15 @@ export class BankSubscriptionService {
     private readonly promotionsService: PromotionsService,
   ) {}
 
-  private async assertActivePlan(planId: string): Promise<SubscriptionPlanEntity> {
+  private async assertActivePlan(
+    planId: string,
+  ): Promise<SubscriptionPlanEntity> {
     const plan = await this.planRepo.findOne({ where: { id: planId } });
     if (!plan) throw new NotFoundException('Subscription plan not found.');
-    if (!plan.isActive) throw new BadRequestException(`Plan '${plan.name}' has been retired and is no longer available for new subscriptions.`);
+    if (!plan.isActive)
+      throw new BadRequestException(
+        `Plan '${plan.name}' has been retired and is no longer available for new subscriptions.`,
+      );
     return plan;
   }
 
@@ -150,21 +168,36 @@ export class BankSubscriptionService {
    * renewal time (the subscription's OWN already-snapshotted base price —
    * renewal never re-reads the catalog, only re-picks the discount).
    */
-  public async resolvePromotionSnapshot(plan: { basePriceMonthly: number }, billingCycle: BillingCycle, promoCode?: string | null) {
+  public async resolvePromotionSnapshot(
+    plan: { basePriceMonthly: number },
+    billingCycle: BillingCycle,
+    promoCode?: string | null,
+  ) {
     const months = BILLING_CYCLE_MONTHS[billingCycle];
     const cycleBase = Number(plan.basePriceMonthly) * months;
-    const promotion = await this.promotionsService.resolveForSubscribe(billingCycle, cycleBase, promoCode);
+    const promotion = await this.promotionsService.resolveForSubscribe(
+      billingCycle,
+      cycleBase,
+      promoCode,
+    );
     if (!promotion) {
-      return { promotionId: null, promotionCode: null, promotionName: null, promotionDiscountAmount: 0 };
+      return {
+        promotionId: null,
+        promotionCode: null,
+        promotionName: null,
+        promotionDiscountAmount: 0,
+      };
     }
-    const rawAmount = promotion.discountType === PromotionDiscountType.PERCENTAGE
-      ? cycleBase * (Number(promotion.discountValue) / 100)
-      : Number(promotion.discountValue);
+    const rawAmount =
+      promotion.discountType === PromotionDiscountType.PERCENTAGE
+        ? cycleBase * (Number(promotion.discountValue) / 100)
+        : Number(promotion.discountValue);
     return {
       promotionId: promotion.id,
       promotionCode: promotion.code,
       promotionName: promotion.name,
-      promotionDiscountAmount: Math.round(Math.min(rawAmount, cycleBase) * 100) / 100,
+      promotionDiscountAmount:
+        Math.round(Math.min(rawAmount, cycleBase) * 100) / 100,
     };
   }
 
@@ -175,10 +208,20 @@ export class BankSubscriptionService {
    * comment for why this is a snapshot rather than a live FK to the
    * catalog.
    */
-  async createForBank(bankId: string, planId: string, billingCycle: BillingCycle, requesterId: string, promoCode?: string | null): Promise<BankSubscriptionEntity> {
+  async createForBank(
+    bankId: string,
+    planId: string,
+    billingCycle: BillingCycle,
+    requesterId: string,
+    promoCode?: string | null,
+  ): Promise<BankSubscriptionEntity> {
     const plan = await this.assertActivePlan(planId);
     const subscribedAt = new Date();
-    const promotionSnapshot = await this.resolvePromotionSnapshot(plan, billingCycle, promoCode);
+    const promotionSnapshot = await this.resolvePromotionSnapshot(
+      plan,
+      billingCycle,
+      promoCode,
+    );
     const subscription = this.subscriptionRepo.create({
       bankId,
       planId: plan.id,
@@ -222,9 +265,14 @@ export class BankSubscriptionService {
    */
   async getForBank(bankId: string) {
     try {
-      const subscription = await this.subscriptionRepo.findOne({ where: { bankId }, relations: ['plan'] });
+      const subscription = await this.subscriptionRepo.findOne({
+        where: { bankId },
+        relations: ['plan'],
+      });
       if (!subscription) {
-        throw new NotFoundException('No subscription record found for this bank. It may predate the subscription feature or was onboarded via the raw /banks create path.');
+        throw new NotFoundException(
+          'No subscription record found for this bank. It may predate the subscription feature or was onboarded via the raw /banks create path.',
+        );
       }
 
       const usage = await this.getCurrentMonthUsage(bankId);
@@ -233,8 +281,12 @@ export class BankSubscriptionService {
       return { success: true, data: { subscription, usage, charge } };
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      this.logger.error(`[SUBSCRIPTION_FETCH_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to load subscription details.');
+      this.logger.error(
+        `[SUBSCRIPTION_FETCH_ERROR]: ${getErrorMessage(error)}`,
+      );
+      throw new InternalServerErrorException(
+        'Failed to load subscription details.',
+      );
     }
   }
 
@@ -268,12 +320,22 @@ export class BankSubscriptionService {
         .getRawMany<{ action: string; count: string }>(),
     ]);
 
-    const tallies: Record<ApiCallTier, number> = { READ: 0, WRITE: 0, WORKFLOW: 0 };
+    const tallies: Record<ApiCallTier, number> = {
+      READ: 0,
+      WRITE: 0,
+      WORKFLOW: 0,
+    };
     for (const row of tierCounts) {
       tallies[classifyAction(row.action)] += Number(row.count);
     }
 
-    return { branches, users, reads: tallies.READ, writes: tallies.WRITE, workflowActions: tallies.WORKFLOW };
+    return {
+      branches,
+      users,
+      reads: tallies.READ,
+      writes: tallies.WRITE,
+      workflowActions: tallies.WORKFLOW,
+    };
   }
 
   /**
@@ -285,7 +347,10 @@ export class BankSubscriptionService {
    * came from chat vs loans vs accounting, even though the PRICE only
    * cares about the read/write/workflow split.
    */
-  async getUsageBreakdown(bankId: string, branchId?: string): Promise<UsageBreakdownRow[]> {
+  async getUsageBreakdown(
+    bankId: string,
+    branchId?: string,
+  ): Promise<UsageBreakdownRow[]> {
     const monthStart = this.monthStart();
     const query = this.usageLogRepo
       .createQueryBuilder('u')
@@ -297,8 +362,17 @@ export class BankSubscriptionService {
     if (branchId) query.andWhere('u.branchId = :branchId', { branchId });
     query.groupBy('u.resource').addGroupBy('u.action').orderBy('count', 'DESC');
 
-    const rows = await query.getRawMany<{ resource: string; action: string; count: string }>();
-    return rows.map((r) => ({ resource: r.resource, action: r.action, tier: classifyAction(r.action), count: Number(r.count) }));
+    const rows = await query.getRawMany<{
+      resource: string;
+      action: string;
+      count: string;
+    }>();
+    return rows.map((r) => ({
+      resource: r.resource,
+      action: r.action,
+      tier: classifyAction(r.action),
+      count: Number(r.count),
+    }));
   }
 
   /**
@@ -333,9 +407,16 @@ export class BankSubscriptionService {
       .addGroupBy('u.action')
       .getRawMany<{ branchId: string | null; action: string; count: string }>();
 
-    const branchIds = [...new Set(rows.map((r) => r.branchId).filter((id): id is string => !!id))];
+    const branchIds = [
+      ...new Set(
+        rows.map((r) => r.branchId).filter((id): id is string => !!id),
+      ),
+    ];
     const branches = branchIds.length
-      ? await this.branchRepo.find({ where: branchIds.map((id) => ({ id })), select: ['id', 'name'] })
+      ? await this.branchRepo.find({
+          where: branchIds.map((id) => ({ id })),
+          select: ['id', 'name'],
+        })
       : [];
     const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
 
@@ -345,8 +426,14 @@ export class BankSubscriptionService {
       if (!byBranch.has(key)) {
         byBranch.set(key, {
           branchId: row.branchId,
-          branchName: row.branchId ? (branchNameById.get(row.branchId) ?? 'Unknown branch') : null,
-          reads: 0, writes: 0, workflowActions: 0, total: 0, estimatedCost: 0,
+          branchName: row.branchId
+            ? (branchNameById.get(row.branchId) ?? 'Unknown branch')
+            : null,
+          reads: 0,
+          writes: 0,
+          workflowActions: 0,
+          total: 0,
+          estimatedCost: 0,
         });
       }
       const entry = byBranch.get(key)!;
@@ -358,24 +445,46 @@ export class BankSubscriptionService {
       entry.total += count;
     }
 
-    const subscription = await this.subscriptionRepo.findOne({ where: { bankId } });
+    const subscription = await this.subscriptionRepo.findOne({
+      where: { bankId },
+    });
     if (subscription) {
       const usage = await this.getCurrentMonthUsage(bankId);
-      const overageFor = (used: number, included: number, unitPrice: number) => Math.max(0, used - included) * Number(unitPrice);
+      const overageFor = (used: number, included: number, unitPrice: number) =>
+        Math.max(0, used - included) * Number(unitPrice);
       const bankUsageOverage =
-        overageFor(usage.reads, subscription.includedReadsPerMonth, subscription.overagePricePerRead) +
-        overageFor(usage.writes, subscription.includedWritesPerMonth, subscription.overagePricePerWrite) +
-        overageFor(usage.workflowActions, subscription.includedWorkflowActionsPerMonth, subscription.overagePricePerWorkflowAction);
+        overageFor(
+          usage.reads,
+          subscription.includedReadsPerMonth,
+          subscription.overagePricePerRead,
+        ) +
+        overageFor(
+          usage.writes,
+          subscription.includedWritesPerMonth,
+          subscription.overagePricePerWrite,
+        ) +
+        overageFor(
+          usage.workflowActions,
+          subscription.includedWorkflowActionsPerMonth,
+          subscription.overagePricePerWorkflowAction,
+        );
 
       const branchValue = (row: BranchUsageRow) =>
         row.reads * Number(subscription.overagePricePerRead) +
         row.writes * Number(subscription.overagePricePerWrite) +
-        row.workflowActions * Number(subscription.overagePricePerWorkflowAction);
-      const totalValue = [...byBranch.values()].reduce((sum, r) => sum + branchValue(r), 0);
+        row.workflowActions *
+          Number(subscription.overagePricePerWorkflowAction);
+      const totalValue = [...byBranch.values()].reduce(
+        (sum, r) => sum + branchValue(r),
+        0,
+      );
 
       if (bankUsageOverage > 0 && totalValue > 0) {
         for (const row of byBranch.values()) {
-          row.estimatedCost = Math.round((bankUsageOverage * (branchValue(row) / totalValue)) * 100) / 100;
+          row.estimatedCost =
+            Math.round(
+              bankUsageOverage * (branchValue(row) / totalValue) * 100,
+            ) / 100;
         }
       }
     }
@@ -394,7 +503,11 @@ export class BankSubscriptionService {
    * and the $ framing stays where it's actually correct: the cycle-level
    * KPI cards (see getBillingProgress()).
    */
-  async getUsageTrend(bankId: string, days: number, branchId?: string): Promise<UsageTrendPoint[]> {
+  async getUsageTrend(
+    bankId: string,
+    days: number,
+    branchId?: string,
+  ): Promise<UsageTrendPoint[]> {
     const since = new Date();
     since.setDate(since.getDate() - (days - 1));
     since.setHours(0, 0, 0, 0);
@@ -407,14 +520,28 @@ export class BankSubscriptionService {
       .where('u.bankId = :bankId', { bankId })
       .andWhere('u.createdAt >= :since', { since });
     if (branchId) query.andWhere('u.branchId = :branchId', { branchId });
-    query.groupBy('DATE(u."createdAt")').addGroupBy('u.action').orderBy('DATE(u."createdAt")', 'ASC');
+    query
+      .groupBy('DATE(u."createdAt")')
+      .addGroupBy('u.action')
+      .orderBy('DATE(u."createdAt")', 'ASC');
 
-    const rows = await query.getRawMany<{ day: string; action: string; count: string }>();
+    const rows = await query.getRawMany<{
+      day: string;
+      action: string;
+      count: string;
+    }>();
 
-    const byDay = new Map<string, { reads: number; writes: number; workflowActions: number }>();
+    const byDay = new Map<
+      string,
+      { reads: number; writes: number; workflowActions: number }
+    >();
     for (const row of rows) {
-      const key = typeof row.day === 'string' ? row.day.slice(0, 10) : new Date(row.day).toISOString().slice(0, 10);
-      if (!byDay.has(key)) byDay.set(key, { reads: 0, writes: 0, workflowActions: 0 });
+      const key =
+        typeof row.day === 'string'
+          ? row.day.slice(0, 10)
+          : new Date(row.day).toISOString().slice(0, 10);
+      if (!byDay.has(key))
+        byDay.set(key, { reads: 0, writes: 0, workflowActions: 0 });
       const entry = byDay.get(key)!;
       const tier = classifyAction(row.action);
       const count = Number(row.count);
@@ -429,7 +556,11 @@ export class BankSubscriptionService {
     today.setHours(0, 0, 0, 0);
     while (cursor <= today) {
       const key = cursor.toISOString().slice(0, 10);
-      const entry = byDay.get(key) ?? { reads: 0, writes: 0, workflowActions: 0 };
+      const entry = byDay.get(key) ?? {
+        reads: 0,
+        writes: 0,
+        workflowActions: 0,
+      };
       series.push({ date: key, ...entry });
       cursor.setDate(cursor.getDate() + 1);
     }
@@ -449,9 +580,13 @@ export class BankSubscriptionService {
    * still expected to accrue before the cycle closes.
    */
   async getBillingProgress(bankId: string): Promise<BillingProgress> {
-    const subscription = await this.subscriptionRepo.findOne({ where: { bankId } });
+    const subscription = await this.subscriptionRepo.findOne({
+      where: { bankId },
+    });
     if (!subscription) {
-      throw new NotFoundException('No subscription record found for this bank.');
+      throw new NotFoundException(
+        'No subscription record found for this bank.',
+      );
     }
     const usage = await this.getCurrentMonthUsage(bankId);
     const charge = this.calculateCharge(subscription, usage);
@@ -467,8 +602,14 @@ export class BankSubscriptionService {
 
     const now = new Date();
     const dayMs = 24 * 60 * 60 * 1000;
-    const daysTotal = Math.max(1, Math.round((cycleEnd.getTime() - cycleStart.getTime()) / dayMs));
-    const daysElapsed = Math.min(daysTotal, Math.max(0, Math.round((now.getTime() - cycleStart.getTime()) / dayMs)));
+    const daysTotal = Math.max(
+      1,
+      Math.round((cycleEnd.getTime() - cycleStart.getTime()) / dayMs),
+    );
+    const daysElapsed = Math.min(
+      daysTotal,
+      Math.max(0, Math.round((now.getTime() - cycleStart.getTime()) / dayMs)),
+    );
 
     return {
       chargedSoFar: Math.round(chargedSoFar * 100) / 100,
@@ -478,7 +619,10 @@ export class BankSubscriptionService {
       cycleEnd,
       daysElapsed,
       daysTotal,
-      percentElapsed: Math.min(100, Math.round((daysElapsed / daysTotal) * 100)),
+      percentElapsed: Math.min(
+        100,
+        Math.round((daysElapsed / daysTotal) * 100),
+      ),
     };
   }
 
@@ -490,19 +634,43 @@ export class BankSubscriptionService {
    * platform-wide overview always agrees with what that bank's own
    * Subscription tab shows — both read off the exact same formula.
    */
-  private computeChargedSoFar(subscription: BankSubscriptionEntity, usage: UsageCounts): number {
+  private computeChargedSoFar(
+    subscription: BankSubscriptionEntity,
+    usage: UsageCounts,
+  ): number {
     const charge = this.calculateCharge(subscription, usage);
     // charge.base already accounts for the snapshotted promotion discount
     // and is NOT usage-dependent, so it's identical whether "so far" or
     // "projected" — only the overage portion differs between the two.
-    const overageFor = (used: number, included: number, unitPrice: number) => Math.max(0, used - included) * Number(unitPrice);
+    const overageFor = (used: number, included: number, unitPrice: number) =>
+      Math.max(0, used - included) * Number(unitPrice);
     const branchUserOverage =
-      overageFor(usage.branches, subscription.includedBranches, subscription.overagePricePerBranch) +
-      overageFor(usage.users, subscription.includedUsers, subscription.overagePricePerUser);
+      overageFor(
+        usage.branches,
+        subscription.includedBranches,
+        subscription.overagePricePerBranch,
+      ) +
+      overageFor(
+        usage.users,
+        subscription.includedUsers,
+        subscription.overagePricePerUser,
+      );
     const unprojectedUsageOverage =
-      overageFor(usage.reads, subscription.includedReadsPerMonth, subscription.overagePricePerRead) +
-      overageFor(usage.writes, subscription.includedWritesPerMonth, subscription.overagePricePerWrite) +
-      overageFor(usage.workflowActions, subscription.includedWorkflowActionsPerMonth, subscription.overagePricePerWorkflowAction);
+      overageFor(
+        usage.reads,
+        subscription.includedReadsPerMonth,
+        subscription.overagePricePerRead,
+      ) +
+      overageFor(
+        usage.writes,
+        subscription.includedWritesPerMonth,
+        subscription.overagePricePerWrite,
+      ) +
+      overageFor(
+        usage.workflowActions,
+        subscription.includedWorkflowActionsPerMonth,
+        subscription.overagePricePerWorkflowAction,
+      );
     return charge.base + branchUserOverage + unprojectedUsageOverage;
   }
 
@@ -524,40 +692,53 @@ export class BankSubscriptionService {
   async getPlatformBillingOverview(): Promise<PlatformBillingOverview> {
     const monthStart = this.monthStart();
 
-    const [banks, subscriptions, branchCounts, userCounts, tierCounts] = await Promise.all([
-      this.bankRepo.find({ select: ['id', 'name', 'isActive'] }),
-      this.subscriptionRepo.find({ relations: ['plan'] }),
-      this.branchRepo
-        .createQueryBuilder('b')
-        .select('b.bankId', 'bankId')
-        .addSelect('COUNT(*)', 'count')
-        .groupBy('b.bankId')
-        .getRawMany<{ bankId: string; count: string }>(),
-      this.userRepo
-        .createQueryBuilder('u')
-        .select('u.bankId', 'bankId')
-        .addSelect('COUNT(*)', 'count')
-        .where('u.bankId IS NOT NULL')
-        .groupBy('u.bankId')
-        .getRawMany<{ bankId: string; count: string }>(),
-      this.usageLogRepo
-        .createQueryBuilder('u')
-        .select('u.bankId', 'bankId')
-        .addSelect('u.action', 'action')
-        .addSelect('COUNT(*)', 'count')
-        .where('u.bankId IS NOT NULL')
-        .andWhere('u.createdAt >= :monthStart', { monthStart })
-        .groupBy('u.bankId')
-        .addGroupBy('u.action')
-        .getRawMany<{ bankId: string; action: string; count: string }>(),
-    ]);
+    const [banks, subscriptions, branchCounts, userCounts, tierCounts] =
+      await Promise.all([
+        this.bankRepo.find({ select: ['id', 'name', 'isActive'] }),
+        this.subscriptionRepo.find({ relations: ['plan'] }),
+        this.branchRepo
+          .createQueryBuilder('b')
+          .select('b.bankId', 'bankId')
+          .addSelect('COUNT(*)', 'count')
+          .groupBy('b.bankId')
+          .getRawMany<{ bankId: string; count: string }>(),
+        this.userRepo
+          .createQueryBuilder('u')
+          .select('u.bankId', 'bankId')
+          .addSelect('COUNT(*)', 'count')
+          .where('u.bankId IS NOT NULL')
+          .groupBy('u.bankId')
+          .getRawMany<{ bankId: string; count: string }>(),
+        this.usageLogRepo
+          .createQueryBuilder('u')
+          .select('u.bankId', 'bankId')
+          .addSelect('u.action', 'action')
+          .addSelect('COUNT(*)', 'count')
+          .where('u.bankId IS NOT NULL')
+          .andWhere('u.createdAt >= :monthStart', { monthStart })
+          .groupBy('u.bankId')
+          .addGroupBy('u.action')
+          .getRawMany<{ bankId: string; action: string; count: string }>(),
+      ]);
 
-    const branchCountByBank = new Map(branchCounts.map((r) => [r.bankId, Number(r.count)]));
-    const userCountByBank = new Map(userCounts.map((r) => [r.bankId, Number(r.count)]));
+    const branchCountByBank = new Map(
+      branchCounts.map((r) => [r.bankId, Number(r.count)]),
+    );
+    const userCountByBank = new Map(
+      userCounts.map((r) => [r.bankId, Number(r.count)]),
+    );
 
-    const usageTiersByBank = new Map<string, { reads: number; writes: number; workflowActions: number }>();
+    const usageTiersByBank = new Map<
+      string,
+      { reads: number; writes: number; workflowActions: number }
+    >();
     for (const row of tierCounts) {
-      if (!usageTiersByBank.has(row.bankId)) usageTiersByBank.set(row.bankId, { reads: 0, writes: 0, workflowActions: 0 });
+      if (!usageTiersByBank.has(row.bankId))
+        usageTiersByBank.set(row.bankId, {
+          reads: 0,
+          writes: 0,
+          workflowActions: 0,
+        });
       const entry = usageTiersByBank.get(row.bankId)!;
       const tier = classifyAction(row.action);
       const count = Number(row.count);
@@ -573,7 +754,11 @@ export class BankSubscriptionService {
     let banksWithSubscription = 0;
 
     const rows: PlatformBankBillingRow[] = banks.map((bank) => {
-      const tiers = usageTiersByBank.get(bank.id) ?? { reads: 0, writes: 0, workflowActions: 0 };
+      const tiers = usageTiersByBank.get(bank.id) ?? {
+        reads: 0,
+        writes: 0,
+        workflowActions: 0,
+      };
       const usage: UsageCounts = {
         branches: branchCountByBank.get(bank.id) ?? 0,
         users: userCountByBank.get(bank.id) ?? 0,
@@ -585,22 +770,37 @@ export class BankSubscriptionService {
       const subscription = subscriptionByBank.get(bank.id);
       if (!subscription) {
         return {
-          bankId: bank.id, bankName: bank.name, isActive: bank.isActive,
-          hasSubscription: false, planName: null, planCode: null, billingCycle: null,
-          chargedSoFar: 0, projectedTotal: 0, usage,
+          bankId: bank.id,
+          bankName: bank.name,
+          isActive: bank.isActive,
+          hasSubscription: false,
+          planName: null,
+          planCode: null,
+          billingCycle: null,
+          chargedSoFar: 0,
+          projectedTotal: 0,
+          usage,
         };
       }
 
       banksWithSubscription++;
       const charge = this.calculateCharge(subscription, usage);
-      const chargedSoFar = Math.round(this.computeChargedSoFar(subscription, usage) * 100) / 100;
+      const chargedSoFar =
+        Math.round(this.computeChargedSoFar(subscription, usage) * 100) / 100;
       totalChargedSoFar += chargedSoFar;
       totalProjectedRevenue += charge.total;
 
       return {
-        bankId: bank.id, bankName: bank.name, isActive: bank.isActive,
-        hasSubscription: true, planName: subscription.plan?.name ?? null, planCode: subscription.plan?.code ?? null,
-        billingCycle: subscription.billingCycle, chargedSoFar, projectedTotal: charge.total, usage,
+        bankId: bank.id,
+        bankName: bank.name,
+        isActive: bank.isActive,
+        hasSubscription: true,
+        planName: subscription.plan?.name ?? null,
+        planCode: subscription.plan?.code ?? null,
+        billingCycle: subscription.billingCycle,
+        chargedSoFar,
+        projectedTotal: charge.total,
+        usage,
       };
     });
 
@@ -624,14 +824,29 @@ export class BankSubscriptionService {
    * untouched original subscription which keeps its original terms until
    * changed) and lets the billing cycle be updated in the same call.
    */
-  async changePlan(bankId: string, planId: string, billingCycle: BillingCycle | undefined, requesterId: string, promoCode?: string | null) {
+  async changePlan(
+    bankId: string,
+    planId: string,
+    billingCycle: BillingCycle | undefined,
+    requesterId: string,
+    promoCode?: string | null,
+  ) {
     try {
       const plan = await this.assertActivePlan(planId);
-      const existing = await this.subscriptionRepo.findOne({ where: { bankId } });
-      const subscription = existing ?? this.subscriptionRepo.create({ bankId, createdBy: requesterId });
-      const effectiveCycle = billingCycle ?? subscription.billingCycle ?? BillingCycle.MONTHLY;
+      const existing = await this.subscriptionRepo.findOne({
+        where: { bankId },
+      });
+      const subscription =
+        existing ??
+        this.subscriptionRepo.create({ bankId, createdBy: requesterId });
+      const effectiveCycle =
+        billingCycle ?? subscription.billingCycle ?? BillingCycle.MONTHLY;
       const subscribedAt = new Date();
-      const promotionSnapshot = await this.resolvePromotionSnapshot(plan, effectiveCycle, promoCode);
+      const promotionSnapshot = await this.resolvePromotionSnapshot(
+        plan,
+        effectiveCycle,
+        promoCode,
+      );
 
       Object.assign(subscription, {
         planId: plan.id,
@@ -649,13 +864,23 @@ export class BankSubscriptionService {
       });
       const saved = await this.subscriptionRepo.save(subscription);
 
-      this.logger.log(`[SUBSCRIPTION_PLAN_CHANGED]: bank ${bankId} moved to plan ${plan.code} by ${requesterId}`);
+      this.logger.log(
+        `[SUBSCRIPTION_PLAN_CHANGED]: bank ${bankId} moved to plan ${plan.code} by ${requesterId}`,
+      );
 
-      return { success: true, message: `Subscription plan updated to ${plan.name}.`, data: saved };
+      return {
+        success: true,
+        message: `Subscription plan updated to ${plan.name}.`,
+        data: saved,
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      this.logger.error(`[SUBSCRIPTION_CHANGE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to change subscription plan.');
+      this.logger.error(
+        `[SUBSCRIPTION_CHANGE_ERROR]: ${getErrorMessage(error)}`,
+      );
+      throw new InternalServerErrorException(
+        'Failed to change subscription plan.',
+      );
     }
   }
 
@@ -673,12 +898,19 @@ export class BankSubscriptionService {
    * payment gateway integration, dunning). Branches/users don't need this
    * caveat since those are point-in-time counts, not monthly accumulations.
    */
-  public calculateCharge(subscription: BankSubscriptionEntity, usage: UsageCounts) {
+  public calculateCharge(
+    subscription: BankSubscriptionEntity,
+    usage: UsageCounts,
+  ) {
     const cycle = subscription.billingCycle;
     const months = BILLING_CYCLE_MONTHS[cycle];
 
-    const cycleBaseBeforeDiscount = Number(subscription.basePriceMonthly) * months;
-    const discountAmount = Math.min(Number(subscription.promotionDiscountAmount) || 0, cycleBaseBeforeDiscount);
+    const cycleBaseBeforeDiscount =
+      Number(subscription.basePriceMonthly) * months;
+    const discountAmount = Math.min(
+      Number(subscription.promotionDiscountAmount) || 0,
+      cycleBaseBeforeDiscount,
+    );
     const base = cycleBaseBeforeDiscount - discountAmount;
 
     const overageFor = (used: number, included: number, unitPrice: number) =>
@@ -687,17 +919,37 @@ export class BankSubscriptionService {
     // Branch/user overage is a point-in-time snapshot (doesn't accumulate
     // monthly), so it's charged once per cycle, not multiplied by months.
     const branchUserOverage =
-      overageFor(usage.branches, subscription.includedBranches, subscription.overagePricePerBranch) +
-      overageFor(usage.users, subscription.includedUsers, subscription.overagePricePerUser);
+      overageFor(
+        usage.branches,
+        subscription.includedBranches,
+        subscription.overagePricePerBranch,
+      ) +
+      overageFor(
+        usage.users,
+        subscription.includedUsers,
+        subscription.overagePricePerUser,
+      );
 
     // Read/Write/Workflow-action calls DO accumulate monthly, so for a
     // multi-month cycle this month's overage rate is projected across the
     // full cycle length (see method comment for why this is an estimate,
     // not a real historical sum).
     const monthlyUsageOverage =
-      overageFor(usage.reads, subscription.includedReadsPerMonth, subscription.overagePricePerRead) +
-      overageFor(usage.writes, subscription.includedWritesPerMonth, subscription.overagePricePerWrite) +
-      overageFor(usage.workflowActions, subscription.includedWorkflowActionsPerMonth, subscription.overagePricePerWorkflowAction);
+      overageFor(
+        usage.reads,
+        subscription.includedReadsPerMonth,
+        subscription.overagePricePerRead,
+      ) +
+      overageFor(
+        usage.writes,
+        subscription.includedWritesPerMonth,
+        subscription.overagePricePerWrite,
+      ) +
+      overageFor(
+        usage.workflowActions,
+        subscription.includedWorkflowActionsPerMonth,
+        subscription.overagePricePerWorkflowAction,
+      );
     const projectedUsageOverage = monthlyUsageOverage * months;
 
     const totalOverage = branchUserOverage + projectedUsageOverage;

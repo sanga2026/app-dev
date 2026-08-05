@@ -18,9 +18,9 @@ import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 // 🚀 IMPORT DTOs
-import { 
-  CreateDocumentTypeDto, 
-  UpdateDocumentTypeDto 
+import {
+  CreateDocumentTypeDto,
+  UpdateDocumentTypeDto,
 } from './dto/document-type.dto';
 
 @Injectable()
@@ -74,11 +74,16 @@ export class DocumentTypeService implements OnModuleInit {
       // registry with nothing durable recorded. Non-fatal by design here
       // too (a mutation that triggered this may have already succeeded),
       // but a leader needs to be able to see it happened.
-      this.systemLogging.logError({
-        severity: 'CRITICAL', category: 'SYSTEM',
-        message: 'Failed to refresh the in-memory document-type registry — KYC validation may be using stale rules.',
-        error, operation: 'DocumentTypeService.refreshCache()',
-      }).catch(() => {});
+      this.systemLogging
+        .logError({
+          severity: 'CRITICAL',
+          category: 'SYSTEM',
+          message:
+            'Failed to refresh the in-memory document-type registry — KYC validation may be using stale rules.',
+          error,
+          operation: 'DocumentTypeService.refreshCache()',
+        })
+        .catch(() => {});
     }
   }
 
@@ -87,7 +92,7 @@ export class DocumentTypeService implements OnModuleInit {
    */
   async create(dto: CreateDocumentTypeDto, user: UserEntity) {
     // 🛡️ Manual validation removed. NestJS ValidationPipe handles it before it gets here!
-    
+
     const docId = dto.id.toUpperCase().trim();
 
     // 🛡️ 1. REGEX COMPILE CHECK (Safety net to prevent bad regex strings from crashing the app later)
@@ -96,7 +101,7 @@ export class DocumentTypeService implements OnModuleInit {
         new RegExp(dto.validationRegex);
       } catch (e) {
         throw new BadRequestException(
-          `Pattern Error: The provided regex '${dto.validationRegex}' is not a valid regular expression.`,
+          `Pattern Error: The provided regex '${dto.validationRegex}' is not a valid regular expression (${getErrorMessage(e)}).`,
         );
       }
     }
@@ -129,7 +134,7 @@ export class DocumentTypeService implements OnModuleInit {
           name: user.role?.name || 'Authorized User',
         },
       };
-      
+
       // 🛡️ 4. REFRESH REGISTRY
       await this.refreshCache();
 
@@ -156,14 +161,18 @@ export class DocumentTypeService implements OnModuleInit {
    */
   async update(id: string, dto: UpdateDocumentTypeDto, user: UserEntity) {
     if (!id)
-      throw new BadRequestException('Identifier Error: Document ID is required for update.');
+      throw new BadRequestException(
+        'Identifier Error: Document ID is required for update.',
+      );
 
     const docId = id.toUpperCase().trim();
 
     try {
       const doc = await this.docRepo.findOne({ where: { id: docId } });
       if (!doc) {
-        throw new NotFoundException(`Lookup Error: Document type '${docId}' does not exist.`);
+        throw new NotFoundException(
+          `Lookup Error: Document type '${docId}' does not exist.`,
+        );
       }
 
       // 🛡️ 1. REGEX VALIDITY CHECK
@@ -172,7 +181,7 @@ export class DocumentTypeService implements OnModuleInit {
           new RegExp(dto.validationRegex);
         } catch (e) {
           throw new BadRequestException(
-            `Pattern Error: The updated regex '${dto.validationRegex}' is invalid.`,
+            `Pattern Error: The updated regex '${dto.validationRegex}' is invalid (${getErrorMessage(e)}).`,
           );
         }
       }
@@ -184,7 +193,7 @@ export class DocumentTypeService implements OnModuleInit {
         updatedAt: new Date(),
       });
 
-      const saved = await this.docRepo.save(updated);
+      await this.docRepo.save(updated);
       await this.refreshCache();
 
       const updaterInfo = {
@@ -206,7 +215,9 @@ export class DocumentTypeService implements OnModuleInit {
       this.logger.error(
         `[DOC_UPDATE_FAIL] ID: ${docId} | Error: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException('Failed to update Master Data metadata.');
+      throw new InternalServerErrorException(
+        'Failed to update Master Data metadata.',
+      );
     }
   }
 
@@ -220,7 +231,10 @@ export class DocumentTypeService implements OnModuleInit {
 
     try {
       const doc = await this.docRepo.findOne({ where: { id: docId } });
-      if (!doc) throw new NotFoundException(`Lookup Error: Document '${docId}' not found.`);
+      if (!doc)
+        throw new NotFoundException(
+          `Lookup Error: Document '${docId}' not found.`,
+        );
 
       // 🛡️ NO-OP CHECK
       if (doc.isActive === status) {
@@ -238,7 +252,9 @@ export class DocumentTypeService implements OnModuleInit {
       const saved = await this.docRepo.save(doc);
       await this.refreshCache();
 
-      this.logger.warn(`[STATUS_TRANSITION] Document ${docId} changed to ${status} by ${user?.email}`);
+      this.logger.warn(
+        `[STATUS_TRANSITION] Document ${docId} changed to ${status} by ${user?.email}`,
+      );
 
       return {
         success: true,
@@ -248,7 +264,9 @@ export class DocumentTypeService implements OnModuleInit {
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      throw new InternalServerErrorException('Critical error during status transition.');
+      throw new InternalServerErrorException(
+        'Critical error during status transition.',
+      );
     }
   }
 
@@ -289,7 +307,9 @@ export class DocumentTypeService implements OnModuleInit {
           : `The value does not match the required format for ${doc.name}.`,
       };
     } catch (e) {
-      this.logger.error(`[REGEX_EXEC_ERROR] Type: ${docTypeId} | Pattern: ${doc.validationRegex}`);
+      this.logger.error(
+        `[REGEX_EXEC_ERROR] Type: ${docTypeId} | Pattern: ${doc.validationRegex} | ${getErrorMessage(e)}`,
+      );
       return {
         isValid: false,
         message: 'Internal validation logic error.',
@@ -313,13 +333,13 @@ export class DocumentTypeService implements OnModuleInit {
       const docs = await this.docRepo.find({
         where: onlyActive ? { isActive: true } : {},
         select: {
-          id: true, 
-          name: true, 
+          id: true,
+          name: true,
           category: true, // 🚀 ADDED Category
           isActive: true,
           isMandatory: true,
-          validationRegex: true, 
-          placeholder: true, 
+          validationRegex: true,
+          placeholder: true,
           country: true,
           creator: {
             firstName: true,
@@ -340,7 +360,9 @@ export class DocumentTypeService implements OnModuleInit {
       });
 
       if (docs.length === 0 && onlyActive) {
-        this.logger.warn('[DOCUMENT_TYPE_EMPTY]: No active document types found.');
+        this.logger.warn(
+          '[DOCUMENT_TYPE_EMPTY]: No active document types found.',
+        );
       }
 
       return {
@@ -351,8 +373,12 @@ export class DocumentTypeService implements OnModuleInit {
         data: docs,
       };
     } catch (error) {
-      this.logger.error(`[DOCUMENT_TYPE_FETCH_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Unable to load document requirements.');
+      this.logger.error(
+        `[DOCUMENT_TYPE_FETCH_ERROR]: ${getErrorMessage(error)}`,
+      );
+      throw new InternalServerErrorException(
+        'Unable to load document requirements.',
+      );
     }
   }
 
@@ -361,7 +387,10 @@ export class DocumentTypeService implements OnModuleInit {
    */
   async findOne(id: string) {
     try {
-      if (!id) throw new BadRequestException('Identifier Error: Document ID is required.');
+      if (!id)
+        throw new BadRequestException(
+          'Identifier Error: Document ID is required.',
+        );
 
       const docId = id.toUpperCase().trim();
 
@@ -393,7 +422,9 @@ export class DocumentTypeService implements OnModuleInit {
       });
 
       if (!doc) {
-        throw new NotFoundException(`Lookup Error: Document Type '${docId}' not found.`);
+        throw new NotFoundException(
+          `Lookup Error: Document Type '${docId}' not found.`,
+        );
       }
 
       return {
@@ -403,15 +434,20 @@ export class DocumentTypeService implements OnModuleInit {
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      this.logger.error(`[DOCUMENT_TYPE_FETCH_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(`Could not retrieve details for '${id}'.`);
+      this.logger.error(
+        `[DOCUMENT_TYPE_FETCH_ERROR]: ${getErrorMessage(error)}`,
+      );
+      throw new InternalServerErrorException(
+        `Could not retrieve details for '${id}'.`,
+      );
     }
   }
 
   async remove(id: string, _user: UserEntity) {
     const docId = id.toUpperCase().trim();
     const doc = await this.docRepo.findOne({ where: { id: docId } });
-    if (!doc) throw new NotFoundException(`Document Type '${docId}' not found.`);
+    if (!doc)
+      throw new NotFoundException(`Document Type '${docId}' not found.`);
     await this.docRepo.remove(doc);
     return { success: true, message: `Document Type '${docId}' deleted.` };
   }

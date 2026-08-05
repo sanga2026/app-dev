@@ -2,8 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { BankSubscriptionEntity, ReminderStage } from './entities/bank-subscription.entity';
-import { addBillingCycleMonths, BankSubscriptionService } from './bank-subscription.service';
+import {
+  BankSubscriptionEntity,
+  ReminderStage,
+} from './entities/bank-subscription.entity';
+import {
+  addBillingCycleMonths,
+  BankSubscriptionService,
+} from './bank-subscription.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
@@ -40,7 +46,9 @@ export class BillingReminderService {
   ) {}
 
   async sendDueReminders(): Promise<void> {
-    const subscriptions = await this.subscriptionRepo.find({ relations: ['bank', 'plan'] });
+    const subscriptions = await this.subscriptionRepo.find({
+      relations: ['bank', 'plan'],
+    });
     const now = new Date();
 
     for (const sub of subscriptions) {
@@ -54,7 +62,9 @@ export class BillingReminderService {
         // once per calendar day until the plan/cycle is changed (the only
         // way this app has to "resolve" an overdue reminder today, absent
         // a real payment-tracking flow).
-        const sentToday = sub.lastReminderSentAt && this.isSameCalendarDay(sub.lastReminderSentAt, now);
+        const sentToday =
+          sub.lastReminderSentAt &&
+          this.isSameCalendarDay(sub.lastReminderSentAt, now);
         if (stage !== 'OVERDUE' && sub.lastReminderStage === stage) continue;
         if (stage === 'OVERDUE' && sentToday) continue;
 
@@ -64,7 +74,10 @@ export class BillingReminderService {
         sub.lastReminderSentAt = now;
 
         if (stage === 'DUE_TODAY') {
-          sub.nextBillingDate = addBillingCycleMonths(sub.nextBillingDate, sub.billingCycle);
+          sub.nextBillingDate = addBillingCycleMonths(
+            sub.nextBillingDate,
+            sub.billingCycle,
+          );
           sub.lastReminderStage = null; // let the new cycle's T-7/T-1/DUE_TODAY sequence fire again
 
           // Re-pick the promotion fresh for the new cycle rather than
@@ -75,7 +88,11 @@ export class BillingReminderService {
           // the plan catalog itself here — only the discount is re-picked,
           // using the subscription's own already-snapshotted base price
           // (a renewal is not a plan change).
-          const promotionSnapshot = await this.bankSubscriptionService.resolvePromotionSnapshot(sub, sub.billingCycle);
+          const promotionSnapshot =
+            await this.bankSubscriptionService.resolvePromotionSnapshot(
+              sub,
+              sub.billingCycle,
+            );
           Object.assign(sub, promotionSnapshot);
         }
 
@@ -83,12 +100,17 @@ export class BillingReminderService {
       } catch (error) {
         // One bank's failure (e.g. a transient notify() issue) must never
         // block the sweep from processing every other bank.
-        this.logger.error(`[BILLING_REMINDER_ERROR] bank ${sub.bankId}: ${getErrorMessage(error)}`);
+        this.logger.error(
+          `[BILLING_REMINDER_ERROR] bank ${sub.bankId}: ${getErrorMessage(error)}`,
+        );
       }
     }
   }
 
-  private determineStage(nextBillingDate: Date, now: Date): ReminderStage | null {
+  private determineStage(
+    nextBillingDate: Date,
+    now: Date,
+  ): ReminderStage | null {
     const daysUntilDue = this.calendarDayDiff(nextBillingDate, now);
     if (daysUntilDue < 0) return 'OVERDUE';
     if (daysUntilDue === 0) return 'DUE_TODAY';
@@ -100,7 +122,11 @@ export class BillingReminderService {
   /** Whole calendar days between two dates, ignoring time-of-day — so a
    * due date of "today at 00:00" and "now" at any hour both read as 0. */
   private calendarDayDiff(target: Date, from: Date): number {
-    const t = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+    const t = new Date(
+      target.getFullYear(),
+      target.getMonth(),
+      target.getDate(),
+    );
     const f = new Date(from.getFullYear(), from.getMonth(), from.getDate());
     return Math.round((t.getTime() - f.getTime()) / (24 * 60 * 60 * 1000));
   }
@@ -109,7 +135,10 @@ export class BillingReminderService {
     return this.calendarDayDiff(a, b) === 0;
   }
 
-  private async notifyManagers(sub: BankSubscriptionEntity, stage: ReminderStage): Promise<void> {
+  private async notifyManagers(
+    sub: BankSubscriptionEntity,
+    stage: ReminderStage,
+  ): Promise<void> {
     // "Managers" here means bank-level staff (branchId null — Bank Admin's
     // tier) OR anyone carrying the `hierarchy.managerTier` matrix flag
     // (Branch Manager's seeded default; any bank-custom role can opt in) —
@@ -119,10 +148,14 @@ export class BillingReminderService {
       .leftJoinAndSelect('user.role', 'role')
       .where('user.bankId = :bankId', { bankId: sub.bankId })
       .andWhere('user.isActive = true')
-      .andWhere(`(user.branchId IS NULL OR (role.permissions->'hierarchy'->>'managerTier') = 'true')`)
+      .andWhere(
+        `(user.branchId IS NULL OR (role.permissions->'hierarchy'->>'managerTier') = 'true')`,
+      )
       .getMany();
     if (managers.length === 0) {
-      this.logger.warn(`[BILLING_REMINDER] bank ${sub.bankId} has no active Bank Admin/Branch Manager to notify (stage ${stage}).`);
+      this.logger.warn(
+        `[BILLING_REMINDER] bank ${sub.bankId} has no active Bank Admin/Branch Manager to notify (stage ${stage}).`,
+      );
       return;
     }
 
@@ -137,10 +170,17 @@ export class BillingReminderService {
     }
   }
 
-  private composeMessage(sub: BankSubscriptionEntity, stage: ReminderStage): { title: string; message: string } {
+  private composeMessage(
+    sub: BankSubscriptionEntity,
+    stage: ReminderStage,
+  ): { title: string; message: string } {
     const bankName = sub.bank?.name ?? 'Your institution';
     const planName = sub.plan?.name ?? 'your plan';
-    const dueDate = sub.nextBillingDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const dueDate = sub.nextBillingDate.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
 
     switch (stage) {
       case 'T_MINUS_7':

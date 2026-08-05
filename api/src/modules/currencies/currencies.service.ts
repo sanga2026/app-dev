@@ -26,14 +26,19 @@ export class CurrenciesService {
   }
 
   async findOne(code: string): Promise<CurrencyEntity> {
-    const currency = await this.repo.findOne({ where: { code: code.toUpperCase() } });
+    const currency = await this.repo.findOne({
+      where: { code: code.toUpperCase() },
+    });
     if (!currency) throw new NotFoundException(`Currency '${code}' not found.`);
     return currency;
   }
 
   async create(dto: CreateCurrencyDto): Promise<CurrencyEntity> {
-    const existing = await this.repo.findOne({ where: { code: dto.code.toUpperCase() } });
-    if (existing) throw new ConflictException(`Currency '${dto.code}' already exists.`);
+    const existing = await this.repo.findOne({
+      where: { code: dto.code.toUpperCase() },
+    });
+    if (existing)
+      throw new ConflictException(`Currency '${dto.code}' already exists.`);
     const currency = this.repo.create({ ...dto, code: dto.code.toUpperCase() });
     return this.repo.save(currency);
   }

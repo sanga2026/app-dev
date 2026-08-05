@@ -1,13 +1,6 @@
 // src/modules/bank-products/entities/bank-product.entity.ts
 
-import {
-  Entity,
-  Column,
-  Index,
-  ManyToOne,
-  JoinColumn,
-  Unique
-} from 'typeorm';
+import { Entity, Column, Index, ManyToOne, JoinColumn, Unique } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { BankEntity } from '../../banks/entities/bank.entity'; // Verify path matches your setup
 
@@ -18,7 +11,6 @@ import { BankEntity } from '../../banks/entities/bank.entity'; // Verify path ma
 @Entity('loan_products')
 @Unique(['bankId', 'productCode']) // 🛡️ Restricts to exactly one configuration per loan category per bank
 export class BankProductEntity extends BaseBankingEntity {
-
   // --- 1. TENANT HIERARCHY (Stored at Bank Level) ---
 
   @Index()
@@ -26,7 +18,9 @@ export class BankProductEntity extends BaseBankingEntity {
   bankId: string;
 
   // 🚀 Explicitly linked to the one-to-many property inside BankEntity
-  @ManyToOne(() => BankEntity, (bank) => bank.bankProducts, { onDelete: 'CASCADE' })
+  @ManyToOne(() => BankEntity, (bank) => bank.bankProducts, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'bankId' })
   bank: BankEntity;
 
@@ -36,7 +30,7 @@ export class BankProductEntity extends BaseBankingEntity {
   productName: string; // e.g., "SBI MaxGain Home Loan"
 
   @Index()
-  @Column({ type: 'varchar', length: 50, nullable: false }) 
+  @Column({ type: 'varchar', length: 50, nullable: false })
   productCode: string; // Captured from dropdown value (e.g., 'PERSONAL_LOAN')
 
   @Column({ type: 'text', nullable: true })
@@ -44,12 +38,12 @@ export class BankProductEntity extends BaseBankingEntity {
 
   // --- 3. FINANCIAL SPECIFICATIONS (Banking Precision) ---
 
-  @Column({ 
-    type: 'decimal', 
-    precision: 5, 
-    scale: 2, 
+  @Column({
+    type: 'decimal',
+    precision: 5,
+    scale: 2,
     default: 0,
-    transformer: { to: (v: number) => v, from: (v: string) => parseFloat(v) }
+    transformer: { to: (v: number) => v, from: (v: string) => parseFloat(v) },
   })
   interestRate: number;
 
@@ -63,7 +57,7 @@ export class BankProductEntity extends BaseBankingEntity {
     precision: 18,
     scale: 2,
     default: 0,
-    transformer: { to: (v: number) => v, from: (v: string) => parseFloat(v) }
+    transformer: { to: (v: number) => v, from: (v: string) => parseFloat(v) },
   })
   minLoanAmount: number;
 
@@ -74,7 +68,10 @@ export class BankProductEntity extends BaseBankingEntity {
     precision: 18,
     scale: 2,
     nullable: true,
-    transformer: { to: (v: number | null) => v, from: (v: string | null) => (v === null ? null : parseFloat(v)) },
+    transformer: {
+      to: (v: number | null) => v,
+      from: (v: string | null) => (v === null ? null : parseFloat(v)),
+    },
   })
   maxLoanAmount: number | null;
 
@@ -105,7 +102,13 @@ export class BankProductEntity extends BaseBankingEntity {
   // (interest was never actually computed before, so this is a safe,
   // conservative default going forward, not a behavior change for past loans).
   @Column({ type: 'varchar', length: 20, default: 'MONTHLY' })
-  interestAccrualFrequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'HALF_YEARLY' | 'YEARLY';
+  interestAccrualFrequency:
+    | 'DAILY'
+    | 'WEEKLY'
+    | 'MONTHLY'
+    | 'QUARTERLY'
+    | 'HALF_YEARLY'
+    | 'YEARLY';
 
   // Null type = no processing fee configured for this product (existing
   // products created before this feature keep their current fee-free
@@ -114,7 +117,16 @@ export class BankProductEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 20, nullable: true })
   processingFeeType: 'FLAT' | 'PERCENTAGE' | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 4, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   processingFeeValue: number | null;
 
   // Same FLAT/PERCENTAGE semantics as processingFee* above, but for the
@@ -123,14 +135,32 @@ export class BankProductEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 20, nullable: true })
   shareCreditType: 'FLAT' | 'PERCENTAGE' | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 4, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   shareCreditValue: number | null;
 
   // Extra % p.a. added ON TOP OF interestRate once a loan is overdue
   // (past LoanApplicationEntity.dueDate with principal still outstanding) —
   // null means no penalty rule for this product, so an overdue loan under it
   // just keeps accruing at the normal base rate forever.
-  @Column({ type: 'decimal', precision: 15, scale: 4, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : parseFloat(v)) } })
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
   penalInterestRate: number | null;
 
   // --- 5. EXTENSIBILITY ---

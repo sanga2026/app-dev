@@ -1,10 +1,4 @@
-import {
-  Entity,
-  Column,
-  Index,
-  OneToMany,
-  OneToOne,
-} from 'typeorm';
+import { Entity, Column, Index, OneToMany, OneToOne } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 import { BranchEntity } from '../../branches/entities/branch.entity';
@@ -14,12 +8,12 @@ import { CustomerEntity } from '../../customers/entities/customer.entity';
 import { BankSubscriptionEntity } from './bank-subscription.entity';
 
 export enum BankCategory {
-  PUBLIC_SECTOR    = 'PUBLIC_SECTOR',
-  PRIVATE_SECTOR   = 'PRIVATE_SECTOR',
-  COOPERATIVE      = 'COOPERATIVE',
-  REGIONAL_RURAL   = 'REGIONAL_RURAL',
-  SMALL_FINANCE    = 'SMALL_FINANCE',
-  PAYMENTS_BANK    = 'PAYMENTS_BANK',
+  PUBLIC_SECTOR = 'PUBLIC_SECTOR',
+  PRIVATE_SECTOR = 'PRIVATE_SECTOR',
+  COOPERATIVE = 'COOPERATIVE',
+  REGIONAL_RURAL = 'REGIONAL_RURAL',
+  SMALL_FINANCE = 'SMALL_FINANCE',
+  PAYMENTS_BANK = 'PAYMENTS_BANK',
 }
 
 /**
@@ -33,7 +27,7 @@ export enum BankCategory {
  * /deploy and /undeploy actions.
  */
 export enum BankDeploymentStatus {
-  DRAFT  = 'DRAFT',
+  DRAFT = 'DRAFT',
   ACTIVE = 'ACTIVE',
 }
 
@@ -43,7 +37,6 @@ export enum BankDeploymentStatus {
  */
 @Entity('banks')
 export class BankEntity extends BaseBankingEntity {
-
   // --- 1. CORE IDENTITY & BRANDING ---
 
   @Column({ type: 'varchar', length: 255 })
@@ -163,7 +156,9 @@ export class BankEntity extends BaseBankingEntity {
   @OneToMany(() => BranchEntity, (branch) => branch.bank)
   branches: BranchEntity[];
 
-  @OneToMany(() => BankProductEntity, (bankProduct) => bankProduct.bank, { cascade: true })
+  @OneToMany(() => BankProductEntity, (bankProduct) => bankProduct.bank, {
+    cascade: true,
+  })
   bankProducts: BankProductEntity[];
 
   @OneToMany(() => UserEntity, (user) => user.bank)
@@ -186,6 +181,10 @@ export class BankEntity extends BaseBankingEntity {
   // as before. New tenants are always created with this explicitly set to
   // DRAFT in BanksService.onboardTenant()/create() — the column default
   // only matters for that one-time backfill of pre-existing rows.
-  @Column({ type: 'enum', enum: BankDeploymentStatus, default: BankDeploymentStatus.ACTIVE })
+  @Column({
+    type: 'enum',
+    enum: BankDeploymentStatus,
+    default: BankDeploymentStatus.ACTIVE,
+  })
   deploymentStatus: BankDeploymentStatus;
 }

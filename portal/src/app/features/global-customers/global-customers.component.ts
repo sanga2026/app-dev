@@ -11,7 +11,6 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
-import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
@@ -36,7 +35,7 @@ const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
 @Component({
   selector: 'app-global-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-customers.component.html',
 })

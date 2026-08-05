@@ -18,10 +18,11 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   }
 
   handleRequest(err: any, user: any, info: any, context: ExecutionContext) {
-
     // 🛡️ 1. Check if the error is specifically a Token Expiry
     if (info instanceof TokenExpiredError) {
-      throw new UnauthorizedException('Your session has expired. Please log in again.');
+      throw new UnauthorizedException(
+        'Your session has expired. Please log in again.',
+      );
     }
 
     // 🛡️ 2. Check if the token is malformed or invalid
@@ -31,7 +32,12 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
     // 🛡️ 3. Generic Unauthorized (User not found, no token provided, etc.)
     if (err || !user) {
-      throw err || new UnauthorizedException('You are not authorized to access this resource.');
+      throw (
+        err ||
+        new UnauthorizedException(
+          'You are not authorized to access this resource.',
+        )
+      );
     }
 
     // 🛡️ 4. A user whose current password was set by someone else (initial

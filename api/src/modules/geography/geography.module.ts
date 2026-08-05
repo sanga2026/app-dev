@@ -9,7 +9,12 @@ import { GeographyController } from './geography.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CountryEntity, StateEntity, TownEntity, VillageEntity]),
+    TypeOrmModule.forFeature([
+      CountryEntity,
+      StateEntity,
+      TownEntity,
+      VillageEntity,
+    ]),
   ],
   controllers: [GeographyController],
   providers: [GeographyService],

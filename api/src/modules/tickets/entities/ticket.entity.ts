@@ -74,7 +74,11 @@ export class TicketEntity extends BaseBankingEntity {
   category: TicketCategory;
 
   @Index()
-  @Column({ type: 'enum', enum: TicketPriority, default: TicketPriority.MEDIUM })
+  @Column({
+    type: 'enum',
+    enum: TicketPriority,
+    default: TicketPriority.MEDIUM,
+  })
   priority: TicketPriority;
 
   @Index()

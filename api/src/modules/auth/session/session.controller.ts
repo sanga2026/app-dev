@@ -6,21 +6,21 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 export class SessionController {
   constructor(private readonly sessionService: SessionService) {}
 
-// modules/session/session.controller.ts
+  // modules/session/session.controller.ts
 
-@Get()
-@UseGuards(JwtAuthGuard)
-async getMySessions(@Req() req: any) {
-  // 🛡️ Log here to make sure the controller actually sees the data
-  // console.log('Controller User-Agent:', req.headers['user-agent']);
-  // console.log('Controller IP:', req.ip);
+  @Get()
+  @UseGuards(JwtAuthGuard)
+  async getMySessions(@Req() req: any) {
+    // 🛡️ Log here to make sure the controller actually sees the data
+    // console.log('Controller User-Agent:', req.headers['user-agent']);
+    // console.log('Controller IP:', req.ip);
 
-  return this.sessionService.findAllByUserId(
-    req.user.id, 
-    req.headers['user-agent'], // 👈 This was likely missing or misspelled
-    req.ip || req.connection.remoteAddress // 👈 This was likely missing
-  );
-}
+    return this.sessionService.findAllByUserId(
+      req.user.id,
+      req.headers['user-agent'], // 👈 This was likely missing or misspelled
+      req.ip || req.connection.remoteAddress, // 👈 This was likely missing
+    );
+  }
 
   @Delete(':id')
   async revokeSession(@Param('id') sessionId: string, @Req() req: any) {

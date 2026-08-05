@@ -3,5 +3,7 @@ import { PermissionAction } from '../../modules/access-control/entities/role.ent
 
 export const REQUIRE_PERMISSIONS_KEY = 'require_permissions';
 
-export const RequirePermissions = (resource: string, action: PermissionAction) =>
-  SetMetadata(REQUIRE_PERMISSIONS_KEY, { resource, action });
+export const RequirePermissions = (
+  resource: string,
+  action: PermissionAction,
+) => SetMetadata(REQUIRE_PERMISSIONS_KEY, { resource, action });

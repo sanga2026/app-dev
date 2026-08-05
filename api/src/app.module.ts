@@ -17,12 +17,12 @@ import { RolesModule } from './modules/access-control/role.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { GlobalSettingsModule } from './modules/global-settings/global-settings.module';
 import { FeatureAccessModule } from './modules/feature-access/feature-access.module';
-import { GeographyModule }      from './modules/geography/geography.module';
-import { CurrenciesModule }     from './modules/currencies/currencies.module';
-import { DashboardModule }      from './modules/dashboard/dashboard.module';
-import { AccountingModule }      from './modules/accounting/accounting.module';
-import { AccountProductsModule }  from './modules/account-products/account-products.module';
-import { CustomFieldsModule }    from './modules/custom-fields/custom-fields.module';
+import { GeographyModule } from './modules/geography/geography.module';
+import { CurrenciesModule } from './modules/currencies/currencies.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { AccountingModule } from './modules/accounting/accounting.module';
+import { AccountProductsModule } from './modules/account-products/account-products.module';
+import { CustomFieldsModule } from './modules/custom-fields/custom-fields.module';
 import { LoansModule } from './modules/loans/loans.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { ChatModule } from './modules/chat/chat.module';
@@ -49,7 +49,7 @@ import { UsageLogEntity } from './modules/banks/entities/usage-log.entity';
 import { BranchEntity } from './modules/branches/entities/branch.entity';
 import { CustomerEntity } from './modules/customers/entities/customer.entity';
 import { LoanAuditLogEntity } from './modules/loans/entities/loan-audit-log.entity';
-import { AccountEntity }       from './modules/accounting/entities/account.entity';
+import { AccountEntity } from './modules/accounting/entities/account.entity';
 import { AccountProductEntity } from './modules/account-products/entities/account-product.entity';
 import { RoleEntity } from './modules/access-control/entities/role.entity';
 import { GlobalSettingEntity } from './modules/global-settings/entities/global-setting.entity';
@@ -99,19 +99,36 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
         password: config.get<string>('DB_PASSWORD'),
         database: config.get<string>('DB_DATABASE', 'banking_os_core'),
         entities: [
-          UserEntity, RoleEntity,
-          LoanApplicationEntity, LoanAuditLogEntity, BankProductEntity,
-          BankEntity, BankSubscriptionEntity, SubscriptionPlanEntity, PromotionEntity, UsageLogEntity, BranchEntity,
+          UserEntity,
+          RoleEntity,
+          LoanApplicationEntity,
+          LoanAuditLogEntity,
+          BankProductEntity,
+          BankEntity,
+          BankSubscriptionEntity,
+          SubscriptionPlanEntity,
+          PromotionEntity,
+          UsageLogEntity,
+          BranchEntity,
           CustomerEntity,
-          AccountEntity, AccountProductEntity, TransactionEntity,
-          DocumentTypeEntity, NumberRangeEntity,
-          AccessLogEntity, DataAuditLogEntity, SessionEntity,
+          AccountEntity,
+          AccountProductEntity,
+          TransactionEntity,
+          DocumentTypeEntity,
+          NumberRangeEntity,
+          AccessLogEntity,
+          DataAuditLogEntity,
+          SessionEntity,
           GlobalSettingEntity,
-          CountryEntity, StateEntity, TownEntity, VillageEntity,
+          CountryEntity,
+          StateEntity,
+          TownEntity,
+          VillageEntity,
           CurrencyEntity,
           CustomFieldDefinitionEntity,
           LoanApprovalLimitEntity,
-          TicketEntity, TicketCommentEntity,
+          TicketEntity,
+          TicketCommentEntity,
           ChatMessageEntity,
           FeatureExclusionEntity,
           SystemLogEntity,
@@ -123,11 +140,26 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
       }),
     }),
 
-    AuthModule, RolesModule, UsersModule, BanksModule, BranchesModule,
-    CustomersModule, MakerCheckerModule, NumberRangeModule, DocumentTypeModule,
-    BankProductModule, AuditModule, GlobalSettingsModule, FeatureAccessModule,
-    GeographyModule, CurrenciesModule, DashboardModule,
-    AccountingModule, AccountProductsModule, CustomFieldsModule, LoansModule,
+    AuthModule,
+    RolesModule,
+    UsersModule,
+    BanksModule,
+    BranchesModule,
+    CustomersModule,
+    MakerCheckerModule,
+    NumberRangeModule,
+    DocumentTypeModule,
+    BankProductModule,
+    AuditModule,
+    GlobalSettingsModule,
+    FeatureAccessModule,
+    GeographyModule,
+    CurrenciesModule,
+    DashboardModule,
+    AccountingModule,
+    AccountProductsModule,
+    CustomFieldsModule,
+    LoansModule,
     TicketsModule,
     ChatModule,
     NotificationsModule,

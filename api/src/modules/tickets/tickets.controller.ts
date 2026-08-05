@@ -1,10 +1,27 @@
 import {
-  Controller, Get, Post, Patch, Delete, Param, Body, Query,
-  UseGuards, UseInterceptors, UploadedFile, ParseUUIDPipe, HttpCode, HttpStatus,
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiConsumes } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiConsumes,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -17,7 +34,12 @@ import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
 import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
 import { AssignTicketDto } from './dto/assign-ticket.dto';
-import { buildUploadInterceptorOptions, toUploadedAttachment, resolveMaxUploadBytes, assertWithinUploadLimit } from '../../common/uploads/uploads.util';
+import {
+  buildUploadInterceptorOptions,
+  toUploadedAttachment,
+  resolveMaxUploadBytes,
+  assertWithinUploadLimit,
+} from '../../common/uploads/uploads.util';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 
 @ApiTags('Support Tickets')
@@ -33,12 +55,26 @@ export class TicketsController {
   @Post('attachments')
   @RequirePermissions('tickets', 'create')
   @ApiConsumes('multipart/form-data')
-  @ApiOperation({ summary: 'Upload a single attachment (image or PDF) for a ticket or comment — size cap set by the platform MAX_UPLOAD_SIZE_MB setting' })
-  @UseInterceptors(FileInterceptor('file', buildUploadInterceptorOptions('tickets')))
-  async uploadAttachment(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      'Upload a single attachment (image or PDF) for a ticket or comment — size cap set by the platform MAX_UPLOAD_SIZE_MB setting',
+  })
+  @UseInterceptors(
+    FileInterceptor('file', buildUploadInterceptorOptions('tickets')),
+  )
+  async uploadAttachment(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: UserEntity,
+  ) {
     if (!file) throw new BadRequestException('No file was uploaded.');
-    assertWithinUploadLimit(file, await resolveMaxUploadBytes(this.globalSettings));
-    return { success: true, data: toUploadedAttachment('tickets', file, user.id) };
+    assertWithinUploadLimit(
+      file,
+      await resolveMaxUploadBytes(this.globalSettings),
+    );
+    return {
+      success: true,
+      data: toUploadedAttachment('tickets', file, user.id),
+    };
   }
 
   @Post()
@@ -60,56 +96,99 @@ export class TicketsController {
     @Query('assignedToUserId') assignedToUserId?: string,
     @Query('unassigned') unassigned?: string,
   ) {
-    return { success: true, data: await this.service.findAll(user, { status, priority, bankId, assignedToUserId, unassigned: unassigned === 'true' }) };
+    return {
+      success: true,
+      data: await this.service.findAll(user, {
+        status,
+        priority,
+        bankId,
+        assignedToUserId,
+        unassigned: unassigned === 'true',
+      }),
+    };
   }
 
   @Get('workload')
   @RequirePermissions('tickets', 'update')
-  @ApiOperation({ summary: 'Active Support agents and their current open-ticket count — powers the assignment picker' })
+  @ApiOperation({
+    summary:
+      'Active Support agents and their current open-ticket count — powers the assignment picker',
+  })
   async getWorkload(@CurrentUser() user: UserEntity) {
     return { success: true, data: await this.service.getWorkload(user) };
   }
 
   @Get(':id')
   @RequirePermissions('tickets', 'read')
-  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return { success: true, data: await this.service.findOne(id, user) };
   }
 
   @Patch(':id')
   @RequirePermissions('tickets', 'update')
-  @ApiOperation({ summary: "Edit a ticket's own title/description/category/priority — reporter only, while still OPEN" })
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTicketDto, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      "Edit a ticket's own title/description/category/priority — reporter only, while still OPEN",
+  })
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTicketDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     return { success: true, data: await this.service.update(id, dto, user) };
   }
 
   @Patch(':id/status')
   @RequirePermissions('tickets', 'update')
-  @ApiOperation({ summary: 'Change status / assignment — platform support team only' })
-  async updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTicketStatusDto, @CurrentUser() user: UserEntity) {
-    return { success: true, data: await this.service.updateStatus(id, dto, user) };
+  @ApiOperation({
+    summary: 'Change status / assignment — platform support team only',
+  })
+  async updateStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTicketStatusDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return {
+      success: true,
+      data: await this.service.updateStatus(id, dto, user),
+    };
   }
 
   @Patch(':id/assign')
   @RequirePermissions('tickets', 'update')
-  @ApiOperation({ summary: 'Assign or reassign a ticket to a Support agent (null to unassign) — workload-aware, leaves an in-thread note' })
+  @ApiOperation({
+    summary:
+      'Assign or reassign a ticket to a Support agent (null to unassign) — workload-aware, leaves an in-thread note',
+  })
   async assign(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AssignTicketDto,
     @CurrentUser() user: UserEntity,
   ) {
-    return { success: true, data: await this.service.assign(id, dto.assignedToUserId ?? null, user) };
+    return {
+      success: true,
+      data: await this.service.assign(id, dto.assignedToUserId ?? null, user),
+    };
   }
 
   @Delete(':id')
   @RequirePermissions('tickets', 'delete')
-  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.service.remove(id, user);
   }
 
   @Get(':id/comments')
   @RequirePermissions('tickets', 'read')
-  async listComments(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async listComments(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return { success: true, data: await this.service.listComments(id, user) };
   }
 
@@ -121,12 +200,18 @@ export class TicketsController {
   // can view but never comment — consistent with having no write authority.
   @Post(':id/comments')
   @RequirePermissions('tickets', 'create')
-  @ApiOperation({ summary: 'Reply on a ticket — anyone who can view it (except read-only Auditor) can comment' })
+  @ApiOperation({
+    summary:
+      'Reply on a ticket — anyone who can view it (except read-only Auditor) can comment',
+  })
   async addComment(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateTicketCommentDto,
     @CurrentUser() user: UserEntity,
   ) {
-    return { success: true, data: await this.service.addComment(id, dto, user) };
+    return {
+      success: true,
+      data: await this.service.addComment(id, dto, user),
+    };
   }
 }

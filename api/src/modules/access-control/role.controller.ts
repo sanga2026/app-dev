@@ -1,6 +1,20 @@
 // src/modules/access-control/role.controller.ts
 
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, ParseUUIDPipe, ParseBoolPipe, Query, DefaultValuePipe, ParseIntPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+  ParseUUIDPipe,
+  ParseBoolPipe,
+  Query,
+  DefaultValuePipe,
+  ParseIntPipe,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 
 import { RolesService } from './role.service';
@@ -23,7 +37,10 @@ export class RolesController {
   @Post()
   @RequirePermissions('roles', 'create')
   @ApiOperation({ summary: 'Create a new role (Global or Custom)' })
-  async create(@Body() createRoleDto: CreateRoleDto, @CurrentUser() user: UserEntity) {
+  async create(
+    @Body() createRoleDto: CreateRoleDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.rolesService.create(createRoleDto, user);
   }
 
@@ -36,16 +53,26 @@ export class RolesController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search?: string,
     @Query('bankId') bankId?: string,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
   ) {
-    return await this.rolesService.findAll(user, { limit, offset, search, bankId, isActive });
+    return await this.rolesService.findAll(user, {
+      limit,
+      offset,
+      search,
+      bankId,
+      isActive,
+    });
   }
 
   // 🚀 NEW: The missing endpoint for your detail page!
   @Get(':id')
-  @RequirePermissions('roles', 'read') 
+  @RequirePermissions('roles', 'read')
   @ApiOperation({ summary: 'Get details of a specific role' })
-  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.rolesService.findOne(id, user);
   }
 
@@ -53,9 +80,9 @@ export class RolesController {
   @RequirePermissions('roles', 'update')
   @ApiOperation({ summary: 'Update or Customize a role' })
   async update(
-    @Param('id', ParseUUIDPipe) id: string, 
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateRoleDto: UpdateRoleDto,
-    @CurrentUser() user: UserEntity
+    @CurrentUser() user: UserEntity,
   ) {
     return await this.rolesService.update(id, updateRoleDto, user);
   }
@@ -63,7 +90,10 @@ export class RolesController {
   @Delete(':id')
   @RequirePermissions('roles', 'delete')
   @ApiOperation({ summary: 'Delete a custom role' })
-  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.rolesService.remove(id, user);
   }
 
@@ -73,7 +103,7 @@ export class RolesController {
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body('isActive', ParseBoolPipe) isActive: boolean,
-    @CurrentUser() user: UserEntity
+    @CurrentUser() user: UserEntity,
   ) {
     return await this.rolesService.updateStatus(id, { isActive }, user);
   }
@@ -87,8 +117,14 @@ export class RolesController {
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search?: string,
-    @Query('isActive', new ParseBoolPipe({ optional: true })) isActive?: boolean,
+    @Query('isActive', new ParseBoolPipe({ optional: true }))
+    isActive?: boolean,
   ) {
-    return await this.rolesService.findUsersForRole(id, user, { limit, offset, search, isActive });
+    return await this.rolesService.findUsersForRole(id, user, {
+      limit,
+      offset,
+      search,
+      isActive,
+    });
   }
 }

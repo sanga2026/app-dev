@@ -6,7 +6,6 @@ import {
   InternalServerErrorException,
   HttpException,
   ConflictException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
@@ -27,11 +26,46 @@ export class NumberRangeService {
   // fallback comment) until someone manually adds each one. This lets a bank
   // admin fill in all five with one click instead.
   private readonly DEFAULT_CORE_SEQUENCES = [
-    { type: 'CUSTOMER',     prefix: 'CUS', separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
-    { type: 'BRANCH',       prefix: 'BR',  separator: '-', startNumber: 1,    endNumber: 999,       padding: 3 },
-    { type: 'LOAN',         prefix: 'LN',  separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
-    { type: 'LOAN_ACCOUNT', prefix: 'LAC', separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
-    { type: 'SAVINGS',      prefix: 'SB',  separator: '-', startNumber: 1000, endNumber: 99999999, padding: 6 },
+    {
+      type: 'CUSTOMER',
+      prefix: 'CUS',
+      separator: '-',
+      startNumber: 1000,
+      endNumber: 99999999,
+      padding: 6,
+    },
+    {
+      type: 'BRANCH',
+      prefix: 'BR',
+      separator: '-',
+      startNumber: 1,
+      endNumber: 999,
+      padding: 3,
+    },
+    {
+      type: 'LOAN',
+      prefix: 'LN',
+      separator: '-',
+      startNumber: 1000,
+      endNumber: 99999999,
+      padding: 6,
+    },
+    {
+      type: 'LOAN_ACCOUNT',
+      prefix: 'LAC',
+      separator: '-',
+      startNumber: 1000,
+      endNumber: 99999999,
+      padding: 6,
+    },
+    {
+      type: 'SAVINGS',
+      prefix: 'SB',
+      separator: '-',
+      startNumber: 1000,
+      endNumber: 99999999,
+      padding: 6,
+    },
   ] as const;
 
   constructor(
@@ -86,7 +120,8 @@ export class NumberRangeService {
       // new row, it silently overwrites whatever EXISTING row (any bank's)
       // happens to have that id, corrupting its bankId/type/prefix/counter
       // in place. Only these operational fields are ever safe to accept.
-      const { separator, startNumber, endNumber, prefix, padding, metadata } = dto;
+      const { separator, startNumber, endNumber, prefix, padding, metadata } =
+        dto;
       const range = this.nrRepo.create({
         bankId: bank.id,
         type,
@@ -148,7 +183,9 @@ export class NumberRangeService {
     const bankResult = await this.banksService.findOne(targetBankId);
     const bank = bankResult?.data;
     if (!bank || !bank.isActive) {
-      throw new BadRequestException('Compliance Block: Target Bank is either missing or inactive.');
+      throw new BadRequestException(
+        'Compliance Block: Target Bank is either missing or inactive.',
+      );
     }
 
     const existing = await this.nrRepo.find({
@@ -156,7 +193,9 @@ export class NumberRangeService {
       select: { type: true },
     });
     const existingTypes = new Set(existing.map((e) => e.type));
-    const toCreate = this.DEFAULT_CORE_SEQUENCES.filter((d) => !existingTypes.has(d.type));
+    const toCreate = this.DEFAULT_CORE_SEQUENCES.filter(
+      (d) => !existingTypes.has(d.type),
+    );
 
     const created: string[] = [];
     for (const def of toCreate) {
@@ -182,15 +221,18 @@ export class NumberRangeService {
         // A concurrent request may have created the same type in between the
         // read above and this save — the @Unique(bankId, type) constraint
         // catches it; skip rather than fail the whole batch.
-        this.logger.warn(`[BOOTSTRAP_SKIP]: ${def.type} for bank ${bank.id}: ${getErrorMessage(error)}`);
+        this.logger.warn(
+          `[BOOTSTRAP_SKIP]: ${def.type} for bank ${bank.id}: ${getErrorMessage(error)}`,
+        );
       }
     }
 
     return {
       success: true,
-      message: created.length > 0
-        ? `${created.length} default sequence${created.length === 1 ? '' : 's'} created: ${created.join(', ')}.`
-        : 'All core sequences are already configured for this bank.',
+      message:
+        created.length > 0
+          ? `${created.length} default sequence${created.length === 1 ? '' : 's'} created: ${created.join(', ')}.`
+          : 'All core sequences are already configured for this bank.',
       data: { created },
     };
   }
@@ -396,7 +438,14 @@ export class NumberRangeService {
     // never be spread wholesale onto the entity — that would let a caller smuggle
     // `bankId`/`type`/`id` into the merge and reassign this sequence to another
     // tenant. Only these operational fields are ever safe to accept from a caller.
-    const { prefix, separator, startNumber, currentNumber, endNumber, padding } = dto;
+    const {
+      prefix,
+      separator,
+      startNumber,
+      currentNumber,
+      endNumber,
+      padding,
+    } = dto;
     const updated = this.nrRepo.merge(range, {
       ...(prefix !== undefined && { prefix }),
       ...(separator !== undefined && { separator }),
@@ -474,7 +523,8 @@ export class NumberRangeService {
   async findAllByBank(user: UserEntity, requestedBankId?: string) {
     try {
       // 1. Determine Scope: Super Admin sees all (or a specific bank via requestedBankId), others see only their bank
-      const targetBankId = TenantScope.resolveBankScope(user, requestedBankId) ?? undefined;
+      const targetBankId =
+        TenantScope.resolveBankScope(user, requestedBankId) ?? undefined;
 
       // 2. Fetch with Selective Fields and Relations
       const ranges = await this.nrRepo.find({

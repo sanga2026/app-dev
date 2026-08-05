@@ -26,7 +26,8 @@ export async function seedSubscriptionPlans() {
       billingModel: 'TIERED' as any,
       code: 'SILVER',
       name: 'Silver',
-      description: 'Entry tier for small/regional institutions getting started on the platform.',
+      description:
+        'Entry tier for small/regional institutions getting started on the platform.',
       basePriceMonthly: 4999,
       includedBranches: 5,
       includedUsers: 50,
@@ -45,7 +46,8 @@ export async function seedSubscriptionPlans() {
       billingModel: 'TIERED' as any,
       code: 'GOLD',
       name: 'Gold',
-      description: 'Mid tier for multi-branch banks with active lending and support operations.',
+      description:
+        'Mid tier for multi-branch banks with active lending and support operations.',
       basePriceMonthly: 19999,
       includedBranches: 25,
       includedUsers: 500,
@@ -64,7 +66,8 @@ export async function seedSubscriptionPlans() {
       billingModel: 'TIERED' as any,
       code: 'PLATINUM',
       name: 'Platinum',
-      description: 'Enterprise tier — caps set high enough that no realistic tenant crosses them.',
+      description:
+        'Enterprise tier — caps set high enough that no realistic tenant crosses them.',
       basePriceMonthly: 49999,
       includedBranches: 9999,
       includedUsers: 9999,
@@ -88,7 +91,8 @@ export async function seedSubscriptionPlans() {
       billingModel: 'PAY_AS_YOU_GO' as any,
       code: 'PAYG',
       name: 'Pay As You Go',
-      description: 'No base fee — every API call, on every feature (chat, tickets, loans, accounting, customers, everything), is billed at these per-call rates from the very first one.',
+      description:
+        'No base fee — every API call, on every feature (chat, tickets, loans, accounting, customers, everything), is billed at these per-call rates from the very first one.',
       basePriceMonthly: 0,
       includedBranches: 0,
       includedUsers: 0,
@@ -111,7 +115,8 @@ export async function seedSubscriptionPlans() {
       billingModel: 'CUSTOM' as any,
       code: 'ENTERPRISE_CUSTOM',
       name: 'Enterprise (Custom)',
-      description: 'Flat negotiated fee for bespoke enterprise agreements — set per deal by the platform team, not metered.',
+      description:
+        'Flat negotiated fee for bespoke enterprise agreements — set per deal by the platform team, not metered.',
       basePriceMonthly: 75000,
       includedBranches: 999_999_999,
       includedUsers: 999_999_999,
@@ -140,7 +145,8 @@ export async function seedSubscriptionPlans() {
       billingModel: 'CUSTOM' as any,
       code: 'LEGACY_FIXED',
       name: 'Legacy Fixed',
-      description: 'One fixed fee per cycle, regardless of usage — for tenants migrating off a legacy flat-rate system who want a predictable bill instead of usage-based pricing. Pair with Feature Access (Platform Settings) to trim non-essential features if needed.',
+      description:
+        'One fixed fee per cycle, regardless of usage — for tenants migrating off a legacy flat-rate system who want a predictable bill instead of usage-based pricing. Pair with Feature Access (Platform Settings) to trim non-essential features if needed.',
       basePriceMonthly: 1667,
       includedBranches: 999_999_999,
       includedUsers: 999_999_999,

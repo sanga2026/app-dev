@@ -6,7 +6,19 @@ import { BankEntity } from '../../banks/entities/bank.entity';
 // assign a permission they don't personally have (bypassing validatePrivilegeEscalation);
 // manageSystem lets the holder edit/deactivate/delete a SYSTEM role template. Both
 // replace what used to be a hardcoded Super-Admin-identity check — matrix-driven instead.
-export type PermissionAction = 'read' | 'create' | 'update' | 'delete' | 'changepassword' | 'approve' | 'disburse' | 'repay' | 'reject' | 'export' | 'grantAny' | 'manageSystem';
+export type PermissionAction =
+  | 'read'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'changepassword'
+  | 'approve'
+  | 'disburse'
+  | 'repay'
+  | 'reject'
+  | 'export'
+  | 'grantAny'
+  | 'manageSystem';
 
 export type ResourcePermissions = Partial<Record<PermissionAction, boolean>>;
 
@@ -32,39 +44,43 @@ export interface HierarchyTraits {
 }
 
 export interface PermissionMatrix {
-  navigation?:       NavigationVisibility;
-  hierarchy?:        HierarchyTraits;
-  platform?:         ResourcePermissions; // Platform-owner-only actions (e.g. onboarding another Super Admin)
-  banks?:            ResourcePermissions;
-  branches?:         ResourcePermissions;
-  customers?:        ResourcePermissions;
+  navigation?: NavigationVisibility;
+  hierarchy?: HierarchyTraits;
+  platform?: ResourcePermissions; // Platform-owner-only actions (e.g. onboarding another Super Admin)
+  banks?: ResourcePermissions;
+  branches?: ResourcePermissions;
+  customers?: ResourcePermissions;
   // bankWideApprover (loans-resource-only flag): blanket loan-approval authority
   // across the whole bank regardless of branch-level LoanApprovalLimitEntity
   // config — see TenantScope.isBankWideLoanApprover(). Previously hardcoded to
   // `roleType === 'BANK_ADMIN'`.
-  loans?:            ResourcePermissions & { bankWideApprover?: boolean };
-  'bank-products'?:  ResourcePermissions;
+  loans?: ResourcePermissions & { bankWideApprover?: boolean };
+  'bank-products'?: ResourcePermissions;
   'account-products'?: ResourcePermissions;
-  users?:            ResourcePermissions;
-  roles?:            ResourcePermissions;
-  geography?:        ResourcePermissions;
-  currencies?:       ResourcePermissions;
-  'master-data'?:    ResourcePermissions;
-  'custom-fields'?:  ResourcePermissions;
-  reports?:          ResourcePermissions;
+  users?: ResourcePermissions;
+  roles?: ResourcePermissions;
+  geography?: ResourcePermissions;
+  currencies?: ResourcePermissions;
+  'master-data'?: ResourcePermissions;
+  'custom-fields'?: ResourcePermissions;
+  reports?: ResourcePermissions;
   'global-settings'?: ResourcePermissions;
-  accounting?:       ResourcePermissions;
-  audit?:            ResourcePermissions;
+  accounting?: ResourcePermissions;
+  audit?: ResourcePermissions;
   // Onboarding/managing Support-role staff accounts specifically — separate
   // from the general 'users' resource (which a Bank Admin also has, but only
   // ever reaches their own bank's users; this gates the Super-Admin-only
   // platform-wide Support Team screen).
-  'support-team'?:   ResourcePermissions;
+  'support-team'?: ResourcePermissions;
   // agent (tickets-resource-only flag): eligible to be assigned/auto-assigned
   // support tickets — see TenantScope.isSupportStaff()/canManageTickets() and
   // TicketsService's agent lookups. Previously hardcoded to `roleType === 'SUPPORT'`.
-  tickets?:          ResourcePermissions & { agent?: boolean };
-  [resource: string]: ResourcePermissions | NavigationVisibility | HierarchyTraits | undefined;
+  tickets?: ResourcePermissions & { agent?: boolean };
+  [resource: string]:
+    | ResourcePermissions
+    | NavigationVisibility
+    | HierarchyTraits
+    | undefined;
 }
 
 @Entity('roles')

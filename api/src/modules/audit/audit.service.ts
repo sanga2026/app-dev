@@ -4,7 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
-  InternalServerErrorException
+  InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -23,24 +23,37 @@ export class AuditService {
     private readonly logRepository: Repository<AccessLogEntity>,
     // 🚀 Injecting UserRepository to validate user existence
     @InjectRepository(UserEntity)
-    private readonly userRepository: Repository<UserEntity>, 
+    private readonly userRepository: Repository<UserEntity>,
   ) {}
 
   /**
    * 📝 Creates an access log entry for a specific event
    */
-  async createLog(userId: string, event: string, ip: string, userAgent: string): Promise<AccessLogEntity> {
+  async createLog(
+    userId: string,
+    event: string,
+    ip: string,
+    userAgent: string,
+  ): Promise<AccessLogEntity> {
     // 1. Basic Input Validation
     if (!userId || !event) {
-      throw new BadRequestException('User ID and Event description are required to create an audit log.');
+      throw new BadRequestException(
+        'User ID and Event description are required to create an audit log.',
+      );
     }
 
     try {
       // 2. Validate User Existence (Foreign Key Integrity)
-      const userExists = await this.userRepository.exists({ where: { id: userId } });
+      const userExists = await this.userRepository.exists({
+        where: { id: userId },
+      });
       if (!userExists) {
-        this.logger.warn(`Security Warning: Attempted to log event '${event}' for non-existent user ID: ${userId}`);
-        throw new NotFoundException('Cannot create access log: User does not exist.');
+        this.logger.warn(
+          `Security Warning: Attempted to log event '${event}' for non-existent user ID: ${userId}`,
+        );
+        throw new NotFoundException(
+          'Cannot create access log: User does not exist.',
+        );
       }
 
       // 3. Create and Save Log
@@ -52,24 +65,35 @@ export class AuditService {
       });
 
       return await this.logRepository.save(log);
-
     } catch (error) {
       // Re-throw our known HTTP exceptions so they reach the controller
-      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
         throw error;
       }
 
       // Catch DB errors (like connection drops) and log internally
-      this.logger.error(`Database error creating log for user ${userId}: ${getErrorMessage(error)}`, error instanceof Error ? error.stack : String(error));
-      throw new InternalServerErrorException('A critical error occurred while saving the audit log.');
+      this.logger.error(
+        `Database error creating log for user ${userId}: ${getErrorMessage(error)}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new InternalServerErrorException(
+        'A critical error occurred while saving the audit log.',
+      );
     }
   }
 
   /**
    * 📖 Retrieves the most recent access logs for a user
    */
-async getUserLogs(
-   userId: string, limit: number, offset: number, requester: UserEntity, search?: string
+  async getUserLogs(
+    userId: string,
+    limit: number,
+    offset: number,
+    requester: UserEntity,
+    search?: string,
   ): Promise<AccessLogEntity[]> {
     // 1. Strict Input Validation
     if (!userId) {
@@ -87,16 +111,27 @@ async getUserLogs(
       // the requester's own bank before ever touching the logs table (cross-user
       // access is already gated by 'audit:read' at the controller; this closes
       // the remaining cross-BANK gap for holders of that permission).
-      const targetUser = await this.userRepository.findOne({ where: { id: userId }, select: ['id', 'bankId'] });
+      const targetUser = await this.userRepository.findOne({
+        where: { id: userId },
+        select: ['id', 'bankId'],
+      });
 
       if (!targetUser) {
-        this.logger.warn(`⚠️ Unauthorized Log Access: User ID ${userId} does not exist.`);
+        this.logger.warn(
+          `⚠️ Unauthorized Log Access: User ID ${userId} does not exist.`,
+        );
         // We throw a specific message that the Frontend 'showDirectToast' will display
-        throw new NotFoundException('User profile could not be verified. Access logs unavailable.');
+        throw new NotFoundException(
+          'User profile could not be verified. Access logs unavailable.',
+        );
       }
 
       if (targetUser.id !== requester.id) {
-        TenantScope.assertBankAccess(requester, targetUser.bankId, 'access logs for a user outside your own institution');
+        TenantScope.assertBankAccess(
+          requester,
+          targetUser.bankId,
+          'access logs for a user outside your own institution',
+        );
       }
 
       // 4. Paginated (and optionally searched) Database Query
@@ -113,24 +148,32 @@ async getUserLogs(
 
       const logs = await query
         .orderBy('log.createdAt', 'DESC') // Keep latest logs at the top
-        .take(safeLimit)                  // SQL LIMIT
-        .skip(safeOffset)                 // SQL OFFSET (The fix for your "repeating data" issue)
+        .take(safeLimit) // SQL LIMIT
+        .skip(safeOffset) // SQL OFFSET (The fix for your "repeating data" issue)
         .getMany();
 
       return logs;
-
     } catch (error) {
       // 5. Intelligent Exception Bubbling
       // If it's a known error (400, 403, 404), throw it directly so the message reaches the Frontend
-      if (error instanceof NotFoundException || error instanceof BadRequestException || error instanceof ForbiddenException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException ||
+        error instanceof ForbiddenException
+      ) {
         throw error;
       }
-      
+
       // 6. Internal Sanitization
       // Log the real system error for the developer, but give the user a clean, non-technical message
-      this.logger.error(`🔥 DB Sync Error [User: ${userId}]: ${getErrorMessage(error)}`, error instanceof Error ? error.stack : String(error));
-      
-      throw new InternalServerErrorException('System Synchronization Error: Unable to communicate with the audit database.');
+      this.logger.error(
+        `🔥 DB Sync Error [User: ${userId}]: ${getErrorMessage(error)}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+
+      throw new InternalServerErrorException(
+        'System Synchronization Error: Unable to communicate with the audit database.',
+      );
     }
   }
 
@@ -140,11 +183,16 @@ async getUserLogs(
   private parseUserAgent(ua: string): string {
     try {
       if (!ua) return 'Unknown Device';
-      
+
       const uaLower = ua.toLowerCase();
-      
-      if (uaLower.includes('mobile') || uaLower.includes('android') || uaLower.includes('iphone')) {
-        if (uaLower.includes('safari') && !uaLower.includes('chrome')) return 'Safari (Mobile)';
+
+      if (
+        uaLower.includes('mobile') ||
+        uaLower.includes('android') ||
+        uaLower.includes('iphone')
+      ) {
+        if (uaLower.includes('safari') && !uaLower.includes('chrome'))
+          return 'Safari (Mobile)';
         if (uaLower.includes('chrome')) return 'Chrome (Mobile)';
         return 'Mobile Device';
       }

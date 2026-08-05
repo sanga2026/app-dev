@@ -1,13 +1,13 @@
 // src/modules/branches/entities/branch.entity.ts
 
-import { 
-  Entity, 
-  Column, 
-  ManyToOne, 
-  JoinColumn, 
-  Index, 
+import {
+  Entity,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  Index,
   Unique,
-  OneToMany
+  OneToMany,
 } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
@@ -24,15 +24,22 @@ export enum BranchType {
   REGIONAL_OFFICE = 'REGIONAL_OFFICE',
   RETAIL_BRANCH = 'RETAIL_BRANCH',
   CORPORATE_BRANCH = 'CORPORATE_BRANCH',
-  SERVICE_CENTER = 'SERVICE_CENTER'
+  SERVICE_CENTER = 'SERVICE_CENTER',
 }
 
-export type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+export type DayOfWeek =
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY'
+  | 'SUNDAY';
 
 export interface DaySchedule {
   isOpen: boolean;
-  openTime?: string;   // HH:mm, 24-hour — required when isOpen is true
-  closeTime?: string;  // HH:mm, 24-hour — required when isOpen is true
+  openTime?: string; // HH:mm, 24-hour — required when isOpen is true
+  closeTime?: string; // HH:mm, 24-hour — required when isOpen is true
 }
 
 export type WeeklySchedule = Record<DayOfWeek, DaySchedule>;
@@ -64,13 +71,12 @@ export interface BranchMetadata {
 @Entity('branches')
 @Unique(['bankId', 'branchCode']) // 🛡️ Internal code must be unique within a single bank
 export class BranchEntity extends BaseBankingEntity {
-
   // ==========================================
   // 1. TENANT HIERARCHY (The Parent Institution)
   // ==========================================
 
   @Index()
-  @Column({ type: 'uuid' }) 
+  @Column({ type: 'uuid' })
   bankId: string;
 
   @ManyToOne(() => BankEntity, (bank) => bank.branches, {
@@ -82,9 +88,11 @@ export class BranchEntity extends BaseBankingEntity {
 
   // 🚀 UPDATED: Self-referential relationship for hierarchical branch structures
   @Column({ type: 'uuid', nullable: true })
-  parentBranchId: string; 
+  parentBranchId: string;
 
-  @ManyToOne(() => BranchEntity, (branch) => branch.subBranches, { nullable: true })
+  @ManyToOne(() => BranchEntity, (branch) => branch.subBranches, {
+    nullable: true,
+  })
   @JoinColumn({ name: 'parentBranchId' })
   parentBranch: BranchEntity;
 
@@ -104,11 +112,15 @@ export class BranchEntity extends BaseBankingEntity {
   @Column({
     type: 'enum',
     enum: BranchType,
-    default: BranchType.RETAIL_BRANCH
+    default: BranchType.RETAIL_BRANCH,
   })
   branchType: BranchType;
 
-  @Column({ type: 'date', nullable: true, comment: 'Date of branch inauguration' })
+  @Column({
+    type: 'date',
+    nullable: true,
+    comment: 'Date of branch inauguration',
+  })
   openingDate: Date;
 
   // ==========================================
@@ -170,11 +182,11 @@ export class BranchEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 100 })
   state: string;
 
-  @Column({ type: 'char', length: 6 }) 
+  @Column({ type: 'char', length: 6 })
   postalCode: string;
 
   // 🚀 ADDED: Country column for consistency with BankEntity
-  @Column({ type: 'varchar', length: 50, default: 'India' }) 
+  @Column({ type: 'varchar', length: 50, default: 'India' })
   country: string;
 
   // 🚀 UPDATED: Length 20 to safely hold E.164 formats (+919876543210)
@@ -206,5 +218,5 @@ export class BranchEntity extends BaseBankingEntity {
   // ==========================================
 
   @Column({ type: 'jsonb', nullable: true })
-  metadata: BranchMetadata; 
+  metadata: BranchMetadata;
 }

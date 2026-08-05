@@ -1,19 +1,35 @@
-import { IsString, IsOptional, IsObject, IsIn, IsBoolean, MaxLength, IsNotEmpty, IsUUID } from 'class-validator';
-import { Type } from 'class-transformer';
-import { IsBankMobile, IsBankName, IsBankEmail } from '../../../common/decorators/is-bank-validated.decorator';
+import {
+  IsString,
+  IsOptional,
+  IsObject,
+  IsIn,
+  IsBoolean,
+  MaxLength,
+  IsUUID,
+} from 'class-validator';
+import {
+  IsBankMobile,
+  IsBankName,
+  IsBankEmail,
+} from '../../../common/decorators/is-bank-validated.decorator';
 
 // Allowed preferences shape
 export class UserPreferencesDto {
-  @IsOptional() @IsString() @IsIn(['light', 'dark', 'system'])
+  @IsOptional()
+  @IsString()
+  @IsIn(['light', 'dark', 'system'])
   theme?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   language?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   dashboard_layout?: string;
 
-  @IsOptional() @IsBoolean()
+  @IsOptional()
+  @IsBoolean()
   is_sidebar_collapsed?: boolean;
 }
 

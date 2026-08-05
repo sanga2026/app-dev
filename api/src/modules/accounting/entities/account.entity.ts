@@ -1,69 +1,67 @@
-import {
-  Entity, Column, Index, ManyToOne, JoinColumn, Unique
-} from 'typeorm';
+import { Entity, Column, Index, ManyToOne, JoinColumn, Unique } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
-import { CustomerEntity }   from '../../customers/entities/customer.entity';
-import { BranchEntity }     from '../../branches/entities/branch.entity';
-import { BankEntity }       from '../../banks/entities/bank.entity';
+import { CustomerEntity } from '../../customers/entities/customer.entity';
+import { BranchEntity } from '../../branches/entities/branch.entity';
+import { BankEntity } from '../../banks/entities/bank.entity';
 
 // ─── Enums ────────────────────────────────────────────────────────────────
 
 export enum AccountType {
-  SAVINGS           = 'SAVINGS',
-  SAVINGS_BASIC     = 'SAVINGS_BASIC',      // PMJDY / zero-balance
-  CURRENT           = 'CURRENT',
-  FIXED_DEPOSIT     = 'FIXED_DEPOSIT',
+  SAVINGS = 'SAVINGS',
+  SAVINGS_BASIC = 'SAVINGS_BASIC', // PMJDY / zero-balance
+  CURRENT = 'CURRENT',
+  FIXED_DEPOSIT = 'FIXED_DEPOSIT',
   RECURRING_DEPOSIT = 'RECURRING_DEPOSIT',
-  NRE_SAVINGS       = 'NRE_SAVINGS',
-  NRO_SAVINGS       = 'NRO_SAVINGS',
-  CASH_CREDIT       = 'CASH_CREDIT',
-  OVERDRAFT         = 'OVERDRAFT',
-  HOME_LOAN         = 'HOME_LOAN',
-  PERSONAL_LOAN     = 'PERSONAL_LOAN',
-  AUTO_LOAN         = 'AUTO_LOAN',
-  GOLD_LOAN         = 'GOLD_LOAN',
-  EDUCATION_LOAN    = 'EDUCATION_LOAN',
-  AGRICULTURE_LOAN      = 'AGRICULTURE_LOAN',
-  MICROFINANCE          = 'MICROFINANCE',
+  NRE_SAVINGS = 'NRE_SAVINGS',
+  NRO_SAVINGS = 'NRO_SAVINGS',
+  CASH_CREDIT = 'CASH_CREDIT',
+  OVERDRAFT = 'OVERDRAFT',
+  HOME_LOAN = 'HOME_LOAN',
+  PERSONAL_LOAN = 'PERSONAL_LOAN',
+  AUTO_LOAN = 'AUTO_LOAN',
+  GOLD_LOAN = 'GOLD_LOAN',
+  EDUCATION_LOAN = 'EDUCATION_LOAN',
+  AGRICULTURE_LOAN = 'AGRICULTURE_LOAN',
+  MICROFINANCE = 'MICROFINANCE',
   CONSUMER_DURABLE_LOAN = 'CONSUMER_DURABLE_LOAN',
-  TERM_LOAN             = 'TERM_LOAN',
-  WORKING_CAPITAL       = 'WORKING_CAPITAL',
-  TRADE_FINANCE         = 'TRADE_FINANCE',
-  SYNDICATED_LOAN       = 'SYNDICATED_LOAN',
-  BILL_DISCOUNTING      = 'BILL_DISCOUNTING',
+  TERM_LOAN = 'TERM_LOAN',
+  WORKING_CAPITAL = 'WORKING_CAPITAL',
+  TRADE_FINANCE = 'TRADE_FINANCE',
+  SYNDICATED_LOAN = 'SYNDICATED_LOAN',
+  BILL_DISCOUNTING = 'BILL_DISCOUNTING',
   // Secured by a lien on one of the customer's own FD/RD accounts (see
   // LoanApplicationEntity.linkedDepositAccountId) — the deposit keeps
   // earning its own rate untouched while this loan accrues independently.
-  LOAN_AGAINST_DEPOSIT  = 'LOAN_AGAINST_DEPOSIT',
+  LOAN_AGAINST_DEPOSIT = 'LOAN_AGAINST_DEPOSIT',
   // Deposit-only, product-configurable interest (commonly 0%) opened once a
   // customer's KYC is verified. Grows over time via loan processing's
   // share-credit rule (see AccountProductEntity.shareCreditType/Value) and is
   // paid out/closed when the customer exits the bank.
-  SHARE             = 'SHARE',
+  SHARE = 'SHARE',
 }
 
 export enum AccountStatus {
-  ACTIVE             = 'ACTIVE',
-  DORMANT            = 'DORMANT',       // no txn > 24 months
-  INOPERATIVE        = 'INOPERATIVE',   // no txn > 12 months
-  FROZEN             = 'FROZEN',        // court / regulatory order
-  BLOCKED            = 'BLOCKED',       // internal hold
-  CLOSED             = 'CLOSED',
-  NPA                = 'NPA',           // Non-Performing Asset
-  UNDER_LITIGATION   = 'UNDER_LITIGATION',
+  ACTIVE = 'ACTIVE',
+  DORMANT = 'DORMANT', // no txn > 24 months
+  INOPERATIVE = 'INOPERATIVE', // no txn > 12 months
+  FROZEN = 'FROZEN', // court / regulatory order
+  BLOCKED = 'BLOCKED', // internal hold
+  CLOSED = 'CLOSED',
+  NPA = 'NPA', // Non-Performing Asset
+  UNDER_LITIGATION = 'UNDER_LITIGATION',
 }
 
 export enum InterestRateType {
-  FIXED    = 'FIXED',
-  FLOATING = 'FLOATING',   // MCLR-linked
+  FIXED = 'FIXED',
+  FLOATING = 'FLOATING', // MCLR-linked
 }
 
 export enum InterestPayoutFreq {
-  WEEKLY      = 'WEEKLY',
-  MONTHLY     = 'MONTHLY',
-  QUARTERLY   = 'QUARTERLY',
+  WEEKLY = 'WEEKLY',
+  MONTHLY = 'MONTHLY',
+  QUARTERLY = 'QUARTERLY',
   HALF_YEARLY = 'HALF_YEARLY',
-  YEARLY      = 'YEARLY',
+  YEARLY = 'YEARLY',
   AT_MATURITY = 'AT_MATURITY',
 }
 
@@ -77,7 +75,6 @@ export enum InterestPayoutFreq {
 @Entity('accounts')
 @Unique('UQ_ACCOUNT_NUMBER_PER_BANK', ['bankId', 'accountNumber'])
 export class AccountEntity extends BaseBankingEntity {
-
   // ── 1. TENANT HIERARCHY ──────────────────────────────────────────────
   @Index()
   @Column({ type: 'uuid' })
@@ -105,23 +102,23 @@ export class AccountEntity extends BaseBankingEntity {
 
   // ── 2. IDENTITY & ROUTING ─────────────────────────────────────────────
   @Column({ type: 'varchar', length: 20 })
-  accountNumber: string;                        // 10-18 digit numeric — unique per bank, see @Unique above
+  accountNumber: string; // 10-18 digit numeric — unique per bank, see @Unique above
 
   @Column({ type: 'char', length: 11, nullable: true })
-  ifscCode: string;                             // Inherited from branch; stored for fast lookup
+  ifscCode: string; // Inherited from branch; stored for fast lookup
 
   @Column({ type: 'char', length: 9, nullable: true })
-  micrCode: string;                             // Cheque clearing code
+  micrCode: string; // Cheque clearing code
 
   @Column({ type: 'char', length: 3, default: 'INR' })
-  currency: string;                             // ISO 4217
+  currency: string; // ISO 4217
 
   // ── 3. CLASSIFICATION ────────────────────────────────────────────────
   @Column({ type: 'enum', enum: AccountType, default: AccountType.SAVINGS })
   accountType: AccountType;
 
   @Column({ type: 'varchar', length: 30, nullable: true })
-  accountSubtype: string;                       // SALARY, SENIOR_CITIZEN, BSBD, etc.
+  accountSubtype: string; // SALARY, SENIOR_CITIZEN, BSBD, etc.
 
   // Which account-products catalog entry this account was opened against — no
   // @ManyToOne relation here (would create a circular module import with
@@ -133,46 +130,99 @@ export class AccountEntity extends BaseBankingEntity {
   productId: string | null;
 
   // ── 4. OPERATIONAL BALANCES ──────────────────────────────────────────
-  @Column({ type: 'numeric', precision: 18, scale: 2, default: 0,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   currentBalance: number;
 
-  @Column({ type: 'numeric', precision: 18, scale: 2, default: 0,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
-  availableBalance: number;                     // current - lien
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
+  availableBalance: number; // current - lien
 
-  @Column({ type: 'numeric', precision: 18, scale: 2, default: 0,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
-  lienAmount: number;                           // amount under hold / court order
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
+  lienAmount: number; // amount under hold / court order
 
-  @Column({ type: 'numeric', precision: 18, scale: 2, default: 0,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
-  minimumBalance: number;                       // MAB requirement
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    default: 0,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
+  minimumBalance: number; // MAB requirement
 
   // Snapshotted from AccountProductEntity.maximumBalance at open time (see
   // AccountsService.create()) — a hard deposit cap for PMJDY/basic-savings
   // type products. Null = no cap.
-  @Column({ type: 'numeric', precision: 18, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null } })
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
+  })
   maximumBalance: number | null;
 
   // Snapshotted from AccountProductEntity.minimumOpeningAmount — only ever
   // checked against the account's FIRST-EVER credit (see
   // AccountsService.postTransaction()), since accounts always open at a ₹0
   // balance and get funded via a separate deposit transaction.
-  @Column({ type: 'numeric', precision: 18, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null } })
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
+  })
   minimumOpeningAmount: number | null;
 
   // ── 5. INTEREST ───────────────────────────────────────────────────────
-  @Column({ type: 'numeric', precision: 6, scale: 4, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null } })
-  interestRate: number | null;                  // Annual % (e.g. 3.5000)
+  @Column({
+    type: 'numeric',
+    precision: 6,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
+  })
+  interestRate: number | null; // Annual % (e.g. 3.5000)
 
-  @Column({ type: 'enum', enum: InterestRateType, default: InterestRateType.FIXED })
+  @Column({
+    type: 'enum',
+    enum: InterestRateType,
+    default: InterestRateType.FIXED,
+  })
   interestRateType: InterestRateType;
 
-  @Column({ type: 'enum', enum: InterestPayoutFreq, default: InterestPayoutFreq.QUARTERLY, nullable: true })
+  @Column({
+    type: 'enum',
+    enum: InterestPayoutFreq,
+    default: InterestPayoutFreq.QUARTERLY,
+    nullable: true,
+  })
   interestPayoutFreq: InterestPayoutFreq | null;
 
   // Snapshotted from AccountProductEntity.compoundingFreq — how often
@@ -195,7 +245,7 @@ export class AccountEntity extends BaseBankingEntity {
   lastInterestAppliedDate: Date | null;
 
   @Column({ type: 'date', nullable: true })
-  maturityDate: Date | null;                    // FD / RD / Loan
+  maturityDate: Date | null; // FD / RD / Loan
 
   // The CURRENT term's length in months — set at account creation (derived
   // from openingDate→maturityDate) for FD/RD, then overwritten to the new
@@ -206,20 +256,43 @@ export class AccountEntity extends BaseBankingEntity {
   tenureMonths: number | null;
 
   // ── 6. LIMITS ─────────────────────────────────────────────────────────
-  @Column({ type: 'numeric', precision: 14, scale: 2, default: 25000,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 25000,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   dailyWithdrawalLimit: number;
 
-  @Column({ type: 'numeric', precision: 14, scale: 2, default: 10000,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 10000,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   atmDailyLimit: number;
 
-  @Column({ type: 'numeric', precision: 14, scale: 2, default: 200000,
-    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) } })
+  @Column({
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 200000,
+    transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
+  })
   onlineTxnDailyLimit: number;
 
-  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true,
-    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null } })
+  @Column({
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
+  })
   overdraftLimit: number | null;
 
   // ── 7. STATUS & LIFECYCLE ─────────────────────────────────────────────
@@ -233,21 +306,21 @@ export class AccountEntity extends BaseBankingEntity {
   closedAt: Date | null;
 
   @Column({ type: 'date', nullable: true })
-  lastTransactionDate: Date | null;             // Used for dormancy detection
+  lastTransactionDate: Date | null; // Used for dormancy detection
 
   @Column({ type: 'varchar', length: 30, nullable: true })
-  statusReasonCode: string | null;              // COURT_ORDER, AML_FLAG, etc.
+  statusReasonCode: string | null; // COURT_ORDER, AML_FLAG, etc.
 
   @Column({ type: 'varchar', length: 100, nullable: true })
-  freezeReference: string | null;               // Court order / ED reference
+  freezeReference: string | null; // Court order / ED reference
 
   // ── 8. KYC & RISK ────────────────────────────────────────────────────
 
   @Column({ type: 'varchar', length: 10, nullable: true })
-  riskCategory: string | null;                  // LOW / MEDIUM / HIGH
+  riskCategory: string | null; // LOW / MEDIUM / HIGH
 
   @Column({ type: 'smallint', nullable: true })
-  cibilScore: number | null;                    // 300-900; mainly for loan accounts
+  cibilScore: number | null; // 300-900; mainly for loan accounts
 
   // ── 9. NOMINATION ─────────────────────────────────────────────────────
   // Promoted to real columns (not left in `metadata`) because nomination is
@@ -258,10 +331,10 @@ export class AccountEntity extends BaseBankingEntity {
   nomineeName: string | null;
 
   @Column({ type: 'varchar', length: 30, nullable: true })
-  nomineeRelationship: string | null;           // SPOUSE, SON, DAUGHTER, PARENT, etc.
+  nomineeRelationship: string | null; // SPOUSE, SON, DAUGHTER, PARENT, etc.
 
   @Column({ type: 'boolean', default: false })
-  nomineeRegistered: boolean;                   // true once nominee details are captured
+  nomineeRegistered: boolean; // true once nominee details are captured
 
   // ── 10. EXTENSIBILITY (type-specific fields) ──────────────────────────
   @Column({ type: 'jsonb', nullable: true })

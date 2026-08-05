@@ -1,6 +1,7 @@
 import { SetMetadata } from '@nestjs/common';
 
-export const ALLOW_DURING_FORCED_PASSWORD_CHANGE_KEY = 'allow_during_forced_password_change';
+export const ALLOW_DURING_FORCED_PASSWORD_CHANGE_KEY =
+  'allow_during_forced_password_change';
 
 /**
  * Marks a route as reachable even while the caller's UserEntity.mustChangePassword

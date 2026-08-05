@@ -1,7 +1,17 @@
 import {
-  Body, Controller, Post, Get, Query, BadRequestException,
-  Patch, Param, ParseBoolPipe, UseGuards, Logger,
-  HttpStatus, HttpCode, ParseUUIDPipe
+  Body,
+  Controller,
+  Post,
+  Get,
+  Query,
+  BadRequestException,
+  Patch,
+  Param,
+  ParseBoolPipe,
+  UseGuards,
+  Logger,
+  HttpStatus,
+  HttpCode,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { NumberRangeService } from './number-range.service';
@@ -29,9 +39,15 @@ export class NumberRangeController {
     @Query('bankId') queryBankId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    if (!type) throw new BadRequestException('Sequence type (CUSTOMER, LOAN, etc.) is required.');
+    if (!type)
+      throw new BadRequestException(
+        'Sequence type (CUSTOMER, LOAN, etc.) is required.',
+      );
 
-    const targetBankId = TenantScope.resolveBankScope(user, queryBankId || user.bankId);
+    const targetBankId = TenantScope.resolveBankScope(
+      user,
+      queryBankId || user.bankId,
+    );
     if (!targetBankId) {
       throw new BadRequestException(
         TenantScope.isPlatformUser(user)
@@ -41,7 +57,10 @@ export class NumberRangeController {
     }
 
     const nextId = await this.nrService.getNextNumber(targetBankId, type);
-    return { success: true, data: { type: type.toUpperCase(), bankId: targetBankId, nextId } };
+    return {
+      success: true,
+      data: { type: type.toUpperCase(), bankId: targetBankId, nextId },
+    };
   }
 
   @Get()
@@ -64,8 +83,14 @@ export class NumberRangeController {
   @Post('bootstrap')
   @RequirePermissions('number-ranges', 'create')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: "Auto-create this bank's missing core sequences (Customer, Branch, Loan, Loan Account, Savings) with default values" })
-  async bootstrap(@Body('bankId') bankId: string, @CurrentUser() user: UserEntity) {
+  @ApiOperation({
+    summary:
+      "Auto-create this bank's missing core sequences (Customer, Branch, Loan, Loan Account, Savings) with default values",
+  })
+  async bootstrap(
+    @Body('bankId') bankId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     return await this.nrService.bootstrapDefaults(bankId, user);
   }
 
@@ -76,7 +101,7 @@ export class NumberRangeController {
   async create(@Body() dto: any, @CurrentUser() user: UserEntity) {
     dto.bankId = TenantScope.resolveBankScope(user, dto.bankId);
     if (!dto.bankId) throw new BadRequestException('bankId is required.');
-    if (!dto.type)   throw new BadRequestException('type is required.');
+    if (!dto.type) throw new BadRequestException('type is required.');
     return await this.nrService.create(dto, user);
   }
 

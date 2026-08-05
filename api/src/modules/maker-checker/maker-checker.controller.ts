@@ -1,8 +1,19 @@
 import {
-  Controller, Post, Body, Param, Get, Patch, Delete, Query,
-  UseGuards, ParseUUIDPipe, Req, BadRequestException,
-  InternalServerErrorException, Logger, HttpException,
-  DefaultValuePipe, ParseIntPipe,
+  Controller,
+  Post,
+  Body,
+  Param,
+  Get,
+  Patch,
+  Query,
+  UseGuards,
+  ParseUUIDPipe,
+  BadRequestException,
+  InternalServerErrorException,
+  Logger,
+  HttpException,
+  DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -14,6 +25,7 @@ import { MakerCheckerService } from './maker-checker.service';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { RejectRequestDto } from './dto/reject-request.dto';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { getErrorMessage } from '../../common/utils/error-handler.util';
 
 @ApiTags('Maker-Checker Workflow')
 @ApiBearerAuth()
@@ -33,14 +45,22 @@ export class MakerCheckerController {
       // a bankId/branchId supplied in the body must actually belong to the
       // requester (or be forced onto their own tenant), never trusted as-is.
       const bankId = TenantScope.resolveBankScope(user, createDto.data?.bankId);
-      TenantScope.assertBranchAccess(user, bankId, createDto.data?.branchId, 'this branch');
-
-      return await this.makerCheckerService.createRequest(createDto.entityName, {
-        ...createDto.data,
+      TenantScope.assertBranchAccess(
+        user,
         bankId,
-        notes: createDto.notes,
-        makerId: user.id,
-      });
+        createDto.data?.branchId,
+        'this branch',
+      );
+
+      return await this.makerCheckerService.createRequest(
+        createDto.entityName,
+        {
+          ...createDto.data,
+          bankId,
+          notes: createDto.notes,
+          makerId: user.id,
+        },
+      );
     } catch (error) {
       if (error instanceof HttpException) throw error;
       throw new BadRequestException(error.message);
@@ -49,7 +69,10 @@ export class MakerCheckerController {
 
   @Get('my-tasks')
   @RequirePermissions('loans', 'read')
-  @ApiOperation({ summary: "Fetch the current user's approver queue: pending loans awaiting their action, plus their own approval/rejection history" })
+  @ApiOperation({
+    summary:
+      "Fetch the current user's approver queue: pending loans awaiting their action, plus their own approval/rejection history",
+  })
   async getMyTasks(
     @Query('status') status: string,
     @CurrentUser() user: UserEntity,
@@ -57,7 +80,13 @@ export class MakerCheckerController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('search') search?: string,
   ) {
-    return await this.makerCheckerService.getMyTasks(user, status, limit, offset, search);
+    return await this.makerCheckerService.getMyTasks(
+      user,
+      status,
+      limit,
+      offset,
+      search,
+    );
   }
 
   @Patch('approve/:id')
@@ -73,7 +102,10 @@ export class MakerCheckerController {
 
   @Patch('reject/:id')
   @RequirePermissions('loans', 'reject')
-  @ApiOperation({ summary: 'Reject a pending loan application (Checker) — a reason is mandatory' })
+  @ApiOperation({
+    summary:
+      'Reject a pending loan application (Checker) — a reason is mandatory',
+  })
   async reject(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: RejectRequestDto,
@@ -95,7 +127,10 @@ export class MakerCheckerController {
 
   @Patch('repay/:id')
   @RequirePermissions('loans', 'repay')
-  @ApiOperation({ summary: 'Record a repayment against a disbursed loan — clears accrued interest first, then reduces principal' })
+  @ApiOperation({
+    summary:
+      'Record a repayment against a disbursed loan — clears accrued interest first, then reduces principal',
+  })
   async repay(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -106,7 +141,10 @@ export class MakerCheckerController {
 
   @Patch('settle/:id')
   @RequirePermissions('loans', 'repay')
-  @ApiOperation({ summary: 'Close out a disbursed loan — FULL (pay everything and close), INTEREST_ONLY, or PRINCIPAL_ONLY, all amounts computed server-side' })
+  @ApiOperation({
+    summary:
+      'Close out a disbursed loan — FULL (pay everything and close), INTEREST_ONLY, or PRINCIPAL_ONLY, all amounts computed server-side',
+  })
   async settle(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: any,
@@ -117,21 +155,34 @@ export class MakerCheckerController {
 
   @Get('pending')
   @RequirePermissions('loans', 'read')
-  @ApiOperation({ summary: 'List pending loan applications for checker review' })
+  @ApiOperation({
+    summary: 'List pending loan applications for checker review',
+  })
   async getPendingRequests(@CurrentUser() user: UserEntity) {
     try {
-      return await this.makerCheckerService.searchRequests(LoanApplicationEntity, {
-        status: 'PENDING',
-        bankId: user.bankId ?? '',
-      });
+      return await this.makerCheckerService.searchRequests(
+        LoanApplicationEntity,
+        {
+          status: 'PENDING',
+          bankId: user.bankId ?? '',
+        },
+      );
     } catch (error) {
-      throw new InternalServerErrorException('Failed to fetch pending requests.');
+      this.logger.error(
+        `[GET_PENDING_REQUESTS_FAILED]: ${getErrorMessage(error)}`,
+      );
+      throw new InternalServerErrorException(
+        'Failed to fetch pending requests.',
+      );
     }
   }
 
   @Get(':id/closure-preview')
   @RequirePermissions('loans', 'read')
-  @ApiOperation({ summary: 'Preview what a customer would owe to fully close this loan N days from now (principal + projected interest + foreclosure charge)' })
+  @ApiOperation({
+    summary:
+      'Preview what a customer would owe to fully close this loan N days from now (principal + projected interest + foreclosure charge)',
+  })
   async getClosurePreview(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('days', new DefaultValuePipe(0), ParseIntPipe) days: number,
@@ -167,7 +218,10 @@ export class LoansGlobalController {
 
   @Get()
   @RequirePermissions('loans', 'read')
-  @ApiOperation({ summary: 'List loan applications across banks/branches (platform + bank-wide viewers only)' })
+  @ApiOperation({
+    summary:
+      'List loan applications across banks/branches (platform + bank-wide viewers only)',
+  })
   async findAllGlobal(
     @CurrentUser() user: UserEntity,
     @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
@@ -179,7 +233,15 @@ export class LoansGlobalController {
     @Query('loanType') loanType?: string,
   ) {
     TenantScope.assertBankOrPlatformStaff(user, 'The cross-bank loans view');
-    return this.makerCheckerService.findAllGlobal(user, { limit, offset, search, status, loanType, bankId, branchId });
+    return this.makerCheckerService.findAllGlobal(user, {
+      limit,
+      offset,
+      search,
+      status,
+      loanType,
+      bankId,
+      branchId,
+    });
   }
 }
 
@@ -215,7 +277,20 @@ export class BranchLoansController {
     @Query('status') status?: string,
     @Query('loanType') loanType?: string,
   ) {
-    TenantScope.assertBranchAccess(user, bankId, branchId, 'loans for this branch');
-    return this.makerCheckerService.findAllGlobal(user, { limit, offset, search, status, loanType, bankId, branchId });
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'loans for this branch',
+    );
+    return this.makerCheckerService.findAllGlobal(user, {
+      limit,
+      offset,
+      search,
+      status,
+      loanType,
+      bankId,
+      branchId,
+    });
   }
 }

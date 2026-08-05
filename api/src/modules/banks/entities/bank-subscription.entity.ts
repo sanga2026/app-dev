@@ -1,7 +1,17 @@
-import { Entity, Column, Index, OneToOne, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  Index,
+  OneToOne,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { BankEntity } from './bank.entity';
-import { SubscriptionPlanEntity, BillingModel } from './subscription-plan.entity';
+import {
+  SubscriptionPlanEntity,
+  BillingModel,
+} from './subscription-plan.entity';
 
 /** Where a subscription is in its due-date reminder sequence — see
  * BillingReminderService. Resets to null every time nextBillingDate rolls
@@ -17,9 +27,9 @@ export type ReminderStage = 'T_MINUS_7' | 'T_MINUS_1' | 'DUE_TODAY' | 'OVERDUE';
  * reasoning as every other pricing term on this entity.
  */
 export enum BillingCycle {
-  MONTHLY   = 'MONTHLY',
+  MONTHLY = 'MONTHLY',
   QUARTERLY = 'QUARTERLY',
-  ANNUAL    = 'ANNUAL',
+  ANNUAL = 'ANNUAL',
 }
 
 /**

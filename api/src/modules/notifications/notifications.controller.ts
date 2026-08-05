@@ -1,4 +1,16 @@
-import { Controller, Get, Patch, Delete, Param, Query, Body, UseGuards, ParseUUIDPipe, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Patch,
+  Delete,
+  Param,
+  Query,
+  Body,
+  UseGuards,
+  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -18,7 +30,10 @@ export class NotificationsController {
 
   @Get()
   @RequirePermissions('notifications', 'read')
-  async list(@CurrentUser() user: UserEntity, @Query() query: ListNotificationsDto) {
+  async list(
+    @CurrentUser() user: UserEntity,
+    @Query() query: ListNotificationsDto,
+  ) {
     const result = await this.service.list(user.id, {
       limit: query.limit ?? 20,
       offset: query.offset ?? 0,
@@ -36,7 +51,10 @@ export class NotificationsController {
 
   @Patch(':id/read')
   @RequirePermissions('notifications', 'read')
-  async markRead(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async markRead(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     const data = await this.service.markRead(id, user.id);
     return { success: true, data };
   }
@@ -59,7 +77,10 @@ export class NotificationsController {
   @Delete()
   @RequirePermissions('notifications', 'read')
   @HttpCode(HttpStatus.OK)
-  async removeMany(@Body() dto: RemoveManyNotificationsDto, @CurrentUser() user: UserEntity) {
+  async removeMany(
+    @Body() dto: RemoveManyNotificationsDto,
+    @CurrentUser() user: UserEntity,
+  ) {
     const deletedCount = await this.service.removeMany(dto.ids, user.id);
     return { success: true, data: { deletedCount } };
   }
@@ -67,7 +88,10 @@ export class NotificationsController {
   @Delete(':id')
   @RequirePermissions('notifications', 'read')
   @HttpCode(HttpStatus.OK)
-  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
     await this.service.remove(id, user.id);
     return { success: true, message: 'Notification deleted.' };
   }

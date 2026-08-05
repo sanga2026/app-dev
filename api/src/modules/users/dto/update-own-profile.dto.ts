@@ -1,5 +1,8 @@
-import { IsString, IsOptional, IsObject } from 'class-validator';
-import { IsBankMobile, IsBankName } from '../../../common/decorators/is-bank-validated.decorator';
+import { IsOptional, IsObject } from 'class-validator';
+import {
+  IsBankMobile,
+  IsBankName,
+} from '../../../common/decorators/is-bank-validated.decorator';
 
 /**
  * Deliberately narrow — self-service profile editing must never expose the

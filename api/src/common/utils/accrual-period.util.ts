@@ -1,5 +1,10 @@
 const MS_PER_DAY = 86400000;
-const PERIOD_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, HALF_YEARLY: 6, YEARLY: 12 };
+const PERIOD_MONTHS: Record<string, number> = {
+  MONTHLY: 1,
+  QUARTERLY: 3,
+  HALF_YEARLY: 6,
+  YEARLY: 12,
+};
 
 /**
  * How a deposit/loan account decides a whole interest period has elapsed —
@@ -30,9 +35,23 @@ const PERIOD_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, HALF_Y
  */
 export type AccrualTimingMode = 'ROLLING_24H' | 'CALENDAR_BOUNDARY';
 
-export const ACCRUAL_TIMING_MODE_OPTIONS: { value: AccrualTimingMode; label: string; description: string }[] = [
-  { value: 'ROLLING_24H', label: 'Full Period (Rolling)', description: 'A period completes exactly N hours/days after the account’s own anchor time (open/disbursement/last-applied) — the original behavior.' },
-  { value: 'CALENDAR_BOUNDARY', label: 'Calendar Boundary', description: 'A period completes at the next calendar boundary (midnight for Daily, the 1st for Monthly, etc.) — an account opened late in the day still gets credit for that day.' },
+export const ACCRUAL_TIMING_MODE_OPTIONS: {
+  value: AccrualTimingMode;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'ROLLING_24H',
+    label: 'Full Period (Rolling)',
+    description:
+      'A period completes exactly N hours/days after the account’s own anchor time (open/disbursement/last-applied) — the original behavior.',
+  },
+  {
+    value: 'CALENDAR_BOUNDARY',
+    label: 'Calendar Boundary',
+    description:
+      'A period completes at the next calendar boundary (midnight for Daily, the 1st for Monthly, etc.) — an account opened late in the day still gets credit for that day.',
+  },
 ];
 
 export interface ElapsedPeriodsResult {
@@ -47,7 +66,9 @@ export interface ElapsedPeriodsResult {
  * treated identically to Daily here, same as the existing rolling-mode math
  * already does via PERIOD_DAYS.AT_MATURITY = 1. */
 function truncateToPeriodStart(d: Date, frequency: string): Date {
-  const y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
+  const y = d.getFullYear(),
+    m = d.getMonth(),
+    day = d.getDate();
   switch (frequency) {
     case 'WEEKLY': {
       const dow = d.getDay(); // 0=Sun..6=Sat
@@ -75,9 +96,16 @@ function addPeriods(periodStart: Date, count: number, frequency: string): Date {
   switch (frequency) {
     case 'WEEKLY':
       return new Date(periodStart.getTime() + count * 7 * MS_PER_DAY);
-    case 'MONTHLY': case 'QUARTERLY': case 'HALF_YEARLY': case 'YEARLY': {
+    case 'MONTHLY':
+    case 'QUARTERLY':
+    case 'HALF_YEARLY':
+    case 'YEARLY': {
       const months = PERIOD_MONTHS[frequency] ?? 1;
-      return new Date(periodStart.getFullYear(), periodStart.getMonth() + count * months, 1);
+      return new Date(
+        periodStart.getFullYear(),
+        periodStart.getMonth() + count * months,
+        1,
+      );
     }
     case 'DAILY':
     case 'AT_MATURITY':
@@ -86,19 +114,38 @@ function addPeriods(periodStart: Date, count: number, frequency: string): Date {
   }
 }
 
-function resolveCalendarElapsed(anchor: Date, asOf: Date, frequency: string): ElapsedPeriodsResult {
+function resolveCalendarElapsed(
+  anchor: Date,
+  asOf: Date,
+  frequency: string,
+): ElapsedPeriodsResult {
   const anchorStart = truncateToPeriodStart(anchor, frequency);
   const asOfStart = truncateToPeriodStart(asOf, frequency);
 
   let elapsedPeriods: number;
   if (frequency === 'WEEKLY') {
-    elapsedPeriods = Math.max(0, Math.round((asOfStart.getTime() - anchorStart.getTime()) / (7 * MS_PER_DAY)));
-  } else if (frequency === 'MONTHLY' || frequency === 'QUARTERLY' || frequency === 'HALF_YEARLY' || frequency === 'YEARLY') {
+    elapsedPeriods = Math.max(
+      0,
+      Math.round(
+        (asOfStart.getTime() - anchorStart.getTime()) / (7 * MS_PER_DAY),
+      ),
+    );
+  } else if (
+    frequency === 'MONTHLY' ||
+    frequency === 'QUARTERLY' ||
+    frequency === 'HALF_YEARLY' ||
+    frequency === 'YEARLY'
+  ) {
     const months = PERIOD_MONTHS[frequency] ?? 1;
-    const monthsElapsed = (asOfStart.getFullYear() - anchorStart.getFullYear()) * 12 + (asOfStart.getMonth() - anchorStart.getMonth());
+    const monthsElapsed =
+      (asOfStart.getFullYear() - anchorStart.getFullYear()) * 12 +
+      (asOfStart.getMonth() - anchorStart.getMonth());
     elapsedPeriods = Math.max(0, Math.floor(monthsElapsed / months));
   } else {
-    elapsedPeriods = Math.max(0, Math.round((asOfStart.getTime() - anchorStart.getTime()) / MS_PER_DAY));
+    elapsedPeriods = Math.max(
+      0,
+      Math.round((asOfStart.getTime() - anchorStart.getTime()) / MS_PER_DAY),
+    );
   }
 
   return {
@@ -108,14 +155,20 @@ function resolveCalendarElapsed(anchor: Date, asOf: Date, frequency: string): El
   };
 }
 
-function resolveRollingElapsed(anchor: Date, asOf: Date, periodDays: number): ElapsedPeriodsResult {
+function resolveRollingElapsed(
+  anchor: Date,
+  asOf: Date,
+  periodDays: number,
+): ElapsedPeriodsResult {
   const periodMs = periodDays * MS_PER_DAY;
   const elapsedMs = asOf.getTime() - anchor.getTime();
   const elapsedPeriods = Math.max(0, Math.floor(elapsedMs / periodMs));
   return {
     elapsedPeriods,
     newAnchor: new Date(anchor.getTime() + elapsedPeriods * periodMs),
-    nextBoundaryAt: new Date(anchor.getTime() + (elapsedPeriods + 1) * periodMs),
+    nextBoundaryAt: new Date(
+      anchor.getTime() + (elapsedPeriods + 1) * periodMs,
+    ),
   };
 }
 
@@ -127,7 +180,11 @@ function resolveRollingElapsed(anchor: Date, asOf: Date, periodDays: number): El
  * length from `frequency` itself since calendar periods have variable
  * lengths (a month isn't always 30 days). */
 export function resolveElapsedPeriods(
-  anchor: Date, asOf: Date, frequency: string, periodDays: number, mode: AccrualTimingMode,
+  anchor: Date,
+  asOf: Date,
+  frequency: string,
+  periodDays: number,
+  mode: AccrualTimingMode,
 ): ElapsedPeriodsResult {
   return mode === 'CALENDAR_BOUNDARY'
     ? resolveCalendarElapsed(anchor, asOf, frequency)
