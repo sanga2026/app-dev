@@ -18,25 +18,12 @@ import { transactionsToCsv, renderAccountReportPdf, ReportType, PASSBOOK_ELIGIBL
 import {
   CreateAccountDto, UpdateAccountDto, UpdateAccountStatusDto, CreateTransactionDto, RenewDepositDto,
 } from './dto/account.dto';
+import { SetInterestScheduleDto, SetRenewalScheduleDto } from './dto/schedule.dto';
 
 // A report/export is expected to cover its whole requested range rather than
 // a UI page — this caps runaway queries (e.g. a global export with no date
 // filter on a huge dataset) without imposing real pagination on the file.
 const EXPORT_MAX_ROWS = 10000;
-
-// Schedule PATCH request bodies — every field beyond hour/minute is
-// optional and, when omitted, resolved to that job's original hardcoded
-// default inside the service (see InterestCreditingService.resolveParams()/
-// DepositRenewalService.resolveParams()), so an older client sending just
-// {hour, minute} still gets the job's pre-existing behavior untouched.
-interface InterestScheduleBody {
-  hour: number; minute: number;
-  frequency?: string; includeDeposits?: boolean; includeLoans?: boolean; notifyOnCredit?: boolean;
-}
-interface RenewalScheduleBody {
-  hour: number; minute: number;
-  frequency?: string; notifyOnRenewal?: boolean;
-}
 
 /**
  * Branch-wide account list — every account at this branch across all
@@ -465,7 +452,7 @@ export class AccountsGlobalController {
   @Patch('interest-crediting-schedule')
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({ summary: 'Schedule (or reschedule) the platform-wide job — no default, opt-in only (L1/Super Admin only)' })
-  async setInterestCreditingSchedule(@Body() body: InterestScheduleBody, @CurrentUser() user: UserEntity) {
+  async setInterestCreditingSchedule(@Body() body: SetInterestScheduleDto, @CurrentUser() user: UserEntity) {
     this.assertPlatform(user);
     const schedule = await this.interestCreditingSvc.setPlatformSchedule(Number(body.hour), Number(body.minute), user.id, body as any);
     return { success: true, data: schedule };
@@ -515,7 +502,7 @@ export class AccountsGlobalController {
   @Patch('interest-crediting-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({ summary: 'Schedule (or reschedule) this bank\'s own job, covering every branch under it (Bank Admin/Super Admin)' })
-  async setBankInterestCreditingSchedule(@Param('bankId', ParseUUIDPipe) bankId: string, @Body() body: InterestScheduleBody, @CurrentUser() user: UserEntity) {
+  async setBankInterestCreditingSchedule(@Param('bankId', ParseUUIDPipe) bankId: string, @Body() body: SetInterestScheduleDto, @CurrentUser() user: UserEntity) {
     TenantScope.assertBankAccess(user, bankId, 'this bank\'s job schedule');
     const schedule = await this.interestCreditingSvc.setBankSchedule(bankId, Number(body.hour), Number(body.minute), user.id, body as any);
     return { success: true, data: schedule };
@@ -620,7 +607,7 @@ export class AccountsGlobalController {
   @Patch('deposit-renewal-schedule')
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({ summary: 'Schedule (or reschedule) the platform-wide job — no default, opt-in only (L1/Super Admin only)' })
-  async setDepositRenewalSchedule(@Body() body: RenewalScheduleBody, @CurrentUser() user: UserEntity) {
+  async setDepositRenewalSchedule(@Body() body: SetRenewalScheduleDto, @CurrentUser() user: UserEntity) {
     this.assertPlatform(user);
     const schedule = await this.depositRenewalSvc.setPlatformSchedule(Number(body.hour), Number(body.minute), user.id, body as any);
     return { success: true, data: schedule };
@@ -665,7 +652,7 @@ export class AccountsGlobalController {
   @Patch('deposit-renewal-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({ summary: 'Schedule (or reschedule) this bank\'s own job, covering every branch under it (Bank Admin/Super Admin)' })
-  async setBankDepositRenewalSchedule(@Param('bankId', ParseUUIDPipe) bankId: string, @Body() body: RenewalScheduleBody, @CurrentUser() user: UserEntity) {
+  async setBankDepositRenewalSchedule(@Param('bankId', ParseUUIDPipe) bankId: string, @Body() body: SetRenewalScheduleDto, @CurrentUser() user: UserEntity) {
     TenantScope.assertBankAccess(user, bankId, 'this bank\'s job schedule');
     const schedule = await this.depositRenewalSvc.setBankSchedule(bankId, Number(body.hour), Number(body.minute), user.id, body as any);
     return { success: true, data: schedule };

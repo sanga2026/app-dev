@@ -148,6 +148,13 @@ export class LoanOnboardingController {
   @RequirePermissions('loans', 'read')
   @ApiOperation({ summary: 'Get loan portfolio statistics' })
   async getLoanStats(@CurrentUser() user: UserEntity) {
-    return await this.makerCheckerService.getVaultStats(LoanApplicationEntity);
+    // getVaultStats() only scopes when GIVEN a bankId/branchId — omitting
+    // them (as this call previously did) returns the whole PLATFORM's
+    // portfolio. Every role that holds `loans:read` (Bank Admin, Branch
+    // Manager, Staff, Loan Officer, ...) was seeing every other bank's
+    // aggregate loan counts/₹ totals too. Mirrors searchLoans() above for
+    // the bank scope, plus branch-scoping a branch-level user the same way
+    // every other stats/usage endpoint in this app does.
+    return await this.makerCheckerService.getVaultStats(LoanApplicationEntity, user.bankId ?? undefined, user.branchId ?? undefined);
   }
 }

@@ -155,6 +155,10 @@
               <i class="pi text-sm" [ngClass]="showPassword ? 'pi-eye-slash' : 'pi-eye'"></i>
             </button>
           </div>
+          <p *ngIf="remainingAttempts !== null" class="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1.5 flex items-center gap-1">
+            <i class="pi pi-exclamation-triangle text-[10px]"></i>
+            {{ remainingAttempts }} attempt{{ remainingAttempts === 1 ? '' : 's' }} remaining before this account is locked.
+          </p>
         </div>
 
         <!-- Sign in button -->

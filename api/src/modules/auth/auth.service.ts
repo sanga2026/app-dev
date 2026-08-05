@@ -82,11 +82,18 @@ export class AuthService {
       }
       const isMatch = await bcrypt.compare(password, user.password);
       if (!isMatch) {
-        await this.registerFailedLogin(user);
         // registerFailedLogin() throws directly once the account actually
         // locks (a distinct message telling them to contact an admin) —
-        // this generic one only fires for an attempt that didn't trip it.
-        throw new UnauthorizedException('Invalid email/username or password.');
+        // reaching the line below means it didn't, and returned how many
+        // tries are left so the user knows before it happens. Sent as a
+        // separate `remainingAttempts` field (not folded into the message
+        // string) so the frontend can render it inline near the password
+        // field instead of only inside the generic toast text.
+        const remaining = await this.registerFailedLogin(user);
+        throw new UnauthorizedException({
+          message: 'Invalid email/username or password.',
+          remainingAttempts: remaining,
+        });
       }
       if (user.failedLoginAttempts > 0) {
         user.failedLoginAttempts = 0;
@@ -188,8 +195,17 @@ export class AuthService {
    * UsersService.resetPasswordForUser() (which doubles as the unlock
    * action) — there is no auto-expiry/cooldown by design, matching what
    * was asked for: a human in the loop re-enables the account.
+   *
+   * Returns the attempts remaining before lockout so login() can surface a
+   * "N attempts remaining" message — deliberately only for a REAL account
+   * (the nonexistent-identifier branch above never reaches this method, so
+   * a fake username's error text never changes/counts down). That's a
+   * narrower, accepted trade-off of the same enumeration class every
+   * distinct account-state message already has (deactivated/suspended/
+   * locked all read differently from "wrong password" too); throws
+   * directly once this attempt trips the lock, same as before.
    */
-  private async registerFailedLogin(user: UserEntity): Promise<void> {
+  private async registerFailedLogin(user: UserEntity): Promise<number> {
     const maxAttempts = await this.resolveMaxLoginAttempts();
     const nextCount = user.failedLoginAttempts + 1;
 
@@ -204,6 +220,7 @@ export class AuthService {
     }
 
     await this.userRepo.update(user.id, { failedLoginAttempts: nextCount });
+    return maxAttempts - nextCount;
   }
 
 }

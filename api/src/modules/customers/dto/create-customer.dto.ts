@@ -84,13 +84,6 @@ export class CreateCustomerDto {
   // Pre-generated customer number from the bank's number range sequence
   @IsOptional() @IsString() @MaxLength(50) customerNumber?: string;
 
-  // --- Legacy Compliance Fields ---
-  @IsOptional() @IsString() panCardNumber?: string;
-  @IsOptional() @IsString() aadhaarNumber?: string;
-  @IsOptional() @IsString() drivingLicense?: string;
-  @IsOptional() @IsString() voterId?: string;
-  @IsOptional() @IsString() passport?: string;
-  @IsOptional() @IsString() rationCard?: string;
   // Lengths must mirror CustomerEntity.cKycNumber/eKycNumber/gstin's varchar(50) —
   // were previously unbounded @IsString(), which let an over-length value pass
   // DTO validation and then fail at the database with a truncation error.

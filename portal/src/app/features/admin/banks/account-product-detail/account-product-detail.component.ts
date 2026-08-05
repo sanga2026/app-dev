@@ -17,6 +17,7 @@ import { StatusBadgeComponent } from '../../../../shared/components/ui/status-ba
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { isDailyLoanFrequency } from '../../../../shared/utils/format.util';
 import { RecordLockService } from '../../../../shared/services/record-lock.service';
+import { CurrenciesService } from '../../../../shared/services/currencies.service';
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
 
 // ── Static data (same as bank-account-products) ──────────────────────────────
@@ -926,6 +927,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   private fb     = inject(FormBuilder);
   private msg    = inject(MessageService);
   private translate = inject(TranslateService);
+  private currenciesService = inject(CurrenciesService);
   readonly cdr   = inject(ChangeDetectorRef);
   private recordLockService = inject(RecordLockService);
   private destroy$ = new Subject<void>();
@@ -1079,9 +1081,12 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   }
 
   loadCurrencies() {
-    this.http.get<any>('/currencies?activeOnly=true')
+    // Shared, cached service (CurrenciesService) — currencies rarely change,
+    // and this platform bills tenants per API call, so every component that
+    // needs this list reuses one cached fetch instead of each making its own.
+    this.currenciesService.getAll(true)
       .pipe(takeUntil(this.destroy$))
-      .subscribe({ next: (res) => { this.currencies = res.data ?? res ?? []; this.cdr.detectChanges(); } });
+      .subscribe({ next: (res) => { this.currencies = res ?? []; this.cdr.detectChanges(); } });
   }
 
   filteredCurrencies(): any[] {

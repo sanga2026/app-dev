@@ -68,8 +68,8 @@ export class ReportsController {
   @ApiOperation({ summary: 'Bulk list of every account with interest credited in the period (Bank Admin/Branch Manager)' })
   async getInterestSummary(
     @CurrentUser() user: UserEntity,
-    @Query('bankId') bankId?: string,
-    @Query('branchId') branchId?: string,
+    @Query('bankId', new ParseUUIDPipe({ optional: true })) bankId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
   ) {
@@ -84,8 +84,8 @@ export class ReportsController {
   async exportInterestSummary(
     @CurrentUser() user: UserEntity,
     @Res() res: Response,
-    @Query('bankId') bankId?: string,
-    @Query('branchId') branchId?: string,
+    @Query('bankId', new ParseUUIDPipe({ optional: true })) bankId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
   ) {
@@ -103,8 +103,8 @@ export class ReportsController {
   @ApiOperation({ summary: 'Bulk Loan Interest Certificate register for the period (Bank Admin/Branch Manager)' })
   async getLoanInterestSummary(
     @CurrentUser() user: UserEntity,
-    @Query('bankId') bankId?: string,
-    @Query('branchId') branchId?: string,
+    @Query('bankId', new ParseUUIDPipe({ optional: true })) bankId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
   ) {
@@ -119,8 +119,8 @@ export class ReportsController {
   async exportLoanInterestSummary(
     @CurrentUser() user: UserEntity,
     @Res() res: Response,
-    @Query('bankId') bankId?: string,
-    @Query('branchId') branchId?: string,
+    @Query('bankId', new ParseUUIDPipe({ optional: true })) bankId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
   ) {
@@ -164,8 +164,8 @@ export class ReportsController {
   @ApiOperation({ summary: 'Point-in-time NPA/overdue loans register (Bank Admin/Branch Manager)' })
   async getNpaReport(
     @CurrentUser() user: UserEntity,
-    @Query('bankId') bankId?: string,
-    @Query('branchId') branchId?: string,
+    @Query('bankId', new ParseUUIDPipe({ optional: true })) bankId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
   ) {
     const scope = this.svc.resolveScope(user, bankId, branchId);
     const result = await this.svc.getNpaReport(scope);
@@ -178,8 +178,8 @@ export class ReportsController {
   async exportNpaReport(
     @CurrentUser() user: UserEntity,
     @Res() res: Response,
-    @Query('bankId') bankId?: string,
-    @Query('branchId') branchId?: string,
+    @Query('bankId', new ParseUUIDPipe({ optional: true })) bankId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
   ) {
     const scope = this.svc.resolveScope(user, bankId, branchId);
     const { data } = await this.svc.getNpaReport(scope);

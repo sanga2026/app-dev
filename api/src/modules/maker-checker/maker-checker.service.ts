@@ -448,6 +448,14 @@ export class MakerCheckerService {
         // (partial disbursement / part-drawdown facilities) — default to the
         // full sanctioned amount unless the disburser specifies otherwise.
         const disbursedAmount = Number(body?.disbursedAmount ?? loan.loanAmount);
+        // A malformed override (non-numeric, negative, zero) previously sailed
+        // straight through — NaN comparisons are always false, so the
+        // "fees exceed disbursed amount" guard below silently never fired for
+        // one, and the bad value would have reached the wallet-credit step
+        // and DB insert instead of failing here with a clear message.
+        if (!Number.isFinite(disbursedAmount) || disbursedAmount <= 0) {
+          throw new BadRequestException('disbursedAmount must be a positive number.');
+        }
 
         // Processing fee + share-credit are configured on the loan's product
         // — a loan with no productId (or no fee/share rules configured)
@@ -470,6 +478,10 @@ export class MakerCheckerService {
         const shareCredit = body?.shareCreditOverride != null
           ? Number(body.shareCreditOverride)
           : computeCharge(product?.shareCreditType ?? null, product?.shareCreditValue ?? null);
+
+        if (!Number.isFinite(processingFee) || processingFee < 0 || !Number.isFinite(shareCredit) || shareCredit < 0) {
+          throw new BadRequestException('processingFeeOverride and shareCreditOverride must be non-negative numbers.');
+        }
 
         if (processingFee + shareCredit > disbursedAmount) {
           throw new BadRequestException(

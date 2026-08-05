@@ -1,7 +1,8 @@
 import {
-  IsString, IsOptional, IsEnum, IsNumber, IsBoolean,
+  IsString, IsOptional, IsEnum, IsNumber, IsBoolean, IsObject,
   IsInt, MaxLength, Min, Max, IsUUID, IsIn
 } from 'class-validator';
+import { PartialType } from '@nestjs/swagger';
 import {
   AccountType, InterestRateType, InterestPayoutFreq,
 } from '../../accounting/entities/account.entity';
@@ -138,8 +139,14 @@ export class CreateAccountProductDto {
   nriOnly?: boolean;
 
   // ── Features ──────────────────────────────────────────────────────────────
-  @IsOptional()
+  @IsOptional() @IsObject()
   features?: Record<string, any>;
 }
 
-export class UpdateAccountProductDto extends CreateAccountProductDto {}
+// PartialType (not a bare `extends`) — an update must be able to touch just
+// one field (e.g. overdraftLimit) without resending every other required
+// Create-time field. accountType is still effectively immutable in practice:
+// AccountProductsService.update()/updateGlobal() both destructure it out of
+// the incoming DTO before applying, so even if a caller submits it here it's
+// silently ignored rather than changing the row.
+export class UpdateAccountProductDto extends PartialType(CreateAccountProductDto) {}

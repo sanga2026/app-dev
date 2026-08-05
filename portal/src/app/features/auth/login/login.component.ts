@@ -25,6 +25,13 @@ export class LoginComponent {
   public showPassword               = false;
   public isProcessing               = false;
 
+  // Set from the backend's `remainingAttempts` field on a failed login (see
+  // AuthService.login()'s registerFailedLogin() on the API side) — shown
+  // inline under the password field rather than folded into the toast
+  // message, so it stays visible while the user tries again instead of
+  // disappearing with the toast. Cleared at the start of every new attempt.
+  public remainingAttempts: number | null = null;
+
   public loginData = { identifier: '', password: '' };
 
   // Who can use this portal — shown on left panel and bottom of form
@@ -38,6 +45,7 @@ export class LoginComponent {
   ];
 
   public onLogin(): void {
+    this.remainingAttempts = null;
     const rawIdentifier = this.loginData.identifier.trim();
     const rawPassword   = this.loginData.password;
 
@@ -76,6 +84,7 @@ export class LoginComponent {
         this.isProcessing = false;
         const backendMsg = err.error?.message || 'Authentication failed. Please check your credentials.';
         this.showToast('error', 'Login Failed', backendMsg);
+        this.remainingAttempts = typeof err.error?.remainingAttempts === 'number' ? err.error.remainingAttempts : null;
       },
     });
   }

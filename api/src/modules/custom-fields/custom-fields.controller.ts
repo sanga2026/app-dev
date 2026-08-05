@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Patch, Delete, Param, Body, Query,
-  UseGuards, ParseUUIDPipe, ParseBoolPipe, HttpCode, HttpStatus,
+  UseGuards, ParseUUIDPipe, ParseBoolPipe, ParseEnumPipe, HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { CustomFieldsService } from './custom-fields.service';
@@ -31,7 +31,7 @@ export class CustomFieldsController {
   @Get()
   @RequirePermissions('custom-fields', 'read')
   @ApiOperation({ summary: 'List custom field definitions for an entity type' })
-  async findAll(@Query('entityType') entityType: CustomFieldEntityType, @CurrentUser() user: UserEntity) {
+  async findAll(@Query('entityType', new ParseEnumPipe(CustomFieldEntityType)) entityType: CustomFieldEntityType, @CurrentUser() user: UserEntity) {
     return await this.service.findAll(entityType, user);
   }
 

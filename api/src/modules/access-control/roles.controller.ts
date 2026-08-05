@@ -72,10 +72,10 @@ export class RolesController {
   @ApiOperation({ summary: 'Update the status of a role' })
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() updateRoleStatusDto: { isActive: boolean },
+    @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity
   ) {
-    return await this.rolesService.updateStatus(id, updateRoleStatusDto, user);
+    return await this.rolesService.updateStatus(id, { isActive }, user);
   }
 
   @Get(':id/users')

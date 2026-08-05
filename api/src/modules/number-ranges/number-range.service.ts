@@ -79,17 +79,26 @@ export class NumberRangeService {
         );
       }
 
-      // 🛡️ OPTIONAL FIELD HANDLING
+      // 🛡️ Field whitelist: `dto` is untyped (no class-validator DTO), so it
+      // must never be spread wholesale onto a new entity — that would let a
+      // caller smuggle an `id` in, and TypeORM's save() treats an entity
+      // object carrying an explicit id as an upsert: instead of creating a
+      // new row, it silently overwrites whatever EXISTING row (any bank's)
+      // happens to have that id, corrupting its bankId/type/prefix/counter
+      // in place. Only these operational fields are ever safe to accept.
+      const { separator, startNumber, endNumber, prefix, padding, metadata } = dto;
       const range = this.nrRepo.create({
-        ...dto,
         bankId: bank.id,
         type,
-        currentNumber: dto.startNumber ?? 1000,
-        prefix: dto.prefix?.toUpperCase().trim() || null, // Optional
-        padding: dto.padding ?? 6,
+        separator,
+        startNumber,
+        endNumber,
+        currentNumber: startNumber ?? 1000,
+        prefix: prefix?.toUpperCase().trim() || null, // Optional
+        padding: padding ?? 6,
         isActive: true,
         isExhausted: false,
-        metadata: dto.metadata || {}, // Optional
+        metadata: metadata || {}, // Optional
         createdBy: user.id,
         updatedBy: user.id,
       });

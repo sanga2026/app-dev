@@ -360,10 +360,16 @@ export class MasterDataComponent implements OnInit, OnDestroy {
 
   load() {
     this.loading.set(true);
-    this.http.get<any>('/master-data/document-types?active=false')
+    // Shared, cached service (MasterDataService) — document types rarely
+    // change, and this platform bills tenants per API call, so this reuses
+    // the same cache every other document-type dropdown in the app already
+    // shares. This page's own create/update/toggle/delete handlers below
+    // already call clearDocumentTypesCache() on every write, so a re-visit
+    // after editing here always re-fetches fresh.
+    this.masterDataSvc.getDocumentTypes(false)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loading.set(false); this.cdr.detectChanges(); }))
       .subscribe({
-        next: (res) => { this.allDocs.set(res.data ?? res ?? []); this.applyFilter(); },
+        next: (res) => { this.allDocs.set(res ?? []); this.applyFilter(); },
       });
   }
 

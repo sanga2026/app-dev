@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SystemLogEntity } from './entities/system-log.entity';
@@ -50,7 +50,20 @@ export class SystemLogsService {
     return scope;
   }
 
+  // dateFrom/dateTo feed straight into a TypeORM query — an unvalidated
+  // garbage string would otherwise reach Postgres as an uncaught
+  // "invalid input syntax for type timestamp" 500 (the same class of bug
+  // found and fixed across Reports/Billing this review round).
+  private assertValidDateString(value: string | undefined, fieldName: string): void {
+    if (!value) return;
+    if (Number.isNaN(new Date(value).getTime())) {
+      throw new BadRequestException(`${fieldName} must be a valid date.`);
+    }
+  }
+
   async list(user: UserEntity, filters: SystemLogFilters): Promise<{ data: SystemLogEntity[]; total: number }> {
+    this.assertValidDateString(filters.dateFrom, 'dateFrom');
+    this.assertValidDateString(filters.dateTo, 'dateTo');
     const qb = this.repo.createQueryBuilder('log');
     const scope = this.applyScope(qb, user);
 

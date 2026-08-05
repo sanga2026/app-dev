@@ -249,6 +249,22 @@ export class AccountProductEntity extends BaseBankingEntity {
   })
   onlineTxnDailyLimit: number;
 
+  // Current-account overdraft facility ceiling — was accepted by
+  // CreateAccountProductDto/UpdateAccountProductDto and had a whole portal
+  // form field (account-product-detail, bank-account-products tabs) but no
+  // matching column here, so every save silently discarded it: a bank admin
+  // configuring "Overdraft Limit" on a product got a success toast and the
+  // value vanished, and customer-accounts.component.ts's "auto-fill from
+  // product" step always pre-filled null. Mirrors AccountEntity's own
+  // overdraftLimit column (same precision/nullability) — that per-account
+  // field is still the one actually enforced; this is only the product-level
+  // default new accounts of this type get pre-filled with.
+  @Column({
+    type: 'numeric', precision: 14, scale: 2, nullable: true,
+    transformer: { to: (v: any) => v, from: (v: any) => v ? parseFloat(v) : null },
+  })
+  overdraftLimit: number | null;
+
   // ── 10. ELIGIBILITY ───────────────────────────────────────────────────
   @Column({ type: 'boolean', default: false })
   seniorCitizenOnly: boolean;

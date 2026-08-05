@@ -16,6 +16,7 @@ import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
 import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
+import { AssignTicketDto } from './dto/assign-ticket.dto';
 import { buildUploadInterceptorOptions, toUploadedAttachment, resolveMaxUploadBytes, assertWithinUploadLimit } from '../../common/uploads/uploads.util';
 import { GlobalSettingsService } from '../global/global-settings.service';
 
@@ -94,10 +95,10 @@ export class TicketsController {
   @ApiOperation({ summary: 'Assign or reassign a ticket to a Support agent (null to unassign) — workload-aware, leaves an in-thread note' })
   async assign(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('assignedToUserId') assignedToUserId: string | null,
+    @Body() dto: AssignTicketDto,
     @CurrentUser() user: UserEntity,
   ) {
-    return { success: true, data: await this.service.assign(id, assignedToUserId ?? null, user) };
+    return { success: true, data: await this.service.assign(id, dto.assignedToUserId ?? null, user) };
   }
 
   @Delete(':id')

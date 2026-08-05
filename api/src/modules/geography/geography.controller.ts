@@ -1,5 +1,5 @@
 import {
-  Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards
+  Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, ParseUUIDPipe
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -64,7 +64,7 @@ export class GeographyController {
 
   @Get('states/:id')
   @RequirePermissions('geography', 'read')
-  getState(@Param('id') id: string) {
+  getState(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.findState(id);
   }
 
@@ -76,7 +76,7 @@ export class GeographyController {
 
   @Patch('states/:id')
   @RequirePermissions('geography', 'update')
-  updateState(@Param('id') id: string, @Body() dto: UpdateStateDto) {
+  updateState(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStateDto) {
     return this.service.updateState(id, dto);
   }
 
@@ -87,7 +87,7 @@ export class GeographyController {
   @ApiOperation({ summary: 'List towns for a state' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   getTowns(
-    @Param('stateId') stateId: string,
+    @Param('stateId', ParseUUIDPipe) stateId: string,
     @Query('activeOnly') activeOnly?: string,
   ) {
     return this.service.findTowns(stateId, activeOnly === 'true');
@@ -95,13 +95,13 @@ export class GeographyController {
 
   @Post('states/:stateId/towns')
   @RequirePermissions('geography', 'create')
-  createTown(@Param('stateId') stateId: string, @Body() dto: CreateTownDto) {
+  createTown(@Param('stateId', ParseUUIDPipe) stateId: string, @Body() dto: CreateTownDto) {
     return this.service.createTown(stateId, dto);
   }
 
   @Patch('towns/:id')
   @RequirePermissions('geography', 'update')
-  updateTown(@Param('id') id: string, @Body() dto: UpdateTownDto) {
+  updateTown(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTownDto) {
     return this.service.updateTown(id, dto);
   }
 
@@ -112,7 +112,7 @@ export class GeographyController {
   @ApiOperation({ summary: 'List villages for a town' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
   getVillages(
-    @Param('townId') townId: string,
+    @Param('townId', ParseUUIDPipe) townId: string,
     @Query('activeOnly') activeOnly?: string,
   ) {
     return this.service.findVillages(townId, activeOnly === 'true');
@@ -120,13 +120,13 @@ export class GeographyController {
 
   @Post('towns/:townId/villages')
   @RequirePermissions('geography', 'create')
-  createVillage(@Param('townId') townId: string, @Body() dto: CreateVillageDto) {
+  createVillage(@Param('townId', ParseUUIDPipe) townId: string, @Body() dto: CreateVillageDto) {
     return this.service.createVillage(townId, dto);
   }
 
   @Patch('villages/:id')
   @RequirePermissions('geography', 'update')
-  updateVillage(@Param('id') id: string, @Body() dto: UpdateVillageDto) {
+  updateVillage(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVillageDto) {
     return this.service.updateVillage(id, dto);
   }
 
@@ -138,19 +138,19 @@ export class GeographyController {
 
   @Delete('states/:id')
   @RequirePermissions('geography', 'delete')
-  removeState(@Param('id') id: string) {
+  removeState(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.removeState(id);
   }
 
   @Delete('towns/:id')
   @RequirePermissions('geography', 'delete')
-  removeTown(@Param('id') id: string) {
+  removeTown(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.removeTown(id);
   }
 
   @Delete('villages/:id')
   @RequirePermissions('geography', 'delete')
-  removeVillage(@Param('id') id: string) {
+  removeVillage(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.removeVillage(id);
   }
 }

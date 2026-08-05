@@ -28,7 +28,6 @@ import { BillingCycle } from './entities/bank-subscription.entity';
 import { RecordLockService } from '../record-locks/record-lock.service';
 
 // DTOs
-import { CreateBankDto } from './dto/create-bank.dto';
 import { OnboardBankDto } from './dto/onboard-bank.dto';
 import { UpdateBankDto } from './dto/update-bank.dto';
 
@@ -197,59 +196,6 @@ async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
     throw new InternalServerErrorException('A system error occurred during bank provisioning. Please try again or contact support.');
   }
 }
-
-  /**
-   * 🏢 CREATE: Standard Bank Entity Creation
-   */
-  async create(dto: CreateBankDto, requester: UserEntity) {
-    try {
-      const bankSlug = slugify(dto.name, { lower: true, strict: true, trim: true });
-      // Tax ID is optional (see onboardTenant() for why) — don't crash on
-      // absence, and don't let two banks that both omit it collide.
-      const normalizedTaxId = dto.taxIdentifier ? dto.taxIdentifier.trim().toUpperCase() : null;
-      const normalizedRbiLicense = dto.rbiLicenseNumber ? dto.rbiLicenseNumber.trim().toUpperCase() : null;
-      const normalizedSwift = dto.swiftCode ? dto.swiftCode.trim().toUpperCase() : null;
-      const normalizedPan = dto.panNumber ? dto.panNumber.trim().toUpperCase() : null;
-
-      const dupeConditions: any[] = [{ slug: bankSlug }];
-      if (normalizedTaxId) dupeConditions.push({ taxIdentifier: normalizedTaxId });
-      if (normalizedRbiLicense) dupeConditions.push({ rbiLicenseNumber: normalizedRbiLicense });
-      if (normalizedSwift) dupeConditions.push({ swiftCode: normalizedSwift });
-      if (normalizedPan) dupeConditions.push({ panNumber: normalizedPan });
-
-      const existing = await this.bankRepo.findOne({ where: dupeConditions });
-
-      if (existing) {
-        throw new ConflictException('A bank with this Name, Tax ID, RBI License Number, PAN, or SWIFT Code already exists.');
-      }
-
-      const bank = this.bankRepo.create({
-        ...dto,
-        slug: bankSlug,
-        taxIdentifier: normalizedTaxId,
-        rbiLicenseNumber: normalizedRbiLicense,
-        swiftCode: normalizedSwift,
-        panNumber: normalizedPan,
-        baseCurrency: dto.baseCurrency ? dto.baseCurrency.trim().toUpperCase() : 'INR',
-        isActive: true,
-        deploymentStatus: BankDeploymentStatus.DRAFT,
-        createdBy: requester.id,
-        updatedBy: requester.id,
-      });
-
-      const saved = await this.bankRepo.save(bank);
-
-      return {
-        success: true,
-        message: `Bank '${saved.name}' created successfully.`,
-        data: saved,
-      };
-    } catch (error) {
-      if (error instanceof HttpException) throw error;
-      this.logger.error(`[BANK_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to create bank entity.');
-    }
-  }
 
   /**
    * 📊 FIND ALL: Global list for SUPER_ADMIN

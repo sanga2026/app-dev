@@ -14,6 +14,7 @@ import { MessageService } from 'primeng/api';
 import { DialogModule }      from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import { AuthService } from '../../../../../auth/auth.service';
+import { CurrenciesService } from '../../../../../../shared/services/currencies.service';
 import { HasPermissionDirective }   from '../../../../../../shared/directives/has-permission.directive';
 import { StatusBadgeComponent }     from '../../../../../../shared/components/ui/status-badge/status-badge.component';
 import { EmptyStateComponent }      from '../../../../../../shared/components/ui/empty-state/empty-state.component';
@@ -1620,6 +1621,7 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
   private msg  = inject(MessageService);
   private translate = inject(TranslateService);
   private authService = inject(AuthService);
+  private currenciesService = inject(CurrenciesService);
   private destroy$ = new Subject<void>();
 
   /** The logged-in user's own bank — null for a platform user (Super Admin). */
@@ -1815,9 +1817,12 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
   }
 
   loadCurrencies() {
-    this.http.get<any>('/currencies?activeOnly=true')
+    // Shared, cached service (CurrenciesService) — currencies rarely change,
+    // and this platform bills tenants per API call, so every component that
+    // needs this list reuses one cached fetch instead of each making its own.
+    this.currenciesService.getAll(true)
       .pipe(takeUntil(this.destroy$))
-      .subscribe({ next: (res) => { this.currencies = res.data ?? res ?? []; this.cdr.detectChanges(); } });
+      .subscribe({ next: (res) => { this.currencies = res ?? []; this.cdr.detectChanges(); } });
   }
 
   filteredCurrencies(): any[] {

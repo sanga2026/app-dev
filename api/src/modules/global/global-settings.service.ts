@@ -27,19 +27,29 @@ export class GlobalSettingsService {
   ) {}
 
   // 🚀 1. GET ALL (Highly performant via Cache)
+  // This is the PUBLIC, unauthenticated app-initializer endpoint — every
+  // user's app load depends on it. A single malformed row (e.g. a setting
+  // whose `type` was switched to 'json' without its `value` ever being
+  // re-validated against that new type — see updateSetting()'s own guard
+  // against that now) must never be able to throw here and take the whole
+  // endpoint down for everyone; skip and log that one row instead.
   async getAllSettings(): Promise<Record<string, any>> {
     if (this.cache) return this.cache;
 
     const settings = await this.settingRepo.find();
 
     this.cache = settings.reduce((acc, item) => {
-      let val: any = item.value;
-      if (item.type === 'json') val = JSON.parse(item.value);
-      if (item.type === 'number') val = Number(item.value);
-      if (item.type === 'boolean') val = item.value === 'true';
-
-      return { ...acc, [item.key]: val };
-    }, {});
+      try {
+        let val: any = item.value;
+        if (item.type === 'json') val = JSON.parse(item.value);
+        if (item.type === 'number') val = Number(item.value);
+        if (item.type === 'boolean') val = item.value === 'true';
+        acc[item.key] = val;
+      } catch {
+        this.logger.error(`[GLOBAL_SETTING_CORRUPT]: '${item.key}' has a value that doesn't match its declared type '${item.type}' — omitted from the response.`);
+      }
+      return acc;
+    }, {} as Record<string, any>);
 
     return this.cache;
   }
@@ -92,11 +102,18 @@ export class GlobalSettingsService {
       throw new NotFoundException(`Setting with key '${key}' not found.`);
     }
 
-    if (dto.type) setting.type = dto.type;
-
-    if (dto.value) {
-      this.validateValueFormat(dto.value, setting.type as SettingType);
-      setting.value = dto.value;
+    // Whichever of type/value actually changes, re-validate the EFFECTIVE
+    // pair before saving — changing only `type` (e.g. 'string' -> 'json')
+    // left the old, now-mismatched value in place unchecked, and the next
+    // getAllSettings() cache rebuild would throw trying to JSON.parse a
+    // plain string. A type-only change must be held to the same format
+    // check a value-only change already gets.
+    if (dto.type || dto.value) {
+      const effectiveType = dto.type ?? (setting.type as SettingType);
+      const effectiveValue = dto.value ?? setting.value;
+      this.validateValueFormat(effectiveValue, effectiveType);
+      if (dto.type) setting.type = dto.type;
+      if (dto.value) setting.value = dto.value;
     }
 
     if (dto.description) setting.description = dto.description;

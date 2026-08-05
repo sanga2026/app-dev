@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Delete, Body, Param,
-  UseGuards, ForbiddenException,
+  UseGuards, ForbiddenException, ParseUUIDPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { IsUUID } from 'class-validator';
@@ -63,7 +63,7 @@ export class FeatureAccessController {
   @ApiOperation({ summary: 'Re-include a previously-excluded bank' })
   async include(
     @Param('featureKey') featureKey: string,
-    @Param('bankId') bankId: string,
+    @Param('bankId', ParseUUIDPipe) bankId: string,
     @CurrentUser() user: UserEntity,
   ) {
     this.assertPlatform(user);

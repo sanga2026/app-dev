@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { AccountEntity } from '../accounting/entities/account.entity';
@@ -40,6 +40,24 @@ export class ReportsService {
   }
 
   /**
+   * Every report/certificate endpoint feeds dateFrom/dateTo/asOfDate straight
+   * into a TypeORM query or a `new Date(...)` call — an unvalidated garbage
+   * string used to reach Postgres as an "invalid input syntax for type
+   * timestamp" QueryFailedError (uncaught, surfaced as a raw 500) rather than
+   * a clean 400. `required` covers asOfDate, the one field these reports
+   * can't run without.
+   */
+  private assertValidDateString(value: string | undefined, fieldName: string, required = false): void {
+    if (value === undefined || value === '') {
+      if (required) throw new BadRequestException(`${fieldName} is required.`);
+      return;
+    }
+    if (Number.isNaN(new Date(value).getTime())) {
+      throw new BadRequestException(`${fieldName} must be a valid date.`);
+    }
+  }
+
+  /**
    * Bulk, period-filterable list of every account with interest CREDIT
    * transactions in the window — the "give the CA every account's interest
    * earned this year" MIS report. Matches on the note prefix both the
@@ -50,6 +68,8 @@ export class ReportsService {
    * reliably agree on today.
    */
   async getInterestSummary(scope: ReportScope, dateFrom?: string, dateTo?: string) {
+    this.assertValidDateString(dateFrom, 'dateFrom');
+    this.assertValidDateString(dateTo, 'dateTo');
     const query = this.txnRepo.createQueryBuilder('t')
       .leftJoinAndSelect('t.account', 'a')
       .leftJoinAndSelect('a.customer', 'c')
@@ -92,6 +112,8 @@ export class ReportsService {
    * than shown with a fabricated ₹0.00 row.
    */
   async getLoanInterestSummary(scope: ReportScope, dateFrom?: string, dateTo?: string) {
+    this.assertValidDateString(dateFrom, 'dateFrom');
+    this.assertValidDateString(dateTo, 'dateTo');
     const loanQuery = this.loanRepo.createQueryBuilder('loan')
       .leftJoinAndSelect('loan.customer', 'customer')
       .where('loan.loanAccountId IS NOT NULL');
@@ -144,6 +166,8 @@ export class ReportsService {
   /** Single loan's interest/principal-paid totals for a period, plus enough
    * loan/customer/account context to render the Certificate PDF. */
   async getLoanCertificateData(loanId: string, user: UserEntity, dateFrom?: string, dateTo?: string) {
+    this.assertValidDateString(dateFrom, 'dateFrom');
+    this.assertValidDateString(dateTo, 'dateTo');
     const loan = await this.loanRepo.findOne({ where: { id: loanId }, relations: ['customer'] });
     if (!loan) throw new NotFoundException('Loan not found.');
     TenantScope.assertBranchAccess(user, loan.bankId, loan.branchId, 'this loan');
@@ -215,6 +239,7 @@ export class ReportsService {
    * runningBalanceSnapshot at/before the date, else current balance" math
    * the account Statement's opening-balance figure already uses. */
   async getBalanceConfirmationData(accountId: string, asOfDate: string, scope: ReportScope, user: UserEntity) {
+    this.assertValidDateString(asOfDate, 'asOfDate', true);
     const account = await this.accountRepo.findOne({ where: { id: accountId }, relations: ['branch', 'customer', 'bank'] });
     if (!account) throw new NotFoundException('Account not found.');
     TenantScope.assertBranchAccess(user, account.bankId, account.branchId, 'this account');

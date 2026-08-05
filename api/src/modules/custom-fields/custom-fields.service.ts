@@ -21,9 +21,23 @@ export class CustomFieldsService {
     private readonly repo: Repository<CustomFieldDefinitionEntity>,
   ) {}
 
+  // Catches an unusable pattern (e.g. "(unclosed") at definition time,
+  // rather than only discovering it later when it crashes every submission
+  // that touches this field — see assertValueMatchesType()'s own try/catch
+  // for the retroactive safety net covering rows saved before this existed.
+  private assertValidRegex(pattern?: string | null): void {
+    if (!pattern) return;
+    try {
+      new RegExp(pattern);
+    } catch {
+      throw new BadRequestException(`'${pattern}' is not a valid regular expression.`);
+    }
+  }
+
   // 📝 CREATE — Super Admin creates a global template (bankId null),
   // everyone else creates a field scoped to their own bank.
   async create(dto: CreateCustomFieldDefinitionDto, user: UserEntity) {
+    this.assertValidRegex(dto.validationRegex);
     const targetBankId = TenantScope.resolveBankScope(user, null);
     const sanitizedKey = dto.fieldKey.trim();
 
@@ -75,6 +89,7 @@ export class CustomFieldsService {
   }
 
   async update(id: string, dto: UpdateCustomFieldDefinitionDto, user: UserEntity) {
+    this.assertValidRegex(dto.validationRegex);
     const field = await this.findOne(id, user);
 
     if (field.bankId === null && !TenantScope.isPlatformUser(user)) {
@@ -153,8 +168,22 @@ export class CustomFieldsService {
         if (typeof value !== 'string') {
           throw new BadRequestException(`Custom field '${def.label}' must be text.`);
         }
-        if (def.validationRegex && !new RegExp(def.validationRegex).test(value)) {
-          throw new BadRequestException(`Custom field '${def.label}' is not in the expected format.`);
+        if (def.validationRegex) {
+          // A syntactically-invalid regex saved onto the definition (e.g. an
+          // admin typo like "(unclosed") must never crash every submission
+          // that touches this field — `new RegExp()` throws synchronously
+          // on bad patterns, so this is the one place that can turn into an
+          // uncaught 500 for every ordinary customer create/update instead
+          // of a validation error scoped to the field definition itself.
+          let matches: boolean;
+          try {
+            matches = new RegExp(def.validationRegex).test(value);
+          } catch {
+            throw new BadRequestException(`Custom field '${def.label}' has a misconfigured format rule — contact your administrator.`);
+          }
+          if (!matches) {
+            throw new BadRequestException(`Custom field '${def.label}' is not in the expected format.`);
+          }
         }
         break;
 

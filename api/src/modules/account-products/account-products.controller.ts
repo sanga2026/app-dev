@@ -61,7 +61,7 @@ export class AccountProductsGlobalController {
 
   @Patch(':id/status')
   @RequirePermissions('account-products', 'update')
-  toggleStatus(@Param('id', ParseUUIDPipe) id: string, @Body('isActive') isActive: boolean, @CurrentUser() user: UserEntity) {
+  toggleStatus(@Param('id', ParseUUIDPipe) id: string, @Body('isActive', ParseBoolPipe) isActive: boolean, @CurrentUser() user: UserEntity) {
     return this.svc.toggleStatusGlobal(id, isActive, user);
   }
 
@@ -131,7 +131,7 @@ export class AccountProductsController {
   toggleStatus(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('id',     ParseUUIDPipe) id: string,
-    @Body('isActive') isActive: boolean,
+    @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
   ) {
     return this.svc.toggleStatus(bankId, id, isActive, user);

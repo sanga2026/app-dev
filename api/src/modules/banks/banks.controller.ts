@@ -17,7 +17,6 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
-import { CreateBankDto } from './dto/create-bank.dto';
 import { OnboardBankDto } from './dto/onboard-bank.dto';
 import { UpdateBankDto } from './dto/update-bank.dto';
 import { UpdateBankSubscriptionDto } from './dto/update-bank-subscription.dto';
@@ -50,15 +49,6 @@ export class BanksController {
   async onboardBank(@Body() dto: OnboardBankDto, @CurrentUser() user: UserEntity) {
     this.logger.log(`[REGULATORY]: ${user.email} onboarding new Bank: ${dto.name}`);
     return await this.bankService.onboardTenant(dto, user);
-  }
-
-  @Post()
-  @RequirePermissions('banks', 'create')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create raw bank record without automated provisioning' })
-  async createBank(@Body() dto: CreateBankDto, @CurrentUser() user: UserEntity) {
-    this.logger.log(`[REGULATORY]: ${user.email} creating raw Bank: ${dto.name}`);
-    return await this.bankService.create(dto, user);
   }
 
   @Get()
@@ -216,7 +206,7 @@ export class BanksController {
   async getUsageBreakdown(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
-    @Query('branchId') branchId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
     if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
@@ -275,7 +265,7 @@ export class BanksController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
     @Query('days') days?: string,
-    @Query('branchId') branchId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
     if (!targetBankId) throw new ForbiddenException('Access Denied: No institutional link found.');
@@ -309,7 +299,7 @@ export class BanksController {
   async toggleUserStatus(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('userId', ParseUUIDPipe) userId: string,
-    @Body('isActive') isActive: boolean,
+    @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() requester: UserEntity,
   ) {
     TenantScope.assertBankAccess(requester, bankId);
@@ -322,7 +312,6 @@ export class BanksController {
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() requester: UserEntity,
-    @Body() _body: any,
   ) {
     TenantScope.assertBankAccess(requester, bankId);
     return await this.usersService.resetPasswordForUser(userId, requester, 'bank-context', 'bank-context');

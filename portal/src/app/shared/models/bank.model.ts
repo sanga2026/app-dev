@@ -6,9 +6,14 @@ export interface Bank {
   slug: string;
   website?: string;
   bankCategory?: string;
-  ifscPrefix: string;
+  // Nullable on the backend (BankEntity) — cooperative banks/credit
+  // societies commonly have neither (not NEFT/RTGS participants, and/or
+  // registered under a Cooperative Societies Act rather than the Companies
+  // Act). Every real usage site already null-guards; keep this type
+  // honest so a future `.toUpperCase()`-without-`?.` doesn't slip through.
+  ifscPrefix?: string | null;
   registrationNumber?: string;
-  taxIdentifier: string;
+  taxIdentifier?: string | null;
   rbiLicenseNumber?: string;
   swiftCode?: string;
   panNumber?: string;

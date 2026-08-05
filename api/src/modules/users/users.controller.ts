@@ -287,9 +287,11 @@ export class UsersController {
     return this.usersService.updatePassword(id, updatePasswordDto, ip, ua);
   }
   /**
-   * TOGGLE ACCOUNT STATUS
-   * Path: PATCH /users/:id/status
-   * Security: Used for immediate suspension of compromised or resigned staff.
+   * ADMIN PASSWORD RESET
+   * Path: PATCH /users/:id/reset-password
+   * Issues a new temporary password for a user who can't reset their own
+   * (lost/forgotten, or locked out — see AuthService.login()'s lockout
+   * counter). Also doubles as the unlock action for a locked account.
    */
   @Patch(':id/reset-password')
   @RequirePermissions('users', 'changepassword')
@@ -303,6 +305,11 @@ export class UsersController {
     return this.usersService.resetPasswordForUser(id, requester, ip, ua);
   }
 
+  /**
+   * TOGGLE ACCOUNT STATUS
+   * Path: PATCH /users/:id/status
+   * Security: Used for immediate suspension of compromised or resigned staff.
+   */
   @Patch(':id/status')
   @RequirePermissions('users', 'update')
   async toggleStatus(
