@@ -13,11 +13,7 @@ import { BranchLoanApprovalsComponent } from '../../admin/banks/branch-detail/ta
   selector: 'app-branch-loan-approval-limits',
   standalone: true,
   imports: [BranchLoanApprovalsComponent],
-  template: `
-    <div class="max-w-[1400px] mx-auto animate-fade-in-up">
-      <app-branch-loan-approvals [bankId]="bankId" [branchId]="branchId"></app-branch-loan-approvals>
-    </div>
-  `,
+  templateUrl: './branch-loan-approval-limits.component.html',
 })
 export class BranchLoanApprovalLimitsComponent implements OnInit {
   private authService = inject(AuthService);

@@ -16,12 +16,7 @@ import { TranslateModule } from '@ngx-translate/core';
   selector: 'app-record-count',
   standalone: true,
   imports: [CommonModule, TranslateModule],
-  template: `
-    <p *ngIf="total > 0" class="text-[10px] text-slate-400 dark:text-slate-500 font-medium whitespace-nowrap">
-      {{ loaded }} {{ 'COMMON.MISC.OF' | translate }} {{ total }}
-      {{ (total === 1 ? recordLabelSingular : recordLabel) | translate }}
-    </p>
-  `,
+  templateUrl: './record-count.component.html',
 })
 export class RecordCountComponent {
   @Input() loaded = 0;

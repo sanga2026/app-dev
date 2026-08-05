@@ -1,0 +1,301 @@
+<div class="max-w-[1400px] mx-auto space-y-4 animate-fade-in-up">
+
+  <!-- The sidebar nav item already reads "My Tasks" — a second, bigger
+       repeat of the same label right above the toolbar was pure wasted
+       vertical space, so the toolbar itself is now the top of the page. -->
+  <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
+    <div class="flex gap-1 shrink-0">
+      <button type="button" (click)="setTab('PENDING')"
+              class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
+              [class.bg-primary-600]="activeTab === 'PENDING'" [class.text-white]="activeTab === 'PENDING'"
+              [class.text-slate-500]="activeTab !== 'PENDING'">
+        <i class="pi pi-clock text-xs"></i> {{ 'MY_TASKS.TABS.PENDING' | translate }}
+      </button>
+      <button type="button" (click)="setTab('DONE')"
+              class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
+              [class.bg-primary-600]="activeTab === 'DONE'" [class.text-white]="activeTab === 'DONE'"
+              [class.text-slate-500]="activeTab !== 'DONE'">
+        <i class="pi pi-check-circle text-xs"></i> {{ 'MY_TASKS.TABS.DONE' | translate }}
+      </button>
+      <button type="button" (click)="setTab('REJECTED')"
+              class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
+              [class.bg-primary-600]="activeTab === 'REJECTED'" [class.text-white]="activeTab === 'REJECTED'"
+              [class.text-slate-500]="activeTab !== 'REJECTED'">
+        <i class="pi pi-times-circle text-xs"></i> {{ 'MY_TASKS.TABS.REJECTED' | translate }}
+      </button>
+    </div>
+    <div class="relative flex-1 w-full">
+      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+      <input type="text" [(ngModel)]="searchInput" (ngModelChange)="onSearch($event)"
+             [placeholder]="'MY_TASKS.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important"
+             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+    </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="isLoading && merged.length === 0">
+    <app-loading-skeleton [lines]="6"></app-loading-skeleton>
+  </div>
+
+  <!-- Empty state -->
+  <div *ngIf="!isLoading && merged.length === 0" class="card p-12 text-center">
+    <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+      <i class="pi pi-inbox text-2xl text-slate-400"></i>
+    </div>
+    <p class="font-bold text-slate-700 dark:text-slate-300">{{ 'MY_TASKS.EMPTY_TITLE' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1">{{ searchQuery ? 'Try a different search term' : emptyStateMessage() }}</p>
+  </div>
+
+  <!-- ── INBOX: subject list (left) + reading pane (right) ─────────────── -->
+  <div *ngIf="merged.length > 0" class="flex flex-col lg:flex-row gap-4 items-start">
+
+    <!-- Subject list -->
+    <div class="w-full lg:w-[380px] shrink-0 card overflow-hidden">
+      <div class="flex items-center justify-end px-4 py-2 border-b border-slate-100 dark:border-slate-800">
+        <app-record-count [loaded]="merged.length" [total]="combinedTotal"></app-record-count>
+      </div>
+      <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[65vh] overflow-y-auto">
+        <button *ngFor="let item of merged" type="button" (click)="selectItem(item)"
+                class="w-full text-left p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                [class.bg-primary-50]="selected === item" [class.dark:bg-primary-900\/10]="selected === item"
+                [class.border-l-4]="selected === item" [class.border-primary-500]="selected === item">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="badge text-[9px] shrink-0" [class.badge-blue]="item.taskType === 'LOAN'" [class.badge-purple]="item.taskType === 'CUSTOMER'">
+                {{ item.taskType === 'LOAN' ? 'Loan' : 'KYC' }}
+              </span>
+              <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ subjectFor(item) }}</p>
+            </div>
+            <span class="badge text-[9px] shrink-0" [class.badge-amber]="statusOf(item) === 'PENDING'"
+                  [class.badge-green]="statusOf(item) === 'APPROVED' || statusOf(item) === 'VERIFIED'"
+                  [class.badge-red]="statusOf(item) === 'REJECTED'">
+              {{ statusOf(item) }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 truncate mt-1">{{ snippetFor(item) }}</p>
+          <div class="flex items-center gap-2 mt-1.5">
+            <p class="text-[10px] text-slate-400">{{ item.createdAt | date:'d MMM, h:mm a' }}</p>
+            <span *ngIf="item.isFromDirectReport" class="text-[9px] font-bold text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
+              <i class="pi pi-user text-[8px]"></i> {{ 'MY_TASKS.YOUR_REPORT' | translate }}
+            </span>
+          </div>
+        </button>
+      </div>
+      <div *ngIf="hasMore" appInfiniteScroll [scrollDisabled]="isLoading" (scrolled)="fetchTasks(true)"
+           class="flex justify-center items-center gap-2 px-5 py-3 border-t border-slate-100 dark:border-slate-800 min-h-[44px]">
+        <ng-container *ngIf="isLoading">
+          <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+          <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+        </ng-container>
+      </div>
+    </div>
+
+    <!-- Reading pane — styled like an email message (Outlook/Gmail), not a
+         data grid: a subject/sender header, then a personal narrative
+         ("Dear <you>, ...") that reads like a message instead of a wall of
+         labelled stat boxes, with the same key figures folded into that
+         sentence or a slim facts strip right under it. -->
+    <div class="flex-1 min-w-0 w-full card overflow-hidden" *ngIf="selected as item; else emptyPane">
+
+      <!-- Message header -->
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600
+                      text-white text-sm font-black flex items-center justify-center shrink-0 uppercase">
+            {{ avatarInitials(item) }}
+          </div>
+          <div class="min-w-0">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white truncate">{{ subjectFor(item) }}</h2>
+            <p class="text-xs text-slate-400 mt-0.5 truncate">
+              {{ 'MY_TASKS.MESSAGE.SENDER' | translate }} &middot; {{ item.createdAt | date:'dd MMM yyyy, h:mm a' }}
+              <span *ngIf="item.isFromDirectReport" class="ml-1.5 font-bold text-indigo-500 dark:text-indigo-400">
+                <i class="pi pi-user text-[9px]"></i> {{ 'MY_TASKS.YOUR_REPORT' | translate }}
+              </span>
+            </p>
+          </div>
+        </div>
+        <span class="badge shrink-0" [class.badge-amber]="statusOf(item) === 'PENDING'"
+              [class.badge-green]="statusOf(item) === 'APPROVED' || statusOf(item) === 'VERIFIED' || statusOf(item) === 'DISBURSED'"
+              [class.badge-red]="statusOf(item) === 'REJECTED'">
+          {{ statusOf(item) }}
+        </span>
+      </div>
+
+      <!-- Message body -->
+      <div class="px-6 py-5">
+        <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          {{ 'MY_TASKS.MESSAGE.GREETING' | translate: { name: viewerName } }}
+        </p>
+        <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mt-3">
+          {{ messageBody(item) }}
+        </p>
+
+        <!-- Key facts, kept slim rather than a boxed grid -->
+        <div class="flex flex-wrap gap-x-6 gap-y-2 mt-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+          <ng-container *ngIf="item.taskType === 'LOAN'">
+            <div>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.AMOUNT_LABEL' | translate }}</p>
+              <p class="text-sm font-bold text-slate-800 dark:text-slate-200">₹{{ item.loanAmount | number:'1.2-2' }}</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.APPLIED_LABEL' | translate }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ item.createdAt | date:'dd MMM yyyy' }}</p>
+            </div>
+            <div *ngIf="item.interestRate">
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.INTEREST_RATE_LABEL' | translate }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ item.interestRate }}% p.a.</p>
+            </div>
+            <div *ngIf="item.tenureMonths">
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.TENURE_LABEL' | translate }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'MY_TASKS.TENURE_MONTHS' | translate: { count: item.tenureMonths } }}</p>
+            </div>
+          </ng-container>
+          <ng-container *ngIf="item.taskType === 'CUSTOMER'">
+            <div>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.ONBOARDED_LABEL' | translate }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ item.createdAt | date:'dd MMM yyyy' }}</p>
+            </div>
+            <div *ngIf="item.governmentIdType">
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.DOCUMENT_LABEL' | translate }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ item.governmentIdType }}: {{ item.governmentId }}</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.PHONE_LABEL' | translate }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono">{{ item.phoneNumber }}</p>
+            </div>
+          </ng-container>
+        </div>
+
+        <p *ngIf="item.taskType === 'LOAN' && item.notes" class="text-sm text-slate-600 dark:text-slate-400 mt-4 italic">
+          &ldquo;{{ item.notes }}&rdquo;
+        </p>
+        <p *ngIf="item.taskType === 'LOAN' && item.status === 'REJECTED' && item.rejectionReason"
+           class="text-sm text-red-500 mt-4">
+          {{ 'MY_TASKS.REASON_LABEL' | translate }} {{ item.rejectionReason }}
+        </p>
+        <p *ngIf="item.taskType === 'CUSTOMER' && item.kycStatus === 'REJECTED' && item.kycRejectionReason"
+           class="text-sm text-red-500 mt-4">
+          {{ 'MY_TASKS.REASON_LABEL' | translate }} {{ item.kycRejectionReason }}
+        </p>
+
+        <!-- Links -->
+        <div class="flex flex-wrap gap-3 mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <a *ngIf="item.taskType === 'LOAN'" (click)="goToCustomer(item)" class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:underline cursor-pointer">
+            <i class="pi pi-id-card text-xs"></i> {{ 'MY_TASKS.VIEW_PROFILE_LINK' | translate }}
+          </a>
+          <a *ngIf="item.taskType === 'LOAN'" (click)="goToLoan(item)" class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:underline cursor-pointer">
+            <i class="pi pi-file text-xs"></i> {{ 'MY_TASKS.OPEN_LOAN_LINK' | translate }}
+          </a>
+          <a *ngIf="item.taskType === 'CUSTOMER'" (click)="goToCustomerRecord(item)" class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:underline cursor-pointer">
+            <i class="pi pi-id-card text-xs"></i> {{ 'MY_TASKS.VIEW_PROFILE_LINK' | translate }}
+          </a>
+        </div>
+
+        <!-- Actions -->
+        <div *ngIf="item.taskType === 'LOAN' && item.status === 'PENDING'" class="flex items-center gap-2 mt-4">
+          <ng-container *appHasPermission="['loans', 'reject']">
+            <button type="button" (click)="openRejectModal(item)" [disabled]="isActing" class="btn-secondary px-3 py-2 text-xs gap-1.5">
+              <i class="pi pi-times text-[10px]"></i> {{ 'MY_TASKS.REJECT_BTN' | translate }}
+            </button>
+          </ng-container>
+          <ng-container *appHasPermission="['loans', 'approve']">
+            <button type="button" (click)="approve(item)" [disabled]="isActing" class="btn-primary px-3 py-2 text-xs gap-1.5">
+              <i class="pi pi-check text-[10px]"></i> {{ 'MY_TASKS.APPROVE_BTN' | translate }}
+            </button>
+          </ng-container>
+          <!-- Only for an approver who ALSO holds disburse rights — combines
+               both maker-checker steps into the one modal so they don't have
+               to leave the inbox and separately track the loan down once approved. -->
+          <ng-container *appHasPermission="['loans', 'approve']">
+            <ng-container *appHasPermission="['loans', 'disburse']">
+              <button type="button" (click)="openApproveAndDisburse(item)" [disabled]="isActing" class="btn-primary px-3 py-2 text-xs gap-1.5 !bg-emerald-600 hover:!bg-emerald-700">
+                <i class="pi pi-wallet text-[10px]"></i> {{ 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' | translate }}
+              </button>
+            </ng-container>
+          </ng-container>
+        </div>
+        <!-- Approved but not yet disbursed (DONE tab) — a separate
+             disburse-only action for whoever ends up paying it out, which
+             may not be the same person who approved it. -->
+        <div *ngIf="item.taskType === 'LOAN' && item.status === 'APPROVED'" class="flex items-center gap-2 mt-4">
+          <ng-container *appHasPermission="['loans', 'disburse']">
+            <button type="button" (click)="openDisburseOnly(item)" [disabled]="isActing" class="btn-primary px-3 py-2 text-xs gap-1.5">
+              <i class="pi pi-wallet text-[10px]"></i> {{ 'LOAN_APP_DETAIL.DISBURSE_LOAN' | translate }}
+            </button>
+          </ng-container>
+        </div>
+        <div *ngIf="item.taskType === 'CUSTOMER' && item.kycStatus === 'PENDING'" class="flex items-center gap-2 mt-4">
+          <ng-container *appHasPermission="['customers', 'reject']">
+            <button type="button" (click)="openRejectModal(item)" [disabled]="isActing" class="btn-secondary px-3 py-2 text-xs gap-1.5">
+              <i class="pi pi-times text-[10px]"></i> {{ 'MY_TASKS.REJECT_BTN' | translate }}
+            </button>
+          </ng-container>
+          <ng-container *appHasPermission="['customers', 'approve']">
+            <button type="button" (click)="approve(item)" [disabled]="isActing" class="btn-primary px-3 py-2 text-xs gap-1.5">
+              <i class="pi pi-check text-[10px]"></i> {{ 'MY_TASKS.VERIFY_KYC_BTN' | translate }}
+            </button>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+
+    <app-loan-disburse-modal
+      *ngIf="disburseLoanId"
+      [loanApplicationId]="disburseLoanId"
+      [alsoApprove]="disburseAlsoApprove"
+      [(visible)]="showDisburseModal"
+      (disbursed)="onLoanDisbursed($event)">
+    </app-loan-disburse-modal>
+
+    <ng-template #emptyPane>
+      <div class="flex-1 min-w-0 w-full card p-16 text-center">
+        <i class="pi pi-inbox text-4xl text-slate-300 block mb-3"></i>
+        <p class="font-bold text-slate-500">Select a task from the list</p>
+        <p class="text-sm text-slate-400 mt-1">Its full details will open here.</p>
+      </div>
+    </ng-template>
+  </div>
+
+</div>
+
+<!-- Reject reason modal -->
+<div *ngIf="rejectTarget" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+     (click)="closeRejectModal()">
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6"
+       (click)="$event.stopPropagation()">
+    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-1">
+      {{ (rejectTarget.taskType === 'LOAN' ? 'MY_TASKS.REJECT_MODAL.TITLE_LOAN' : 'MY_TASKS.REJECT_MODAL.TITLE_CUSTOMER') | translate }}
+    </h3>
+    <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
+      {{ 'MY_TASKS.REJECT_MODAL.FOR_LABEL' | translate }} <span class="font-semibold">{{ rejectTargetName() }}</span> &mdash; {{ 'MY_TASKS.REJECT_MODAL.MANDATORY_NOTE' | translate }}
+    </p>
+    <div *ngIf="rejectError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
+      <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ rejectError }}</p>
+      <button type="button" (click)="rejectError = ''" class="text-red-400 hover:text-red-600 shrink-0">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
+    <textarea [(ngModel)]="rejectReason" rows="3" [placeholder]="'MY_TASKS.REJECT_MODAL.PLACEHOLDER' | translate"
+              class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
+                     text-sm px-3 py-2.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
+                     text-slate-800 dark:text-slate-100"></textarea>
+    <div class="flex gap-3 mt-5">
+      <button type="button" (click)="closeRejectModal()" [disabled]="isActing" class="btn-secondary flex-1 py-2.5">
+        {{ 'MY_TASKS.REJECT_MODAL.CANCEL_BTN' | translate }}
+      </button>
+      <button type="button" (click)="confirmReject()" [disabled]="isActing" class="btn-danger flex-1 py-2.5 gap-2">
+        <i *ngIf="isActing" class="pi pi-spin pi-spinner text-xs"></i>
+        {{ 'MY_TASKS.REJECT_MODAL.CONFIRM_BTN' | translate }}
+      </button>
+    </div>
+  </div>
+</div>

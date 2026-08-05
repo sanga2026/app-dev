@@ -22,28 +22,7 @@ export interface DateRange {
   standalone: true,
   imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="flex items-center gap-1.5 shrink-0">
-      <div class="relative">
-        <input type="date" [ngModel]="dateFrom" (ngModelChange)="onFromChange($event)" [max]="dateTo || undefined"
-               class="w-[9.5rem] text-xs py-2 pl-2.5 pr-1 rounded-xl border border-slate-200 dark:border-slate-700
-                      bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none
-                      focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
-      </div>
-      <span class="text-slate-300 dark:text-slate-600 text-xs font-bold">–</span>
-      <div class="relative">
-        <input type="date" [ngModel]="dateTo" (ngModelChange)="onToChange($event)" [min]="dateFrom || undefined"
-               class="w-[9.5rem] text-xs py-2 pl-2.5 pr-1 rounded-xl border border-slate-200 dark:border-slate-700
-                      bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none
-                      focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
-      </div>
-      <button *ngIf="dateFrom || dateTo" type="button" (click)="clear()"
-              class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg
-                     hover:bg-slate-100 dark:hover:bg-slate-800 transition-all focus:outline-none" title="Clear date filter">
-        <i class="pi pi-times text-xs"></i>
-      </button>
-    </div>
-  `,
+  templateUrl: './date-range-filter.component.html',
 })
 export class DateRangeFilterComponent {
   @Input() dateFrom: string | null = null;

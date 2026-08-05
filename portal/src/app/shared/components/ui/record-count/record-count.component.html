@@ -1,0 +1,4 @@
+    <p *ngIf="total > 0" class="text-[10px] text-slate-400 dark:text-slate-500 font-medium whitespace-nowrap">
+      {{ loaded }} {{ 'COMMON.MISC.OF' | translate }} {{ total }}
+      {{ (total === 1 ? recordLabelSingular : recordLabel) | translate }}
+    </p>

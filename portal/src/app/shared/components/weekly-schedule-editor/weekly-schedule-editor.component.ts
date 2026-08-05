@@ -34,34 +34,7 @@ const DEFAULT_SCHEDULE: WeeklySchedule = {
     useExisting: forwardRef(() => WeeklyScheduleEditorComponent),
     multi: true,
   }],
-  template: `
-<div class="space-y-2">
-  <div *ngFor="let day of days" class="flex items-center gap-3 py-1.5">
-    <label class="flex items-center gap-2 w-32 shrink-0 cursor-pointer select-none">
-      <input type="checkbox" [checked]="value[day.key].isOpen"
-             (change)="onOpenToggle(day.key, $event)"
-             [disabled]="disabled"
-             class="w-4 h-4 rounded accent-primary-600" />
-      <span class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ day.label }}</span>
-    </label>
-
-    <ng-container *ngIf="value[day.key].isOpen; else closedLabel">
-      <input type="time" [value]="value[day.key].openTime"
-             (change)="onTimeChange(day.key, 'openTime', $event)"
-             [disabled]="disabled"
-             class="!py-1.5 !text-sm w-32" />
-      <span class="text-xs text-slate-400">to</span>
-      <input type="time" [value]="value[day.key].closeTime"
-             (change)="onTimeChange(day.key, 'closeTime', $event)"
-             [disabled]="disabled"
-             class="!py-1.5 !text-sm w-32" />
-    </ng-container>
-    <ng-template #closedLabel>
-      <span class="text-xs text-slate-400 italic">Closed</span>
-    </ng-template>
-  </div>
-</div>
-  `,
+  templateUrl: './weekly-schedule-editor.component.html',
 })
 export class WeeklyScheduleEditorComponent implements ControlValueAccessor {
   readonly cdr = inject(ChangeDetectorRef);

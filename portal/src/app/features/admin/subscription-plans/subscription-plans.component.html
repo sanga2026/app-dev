@@ -1,0 +1,302 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'SUBSCRIPTION_PLANS.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">{{ 'SUBSCRIPTION_PLANS.SUBTITLE' | translate }}</p>
+    </div>
+    <ng-container *appHasPermission="['subscription-plans', 'create']">
+      <button type="button" (click)="openDialog()" class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
+        <i class="pi pi-plus text-xs"></i> {{ 'SUBSCRIPTION_PLANS.ADD_BTN' | translate }}
+      </button>
+    </ng-container>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading()" [lines]="4"></app-loading-skeleton>
+
+  <div *ngIf="!loading()" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+    <div *ngFor="let p of plans()" class="card p-5 flex flex-col gap-4"
+         [class.opacity-60]="!p.isActive">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ p.name }}</h3>
+            <span class="badge text-[10px]">{{ p.code }}</span>
+            <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
+                  [ngClass]="{
+                    'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': p.billingModel === 'TIERED',
+                    'bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-400': p.billingModel === 'PAY_AS_YOU_GO',
+                    'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-900/20 dark:text-fuchsia-400': p.billingModel === 'CUSTOM'
+                  }">
+              {{ billingModelLabel(p.billingModel) }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">{{ p.description || ('SUBSCRIPTION_PLANS.NO_DESCRIPTION' | translate) }}</p>
+        </div>
+        <span class="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-lg shrink-0"
+              [class.bg-green-50]="p.isActive" [class.text-green-600]="p.isActive"
+              [class.dark:bg-green-900/20]="p.isActive" [class.dark:text-green-400]="p.isActive"
+              [class.bg-slate-100]="!p.isActive" [class.text-slate-400]="!p.isActive" [class.dark:bg-slate-800]="!p.isActive">
+          {{ (p.isActive ? 'SUBSCRIPTION_PLANS.ACTIVE' : 'SUBSCRIPTION_PLANS.RETIRED') | translate }}
+        </span>
+      </div>
+
+      <p class="text-2xl font-black text-slate-900 dark:text-white">
+        ₹{{ p.basePriceMonthly | number }}<span class="text-xs font-medium text-slate-400">/{{ 'SUBSCRIPTION_PLANS.MONTH_ABBR' | translate }}</span>
+      </p>
+
+      <div *ngIf="p.billingModel === 'TIERED'" class="grid grid-cols-2 gap-2 text-[11px]">
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">{{ p.includedBranches | number }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">{{ p.includedUsers | number }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">{{ p.includedReadsPerMonth | number }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">{{ p.includedWritesPerMonth | number }}</span></div>
+        <div class="flex justify-between col-span-2"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">{{ p.includedWorkflowActionsPerMonth | number }}</span></div>
+      </div>
+
+      <div *ngIf="p.billingModel === 'PAY_AS_YOU_GO'" class="grid grid-cols-1 gap-1.5 text-[11px]">
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">₹{{ p.overagePricePerRead }} {{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">₹{{ p.overagePricePerWrite }} {{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">₹{{ p.overagePricePerWorkflowAction }} {{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</span><span class="font-bold text-slate-700 dark:text-slate-300">₹{{ p.overagePricePerUser }} {{ 'SUBSCRIPTION_PLANS.PER_USER' | translate }}</span></div>
+      </div>
+
+      <p *ngIf="p.billingModel === 'CUSTOM'" class="text-[11px] text-slate-400 italic">
+        {{ 'SUBSCRIPTION_PLANS.CUSTOM_HINT' | translate }}
+      </p>
+
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 mt-auto">
+        <ng-container *appHasPermission="['subscription-plans', 'update']">
+          <button type="button" (click)="openDialog(p)" class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
+            <i class="pi pi-pencil text-sm"></i>
+          </button>
+          <button type="button" (click)="toggleActive(p)" [disabled]="p.isUpdating"
+                  class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20">
+            <i class="pi text-sm" [class.pi-eye-slash]="p.isActive" [class.pi-eye]="!p.isActive" [class.pi-spin]="p.isUpdating" [class.pi-spinner]="p.isUpdating"></i>
+          </button>
+        </ng-container>
+      </div>
+    </div>
+  </div>
+
+  <div class="card p-5 space-y-4">
+    <div>
+      <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+        <i class="pi pi-calculator text-primary-500"></i> {{ 'SUBSCRIPTION_PLANS.ESTIMATOR.TITLE' | translate }}
+      </h2>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.SUBTITLE' | translate }}</p>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+      <div class="form-group !mb-0">
+        <label>{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }}</label>
+        <input type="number" min="0" [(ngModel)]="simBranches" [ngModelOptions]="{standalone:true}" />
+      </div>
+      <div class="form-group !mb-0">
+        <label>{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</label>
+        <input type="number" min="0" [(ngModel)]="simUsers" [ngModelOptions]="{standalone:true}" />
+      </div>
+      <div class="form-group !mb-0">
+        <label>{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</label>
+        <input type="number" min="0" step="1000" [(ngModel)]="simReads" [ngModelOptions]="{standalone:true}" />
+      </div>
+      <div class="form-group !mb-0">
+        <label>{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</label>
+        <input type="number" min="0" step="100" [(ngModel)]="simWrites" [ngModelOptions]="{standalone:true}" />
+      </div>
+      <div class="form-group !mb-0">
+        <label>{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</label>
+        <input type="number" min="0" step="10" [(ngModel)]="simWorkflow" [ngModelOptions]="{standalone:true}" />
+      </div>
+      <div class="form-group !mb-0">
+        <label>{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_LABEL' | translate }}</label>
+        <select [(ngModel)]="simCycle" [ngModelOptions]="{standalone:true}">
+          <option value="MONTHLY">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_MONTHLY' | translate }}</option>
+          <option value="QUARTERLY">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_QUARTERLY' | translate }}</option>
+          <option value="ANNUAL">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_ANNUAL' | translate }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="text-left text-slate-400 border-b border-slate-100 dark:border-slate-800">
+            <th class="py-2 pr-3 font-bold uppercase tracking-widest text-[10px]">{{ 'SUBSCRIPTION_PLANS.FORM.NAME' | translate }}</th>
+            <th class="py-2 pr-3 font-bold uppercase tracking-widest text-[10px]">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.BASE' | translate }}</th>
+            <th class="py-2 pr-3 font-bold uppercase tracking-widest text-[10px]">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.OVERAGE' | translate }}</th>
+            <th class="py-2 pr-3 font-bold uppercase tracking-widest text-[10px]">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.TOTAL' | translate }}</th>
+            <th class="py-2 font-bold uppercase tracking-widest text-[10px]">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.PER_MONTH' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of activePlansForEstimate()" class="border-b border-slate-50 dark:border-slate-800/50"
+              [class.bg-green-50]="p.id === cheapestPlanId()" [class.dark:bg-green-900/10]="p.id === cheapestPlanId()">
+            <td class="py-2.5 pr-3 whitespace-nowrap">
+              <span class="font-bold text-slate-700 dark:text-slate-200">{{ p.name }}</span>
+              <span class="badge text-[9px] ml-1">{{ p.code }}</span>
+              <i *ngIf="p.id === cheapestPlanId()" class="pi pi-star-fill text-amber-400 text-[10px] ml-1" [title]="'SUBSCRIPTION_PLANS.ESTIMATOR.BEST_FIT' | translate"></i>
+            </td>
+            <td class="py-2.5 pr-3 text-slate-500">
+              ₹{{ estimateFor(p).base | number }}
+              <span *ngIf="estimateFor(p).promotion as promo" class="block text-[10px] text-emerald-500 font-semibold">
+                {{ promo.code }} · -₹{{ estimateFor(p).discountAmount | number }}
+              </span>
+            </td>
+            <td class="py-2.5 pr-3 text-slate-500">₹{{ estimateFor(p).overage | number }}</td>
+            <td class="py-2.5 pr-3 font-bold text-slate-900 dark:text-white">₹{{ estimateFor(p).total | number }}</td>
+            <td class="py-2.5 font-bold text-primary-600 dark:text-primary-400">₹{{ estimateFor(p).perMonth | number }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p *ngIf="!activePlansForEstimate().length" class="text-xs text-slate-400 text-center py-4">{{ 'SUBSCRIPTION_PLANS.NO_DESCRIPTION' | translate }}</p>
+    </div>
+    <p class="text-[11px] text-slate-400 italic">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.DISCLAIMER' | translate }}</p>
+  </div>
+</div>
+
+<!-- Create / Edit Modal -->
+<p-dialog [(visible)]="showDialog" [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '680px', maxWidth: '98vw' }"
+          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
+  <div *ngIf="showDialog" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
+
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+          <i class="pi pi-credit-card text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ (editing ? 'SUBSCRIPTION_PLANS.EDIT_TITLE' : 'SUBSCRIPTION_PLANS.ADD_TITLE') | translate }}</h3>
+          <p class="text-xs text-slate-400">{{ editing ? (editing.code + ' · ' + editing.name) : ('SUBSCRIPTION_PLANS.ADD_SUBTITLE' | translate) }}</p>
+        </div>
+      </div>
+      <button (click)="showDialog = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-5 max-h-[70vh] overflow-y-auto modal-scrollbar">
+
+      <div>
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'SUBSCRIPTION_PLANS.FORM.BILLING_MODEL' | translate }}</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" *ngFor="let m of billingModels" (click)="form.get('billingModel')?.setValue(m)"
+                  class="px-2 py-2.5 rounded-xl text-xs font-bold border-2 transition-all text-center"
+                  [class.border-primary-500]="form.get('billingModel')?.value === m" [class.bg-primary-50]="form.get('billingModel')?.value === m"
+                  [class.dark:bg-primary-900/20]="form.get('billingModel')?.value === m" [class.text-primary-700]="form.get('billingModel')?.value === m"
+                  [class.dark:text-primary-300]="form.get('billingModel')?.value === m" [class.border-slate-200]="form.get('billingModel')?.value !== m"
+                  [class.dark:border-slate-700]="form.get('billingModel')?.value !== m" [class.text-slate-500]="form.get('billingModel')?.value !== m">
+            {{ billingModelLabel(m) }}
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">{{ billingModelHint(form.get('billingModel')?.value) }}</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div class="form-group !mb-0">
+          <label>{{ 'SUBSCRIPTION_PLANS.FORM.NAME' | translate }} <span class="text-red-500">*</span></label>
+          <input type="text" formControlName="name" placeholder="Gold" [class.border-red-400]="isInvalid('name')" />
+          <p *ngIf="isInvalid('name')" class="text-xs text-red-500 mt-1">{{ errorMsg('name', 'Name') }}</p>
+        </div>
+        <div class="form-group !mb-0">
+          <label>{{ 'SUBSCRIPTION_PLANS.FORM.CODE' | translate }} <span class="text-red-500">*</span>
+            <span class="text-[10px] text-slate-400 font-normal ml-1">{{ 'SUBSCRIPTION_PLANS.FORM.CODE_HINT' | translate }}</span>
+          </label>
+          <input type="text" formControlName="code" placeholder="GOLD" style="text-transform:uppercase"
+                 [class.!opacity-50]="!!editing" [attr.readonly]="!!editing ? true : null"
+                 [class.border-red-400]="isInvalid('code')" />
+          <p *ngIf="isInvalid('code')" class="text-xs text-red-500 mt-1">
+            {{ form.get('code')?.errors?.['required'] ? errorMsg('code', 'Code') : 'Uppercase letters, numbers and underscores only (2-50 chars).' }}
+          </p>
+        </div>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'SUBSCRIPTION_PLANS.FORM.DESCRIPTION' | translate }}</label>
+        <textarea formControlName="description" rows="2" maxlength="500"
+                   [placeholder]="'SUBSCRIPTION_PLANS.FORM.DESCRIPTION_PLACEHOLDER' | translate"></textarea>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ basePriceLabel(form.get('billingModel')?.value) | translate }} <span class="text-red-500">*</span></label>
+        <input type="number" formControlName="basePriceMonthly" min="0" step="0.01" [class.border-red-400]="isInvalid('basePriceMonthly')" />
+        <p *ngIf="isInvalid('basePriceMonthly')" class="text-xs text-red-500 mt-1">{{ errorMsg('basePriceMonthly', 'Base Price') }}</p>
+      </div>
+
+      <div *ngIf="form.get('billingModel')?.value === 'TIERED'">
+        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.INCLUDED_CAPS' | translate }}</p>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }}</label><input type="number" formControlName="includedBranches" min="0" /></div>
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</label><input type="number" formControlName="includedUsers" min="0" /></div>
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.SESSIONS' | translate }}</label><input type="number" formControlName="includedConcurrentSessions" min="0" /></div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</label>
+            <input type="number" formControlName="includedReadsPerMonth" min="0" />
+          </div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</label>
+            <input type="number" formControlName="includedWritesPerMonth" min="0" />
+          </div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</label>
+            <input type="number" formControlName="includedWorkflowActionsPerMonth" min="0" />
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">{{ 'SUBSCRIPTION_PLANS.FORM.TIER_EXPLAINER' | translate }}</p>
+      </div>
+
+      <div *ngIf="form.get('billingModel')?.value !== 'CUSTOM'">
+        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.OVERAGE_RATES' | translate }}</p>
+        <p class="text-[11px] text-slate-400 mb-2">
+          {{ (form.get('billingModel')?.value === 'PAY_AS_YOU_GO' ? 'SUBSCRIPTION_PLANS.FORM.PAYG_RATE_HINT' : 'SUBSCRIPTION_PLANS.FORM.OVERAGE_HINT') | translate }}
+        </p>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_BRANCH' | translate }}</span></label>
+            <input type="number" formControlName="overagePricePerBranch" min="0" step="0.01" />
+          </div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_USER' | translate }}</span></label>
+            <input type="number" formControlName="overagePricePerUser" min="0" step="0.01" />
+          </div>
+          <div></div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></label>
+            <input type="number" formControlName="overagePricePerRead" min="0" step="0.0001" />
+          </div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></label>
+            <input type="number" formControlName="overagePricePerWrite" min="0" step="0.01" />
+          </div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></label>
+            <input type="number" formControlName="overagePricePerWorkflowAction" min="0" step="0.01" />
+          </div>
+        </div>
+      </div>
+
+      <p *ngIf="form.get('billingModel')?.value === 'CUSTOM'" class="text-[11px] text-slate-400 italic">
+        {{ 'SUBSCRIPTION_PLANS.CUSTOM_HINT' | translate }}
+      </p>
+
+      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
+        <button type="submit" [disabled]="saving() || form.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
+          <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
+          <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
+          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'SUBSCRIPTION_PLANS.SAVE_BTN') | translate }}
+        </button>
+      </div>
+    </form>
+  </div>
+</p-dialog>
+
+<app-confirm-modal
+  [(visible)]="showToggleConfirm"
+  [isProcessing]="isToggling()"
+  [title]="(pendingToggle?.isActive ? 'SUBSCRIPTION_PLANS.RETIRE_TITLE' : 'SUBSCRIPTION_PLANS.REACTIVATE_TITLE') | translate"
+  [confirmText]="(pendingToggle?.isActive ? 'SUBSCRIPTION_PLANS.RETIRE_CONFIRM' : 'SUBSCRIPTION_PLANS.REACTIVATE_CONFIRM') | translate"
+  [processingText]="'COMMON.ACTIONS.SAVING' | translate"
+  (confirm)="confirmToggleActive()">
+  {{ (pendingToggle?.isActive ? 'SUBSCRIPTION_PLANS.RETIRE_BODY' : 'SUBSCRIPTION_PLANS.REACTIVATE_BODY') | translate:{ name: pendingToggle?.name } }}
+</app-confirm-modal>

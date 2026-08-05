@@ -1,0 +1,92 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'NAV.TRANSACTIONS' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">{{ 'BRANCH_TRANSACTIONS.SUBTITLE' | translate }}</p>
+    </div>
+  </div>
+
+  <!-- Filter tabs + search -->
+  <div class="card p-4 flex flex-col sm:flex-row gap-3">
+    <div class="flex gap-1">
+      <button *ngFor="let f of typeFilters" type="button" (click)="setFilter(f)"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+              [class.bg-primary-600]="activeFilter === f" [class.text-white]="activeFilter === f"
+              [class.bg-slate-100]="activeFilter !== f" [class.dark:bg-slate-800]="activeFilter !== f"
+              [class.text-slate-500]="activeFilter !== f">
+        {{ (f === 'ALL' ? 'GLOBAL_LOANS.STATUS_ALL' : (f === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS')) | translate }}
+      </button>
+    </div>
+    <div class="relative flex-1">
+      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
+             [placeholder]="'BRANCH_TRANSACTIONS.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important" class="w-full pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+    </div>
+    <app-date-range-filter [dateFrom]="dateFrom" [dateTo]="dateTo" (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+    <app-report-download-menu [csvUrl]="exportUrl" [getParams]="buildExportParams" filenamePrefix="branch-transactions"></app-report-download-menu>
+  </div>
+
+  <app-loading-skeleton *ngIf="isLoading && transactions.length === 0" [lines]="6"></app-loading-skeleton>
+
+  <div *ngIf="!isLoading && transactions.length === 0" class="card p-12 text-center">
+    <i class="pi pi-receipt text-3xl text-slate-300 block mb-3"></i>
+    <p class="font-bold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS' | translate }}</p>
+  </div>
+
+  <div *ngIf="transactions.length > 0" class="card overflow-hidden">
+    <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="transactions.length" [total]="total"></app-record-count>
+    </div>
+    <table class="w-full data-table">
+      <thead>
+        <tr>
+          <th>{{ 'GLOBAL_ACCOUNTING.TABLE.TXN_ID' | translate }}</th>
+          <th>{{ 'GLOBAL_ACCOUNTING.TABLE.DATE_TIME' | translate }}</th>
+          <th>{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
+          <th>{{ 'GLOBAL_ACCOUNTING.TABLE.TYPE' | translate }}</th>
+          <th class="text-right">{{ 'GLOBAL_ACCOUNTING.TABLE.AMOUNT' | translate }}</th>
+          <th class="text-right">{{ 'BRANCH_TRANSACTIONS.BALANCE_AFTER' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let t of transactions" [routerLink]="['/branch/accounts', t.accountId]"
+            [queryParams]="{ from: '/branch/transactions' }"
+            class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
+          <td><span class="font-mono text-xs font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded-lg">{{ t.transactionNumber || '—' }}</span></td>
+          <td class="text-sm text-slate-500">{{ t.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
+          <td class="font-mono text-sm text-slate-700 dark:text-slate-300">{{ t.account?.accountNumber }}</td>
+          <td>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ t.account?.customer?.firstName }} {{ t.account?.customer?.lastName }}</p>
+            <p class="text-[10px] text-slate-400 font-mono">{{ t.account?.customer?.customerNumber }}</p>
+          </td>
+          <td>
+            <span class="badge text-[10px]" [class.badge-green]="t.type === 'CREDIT'" [class.badge-red]="t.type === 'DEBIT'">
+              <i class="pi" [class.pi-arrow-up]="t.type === 'CREDIT'" [class.pi-arrow-down]="t.type === 'DEBIT'"></i>
+              {{ (t.type === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS') | translate }}
+            </span>
+          </td>
+          <td class="text-right font-mono text-sm font-bold" [class.text-emerald-600]="t.type === 'CREDIT'" [class.text-red-600]="t.type === 'DEBIT'">
+            {{ t.type === 'CREDIT' ? '+' : '-' }}₹{{ t.amount | number:'1.2-2' }}
+          </td>
+          <td class="text-right font-mono text-sm text-slate-500">₹{{ t.runningBalanceSnapshot | number:'1.2-2' }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="hasMore" appInfiniteScroll [scrollDisabled]="isLoading" (scrolled)="fetch(true)"
+         class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
+      <ng-container *ngIf="isLoading">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+      </ng-container>
+    </div>
+  </div>
+</div>

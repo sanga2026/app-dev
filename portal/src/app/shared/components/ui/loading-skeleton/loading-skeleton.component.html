@@ -1,0 +1,6 @@
+    <div [class]="'space-y-' + gap">
+      <div *ngFor="let w of widths"
+           class="skeleton rounded-xl h-4"
+           [style.width]="w">
+      </div>
+    </div>

@@ -1,0 +1,160 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <!-- Page header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'NAV.CUSTOMERS' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">{{ 'BRANCH_CUSTOMERS.SUBTITLE' | translate }}</p>
+    </div>
+    <ng-container *appHasPermission="['customers', 'create']">
+      <button type="button" (click)="showCreateModal = true"
+              class="btn-primary px-4 py-2 text-sm gap-2">
+        <i class="pi pi-user-plus text-xs"></i> {{ 'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER' | translate }}
+      </button>
+    </ng-container>
+  </div>
+
+  <!-- Search & filters -->
+  <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
+    <div class="relative flex-1">
+      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch($event)"
+             [placeholder]="'GLOBAL_CUSTOMERS.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important" class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+    </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+  </div>
+
+  <div class="flex items-center gap-1.5 flex-wrap">
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">KYC Status</span>
+    <button *ngFor="let f of kycStatusFilters" type="button" (click)="setKycStatusFilter(f.value)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+            [class.bg-primary-600]="kycStatus === f.value" [class.text-white]="kycStatus === f.value"
+            [class.bg-slate-100]="kycStatus !== f.value" [class.dark:bg-slate-800]="kycStatus !== f.value"
+            [class.text-slate-500]="kycStatus !== f.value">
+      {{ f.label }}
+    </button>
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="isLoading && customers.length === 0">
+    <app-loading-skeleton [lines]="6"></app-loading-skeleton>
+  </div>
+
+  <!-- Empty state -->
+  <div *ngIf="!isLoading && customers.length === 0" class="card p-12 text-center">
+    <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
+      <i class="pi pi-users text-2xl text-slate-400"></i>
+    </div>
+    <p class="font-bold text-slate-700 dark:text-slate-300">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1">{{ (searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : 'BRANCH_CUSTOMERS.EMPTY_DEFAULT') | translate }}</p>
+  </div>
+
+  <!-- Customer list -->
+  <div *ngIf="customers.length > 0" class="card overflow-hidden">
+    <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="customers.length" [total]="total"></app-record-count>
+    </div>
+    <table class="w-full data-table">
+      <thead>
+        <tr>
+          <th>{{ 'GLOBAL_CUSTOMERS.TABLE.CUSTOMER' | translate }}</th>
+          <th>{{ 'GLOBAL_CUSTOMERS.TABLE.CIF_KYC' | translate }}</th>
+          <th>{{ 'GLOBAL_CUSTOMERS.TABLE.CONTACT' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.STATUS' | translate }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let c of customers"
+            (click)="navigate(c)"
+            class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
+
+          <td>
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+                {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
+              </div>
+              <div>
+                <p class="text-sm font-bold text-slate-900 dark:text-white">
+                  {{ c.title ? c.title + ' ' : '' }}{{ c.firstName }} {{ c.lastName }}
+                </p>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                      [class.bg-blue-100]="c.customerCategory === 'PUBLIC_SECTOR'"
+                      [class.text-blue-700]="c.customerCategory === 'PUBLIC_SECTOR'"
+                      [class.bg-slate-100]="c.customerCategory !== 'PUBLIC_SECTOR'"
+                      [class.text-slate-600]="c.customerCategory !== 'PUBLIC_SECTOR'">
+                  {{ 'DROPDOWN_VALUES.CATEGORIES.' + (c.customerCategory || 'PUBLIC') | translate }}
+                </span>
+              </div>
+            </div>
+          </td>
+
+          <td>
+            <p class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">{{ c.customerNumber }}</p>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full mt-0.5 inline-block"
+                  [class.bg-emerald-100]="c.kycStatus === 'VERIFIED'"
+                  [class.text-emerald-700]="c.kycStatus === 'VERIFIED'"
+                  [class.bg-amber-100]="c.kycStatus === 'PENDING'"
+                  [class.text-amber-700]="c.kycStatus === 'PENDING'"
+                  [class.bg-red-100]="c.kycStatus === 'REJECTED'"
+                  [class.text-red-700]="c.kycStatus === 'REJECTED'"
+                  [class.bg-slate-100]="!['VERIFIED','PENDING','REJECTED'].includes(c.kycStatus)"
+                  [class.text-slate-500]="!['VERIFIED','PENDING','REJECTED'].includes(c.kycStatus)">
+              {{ 'COMMON.KYC_STATUS.' + c.kycStatus | translate }}
+            </span>
+          </td>
+
+          <td>
+            <div class="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400">
+              <i class="pi pi-phone text-[10px] opacity-50"></i>
+              <span class="font-mono">{{ c.phoneNumber }}</span>
+            </div>
+            <div *ngIf="c.email" class="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">
+              <i class="pi pi-envelope text-[10px] opacity-50"></i>
+              <span class="truncate max-w-[160px]">{{ c.email }}</span>
+            </div>
+          </td>
+
+          <td>
+            <span class="badge" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
+              {{ (c.isActive ? 'COMMON.ACTIVE' : 'CUSTOMER_DETAIL.KYC_BANNER.SUSPENDED') | translate }}
+            </span>
+          </td>
+
+          <td class="text-right">
+            <button class="h-8 w-8 text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded transition-colors">
+              <i class="pi pi-chevron-right text-xs"></i>
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Auto-loads the next page as this sentinel scrolls into view. -->
+    <div *ngIf="hasMore" appInfiniteScroll [scrollDisabled]="isLoading" (scrolled)="loadMore()"
+         class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
+      <ng-container *ngIf="isLoading">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+      </ng-container>
+    </div>
+  </div>
+
+</div>
+
+<!-- New customer modal -->
+<ng-container *appHasPermission="['customers', 'create']">
+  <app-customer-onboard-modal
+    [(visible)]="showCreateModal"
+    [bankId]="bankId"
+    [branchId]="branchId"
+    (onCustomerCreated)="handleCreated($event)">
+  </app-customer-onboard-modal>
+</ng-container>

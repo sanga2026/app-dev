@@ -11,10 +11,6 @@ import { BankAccountProductsComponent } from '../admin/banks/bank-detail/tabs/ba
   selector: 'app-manage-bank-products',
   standalone: true,
   imports: [BankAccountProductsComponent],
-  template: `
-    <div class="max-w-[1400px] mx-auto animate-fade-in-up">
-      <app-bank-account-products></app-bank-account-products>
-    </div>
-  `,
+  templateUrl: './manage-bank-products.component.html',
 })
 export class ManageBankProductsComponent {}

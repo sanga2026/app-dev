@@ -13,10 +13,6 @@ import { BankNumberRangesComponent } from '../admin/banks/bank-detail/tabs/bank-
   selector: 'app-manage-number-ranges',
   standalone: true,
   imports: [BankNumberRangesComponent],
-  template: `
-    <div class="max-w-[1400px] mx-auto animate-fade-in-up">
-      <app-bank-number-ranges></app-bank-number-ranges>
-    </div>
-  `,
+  templateUrl: './manage-number-ranges.component.html',
 })
 export class ManageNumberRangesComponent {}

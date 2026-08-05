@@ -19,12 +19,7 @@ import { Router } from '@angular/router';
   standalone: true,
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <button type="button" (click)="goBack()"
-            class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors bg-transparent border-none cursor-pointer p-0">
-      <i class="pi pi-arrow-left text-[10px]"></i> {{ label }}
-    </button>
-  `,
+  templateUrl: './back-button.component.html',
 })
 export class BackButtonComponent {
   @Input() label = 'Back';

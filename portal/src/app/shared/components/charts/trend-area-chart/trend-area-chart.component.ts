@@ -25,18 +25,7 @@ export interface TrendPoint {
   standalone: true,
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="relative">
-      <div *ngIf="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-xl">
-        <i class="pi pi-spin pi-spinner text-2xl text-primary-500"></i>
-      </div>
-      <div *ngIf="!loading && points.length < 2" class="flex flex-col items-center justify-center text-center gap-2" [style.height.px]="height">
-        <i class="pi pi-chart-line text-3xl text-slate-300 dark:text-slate-700"></i>
-        <p class="text-sm text-slate-400">Not enough data in this range yet.</p>
-      </div>
-      <div #chartEl [class.invisible]="points.length < 2"></div>
-    </div>
-  `,
+  templateUrl: './trend-area-chart.component.html',
 })
 export class TrendAreaChartComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('chartEl', { static: true }) chartEl!: ElementRef<HTMLElement>;

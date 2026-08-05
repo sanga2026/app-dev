@@ -28,18 +28,7 @@ export interface UsageTrendPoint {
   standalone: true,
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="relative">
-      <div *ngIf="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-xl">
-        <i class="pi pi-spin pi-spinner text-2xl text-primary-500"></i>
-      </div>
-      <div *ngIf="!loading && points.length === 0" class="h-[260px] flex flex-col items-center justify-center text-center gap-2">
-        <i class="pi pi-chart-line text-3xl text-slate-300 dark:text-slate-700"></i>
-        <p class="text-sm text-slate-400">No usage activity in this range.</p>
-      </div>
-      <div #chartEl [class.invisible]="points.length === 0"></div>
-    </div>
-  `,
+  templateUrl: './usage-trend-chart.component.html',
 })
 export class UsageTrendChartComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('chartEl', { static: true }) chartEl!: ElementRef<HTMLElement>;

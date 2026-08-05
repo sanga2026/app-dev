@@ -20,68 +20,7 @@ import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/op
   standalone: true,
   imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="relative w-full sm:w-64 shrink-0">
-      <div class="input-icon-wrap">
-        <i class="pi" [class.pi-building-columns]="!!resolvedBank" [class.pi-globe]="!resolvedBank"></i>
-        <input type="text"
-               [(ngModel)]="bankQuery"
-               (ngModelChange)="onQueryChange($event)"
-               (focus)="onFocus()"
-               (blur)="onBlur()"
-               [placeholder]="placeholder"
-               autocomplete="off"
-               [style.padding-right.rem]="resolvedBank ? 2 : null"
-               [class.border-emerald-400]="!!resolvedBank"
-               [class.bg-emerald-50]="!!resolvedBank"
-               [class.dark:bg-emerald-900\/20]="!!resolvedBank" />
-        <i *ngIf="isSearching" class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-      </div>
-
-      <button *ngIf="resolvedBank" type="button" (mousedown)="selectAll()"
-              class="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-red-400 hover:text-red-600 focus:outline-none">
-        <i class="pi pi-times-circle text-sm"></i>
-      </button>
-
-      <div *ngIf="showDropdown"
-           class="absolute top-full left-0 right-0 mt-1 z-50 bg-white dark:bg-slate-900
-                  rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl
-                  overflow-y-auto max-h-72">
-        <button type="button" (mousedown)="selectAll()"
-                class="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold
-                       hover:bg-primary-50 dark:hover:bg-primary-900/20
-                       border-b border-slate-100 dark:border-slate-800 transition-colors"
-                [class.text-primary-600]="!resolvedBank" [class.bg-primary-50]="!resolvedBank"
-                [class.dark:bg-primary-900\/20]="!resolvedBank">
-          <i class="pi pi-globe text-xs"></i> {{ placeholder }}
-          <i *ngIf="!resolvedBank" class="pi pi-check text-xs ml-auto"></i>
-        </button>
-
-        <div *ngIf="isSearching && suggestions.length === 0" class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
-          <i class="pi pi-spinner pi-spin text-xs"></i> Searching...
-        </div>
-
-        <button *ngFor="let b of suggestions" type="button" (mousedown)="select(b)"
-                class="w-full flex items-center gap-3 px-4 py-2.5 text-left
-                       hover:bg-primary-50 dark:hover:bg-primary-900/20
-                       border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
-          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-primary-500 to-indigo-600
-                      text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-            {{ b.name?.slice(0,2)?.toUpperCase() }}
-          </div>
-          <div class="flex-1 min-w-0">
-            <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ b.name }}</p>
-            <p class="text-[10px] text-slate-400 font-mono">{{ b.ifscPrefix || '—' }}</p>
-          </div>
-          <i *ngIf="resolvedBank?.id === b.id" class="pi pi-check text-xs text-primary-600"></i>
-        </button>
-
-        <div *ngIf="!isSearching && suggestions.length === 0 && bankQuery" class="px-4 py-3 text-sm text-slate-400 text-center">
-          No banks found.
-        </div>
-      </div>
-    </div>
-  `,
+  templateUrl: './bank-filter.component.html',
 })
 export class BankFilterComponent implements OnInit, OnChanges, OnDestroy {
   @Input() selectedBankId: string | null = null;

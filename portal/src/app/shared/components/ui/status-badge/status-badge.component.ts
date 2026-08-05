@@ -24,12 +24,7 @@ const CFG: Record<StatusType, { cls: string; dot: string }> = {
   selector: 'app-status-badge',
   standalone: true,
   imports: [CommonModule, TranslateModule],
-  template: `
-    <span class="badge" [class]="cfg.cls">
-      <span class="w-1.5 h-1.5 rounded-full shrink-0" [class]="cfg.dot"></span>
-      {{ label | translate }}
-    </span>
-  `,
+  templateUrl: './status-badge.component.html',
 })
 export class StatusBadgeComponent {
   @Input() set status(v: string) {

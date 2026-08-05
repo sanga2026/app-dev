@@ -5,14 +5,7 @@ import { CommonModule } from '@angular/common';
   selector: 'app-loading-skeleton',
   standalone: true,
   imports: [CommonModule],
-  template: `
-    <div [class]="'space-y-' + gap">
-      <div *ngFor="let w of widths"
-           class="skeleton rounded-xl h-4"
-           [style.width]="w">
-      </div>
-    </div>
-  `,
+  templateUrl: './loading-skeleton.component.html',
 })
 export class LoadingSkeletonComponent {
   @Input() lines = 4;

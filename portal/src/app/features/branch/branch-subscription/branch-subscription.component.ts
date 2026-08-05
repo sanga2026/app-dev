@@ -24,11 +24,7 @@ import { BankSubscriptionComponent } from '../../admin/banks/bank-detail/tabs/ba
   selector: 'app-branch-subscription',
   standalone: true,
   imports: [CommonModule, TranslateModule, BankSubscriptionComponent],
-  template: `
-<div class="max-w-[1400px] mx-auto animate-fade-in-up">
-  <app-bank-subscription [bank]="bank"></app-bank-subscription>
-</div>
-  `,
+  templateUrl: './branch-subscription.component.html',
 })
 export class BranchSubscriptionComponent {
   private authService = inject(AuthService);

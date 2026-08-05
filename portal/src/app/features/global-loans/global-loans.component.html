@@ -1,0 +1,282 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'GLOBAL_LOANS.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">
+        {{ (isPlatformViewer ? 'GLOBAL_LOANS.SUBTITLE_PLATFORM' : (isBranchScoped ? 'GLOBAL_LOANS.SUBTITLE_BRANCH' : 'GLOBAL_LOANS.SUBTITLE_BANK')) | translate }}
+      </p>
+    </div>
+    <ng-container *appHasPermission="['loans', 'create']">
+      <button type="button" (click)="openCreateModal()" class="btn-primary px-4 py-2.5 text-sm gap-2 shrink-0">
+        <i class="pi pi-plus text-xs"></i> {{ 'GLOBAL_LOANS.NEW_APPLICATION_BTN' | translate }}
+      </button>
+    </ng-container>
+  </div>
+
+  <div class="card p-4 space-y-3">
+    <!-- Row 1: search + entity-scoping dropdowns (bank/branch/loan type) —
+         everything that narrows WHICH records you're looking at. -->
+    <div class="flex flex-col sm:flex-row gap-3 items-center">
+      <div class="relative flex-1">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+        <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
+               [placeholder]="'GLOBAL_LOANS.SEARCH_PLACEHOLDER' | translate"
+               style="padding-left: 2.5rem !important"
+               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+      </div>
+      <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+                        (selectedBankIdChange)="onBankFilterChange($event)"
+                        [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+      <!-- Hidden for a branch-scoped viewer — they're always their own
+           branch, nothing to pick. -->
+      <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                          (selectedBranchIdChange)="onBranchFilterChange($event)"
+                          placeholder="All Branches"></app-branch-filter>
+      <!-- Loan type — this bank's own CONFIGURED loan products, not a
+           hardcoded enum: two banks can offer a completely different lending
+           line-up. Only available once a bank is in scope (a platform viewer
+           with no bank picked has no single product catalog to enumerate). -->
+      <select *ngIf="loanTypeOptions.length > 0" [ngModel]="loanTypeFilter" (ngModelChange)="onLoanTypeFilterChange($event)"
+              class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
+        <option value="">All Loan Types</option>
+        <option *ngFor="let t of loanTypeOptions" [value]="t">{{ formatEnumLabel(t) }}</option>
+      </select>
+      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+              class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+      </button>
+    </div>
+
+    <!-- Row 2: status pills — its own row, below the search/dropdown row,
+         so neither crowds the other. -->
+    <div class="flex gap-1 flex-wrap">
+      <button *ngFor="let s of statusFilters" type="button" (click)="setStatusFilter(s.value)"
+              class="px-3 py-2 rounded-xl text-xs font-semibold transition-all"
+              [class.bg-primary-600]="activeStatus === s.value" [class.text-white]="activeStatus === s.value"
+              [class.bg-slate-100]="activeStatus !== s.value" [class.dark:bg-slate-800]="activeStatus !== s.value"
+              [class.text-slate-500]="activeStatus !== s.value">
+        {{ s.label | translate }}
+      </button>
+    </div>
+  </div>
+
+  <app-loading-skeleton *ngIf="state.isLoading && state.data.length === 0" [lines]="6"></app-loading-skeleton>
+
+  <div *ngIf="!state.isLoading && state.data.length === 0" class="card p-12 text-center">
+    <i class="pi pi-file text-3xl text-slate-300 block mb-3"></i>
+    <p class="font-bold text-slate-500">{{ 'GLOBAL_LOANS.EMPTY' | translate }}</p>
+  </div>
+
+  <div *ngIf="state.data.length > 0" class="card overflow-hidden">
+    <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
+    </div>
+    <table class="w-full data-table">
+      <thead>
+        <tr>
+          <th>{{ 'GLOBAL_LOANS.TABLE.LOAN_NO' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.LOAN_TYPE' | translate }}</th>
+          <th *ngIf="isPlatformViewer">{{ 'GLOBAL_LOANS.TABLE.BANK' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.BRANCH' | translate }}</th>
+          <th class="text-right">{{ 'GLOBAL_LOANS.TABLE.AMOUNT' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.TENURE' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.STATUS' | translate }}</th>
+          <th>{{ 'GLOBAL_LOANS.TABLE.APPLIED' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let loan of state.data" (click)="navigate(loan)"
+            class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
+          <td><span class="font-mono text-xs font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded-lg">{{ loan.loanNumber || '—' }}</span></td>
+          <td>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">
+              {{ loan.customer ? (loan.customer.firstName + ' ' + loan.customer.lastName) : ('MY_TASKS.UNKNOWN_CUSTOMER' | translate) }}
+            </p>
+            <p class="text-[10px] text-slate-400 font-mono">{{ loan.customer?.customerNumber }}</p>
+          </td>
+          <td><span class="badge badge-blue text-[10px]">{{ loanTypeLabel(loan) }}</span></td>
+          <td *ngIf="isPlatformViewer"><span class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ loan.bank?.name || '—' }}</span></td>
+          <td><span class="text-xs text-slate-500">{{ loan.branch?.name || '—' }}</span></td>
+          <td class="text-right">
+            <p class="font-mono text-sm font-bold text-slate-900 dark:text-white">₹{{ loan.loanAmount | number:'1.2-2' }}</p>
+            <p *ngIf="loan.emiAmount" class="text-[10px] text-slate-400">EMI ₹{{ loan.emiAmount | number:'1.2-2' }}</p>
+          </td>
+          <td class="text-xs text-slate-500">{{ loan.tenureMonths ? ('MY_TASKS.TENURE_MONTHS' | translate: { count: loan.tenureMonths }) : '—' }}</td>
+          <td>
+            <span class="badge" [class.badge-amber]="loan.status === 'PENDING'"
+                  [class.badge-green]="loan.status === 'APPROVED' || loan.status === 'DISBURSED'"
+                  [class.badge-red]="loan.status === 'REJECTED'">
+              {{ 'DASHBOARD.LOAN_STATUS.' + loan.status | translate }}
+            </span>
+          </td>
+          <td class="text-xs text-slate-500">{{ loan.createdAt | date:'dd MMM yyyy' }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="state.hasMore" appInfiniteScroll [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
+         class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
+      <ng-container *ngIf="state.isLoading">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+      </ng-container>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── NEW LOAN APPLICATION MODAL ─────────────────────────────────────── -->
+<div *ngIf="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+     (click)="closeCreateModal()">
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg max-h-[90vh] overflow-y-auto"
+       (click)="$event.stopPropagation()">
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'GLOBAL_LOANS.NEW_APPLICATION_BTN' | translate }}</h3>
+      <button type="button" (click)="closeCreateModal()" class="text-slate-400 hover:text-slate-700"><i class="pi pi-times text-sm"></i></button>
+    </div>
+
+    <div class="p-6 space-y-4">
+      <div *ngIf="createError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+        <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
+        <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ createError }}</p>
+      </div>
+
+      <!-- Step 1: pick a customer -->
+      <div class="form-group" *ngIf="!selectedCustomer">
+        <label>{{ 'GLOBAL_LOANS.MODAL.CUSTOMER_LABEL' | translate }} <span class="text-red-500">*</span></label>
+        <div class="input-icon-wrap">
+          <i class="pi pi-search"></i>
+          <input type="text" [(ngModel)]="customerQuery" (ngModelChange)="onCustomerSearch($event)"
+                 [placeholder]="'GLOBAL_LOANS.MODAL.CUSTOMER_SEARCH_PLACEHOLDER' | translate" autofocus />
+        </div>
+        <div *ngIf="searchingCustomers" class="text-xs text-slate-400 mt-1.5 flex items-center gap-1.5">
+          <i class="pi pi-spin pi-spinner text-[10px]"></i> {{ 'GLOBAL_LOANS.MODAL.SEARCHING' | translate }}
+        </div>
+        <div *ngIf="customerResults.length > 0" class="mt-2 space-y-1.5 max-h-56 overflow-y-auto">
+          <button *ngFor="let c of customerResults" type="button" (click)="selectCustomer(c)"
+                  class="w-full flex items-center gap-3 px-3 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-left hover:border-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/10 transition-all">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-xs shrink-0 uppercase">
+              {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
+              <p class="text-[10px] text-slate-400 font-mono">{{ c.customerNumber }} &middot; {{ c.branch?.name }}</p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: loan details, once a customer is chosen -->
+      <ng-container *ngIf="selectedCustomer">
+        <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+            {{ selectedCustomer.firstName?.charAt(0) }}{{ selectedCustomer.lastName?.charAt(0) }}
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-bold text-slate-900 dark:text-white">{{ selectedCustomer.firstName }} {{ selectedCustomer.lastName }}</p>
+            <p class="text-[10px] text-slate-400 font-mono">{{ selectedCustomer.customerNumber }} &middot; {{ selectedCustomer.branch?.name }}</p>
+          </div>
+          <button type="button" (click)="clearCustomer()" class="text-xs font-bold text-primary-600 hover:text-primary-700">{{ 'GLOBAL_LOANS.MODAL.CHANGE_BTN' | translate }}</button>
+        </div>
+
+        <div class="form-group">
+          <label>{{ 'LOAN_APPLICATION.PRODUCT' | translate }} <span class="text-red-500">*</span></label>
+
+          <div *ngIf="loanProducts.length === 0" class="text-center py-6 text-slate-400 text-sm">
+            <i class="pi pi-file text-2xl mb-2 block"></i>
+            {{ 'LOAN_APPLICATION.NO_PRODUCTS' | translate }}
+          </div>
+
+          <div *ngIf="loanProducts.length > 0" class="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto modal-scrollbar pr-1">
+            <button *ngFor="let p of loanProducts" type="button"
+                    (click)="onProductChange(p.id)"
+                    class="flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all"
+                    [class.border-primary-500]="productId === p.id"
+                    [class.bg-primary-50]="productId === p.id"
+                    [class.dark:bg-primary-900\/20]="productId === p.id"
+                    [class.border-slate-200]="productId !== p.id"
+                    [class.dark:border-slate-700]="productId !== p.id"
+                    [class.hover:border-primary-300]="productId !== p.id">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400">
+                <i class="pi pi-file text-sm"></i>
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{{ p.productName }}</p>
+                <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                  <span class="font-mono text-[10px] text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-1.5 py-0.5 rounded">{{ 'DROPDOWN_VALUES.LOAN_TYPES.' + p.productCode | translate }}</span>
+                  <span class="text-[10px] text-slate-400">{{ p.interestRate }}% p.a.</span>
+                  <span class="text-[10px] text-slate-400">{{ formatAmountRange(p.minLoanAmount, p.maxLoanAmount) }}</span>
+                </div>
+              </div>
+              <i *ngIf="productId === p.id" class="pi pi-check-circle text-primary-500 text-lg shrink-0"></i>
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="selectedLoanProduct"
+             class="rounded-2xl border border-primary-200 dark:border-primary-800/50 bg-primary-50/60 dark:bg-primary-900/10 p-4 animate-fade-in-up">
+          <p class="text-[10px] font-bold text-primary-600 uppercase tracking-widest mb-3 flex items-center gap-2">
+            <i class="pi pi-info-circle text-[10px]"></i> {{ 'LOAN_APPLICATION.PRODUCT_CONFIG_BANNER' | translate: { code: selectedLoanProduct.productName } }}
+          </p>
+          <div class="grid grid-cols-3 gap-3 text-xs">
+            <div>
+              <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.INTEREST_RATE' | translate }}</p>
+              <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedLoanProduct.interestRate }}% p.a.</p>
+            </div>
+            <div>
+              <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.AMOUNT_RANGE' | translate }}</p>
+              <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatAmountRange(selectedLoanProduct.minLoanAmount, selectedLoanProduct.maxLoanAmount) }}</p>
+            </div>
+            <div>
+              <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.TERM_RANGE' | translate }}</p>
+              <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatTenureRange(selectedLoanProduct.minTenureMonths, selectedLoanProduct.maxTenureMonths) }}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="form-group">
+            <label>{{ 'LOAN_APPLICATION.REQUESTED_AMOUNT' | translate }} <span class="text-red-500">*</span></label>
+            <input type="number" [(ngModel)]="requestedAmount" placeholder="0.00" />
+            <p *ngIf="loanAmountRangeError" class="text-xs text-red-500 mt-1">{{ loanAmountRangeError }}</p>
+          </div>
+          <div class="form-group">
+            <label>{{ 'LOAN_APPLICATION.TERM_MONTHS' | translate }} <span class="text-red-500">*</span></label>
+            <input type="number" [(ngModel)]="termInMonths" />
+            <p *ngIf="loanTermRangeError" class="text-xs text-red-500 mt-1">{{ loanTermRangeError }}</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>{{ 'LOAN_APPLICATION.NOTES' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <textarea [(ngModel)]="notes" rows="2" [placeholder]="'LOAN_APPLICATION.NOTES_PLACEHOLDER' | translate"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>{{ 'LOAN_APPLICATION.DOCUMENTS' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <app-attachment-picker context="loans" [attachments]="documents" (attachmentsChange)="documents = $event"
+                                  placeholder="{{ 'LOAN_APPLICATION.DOCUMENTS_PLACEHOLDER' | translate }}"></app-attachment-picker>
+        </div>
+
+        <div class="flex items-start gap-2.5 rounded-xl border border-blue-100 dark:border-blue-900/40 bg-blue-50 dark:bg-blue-900/20 px-4 py-3">
+          <i class="pi pi-info-circle text-blue-600 dark:text-blue-400 mt-0.5 shrink-0 text-sm"></i>
+          <p class="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
+            {{ 'GLOBAL_LOANS.MODAL.INFO_BANNER' | translate }}
+          </p>
+        </div>
+      </ng-container>
+    </div>
+
+    <div *ngIf="selectedCustomer" class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+      <button type="button" (click)="closeCreateModal()" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
+      <button type="button" (click)="submitLoan()" [disabled]="isSubmitting || !canSubmit()" class="btn-primary px-5 py-2 text-sm gap-2">
+        <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
+        {{ (isSubmitting ? 'LOAN_APPLICATION.SUBMITTING' : 'LOAN_APPLICATION.SUBMIT_BTN') | translate }}
+      </button>
+    </div>
+  </div>
+</div>

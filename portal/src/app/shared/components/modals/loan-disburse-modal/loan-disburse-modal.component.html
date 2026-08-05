@@ -1,0 +1,61 @@
+<p-dialog [(visible)]="visible" (visibleChange)="onVisibleChange($event)"
+          [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '480px', maxWidth: '96vw' }"
+          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
+  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 animate-scale-in">
+    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-1">
+      {{ (alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' : 'LOAN_APP_DETAIL.DISBURSE_LOAN') | translate }}
+    </h3>
+    <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
+      {{ (alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_MODAL_SUBTITLE' : 'LOAN_APP_DETAIL.DISBURSE_MODAL_SUBTITLE') | translate }}
+    </p>
+
+    <!-- Pinned right under the header so it's visible immediately, regardless
+         of scroll position — buried near the footer buttons was easy to miss. -->
+    <div *ngIf="error" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
+      <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ error }}</p>
+      <button type="button" (click)="error = null" class="text-red-400 hover:text-red-600 shrink-0">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
+
+    <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
+      <i class="pi pi-spin pi-spinner"></i> Loading…
+    </div>
+
+    <ng-container *ngIf="!loading && loan">
+      <div class="form-group">
+        <label>{{ 'LOAN_APP_DETAIL.DISBURSED_AMOUNT_INR' | translate }}</label>
+        <input type="number" [(ngModel)]="disburseAmount" [ngModelOptions]="{standalone:true}" [placeholder]="loan.loanAmount" min="1" />
+      </div>
+
+      <!-- Computed live from the product's fee/share-credit rules against the
+           amount above — editable if the branch wants to waive/adjust it for
+           this specific disbursement. Leaving it untouched sends no override;
+           the backend computes the same value. -->
+      <div *ngIf="loan.product" class="grid grid-cols-2 gap-3 pt-1">
+        <div class="form-group">
+          <label>Processing Fee (₹)</label>
+          <input type="number" [(ngModel)]="disburseProcessingFee" [ngModelOptions]="{standalone:true}" min="0" />
+        </div>
+        <div class="form-group">
+          <label>Share Account Credit (₹)</label>
+          <input type="number" [(ngModel)]="disburseShareCredit" [ngModelOptions]="{standalone:true}" min="0" />
+        </div>
+      </div>
+      <p *ngIf="loan.product?.penalInterestRate > 0" class="text-[11px] text-red-500 mt-2 mb-2 flex items-center gap-1.5">
+        <i class="pi pi-exclamation-triangle text-[10px]"></i>
+        +{{ loan.product.penalInterestRate }}% p.a. extra interest applies if not repaid by the due date.
+      </p>
+
+      <div class="flex gap-3 mt-5">
+        <button type="button" (click)="close()" [disabled]="saving" class="btn-secondary flex-1 py-2.5">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="button" (click)="submit()" [disabled]="saving" class="btn-primary flex-1 py-2.5 gap-2">
+          <i *ngIf="saving" class="pi pi-spin pi-spinner text-xs"></i>
+          {{ (alsoApprove ? 'LOAN_APP_DETAIL.CONFIRM_APPROVE_AND_DISBURSE' : 'LOAN_APP_DETAIL.CONFIRM_DISBURSEMENT') | translate }}
+        </button>
+      </div>
+    </ng-container>
+  </div>
+</p-dialog>

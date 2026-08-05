@@ -1,0 +1,10 @@
+    <div class="relative">
+      <div *ngIf="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-xl">
+        <i class="pi pi-spin pi-spinner text-2xl text-primary-500"></i>
+      </div>
+      <div *ngIf="!loading && slices.length === 0" class="flex flex-col items-center justify-center text-center gap-2" [style.height.px]="height">
+        <i class="pi pi-chart-pie text-3xl text-slate-300 dark:text-slate-700"></i>
+        <p class="text-sm text-slate-400">{{ emptyLabel }}</p>
+      </div>
+      <div #chartEl [class.invisible]="slices.length === 0"></div>
+    </div>
