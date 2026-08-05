@@ -7,7 +7,7 @@ import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
-import { ButtonComponent } from '../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { RoleOnboardModalComponent } from '../../../../shared/components/modals/role-onboard-modal/role-onboard-modal.component';
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';

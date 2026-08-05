@@ -10,7 +10,7 @@ import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy';
 import { UserEntity } from '../users/entities/user.entity';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SessionModule } from './session/session.module';
-import { GlobalSettingsModule } from '../global/global-settings.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 
 @Module({
   imports: [

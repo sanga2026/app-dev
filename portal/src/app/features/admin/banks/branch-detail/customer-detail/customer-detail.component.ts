@@ -22,8 +22,8 @@ import { Country, State, Town, Village } from '../../../../../shared/models/geog
 import { DialogModule }      from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { HasPermissionDirective } from '../../../../../shared/directives/has-permission.directive';
-import { CustomerAccountsComponent } from './customer-accounts.component';
-import { CustomerTransactionsComponent } from './customer-transactions.component';
+import { CustomerAccountsComponent } from './tabs/customer-accounts/customer-accounts.component';
+import { CustomerTransactionsComponent } from './tabs/customer-transactions/customer-transactions.component';
 import { AuthService } from '../../../../auth/auth.service';
 import { RealtimeService } from '../../../../../core/services/realtime.service';
 import { BackButtonComponent } from '../../../../../shared/components/ui/back-button/back-button.component';

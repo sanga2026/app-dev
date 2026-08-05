@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { GlobalSettingsService } from '../global/global-settings.service';
-import { SettingType } from '../global/dto/global-setting.dto';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import { SettingType } from '../global-settings/dto/global-setting.dto';
 import { SystemLoggingService } from './system-logging.service';
 
 const HEARTBEAT_KEY = 'SYSTEM_HEARTBEAT_LAST_SEEN';

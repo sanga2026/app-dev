@@ -1,9 +1,9 @@
-// src/modules/access-control/roles.controller.ts
+// src/modules/access-control/role.controller.ts
 
 import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, ParseUUIDPipe, ParseBoolPipe, Query, DefaultValuePipe, ParseIntPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 
-import { RolesService } from './roles.service';
+import { RolesService } from './role.service';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 

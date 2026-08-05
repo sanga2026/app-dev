@@ -17,7 +17,7 @@ import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/op
 import { readListFilters, writeListFilters } from '../../../../../../core/utils/list-filter-sync.util';
 
 // Shared Components
-import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component'; // Ensure path is correct
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component'; // Ensure path is correct
 import { BranchOnboardModalComponent } from '../../../../../../shared/components/modals/branch-onboard-modal/branch-onboard-modal.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 

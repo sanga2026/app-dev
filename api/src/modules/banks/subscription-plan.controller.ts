@@ -12,7 +12,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
 
-import { SubscriptionPlansService } from './subscription-plans.service';
+import { SubscriptionPlansService } from './subscription-plan.service';
 import { CreateSubscriptionPlanDto } from './dto/create-subscription-plan.dto';
 import { UpdateSubscriptionPlanDto } from './dto/update-subscription-plan.dto';
 
@@ -20,7 +20,7 @@ import { UpdateSubscriptionPlanDto } from './dto/update-subscription-plan.dto';
  * Platform subscription plan catalog — a top-level resource (not nested
  * under /banks/:bankId) since a plan isn't owned by any one bank, it's a
  * platform-wide price list every bank subscribes AGAINST. Gated by its own
- * `subscription-plans` permission-matrix resource (05_system_roles.seed.ts,
+ * `subscription-plans` permission-matrix resource (05-system-roles.seed.ts,
  * SUPER_ADMIN only) rather than reusing `banks`.
  *
  * Every method ALSO explicitly asserts `TenantScope.isPlatformUser()` as

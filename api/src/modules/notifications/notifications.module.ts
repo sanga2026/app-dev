@@ -4,7 +4,7 @@ import { NotificationEntity } from './entities/notification.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
-import { GlobalSettingsModule } from '../global/global-settings.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 
 // Same cadence as ChatModule's retention sweep — a Super Admin changing
 // NOTIFICATION_RETENTION_DAYS takes effect on the next tick, not instantly.

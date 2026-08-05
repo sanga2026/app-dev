@@ -14,7 +14,7 @@ import { InterestCreditingService } from './interest-crediting.service';
 import { DepositRenewalService } from './deposit-renewal.service';
 import { AccountsController, BranchAccountsController, BranchTransactionsController, CustomerTransactionsController, AccountsGlobalController, TransactionsGlobalController } from './accounts.controller';
 import { NumberRangeModule } from '../number-ranges/number-range.module';
-import { GlobalSettingsModule } from '../global/global-settings.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 

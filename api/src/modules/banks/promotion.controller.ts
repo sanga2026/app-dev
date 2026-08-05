@@ -12,7 +12,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
 
-import { PromotionsService } from './promotions.service';
+import { PromotionsService } from './promotion.service';
 import { CreatePromotionDto } from './dto/create-promotion.dto';
 import { UpdatePromotionDto } from './dto/update-promotion.dto';
 

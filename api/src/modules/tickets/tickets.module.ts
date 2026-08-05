@@ -5,7 +5,7 @@ import { TicketCommentEntity } from './entities/ticket-comment.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TicketsService } from './tickets.service';
 import { TicketsController } from './tickets.controller';
-import { GlobalSettingsModule } from '../global/global-settings.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({

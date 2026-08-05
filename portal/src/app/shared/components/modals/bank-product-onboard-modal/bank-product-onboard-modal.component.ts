@@ -9,7 +9,7 @@ import { takeUntil, finalize } from 'rxjs/operators';
 
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
-import { ButtonComponent } from '../button/button.component';
+import { ButtonComponent } from '../../ui/button/button.component';
 import { HasPermissionDirective } from '../../../directives/has-permission.directive';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import { getFieldErrorMessage } from '../../../utils/validation.util';

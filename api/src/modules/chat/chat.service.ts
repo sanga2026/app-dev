@@ -4,7 +4,7 @@ import { Repository, IsNull, In, LessThan } from 'typeorm';
 import { ChatMessageEntity } from './entities/chat-message.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { RealtimeGateway } from '../../common/realtime/realtime.gateway';
-import { GlobalSettingsService } from '../global/global-settings.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { SendChatMessageDto } from './dto/send-chat-message.dto';
 import { UpdateChatPreferencesDto } from './dto/update-chat-preferences.dto';
 

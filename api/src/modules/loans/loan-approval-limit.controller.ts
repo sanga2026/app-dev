@@ -7,7 +7,7 @@ import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
-import { LoanApprovalLimitsService } from './loan-approval-limits.service';
+import { LoanApprovalLimitsService } from './loan-approval-limit.service';
 import { CreateLoanApprovalLimitDto, UpdateLoanApprovalLimitDto } from './dto/loan-approval-limit.dto';
 
 /**

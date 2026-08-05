@@ -6,7 +6,7 @@ import { SystemLogsService } from './system-logs.service';
 import { SystemLogsController } from './system-logs.controller';
 import { SystemHeartbeatService } from './system-heartbeat.service';
 import { SystemDbHealthService } from './system-db-health.service';
-import { GlobalSettingsModule } from '../global/global-settings.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 
 // @Global() so SystemLoggingService can be injected from any other module
 // (maker-checker, interest-crediting, etc.) without each of them needing to

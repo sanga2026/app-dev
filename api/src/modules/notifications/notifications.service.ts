@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, LessThan, Repository } from 'typeorm';
 import { NotificationEntity, NotificationType } from './entities/notification.entity';
 import { UserEntity } from '../users/entities/user.entity';
-import { GlobalSettingsService } from '../global/global-settings.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { RealtimeGateway } from '../../common/realtime/realtime.gateway';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 

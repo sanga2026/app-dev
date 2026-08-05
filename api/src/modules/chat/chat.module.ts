@@ -4,7 +4,7 @@ import { ChatMessageEntity } from './entities/chat-message.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { ChatService } from './chat.service';
 import { ChatController } from './chat.controller';
-import { GlobalSettingsModule } from '../global/global-settings.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 
 // How often to re-check the CHAT_HISTORY_RETENTION_DAYS setting and sweep —
 // a plain setInterval instead of @nestjs/schedule (avoids a new dependency

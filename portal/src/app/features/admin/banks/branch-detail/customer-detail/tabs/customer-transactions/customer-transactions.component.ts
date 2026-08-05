@@ -6,14 +6,14 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { TranslateModule } from '@ngx-translate/core';
-import { AuthService } from '../../../../auth/auth.service';
-import { RealtimeService } from '../../../../../core/services/realtime.service';
-import { GlobalSettingsService } from '../../../../../core/services/global-settings.service';
-import { InfiniteScrollDirective } from '../../../../../shared/directives/infinite-scroll.directive';
-import { LoadingSkeletonComponent } from '../../../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
-import { EmptyStateComponent } from '../../../../../shared/components/ui/empty-state/empty-state.component';
-import { RecordCountComponent } from '../../../../../shared/components/ui/record-count/record-count.component';
-import { ReportDownloadMenuComponent } from '../../../../../shared/components/ui/report-download-menu/report-download-menu.component';
+import { AuthService } from '../../../../../../auth/auth.service';
+import { RealtimeService } from '../../../../../../../core/services/realtime.service';
+import { GlobalSettingsService } from '../../../../../../../core/services/global-settings.service';
+import { InfiniteScrollDirective } from '../../../../../../../shared/directives/infinite-scroll.directive';
+import { LoadingSkeletonComponent } from '../../../../../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
+import { EmptyStateComponent } from '../../../../../../../shared/components/ui/empty-state/empty-state.component';
+import { RecordCountComponent } from '../../../../../../../shared/components/ui/record-count/record-count.component';
+import { ReportDownloadMenuComponent } from '../../../../../../../shared/components/ui/report-download-menu/report-download-menu.component';
 
 /**
  * A single customer's transaction history — every CREDIT/DEBIT posted

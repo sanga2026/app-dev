@@ -15,7 +15,7 @@ import { HasPermissionDirective } from '../../../shared/directives/has-permissio
 import { CustomerSearchModalComponent } from '../quick-actions/customer-search-modal.component';
 import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-transaction-modal.component';
 import { CustomerOnboardModalComponent } from '../../../shared/components/modals/customer-onboard-modal/customer-onboard-modal.component';
-import { CustomerAccountsComponent } from '../../admin/banks/branch-detail/customer-detail/customer-accounts.component';
+import { CustomerAccountsComponent } from '../../admin/banks/branch-detail/customer-detail/tabs/customer-accounts/customer-accounts.component';
 import { TxnFlowChartComponent } from '../../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
 import { DonutChartComponent } from '../../../shared/components/charts/donut-chart/donut-chart.component';
 import { TrendAreaChartComponent } from '../../../shared/components/charts/trend-area-chart/trend-area-chart.component';

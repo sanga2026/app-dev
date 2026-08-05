@@ -8,7 +8,7 @@ import { Subject, interval } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { TranslateService } from '@ngx-translate/core';
 
-import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
 import { AuthService } from '../../../../../auth/auth.service'; // 🚀 IMPORT AUTH SERVICE

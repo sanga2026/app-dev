@@ -1,9 +1,9 @@
-// src/modules/access-control/roles.module.ts
+// src/modules/access-control/role.module.ts
 
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { RolesService } from './roles.service';
-import { RolesController } from './roles.controller';
+import { RolesService } from './role.service';
+import { RolesController } from './role.controller';
 import { RoleEntity } from './entities/role.entity';
 import { UserEntity } from '../users/entities/user.entity'; // 👈 Needed for the clone-on-write user migration
 import { RecordLockModule } from '../record-locks/record-lock.module';

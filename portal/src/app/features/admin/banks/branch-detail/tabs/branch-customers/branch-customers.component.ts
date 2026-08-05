@@ -8,7 +8,7 @@ import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/op
 import { readListFilters, writeListFilters } from '../../../../../../core/utils/list-filter-sync.util';
 
 // Shared UI & Modals
-import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { CustomerOnboardModalComponent } from '../../../../../../shared/components/modals/customer-onboard-modal/customer-onboard-modal.component';
 
 // PrimeNG

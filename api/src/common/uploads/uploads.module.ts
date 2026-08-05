@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { UploadsController } from './uploads.controller';
-import { GlobalSettingsModule } from '../../modules/global/global-settings.module';
+import { GlobalSettingsModule } from '../../modules/global-settings/global-settings.module';
 
 @Module({
   imports: [GlobalSettingsModule],

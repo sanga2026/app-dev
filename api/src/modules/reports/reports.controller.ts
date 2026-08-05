@@ -13,7 +13,7 @@ import { toCsv, CsvColumn } from '../../common/utils/csv-export.util';
 /**
  * Bank-wide / branch-wide oversight & compliance reports — L2 (Bank Admin)
  * and L3 (Branch Manager) only, per the already-seeded `reports` permission
- * key (05_system_roles.seed.ts): both get `read`, only Bank Admin/Super
+ * key (05-system-roles.seed.ts): both get `read`, only Bank Admin/Super
  * Admin/Auditor get `export` — Branch Manager can view every report on
  * screen but not download it, matching the seeded matrix exactly. Distinct
  * from the per-account Statement/Passbook/CSV feature in

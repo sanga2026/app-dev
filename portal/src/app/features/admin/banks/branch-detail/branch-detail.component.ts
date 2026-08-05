@@ -10,7 +10,7 @@ import { AuthService } from '../../../auth/auth.service';
 
 // 🚀 Inject Child Tabs as you build them
 import { BranchGeneralComponent } from './tabs/branch-general/branch-general.component';
-import { ButtonComponent } from '../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
 import { ToastModule } from 'primeng/toast';
 import { BranchUsersComponent } from './tabs/branch-users/branch-users.component';
 import { BranchCustomersComponent } from './tabs/branch-customers/branch-customers.component';

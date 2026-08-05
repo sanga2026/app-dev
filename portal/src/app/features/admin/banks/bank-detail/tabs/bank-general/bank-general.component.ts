@@ -11,7 +11,7 @@ import { takeUntil, finalize } from 'rxjs/operators';
 
 import { AppValidators } from '../../../../../../core/utils/app-validators.util';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
-import { ButtonComponent }       from '../../../../../../shared/components/modals/button/button.component';
+import { ButtonComponent }       from '../../../../../../shared/components/ui/button/button.component';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
 import { DigitsOnlyDirective } from '../../../../../../shared/directives/digits-only.directive';
 import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.util';

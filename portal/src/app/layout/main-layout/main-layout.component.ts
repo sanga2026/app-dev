@@ -35,7 +35,7 @@ interface NavItem {
 @Component({
   selector: 'app-layout', standalone: true,
   imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent],
-  templateUrl: './layout.component.html',
+  templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);

@@ -8,7 +8,7 @@ import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/op
 import { readListFilters, writeListFilters } from '../../../../../../core/utils/list-filter-sync.util';
 
 import { TableModule } from 'primeng/table';
-import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { InfiniteScrollDirective } from '../../../../../../shared/directives/infinite-scroll.directive';
 import { RealtimeService } from '../../../../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';

@@ -10,8 +10,8 @@ import { LoanApplicationEntity } from '../loans/entities/loan-application.entity
 import { realizeDepositInterest, realizeLoanAccrual } from './interest-realization.util';
 import { InterestCreditingRunEntity, InterestCreditingRunDetailItem } from './entities/interest-crediting-run.entity';
 import { BankInterestScheduleEntity } from './entities/bank-interest-schedule.entity';
-import { GlobalSettingsService } from '../global/global-settings.service';
-import { SettingType } from '../global/dto/global-setting.dto';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import { SettingType } from '../global-settings/dto/global-setting.dto';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { FeatureAccessService } from '../feature-access/feature-access.service';

@@ -18,7 +18,7 @@ import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
 import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
 import { AssignTicketDto } from './dto/assign-ticket.dto';
 import { buildUploadInterceptorOptions, toUploadedAttachment, resolveMaxUploadBytes, assertWithinUploadLimit } from '../../common/uploads/uploads.util';
-import { GlobalSettingsService } from '../global/global-settings.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
 
 @ApiTags('Support Tickets')
 @ApiBearerAuth()

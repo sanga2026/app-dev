@@ -127,7 +127,7 @@ export class BanksController {
   // no branches/users under it. See BanksService.remove()'s doc comment for
   // the full guard. Deployed/populated tenants must be suspended (above)
   // instead of deleted, so `delete` staying limited to SUPER_ADMIN in the
-  // permission matrix (05_system_roles.seed.ts) is intentional — nobody
+  // permission matrix (05-system-roles.seed.ts) is intentional — nobody
   // needs day-to-day access to a destructive action this narrow in scope.
   @Delete(':id')
   @RequirePermissions('banks', 'delete')

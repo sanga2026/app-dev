@@ -9,7 +9,7 @@ import { BankEntity } from './entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { ApiCallTier, classifyAction } from './constants/api-call-tiers.constant';
-import { PromotionsService } from './promotions.service';
+import { PromotionsService } from './promotion.service';
 import { PromotionDiscountType } from './entities/promotion.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 

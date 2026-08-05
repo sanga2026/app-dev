@@ -12,12 +12,12 @@ import { BankProductEntity } from '../bank-products/entities/bank-product.entity
 import { NumberRangeEntity } from '../number-ranges/entities/number-range.entity';
 import { BanksService } from './banks.service';
 import { BankSubscriptionService } from './bank-subscription.service';
-import { SubscriptionPlansService } from './subscription-plans.service';
-import { PromotionsService } from './promotions.service';
+import { SubscriptionPlansService } from './subscription-plan.service';
+import { PromotionsService } from './promotion.service';
 import { BillingReminderService } from './billing-reminder.service';
 import { BanksController } from './banks.controller';
-import { SubscriptionPlansController } from './subscription-plans.controller';
-import { PromotionsController } from './promotions.controller';
+import { SubscriptionPlansController } from './subscription-plan.controller';
+import { PromotionsController } from './promotion.controller';
 import { UsersModule } from '../users/users.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';

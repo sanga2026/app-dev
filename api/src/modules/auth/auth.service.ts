@@ -16,7 +16,7 @@ import { simplifyUserAgent } from './session/session.util';
 import { LoginDto } from './dto/login.dto';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
-import { GlobalSettingsService } from '../global/global-settings.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
 
 export interface LoginPayload { identifier: string; password: string; }
 

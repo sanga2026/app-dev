@@ -16,7 +16,7 @@ import { AppValidators } from '../../../../../../core/utils/app-validators.util'
 import { scrollToFirstInvalidField } from '../../../../../../core/utils/form-scroll.util';
 import { DROPDOWN_OPTIONS } from '../../../../../../shared/constants/dropdown-options.constant';
 import { roleTypeLabel } from '../../../../../../shared/utils/role-type-label.util';
-import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
 import { DigitsOnlyDirective } from '../../../../../../shared/directives/digits-only.directive';
 import { AuthService } from '../../../../../auth/auth.service';

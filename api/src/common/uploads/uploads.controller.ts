@@ -7,7 +7,7 @@ import { ApiTags, ApiBearerAuth, ApiConsumes, ApiOperation } from '@nestjs/swagg
 import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { UserEntity } from '../../modules/users/entities/user.entity';
-import { GlobalSettingsService } from '../../modules/global/global-settings.service';
+import { GlobalSettingsService } from '../../modules/global-settings/global-settings.service';
 import { buildDynamicContextUploadOptions, toUploadedAttachment, resolveMaxUploadBytes, assertWithinUploadLimit } from './uploads.util';
 
 // Every non-ticket place in the app that lets someone attach a document —

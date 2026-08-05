@@ -1,5 +1,5 @@
 import { Component, Input, OnInit, OnDestroy, inject, signal, ChangeDetectorRef } from '@angular/core';
-import { scrollToFirstInvalidField } from '../../../../../core/utils/form-scroll.util';
+import { scrollToFirstInvalidField } from '../../../../../../../core/utils/form-scroll.util';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -10,14 +10,14 @@ import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { DialogModule }      from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
-import { HasPermissionDirective } from '../../../../../shared/directives/has-permission.directive';
-import { StatusBadgeComponent }   from '../../../../../shared/components/ui/status-badge/status-badge.component';
-import { EmptyStateComponent }    from '../../../../../shared/components/ui/empty-state/empty-state.component';
-import { LoadingSkeletonComponent } from '../../../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
-import { ConfirmModalComponent }  from '../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
-import { RealtimeService } from '../../../../../core/services/realtime.service';
-import { AuthService } from '../../../../auth/auth.service';
-import { formatEnumLabel, isDailyLoanFrequency } from '../../../../../shared/utils/format.util';
+import { HasPermissionDirective } from '../../../../../../../shared/directives/has-permission.directive';
+import { StatusBadgeComponent }   from '../../../../../../../shared/components/ui/status-badge/status-badge.component';
+import { EmptyStateComponent }    from '../../../../../../../shared/components/ui/empty-state/empty-state.component';
+import { LoadingSkeletonComponent } from '../../../../../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
+import { ConfirmModalComponent }  from '../../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { RealtimeService } from '../../../../../../../core/services/realtime.service';
+import { AuthService } from '../../../../../../auth/auth.service';
+import { formatEnumLabel, isDailyLoanFrequency } from '../../../../../../../shared/utils/format.util';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 

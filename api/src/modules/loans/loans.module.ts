@@ -2,7 +2,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoanApplicationEntity } from './entities/loan-application.entity';
-import { LoanOnboardingController } from './controllers/loan-onboarding.controller';
+import { LoanOnboardingController } from './loan-onboarding.controller';
 import { MakerCheckerModule } from '../maker-checker/maker-checker.module';
 
 // --- 1. IMPORT THE MISSING BLUEPRINTS ---
@@ -12,8 +12,8 @@ import { CustomerEntity } from '../customers/entities/customer.entity';
 import { LoanAuditLogEntity } from './entities/loan-audit-log.entity';
 import { AccountEntity } from '../accounting/entities/account.entity';
 import { LoanApprovalLimitEntity } from './entities/loan-approval-limit.entity';
-import { LoanApprovalLimitsService } from './loan-approval-limits.service';
-import { LoanApprovalLimitsController } from './loan-approval-limits.controller';
+import { LoanApprovalLimitsService } from './loan-approval-limit.service';
+import { LoanApprovalLimitsController } from './loan-approval-limit.controller';
 import { UserEntity } from '../users/entities/user.entity';
 import { BankProductModule } from '../bank-products/bank-product.module';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';

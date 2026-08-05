@@ -9,7 +9,7 @@ import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/op
 import { readListFilters, writeListFilters } from '../../../../../../core/utils/list-filter-sync.util';
 
 import { TableModule } from 'primeng/table';
-import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { HasPermissionDirective } from '../../../../..//../shared/directives/has-permission.directive';
 import { InfiniteScrollDirective } from '../../../../../../shared/directives/infinite-scroll.directive';
 import { RoleOnboardModalComponent } from '../../../../../../shared/components/modals/role-onboard-modal/role-onboard-modal.component';

@@ -14,7 +14,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { TooltipModule } from 'primeng/tooltip';
 
-import { ButtonComponent } from '../button/button.component';
+import { ButtonComponent } from '../../ui/button/button.component';
 import { AuthService } from '../../../../features/auth/auth.service';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import {

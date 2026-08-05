@@ -1,4 +1,4 @@
-// src/modules/access-control/roles.service.ts
+// src/modules/access-control/role.service.ts
 
 import { Injectable, Logger, NotFoundException, ForbiddenException, InternalServerErrorException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -266,7 +266,7 @@ async findOne(id: string, user: UserEntity) {
    * check, so this authority can be reassigned via the permission matrix
    * itself (e.g. to a dedicated "Role Administrator" template) without a code
    * change. Only the Super Admin system role carries it by default (seeded in
-   * 05_system_roles.seed.ts) — same effective behavior as before, just
+   * 05-system-roles.seed.ts) — same effective behavior as before, just
    * matrix-driven instead of identity-driven.
    */
   private canGrantAnyPermission(user: UserEntity): boolean {

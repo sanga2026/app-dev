@@ -1,12 +1,12 @@
 import { AppDataSource } from '../../config/data-source';
-import { seedCurrencies } from './01_currencies.seed';
-import { seedCountries } from './02_countries.seed';
-import { seedIndiaStates } from './03_india_states.seed';
-import { seedDocumentTypes } from './04_document_types.seed';
-import { seedSystemRoles } from './05_system_roles.seed';
-import { seedSuperAdminUser } from './06_super_admin.seed';
-import { seedSubscriptionPlans } from './07_subscription_plans.seed';
-import { seedPromotions } from './08_promotions.seed';
+import { seedCurrencies } from './01-currencies.seed';
+import { seedCountries } from './02-countries.seed';
+import { seedIndiaStates } from './03-india-states.seed';
+import { seedDocumentTypes } from './04-document-types.seed';
+import { seedSystemRoles } from './05-system-roles.seed';
+import { seedSuperAdminUser } from './06-super-admin.seed';
+import { seedSubscriptionPlans } from './07-subscription-plans.seed';
+import { seedPromotions } from './08-promotions.seed';
 
 async function runSeeds() {
   console.log('🌱 Initializing database connection...');

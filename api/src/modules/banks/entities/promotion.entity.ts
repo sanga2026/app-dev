@@ -25,7 +25,7 @@ export enum PromotionDiscountType {
  *    Annual, save 15%"). The best-matching active one for the chosen cycle
  *    is applied automatically, no code needed. This is what replicates
  *    today's cycle-discount behavior as data instead of code (see the
- *    08_promotions seed for the two default rows that preserve it).
+ *    08-promotions seed for the two default rows that preserve it).
  *  - `autoApply: false` — a marketing campaign requiring the bank/admin to
  *    explicitly enter `code` at subscribe/change-plan time (e.g.
  *    "LAUNCH2026"). An invalid/expired/ineligible code is rejected

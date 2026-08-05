@@ -21,7 +21,7 @@ import { DocumentTypeEntity } from '../modules/master-data/entities/document-typ
 import { NumberRangeEntity } from '../modules/number-ranges/entities/number-range.entity';
 import { AccessLogEntity } from '../modules/audit/entities/access-log.entity';
 import { SessionEntity } from '../modules/auth/session/entities/session.entity';
-import { GlobalSettingEntity } from '../modules/global/entities/global-setting.entity';
+import { GlobalSettingEntity } from '../modules/global-settings/entities/global-setting.entity';
 import { CountryEntity } from '../modules/geography/entities/country.entity';
 import { StateEntity } from '../modules/geography/entities/state.entity';
 import { TownEntity } from '../modules/geography/entities/town.entity';

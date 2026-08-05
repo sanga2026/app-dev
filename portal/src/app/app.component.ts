@@ -10,7 +10,7 @@ import { OfflineModalComponent } from './shared/components/modals/offline-modal/
   standalone: true,
   imports: [RouterOutlet, OfflineModalComponent, ToastModule],
   providers: [MessageService],
-  templateUrl: './app.html',
+  templateUrl: './app.component.html',
 })
 export class AppComponent { 
   constructor() {

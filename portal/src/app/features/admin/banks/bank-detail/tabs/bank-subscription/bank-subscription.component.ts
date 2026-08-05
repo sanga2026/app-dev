@@ -8,7 +8,7 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 
 import { AuthService } from '../../../../../auth/auth.service';
-import { ButtonComponent } from '../../../../../../shared/components/modals/button/button.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { SubscriptionPlansService } from '../../../../../../shared/services/subscription-plans.service';
 import { PromotionsService } from '../../../../../../shared/services/promotions.service';

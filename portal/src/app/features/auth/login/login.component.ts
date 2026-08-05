@@ -13,7 +13,7 @@ import { AuthService } from '../auth.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ToastModule],
   templateUrl: './login.component.html',
-  styleUrl: './login.scss',
+  styleUrl: './login.component.scss',
 })
 export class LoginComponent {
   private authService    = inject(AuthService);

@@ -13,9 +13,9 @@ import { MakerCheckerModule } from './modules/maker-checker/maker-checker.module
 import { NumberRangeModule } from './modules/number-ranges/number-range.module';
 import { DocumentTypeModule } from './modules/master-data/document-type.module';
 import { BankProductModule } from './modules/bank-products/bank-product.module';
-import { RolesModule } from './modules/access-control/roles.module';
+import { RolesModule } from './modules/access-control/role.module';
 import { AuditModule } from './modules/audit/audit.module';
-import { GlobalSettingsModule } from './modules/global/global-settings.module';
+import { GlobalSettingsModule } from './modules/global-settings/global-settings.module';
 import { FeatureAccessModule } from './modules/feature-access/feature-access.module';
 import { GeographyModule }      from './modules/geography/geography.module';
 import { CurrenciesModule }     from './modules/currencies/currencies.module';
@@ -52,7 +52,7 @@ import { LoanAuditLogEntity } from './modules/loans/entities/loan-audit-log.enti
 import { AccountEntity }       from './modules/accounting/entities/account.entity';
 import { AccountProductEntity } from './modules/account-products/entities/account-product.entity';
 import { RoleEntity } from './modules/access-control/entities/role.entity';
-import { GlobalSettingEntity } from './modules/global/entities/global-setting.entity';
+import { GlobalSettingEntity } from './modules/global-settings/entities/global-setting.entity';
 import { AccessLogEntity } from './modules/audit/entities/access-log.entity';
 import { DataAuditLogEntity } from './modules/audit/entities/data-audit-log.entity';
 import { SessionEntity } from './modules/auth/session/entities/session.entity';

@@ -9,7 +9,7 @@ import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
 import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
-import { GlobalSettingsService } from '../global/global-settings.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 // Response-time commitments — the SLA clock starts the moment a ticket is
