@@ -17,7 +17,6 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-transaction-modal.component';
 import { BackButtonComponent } from '../../../shared/components/ui/back-button/back-button.component';
 import { LoanSettleModalComponent } from '../../../shared/components/modals/loan-settle-modal/loan-settle-modal.component';
-import { LoanRepaymentModalComponent } from '../../../shared/components/modals/loan-repayment-modal/loan-repayment-modal.component';
 import { InterestApplyModalComponent } from '../../../shared/components/modals/interest-apply-modal/interest-apply-modal.component';
 import { timeUntil } from '../../../shared/utils/format.util';
 import { ReportDownloadMenuComponent } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
@@ -46,7 +45,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, LoanRepaymentModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -215,7 +214,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   closurePreview: any = null;
   closurePreviewLoading = false;
   showSettleModal = false;
-  showRepaymentModal = false;
   showInterestApplyModal = false;
 
   /** Always today's figures — the backend defaults `days` to 0 when omitted. */
@@ -230,17 +228,11 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   }
 
   /** Loan settled via the modal — reload the account (status/balance/
-   * closure-preview) AND the transaction list, live, no page refresh needed —
-   * a settlement (full payoff, interest-only, or principal-only) always
-   * posts a real repayment transaction. */
+   * closure-preview) AND the transaction list, live, no page refresh needed.
+   * Covers every path the modal can take: a full payoff/close, a plain
+   * partial repayment, or an interest-only/principal-only settlement — all
+   * of them post a real transaction and all reload the same way. */
   onLoanSettled(_result: any) {
-    this.load();
-    this.loadTransactions();
-  }
-
-  /** Repayment recorded — reload the account (balance/principal outstanding)
-   * and the transaction list so the new entry shows up immediately. */
-  onLoanRepaid() {
     this.load();
     this.loadTransactions();
   }

@@ -12,12 +12,19 @@
         </div>
         <div>
           <p class="font-bold text-slate-900 dark:text-white">{{ 'LOAN_SETTLE_MODAL.HEADER.TITLE' | translate }}</p>
-          <p class="text-xs text-slate-400">{{ 'LOAN_SETTLE_MODAL.HEADER.SUBTITLE' | translate }}</p>
+          <p class="text-xs text-slate-400">{{ (step === 1 ? 'LOAN_SETTLE_MODAL.HEADER.REVIEW_SUBTITLE' : 'LOAN_SETTLE_MODAL.HEADER.SUBTITLE') | translate }}</p>
         </div>
       </div>
-      <button (click)="close()" class="w-8 h-8 rounded-xl bg-white/60 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors">
-        <i class="pi pi-times text-xs"></i>
-      </button>
+      <div class="flex items-center gap-3 shrink-0">
+        <!-- Step dots — same compact two-step indicator style used elsewhere in the app. -->
+        <div *ngIf="!loading && preview" class="flex items-center gap-1.5">
+          <div class="w-1.5 h-1.5 rounded-full transition-all duration-300" [class.bg-red-600]="step === 0" [class.w-4]="step === 0" [class.bg-red-200]="step !== 0" [class.dark:bg-red-900]="step !== 0"></div>
+          <div class="w-1.5 h-1.5 rounded-full transition-all duration-300" [class.bg-red-600]="step === 1" [class.w-4]="step === 1" [class.bg-red-200]="step !== 1" [class.dark:bg-red-900]="step !== 1"></div>
+        </div>
+        <button (click)="close()" class="w-8 h-8 rounded-xl bg-white/60 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+      </div>
     </div>
 
     <div class="overflow-y-auto flex-1 p-5 space-y-4" style="min-height:0;">
@@ -34,9 +41,12 @@
         <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_SETTLE_MODAL.LOADING' | translate }}
       </div>
 
-      <ng-container *ngIf="!loading && preview">
+      <ng-container *ngIf="!loading && preview && step === 0">
 
-        <!-- FULL -->
+        <!-- FULL ("Repayment") — a free-editable amount up to the full
+             payoff figure. Paying the full amount closes the account
+             (same as the old "Full Payoff & Close" option); anything less
+             is a plain repayment that leaves it open. -->
         <button type="button" (click)="mode = 'FULL'"
                 class="w-full text-left p-4 rounded-2xl border-2 transition-all"
                 [class.border-red-500]="mode === 'FULL'" [class.bg-red-50]="mode === 'FULL'" [class.dark:bg-red-900\/10]="mode === 'FULL'"
@@ -45,11 +55,24 @@
             <div class="flex items-center gap-2.5">
               <i class="pi text-lg" [class.pi-check-circle]="mode === 'FULL'" [class.text-red-600]="mode === 'FULL'" [class.pi-circle]="mode !== 'FULL'" [class.text-slate-300]="mode !== 'FULL'"></i>
               <div>
-                <p class="font-semibold text-slate-900 dark:text-white text-sm">{{ 'LOAN_SETTLE_MODAL.OPTIONS.FULL_TITLE' | translate }}</p>
-                <p class="text-[11px] text-slate-400">{{ (preview.foreclosureChargePercent ? 'LOAN_SETTLE_MODAL.OPTIONS.FULL_DESC_WITH_FORECLOSURE' : 'LOAN_SETTLE_MODAL.OPTIONS.FULL_DESC') | translate }}</p>
+                <p class="font-semibold text-slate-900 dark:text-white text-sm">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_TITLE' | translate }}</p>
+                <p class="text-[11px] text-slate-400">{{ (preview.foreclosureChargePercent ? 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_DESC_WITH_FORECLOSURE' : 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_DESC') | translate }}</p>
               </div>
             </div>
             <p class="text-lg font-bold text-red-600 shrink-0">&#8377;{{ preview.totalPayableToClose | number:'1.2-2' }}</p>
+          </div>
+          <div *ngIf="mode === 'FULL'" class="mt-3 pt-3 border-t border-red-200 dark:border-red-800/40 space-y-3" (click)="$event.stopPropagation()">
+            <div>
+              <label class="text-[11px] font-bold text-red-700 dark:text-red-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_AMOUNT_LABEL' | translate: { amount: (preview.totalPayableToClose | number:'1.2-2') } }}</label>
+              <input type="number" [(ngModel)]="repaymentAmount" [ngModelOptions]="{standalone:true}"
+                     [min]="0.01" [max]="preview.totalPayableToClose" (click)="$event.stopPropagation()"
+                     class="mt-1 w-full" [class.border-red-400]="repaymentAmountInvalid" />
+              <p *ngIf="repaymentAmountInvalid" class="text-[11px] text-red-500 mt-1">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_AMOUNT_INVALID' | translate: { amount: (preview.totalPayableToClose | number:'1.2-2') } }}</p>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-red-700 dark:text-red-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_NOTE_LABEL' | translate }}</label>
+              <input type="text" [(ngModel)]="repaymentNote" [ngModelOptions]="{standalone:true}" (click)="$event.stopPropagation()" class="mt-1 w-full" />
+            </div>
           </div>
         </button>
 
@@ -93,21 +116,67 @@
           </div>
         </button>
 
-        <p *ngIf="mode === 'FULL'" class="text-[11px] text-red-500 flex items-center gap-1.5">
+        <p *ngIf="isFullPayoff" class="text-[11px] text-red-500 flex items-center gap-1.5">
           <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'LOAN_SETTLE_MODAL.WARNING' | translate }}
         </p>
 
+      </ng-container>
+
+      <!-- Step 1: Review — nothing is submitted until Confirm here; every
+           figure shown is exactly what submit() will send/what the server
+           already validated the ceiling against on step 0. -->
+      <ng-container *ngIf="!loading && preview && step === 1">
+        <div class="rounded-2xl border-2 p-4 space-y-3"
+             [class.border-red-200]="isFullPayoff" [class.dark:border-red-900\/50]="isFullPayoff"
+             [class.border-slate-200]="!isFullPayoff" [class.dark:border-slate-700]="!isFullPayoff">
+          <div class="flex items-center justify-between">
+            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.REVIEW.OPTION_LABEL' | translate }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">
+              {{ (mode === 'INTEREST_ONLY' ? 'LOAN_SETTLE_MODAL.OPTIONS.INTEREST_TITLE' : mode === 'PRINCIPAL_ONLY' ? 'LOAN_SETTLE_MODAL.OPTIONS.PRINCIPAL_TITLE' : 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_TITLE') | translate }}
+            </p>
+          </div>
+          <div class="flex items-center justify-between">
+            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.REVIEW.AMOUNT_LABEL' | translate }}</p>
+            <p class="text-lg font-bold" [class.text-red-600]="isFullPayoff" [class.text-slate-900]="!isFullPayoff" [class.dark:text-white]="!isFullPayoff">&#8377;{{ reviewAmount | number:'1.2-2' }}</p>
+          </div>
+          <div class="flex items-center justify-between" *ngIf="mode === 'FULL' && repaymentNote">
+            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_NOTE_LABEL' | translate }}</p>
+            <p class="text-sm text-slate-700 dark:text-slate-300 text-right">{{ repaymentNote }}</p>
+          </div>
+          <div class="pt-3 border-t flex items-center gap-2"
+               [class.border-red-200]="isFullPayoff" [class.dark:border-red-900\/50]="isFullPayoff"
+               [class.border-slate-100]="!isFullPayoff" [class.dark:border-slate-800]="!isFullPayoff">
+            <i class="pi text-xs" [class.pi-lock]="isFullPayoff" [class.text-red-500]="isFullPayoff" [class.pi-lock-open]="!isFullPayoff" [class.text-emerald-500]="!isFullPayoff"></i>
+            <p class="text-xs" [class.text-red-600]="isFullPayoff" [class.text-slate-500]="!isFullPayoff" [class.dark:text-slate-400]="!isFullPayoff">
+              {{ (isFullPayoff ? 'LOAN_SETTLE_MODAL.REVIEW.WILL_CLOSE' : 'LOAN_SETTLE_MODAL.REVIEW.STAYS_OPEN') | translate }}
+            </p>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 flex items-center gap-1.5">
+          <i class="pi pi-info-circle text-[10px]"></i> {{ 'LOAN_SETTLE_MODAL.REVIEW.LIVE_NOTE' | translate }}
+        </p>
       </ng-container>
     </div>
 
     <!-- Footer -->
     <div class="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0 bg-slate-50/50 dark:bg-slate-800/30">
-      <button type="button" (click)="close()" class="btn-secondary px-4 py-2 text-sm">{{ 'LOAN_SETTLE_MODAL.BUTTONS.CANCEL' | translate }}</button>
-      <button type="button" (click)="submit()" [disabled]="!preview || saving"
-              class="btn-primary px-5 py-2 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
-        <i *ngIf="saving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ (saving ? 'LOAN_SETTLE_MODAL.BUTTONS.PROCESSING' : mode === 'FULL' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_CLOSE' : mode === 'INTEREST_ONLY' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_INTEREST' : 'LOAN_SETTLE_MODAL.BUTTONS.PAY_PRINCIPAL') | translate }}
-      </button>
+      <ng-container *ngIf="step === 0">
+        <button type="button" (click)="close()" class="btn-secondary px-4 py-2 text-sm">{{ 'LOAN_SETTLE_MODAL.BUTTONS.CANCEL' | translate }}</button>
+        <button type="button" (click)="goToReview()" [disabled]="!preview || currentAmountInvalid"
+                class="btn-primary px-5 py-2 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
+          {{ 'LOAN_SETTLE_MODAL.BUTTONS.REVIEW' | translate }} <i class="pi pi-arrow-right text-xs"></i>
+        </button>
+      </ng-container>
+      <ng-container *ngIf="step === 1">
+        <button type="button" (click)="backToSelect()" [disabled]="saving" class="btn-secondary px-4 py-2 text-sm gap-2">
+          <i class="pi pi-arrow-left text-xs"></i> {{ 'LOAN_SETTLE_MODAL.BUTTONS.BACK' | translate }}
+        </button>
+        <button type="button" (click)="submit()" [disabled]="!preview || saving || currentAmountInvalid"
+                class="btn-primary px-5 py-2 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
+          <i *ngIf="saving" class="pi pi-spin pi-spinner text-xs"></i>
+          {{ (saving ? 'LOAN_SETTLE_MODAL.BUTTONS.PROCESSING' : mode === 'INTEREST_ONLY' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_INTEREST' : mode === 'PRINCIPAL_ONLY' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_PRINCIPAL' : isFullPayoff ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_CLOSE' : 'LOAN_SETTLE_MODAL.BUTTONS.RECORD_REPAYMENT') | translate }}
+        </button>
+      </ng-container>
     </div>
   </div>
 </p-dialog>

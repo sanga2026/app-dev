@@ -13,15 +13,23 @@ import { takeUntil, finalize } from 'rxjs/operators';
 export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
 
 /**
- * "Settle Loan" — three server-computed settlement modes for a disbursed
- * loan. Named for the general action, not "Close Loan Account" — only the
- * FULL mode actually closes the account; INTEREST_ONLY/PRINCIPAL_ONLY are
- * partial repayments that leave it open. The client only ever picks a MODE
- * (and, for INTEREST_ONLY, an optional smaller amount) — every actual rupee
- * figure is computed and re-validated by MakerCheckerService.settleLoan() on
- * the server, never trusted as submitted. See loan-interest.util.ts /
- * maker-checker.service.ts for the accrual math this modal is just a front
- * end for.
+ * "Settle Loan" — also this loan account's Record Repayment surface (the
+ * two used to be separate modals; merged here so a teller has one place to
+ * pay against a loan, whether that's a small partial repayment or paying it
+ * off entirely). Three modes:
+ *  - FULL ("Repayment"): a free-editable amount, defaulted to the full
+ *    payoff figure but reducible to any partial amount. Submitting the FULL
+ *    payoff figure routes through MakerCheckerService.settleLoan()'s FULL
+ *    mode (closes the account, applies any foreclosure charge); any smaller
+ *    amount routes through recordRepayment() instead (interest-then-
+ *    principal, account stays open) — see isFullPayoff()/submit() below.
+ *  - INTEREST_ONLY / PRINCIPAL_ONLY: unchanged server-computed partial
+ *    settlements that leave the account open.
+ * Every actual rupee figure is computed and re-validated server-side —
+ * INTEREST_ONLY's amount and the FULL-mode repayment amount are both
+ * re-checked against a freshly recomputed outstanding figure on submit
+ * (MakerCheckerService.settleLoan()/recordRepayment()), never trusted as
+ * submitted. See loan-interest.util.ts / maker-checker.service.ts.
  */
 @Component({
   selector: 'app-loan-settle-modal',
@@ -48,6 +56,16 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   mode: LoanSettleMode = 'FULL';
   interestAmount = 0;
 
+  /** 0 = choose what/how much to pay, 1 = review the computed effect before
+   * actually submitting — nothing is charged until Confirm on step 1. */
+  step: 0 | 1 = 0;
+
+  // FULL-mode ("Repayment") fields — a plain repayment amount, prefilled to
+  // the full payoff figure so leaving it untouched behaves exactly like the
+  // old dedicated "Full Payoff & Close" option did.
+  repaymentAmount: number | null = null;
+  repaymentNote = '';
+
   ngOnChanges(changes: SimpleChanges) {
     if (changes['visible'] && this.visible) {
       this.loadPreview();
@@ -64,7 +82,10 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
         next: (r) => {
           this.preview = r.data ?? r;
           this.interestAmount = this.preview.interestOutstanding;
+          this.repaymentAmount = this.preview.totalPayableToClose;
+          this.repaymentNote = '';
           this.mode = 'FULL';
+          this.step = 0;
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
@@ -73,14 +94,64 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
       });
   }
 
+  /** True once the FULL-mode amount actually equals the full payoff figure
+   * (a small epsilon absorbs float rounding on the input) — that's the one
+   * case that closes the account instead of just recording a repayment. */
+  get isFullPayoff(): boolean {
+    return this.mode === 'FULL' && !!this.preview && this.repaymentAmount != null
+      && this.repaymentAmount >= this.preview.totalPayableToClose - 0.005;
+  }
+
+  get repaymentAmountInvalid(): boolean {
+    if (this.mode !== 'FULL' || !this.preview) return false;
+    if (this.repaymentAmount == null || !(this.repaymentAmount > 0)) return true;
+    return this.repaymentAmount > this.preview.totalPayableToClose + 0.005;
+  }
+
+  get interestAmountInvalid(): boolean {
+    if (this.mode !== 'INTEREST_ONLY' || !this.preview) return false;
+    if (!(this.interestAmount > 0)) return true;
+    return this.interestAmount > this.preview.interestOutstanding + 0.005;
+  }
+
+  /** Gates moving from step 0 (choose) to step 1 (review) — PRINCIPAL_ONLY
+   * has no editable amount, so it's never invalid. */
+  get currentAmountInvalid(): boolean {
+    if (this.mode === 'FULL') return this.repaymentAmountInvalid;
+    if (this.mode === 'INTEREST_ONLY') return this.interestAmountInvalid;
+    return false;
+  }
+
+  /** The exact amount the review step shows and (for FULL/INTEREST_ONLY)
+   * the same figure submit() sends — PRINCIPAL_ONLY's is always the live
+   * principalOutstanding since that mode has no editable amount. */
+  get reviewAmount(): number {
+    if (!this.preview) return 0;
+    if (this.mode === 'FULL') return this.repaymentAmount ?? 0;
+    if (this.mode === 'INTEREST_ONLY') return this.interestAmount;
+    return this.preview.principalOutstanding;
+  }
+
+  goToReview() {
+    if (!this.preview || this.currentAmountInvalid) return;
+    this.step = 1;
+  }
+
+  backToSelect() {
+    this.step = 0;
+  }
+
   submit() {
     if (!this.preview) return;
+    if (this.currentAmountInvalid) return;
     this.saving = true;
     this.error = null;
-    const body: any = { mode: this.mode };
-    if (this.mode === 'INTEREST_ONLY') body.amount = this.interestAmount;
 
-    this.http.patch<any>(`/maker-checker/settle/${this.loanApplicationId}`, body)
+    const request$ = (this.mode === 'FULL' && !this.isFullPayoff)
+      ? this.http.patch<any>(`/maker-checker/repay/${this.loanApplicationId}`, { amount: this.repaymentAmount, note: this.repaymentNote || undefined })
+      : this.http.patch<any>(`/maker-checker/settle/${this.loanApplicationId}`, this.mode === 'INTEREST_ONLY' ? { mode: this.mode, amount: this.interestAmount } : { mode: this.mode });
+
+    request$
       .pipe(takeUntil(this.destroy$), finalize(() => { this.saving = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (r) => {

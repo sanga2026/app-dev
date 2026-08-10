@@ -125,10 +125,11 @@
     </div>
 
     <!-- Primary/day-to-day actions live in one aligned row here. Settle Loan
-         and Calculate & Apply Interest now sit up on the back-link row
-         instead — they read as page-level actions (close this loan out,
-         true up interest) rather than transactional ones like Record
-         Repayment/Credit/Debit below. -->
+         (which now also covers a plain repayment — see the modal's FULL
+         mode) and Calculate & Apply Interest sit up on the back-link row
+         instead — they read as page-level actions (pay against/close this
+         loan, true up interest) rather than transactional ones like
+         Credit/Debit below, which only ever apply to a deposit account. -->
     <div class="flex flex-wrap items-center gap-2">
       <!-- Deposit accounts: generic Credit/Debit. A loan account never gets
            these — a payment against a loan is always a repayment (interest
@@ -146,13 +147,6 @@
           </button>
         </div>
       </ng-container>
-      <ng-container *appHasPermission="['loans', 'repay']">
-        <button type="button" (click)="showRepaymentModal = true" *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
-                class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-arrow-down text-xs"></i> {{ 'LOAN_APP_DETAIL.RECORD_REPAYMENT' | translate }}
-        </button>
-      </ng-container>
-
       <!-- Closing/freezing an account needs Branch Manager+ authority — Staff
            can open accounts and transact, but not this (see role seed comments). -->
       <ng-container *appHasPermission="['accounting', 'update']">
@@ -326,13 +320,6 @@
   [loanApplicationId]="account.loanApplicationId"
   (settled)="onLoanSettled($event)">
 </app-loan-settle-modal>
-
-<app-loan-repayment-modal
-  *ngIf="account?.loanApplicationId"
-  [(visible)]="showRepaymentModal"
-  [loanApplicationId]="account.loanApplicationId"
-  (repaid)="onLoanRepaid()">
-</app-loan-repayment-modal>
 
 <app-interest-apply-modal
   *ngIf="account"

@@ -3819,13 +3819,17 @@
   "LOAN_SETTLE_MODAL": {
     "HEADER": {
       "TITLE": "Settle Loan",
-      "SUBTITLE": "Every amount below is computed by the server, live"
+      "SUBTITLE": "Every amount below is computed by the server, live",
+      "REVIEW_SUBTITLE": "Review before confirming — nothing is charged yet"
     },
     "LOADING": "Calculating live figures…",
     "OPTIONS": {
-      "FULL_TITLE": "Full Payoff & Close",
-      "FULL_DESC": "Clears principal + interest, then closes the account",
-      "FULL_DESC_WITH_FORECLOSURE": "Clears principal + interest + foreclosure charge, then closes the account",
+      "REPAYMENT_TITLE": "Repayment",
+      "REPAYMENT_DESC": "Enter any amount up to the full payoff figure — paying it in full also closes the account",
+      "REPAYMENT_DESC_WITH_FORECLOSURE": "Enter any amount up to the full payoff figure (includes a foreclosure charge) — paying it in full also closes the account",
+      "REPAYMENT_AMOUNT_LABEL": "Amount to pay (up to ₹{{amount}})",
+      "REPAYMENT_AMOUNT_INVALID": "Enter an amount greater than ₹0 and no more than ₹{{amount}}.",
+      "REPAYMENT_NOTE_LABEL": "Note (optional)",
       "INTEREST_TITLE": "Interest Only",
       "INTEREST_DESC": "Account stays open; principal keeps accruing interest",
       "AMOUNT_LABEL": "Amount to pay (editable, up to ₹{{amount}})",
@@ -3837,8 +3841,18 @@
       "CANCEL": "Cancel",
       "PROCESSING": "Processing…",
       "PAY_CLOSE": "Pay & Close Account",
+      "RECORD_REPAYMENT": "Record Repayment",
       "PAY_INTEREST": "Pay Interest",
-      "PAY_PRINCIPAL": "Pay Principal"
+      "PAY_PRINCIPAL": "Pay Principal",
+      "REVIEW": "Review",
+      "BACK": "Back"
+    },
+    "REVIEW": {
+      "OPTION_LABEL": "Option",
+      "AMOUNT_LABEL": "Amount",
+      "WILL_CLOSE": "This will pay off and close the loan account.",
+      "STAYS_OPEN": "The loan account stays open after this payment.",
+      "LIVE_NOTE": "The final figure the server charges may differ slightly if interest has accrued since this preview loaded — it's always recomputed live at the moment you confirm."
     },
     "ERRORS": {
       "LOAD_FAILED": "Could not load closure figures.",
