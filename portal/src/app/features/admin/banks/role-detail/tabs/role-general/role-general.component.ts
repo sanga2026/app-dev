@@ -16,11 +16,12 @@ import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 import { PERMISSION_RESOURCES, NAVIGATION_RESOURCES } from '../../../../../../shared/models/role.model';
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
+import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
 @Component({
   selector: 'app-role-general',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, HasPermissionDirective, ToastModule, TooltipModule],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, HasPermissionDirective, ToastModule, TooltipModule, AuditTrailComponent],
   templateUrl: './role-general.component.html'
 })
 export class RoleGeneralComponent implements OnInit, OnChanges, OnDestroy {

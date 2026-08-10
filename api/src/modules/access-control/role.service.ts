@@ -206,7 +206,10 @@ export class RolesService {
           { id, bankId: user.bankId } as FindOptionsWhere<RoleEntity>,
         ];
 
-    const role = await this.roleRepo.findOne({ where: whereClause });
+    const role = await this.roleRepo.findOne({
+      where: whereClause,
+      relations: ['creator', 'updater'],
+    });
 
     if (!role) {
       throw new NotFoundException('Role not found or access denied.');
@@ -217,7 +220,10 @@ export class RolesService {
 
   // 📝 3. UPDATE ROLE (Clone-on-Write)
   async update(id: string, dto: UpdateRoleDto, user: UserEntity) {
-    const role = await this.roleRepo.findOne({ where: { id } });
+    const role = await this.roleRepo.findOne({
+      where: { id },
+      relations: ['creator', 'updater'],
+    });
     if (!role) throw new NotFoundException('Role not found.');
 
     // 🛡️ EDIT-LOCK GUARD: someone else has this role open for editing right now.
@@ -328,8 +334,15 @@ export class RolesService {
       );
     }
     role.updatedBy = user.id;
+    // The `updater` relation object loaded above still points at whoever
+    // updated it before this call -- if left attached, TypeORM would derive
+    // the updated_by FK from that stale object on save and silently discard
+    // the scalar assignment just above (same class of bug fixed for
+    // Banks/Branches -- see banks.service.ts/branches.service.ts).
+    delete (role as any).updater;
 
     const saved = await this.roleRepo.save(role);
+    saved.updater = user;
     await this.recordLockService.release('roles', id, user);
     return saved;
   }

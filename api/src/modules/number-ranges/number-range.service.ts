@@ -385,17 +385,23 @@ export class NumberRangeService {
           bankId: true,
           createdAt: true,
           updatedAt: true,
-          // Select specific fields for the updater
+          // Select specific fields for the updater. id/roleType required by
+          // AuditIdentity.resolve() (see audit-identity.util.ts) -- without
+          // roleType the Super-Admin masking check silently never triggers.
           updater: {
+            id: true,
             firstName: true,
             lastName: true,
+            roleType: true,
             role: {
               name: true,
             },
           },
           creator: {
+            id: true,
             firstName: true,
             lastName: true,
+            roleType: true,
             role: { name: true },
           },
         },
@@ -586,14 +592,19 @@ export class NumberRangeService {
             name: true,
           },
           creator: {
+            id: true,
             firstName: true,
             lastName: true,
+            roleType: true,
             role: { name: true },
           },
-          // Pull the last person who modified the range
+          // Pull the last person who modified the range. id/roleType
+          // required by AuditIdentity.resolve() -- see audit-identity.util.ts.
           updater: {
+            id: true,
             firstName: true,
             lastName: true,
+            roleType: true,
             role: {
               name: true,
             },

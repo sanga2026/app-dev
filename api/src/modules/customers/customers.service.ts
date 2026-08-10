@@ -562,8 +562,11 @@ export class CustomersService {
         .addSelect(['bank.id', 'bank.name'])
         .leftJoin('customer.branch', 'branch')
         .addSelect(['branch.id', 'branch.name', 'branch.ifsc'])
+        // id/roleType required by AuditIdentity.resolve() (see
+        // audit-identity.util.ts) -- without roleType the Super-Admin
+        // masking check silently never triggers.
         .leftJoin('customer.creator', 'creator')
-        .addSelect(['creator.firstName', 'creator.lastName']);
+        .addSelect(['creator.id', 'creator.firstName', 'creator.lastName', 'creator.roleType']);
 
       // 🛡️ 1. MULTI-TENANT ROUTING ISOLATION
       if (!TenantScope.isPlatformUser(user)) {

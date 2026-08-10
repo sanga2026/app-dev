@@ -564,11 +564,13 @@ export class UsersService {
         .addSelect(['branch.name'])
 
         // 3. Self-Joins for Creator and Updater
+        // id/roleType required by AuditIdentity.resolve() -- see the other
+        // fix in this file's findOne() for the full explanation.
         .leftJoin('user.creator', 'creator')
-        .addSelect(['creator.firstName', 'creator.lastName'])
+        .addSelect(['creator.id', 'creator.firstName', 'creator.lastName', 'creator.roleType'])
 
         .leftJoin('user.updater', 'updater')
-        .addSelect(['updater.firstName', 'updater.lastName']);
+        .addSelect(['updater.id', 'updater.firstName', 'updater.lastName', 'updater.roleType']);
 
       // 🛡️ 4. TENANT ISOLATION
       // Now safe because we guaranteed 'requester' exists above
@@ -729,11 +731,16 @@ export class UsersService {
         .leftJoin('user.branch', 'branch')
         .addSelect(['branch.name'])
         .leftJoin('user.creator', 'creator')
-        .addSelect(['creator.firstName', 'creator.lastName'])
+        // id/roleType are required by AuditIdentity.resolve() (see
+        // audit-identity.util.ts) to decide whether this actor should be
+        // masked as "System" -- without roleType the masking check silently
+        // never triggers, the same TypeORM explicit-select gotcha flagged
+        // on the role join above.
+        .addSelect(['creator.id', 'creator.firstName', 'creator.lastName', 'creator.roleType'])
 
         // Join 'users' table again as 'updater'
         .leftJoin('user.updater', 'updater')
-        .addSelect(['updater.firstName', 'updater.lastName'])
+        .addSelect(['updater.id', 'updater.firstName', 'updater.lastName', 'updater.roleType'])
 
         // Who this user reports to (for the "Reports To" picker's current-value display)
         .leftJoin('user.reportsToUser', 'reportsToUser')
@@ -1004,7 +1011,7 @@ export class UsersService {
           id: userId,
           bankId: bankId, // 👈 Strict Tenant Lock
         },
-        relations: ['role', 'reportsToUser'], // Vital for the UI Role Badges + "Reports To" picker
+        relations: ['role', 'reportsToUser', 'creator', 'updater'], // Vital for the UI Role Badges + "Reports To" picker
         select: {
           // 🛡️ Explicitly define selection to ensure password hashes are NEVER sent to the UI
           id: true,
@@ -1039,6 +1046,8 @@ export class UsersService {
             lastName: true,
             username: true,
           },
+          creator: { id: true, firstName: true, lastName: true, roleType: true },
+          updater: { id: true, firstName: true, lastName: true, roleType: true },
         },
       });
 

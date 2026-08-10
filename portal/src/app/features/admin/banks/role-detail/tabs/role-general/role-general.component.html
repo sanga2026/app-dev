@@ -4,7 +4,7 @@
   <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div class="flex-1 min-w-0">
       <ng-container *ngIf="!isEditing">
-        <h2 class="text-xl font-bold text-slate-900 dark:text-white">{{ role.name }}</h2>
+        <h2 class="page-title">{{ role.name }}</h2>
         <p *ngIf="role.description" class="text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">{{ role.description }}</p>
       </ng-container>
       <ng-container *ngIf="isEditing">
@@ -45,7 +45,7 @@
 
     <!-- Sidebar Visibility -->
     <div>
-      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+      <h3 class="subsection-label flex items-center gap-2">
         <i class="pi pi-compass text-slate-400"></i> {{ 'PERMISSIONS.SIDEBAR_VISIBILITY' | translate }}
         <span class="text-[10px] normal-case font-normal text-slate-400">
           — {{ 'PERMISSIONS.SIDEBAR_VISIBILITY_HINT' | translate }}
@@ -89,7 +89,7 @@
 
     <!-- Data Access Privileges -->
     <div>
-      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+      <h3 class="subsection-label flex items-center gap-2">
         <i class="pi pi-shield text-slate-400"></i> {{ 'PERMISSIONS.DATA_ACCESS' | translate }}
         <span class="text-[10px] normal-case font-normal text-slate-400">
           — {{ 'PERMISSIONS.DATA_ACCESS_HINT' | translate }}
@@ -136,6 +136,12 @@
       </div>
     </div>
 
+  </div>
+
+  <!-- Metadata row: created / updated -->
+  <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+    <app-audit-trail label="COMMON.CREATED_BY" [actor]="role.creator" [date]="role.createdAt"></app-audit-trail>
+    <app-audit-trail label="COMMON.UPDATED_BY" [actor]="role.updater" [date]="role.updatedAt"></app-audit-trail>
   </div>
 </form>
 

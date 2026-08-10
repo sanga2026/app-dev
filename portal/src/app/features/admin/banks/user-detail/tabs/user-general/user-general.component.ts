@@ -27,6 +27,7 @@ import { InputSwitchModule } from 'primeng/inputswitch';
 import { CopyButtonComponent } from '../../../../../../shared/components/ui/copy-button/copy-button.component';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { PlatformLanguageService, PlatformLanguage } from '../../../../../../core/services/platform-language.service';
+import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
 interface RoleOption {
   id: string;
@@ -75,7 +76,7 @@ function computeClientHierarchyLevel(
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, DropdownModule, InputSwitchModule, HasPermissionDirective,
-    DigitsOnlyDirective, CopyButtonComponent,
+    DigitsOnlyDirective, CopyButtonComponent, AuditTrailComponent,
   ],
   templateUrl: './user-general.component.html',
 })
