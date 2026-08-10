@@ -14,10 +14,11 @@
     </ng-container>
   </div>
 
-  <!-- Filters + search — one flowing row, hugging its own content (not
-       stretched full-width) instead of two groups pushed to opposite edges
-       with a dead gap between them. Search sits last, so it's always the
-       right-most control in the bar. -->
+  <!-- Filters + search — filters stay compact/left, search pushed flush
+       right via ml-auto. Now that the status/loan-type filters are compact
+       search-selects instead of wide pill buttons, there's real leftover
+       width to give to search rather than a dead gap between two
+       logically-grouped controls. -->
   <div class="card p-4 flex flex-wrap items-center gap-2">
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatus"
@@ -48,7 +49,7 @@
       <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
 
-    <div class="relative w-full sm:w-56">
+    <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
              [placeholder]="'GLOBAL_LOANS.SEARCH_PLACEHOLDER' | translate"

@@ -142,7 +142,13 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     this.query = '';
     this.onChange(null);
     this.onTouchedFn();
-    this.suggestions = [];
+    // Reopen with every option on offer immediately — clearing a value
+    // almost always means "I want to pick a different one", so drop
+    // straight into that instead of making the user click back into the
+    // input first. preventDefault() above already stopped the input from
+    // losing focus when the clear button was pressed.
+    this.showDropdown = true;
+    this.filterSuggestions();
     this.cdr.detectChanges();
   }
 }
