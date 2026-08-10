@@ -47,19 +47,19 @@
       <div *ngIf="closurePreviewLoading" class="text-sm text-slate-400">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.CALCULATING' | translate }}</div>
       <div *ngIf="!closurePreviewLoading && closurePreview" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.PRINCIPAL' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.PRINCIPAL' | translate }}</p>
           <p class="text-base font-black text-slate-900 dark:text-white">₹{{ closurePreview.principalOutstanding | number:'1.2-2' }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.INTEREST' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.INTEREST' | translate }}</p>
           <p class="text-base font-black text-amber-600 dark:text-amber-400">₹{{ closurePreview.interestOutstanding | number:'1.2-2' }}</p>
         </div>
         <div *ngIf="closurePreview.foreclosureCharge > 0">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.FORECLOSURE_CHARGE' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.FORECLOSURE_CHARGE' | translate }}</p>
           <p class="text-base font-black text-red-600 dark:text-red-400">₹{{ closurePreview.foreclosureCharge | number:'1.2-2' }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.TOTAL_PAYABLE' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.TOTAL_PAYABLE' | translate }}</p>
           <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ closurePreview.totalPayableToClose | number:'1.2-2' }}</p>
         </div>
       </div>
@@ -83,19 +83,19 @@
       <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.TITLE' | translate }}</p>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.INTEREST_RATE' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.INTEREST_RATE' | translate }}</p>
           <p class="text-base font-black text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.ACCRUED_LIVE' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.ACCRUED_LIVE' | translate }}</p>
           <p class="text-base font-black text-emerald-600 dark:text-emerald-400">₹{{ account.accruedInterest | number:'1.2-2' }}</p>
         </div>
         <div *ngIf="account.product?.interestPayoutFreq">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.PAYOUT_FREQUENCY' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.PAYOUT_FREQUENCY' | translate }}</p>
           <p class="text-base font-black text-slate-900 dark:text-white">{{ account.product.interestPayoutFreq }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.CURRENT_VALUE' | translate }}</p>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.CURRENT_VALUE' | translate }}</p>
           <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ account.currentValue | number:'1.2-2' }}</p>
         </div>
       </div>
@@ -231,7 +231,7 @@
         <div class="p-5 grid grid-cols-2 sm:grid-cols-3 gap-5">
           <ng-container *ngFor="let row of group.rows">
             <div *ngIf="row.value !== null && row.value !== undefined && row.value !== ''">
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ row.label }}</p>
+              <p class="field-label">{{ row.label }}</p>
               <p class="text-sm font-semibold" [class.font-mono]="row.mono"
                  [class.text-emerald-600]="row.color === 'emerald'" [class.dark:text-emerald-400]="row.color === 'emerald'"
                  [class.text-amber-600]="row.color === 'amber'" [class.dark:text-amber-400]="row.color === 'amber'"

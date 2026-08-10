@@ -222,7 +222,7 @@
 
   <!-- Quick Actions -->
   <div *ngIf="!loading() && quickLinks().length > 0" class="animate-fade-in-up">
-    <p class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Quick Actions</p>
+    <p class="subsection-label">Quick Actions</p>
     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
       <a *ngFor="let link of quickLinks(); let i = index"
          [routerLink]="link.route"

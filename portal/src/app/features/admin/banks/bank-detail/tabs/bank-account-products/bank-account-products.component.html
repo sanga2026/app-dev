@@ -110,7 +110,7 @@
                   {{ getTypeLabel(p.accountType) }}
                 </span>
               </td>
-              <td class="text-sm font-semibold" [class.text-green-600]="p.isActive" [class.dark:text-green-400]="p.isActive" [class.text-gray-400]="!p.isActive">
+              <td class="text-sm font-semibold" [class.text-green-600]="p.isActive" [class.dark:text-green-400]="p.isActive" [class.text-slate-400]="!p.isActive">
                 {{ (p.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </td>
               <td class="text-right">
@@ -1520,7 +1520,7 @@
                      table below (hover for exact figures at any milestone),
                      the growth-trajectory counterpart to the deposit chart. -->
                 <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
-                  <p class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.UNPAID_CHART_TITLE' | translate }}</p>
+                  <p class="subsection-label">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.UNPAID_CHART_TITLE' | translate }}</p>
                   <app-multi-trend-chart [categories]="loanAccrualChartCategories()" [series]="loanAccrualChartSeries()"
                                           [height]="220" emptyLabel="No accrual to chart yet"></app-multi-trend-chart>
                 </div>

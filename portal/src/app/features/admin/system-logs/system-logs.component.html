@@ -1,7 +1,7 @@
 <div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
 
   <div>
-    <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ 'SYSTEM_LOGS.TITLE' | translate }}</h1>
+    <h1 class="page-title">{{ 'SYSTEM_LOGS.TITLE' | translate }}</h1>
     <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">{{ 'SYSTEM_LOGS.SUBTITLE_PLATFORM' | translate }}</p>
     <p class="text-sm text-slate-400 mt-1" *ngIf="isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BANK' | translate }}</p>
     <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BRANCH' | translate }}</p>

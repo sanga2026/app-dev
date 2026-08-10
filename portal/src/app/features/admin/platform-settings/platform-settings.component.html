@@ -1,6 +1,6 @@
 <div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
   <div class="mb-6">
-    <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ 'PLATFORM_SETTINGS.TITLE' | translate }}</h1>
+    <h1 class="page-title">{{ 'PLATFORM_SETTINGS.TITLE' | translate }}</h1>
     <p class="text-sm text-slate-400 mt-1">{{ 'PLATFORM_SETTINGS.SUBTITLE' | translate }}</p>
   </div>
 
@@ -296,7 +296,7 @@
     <div class="flex items-center gap-3 shrink-0">
       <label class="relative inline-flex items-center cursor-pointer" [title]="'PLATFORM_SETTINGS.SESSION_EXPIRY_NEVER' | translate">
         <input type="checkbox" [(ngModel)]="sessionExpiryNever" class="sr-only peer" />
-        <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+        <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
       </label>
       <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 w-12">{{ (sessionExpiryNever ? 'PLATFORM_SETTINGS.SESSION_EXPIRY_NEVER' : 'PLATFORM_SETTINGS.SESSION_EXPIRY_HOURS_LABEL') | translate }}</span>
       <input type="number" min="1" max="8760" [(ngModel)]="sessionExpiryHours" [disabled]="sessionExpiryNever"
