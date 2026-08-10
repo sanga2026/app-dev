@@ -23,14 +23,14 @@
   <!-- Filters + search — compact search-selects left, search flush right. -->
   <div class="card p-4 flex flex-wrap items-center gap-2 mb-4">
     <div class="w-40 shrink-0">
-      <app-search-select [options]="statusFilters" [ngModel]="statusFilter"
+      <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
-                          placeholder="Status"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
     </div>
     <div class="w-40 shrink-0">
-      <app-search-select [options]="deployFilters" [ngModel]="deployFilter"
+      <app-search-select [options]="deploySelectOptions" [ngModel]="deployFilter"
                           (ngModelChange)="setDeployFilter($event ?? '')"
-                          placeholder="Deploy"></app-search-select>
+                          [placeholder]="'BANKS.TABLE.DEPLOY_STATUS' | translate"></app-search-select>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400

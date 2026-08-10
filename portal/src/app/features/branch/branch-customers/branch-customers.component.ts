@@ -7,7 +7,7 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../auth/auth.service';
 import { RealtimeService } from '../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
@@ -18,7 +18,7 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { CustomerOnboardModalComponent } from '../../../shared/components/modals/customer-onboard-modal/customer-onboard-modal.component';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../../core/services/reference-list.service';
-import { SearchSelectComponent } from '../../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-branch-customers',
@@ -33,6 +33,7 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   private http        = inject(HttpClient);
   private globalSettings = inject(GlobalSettingsService);
   private referenceListSvc = inject(ReferenceListService);
+  private translate   = inject(TranslateService);
   readonly cdr        = inject(ChangeDetectorRef);
   readonly router     = inject(Router);
   private route       = inject(ActivatedRoute);
@@ -57,9 +58,13 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
 
   kycStatus = '';
   readonly kycStatusFilters = [
-    { label: 'All', value: '' }, { label: 'Verified', value: 'VERIFIED' }, { label: 'Pending', value: 'PENDING' },
-    { label: 'Rejected', value: 'REJECTED' }, { label: 'Expired', value: 'EXPIRED' },
+    { label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'DROPDOWN_VALUES.KYC.VERIFIED', value: 'VERIFIED' }, { label: 'DROPDOWN_VALUES.KYC.PENDING', value: 'PENDING' },
+    { label: 'DROPDOWN_VALUES.KYC.REJECTED', value: 'REJECTED' }, { label: 'DROPDOWN_VALUES.KYC.EXPIRED', value: 'EXPIRED' },
   ];
+
+  get kycStatusSelectOptions(): SearchSelectOption[] {
+    return this.kycStatusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   showCreateModal = false;
 

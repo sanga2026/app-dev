@@ -23,7 +23,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
 import { MasterDataService } from '../../../../../../shared/services/master-data.service';
-import { SearchSelectComponent } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 interface TabState {
   data: any[]; limit: number; offset: number; hasMore: boolean; isLoading: boolean; searchQuery: string; total: number;
@@ -72,9 +72,13 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
 
   public kycStatus = '';
   public readonly kycStatusFilters = [
-    { label: 'All', value: '' }, { label: 'Verified', value: 'VERIFIED' }, { label: 'Pending', value: 'PENDING' },
-    { label: 'Rejected', value: 'REJECTED' }, { label: 'Expired', value: 'EXPIRED' },
+    { label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'DROPDOWN_VALUES.KYC.VERIFIED', value: 'VERIFIED' }, { label: 'DROPDOWN_VALUES.KYC.PENDING', value: 'PENDING' },
+    { label: 'DROPDOWN_VALUES.KYC.REJECTED', value: 'REJECTED' }, { label: 'DROPDOWN_VALUES.KYC.EXPIRED', value: 'EXPIRED' },
   ];
+
+  get kycStatusSelectOptions(): SearchSelectOption[] {
+    return this.kycStatusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip

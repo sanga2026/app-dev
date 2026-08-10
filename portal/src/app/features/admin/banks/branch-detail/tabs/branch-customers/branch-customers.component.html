@@ -14,9 +14,9 @@
   <!-- Filters + search — compact search-select left, search flush right. -->
   <div class="card p-4 flex flex-wrap items-center gap-2">
     <div class="w-40 shrink-0">
-      <app-search-select [options]="kycStatusFilters" [ngModel]="kycStatus"
+      <app-search-select [options]="kycStatusSelectOptions" [ngModel]="kycStatus"
                           (ngModelChange)="setKycStatusFilter($event ?? '')"
-                          placeholder="KYC Status"></app-search-select>
+                          [placeholder]="'BRANCH_DETAIL.CUSTOMERS.TABLE.KYC_STATUS' | translate"></app-search-select>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400

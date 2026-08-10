@@ -22,7 +22,7 @@ import { InfiniteScrollDirective } from '../../../../../../shared/directives/inf
 import { RealtimeService } from '../../../../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
-import { SearchSelectComponent } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 // 🚀 Removed DialogModule because the shared component handles it now!
 
 interface TabState {
@@ -58,7 +58,11 @@ export class BankUsersComponent implements OnInit, OnDestroy {
   public showUserModal = false;
 
   public statusFilter = '';
-  public readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
+  public readonly statusFilters = [{ label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip

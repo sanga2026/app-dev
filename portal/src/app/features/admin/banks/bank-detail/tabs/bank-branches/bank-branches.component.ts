@@ -11,7 +11,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -30,7 +30,7 @@ import { RealtimeService } from '../../../../../../core/services/realtime.servic
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { DROPDOWN_OPTIONS } from '../../../../../../shared/constants/dropdown-options.constant';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
-import { SearchSelectComponent } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 interface TabState {
   data: any[];
   limit: number;
@@ -72,6 +72,7 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
+  private translate = inject(TranslateService);
 
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
@@ -96,7 +97,11 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   public showBranchModal = false;
 
   public statusFilter = '';
-  public readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
+  public readonly statusFilters = [{ label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip

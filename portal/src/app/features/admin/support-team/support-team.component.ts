@@ -16,7 +16,7 @@ import { RealtimeService } from '../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
-import { SearchSelectComponent } from '../../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-support-team',
@@ -44,7 +44,11 @@ export class SupportTeamComponent implements OnInit, OnDestroy {
   state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
 
   statusFilter = '';
-  readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
+  readonly statusFilters = [{ label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   showAddModal = false;
 

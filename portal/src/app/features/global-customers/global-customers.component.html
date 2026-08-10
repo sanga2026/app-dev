@@ -12,9 +12,9 @@
     <!-- KYC status filter — also what a dashboard KYC Health chart slice
          click-through lands on (via the kycStatus query param). -->
     <div class="w-40 shrink-0">
-      <app-search-select [options]="kycStatusFilters" [ngModel]="kycStatus"
+      <app-search-select [options]="kycStatusSelectOptions" [ngModel]="kycStatus"
                           (ngModelChange)="setKycStatusFilter($event ?? '')"
-                          placeholder="KYC Status"></app-search-select>
+                          [placeholder]="'BRANCH_DETAIL.CUSTOMERS.TABLE.KYC_STATUS' | translate"></app-search-select>
     </div>
     <!-- Bank filter — only meaningful (and only shown) for a platform viewer,
          who otherwise sees every bank mixed together. -->

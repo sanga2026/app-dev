@@ -22,7 +22,7 @@
                           [placeholder]="'MASTER_DATA_PAGE.CATEGORY_LABEL' | translate"></app-search-select>
     </div>
     <div class="w-40 shrink-0">
-      <app-search-select [options]="statusFilters" [ngModel]="activeStatus"
+      <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatus"
                           (ngModelChange)="activeStatus = ($event ?? 'ALL'); applyFilter()"
                           [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
     </div>

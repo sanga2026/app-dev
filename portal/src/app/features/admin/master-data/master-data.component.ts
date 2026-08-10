@@ -68,10 +68,14 @@ export class MasterDataComponent implements OnInit, OnDestroy {
 
   readonly categories = CATEGORIES;
   readonly statusFilters = [
-    { label: 'All', value: 'ALL' },
-    { label: 'Active', value: 'active' },
-    { label: 'Inactive', value: 'inactive' },
+    { label: 'COMMON.FILTERS.ALL', value: 'ALL' },
+    { label: 'COMMON.ACTIVE', value: 'active' },
+    { label: 'COMMON.INACTIVE', value: 'inactive' },
   ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   private titleCase(s: string): string { return s.charAt(0) + s.slice(1).toLowerCase(); }
 

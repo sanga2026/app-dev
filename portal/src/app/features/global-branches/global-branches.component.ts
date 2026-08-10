@@ -17,7 +17,7 @@ import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-ske
 import { BranchOnboardModalComponent } from '../../shared/components/modals/branch-onboard-modal/branch-onboard-modal.component';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
-import { SearchSelectComponent } from '../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 
 /**
  * Cross-bank Branches view — backs the "Branches" sidebar item for platform
@@ -63,7 +63,11 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
   createBankId: string | null = null;
 
   statusFilter = '';
-  readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
+  readonly statusFilters = [{ label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
 

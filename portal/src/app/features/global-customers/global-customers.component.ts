@@ -17,14 +17,14 @@ import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
-import { SearchSelectComponent } from '../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 
 const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'VERIFIED', label: 'Verified' },
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'REJECTED', label: 'Rejected' },
-  { value: 'EXPIRED', label: 'Expired' },
+  { value: '', label: 'COMMON.FILTERS.ALL' },
+  { value: 'VERIFIED', label: 'DROPDOWN_VALUES.KYC.VERIFIED' },
+  { value: 'PENDING', label: 'DROPDOWN_VALUES.KYC.PENDING' },
+  { value: 'REJECTED', label: 'DROPDOWN_VALUES.KYC.REJECTED' },
+  { value: 'EXPIRED', label: 'DROPDOWN_VALUES.KYC.EXPIRED' },
 ];
 
 /**
@@ -65,6 +65,10 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
   selectedBranchId: string | null = null;
   kycStatus = '';
   readonly kycStatusFilters = KYC_STATUS_FILTERS;
+
+  get kycStatusSelectOptions(): SearchSelectOption[] {
+    return this.kycStatusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   /** Bank scope the branch filter searches within — a platform viewer must
    * pick a bank first (BankFilterComponent), a bank viewer is always

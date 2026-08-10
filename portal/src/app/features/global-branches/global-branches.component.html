@@ -30,9 +30,9 @@
   <!-- Filters + search — compact search-select left, search flush right. -->
   <div class="card p-4 flex flex-wrap items-center gap-2">
     <div class="w-40 shrink-0">
-      <app-search-select [options]="statusFilters" [ngModel]="statusFilter"
+      <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
-                          placeholder="Status"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
     </div>
     <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
                       (selectedBankIdChange)="onBankFilterChange($event)"

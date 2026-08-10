@@ -7,7 +7,7 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
@@ -21,7 +21,7 @@ import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
-import { SearchSelectComponent } from '../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-manage-users',
@@ -39,6 +39,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   private realtimeService = inject(RealtimeService);
   private http        = inject(HttpClient);
   private globalSettings = inject(GlobalSettingsService);
+  private translate   = inject(TranslateService);
   readonly cdr        = inject(ChangeDetectorRef);
   readonly router     = inject(Router);
   private route       = inject(ActivatedRoute);
@@ -69,10 +70,14 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   }
 
   readonly statusFilters = [
-    { label: 'All',      value: 'ALL'    },
-    { label: 'Active',   value: 'active' },
-    { label: 'Inactive', value: 'inactive' },
+    { label: 'COMMON.FILTERS.ALL', value: 'ALL'    },
+    { label: 'COMMON.ACTIVE',      value: 'active' },
+    { label: 'COMMON.INACTIVE',    value: 'inactive' },
   ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   ngOnInit() {
     const profile = this.authService.getUserProfile();

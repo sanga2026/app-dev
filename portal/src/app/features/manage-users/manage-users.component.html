@@ -20,7 +20,7 @@
   <!-- Filters + search — compact search-selects left, search flush right. -->
   <div class="card p-4 flex flex-wrap items-center gap-2">
     <div class="w-40 shrink-0">
-      <app-search-select [options]="statusFilters" [ngModel]="activeStatus"
+      <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatus"
                           (ngModelChange)="setStatusFilter($event ?? 'ALL')"
                           [placeholder]="'MANAGE_USERS_PAGE.STATUS_LABEL' | translate"></app-search-select>
     </div>

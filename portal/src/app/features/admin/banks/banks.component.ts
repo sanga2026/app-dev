@@ -97,12 +97,19 @@ export class BanksComponent implements OnInit, OnDestroy {
   /** Fixed system enum (every tenant bank shares Active/Inactive), so a
    * static list is correct here — unlike accountType-style filters. */
   public statusFilter = '';
-  public readonly statusFilters = [{ value: '', label: 'All' }, { value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }];
+  public readonly statusFilters = [{ value: '', label: 'COMMON.FILTERS.ALL' }, { value: 'true', label: 'COMMON.ACTIVE' }, { value: 'false', label: 'COMMON.INACTIVE' }];
   /** Deploy-stage filter — independent of the Active/Inactive status above:
    * a bank can be DRAFT (still being set up, never gone live) or ACTIVE
    * (deployed), regardless of its isActive suspension state. */
   public deployFilter = '';
-  public readonly deployFilters = [{ value: '', label: 'All' }, { value: 'DRAFT', label: 'Draft' }, { value: 'ACTIVE', label: 'Deployed' }];
+  public readonly deployFilters = [{ value: '', label: 'COMMON.FILTERS.ALL' }, { value: 'DRAFT', label: 'BANK_DETAIL.DEPLOY.DRAFT_BADGE' }, { value: 'ACTIVE', label: 'BANK_DETAIL.DEPLOY.ACTIVE_BADGE' }];
+
+  public get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+  public get deploySelectOptions(): SearchSelectOption[] {
+    return this.deployFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   public showOnboardModal = false;
   public currentStepIndex = 0;
