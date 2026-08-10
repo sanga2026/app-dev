@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../../../../../auth/auth.service';
 import { RealtimeService } from '../../../../../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../../../../../core/services/global-settings.service';
@@ -14,6 +14,7 @@ import { LoadingSkeletonComponent } from '../../../../../../../shared/components
 import { EmptyStateComponent } from '../../../../../../../shared/components/ui/empty-state/empty-state.component';
 import { RecordCountComponent } from '../../../../../../../shared/components/ui/record-count/record-count.component';
 import { ReportDownloadMenuComponent } from '../../../../../../../shared/components/ui/report-download-menu/report-download-menu.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../../shared/components/ui/search-select/search-select.component';
 
 /**
  * A single customer's transaction history — every CREDIT/DEBIT posted
@@ -24,7 +25,7 @@ import { ReportDownloadMenuComponent } from '../../../../../../../shared/compone
 @Component({
   selector: 'app-customer-transactions',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, ReportDownloadMenuComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './customer-transactions.component.html',
 })
@@ -38,6 +39,7 @@ export class CustomerTransactionsComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
+  private translate = inject(TranslateService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
   private searchTimer: any;
@@ -46,6 +48,13 @@ export class CustomerTransactionsComponent implements OnInit, OnDestroy {
   readonly limit = this.globalSettings.getDefaultPageSize();
   typeFilters = ['ALL', 'CREDIT', 'DEBIT'];
   activeFilter = 'ALL'; searchQuery = '';
+
+  get typeSelectOptions(): SearchSelectOption[] {
+    return this.typeFilters.map((f) => ({
+      value: f,
+      label: this.translate.instant(f === 'ALL' ? 'GLOBAL_LOANS.STATUS_ALL' : (f === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS')),
+    }));
+  }
 
   ngOnInit() {
     this.fetch();

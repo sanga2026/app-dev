@@ -57,14 +57,10 @@
         </div>
 
         <!-- Status filter — same client-side narrowing as the category pills. -->
-        <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
-          <button *ngFor="let f of statusFilters" type="button" (click)="activeStatusFilter = f.value"
-                  class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
-                  [class.bg-white]="activeStatusFilter === f.value" [class.dark:bg-slate-700]="activeStatusFilter === f.value"
-                  [class.shadow-sm]="activeStatusFilter === f.value" [class.text-slate-900]="activeStatusFilter === f.value"
-                  [class.text-slate-500]="activeStatusFilter !== f.value">
-            {{ f.label | translate }}
-          </button>
+        <div class="w-40 shrink-0">
+          <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatusFilter"
+                              (ngModelChange)="activeStatusFilter = ($event ?? '')"
+                              [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
         </div>
 
         <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"

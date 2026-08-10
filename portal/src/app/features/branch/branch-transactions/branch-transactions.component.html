@@ -7,23 +7,12 @@
     </div>
   </div>
 
-  <!-- Filter tabs + search -->
-  <div class="card p-4 flex flex-col sm:flex-row gap-3">
-    <div class="flex gap-1">
-      <button *ngFor="let f of typeFilters" type="button" (click)="setFilter(f)"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
-              [class.bg-primary-600]="activeFilter === f" [class.text-white]="activeFilter === f"
-              [class.bg-slate-100]="activeFilter !== f" [class.dark:bg-slate-800]="activeFilter !== f"
-              [class.text-slate-500]="activeFilter !== f">
-        {{ (f === 'ALL' ? 'GLOBAL_LOANS.STATUS_ALL' : (f === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS')) | translate }}
-      </button>
-    </div>
-    <div class="relative flex-1">
-      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
-             [placeholder]="'BRANCH_TRANSACTIONS.SEARCH_PLACEHOLDER' | translate"
-             style="padding-left: 2.5rem !important" class="w-full pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700
-                    bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+  <!-- Filters + search — compact search-select left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <div class="w-40 shrink-0">
+      <app-search-select [options]="typeSelectOptions" [ngModel]="activeFilter"
+                          (ngModelChange)="setFilter($event ?? 'ALL')"
+                          [placeholder]="'GLOBAL_LOANS.STATUS_ALL' | translate"></app-search-select>
     </div>
     <app-date-range-filter [dateFrom]="dateFrom" [dateTo]="dateTo" (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
@@ -32,6 +21,14 @@
       <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
     <app-report-download-menu [csvUrl]="exportUrl" [getParams]="buildExportParams" filenamePrefix="branch-transactions"></app-report-download-menu>
+
+    <div class="relative w-full sm:w-64 sm:ml-auto">
+      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
+             [placeholder]="'BRANCH_TRANSACTIONS.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important" class="w-full pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+    </div>
   </div>
 
   <app-loading-skeleton *ngIf="isLoading && transactions.length === 0" [lines]="6"></app-loading-skeleton>

@@ -89,6 +89,10 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
   activeCategory = 'ALL';
   activeStatusFilter = '';
   readonly statusFilters = [{ label: 'BANK_ACCOUNT_PRODUCTS.FILTERS.STATUS_ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
   /** Global-mode-only list filter — distinct from resolvedBank/bankQuery below,
    * which scope the create/edit dialog's own bank picker, not this list. */
   listBankFilter: string | null = null;
