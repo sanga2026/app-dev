@@ -20,9 +20,39 @@
     </div>
   </div>
 
-  <!-- Search — own filter row below the header. -->
-  <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
-    <div class="relative flex-1">
+  <!-- Filters + search — both pill groups left, search right. -->
+  <div class="card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+    <div class="flex flex-col gap-2">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Status</span>
+        <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+                [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
+                [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
+                [class.text-slate-500]="statusFilter !== f.value">
+          {{ f.label }}
+        </button>
+        <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                       hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+          <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+        </button>
+      </div>
+
+      <!-- Deploy-stage filter — independent of Active/Suspended, own line within the same group. -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Deploy</span>
+        <button *ngFor="let f of deployFilters" type="button" (click)="setDeployFilter(f.value)"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+                [class.bg-primary-600]="deployFilter === f.value" [class.text-white]="deployFilter === f.value"
+                [class.bg-slate-100]="deployFilter !== f.value" [class.dark:bg-slate-800]="deployFilter !== f.value"
+                [class.text-slate-500]="deployFilter !== f.value">
+          {{ f.label }}
+        </button>
+      </div>
+    </div>
+
+    <div class="relative w-full lg:w-72 shrink-0">
       <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-primary-500 transition-colors"></i>
       <input type="text" [placeholder]="'BANKS.SEARCH_PLACEHOLDER' | translate" (input)="onSearch($event)" [value]="searchQuery"
         style="padding-left: 2.5rem !important"
@@ -30,35 +60,6 @@
                bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
                outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
     </div>
-    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
-                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-    </button>
-  </div>
-
-  <!-- Status filter — its own row below the search row. -->
-  <div class="flex items-center gap-1.5 flex-wrap mb-2">
-    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Status</span>
-    <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-            [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
-            [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
-            [class.text-slate-500]="statusFilter !== f.value">
-      {{ f.label }}
-    </button>
-  </div>
-
-  <!-- Deploy-stage filter — its own row, independent of Active/Suspended. -->
-  <div class="flex items-center gap-1.5 flex-wrap mb-4">
-    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Deploy</span>
-    <button *ngFor="let f of deployFilters" type="button" (click)="setDeployFilter(f.value)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-            [class.bg-primary-600]="deployFilter === f.value" [class.text-white]="deployFilter === f.value"
-            [class.bg-slate-100]="deployFilter !== f.value" [class.dark:bg-slate-800]="deployFilter !== f.value"
-            [class.text-slate-500]="deployFilter !== f.value">
-      {{ f.label }}
-    </button>
   </div>
 
   <div class="card overflow-hidden [&_.p-datatable]:!bg-transparent [&_.p-datatable-wrapper]:!bg-transparent [&_table]:!bg-transparent [&_.p-datatable-tbody>tr]:!bg-transparent [&_.p-datatable-thead>tr>th]:!bg-slate-50/80 dark:[&_.p-datatable-thead>tr>th]:!bg-slate-800/60 [&_.p-datatable-tbody>tr:hover]:!bg-blue-50/40 dark:[&_.p-datatable-tbody>tr:hover]:!bg-blue-900/10 [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">

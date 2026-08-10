@@ -4,33 +4,34 @@
     <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
       {{ 'BANK_DETAIL.ROLES.TITLE' | translate }}
     </h3>
-    <div class="flex items-center gap-3">
-      <div class="relative hidden sm:block group">
-        <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-blue-500 transition-colors"></i>
-        <input type="text" [placeholder]="'BANK_DETAIL.ROLES.SEARCH_PLACEHOLDER' | translate" (input)="onSearch($event)" [value]="roleState.searchQuery"
-          style="padding-left: 2.5rem !important" class="w-72 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-900 dark:text-white transition-all" />
-      </div>
-      
-      <ng-container *appHasPermission="['roles', 'create']">
-        <app-button variant="primary" icon="pi-plus" [label]="'BANK_DETAIL.ROLES.ADD_BTN' | translate" (onClick)="openCreateModal()"></app-button>
-      </ng-container>
-    </div>
+    <ng-container *appHasPermission="['roles', 'create']">
+      <app-button variant="primary" icon="pi-plus" [label]="'BANK_DETAIL.ROLES.ADD_BTN' | translate" (onClick)="openCreateModal()"></app-button>
+    </ng-container>
   </div>
 
-  <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
-    <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-            [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
-            [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
-            [class.text-slate-500]="statusFilter !== f.value">
-      {{ f.label | translate }}
-    </button>
-    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
-                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all ml-auto">
-      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-    </button>
+  <!-- Filters + search — pills left, search right (moved out of the header row above). -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
+      <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+              [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
+              [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
+              [class.text-slate-500]="statusFilter !== f.value">
+        {{ f.label | translate }}
+      </button>
+      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+      </button>
+    </div>
+
+    <div class="relative w-full sm:w-72 shrink-0 group">
+      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-blue-500 transition-colors"></i>
+      <input type="text" [placeholder]="'BANK_DETAIL.ROLES.SEARCH_PLACEHOLDER' | translate" (input)="onSearch($event)" [value]="roleState.searchQuery"
+        style="padding-left: 2.5rem !important" class="w-full pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-900 dark:text-white transition-all" />
+    </div>
   </div>
 
   <div *ngIf="roleState.data.length > 0" class="flex items-center justify-end">

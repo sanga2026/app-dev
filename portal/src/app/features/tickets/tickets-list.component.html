@@ -12,37 +12,38 @@
     </button>
   </div>
 
-  <!-- Search + priority/bank dropdowns — own row. -->
-  <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
-    <div class="relative flex-1">
-      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()" [placeholder]="'TICKETS_LIST.SEARCH_PLACEHOLDER' | translate"
-             style="padding-left: 2.5rem !important"
-             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
-                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
-                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+  <!-- Filters + search — status pills left, search/dropdowns right. -->
+  <div class="card p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+    <div class="flex gap-1 flex-wrap">
+      <button *ngFor="let s of statusFilters" type="button" (click)="setStatusFilter(s.value)"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all"
+              [class.bg-primary-600]="statusFilter === s.value" [class.text-white]="statusFilter === s.value"
+              [class.bg-slate-100]="statusFilter !== s.value" [class.dark:bg-slate-800]="statusFilter !== s.value"
+              [class.text-slate-500]="statusFilter !== s.value">
+        {{ s.label | translate }}
+      </button>
     </div>
-    <select [(ngModel)]="priorityFilter" (ngModelChange)="applyFilters()" class="w-full sm:w-44 shrink-0">
-      <option value="">{{ 'TICKETS_LIST.ALL_PRIORITIES' | translate }}</option>
-      <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label | translate }}</option>
-    </select>
-    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="bankFilter" (selectedBankIdChange)="onBankFilterChange($event)"></app-bank-filter>
-    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
-                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-    </button>
-  </div>
 
-  <!-- Status filter — its own row below the search/dropdown row. -->
-  <div class="flex gap-1 flex-wrap">
-    <button *ngFor="let s of statusFilters" type="button" (click)="setStatusFilter(s.value)"
-            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all"
-            [class.bg-primary-600]="statusFilter === s.value" [class.text-white]="statusFilter === s.value"
-            [class.bg-slate-100]="statusFilter !== s.value" [class.dark:bg-slate-800]="statusFilter !== s.value"
-            [class.text-slate-500]="statusFilter !== s.value">
-      {{ s.label | translate }}
-    </button>
+    <div class="flex flex-col sm:flex-row gap-3 items-center">
+      <div class="relative w-full sm:w-56">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+        <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()" [placeholder]="'TICKETS_LIST.SEARCH_PLACEHOLDER' | translate"
+               style="padding-left: 2.5rem !important"
+               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+      </div>
+      <select [(ngModel)]="priorityFilter" (ngModelChange)="applyFilters()" class="w-full sm:w-44 shrink-0">
+        <option value="">{{ 'TICKETS_LIST.ALL_PRIORITIES' | translate }}</option>
+        <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label | translate }}</option>
+      </select>
+      <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="bankFilter" (selectedBankIdChange)="onBankFilterChange($event)"></app-bank-filter>
+      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+              class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+      </button>
+    </div>
   </div>
 
   <app-loading-skeleton *ngIf="isLoading" [lines]="6"></app-loading-skeleton>

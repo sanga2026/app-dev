@@ -7,44 +7,47 @@
     </div>
   </div>
 
-  <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
-    <div class="relative flex-1">
-      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-      <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
-             [placeholder]="'GLOBAL_CUSTOMERS.SEARCH_PLACEHOLDER' | translate"
-             style="padding-left: 2.5rem !important"
-             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
-                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
-                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+  <!-- Filters + search — KYC pills left, search/dropdowns right. -->
+  <div class="card p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+    <!-- KYC status filter — also what a dashboard KYC Health chart slice
+         click-through lands on (via the kycStatus query param). -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">KYC Status</span>
+      <button *ngFor="let f of kycStatusFilters" type="button" (click)="setKycStatusFilter(f.value)"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+              [class.bg-primary-600]="kycStatus === f.value" [class.text-white]="kycStatus === f.value"
+              [class.bg-slate-100]="kycStatus !== f.value" [class.dark:bg-slate-800]="kycStatus !== f.value"
+              [class.text-slate-500]="kycStatus !== f.value">
+        {{ f.label }}
+      </button>
+      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+      </button>
     </div>
-    <!-- Bank filter — only meaningful (and only shown) for a platform viewer,
-         who otherwise sees every bank mixed together. -->
-    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
-                      (selectedBankIdChange)="onBankFilterChange($event)"
-                      [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
-    <!-- Branch filter — a Bank Admin narrows within their own bank; a
-         platform viewer needs a bank picked first (branches belong to one bank). -->
-    <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                        (selectedBranchIdChange)="onBranchFilterChange($event)"
-                        placeholder="All Branches"></app-branch-filter>
-    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-            class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
-                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-    </button>
-  </div>
 
-  <!-- KYC status filter — also what a dashboard KYC Health chart slice
-       click-through lands on (via the kycStatus query param). -->
-  <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">KYC Status</span>
-    <button *ngFor="let f of kycStatusFilters" type="button" (click)="setKycStatusFilter(f.value)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-            [class.bg-primary-600]="kycStatus === f.value" [class.text-white]="kycStatus === f.value"
-            [class.bg-slate-100]="kycStatus !== f.value" [class.dark:bg-slate-800]="kycStatus !== f.value"
-            [class.text-slate-500]="kycStatus !== f.value">
-      {{ f.label }}
-    </button>
+    <div class="flex flex-col sm:flex-row gap-3 items-center">
+      <div class="relative w-full sm:w-64">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+        <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
+               [placeholder]="'GLOBAL_CUSTOMERS.SEARCH_PLACEHOLDER' | translate"
+               style="padding-left: 2.5rem !important"
+               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+      </div>
+      <!-- Bank filter — only meaningful (and only shown) for a platform viewer,
+           who otherwise sees every bank mixed together. -->
+      <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+                        (selectedBankIdChange)="onBankFilterChange($event)"
+                        [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+      <!-- Branch filter — a Bank Admin narrows within their own bank; a
+           platform viewer needs a bank picked first (branches belong to one bank). -->
+      <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                          (selectedBranchIdChange)="onBranchFilterChange($event)"
+                          placeholder="All Branches"></app-branch-filter>
+    </div>
   </div>
 
   <app-loading-skeleton *ngIf="state.isLoading && state.data.length === 0" [lines]="6"></app-loading-skeleton>
