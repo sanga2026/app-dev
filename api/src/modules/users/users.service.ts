@@ -12,7 +12,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, In, IsNull, Repository } from 'typeorm';
+import { ILike, IsNull, Repository } from 'typeorm';
 import { randomInt } from 'crypto';
 import { UserEntity } from './entities/user.entity';
 import { BanksService } from '../banks/banks.service';
@@ -1107,6 +1107,8 @@ export class UsersService {
         // 🚀 FIX 1: Trim the Role Object
         // Use leftJoin (not AndSelect) and manually specify the fields we want to pull
         .leftJoin('user.role', 'role')
+        .leftJoin('user.creator', 'creator')
+        .leftJoin('user.updater', 'updater')
         .select([
           'user.id',
           'user.firstName',
@@ -1130,6 +1132,18 @@ export class UsersService {
           'role.id',
           'role.name',
           'role.role', // Only these 3 fields! No permissions JSON.
+        ])
+        // roleType included on both — required for AuditIdentityInterceptor's
+        // masking check to ever trigger at all (see AuditIdentity.resolve()).
+        .addSelect([
+          'creator.id',
+          'creator.firstName',
+          'creator.lastName',
+          'creator.roleType',
+          'updater.id',
+          'updater.firstName',
+          'updater.lastName',
+          'updater.roleType',
         ])
         // L1 (Platform Owner / Super Admin) accounts always have bankId=null —
         // they're never a member of any one tenant. A Bank Admin's mandatory
@@ -1171,49 +1185,19 @@ export class UsersService {
       // 📊 Pagination & Sorting
       query.orderBy('user.createdAt', 'DESC').take(limit).skip(offset);
 
-      // Fetch the raw data
+      // Fetch the raw data — creator/updater are now real joined relations
+      // (see the query above), so AuditIdentityInterceptor masks/trims them
+      // globally exactly like every other creator/updater field in the app.
+      // This replaces a previous hand-rolled UUID->name string transform
+      // that bypassed masking entirely (no roleType fetched, so a Super
+      // Admin's name could never have been hidden) and had its own
+      // formatting bug (a null middleName rendered as the literal string
+      // "null" mid-name).
       const [rawUsers, total] = await query.getManyAndCount();
-
-      // 🚀 FIX 2: Resolve Creator/Updater UUIDs into Human-Readable Names
-      // Step A: Extract all unique UUIDs safely
-      const adminIdsToFetch = [
-        ...new Set([
-          ...rawUsers.map((u) => u.createdBy),
-          ...rawUsers.map((u) => u.updatedBy),
-        ]),
-      ].filter(Boolean); // Filters out nulls/undefined
-
-      const adminDictionary = new Map<string, string>();
-
-      // Step B: Fetch names in one efficient batch query
-      if (adminIdsToFetch.length > 0) {
-        const admins = await this.userRepo.find({
-          where: { id: In(adminIdsToFetch) },
-          select: ['id', 'firstName', 'middleName', 'lastName'],
-        });
-
-        // Step C: Build a fast lookup dictionary
-        admins.forEach((admin) => {
-          adminDictionary.set(
-            admin.id,
-            `${admin.firstName} ${admin.middleName} ${admin.lastName}`,
-          );
-        });
-      }
-
-      // 🚀 FIX 3: Map the final data payload
-      const formattedData = rawUsers.map((user) => {
-        return {
-          ...user,
-          // Swap the UUID for the Name string (or fallback to 'System'/'Unknown' if missing)
-          createdBy: adminDictionary.get(user.createdBy) || 'System',
-          updatedBy: adminDictionary.get(user.updatedBy) || 'System',
-        };
-      });
 
       return {
         success: true,
-        data: formattedData,
+        data: rawUsers,
         meta: {
           total,
           limit,
