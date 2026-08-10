@@ -106,7 +106,7 @@
 
       <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
         <div class="min-w-0">
-          <p class="text-sm font-bold text-slate-900 dark:text-white">{{ 'INTEREST_CREDITING_RUNS.DETAIL.TITLE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'INTEREST_CREDITING_RUNS.DETAIL.TITLE' | translate }}</p>
           <p class="text-xs text-slate-400" *ngIf="selectedRun">{{ selectedRun.runAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
         </div>
         <button type="button" (click)="closeRunDetail()" class="text-slate-400 hover:text-red-500 transition-colors">
@@ -124,14 +124,14 @@
           <div class="grid grid-cols-2 gap-3">
             <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-3">
               <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest">{{ 'INTEREST_CREDITING_RUNS.DETAIL.DEPOSITS_CREDITED' | translate }}</p>
-              <p class="text-lg font-black text-slate-900 dark:text-white mt-1">
+              <p class="text-lg font-bold text-slate-900 dark:text-white mt-1">
                 {{ selectedRun.depositAccountsCredited }}<span class="text-xs font-medium text-slate-400">/{{ selectedRun.depositAccountsChecked }} {{ 'INTEREST_CREDITING_RUNS.DETAIL.CHECKED' | translate }}</span>
               </p>
               <p class="text-xs font-mono text-emerald-700 dark:text-emerald-400">₹{{ selectedRun.totalDepositInterestCredited | number:'1.2-2' }}</p>
             </div>
             <div class="rounded-xl bg-amber-50 dark:bg-amber-900/20 p-3">
               <p class="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest">{{ 'INTEREST_CREDITING_RUNS.DETAIL.LOANS_ACCRUED' | translate }}</p>
-              <p class="text-lg font-black text-slate-900 dark:text-white mt-1">
+              <p class="text-lg font-bold text-slate-900 dark:text-white mt-1">
                 {{ selectedRun.loansAccrued }}<span class="text-xs font-medium text-slate-400">/{{ selectedRun.loansChecked }} {{ 'INTEREST_CREDITING_RUNS.DETAIL.CHECKED' | translate }}</span>
               </p>
               <p class="text-xs font-mono text-amber-700 dark:text-amber-400">₹{{ selectedRun.totalLoanInterestAccrued | number:'1.2-2' }}</p>

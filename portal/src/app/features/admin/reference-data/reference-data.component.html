@@ -43,13 +43,13 @@
         <tr *ngIf="entries().length === 0">
           <td colspan="3" class="py-16 text-center">
             <i class="pi pi-list text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">{{ 'REFERENCE_DATA.EMPTY' | translate }}</p>
+            <p class="font-semibold text-slate-500">{{ 'REFERENCE_DATA.EMPTY' | translate }}</p>
           </td>
         </tr>
         <tr *ngFor="let entry of entries() | slice:0:visibleCount" (click)="openManageDialog(entry)"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group">
           <td>
-            <span class="font-mono font-black text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ entry.value }}</span>
+            <span class="font-mono font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ entry.value }}</span>
             <span class="text-sm text-slate-500 dark:text-slate-400 ml-2">{{ defaultLabel(entry) }}</span>
             <i *ngIf="entry.isProtected" class="pi pi-lock text-slate-400 text-[10px] ml-1.5 cursor-help" [title]="'REFERENCE_DATA.PROTECTED_HINT' | translate"></i>
           </td>
@@ -106,7 +106,7 @@
         <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-plus text-primary-600 dark:text-primary-400"></i>
         </div>
-        <h3 class="font-bold text-slate-900 dark:text-white text-base">
+        <h3 class="font-semibold text-slate-900 dark:text-white text-base">
           {{ 'REFERENCE_DATA.DIALOG_CREATE_TITLE' | translate: { list: ('REFERENCE_DATA.LISTS.' + activeListKey | translate) } }}
         </h3>
       </div>

@@ -32,7 +32,7 @@
   <!-- Scope + status pills — filters at left, own row below the search row. -->
   <div class="flex flex-wrap items-center gap-3">
     <div class="flex gap-1 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1 self-center">{{ 'ROLES_MODULE.FILTERS.SCOPE_LABEL' | translate }}</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1 self-center">{{ 'ROLES_MODULE.FILTERS.SCOPE_LABEL' | translate }}</span>
       <button *ngFor="let f of scopeFilters" type="button"
               (click)="setScopeFilter(f.value)"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -45,7 +45,7 @@
       </button>
     </div>
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
       <button *ngFor="let f of statusFilters" type="button"
               (click)="setStatusFilter(f.value)"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -105,7 +105,7 @@
                    [class.dark:text-blue-400]="role.bankId !== null"></i>
               </div>
               <div>
-                <p class="text-sm font-bold text-slate-900 dark:text-white">{{ role.name }}</p>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ role.name }}</p>
               </div>
             </div>
           </td>

@@ -149,7 +149,7 @@
             <section>
               <div class="flex items-center gap-2 mb-4">
                 <div class="h-1.5 w-1.5 bg-blue-600 rounded-full"></div>
-                <h3 class="font-bold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.PERSONAL' | translate }}</h3>
+                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.PERSONAL' | translate }}</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="space-y-1">
@@ -184,7 +184,7 @@
             <section class="pt-5 border-t border-slate-50 dark:border-slate-700">
               <div class="flex items-center gap-2 mb-3">
                 <div class="h-1.5 w-1.5 bg-purple-500 rounded-full"></div>
-                <h3 class="font-bold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.SYSTEM' | translate }}</h3>
+                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.SYSTEM' | translate }}</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div class="space-y-1">
@@ -204,7 +204,7 @@
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
                   <div class="flex gap-3 items-center">
                     <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-moon text-blue-600 text-xs"></i></div>
-                    <span class="font-bold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.DARK_MODE' | translate }}</span>
+                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.DARK_MODE' | translate }}</span>
                   </div>
                   <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" [(ngModel)]="user.isDarkMode" (ngModelChange)="onThemeChange($event)" class="sr-only peer" />
@@ -215,7 +215,7 @@
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
                   <div class="flex gap-3 items-center">
                     <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-bars text-blue-600 text-xs"></i></div>
-                    <span class="font-bold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.SIDEBAR' | translate }}</span>
+                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.SIDEBAR' | translate }}</span>
                   </div>
                   <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" [(ngModel)]="user.isSidebarCollapsed" (ngModelChange)="onSidebarChange($event)" class="sr-only peer" />
@@ -238,13 +238,13 @@
             <section>
               <div class="flex items-center gap-2 mb-3">
                 <div class="h-1.5 w-1.5 bg-green-500 rounded-full"></div>
-                <h3 class="font-bold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.NOTIFICATIONS' | translate }}</h3>
+                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.NOTIFICATIONS' | translate }}</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
                   <div class="flex gap-3 items-center">
                     <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-envelope text-green-600 text-xs"></i></div>
-                    <span class="font-bold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.EMAIL_ALERTS' | translate }}</span>
+                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.EMAIL_ALERTS' | translate }}</span>
                   </div>
                   <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" [(ngModel)]="user.emailAlerts" (ngModelChange)="onEmailAlertsChange($event)" class="sr-only peer" />
@@ -254,7 +254,7 @@
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
                   <div class="flex gap-3 items-center">
                     <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-mobile text-green-600 text-xs"></i></div>
-                    <span class="font-bold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.SMS_ALERTS' | translate }}</span>
+                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.SMS_ALERTS' | translate }}</span>
                   </div>
                   <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" [(ngModel)]="user.smsAlerts" (ngModelChange)="onSmsAlertsChange($event)" class="sr-only peer" />
@@ -264,7 +264,7 @@
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
                   <div class="flex gap-3 items-center">
                     <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-bell text-green-600 text-xs"></i></div>
-                    <span class="font-bold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.IN_APP_ALERTS' | translate }}</span>
+                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.IN_APP_ALERTS' | translate }}</span>
                   </div>
                   <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" [(ngModel)]="user.inAppAlerts" (ngModelChange)="onInAppAlertsChange($event)" class="sr-only peer" />
@@ -278,7 +278,7 @@
                 <div class="flex items-center justify-between gap-3 mb-2">
                   <div class="flex gap-3 items-center">
                     <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-volume-up text-green-600 text-xs"></i></div>
-                    <span class="font-bold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.NOTIFICATION_SOUND' | translate }}</span>
+                    <span class="font-semibold text-xs text-slate-900 dark:text-white">{{ 'PROFILE.TOGGLES.NOTIFICATION_SOUND' | translate }}</span>
                   </div>
                   <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" [(ngModel)]="user.soundEnabled" class="sr-only peer" />
@@ -310,7 +310,7 @@
             <section class="space-y-5">
               <div class="flex items-center gap-2 mb-4">
                 <div class="h-1.5 w-1.5 bg-red-500 rounded-full"></div>
-                <h3 class="font-bold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECURITY.PASSWORD_TITLE' | translate }}</h3>
+                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECURITY.PASSWORD_TITLE' | translate }}</h3>
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -374,7 +374,7 @@
           <div *ngIf="activeTab === 'sessions'" class="space-y-4 animate-in fade-in duration-300">
             <div class="flex items-center justify-between mb-2">
               <div>
-                <h3 class="font-bold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SESSIONS.TITLE' | translate }}</h3>
+                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SESSIONS.TITLE' | translate }}</h3>
                 <p class="text-[11px] text-slate-500">{{ 'PROFILE.SESSIONS.SUB_TITLE' | translate }}</p>
               </div>
               <div class="flex items-center gap-3">
@@ -438,7 +438,7 @@
           <div *ngIf="activeTab === 'logs'" class="space-y-4 animate-in fade-in duration-300">
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-2">
               <div class="flex items-center gap-3">
-                <h3 class="font-bold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.LOGS.TITLE' | translate }}</h3>
+                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.LOGS.TITLE' | translate }}</h3>
                 <button (click)="refreshLogs()" [disabled]="isLoadingLogs" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 transition-all active:rotate-180 duration-500">
                   <i class="pi pi-refresh text-xs" [ngClass]="{ 'pi-spin': isLoadingLogs }"></i>
                 </button>
@@ -541,7 +541,7 @@
                 {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
                 <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
               </div>
 
@@ -559,7 +559,7 @@
                       {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
                     </div>
                     <div class="min-w-0">
-                      <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
+                      <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
                       <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                     </div>
                   </div>
@@ -582,7 +582,7 @@
               {{ (hierarchyData.self.firstName?.charAt(0) || '') + (hierarchyData.self.lastName?.charAt(0) || '') }}
             </div>
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ hierarchyData.self.firstName }} {{ hierarchyData.self.lastName }}</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ hierarchyData.self.firstName }} {{ hierarchyData.self.lastName }}</p>
               <p class="text-[11px] text-primary-600 dark:text-primary-400 font-semibold truncate">
                 {{ hierarchyData.self.hierarchyLevel ? (hierarchyLevelLabels[hierarchyData.self.hierarchyLevel] | translate) : ('PROFILE.HIERARCHY.NOT_SET' | translate) }}
               </p>
@@ -619,7 +619,7 @@
                           {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
                         </div>
                         <div class="min-w-0">
-                          <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
+                          <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
                           <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                         </div>
                       </div>

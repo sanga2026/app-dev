@@ -95,7 +95,7 @@
              [class.border-violet-200]="c.isInternalNote" [class.bg-violet-50\/50]="c.isInternalNote" [class.dark:bg-violet-900\/10]="c.isInternalNote"
              [class.border-slate-100]="!c.isInternalNote" [class.dark:border-slate-800]="!c.isInternalNote" [class.bg-slate-50\/50]="!c.isInternalNote" [class.dark:bg-slate-800\/40]="!c.isInternalNote">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-sm font-bold text-slate-900 dark:text-white">{{ c.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (c.creator?.firstName + ' ' + c.creator?.lastName) }}</span>
+            <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ c.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (c.creator?.firstName + ' ' + c.creator?.lastName) }}</span>
             <span *ngIf="c.isInternalNote" class="badge badge-purple text-[9px]">{{ 'TICKET_DETAIL.INTERNAL_NOTE' | translate }}</span>
             <span class="text-[11px] text-slate-400">{{ c.createdAt | date: 'MMM d, h:mm a' }}</span>
           </div>

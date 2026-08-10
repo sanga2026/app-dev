@@ -2,7 +2,7 @@
 
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div>
-      <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'BILLING_OVERVIEW.TITLE' | translate }}</h3>
+      <h3 class="section-title">{{ 'BILLING_OVERVIEW.TITLE' | translate }}</h3>
       <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BILLING_OVERVIEW.SUBTITLE' | translate }}</p>
     </div>
     <div class="flex items-center gap-2">
@@ -28,26 +28,26 @@
 
   <div *ngIf="!isLoading && overview as ov" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
     <div class="card p-5">
-      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.TOTAL_BANKS' | translate }}</p>
-      <p class="text-lg font-black text-slate-900 dark:text-white">{{ ov.totalBanks }}</p>
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.TOTAL_BANKS' | translate }}</p>
+      <p class="text-lg font-bold text-slate-900 dark:text-white">{{ ov.totalBanks }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.WITH_SUBSCRIPTION' | translate:{ count: ov.banksWithSubscription } }}</p>
     </div>
 
     <div class="card p-5">
-      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.CHARGED_SO_FAR' | translate }}</p>
-      <p class="text-lg font-black text-slate-900 dark:text-white">{{ formatCurrency(ov.totalChargedSoFar) }}</p>
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.CHARGED_SO_FAR' | translate }}</p>
+      <p class="text-lg font-bold text-slate-900 dark:text-white">{{ formatCurrency(ov.totalChargedSoFar) }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.THIS_CYCLE' | translate }}</p>
     </div>
 
     <div class="card p-5 border-2 border-primary-100 dark:border-primary-900/40">
-      <p class="text-[10px] font-black text-primary-500 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.PROJECTED_REVENUE' | translate }}</p>
-      <p class="text-lg font-black text-primary-600 dark:text-primary-400">{{ formatCurrency(ov.totalProjectedRevenue) }}</p>
+      <p class="text-[10px] font-bold text-primary-500 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.PROJECTED_REVENUE' | translate }}</p>
+      <p class="text-lg font-bold text-primary-600 dark:text-primary-400">{{ formatCurrency(ov.totalProjectedRevenue) }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.ACROSS_ALL_BANKS' | translate }}</p>
     </div>
 
     <div class="card p-5">
-      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION' | translate }}</p>
-      <p class="text-lg font-black text-amber-500">{{ ov.totalBanks - ov.banksWithSubscription }}</p>
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION' | translate }}</p>
+      <p class="text-lg font-bold text-amber-500">{{ ov.totalBanks - ov.banksWithSubscription }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION_HINT' | translate }}</p>
     </div>
   </div>
@@ -55,7 +55,7 @@
   <!-- Per-bank breakdown -->
   <div class="card overflow-hidden">
     <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
         <i class="pi pi-building-columns text-slate-400"></i>
         {{ 'BILLING_OVERVIEW.BY_BANK_TITLE' | translate }}
       </h3>

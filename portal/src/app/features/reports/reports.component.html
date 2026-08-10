@@ -77,7 +77,7 @@
   <div *ngIf="!isLoading && tab === 'INTEREST'">
     <div *ngIf="interestData.length === 0" class="card p-12 text-center">
       <i class="pi pi-percentage text-3xl text-slate-300 block mb-3"></i>
-      <p class="font-bold text-slate-500">{{ 'REPORTS.PAGE.INTEREST.EMPTY' | translate }}</p>
+      <p class="font-semibold text-slate-500">{{ 'REPORTS.PAGE.INTEREST.EMPTY' | translate }}</p>
     </div>
     <div *ngIf="interestData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
@@ -126,7 +126,7 @@
   <div *ngIf="!isLoading && tab === 'LOAN_INTEREST'">
     <div *ngIf="loanInterestData.length === 0" class="card p-12 text-center">
       <i class="pi pi-file text-3xl text-slate-300 block mb-3"></i>
-      <p class="font-bold text-slate-500">{{ 'REPORTS.PAGE.LOAN_INTEREST.EMPTY' | translate }}</p>
+      <p class="font-semibold text-slate-500">{{ 'REPORTS.PAGE.LOAN_INTEREST.EMPTY' | translate }}</p>
       <p class="text-xs text-slate-400 mt-1">{{ 'REPORTS.PAGE.LOAN_INTEREST.EMPTY_HINT' | translate }}</p>
     </div>
     <div *ngIf="loanInterestData.length > 0" class="card overflow-hidden">
@@ -186,7 +186,7 @@
   <div *ngIf="!isLoading && tab === 'NPA'">
     <div *ngIf="npaData.length === 0" class="card p-12 text-center">
       <i class="pi pi-check-circle text-3xl text-emerald-300 block mb-3"></i>
-      <p class="font-bold text-slate-500">{{ 'REPORTS.PAGE.NPA.EMPTY' | translate }}</p>
+      <p class="font-semibold text-slate-500">{{ 'REPORTS.PAGE.NPA.EMPTY' | translate }}</p>
     </div>
     <div *ngIf="npaData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">

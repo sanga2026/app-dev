@@ -35,7 +35,7 @@
   <!-- Category + status pills — filters at left, own row below the search row. -->
   <div class="flex flex-wrap items-center gap-3">
     <div class="flex gap-1 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1 self-center">{{ 'MASTER_DATA_PAGE.CATEGORY_LABEL' | translate }}</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1 self-center">{{ 'MASTER_DATA_PAGE.CATEGORY_LABEL' | translate }}</span>
       <button type="button" (click)="activeCat = ''; applyFilter()"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
               [class.bg-primary-600]="activeCat === ''" [class.text-white]="activeCat === ''"
@@ -48,7 +48,7 @@
               [class.text-slate-500]="activeCat !== cat">{{ cat | titlecase }}</button>
     </div>
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
       <button *ngFor="let f of statusFilters" type="button"
               (click)="activeStatus = f.value; applyFilter()"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -83,13 +83,13 @@
         <tr *ngIf="filtered().length === 0">
           <td colspan="7" class="py-16 text-center">
             <i class="pi pi-file-edit text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">{{ 'MASTER_DATA_PAGE.EMPTY' | translate }}</p>
+            <p class="font-semibold text-slate-500">{{ 'MASTER_DATA_PAGE.EMPTY' | translate }}</p>
           </td>
         </tr>
         <tr *ngFor="let doc of filtered() | slice:0:visibleCount"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
 
-          <td><span class="font-mono font-black text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ doc.id }}</span></td>
+          <td><span class="font-mono font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ doc.id }}</span></td>
           <td class="font-semibold text-slate-900 dark:text-white text-sm">{{ doc.name }}</td>
 
           <td>
@@ -174,7 +174,7 @@
           <i class="pi pi-file-edit text-primary-600 dark:text-primary-400"></i>
         </div>
         <div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ (editing ? 'MASTER_DATA_PAGE.EDIT_TITLE' : 'MASTER_DATA_PAGE.CREATE_TITLE') | translate }}</h3>
+          <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ (editing ? 'MASTER_DATA_PAGE.EDIT_TITLE' : 'MASTER_DATA_PAGE.CREATE_TITLE') | translate }}</h3>
           <p *ngIf="editing" class="text-xs text-slate-400">{{ editing.id }}</p>
         </div>
       </div>

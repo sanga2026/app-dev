@@ -34,7 +34,7 @@
 
   <!-- Status filter — its own row below the search row. -->
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
     <button *ngFor="let f of statusFilters" type="button"
             (click)="activeStatus = f.value; applyFilter()"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -67,14 +67,14 @@
         <tr *ngIf="filtered().length === 0">
           <td colspan="4" class="py-16 text-center">
             <i class="pi pi-dollar text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">{{ 'CURRENCIES_PAGE.EMPTY' | translate }}</p>
+            <p class="font-semibold text-slate-500">{{ 'CURRENCIES_PAGE.EMPTY' | translate }}</p>
           </td>
         </tr>
         <tr *ngFor="let c of filtered() | slice:0:visibleCount" (click)="openManageDialog(c)"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group">
 
           <td>
-            <span class="font-mono font-black text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg text-sm">{{ c.code }}</span>
+            <span class="font-mono font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg text-sm">{{ c.code }}</span>
             <span class="font-semibold text-slate-900 dark:text-white ml-2">{{ resolveLabel(c) }}</span>
           </td>
           <td class="text-2xl font-bold text-slate-700 dark:text-slate-300">{{ c.symbol }}</td>
@@ -133,7 +133,7 @@
         <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-dollar text-primary-600 dark:text-primary-400"></i>
         </div>
-        <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ 'CURRENCIES_PAGE.CREATE_TITLE' | translate }}</h3>
+        <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ 'CURRENCIES_PAGE.CREATE_TITLE' | translate }}</h3>
       </div>
       <button (click)="showCreateDialog = false"
               class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">

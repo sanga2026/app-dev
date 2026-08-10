@@ -75,7 +75,7 @@
 
   <!-- Status filter — its own row below the search row. -->
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
     <button *ngFor="let f of statusFilters" type="button" (click)="activeStatus = f.value; applyFilter()"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="activeStatus === f.value" [class.text-white]="activeStatus === f.value"
@@ -110,7 +110,7 @@
         <tr *ngIf="filtered().length === 0">
           <td [attr.colspan]="activeTab === 'countries' ? 6 : 4" class="py-16 text-center">
             <i class="pi pi-map text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">
+            <p class="font-semibold text-slate-500">
               {{ (!canSeeList() ? ('GEOGRAPHY_PAGE.SELECT_PARENT_FIRST' | translate: { parent: parentLabel() }) : ('GEOGRAPHY_PAGE.NO_ITEMS_FOUND' | translate: { tab: activeTab })) }}
             </p>
           </td>
@@ -200,7 +200,7 @@
           <i class="pi" [class]="tabIcon()"></i>
         </div>
         <div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-base">
+          <h3 class="font-semibold text-slate-900 dark:text-white text-base">
             {{ (editingItem ? 'GEOGRAPHY_PAGE.MODAL_EDIT_TITLE' : 'GEOGRAPHY_PAGE.MODAL_ADD_TITLE') | translate: { tab: tabLabel() } }}
           </h3>
           <p *ngIf="editingItem" class="text-xs text-slate-400">{{ editingItem.name }}</p>

@@ -38,7 +38,7 @@
 
   <div *ngIf="!isLoading && transactions.length === 0" class="card p-12 text-center">
     <i class="pi pi-receipt text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-bold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS' | translate }}</p>
+    <p class="font-semibold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS' | translate }}</p>
   </div>
 
   <div *ngIf="transactions.length > 0" class="card overflow-hidden">

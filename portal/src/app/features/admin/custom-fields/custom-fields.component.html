@@ -33,7 +33,7 @@
   <!-- Status + type pills — own row below the search row. -->
   <div *ngIf="!loading()" class="flex items-center gap-4 flex-wrap">
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
       <button *ngFor="let f of statusFilters" type="button" (click)="statusFilter = f.value"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
               [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
@@ -43,7 +43,7 @@
       </button>
     </div>
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'CUSTOM_FIELDS_MODULE.TYPE_LABEL' | translate }}</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'CUSTOM_FIELDS_MODULE.TYPE_LABEL' | translate }}</span>
       <button *ngFor="let t of typeFilters" type="button" (click)="typeFilter = t.value"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
               [class.bg-primary-600]="typeFilter === t.value" [class.text-white]="typeFilter === t.value"
@@ -77,7 +77,7 @@
         <tr *ngIf="filteredItems().length === 0">
           <td colspan="7" class="py-16 text-center">
             <i class="pi pi-sliders-h text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">{{ (items().length === 0 ? 'CUSTOM_FIELDS_MODULE.EMPTY_STATE.NONE_DEFINED' : 'CUSTOM_FIELDS_MODULE.EMPTY_STATE.NO_MATCH') | translate }}</p>
+            <p class="font-semibold text-slate-500">{{ (items().length === 0 ? 'CUSTOM_FIELDS_MODULE.EMPTY_STATE.NONE_DEFINED' : 'CUSTOM_FIELDS_MODULE.EMPTY_STATE.NO_MATCH') | translate }}</p>
           </td>
         </tr>
         <tr *ngFor="let f of filteredItems() | slice:0:visibleCount" class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
@@ -149,7 +149,7 @@
   <div *ngIf="showDialog" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
       <div>
-        <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ (editing ? 'CUSTOM_FIELDS_MODULE.EDIT_TITLE' : 'CUSTOM_FIELDS_MODULE.ADD_TITLE') | translate }}</h3>
+        <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ (editing ? 'CUSTOM_FIELDS_MODULE.EDIT_TITLE' : 'CUSTOM_FIELDS_MODULE.ADD_TITLE') | translate }}</h3>
         <p class="text-xs text-slate-400">{{ 'CUSTOM_FIELDS_MODULE.APPLIES_TO_CUSTOMER' | translate }}</p>
       </div>
       <button (click)="showDialog = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">

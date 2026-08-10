@@ -1,7 +1,7 @@
     <!-- Header -->
     <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
       <div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">
+        <h3 class="section-title">
           {{ filterCategory === 'LOAN' ? 'Loan Facilities' : 'Deposit Accounts' }}
         </h3>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
@@ -31,7 +31,7 @@
           <i class="pi text-sm" [class]="getTypeIcon(app.loanType)"></i>
         </div>
         <div class="flex-1 min-w-0">
-          <p class="text-sm font-bold text-slate-900 dark:text-white">{{ app.loanType }} &middot; {{ app.loanAmount | number:'1.2-2' }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ app.loanType }} &middot; {{ app.loanAmount | number:'1.2-2' }}</p>
           <p class="text-[11px] text-slate-400">Applied {{ app.createdAt | date:'mediumDate' }}</p>
           <p *ngIf="app.status === 'REJECTED' && app.rejectionReason" class="text-[11px] text-red-500 mt-0.5">Reason: {{ app.rejectionReason }}</p>
         </div>
@@ -79,7 +79,7 @@
           <p class="field-label">
             {{ isLoanAccountType(acc.accountType) ? 'Outstanding Loan Amount' : 'Available Balance' }}
           </p>
-          <p class="text-2xl font-black text-slate-900 dark:text-white">
+          <p class="text-2xl font-bold text-slate-900 dark:text-white">
             <span class="text-base font-semibold mr-1">{{ acc.currency || 'INR' }}</span>
             {{ (isLoanAccountType(acc.accountType) ? acc.totalOutstanding : acc.availableBalance) | number:'1.2-2' }}
           </p>
@@ -92,15 +92,15 @@
         <div *ngIf="!isLoanAccountType(acc.accountType)" class="grid grid-cols-2 gap-2 text-xs">
           <div *ngIf="acc.interestRate">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
-            <p class="font-bold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
           </div>
           <div *ngIf="acc.minimumBalance > 0">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_BALANCE' | translate }}</p>
-            <p class="font-bold text-slate-800 dark:text-slate-200">₹ {{ acc.minimumBalance | number:'1.0-0' }}</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">₹ {{ acc.minimumBalance | number:'1.0-0' }}</p>
           </div>
           <div *ngIf="acc.maturityDate">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MATURITY' | translate }}</p>
-            <p class="font-bold text-slate-800 dark:text-slate-200">{{ acc.maturityDate | date:'mediumDate' }}</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ acc.maturityDate | date:'mediumDate' }}</p>
           </div>
           <div *ngIf="acc.ifscCode">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.IFSC' | translate }}</p>
@@ -112,21 +112,21 @@
         <div *ngIf="isLoanAccountType(acc.accountType)" class="grid grid-cols-2 gap-2 text-xs">
           <div *ngIf="acc.interestRate">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
-            <p class="font-bold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
           </div>
           <div *ngIf="acc.dueDate">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DUE_DATE' | translate }}</p>
-            <p class="font-bold text-slate-800 dark:text-slate-200" [class.text-red-500]="acc.isOverdue">
+            <p class="font-semibold text-slate-800 dark:text-slate-200" [class.text-red-500]="acc.isOverdue">
               {{ acc.dueDate | date:'mediumDate' }}{{ acc.isOverdue ? ('ACCOUNTS.OVERDUE_SUFFIX' | translate) : '' }}
             </p>
           </div>
           <div *ngIf="acc.processingFeeCharged > 0">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PROCESSING_FEE' | translate }}</p>
-            <p class="font-bold text-slate-800 dark:text-slate-200">₹ {{ acc.processingFeeCharged | number:'1.0-0' }}</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">₹ {{ acc.processingFeeCharged | number:'1.0-0' }}</p>
           </div>
           <div *ngIf="acc.penalInterestRate > 0">
             <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PENAL_RATE_OVERDUE' | translate }}</p>
-            <p class="font-bold text-slate-800 dark:text-slate-200">+{{ acc.penalInterestRate }}% p.a.</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">+{{ acc.penalInterestRate }}% p.a.</p>
           </div>
         </div>
 
@@ -172,7 +172,7 @@
             <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
               <i class="pi pi-wallet text-primary-600 dark:text-primary-400"></i>
             </div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white">
+            <h3 class="section-title">
               {{ editing ? 'Edit Account' : 'Open New Account' }}
             </h3>
           </div>
@@ -272,42 +272,42 @@
               <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                 <div *ngIf="selectedProduct.interestRate">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestRate }}% p.a.</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestRate }}% p.a.</p>
                 </div>
                 <div *ngIf="selectedProduct.interestPayoutFreq">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PAYOUT' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestPayoutFreq }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestPayoutFreq }}</p>
                 </div>
                 <div *ngIf="selectedProduct.minimumBalance > 0">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_BALANCE' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.minimumBalance | number:'1.0-0' }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.minimumBalance | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.minimumOpeningAmount > 0">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_OPENING' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.minimumOpeningAmount | number:'1.0-0' }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.minimumOpeningAmount | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.dailyWithdrawalLimit">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DAILY_WITHDRAWAL' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.dailyWithdrawalLimit | number:'1.0-0' }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.dailyWithdrawalLimit | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.defaultTenureMonths">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DEFAULT_TENURE' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.defaultTenureMonths }} {{ 'COMMON.MISC.MONTHS_UNIT' | translate }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedProduct.defaultTenureMonths }} {{ 'COMMON.MISC.MONTHS_UNIT' | translate }}</p>
                 </div>
                 <div *ngIf="selectedProduct.maxLoanAmount">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MAX_LOAN' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.maxLoanAmount | number:'1.0-0' }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.maxLoanAmount | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.currency !== 'INR'">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CURRENCY' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.currency }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedProduct.currency }}</p>
                 </div>
                 <!-- Only called out when non-default (Calendar Boundary) —
                      Full Period is the vast majority case and would just be
                      noise here; see accrual-period.util.ts on the backend. -->
                 <div *ngIf="selectedProduct.accrualTimingMode === 'CALENDAR_BOUNDARY'">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_POSTING' | translate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ 'ACCOUNTS.CALENDAR_BOUNDARY' | translate }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ 'ACCOUNTS.CALENDAR_BOUNDARY' | translate }}</p>
                 </div>
               </div>
               <p class="text-[11px] text-primary-600 dark:text-primary-400 mt-3 flex items-center gap-1">
@@ -530,7 +530,7 @@
               [style]="{ width: '420px' }" [showHeader]="false" contentStyleClass="p-0 bg-transparent">
       <div *ngIf="showStatusDialog"
            class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in p-6 space-y-4">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNTS.UPDATE_STATUS_TITLE' | translate }}</h3>
+        <h3 class="section-title">{{ 'ACCOUNTS.UPDATE_STATUS_TITLE' | translate }}</h3>
         <p class="text-sm text-slate-500">
           {{ 'ACCOUNTS.ACCOUNT_COLON' | translate }} <span class="font-mono font-bold">{{ selectedAccount?.accountNumber }}</span>
         </p>
@@ -577,7 +577,7 @@
             <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
               <i class="pi pi-file text-primary-600 dark:text-primary-400"></i>
             </div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'LOAN_APPLICATION.MODAL_TITLE' | translate }}</h3>
+            <h3 class="section-title">{{ 'LOAN_APPLICATION.MODAL_TITLE' | translate }}</h3>
           </div>
           <button (click)="showApplyLoanDialog = false"
                   class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
@@ -645,19 +645,19 @@
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
               <div>
                 <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.INTEREST_RATE' | translate }}</p>
-                <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedLoanProduct.interestRate }}% p.a.</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedLoanProduct.interestRate }}% p.a.</p>
               </div>
               <div>
                 <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.ACCRUAL_FREQUENCY' | translate }}</p>
-                <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatEnumLabel(selectedLoanProduct.compoundingFreq) }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">{{ formatEnumLabel(selectedLoanProduct.compoundingFreq) }}</p>
               </div>
               <div>
                 <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.AMOUNT_RANGE' | translate }}</p>
-                <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatAmountRange(selectedLoanProduct.minLoanAmount, selectedLoanProduct.maxLoanAmount) }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">{{ formatAmountRange(selectedLoanProduct.minLoanAmount, selectedLoanProduct.maxLoanAmount) }}</p>
               </div>
               <div>
                 <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.TERM_RANGE' | translate }}</p>
-                <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatTenureRange(selectedLoanProduct.minTenureMonths, selectedLoanProduct.maxTenureMonths, selectedLoanProduct.compoundingFreq) }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">{{ formatTenureRange(selectedLoanProduct.minTenureMonths, selectedLoanProduct.maxTenureMonths, selectedLoanProduct.compoundingFreq) }}</p>
               </div>
             </div>
 
@@ -675,7 +675,7 @@
               </div>
               <div>
                 <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.NET_TO_WALLET' | translate }}</p>
-                <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ computedNetToWallet() | number:'1.2-2' }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ computedNetToWallet() | number:'1.2-2' }}</p>
               </div>
               <div *ngIf="computedDueDate() as dueDate">
                 <p class="text-slate-400 font-medium inline-flex items-center gap-1">
@@ -683,7 +683,7 @@
                   <i class="pi pi-info-circle text-[9px] cursor-help"
                      [pTooltip]="'TOOLTIPS.LOAN_DUE_DATE_ESTIMATE' | translate" tooltipPosition="top"></i>
                 </p>
-                <p class="font-bold text-slate-800 dark:text-slate-200">{{ dueDate | date:'mediumDate' }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">{{ dueDate | date:'mediumDate' }}</p>
               </div>
             </div>
             <p *ngIf="selectedLoanProduct.penalInterestRate > 0" class="text-[11px] text-red-500 mt-2 flex items-center gap-1.5">

@@ -18,7 +18,7 @@
        [class.border-primary-400]="isEditing"
        [class.dark:border-primary-600]="isEditing">
     <div class="flex items-center gap-4">
-      <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-black text-xl shadow-sm"
+      <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold text-xl shadow-sm"
            [class.bg-gradient-to-br]="true"
            [class.from-emerald-500]="!isLoanType"
            [class.to-teal-600]="!isLoanType"
@@ -198,7 +198,7 @@
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
             <i class="pi pi-tag text-slate-400 text-sm"></i>
-            <p class="text-xs font-black text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SECTIONS.PRODUCT_IDENTITY' | translate }}</p>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SECTIONS.PRODUCT_IDENTITY' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-2 gap-4">
             <div class="form-group col-span-2 md:col-span-1">
@@ -255,7 +255,7 @@
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-blue-50/60 dark:bg-blue-900/10 border-b border-blue-100 dark:border-blue-900/40 flex items-center gap-2">
             <i class="pi pi-wallet text-blue-400 text-sm"></i>
-            <p class="text-xs font-black text-blue-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_BALANCE_RULES' | translate }}</p>
+            <p class="text-xs font-bold text-blue-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_BALANCE_RULES' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-3 gap-4">
             <div class="form-group !mb-0">
@@ -298,7 +298,7 @@
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-emerald-50/60 dark:bg-emerald-900/10 border-b border-emerald-100 dark:border-emerald-900/40 flex items-center gap-2">
             <i class="pi pi-percentage text-emerald-500 text-sm"></i>
-            <p class="text-xs font-black text-emerald-600 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_INTEREST_CONFIG' | translate }}</p>
+            <p class="text-xs font-bold text-emerald-600 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_INTEREST_CONFIG' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-2 gap-4">
             <div class="form-group !mb-0">
@@ -365,7 +365,7 @@
         <div *ngIf="isDepositWithTenure || isLoanType" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
             <i class="pi pi-clock text-slate-400 text-sm"></i>
-            <p class="text-xs font-black text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_TENURE' | translate }}</p>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_TENURE' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-3 gap-4">
             <div class="form-group !mb-0">
@@ -395,7 +395,7 @@
         <div *ngIf="isDepositWithTenure" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
             <i class="pi pi-refresh text-slate-400 text-sm"></i>
-            <p class="text-xs font-black text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_RENEWAL' | translate }}</p>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_RENEWAL' | translate }}</p>
           </div>
           <div class="p-5 space-y-3">
             <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none hover:border-primary-300 transition-colors">
@@ -422,7 +422,7 @@
         <div *ngIf="isLoanType" class="bg-white dark:bg-slate-900 rounded-2xl border border-red-100 dark:border-red-900/40 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-red-50/60 dark:bg-red-900/10 border-b border-red-100 dark:border-red-900/40 flex items-center gap-2">
             <i class="pi pi-credit-card text-red-400 text-sm"></i>
-            <p class="text-xs font-black text-red-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_LOAN_PARAMETERS' | translate }}</p>
+            <p class="text-xs font-bold text-red-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_LOAN_PARAMETERS' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-2 gap-4">
             <div class="form-group !mb-0">
@@ -498,7 +498,7 @@
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden" *ngIf="!isLoanType">
           <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
             <i class="pi pi-arrow-right-arrow-left text-slate-400 text-sm"></i>
-            <p class="text-xs font-black text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_TRANSACTION_LIMITS' | translate }}</p>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_TRANSACTION_LIMITS' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-3 gap-4">
             <div class="form-group !mb-0">
@@ -529,7 +529,7 @@
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
             <i class="pi pi-check-square text-slate-400 text-sm"></i>
-            <p class="text-xs font-black text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SECTIONS.ELIGIBILITY_FEATURES' | translate }}</p>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SECTIONS.ELIGIBILITY_FEATURES' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-2 gap-4">
             <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"
@@ -686,7 +686,7 @@
           <div class="rounded-xl overflow-hidden">
             <div class="bg-gradient-to-r from-emerald-600 to-teal-600 p-4">
               <p class="text-emerald-100 text-[10px] font-bold uppercase tracking-widest">{{ (simResults.compFreqChosen ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT_SIMPLE') | translate }}</p>
-              <p class="text-3xl font-black text-white mt-1">&#8377;{{ depositHeroMaturityAmount() | number:'1.0-0' }}</p>
+              <p class="text-3xl font-bold text-white mt-1">&#8377;{{ depositHeroMaturityAmount() | number:'1.0-0' }}</p>
               <p class="text-emerald-100 text-xs mt-1">
                 {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_PLUS_INTEREST' | translate: { principal: (simAmount | number:'1.0-0'), interest: (depositHeroInterest() | number:'1.0-0') } }}
               </p>
@@ -697,7 +697,7 @@
             <div class="grid grid-cols-2 divide-x divide-slate-100 bg-white dark:bg-slate-900 border border-t-0 border-slate-200 dark:border-slate-700 rounded-b-xl">
               <div class="p-3 text-center">
                 <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.INTEREST_EARNED' | translate }}</p>
-                <p class="text-base font-black text-emerald-600 mt-0.5">&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
+                <p class="text-base font-bold text-emerald-600 mt-0.5">&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
                 <p class="text-[10px] text-slate-400">{{ simResults.compFreqChosen ? ('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COMPOUNDING_SUFFIX' | translate: { freq: simResults.compFreq }) : ('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_INTEREST_LABEL' | translate) }}</p>
               </div>
               <div class="p-3 text-center">
@@ -706,7 +706,7 @@
                   <i class="pi pi-info-circle text-slate-400 text-[9px] cursor-help"
                      [pTooltip]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.EFF_ANNUAL_RATE_TOOLTIP' | translate" tooltipPosition="top"></i>
                 </p>
-                <p class="text-base font-black text-violet-600 mt-0.5">{{ (simResults.compFreqChosen ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
+                <p class="text-base font-bold text-violet-600 mt-0.5">{{ (simResults.compFreqChosen ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
                 <p class="text-[10px] text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.VS_NOMINAL' | translate: { rate: form.get('interestRate')?.value } }}</p>
               </div>
             </div>
@@ -730,16 +730,16 @@
                already IS the simple-interest figure). -->
           <div *ngIf="simResults.compFreqChosen && simResults.simpleInterestAmount != null" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
-              <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_VS_COMPOUNDING_TITLE' | translate }}</p>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_VS_COMPOUNDING_TITLE' | translate }}</p>
             </div>
             <div class="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800">
               <div class="p-3 text-center">
                 <p class="text-[9px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.IF_SIMPLE' | translate }}</p>
-                <p class="text-base font-black text-slate-500 mt-0.5">&#8377;{{ simResults.simpleInterestAmount | number:'1.0-0' }}</p>
+                <p class="text-base font-bold text-slate-500 mt-0.5">&#8377;{{ simResults.simpleInterestAmount | number:'1.0-0' }}</p>
               </div>
               <div class="p-3 text-center bg-emerald-50/50 dark:bg-emerald-900/10">
                 <p class="text-[9px] font-bold text-emerald-600 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ACTUAL_COMPOUNDING' | translate }}</p>
-                <p class="text-base font-black text-emerald-600 mt-0.5">&#8377;{{ simResults.totalInterest | number:'1.0-0' }}</p>
+                <p class="text-base font-bold text-emerald-600 mt-0.5">&#8377;{{ simResults.totalInterest | number:'1.0-0' }}</p>
               </div>
             </div>
             <div class="px-4 py-2 bg-emerald-50 dark:bg-emerald-900/20 border-t border-emerald-100 dark:border-emerald-900/40 text-[10px] text-emerald-700 dark:text-emerald-300">
@@ -749,29 +749,29 @@
           <!-- Senior citizen -->
           <div *ngIf="simResults.seniorExtra>0" class="bg-teal-50 rounded-xl border border-teal-200 overflow-hidden">
             <div class="px-4 py-2.5 bg-teal-100/60 border-b border-teal-200">
-              <p class="text-[10px] font-black text-teal-700 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SENIOR_CITIZEN_BADGE' | translate: { extra: simResults.seniorExtra } }}</p>
+              <p class="text-[10px] font-bold text-teal-700 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SENIOR_CITIZEN_BADGE' | translate: { extra: simResults.seniorExtra } }}</p>
             </div>
             <div class="grid grid-cols-3 divide-x divide-teal-100">
               <div class="p-3 text-center">
                 <p class="text-[10px] text-teal-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.REGULAR_LABEL' | translate }}</p>
-                <p class="text-sm font-black text-slate-700 dark:text-slate-200">{{ form.get('interestRate')?.value }}%</p>
+                <p class="text-sm font-bold text-slate-700 dark:text-slate-200">{{ form.get('interestRate')?.value }}%</p>
                 <p class="text-[10px] text-slate-500">&#8377;{{ simResults.maturityAmount|number:'1.0-0' }}</p>
               </div>
               <div class="p-3 text-center bg-teal-50">
                 <p class="text-[10px] text-teal-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SENIOR_LABEL' | translate }}</p>
-                <p class="text-sm font-black text-teal-700">{{ (+(form.get('interestRate')?.value||0)+simResults.seniorExtra).toFixed(2) }}%</p>
+                <p class="text-sm font-bold text-teal-700">{{ (+(form.get('interestRate')?.value||0)+simResults.seniorExtra).toFixed(2) }}%</p>
                 <p class="text-[10px] font-bold text-teal-600">&#8377;{{ simResults.seniorMaturityAmount|number:'1.0-0' }}</p>
               </div>
               <div class="p-3 text-center">
                 <p class="text-[10px] text-teal-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.EXTRA_LABEL' | translate }}</p>
-                <p class="text-sm font-black text-emerald-600">+&#8377;{{ simResults.seniorExtra2|number:'1.0-0' }}</p>
+                <p class="text-sm font-bold text-emerald-600">+&#8377;{{ simResults.seniorExtra2|number:'1.0-0' }}</p>
                 <p class="text-[10px] text-slate-500">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.BENEFIT_LABEL' | translate }}</p>
               </div>
             </div>
           </div>
           <!-- Year growth chart — interactive (hover for exact figures) -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">{{ (simResults.compFreqChosen ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.YEAR_GROWTH_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.GROWTH_SIMPLE_TITLE') | translate }}</p>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">{{ (simResults.compFreqChosen ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.YEAR_GROWTH_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.GROWTH_SIMPLE_TITLE') | translate }}</p>
             <app-multi-trend-chart [categories]="depositGrowthChartCategories()" [series]="depositGrowthChartSeries()"
                                     [height]="180" emptyLabel="No growth to chart yet"></app-multi-trend-chart>
           </div>
@@ -785,7 +785,7 @@
             <div class="bg-gradient-to-r from-red-600 to-rose-600 p-4">
               <div class="text-center">
                 <p class="text-red-100 text-[10px] font-bold uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOTAL_PAYABLE_TO_CLOSE' | translate: { days: simClosureDays } }}</p>
-                <p class="text-2xl font-black text-white mt-1 break-all leading-none">&#8377;{{ simResults.totalPayableToClose | number:'1.2-2' }}</p>
+                <p class="text-2xl font-bold text-white mt-1 break-all leading-none">&#8377;{{ simResults.totalPayableToClose | number:'1.2-2' }}</p>
               </div>
               <p class="text-red-100 text-xs mt-2 text-center">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ACCRUAL_AT_RATE' | translate: { freq: (simResults.compFreq | titlecase), rate: form.get('interestRate')?.value } }}</p>
               <p *ngIf="simResults.dueDate" class="text-red-100 text-[10px] mt-2 text-center border-t border-white/15 pt-2">
@@ -801,22 +801,22 @@
             <div class="grid grid-cols-3 divide-x divide-slate-100 bg-white dark:bg-slate-900 border border-t-0 border-slate-200 rounded-b-xl">
               <div class="p-3 text-center">
                 <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_LABEL' | translate }}</p>
-                <p class="text-sm font-black text-blue-600 mt-0.5">&#8377;{{ simAmount|number:'1.0-0' }}</p>
+                <p class="text-sm font-bold text-blue-600 mt-0.5">&#8377;{{ simAmount|number:'1.0-0' }}</p>
               </div>
               <div class="p-3 text-center">
                 <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.INTEREST_DAYS_LABEL' | translate: { days: simClosureDays } }}</p>
-                <p class="text-sm font-black text-red-600 mt-0.5">&#8377;{{ simResults.closureInterest|number:'1.2-2' }}</p>
+                <p class="text-sm font-bold text-red-600 mt-0.5">&#8377;{{ simResults.closureInterest|number:'1.2-2' }}</p>
               </div>
               <div class="p-3 text-center">
                 <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.FORECLOSURE_LABEL' | translate }}</p>
-                <p class="text-sm font-black text-amber-600 mt-0.5">&#8377;{{ simResults.forecloseFee|number:'1.0-0' }}</p>
+                <p class="text-sm font-bold text-amber-600 mt-0.5">&#8377;{{ simResults.forecloseFee|number:'1.0-0' }}</p>
               </div>
             </div>
           </div>
           <!-- Charges at disbursement -->
           <div *ngIf="simResults.processingFee>0||simResults.shareCredit>0" class="bg-amber-50 rounded-xl border border-amber-200 overflow-hidden">
             <div class="px-4 py-2.5 bg-amber-100/60 border-b border-amber-200">
-              <p class="text-[10px] font-black text-amber-700 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CHARGES_AT_DISBURSEMENT' | translate }}</p>
+              <p class="text-[10px] font-bold text-amber-700 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CHARGES_AT_DISBURSEMENT' | translate }}</p>
             </div>
             <div class="p-4 space-y-3">
               <div *ngIf="simResults.processingFee>0" class="flex items-center justify-between text-xs">
@@ -843,14 +843,14 @@
           </div>
           <!-- Accrual-over-time chart — interactive counterpart to the table below -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAYOFF_GROWS_TITLE' | translate }}</p>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAYOFF_GROWS_TITLE' | translate }}</p>
             <app-multi-trend-chart [categories]="loanAccrualChartCategories()" [series]="loanAccrualChartSeries()"
                                     [height]="180" emptyLabel="No accrual to chart yet"></app-multi-trend-chart>
           </div>
           <!-- Accrual-over-time table -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.UNPAID_TABLE_TITLE' | translate }}</p>
+              <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.UNPAID_TABLE_TITLE' | translate }}</p>
             </div>
             <table class="w-full">
               <thead><tr class="border-b border-slate-100 bg-slate-50/50">

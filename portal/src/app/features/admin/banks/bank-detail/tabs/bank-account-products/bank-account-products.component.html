@@ -1,7 +1,7 @@
     <!-- Header -->
     <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
       <div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ (isGlobalMode ? 'BANK_ACCOUNT_PRODUCTS.TITLE_GLOBAL' : 'BANK_ACCOUNT_PRODUCTS.TITLE_BANK') | translate }}</h3>
+        <h3 class="section-title">{{ (isGlobalMode ? 'BANK_ACCOUNT_PRODUCTS.TITLE_GLOBAL' : 'BANK_ACCOUNT_PRODUCTS.TITLE_BANK') | translate }}</h3>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           {{ (isGlobalMode ? 'BANK_ACCOUNT_PRODUCTS.SUBTITLE_GLOBAL' : 'BANK_ACCOUNT_PRODUCTS.SUBTITLE_BANK') | translate }}
         </p>
@@ -1143,7 +1143,7 @@
                   <i class="pi pi-calculator text-violet-600 dark:text-violet-400 text-lg"></i>
                 </div>
                 <div>
-                  <p class="font-bold text-slate-900 dark:text-white text-base">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.TITLE' | translate }}</p>
+                  <p class="font-semibold text-slate-900 dark:text-white text-base">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.TITLE' | translate }}</p>
                   <p class="text-xs text-slate-400">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SUBTITLE' | translate }}</p>
                 </div>
               </div>
@@ -1199,7 +1199,7 @@
 
               <!-- Sim inputs -->
               <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
-                <p class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
                   {{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.INPUTS_TITLE' | translate }}
                   <i *ngIf="simLoading" class="pi pi-spin pi-spinner text-primary-500 text-xs normal-case tracking-normal font-normal" [title]="'BANK_ACCOUNT_PRODUCTS.SIMULATOR.RECALCULATING' | translate"></i>
                 </p>
@@ -1292,7 +1292,7 @@
                 <div class="rounded-2xl overflow-hidden shadow-sm">
                   <div class="bg-gradient-to-r from-emerald-600 to-teal-600 p-6">
                     <p class="text-emerald-100 text-xs font-bold uppercase tracking-widest">{{ (simResults.compFreqChosen ? 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.MATURITY_AMOUNT' : 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.MATURITY_AMOUNT_SIMPLE') | translate }}</p>
-                    <p class="text-5xl font-black text-white mt-2">&#8377;{{ depositHeroMaturityAmount() | number:'1.0-0' }}</p>
+                    <p class="text-5xl font-bold text-white mt-2">&#8377;{{ depositHeroMaturityAmount() | number:'1.0-0' }}</p>
                     <p class="text-emerald-100 mt-2">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PRINCIPAL_PLUS_INTEREST' | translate: { principal: (simAmount | number:'1.0-0'), interest: (depositHeroInterest() | number:'1.0-0') } }}</p>
                     <div *ngIf="simResults.maturityDate" class="flex items-center justify-center gap-2 mt-4 pt-3 border-t border-white/15">
                       <i class="pi pi-calendar text-emerald-100 text-xs"></i>
@@ -1305,7 +1305,7 @@
                   <div class="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 border border-t-0 border-slate-200 dark:border-slate-700 rounded-b-2xl">
                     <div class="p-4 text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.INTEREST_EARNED' | translate }}</p>
-                      <p class="text-lg font-black text-emerald-600 mt-1">&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
+                      <p class="text-lg font-bold text-emerald-600 mt-1">&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
                       <p class="text-[10px] text-slate-400 mt-0.5">{{ simResults.compFreqChosen ? ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.COMPOUNDING_SUFFIX' | translate: { freq: simResults.compFreq }) : ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.SIMPLE_INTEREST_LABEL' | translate) }}</p>
                     </div>
                     <div class="p-4 text-center">
@@ -1314,7 +1314,7 @@
                         <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help"
                            [pTooltip]="'BANK_ACCOUNT_PRODUCTS.SIMULATOR.EFF_ANNUAL_RATE_TOOLTIP' | translate" tooltipPosition="top"></i>
                       </p>
-                      <p class="text-lg font-black text-violet-600 mt-1">{{ (simResults.compFreqChosen ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
+                      <p class="text-lg font-bold text-violet-600 mt-1">{{ (simResults.compFreqChosen ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
                       <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.VS_NOMINAL' | translate: { rate: form.get('interestRate')?.value } }}</p>
                     </div>
                   </div>
@@ -1346,17 +1346,17 @@
                      worth for this rate/frequency/tenure combination. -->
                 <div *ngIf="simResults.compFreqChosen && simResults.simpleInterestAmount != null" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
                   <div class="px-5 py-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
-                    <p class="text-xs font-black text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SIMPLE_VS_COMPOUNDING_TITLE' | translate }}</p>
+                    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SIMPLE_VS_COMPOUNDING_TITLE' | translate }}</p>
                   </div>
                   <div class="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800">
                     <div class="p-5 text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.IF_SIMPLE_INTEREST' | translate }}</p>
-                      <p class="text-xl font-black text-slate-500 mt-1">&#8377;{{ simResults.simpleInterestAmount | number:'1.0-0' }}</p>
+                      <p class="text-xl font-bold text-slate-500 mt-1">&#8377;{{ simResults.simpleInterestAmount | number:'1.0-0' }}</p>
                       <p class="text-[10px] text-slate-400 mt-1">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SIMPLE_INTEREST_NOTE' | translate }}</p>
                     </div>
                     <div class="p-5 text-center bg-emerald-50/50 dark:bg-emerald-900/10">
                       <p class="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.YOUR_PRODUCT_COMPOUNDING' | translate: { freq: (simResults.compFreq | titlecase) } }}</p>
-                      <p class="text-xl font-black text-emerald-600 mt-1">&#8377;{{ simResults.totalInterest | number:'1.0-0' }}</p>
+                      <p class="text-xl font-bold text-emerald-600 mt-1">&#8377;{{ simResults.totalInterest | number:'1.0-0' }}</p>
                       <p class="text-[10px] text-emerald-600 mt-1 font-semibold">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.ACTUAL_EARNS_NOTE' | translate }}</p>
                     </div>
                   </div>
@@ -1370,22 +1370,22 @@
                 <!-- Senior citizen -->
                 <div *ngIf="simResults.seniorExtra > 0" class="bg-teal-50 dark:bg-teal-900/20 rounded-2xl border border-teal-200 overflow-hidden">
                   <div class="px-5 py-3 bg-teal-100/60 border-b border-teal-200">
-                    <p class="text-xs font-black text-teal-700 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SENIOR_CITIZEN_SPECIAL_RATE' | translate: { extra: simResults.seniorExtra } }}</p>
+                    <p class="text-xs font-bold text-teal-700 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SENIOR_CITIZEN_SPECIAL_RATE' | translate: { extra: simResults.seniorExtra } }}</p>
                   </div>
                   <div class="grid grid-cols-3 divide-x divide-teal-100">
                     <div class="p-5 text-center">
                       <p class="text-xs text-teal-600 font-semibold mb-1">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.REGULAR_RATE' | translate }}</p>
-                      <p class="text-2xl font-black text-slate-700">{{ form.get('interestRate')?.value }}%</p>
+                      <p class="text-2xl font-bold text-slate-700">{{ form.get('interestRate')?.value }}%</p>
                       <p class="text-sm text-slate-500 mt-1">&#8377;{{ simResults.maturityAmount | number:'1.0-0' }}</p>
                     </div>
                     <div class="p-5 text-center bg-teal-50">
                       <p class="text-xs text-teal-600 font-semibold mb-1">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SENIOR_RATE' | translate }}</p>
-                      <p class="text-2xl font-black text-teal-700">{{ (+(form.get('interestRate')?.value || 0) + simResults.seniorExtra).toFixed(2) }}%</p>
+                      <p class="text-2xl font-bold text-teal-700">{{ (+(form.get('interestRate')?.value || 0) + simResults.seniorExtra).toFixed(2) }}%</p>
                       <p class="text-sm font-bold text-teal-600 mt-1">&#8377;{{ simResults.seniorMaturityAmount | number:'1.0-0' }}</p>
                     </div>
                     <div class="p-5 text-center">
                       <p class="text-xs text-teal-600 font-semibold mb-1">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.EXTRA_EARNED' | translate }}</p>
-                      <p class="text-2xl font-black text-emerald-600">+&#8377;{{ simResults.seniorExtra2 | number:'1.0-0' }}</p>
+                      <p class="text-2xl font-bold text-emerald-600">+&#8377;{{ simResults.seniorExtra2 | number:'1.0-0' }}</p>
                       <p class="text-xs text-slate-500 mt-1">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SENIOR_BENEFIT_LABEL' | translate }}</p>
                     </div>
                   </div>
@@ -1396,7 +1396,7 @@
                      simResults.yearGrowth data the old static bars used. -->
                 <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
                   <div class="flex items-center justify-between mb-3">
-                    <p class="text-xs font-black text-slate-400 uppercase tracking-widest">{{ (simResults.compFreqChosen ? ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.YEAR_GROWTH_TITLE_COMPOUNDING' | translate: { freq: simResults.compFreq }) : ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.YEAR_GROWTH_TITLE_SIMPLE' | translate)) }}</p>
+                    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ (simResults.compFreqChosen ? ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.YEAR_GROWTH_TITLE_COMPOUNDING' | translate: { freq: simResults.compFreq }) : ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.YEAR_GROWTH_TITLE_SIMPLE' | translate)) }}</p>
                     <span class="text-xs text-slate-400">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.MAX_LABEL' | translate: { value: (depositHeroMaturityAmount() | number:'1.0-0') } }}</span>
                   </div>
                   <app-multi-trend-chart [categories]="depositGrowthChartCategories()" [series]="depositGrowthChartSeries()"
@@ -1404,7 +1404,7 @@
                   <div *ngIf="simResults.compFreqChosen" class="grid gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800" [class.grid-cols-4]="true">
                     <div *ngFor="let row of simResults.yearGrowth" class="text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase">{{ row.year === 0 ? ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.OPENING_LABEL' | translate) : ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.YEAR_LABEL' | translate: { n: row.year }) }}</p>
-                      <p class="text-xs font-black text-slate-700 dark:text-slate-200">&#8377;{{ row.balance | number:'1.0-0' }}</p>
+                      <p class="text-xs font-bold text-slate-700 dark:text-slate-200">&#8377;{{ row.balance | number:'1.0-0' }}</p>
                       <p class="text-[10px] font-bold" [class.text-emerald-600]="row.interestEarned > 0" [class.text-slate-300]="row.interestEarned === 0">+&#8377;{{ row.interestEarned | number:'1.0-0' }}</p>
                       <p class="text-[9px] text-slate-400 mt-0.5">{{ row.date | date:'d MMM y, h:mm a' }}</p>
                     </div>
@@ -1412,13 +1412,13 @@
                   <div *ngIf="!simResults.compFreqChosen" class="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
                     <div class="text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.OPENING_LABEL' | translate }}</p>
-                      <p class="text-xs font-black text-slate-700 dark:text-slate-200">&#8377;{{ simAmount | number:'1.0-0' }}</p>
+                      <p class="text-xs font-bold text-slate-700 dark:text-slate-200">&#8377;{{ simAmount | number:'1.0-0' }}</p>
                       <p class="text-[10px] font-bold text-slate-300">+&#8377;0</p>
                       <p class="text-[9px] text-slate-400 mt-0.5">{{ simResults.openedAt | date:'d MMM y, h:mm a' }}</p>
                     </div>
                     <div class="text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.MATURITY_LABEL' | translate }}</p>
-                      <p class="text-xs font-black text-slate-700 dark:text-slate-200">&#8377;{{ depositHeroMaturityAmount() | number:'1.0-0' }}</p>
+                      <p class="text-xs font-bold text-slate-700 dark:text-slate-200">&#8377;{{ depositHeroMaturityAmount() | number:'1.0-0' }}</p>
                       <p class="text-[10px] font-bold text-emerald-600">+&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
                       <p class="text-[9px] text-slate-400 mt-0.5">{{ simResults.maturityDate | date:'d MMM y, h:mm a' }}</p>
                     </div>
@@ -1438,7 +1438,7 @@
                   <div class="bg-gradient-to-r from-red-600 to-rose-600 p-6">
                     <div class="text-center">
                       <p class="text-red-100 text-xs font-bold uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.TOTAL_PAYABLE_TO_CLOSE' | translate: { days: simClosureDays, dayUnit: ((simClosureDays === 1 ? 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.DAY_SINGULAR' : 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.DAY_PLURAL') | translate) } }}</p>
-                      <p class="text-4xl font-black text-white mt-2 break-all leading-none">&#8377;{{ simResults.totalPayableToClose | number:'1.2-2' }}</p>
+                      <p class="text-4xl font-bold text-white mt-2 break-all leading-none">&#8377;{{ simResults.totalPayableToClose | number:'1.2-2' }}</p>
                       <p class="text-red-100 mt-3 text-sm">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.ACCRUES_ON' | translate: { freq: (simResults.compFreq | titlecase), amount: (simAmount | number:'1.0-0'), rate: form.get('interestRate')?.value } }}</p>
                     </div>
                     <!-- Always visible — not just when overdue — so it's clear
@@ -1466,15 +1466,15 @@
                   <div class="grid grid-cols-3 divide-x divide-slate-100 bg-white dark:bg-slate-900 border border-t-0 border-slate-200 rounded-b-2xl">
                     <div class="p-4 text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PRINCIPAL_LABEL' | translate }}</p>
-                      <p class="text-xl font-black text-blue-600 mt-1">&#8377;{{ simAmount | number:'1.0-0' }}</p>
+                      <p class="text-xl font-bold text-blue-600 mt-1">&#8377;{{ simAmount | number:'1.0-0' }}</p>
                     </div>
                     <div class="p-4 text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.INTEREST_DAYS_LABEL' | translate: { days: simClosureDays } }}</p>
-                      <p class="text-xl font-black text-red-600 mt-1">&#8377;{{ simResults.closureInterest | number:'1.2-2' }}</p>
+                      <p class="text-xl font-bold text-red-600 mt-1">&#8377;{{ simResults.closureInterest | number:'1.2-2' }}</p>
                     </div>
                     <div class="p-4 text-center">
                       <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.FORECLOSURE_CHARGE_LABEL' | translate }}</p>
-                      <p class="text-xl font-black text-amber-600 mt-1">&#8377;{{ simResults.forecloseFee | number:'1.0-0' }}</p>
+                      <p class="text-xl font-bold text-amber-600 mt-1">&#8377;{{ simResults.forecloseFee | number:'1.0-0' }}</p>
                     </div>
                   </div>
                 </div>
@@ -1483,7 +1483,7 @@
                 <div *ngIf="simResults.processingFee > 0 || simResults.shareCredit > 0"
                      class="bg-amber-50 rounded-2xl border border-amber-200 overflow-hidden">
                   <div class="px-5 py-3 bg-amber-100/60 border-b border-amber-200">
-                    <p class="text-xs font-black text-amber-700 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.CHARGES_AT_DISBURSEMENT' | translate }}</p>
+                    <p class="text-xs font-bold text-amber-700 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.CHARGES_AT_DISBURSEMENT' | translate }}</p>
                   </div>
                   <div class="p-5 space-y-4">
                     <div *ngIf="simResults.processingFee > 0" class="flex items-center justify-between">
@@ -1491,18 +1491,18 @@
                         <p class="font-semibold text-amber-800">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PROCESSING_FEE_LABEL' | translate }}</p>
                         <p class="text-xs text-amber-600 mt-0.5">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PROCESSING_FEE_NOTE' | translate }}</p>
                       </div>
-                      <p class="text-lg font-black text-amber-700">&#8377;{{ simResults.processingFee | number:'1.0-0' }}</p>
+                      <p class="text-lg font-bold text-amber-700">&#8377;{{ simResults.processingFee | number:'1.0-0' }}</p>
                     </div>
                     <div *ngIf="simResults.shareCredit > 0" class="flex items-center justify-between border-t border-amber-200 pt-4">
                       <div>
                         <p class="font-semibold text-amber-800">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SHARE_ACCOUNT_CREDIT_LABEL' | translate }}</p>
                         <p class="text-xs text-amber-600 mt-0.5">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SHARE_ACCOUNT_CREDIT_NOTE' | translate }}</p>
                       </div>
-                      <p class="text-lg font-black text-amber-700">&#8377;{{ simResults.shareCredit | number:'1.0-0' }}</p>
+                      <p class="text-lg font-bold text-amber-700">&#8377;{{ simResults.shareCredit | number:'1.0-0' }}</p>
                     </div>
                     <div class="flex items-center justify-between border-t border-amber-300 pt-4">
                       <p class="font-bold text-amber-900">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.NET_TO_WALLET' | translate }}</p>
-                      <p class="text-xl font-black text-amber-900">&#8377;{{ simResults.netToWallet | number:'1.0-0' }}</p>
+                      <p class="text-xl font-bold text-amber-900">&#8377;{{ simResults.netToWallet | number:'1.0-0' }}</p>
                     </div>
                   </div>
                 </div>
@@ -1531,7 +1531,7 @@
                      outstanding principal at the configured frequency. -->
                 <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 overflow-hidden">
                   <div class="px-5 py-4 bg-slate-50 border-b border-slate-200">
-                    <p class="text-xs font-black text-slate-500 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.UNPAID_TABLE_TITLE' | translate }}</p>
+                    <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.UNPAID_TABLE_TITLE' | translate }}</p>
                   </div>
                   <table class="w-full">
                     <thead>

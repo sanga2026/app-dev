@@ -3,7 +3,7 @@
   <!-- Header — matches the plain flowing header pattern used across the app (e.g. Account Products) -->
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
     <div>
-      <h3 class="text-base font-bold text-slate-900 dark:text-white">
+      <h3 class="section-title">
         {{ 'BANKS.TITLE' | translate }}
       </h3>
       <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
@@ -39,7 +39,7 @@
 
   <!-- Status filter — its own row below the search row. -->
   <div class="flex items-center gap-1.5 flex-wrap mb-2">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Status</span>
     <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
@@ -51,7 +51,7 @@
 
   <!-- Deploy-stage filter — its own row, independent of Active/Suspended. -->
   <div class="flex items-center gap-1.5 flex-wrap mb-4">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Deploy</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Deploy</span>
     <button *ngFor="let f of deployFilters" type="button" (click)="setDeployFilter(f.value)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="deployFilter === f.value" [class.text-white]="deployFilter === f.value"
@@ -272,7 +272,7 @@
         <i class="pi pi-check text-2xl text-emerald-600 dark:text-emerald-400"></i>
       </div>
       <div class="text-center animate-fade-in-up" style="animation-delay: 100ms">
-        <p class="text-base font-bold text-slate-900 dark:text-white">{{ 'BANKS.SUCCESS.TITLE' | translate }}</p>
+        <p class="section-title">{{ 'BANKS.SUCCESS.TITLE' | translate }}</p>
         <p class="text-xs text-slate-400 mt-1">{{ 'BANKS.SUCCESS.SUBTITLE' | translate }}</p>
       </div>
     </div>
@@ -686,7 +686,7 @@
                      [class.text-yellow-500]="plan.code === 'GOLD'"
                      [class.text-purple-600]="plan.code === 'PLATINUM'"></i>
                 </div>
-                <span class="text-sm font-bold text-slate-900 dark:text-white">{{ plan.name }}</span>
+                <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ plan.name }}</span>
                 <span class="text-xs font-bold text-primary-600 dark:text-primary-400">₹{{ plan.basePriceMonthly | number }}/mo</span>
                 <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded self-start"
                       [ngClass]="{
@@ -800,7 +800,7 @@
             </div>
             <div>
               <p class="text-xs text-slate-400 font-medium">{{ 'BANKS.REVIEW.PLAN' | translate }}</p>
-              <p class="text-sm font-bold text-slate-900 dark:text-white">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">
                 {{ selectedPlan?.name }} Plan · ₹{{ selectedPlan?.basePriceMonthly | number }}/mo
                 · {{ onboardForm.get('plan.billingCycle')?.value }}
               </p>

@@ -23,7 +23,7 @@
         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white/60"></span>
         <span class="relative inline-flex rounded-full h-2 w-2 bg-white/90"></span>
       </span>
-      <span class="text-white/70 text-[9px] font-black uppercase tracking-widest">Live</span>
+      <span class="text-white/70 text-[9px] font-bold uppercase tracking-widest">Live</span>
     </div>
     <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
       <div>
@@ -45,9 +45,9 @@
         <a *ngFor="let stat of heroStats()" [routerLink]="stat.route"
            class="px-4 py-2.5 bg-white/15 hover:bg-white/25 rounded-2xl border border-white/20 backdrop-blur-sm text-center shrink-0 transition-all group no-underline relative">
           <span *ngIf="stat.urgent && stat.value > 0"
-                class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-400 text-amber-900 text-[9px] font-black flex items-center justify-center animate-pulse">!</span>
+                class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-400 text-amber-900 text-[9px] font-bold flex items-center justify-center animate-pulse">!</span>
           <p class="text-white/60 text-[10px] font-bold uppercase tracking-widest">{{ stat.label }}</p>
-          <p class="text-white font-black text-xl leading-none mt-0.5 group-hover:underline">{{ stat.value }}</p>
+          <p class="text-white font-bold text-xl leading-none mt-0.5 group-hover:underline">{{ stat.value }}</p>
         </a>
       </div>
     </div>
@@ -55,7 +55,7 @@
 
   <!-- ── Quick Actions — operational tasks ── -->
   <div>
-    <p class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">{{ 'BRANCH_DASHBOARD.QUICK_ACTIONS_TITLE' | translate }}</p>
+    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">{{ 'BRANCH_DASHBOARD.QUICK_ACTIONS_TITLE' | translate }}</p>
     <div class="grid grid-cols-3 md:grid-cols-6 gap-3">
 
       <ng-container *appHasPermission="['customers', 'create']">
@@ -66,7 +66,7 @@
             <i class="pi pi-user-plus text-white text-xl"></i>
           </div>
           <div>
-            <p class="text-xs font-black text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER' | translate }}</p>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER' | translate }}</p>
             <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER_SUB' | translate }}</p>
           </div>
         </button>
@@ -80,7 +80,7 @@
             <i class="pi pi-wallet text-white text-xl"></i>
           </div>
           <div>
-            <p class="text-xs font-black text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.OPEN_ACCOUNT' | translate }}</p>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.OPEN_ACCOUNT' | translate }}</p>
             <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.OPEN_ACCOUNT_SUB' | translate }}</p>
           </div>
         </button>
@@ -94,7 +94,7 @@
             <i class="pi pi-arrow-up text-white text-xl"></i>
           </div>
           <div>
-            <p class="text-xs font-black text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.CREDIT' | translate }}</p>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.CREDIT' | translate }}</p>
             <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.CREDIT_SUB' | translate }}</p>
           </div>
         </button>
@@ -108,7 +108,7 @@
             <i class="pi pi-arrow-down text-white text-xl"></i>
           </div>
           <div>
-            <p class="text-xs font-black text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.DEBIT' | translate }}</p>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.DEBIT' | translate }}</p>
             <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.DEBIT_SUB' | translate }}</p>
           </div>
         </button>
@@ -122,7 +122,7 @@
             <i class="pi pi-search text-white text-xl"></i>
           </div>
           <div>
-            <p class="text-xs font-black text-slate-800 dark:text-slate-200">{{ 'DASHBOARD.QUICK_ACTIONS.FIND_CUSTOMER' | translate }}</p>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'DASHBOARD.QUICK_ACTIONS.FIND_CUSTOMER' | translate }}</p>
             <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.FIND_CUSTOMER_SUB' | translate }}</p>
           </div>
         </button>
@@ -136,7 +136,7 @@
             <i class="pi pi-users text-white text-xl"></i>
           </div>
           <div>
-            <p class="text-xs font-black text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.ALL_CUSTOMERS' | translate }}</p>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.ALL_CUSTOMERS' | translate }}</p>
             <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.ALL_CUSTOMERS_SUB' | translate }}</p>
           </div>
         </a>
@@ -151,7 +151,7 @@
   <div *ngIf="isBranchDecisionMaker" class="space-y-4 animate-fade-in-up">
     <div class="flex items-center justify-between flex-wrap gap-3">
       <div>
-        <p class="text-xs font-black text-slate-400 uppercase tracking-widest">{{ 'BRANCH_DASHBOARD.ANALYTICS_TITLE' | translate }}</p>
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'BRANCH_DASHBOARD.ANALYTICS_TITLE' | translate }}</p>
         <p class="text-[11px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ANALYTICS_SUB' | translate }}</p>
       </div>
       <div class="flex items-center gap-1.5 flex-wrap">
@@ -187,36 +187,36 @@
     <!-- Balance / cash-flow summary -->
     <div *ngIf="balanceSummary() as b" class="grid grid-cols-2 md:grid-cols-5 gap-3">
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Opening Balance
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Opening Balance
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_OPENING_BALANCE' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-black text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.openingBalance) }}</p>
+        <p class="text-lg font-bold text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.openingBalance) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Closing Balance
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Closing Balance
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_CLOSING_BALANCE' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-black text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.closingBalance) }}</p>
+        <p class="text-lg font-bold text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.closingBalance) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Deposits
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Deposits
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_DEPOSITS' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-black text-emerald-600 dark:text-emerald-400 leading-none">{{ formatCurrency(b.creditInPeriod) }}</p>
+        <p class="text-lg font-bold text-emerald-600 dark:text-emerald-400 leading-none">{{ formatCurrency(b.creditInPeriod) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Withdrawals
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Withdrawals
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_WITHDRAWALS' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-black text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
+        <p class="text-lg font-bold text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1 border-2"
            [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900\/40]="b.netChange >= 0"
            [class.border-red-200]="b.netChange < 0" [class.dark:border-red-900\/40]="b.netChange < 0">
-        <p class="text-[10px] font-black uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
+        <p class="text-[10px] font-bold uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
           <i class="pi pi-info-circle text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_NET_FLOW' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-black leading-none" [class.text-emerald-600]="b.netChange >= 0" [class.dark:text-emerald-400]="b.netChange >= 0" [class.text-red-600]="b.netChange < 0" [class.dark:text-red-400]="b.netChange < 0">
+        <p class="text-lg font-bold leading-none" [class.text-emerald-600]="b.netChange >= 0" [class.dark:text-emerald-400]="b.netChange >= 0" [class.text-red-600]="b.netChange < 0" [class.dark:text-red-400]="b.netChange < 0">
           {{ b.netChange >= 0 ? '+' : '' }}{{ formatCurrency(b.netChange) }}
         </p>
       </div>
@@ -233,7 +233,7 @@
           <i class="pi pi-chart-line text-emerald-600 dark:text-emerald-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-bold text-slate-900 dark:text-white">Customer Growth</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">Customer Growth</p>
           <p class="text-[11px] text-slate-400">New onboarding · {{ period() }}</p>
         </div>
         <button type="button" (click)="expandChart('customerGrowth', 'Customer Growth')" title="View larger, choose your own period"
@@ -252,7 +252,7 @@
             <i class="pi pi-money-bill text-blue-600 dark:text-blue-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Loans Disbursed</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Loans Disbursed</p>
             <p class="text-[11px] text-slate-400">Amount disbursed · {{ period() }}</p>
           </div>
         </div>
@@ -272,7 +272,7 @@
             <div class="flex items-center justify-between text-xs mb-1">
               <span class="font-semibold text-slate-600 dark:text-slate-400 truncate max-w-[100px]">{{ item.label }}</span>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="font-black text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
+                <span class="font-bold text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
                 <span class="text-slate-400 text-[10px]">{{ item.count }} loans</span>
               </div>
             </div>
@@ -300,7 +300,7 @@
           <i class="pi pi-chart-line text-primary-600 dark:text-primary-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-bold text-slate-900 dark:text-white">Deposits vs Withdrawals</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">Deposits vs Withdrawals</p>
           <p class="text-[11px] text-slate-400">Click a point to see that day's transactions</p>
         </div>
         <button type="button" (click)="expandChart('txnVolume', 'Deposits vs Withdrawals')" title="View larger, choose your own period"
@@ -320,7 +320,7 @@
             <i class="pi pi-chart-bar text-primary-600 dark:text-primary-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Loan Pipeline</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Loan Pipeline</p>
             <p class="text-[11px] text-slate-400">Status breakdown · {{ period() }} · click a slice to filter</p>
           </div>
         </div>
@@ -351,7 +351,7 @@
             <i class="pi pi-ticket text-amber-600 dark:text-amber-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Support Tickets</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Support Tickets</p>
             <p class="text-[11px] text-slate-400">Status · {{ period() }}</p>
           </div>
         </div>
@@ -374,7 +374,7 @@
           <i class="pi pi-wallet text-blue-600 dark:text-blue-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-bold text-slate-900 dark:text-white">Account Mix</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">Account Mix</p>
           <p class="text-[11px] text-slate-400">By product type</p>
         </div>
       </div>
@@ -388,7 +388,7 @@
           <i class="pi pi-verified text-emerald-600 dark:text-emerald-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-bold text-slate-900 dark:text-white">{{ 'BRANCH_DASHBOARD.KYC_OVERVIEW' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'BRANCH_DASHBOARD.KYC_OVERVIEW' | translate }}</p>
           <p class="text-[11px] text-slate-400">{{ 'BRANCH_DASHBOARD.KYC_OVERVIEW_SUB' | translate }}</p>
         </div>
       </div>
@@ -414,7 +414,7 @@
           <i class="pi pi-id-card text-violet-600 dark:text-violet-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-bold text-slate-900 dark:text-white">{{ 'BRANCH_DASHBOARD.RECENT_CUSTOMERS' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'BRANCH_DASHBOARD.RECENT_CUSTOMERS' | translate }}</p>
           <p class="text-[11px] text-slate-400">{{ 'BRANCH_DASHBOARD.LATEST_ONBOARDED' | translate }}</p>
         </div>
       </div>
@@ -435,7 +435,7 @@
           {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
         </div>
         <div class="flex-1 min-w-0">
-          <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
           <p class="text-[10px] font-mono text-slate-400">{{ c.customerNumber }}</p>
         </div>
         <i class="pi pi-chevron-right text-xs text-slate-300 group-hover:text-primary-500 transition-colors shrink-0"></i>

@@ -50,7 +50,7 @@
   <!-- Account status — a fixed system enum every bank shares (unlike
        account type), so a static list is correct here. -->
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
     <button *ngFor="let s of statusOptions" type="button" (click)="setStatusFilter(s)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="statusFilter === s" [class.text-white]="statusFilter === s"
@@ -64,7 +64,7 @@
 
   <div *ngIf="!isLoading && accounts.length === 0" class="card p-12 text-center">
     <i class="pi pi-wallet text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-bold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS' | translate }}</p>
+    <p class="font-semibold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS' | translate }}</p>
   </div>
 
   <div *ngIf="accounts.length > 0" class="card overflow-hidden">

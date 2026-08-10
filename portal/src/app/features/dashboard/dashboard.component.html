@@ -30,7 +30,7 @@
         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white/60"></span>
         <span class="relative inline-flex rounded-full h-2 w-2 bg-white/90"></span>
       </span>
-      <span class="text-white/70 text-[9px] font-black uppercase tracking-widest">Live</span>
+      <span class="text-white/70 text-[9px] font-bold uppercase tracking-widest">Live</span>
     </div>
     <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
       <div>
@@ -52,7 +52,7 @@
         <a *ngFor="let card of statCards()" [routerLink]="card.route"
            class="px-4 py-2.5 bg-white/15 hover:bg-white/25 rounded-2xl border border-white/20 backdrop-blur-sm text-center shrink-0 transition-all group no-underline">
           <p class="text-white/60 text-[10px] font-bold uppercase tracking-widest">{{ card.label }}</p>
-          <p class="text-white font-black text-xl leading-none mt-0.5 group-hover:underline">{{ card.value | number }}</p>
+          <p class="text-white font-bold text-xl leading-none mt-0.5 group-hover:underline">{{ card.value | number }}</p>
         </a>
       </div>
       <div *ngIf="loading()" class="flex items-center gap-3 flex-wrap lg:justify-end">
@@ -67,7 +67,7 @@
        above and the Bank Activity card further down). ── -->
   <ng-container *ngIf="isPlatformScoped() && !loading()">
     <div class="flex items-center justify-between">
-      <p class="text-xs font-black text-slate-400 uppercase tracking-widest">Platform Pulse</p>
+      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Platform Pulse</p>
       <span class="flex items-center gap-1.5 text-[10px] font-bold text-slate-400">
         <span class="relative flex h-1.5 w-1.5">
           <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400/60"></span>
@@ -89,7 +89,7 @@
               <i class="pi pi-heart-fill text-sm" [style.color]="healthScoreColor()"></i>
             </div>
             <div>
-              <p class="text-sm font-bold text-slate-900 dark:text-white">System Health</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">System Health</p>
               <p class="text-[11px] font-semibold" [style.color]="healthScoreColor()">{{ healthScoreLabel() }}</p>
             </div>
           </div>
@@ -131,7 +131,7 @@
         <!-- 24h log-severity mini bars -->
         <div class="grid grid-cols-4 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
           <div *ngFor="let b of logSeverityBars()" class="flex flex-col items-center gap-1">
-            <p class="text-sm font-black text-slate-800 dark:text-slate-100" [appCountUp]="b.count">0</p>
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-100" [appCountUp]="b.count">0</p>
             <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div class="h-full rounded-full transition-all duration-700 ease-out" [style.width]="b.pct + '%'" [style.background]="b.hex"></div>
             </div>
@@ -148,7 +148,7 @@
               <i class="pi pi-ticket text-amber-600 dark:text-amber-400 text-sm"></i>
             </div>
             <div>
-              <p class="text-sm font-bold text-slate-900 dark:text-white">Ticket Flow</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">Ticket Flow</p>
               <p class="text-[11px] text-slate-400">Click a slice to filter</p>
             </div>
           </div>
@@ -160,11 +160,11 @@
 
         <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
           <div class="text-center">
-            <p class="text-xl font-black text-blue-600 dark:text-blue-400" [appCountUp]="platformPulse()?.ticketFlow?.openCount ?? 0">0</p>
+            <p class="text-xl font-bold text-blue-600 dark:text-blue-400" [appCountUp]="platformPulse()?.ticketFlow?.openCount ?? 0">0</p>
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Open</p>
           </div>
           <div class="text-center">
-            <p class="text-xl font-black text-orange-500" [appCountUp]="platformPulse()?.ticketFlow?.unassignedCount ?? 0">0</p>
+            <p class="text-xl font-bold text-orange-500" [appCountUp]="platformPulse()?.ticketFlow?.unassignedCount ?? 0">0</p>
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Unassigned</p>
           </div>
         </div>
@@ -178,7 +178,7 @@
               <i class="pi pi-wallet text-emerald-600 dark:text-emerald-400 text-sm"></i>
             </div>
             <div>
-              <p class="text-sm font-bold text-slate-900 dark:text-white">Revenue</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">Revenue</p>
               <p class="text-[11px] text-slate-400">This month</p>
             </div>
           </div>
@@ -194,13 +194,13 @@
           <div class="flex-1 min-w-0 space-y-3">
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Charged so far</p>
-              <p class="text-lg font-black text-emerald-600 dark:text-emerald-400 leading-none mt-0.5">
+              <p class="text-lg font-bold text-emerald-600 dark:text-emerald-400 leading-none mt-0.5">
                 ₹<span [appCountUp]="platformPulse()?.revenue?.totalChargedSoFar ?? 0" [appCountUpDecimals]="2">0</span>
               </p>
             </div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Projected this month</p>
-              <p class="text-lg font-black text-slate-800 dark:text-slate-100 leading-none mt-0.5">
+              <p class="text-lg font-bold text-slate-800 dark:text-slate-100 leading-none mt-0.5">
                 ₹<span [appCountUp]="platformPulse()?.revenue?.totalProjectedRevenue ?? 0" [appCountUpDecimals]="2">0</span>
               </p>
             </div>
@@ -251,7 +251,7 @@
 <!-- Period filter bar -->
 <ng-template #periodFilter>
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Period</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Period</span>
     <button *ngFor="let p of PERIODS" type="button"
             (click)="setPeriod(p)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -291,40 +291,40 @@
 <ng-template #balanceBanner>
   <div *ngIf="balanceSummary() as b" class="grid grid-cols-2 md:grid-cols-5 gap-3 animate-fade-in-up">
     <div class="card p-4 flex flex-col gap-1">
-      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Opening Balance
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Opening Balance
         <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_OPENING_BALANCE' | translate" tooltipPosition="top"></i>
       </p>
-      <p class="text-lg font-black text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.openingBalance) }}</p>
+      <p class="text-lg font-bold text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.openingBalance) }}</p>
       <p class="text-[10px] text-slate-400">Start of {{ showCustomRange() ? 'range' : period() }}</p>
     </div>
     <div class="card p-4 flex flex-col gap-1">
-      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Closing Balance
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Closing Balance
         <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_CLOSING_BALANCE' | translate" tooltipPosition="top"></i>
       </p>
-      <p class="text-lg font-black text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.closingBalance) }}</p>
+      <p class="text-lg font-bold text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.closingBalance) }}</p>
       <p class="text-[10px] text-slate-400">Current total</p>
     </div>
     <div class="card p-4 flex flex-col gap-1">
-      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Deposits
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Deposits
         <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_DEPOSITS' | translate" tooltipPosition="top"></i>
       </p>
-      <p class="text-lg font-black text-emerald-600 dark:text-emerald-400 leading-none">{{ formatCurrency(b.creditInPeriod) }}</p>
+      <p class="text-lg font-bold text-emerald-600 dark:text-emerald-400 leading-none">{{ formatCurrency(b.creditInPeriod) }}</p>
       <p class="text-[10px] text-slate-400">Credits in period</p>
     </div>
     <div class="card p-4 flex flex-col gap-1">
-      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Withdrawals
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Withdrawals
         <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_WITHDRAWALS' | translate" tooltipPosition="top"></i>
       </p>
-      <p class="text-lg font-black text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
+      <p class="text-lg font-bold text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
       <p class="text-[10px] text-slate-400">Debits in period</p>
     </div>
     <div class="card p-4 flex flex-col gap-1 border-2"
          [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900\/40]="b.netChange >= 0"
          [class.border-red-200]="b.netChange < 0" [class.dark:border-red-900\/40]="b.netChange < 0">
-      <p class="text-[10px] font-black uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
+      <p class="text-[10px] font-bold uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
         <i class="pi pi-info-circle text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_NET_FLOW' | translate" tooltipPosition="top"></i>
       </p>
-      <p class="text-lg font-black leading-none" [class.text-emerald-600]="b.netChange >= 0" [class.dark:text-emerald-400]="b.netChange >= 0" [class.text-red-600]="b.netChange < 0" [class.dark:text-red-400]="b.netChange < 0">
+      <p class="text-lg font-bold leading-none" [class.text-emerald-600]="b.netChange >= 0" [class.dark:text-emerald-400]="b.netChange >= 0" [class.text-red-600]="b.netChange < 0" [class.dark:text-red-400]="b.netChange < 0">
         {{ b.netChange >= 0 ? '+' : '' }}{{ formatCurrency(b.netChange) }}
       </p>
       <p class="text-[10px] text-slate-400">Deposits − Withdrawals</p>
@@ -339,7 +339,7 @@
        entirely selects the aggregate (platform-wide / bank-wide) view. -->
   <div *ngIf="canDrillDown()" class="flex items-center justify-between flex-wrap gap-3">
     <div class="flex items-center gap-2 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Viewing</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Viewing</span>
       <app-bank-filter *ngIf="isPlatformScoped()" [selectedBankId]="selectedBankId"
                         (selectedBankIdChange)="onBankFilterChange($event)"
                         placeholder="Platform (all banks)"></app-bank-filter>
@@ -353,7 +353,7 @@
 
   <!-- Period filter -->
   <div class="flex items-center justify-between flex-wrap gap-3">
-    <p class="text-xs font-black text-slate-400 uppercase tracking-widest">Analytics</p>
+    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Analytics</p>
     <ng-container *ngTemplateOutlet="periodFilter"></ng-container>
   </div>
 
@@ -370,7 +370,7 @@
             <i class="pi pi-chart-line text-emerald-600 dark:text-emerald-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Customer Growth</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Customer Growth</p>
             <p class="text-[11px] text-slate-400">New onboarding · {{ period() }}</p>
           </div>
         </div>
@@ -401,7 +401,7 @@
             <i class="pi pi-money-bill text-blue-600 dark:text-blue-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Loans Disbursed</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Loans Disbursed</p>
             <p class="text-[11px] text-slate-400">Amount disbursed · {{ period() }}</p>
           </div>
         </div>
@@ -421,7 +421,7 @@
             <div class="flex items-center justify-between text-xs mb-1">
               <span class="font-semibold text-slate-600 dark:text-slate-400 truncate max-w-[100px]">{{ item.label }}</span>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="font-black text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
+                <span class="font-bold text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
                 <span class="text-slate-400 text-[10px]">{{ item.count }} loans</span>
               </div>
             </div>
@@ -454,7 +454,7 @@
             <i class="pi pi-arrows-h text-violet-600 dark:text-violet-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Deposits vs Withdrawals</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Deposits vs Withdrawals</p>
             <p class="text-[11px] text-slate-400">Click a point to see that day's transactions</p>
           </div>
         </div>
@@ -476,7 +476,7 @@
             <i class="pi pi-chart-bar text-primary-600 dark:text-primary-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Loan Pipeline</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Loan Pipeline</p>
             <p class="text-[11px] text-slate-400">Status breakdown · {{ period() }} · click a slice to filter</p>
           </div>
         </div>
@@ -505,7 +505,7 @@
             <i class="pi pi-ticket text-amber-600 dark:text-amber-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">Support Tickets</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Support Tickets</p>
             <p class="text-[11px] text-slate-400">Status · {{ period() }}</p>
           </div>
         </div>
@@ -529,7 +529,7 @@
           <i class="pi pi-wallet text-blue-600 dark:text-blue-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-bold text-slate-900 dark:text-white">Account Mix</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">Account Mix</p>
           <p class="text-[11px] text-slate-400">By product type</p>
         </div>
       </div>
@@ -544,7 +544,7 @@
           <i class="pi pi-id-card text-violet-600 dark:text-violet-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-bold text-slate-900 dark:text-white">KYC Health</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">KYC Health</p>
           <p class="text-[11px] text-slate-400">Verification status · click a slice to filter</p>
         </div>
       </div>
@@ -565,7 +565,7 @@
             <i class="pi text-sm" [class]="data()?.scope==='SUPER_ADMIN'?'pi-building-columns text-blue-600':'pi-sitemap text-indigo-600'"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">{{ data()?.scope==='SUPER_ADMIN'?'Bank Activity':'Branch Activity' }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ data()?.scope==='SUPER_ADMIN'?'Bank Activity':'Branch Activity' }}</p>
             <p class="text-[11px] text-slate-400">Customer distribution</p>
           </div>
         </div>
@@ -579,7 +579,7 @@
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between text-xs mb-1">
                 <span class="font-semibold text-slate-700 dark:text-slate-300 truncate">{{ row.name }}</span>
-                <span class="font-black text-slate-800 dark:text-slate-200 shrink-0 ml-1">{{ row.customers }}</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200 shrink-0 ml-1">{{ row.customers }}</span>
               </div>
               <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div class="h-full rounded-full transition-all duration-700 ease-out" [style.background]="getRowColor(i)" [style.width]="getBreakdownPct(row,i)+'%'"></div>

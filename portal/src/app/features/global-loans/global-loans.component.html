@@ -68,7 +68,7 @@
 
   <div *ngIf="!state.isLoading && state.data.length === 0" class="card p-12 text-center">
     <i class="pi pi-file text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-bold text-slate-500">{{ 'GLOBAL_LOANS.EMPTY' | translate }}</p>
+    <p class="font-semibold text-slate-500">{{ 'GLOBAL_LOANS.EMPTY' | translate }}</p>
   </div>
 
   <div *ngIf="state.data.length > 0" class="card overflow-hidden">
@@ -137,7 +137,7 @@
   <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg max-h-[90vh] overflow-y-auto"
        (click)="$event.stopPropagation()">
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-      <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'GLOBAL_LOANS.NEW_APPLICATION_BTN' | translate }}</h3>
+      <h3 class="section-title">{{ 'GLOBAL_LOANS.NEW_APPLICATION_BTN' | translate }}</h3>
       <button type="button" (click)="closeCreateModal()" class="text-slate-400 hover:text-slate-700"><i class="pi pi-times text-sm"></i></button>
     </div>
 
@@ -165,7 +165,7 @@
               {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
             </div>
             <div class="min-w-0">
-              <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
               <p class="text-[10px] text-slate-400 font-mono">{{ c.customerNumber }} &middot; {{ c.branch?.name }}</p>
             </div>
           </button>
@@ -179,7 +179,7 @@
             {{ selectedCustomer.firstName?.charAt(0) }}{{ selectedCustomer.lastName?.charAt(0) }}
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-bold text-slate-900 dark:text-white">{{ selectedCustomer.firstName }} {{ selectedCustomer.lastName }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ selectedCustomer.firstName }} {{ selectedCustomer.lastName }}</p>
             <p class="text-[10px] text-slate-400 font-mono">{{ selectedCustomer.customerNumber }} &middot; {{ selectedCustomer.branch?.name }}</p>
           </div>
           <button type="button" (click)="clearCustomer()" class="text-xs font-bold text-primary-600 hover:text-primary-700">{{ 'GLOBAL_LOANS.MODAL.CHANGE_BTN' | translate }}</button>
@@ -227,15 +227,15 @@
           <div class="grid grid-cols-3 gap-3 text-xs">
             <div>
               <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.INTEREST_RATE' | translate }}</p>
-              <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedLoanProduct.interestRate }}% p.a.</p>
+              <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedLoanProduct.interestRate }}% p.a.</p>
             </div>
             <div>
               <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.AMOUNT_RANGE' | translate }}</p>
-              <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatAmountRange(selectedLoanProduct.minLoanAmount, selectedLoanProduct.maxLoanAmount) }}</p>
+              <p class="font-semibold text-slate-800 dark:text-slate-200">{{ formatAmountRange(selectedLoanProduct.minLoanAmount, selectedLoanProduct.maxLoanAmount) }}</p>
             </div>
             <div>
               <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.TERM_RANGE' | translate }}</p>
-              <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatTenureRange(selectedLoanProduct.minTenureMonths, selectedLoanProduct.maxTenureMonths) }}</p>
+              <p class="font-semibold text-slate-800 dark:text-slate-200">{{ formatTenureRange(selectedLoanProduct.minTenureMonths, selectedLoanProduct.maxTenureMonths) }}</p>
             </div>
           </div>
         </div>

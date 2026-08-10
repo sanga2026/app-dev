@@ -97,7 +97,7 @@
 
     <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
       <div class="min-w-0">
-        <p class="text-sm font-bold text-slate-900 dark:text-white">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.TITLE' | translate }}</p>
+        <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.TITLE' | translate }}</p>
         <p class="text-xs text-slate-400" *ngIf="selectedRenewalRun">{{ selectedRenewalRun.runAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
       </div>
       <button type="button" (click)="closeRenewalRunDetail()" class="text-slate-400 hover:text-red-500 transition-colors">
@@ -113,7 +113,7 @@
       <ng-container *ngIf="!loadingRenewalRunDetail && selectedRenewalRun">
         <div class="rounded-xl bg-blue-50 dark:bg-blue-900/20 p-3">
           <p class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.DEPOSITS_RENEWED' | translate }}</p>
-          <p class="text-lg font-black text-slate-900 dark:text-white mt-1">
+          <p class="text-lg font-bold text-slate-900 dark:text-white mt-1">
             {{ selectedRenewalRun.accountsRenewed }}<span class="text-xs font-medium text-slate-400">/{{ selectedRenewalRun.maturedAccountsChecked }} {{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.MATURED_CHECKED' | translate }}</span>
           </p>
           <p class="text-xs font-mono text-blue-700 dark:text-blue-400">₹{{ selectedRenewalRun.totalInterestRealized | number:'1.2-2' }} {{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.INTEREST_REALIZED' | translate }}</p>

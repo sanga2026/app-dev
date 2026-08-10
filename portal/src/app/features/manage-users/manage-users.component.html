@@ -46,7 +46,7 @@
 
   <!-- Status filter — its own row below the search/dropdown row. -->
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'MANAGE_USERS_PAGE.STATUS_LABEL' | translate }}</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'MANAGE_USERS_PAGE.STATUS_LABEL' | translate }}</span>
     <button *ngFor="let f of statusFilters" type="button"
             (click)="setStatusFilter(f.value)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -100,7 +100,7 @@
                 {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
               </div>
               <div>
-                <p class="text-sm font-bold text-slate-900 dark:text-white">{{ u.firstName }} {{ u.lastName }}</p>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ u.firstName }} {{ u.lastName }}</p>
                 <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
                   {{ u.role?.name || (u.roleType ? (roleTypeLabel(u.roleType) | translate) : '—') }}
                 </span>

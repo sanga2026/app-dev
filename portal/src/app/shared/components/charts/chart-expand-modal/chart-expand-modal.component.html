@@ -4,7 +4,7 @@
               [header]="title">
       <div *ngIf="visible" class="space-y-4">
         <div class="flex items-center gap-1.5 flex-wrap">
-          <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Period</span>
+          <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Period</span>
           <button *ngFor="let p of PERIODS" type="button" (click)="setPeriod(p)"
                   class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
                   [class.bg-primary-600]="period() === p && !showCustomRange()"
@@ -57,7 +57,7 @@
                   <div class="flex items-center justify-between text-xs mb-1">
                     <span class="font-semibold text-slate-600 dark:text-slate-400">{{ item.label }}</span>
                     <div class="flex items-center gap-2">
-                      <span class="font-black text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
+                      <span class="font-bold text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
                       <span class="text-slate-400 text-[10px]">{{ item.count }} loans</span>
                     </div>
                   </div>

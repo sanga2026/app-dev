@@ -32,7 +32,7 @@
   </div>
 
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">KYC Status</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">KYC Status</span>
     <button *ngFor="let f of kycStatusFilters" type="button" (click)="setKycStatusFilter(f.value)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="kycStatus === f.value" [class.text-white]="kycStatus === f.value"
@@ -52,7 +52,7 @@
     <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
       <i class="pi pi-users text-2xl text-slate-400"></i>
     </div>
-    <p class="font-bold text-slate-700 dark:text-slate-300">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
+    <p class="font-semibold text-slate-700 dark:text-slate-300">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
     <p class="text-sm text-slate-400 mt-1">{{ (searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : 'BRANCH_CUSTOMERS.EMPTY_DEFAULT') | translate }}</p>
   </div>
 
@@ -83,7 +83,7 @@
                 {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
               </div>
               <div>
-                <p class="text-sm font-bold text-slate-900 dark:text-white">
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">
                   {{ c.title ? c.title + ' ' : '' }}{{ c.firstName }} {{ c.lastName }}
                 </p>
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"

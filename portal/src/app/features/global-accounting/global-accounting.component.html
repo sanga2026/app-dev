@@ -74,7 +74,7 @@
   <!-- Transaction type — Credit/Debit, same button-row pattern as
        branch-transactions.component.ts / customer-transactions.component.ts. -->
   <div *ngIf="tab === 'TRANSACTIONS'" class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate }}</span>
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate }}</span>
     <button *ngFor="let t of txnTypeFilters" type="button" (click)="setTxnTypeFilter(t)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="txnType === t" [class.text-white]="txnType === t"
@@ -89,7 +89,7 @@
   <div *ngIf="!state.isLoading && state.data.length === 0" class="card p-12 text-center">
     <i class="pi" [class.pi-wallet]="tab === 'ACCOUNTS'" [class.pi-receipt]="tab === 'TRANSACTIONS'"
        class="text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-bold text-slate-500">{{ (tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS' : 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS') | translate }}</p>
+    <p class="font-semibold text-slate-500">{{ (tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.EMPTY_ACCOUNTS' : 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS') | translate }}</p>
   </div>
 
   <!-- Accounts table -->

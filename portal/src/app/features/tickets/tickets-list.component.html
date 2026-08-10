@@ -51,7 +51,7 @@
     <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
       <i class="pi pi-ticket text-2xl text-slate-400"></i>
     </div>
-    <p class="font-bold text-slate-700 dark:text-slate-300">{{ 'TICKETS_LIST.NO_TICKETS_FOUND' | translate }}</p>
+    <p class="font-semibold text-slate-700 dark:text-slate-300">{{ 'TICKETS_LIST.NO_TICKETS_FOUND' | translate }}</p>
     <p class="text-sm text-slate-400 mt-1">{{ (isPlatformViewer ? 'TICKETS_LIST.NO_TICKETS_HINT_PLATFORM' : 'TICKETS_LIST.NO_TICKETS_HINT_BANK') | translate }}</p>
   </div>
 
@@ -78,7 +78,7 @@
         <tr *ngFor="let t of tickets" (click)="router.navigate(['/tickets', t.id])"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
           <td>
-            <p class="text-sm font-bold text-slate-900 dark:text-white">{{ t.title }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ t.title }}</p>
             <p class="text-[11px] text-slate-400 mt-0.5">{{ categoryLabel(t.category) }}</p>
           </td>
           <td *ngIf="isPlatformViewer" class="text-sm text-slate-600 dark:text-slate-300">
@@ -135,7 +135,7 @@
         <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-ticket text-primary-600 dark:text-primary-400"></i>
         </div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'TICKETS_LIST.RAISE_A_TICKET' | translate }}</h3>
+        <h3 class="section-title">{{ 'TICKETS_LIST.RAISE_A_TICKET' | translate }}</h3>
       </div>
       <button (click)="showCreateModal = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700">
         <i class="pi pi-times text-sm"></i>

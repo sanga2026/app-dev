@@ -2,7 +2,7 @@
 
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div>
-      <h2 class="text-base font-bold text-slate-900 dark:text-white">{{ 'BANK_DETAIL.SUBSCRIPTION.TITLE' | translate }}</h2>
+      <h2 class="section-title">{{ 'BANK_DETAIL.SUBSCRIPTION.TITLE' | translate }}</h2>
       <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.SUBSCRIPTION.SUBTITLE' | translate }}</p>
     </div>
     <!-- Plan changes are platform-only (billing decision, not a tenant
@@ -29,7 +29,7 @@
     <!-- Plan + calculated charge -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <div class="card p-5">
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CURRENT_PLAN' | translate }}</p>
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CURRENT_PLAN' | translate }}</p>
         <div class="flex items-center gap-1.5 flex-wrap">
           <span class="badge text-xs"
             [ngClass]="{ 'badge-gray': d.subscription.plan.code === 'SILVER', 'badge-amber': d.subscription.plan.code === 'GOLD', 'badge-purple': d.subscription.plan.code === 'PLATINUM' }">
@@ -56,8 +56,8 @@
       </div>
 
       <div class="card p-5">
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.BASE_FEE' | translate }}</p>
-        <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ d.charge.base | number }}
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.BASE_FEE' | translate }}</p>
+        <p class="text-lg font-bold text-slate-900 dark:text-white">₹{{ d.charge.base | number }}
           <span class="text-xs font-medium text-slate-400">/{{ d.charge.cycleMonths }}{{ 'BANK_DETAIL.SUBSCRIPTION.MONTH_ABBR' | translate }}</span>
         </p>
         <p *ngIf="d.charge.discountAmount > 0" class="text-[11px] text-emerald-500 mt-1">
@@ -66,8 +66,8 @@
       </div>
 
       <div class="card p-5 border-2 border-primary-100 dark:border-primary-900/40">
-        <p class="text-[10px] font-black text-primary-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.TOTAL_CHARGE' | translate }}</p>
-        <p class="text-lg font-black text-primary-600 dark:text-primary-400">₹{{ d.charge.total | number }}
+        <p class="text-[10px] font-bold text-primary-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.TOTAL_CHARGE' | translate }}</p>
+        <p class="text-lg font-bold text-primary-600 dark:text-primary-400">₹{{ d.charge.total | number }}
           <span class="text-xs font-medium text-slate-400">/{{ d.charge.cycleMonths }}{{ 'BANK_DETAIL.SUBSCRIPTION.MONTH_ABBR' | translate }}</span>
         </p>
         <p *ngIf="d.charge.overage > 0" class="text-[11px] text-amber-500 mt-1">
@@ -103,22 +103,22 @@
          "pending" is always ~0 on a MONTHLY cycle and only becomes
          meaningful on QUARTERLY/ANNUAL cycles. -->
     <div class="card p-5" *ngIf="billingProgress as bp">
-      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
         <i class="pi pi-wallet text-slate-400"></i>
         {{ 'BANK_DETAIL.SUBSCRIPTION.PROGRESS_TITLE' | translate }}
       </h3>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
         <div>
-          <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CHARGED_SO_FAR' | translate }}</p>
-          <p class="text-lg font-black text-slate-900 dark:text-white">{{ formatCurrency(bp.chargedSoFar) }}</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CHARGED_SO_FAR' | translate }}</p>
+          <p class="text-lg font-bold text-slate-900 dark:text-white">{{ formatCurrency(bp.chargedSoFar) }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PROJECTED_TOTAL' | translate }}</p>
-          <p class="text-lg font-black text-slate-700 dark:text-slate-300">{{ formatCurrency(bp.projectedTotal) }}</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PROJECTED_TOTAL' | translate }}</p>
+          <p class="text-lg font-bold text-slate-700 dark:text-slate-300">{{ formatCurrency(bp.projectedTotal) }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-black text-amber-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PENDING' | translate }}</p>
-          <p class="text-lg font-black text-amber-500">{{ formatCurrency(bp.pendingAdditional) }}</p>
+          <p class="text-[10px] font-bold text-amber-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PENDING' | translate }}</p>
+          <p class="text-lg font-bold text-amber-500">{{ formatCurrency(bp.pendingAdditional) }}</p>
         </div>
       </div>
       <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -135,7 +135,7 @@
          branch-scoped viewers, exactly like usage-breakdown. -->
     <div class="card p-5">
       <div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-        <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
           <i class="pi pi-chart-line text-slate-400"></i>
           {{ 'BANK_DETAIL.SUBSCRIPTION.TREND_TITLE' | translate }}
         </h3>
@@ -156,7 +156,7 @@
 
     <!-- Usage vs included caps -->
     <div class="card p-5">
-      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
         <i class="pi pi-gauge text-slate-400"></i>
         {{ 'BANK_DETAIL.SUBSCRIPTION.USAGE_TITLE' | translate }}
       </h3>
@@ -234,7 +234,7 @@
 
         <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
           <span class="font-semibold text-slate-600 dark:text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.CONCURRENT_SESSIONS' | translate }}</span>
-          <span class="font-bold text-slate-700 dark:text-slate-300">{{ d.subscription.includedConcurrentSessions }}</span>
+          <span class="font-semibold text-slate-700 dark:text-slate-300">{{ d.subscription.includedConcurrentSessions }}</span>
         </div>
       </div>
     </div>
@@ -243,7 +243,7 @@
 
   <!-- Usage by feature — full transparency breakdown, every resource/action -->
   <div class="card p-5">
-    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2">
+    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2">
       <i class="pi pi-list text-slate-400"></i>
       {{ 'BANK_DETAIL.SUBSCRIPTION.BREAKDOWN_TITLE' | translate }}
     </h3>
@@ -288,7 +288,7 @@
 
   <!-- Usage by branch — bank/platform staff only, mirrors the backend guard -->
   <div class="card p-5" *ngIf="!isBranchScoped">
-    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2">
+    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2">
       <i class="pi pi-sitemap text-slate-400"></i>
       {{ 'BANK_DETAIL.SUBSCRIPTION.BY_BRANCH_TITLE' | translate }}
     </h3>
@@ -307,7 +307,7 @@
         <div class="flex items-center justify-between text-xs mb-1">
           <span class="font-semibold text-slate-700 dark:text-slate-300">{{ row.branchName || ('BANK_DETAIL.SUBSCRIPTION.NO_BRANCH' | translate) }}</span>
           <span class="flex items-center gap-2">
-            <span class="font-bold text-slate-500">{{ row.total | number }} {{ 'BANK_DETAIL.SUBSCRIPTION.CALLS' | translate | lowercase }}</span>
+            <span class="font-semibold text-slate-500">{{ row.total | number }} {{ 'BANK_DETAIL.SUBSCRIPTION.CALLS' | translate | lowercase }}</span>
             <span *ngIf="row.estimatedCost > 0" class="font-bold text-amber-500" [title]="'BANK_DETAIL.SUBSCRIPTION.EST_COST_HINT' | translate">
               · {{ formatCurrency(row.estimatedCost) }}
             </span>

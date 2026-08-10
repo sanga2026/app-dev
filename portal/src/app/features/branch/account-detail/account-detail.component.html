@@ -6,7 +6,7 @@
 
   <div *ngIf="!loading && !account" class="card p-12 text-center">
     <i class="pi pi-exclamation-circle text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-bold text-slate-500">{{ 'ACCOUNT_DETAIL.NOT_FOUND' | translate }}</p>
+    <p class="font-semibold text-slate-500">{{ 'ACCOUNT_DETAIL.NOT_FOUND' | translate }}</p>
   </div>
 
   <ng-container *ngIf="!loading && account">
@@ -31,7 +31,7 @@
       <div class="flex items-center gap-3">
         <div class="text-right">
           <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
-          <p class="text-2xl font-black text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
+          <p class="text-2xl font-bold text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
         </div>
         <span class="badge" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
           {{ account.status }}
@@ -48,19 +48,19 @@
       <div *ngIf="!closurePreviewLoading && closurePreview" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.PRINCIPAL' | translate }}</p>
-          <p class="text-base font-black text-slate-900 dark:text-white">₹{{ closurePreview.principalOutstanding | number:'1.2-2' }}</p>
+          <p class="text-base font-bold text-slate-900 dark:text-white">₹{{ closurePreview.principalOutstanding | number:'1.2-2' }}</p>
         </div>
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.INTEREST' | translate }}</p>
-          <p class="text-base font-black text-amber-600 dark:text-amber-400">₹{{ closurePreview.interestOutstanding | number:'1.2-2' }}</p>
+          <p class="text-base font-bold text-amber-600 dark:text-amber-400">₹{{ closurePreview.interestOutstanding | number:'1.2-2' }}</p>
         </div>
         <div *ngIf="closurePreview.foreclosureCharge > 0">
           <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.FORECLOSURE_CHARGE' | translate }}</p>
-          <p class="text-base font-black text-red-600 dark:text-red-400">₹{{ closurePreview.foreclosureCharge | number:'1.2-2' }}</p>
+          <p class="text-base font-bold text-red-600 dark:text-red-400">₹{{ closurePreview.foreclosureCharge | number:'1.2-2' }}</p>
         </div>
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.TOTAL_PAYABLE' | translate }}</p>
-          <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ closurePreview.totalPayableToClose | number:'1.2-2' }}</p>
+          <p class="text-lg font-bold text-slate-900 dark:text-white">₹{{ closurePreview.totalPayableToClose | number:'1.2-2' }}</p>
         </div>
       </div>
       <p *ngIf="!closurePreviewLoading && closurePreview?.isOverdue" class="text-[11px] text-red-500 mt-2 flex items-center gap-1.5">
@@ -84,19 +84,19 @@
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.INTEREST_RATE' | translate }}</p>
-          <p class="text-base font-black text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
+          <p class="text-base font-bold text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
         </div>
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.ACCRUED_LIVE' | translate }}</p>
-          <p class="text-base font-black text-emerald-600 dark:text-emerald-400">₹{{ account.accruedInterest | number:'1.2-2' }}</p>
+          <p class="text-base font-bold text-emerald-600 dark:text-emerald-400">₹{{ account.accruedInterest | number:'1.2-2' }}</p>
         </div>
         <div *ngIf="account.product?.interestPayoutFreq">
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.PAYOUT_FREQUENCY' | translate }}</p>
-          <p class="text-base font-black text-slate-900 dark:text-white">{{ account.product.interestPayoutFreq }}</p>
+          <p class="text-base font-bold text-slate-900 dark:text-white">{{ account.product.interestPayoutFreq }}</p>
         </div>
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.CURRENT_VALUE' | translate }}</p>
-          <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ account.currentValue | number:'1.2-2' }}</p>
+          <p class="text-lg font-bold text-slate-900 dark:text-white">₹{{ account.currentValue | number:'1.2-2' }}</p>
         </div>
       </div>
       <p class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5">
@@ -226,7 +226,7 @@
       <div *ngFor="let group of overviewGroups" class="card overflow-hidden">
         <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
           <i class="pi text-primary-500 text-sm" [class]="group.icon"></i>
-          <p class="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ group.title }}</p>
+          <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ group.title }}</p>
         </div>
         <div class="p-5 grid grid-cols-2 sm:grid-cols-3 gap-5">
           <ng-container *ngFor="let row of group.rows">
@@ -259,7 +259,7 @@
 
       <div *ngIf="!txnLoading && transactions.length === 0" class="card p-12 text-center">
         <i class="pi pi-receipt text-3xl text-slate-300 block mb-3"></i>
-        <p class="font-bold text-slate-500">{{ 'ACCOUNT_DETAIL.TXN_TABLE.EMPTY' | translate }}</p>
+        <p class="font-semibold text-slate-500">{{ 'ACCOUNT_DETAIL.TXN_TABLE.EMPTY' | translate }}</p>
       </div>
 
       <div *ngIf="transactions.length > 0" class="card overflow-hidden">
@@ -356,7 +356,7 @@
   <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
        (click)="$event.stopPropagation()">
     <div>
-      <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.TITLE' | translate }}</h3>
+      <h3 class="section-title">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.TITLE' | translate }}</h3>
       <p class="text-sm text-slate-500 mt-0.5">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.ACCOUNT_LABEL' | translate }}: <span class="font-mono font-bold">{{ account?.accountNumber }}</span></p>
     </div>
 
@@ -430,7 +430,7 @@
   <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
        (click)="$event.stopPropagation()">
     <div>
-      <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNT_DETAIL.RENEW_MODAL.TITLE' | translate }}</h3>
+      <h3 class="section-title">{{ 'ACCOUNT_DETAIL.RENEW_MODAL.TITLE' | translate }}</h3>
       <p class="text-sm text-slate-500 mt-0.5">
         {{ 'ACCOUNT_DETAIL.RENEW_MODAL.DESCRIPTION' | translate: { amount: (account?.accruedInterest ?? 0 | number:'1.2-2'), date: (account?.maturityDate | date:'mediumDate') } }}
       </p>
@@ -486,7 +486,7 @@
         <i class="pi pi-lock"></i>
       </div>
       <div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNT_DETAIL.CLOSE_MODAL.TITLE' | translate }}</h3>
+        <h3 class="section-title">{{ 'ACCOUNT_DETAIL.CLOSE_MODAL.TITLE' | translate }}</h3>
         <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ account?.accountNumber }}</p>
       </div>
     </div>

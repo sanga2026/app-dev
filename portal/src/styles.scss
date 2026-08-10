@@ -219,9 +219,12 @@
   }
 
   /* Sub-heading inside a card/tab — one tier below .page-title, for section
-     headers within a detail page rather than the page itself. */
+     headers within a detail page rather than the page itself. font-semibold
+     (not bold) — page-title is the one element per page allowed to be truly
+     bold; every tier below it steps down in weight, not just size, so the
+     hierarchy reads clearly instead of everything shouting at once. */
   .section-title {
-    @apply text-base font-bold text-slate-900 dark:text-white;
+    @apply text-base font-semibold text-slate-900 dark:text-white;
   }
 
   /* Small-caps label above a single field's value on a detail page —
@@ -240,9 +243,11 @@
   /* Groups several fields under one heading within a card (e.g. "Corporate
      Identity", "HQ Contact") — one tier below .section-title, above
      .field-label. Was copy-pasted as raw Tailwind across ~10 detail pages
-     before this. */
+     before this. font-semibold, not font-black — at uppercase+tracking-widest
+     the weight was already doing no legibility work, just adding visual
+     weight for its own sake. */
   .subsection-label {
-    @apply text-xs font-black text-slate-400 uppercase tracking-widest mb-3;
+    @apply text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3;
   }
 
   /* ── SIDEBAR ACTIVE LINK ─────────────────────── */
