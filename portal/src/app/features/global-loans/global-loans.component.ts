@@ -21,6 +21,7 @@ import { formatEnumLabel } from '../../shared/utils/format.util';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
 import { UploadedAttachment, resolveAttachmentUrl } from '../../shared/models/attachment.model';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 
 /**
  * "Manage Loans" — backs the "Manage Loans" sidebar item for platform (Super
@@ -36,7 +37,7 @@ import { RecordCountComponent } from '../../shared/components/ui/record-count/re
 @Component({
   selector: 'app-global-loans',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-loans.component.html',
 })
@@ -83,6 +84,20 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     { label: 'DASHBOARD.LOAN_STATUS.DISBURSED', value: 'DISBURSED' },
     { label: 'DASHBOARD.LOAN_STATUS.REJECTED', value: 'REJECTED' },
   ];
+
+  // app-search-select renders opt.label verbatim (no translate pipe inside
+  // the component), so these pre-resolve the i18n keys above the same way
+  // BankFilterComponent's own option lists already do.
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+
+  get loanTypeSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('GLOBAL_LOANS.ALL_LOAN_TYPES') },
+      ...this.loanTypeOptions.map((t) => ({ value: t, label: this.formatEnumLabel(t) })),
+    ];
+  }
 
   state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
 
