@@ -45,57 +45,69 @@
     <app-loading-skeleton [lines]="6"></app-loading-skeleton>
   </div>
 
-  <!-- Empty state -->
-  <div *ngIf="!isLoading && merged.length === 0" class="card p-12 text-center">
-    <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
-      <i class="pi pi-inbox text-2xl text-slate-400"></i>
-    </div>
-    <p class="font-bold text-slate-700 dark:text-slate-300">{{ 'MY_TASKS.EMPTY_TITLE' | translate }}</p>
-    <p class="text-sm text-slate-400 mt-1">{{ searchQuery ? 'Try a different search term' : emptyStateMessage() }}</p>
-  </div>
-
-  <!-- ── INBOX: subject list (left) + reading pane (right) ─────────────── -->
-  <div *ngIf="merged.length > 0" class="flex flex-col lg:flex-row gap-4 items-start">
+  <!-- ── INBOX shell: subject list (left) + reading pane (right) ─────────
+       Always rendered as a two-pane shell once loading settles — Outlook/
+       Office keep the list + reading pane docked side by side even with
+       zero items, rather than collapsing to one small centered card
+       floating over a lot of dead space. Only what's INSIDE each pane
+       changes between the empty and populated states. -->
+  <div *ngIf="!isLoading" class="flex flex-col lg:flex-row gap-4 items-stretch">
 
     <!-- Subject list -->
-    <div class="w-full lg:w-[380px] shrink-0 card overflow-hidden">
-      <div class="flex items-center justify-end px-4 py-2 border-b border-slate-100 dark:border-slate-800">
+    <div class="w-full lg:w-[380px] shrink-0 card overflow-hidden flex flex-col">
+      <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+          {{ 'MY_TASKS.TABS.' + activeTab | translate }}
+        </span>
         <app-record-count [loaded]="merged.length" [total]="combinedTotal"></app-record-count>
       </div>
-      <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[65vh] overflow-y-auto">
-        <button *ngFor="let item of merged" type="button" (click)="selectItem(item)"
-                class="w-full text-left p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                [class.bg-primary-50]="selected === item" [class.dark:bg-primary-900\/10]="selected === item"
-                [class.border-l-4]="selected === item" [class.border-primary-500]="selected === item">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="badge text-[9px] shrink-0" [class.badge-blue]="item.taskType === 'LOAN'" [class.badge-purple]="item.taskType === 'CUSTOMER'">
-                {{ item.taskType === 'LOAN' ? 'Loan' : 'KYC' }}
+
+      <ng-container *ngIf="merged.length > 0; else listEmpty">
+        <div #tasksScrollBox class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[65vh] overflow-y-auto">
+          <button *ngFor="let item of merged" type="button" (click)="selectItem(item)"
+                  class="w-full text-left p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                  [class.bg-primary-50]="selected === item" [class.dark:bg-primary-900\/10]="selected === item"
+                  [class.border-l-4]="selected === item" [class.border-primary-500]="selected === item">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="badge text-[9px] shrink-0" [class.badge-blue]="item.taskType === 'LOAN'" [class.badge-purple]="item.taskType === 'CUSTOMER'">
+                  {{ item.taskType === 'LOAN' ? 'Loan' : 'KYC' }}
+                </span>
+                <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ subjectFor(item) }}</p>
+              </div>
+              <span class="badge text-[9px] shrink-0" [class.badge-amber]="statusOf(item) === 'PENDING'"
+                    [class.badge-green]="statusOf(item) === 'APPROVED' || statusOf(item) === 'VERIFIED'"
+                    [class.badge-red]="statusOf(item) === 'REJECTED'">
+                {{ statusOf(item) }}
               </span>
-              <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ subjectFor(item) }}</p>
             </div>
-            <span class="badge text-[9px] shrink-0" [class.badge-amber]="statusOf(item) === 'PENDING'"
-                  [class.badge-green]="statusOf(item) === 'APPROVED' || statusOf(item) === 'VERIFIED'"
-                  [class.badge-red]="statusOf(item) === 'REJECTED'">
-              {{ statusOf(item) }}
-            </span>
+            <p class="text-xs text-slate-400 truncate mt-1">{{ snippetFor(item) }}</p>
+            <div class="flex items-center gap-2 mt-1.5">
+              <p class="text-[10px] text-slate-400">{{ item.createdAt | date:'d MMM, h:mm a' }}</p>
+              <span *ngIf="item.isFromDirectReport" class="text-[9px] font-bold text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
+                <i class="pi pi-user text-[8px]"></i> {{ 'MY_TASKS.YOUR_REPORT' | translate }}
+              </span>
+            </div>
+          </button>
+          <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="tasksScrollBox" [scrollDisabled]="isLoading" (scrolled)="fetchTasks(true)"
+               class="flex justify-center items-center gap-2 px-5 py-3 border-t border-slate-100 dark:border-slate-800 min-h-[44px]">
+            <ng-container *ngIf="isLoading">
+              <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+              <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+            </ng-container>
           </div>
-          <p class="text-xs text-slate-400 truncate mt-1">{{ snippetFor(item) }}</p>
-          <div class="flex items-center gap-2 mt-1.5">
-            <p class="text-[10px] text-slate-400">{{ item.createdAt | date:'d MMM, h:mm a' }}</p>
-            <span *ngIf="item.isFromDirectReport" class="text-[9px] font-bold text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
-              <i class="pi pi-user text-[8px]"></i> {{ 'MY_TASKS.YOUR_REPORT' | translate }}
-            </span>
+        </div>
+      </ng-container>
+
+      <ng-template #listEmpty>
+        <div class="flex-1 min-h-[300px] lg:min-h-[65vh] flex flex-col items-center justify-center text-center px-6">
+          <div class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
+            <i class="pi pi-inbox text-xl text-slate-400"></i>
           </div>
-        </button>
-      </div>
-      <div *ngIf="hasMore" appInfiniteScroll [scrollDisabled]="isLoading" (scrolled)="fetchTasks(true)"
-           class="flex justify-center items-center gap-2 px-5 py-3 border-t border-slate-100 dark:border-slate-800 min-h-[44px]">
-        <ng-container *ngIf="isLoading">
-          <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
-          <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
-        </ng-container>
-      </div>
+          <p class="font-bold text-sm text-slate-700 dark:text-slate-300">{{ 'MY_TASKS.EMPTY_TITLE' | translate }}</p>
+          <p class="text-xs text-slate-400 mt-1 max-w-[220px]">{{ searchQuery ? ('MY_TASKS.EMPTY_SEARCH_HINT' | translate) : emptyStateMessage() }}</p>
+        </div>
+      </ng-template>
     </div>
 
     <!-- Reading pane — styled like an email message (Outlook/Gmail), not a
@@ -165,7 +177,7 @@
             </div>
             <div *ngIf="item.governmentIdType">
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.DOCUMENT_LABEL' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ item.governmentIdType }}: {{ item.governmentId }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ docTypeLabel(item.governmentIdType) }}: {{ item.governmentId }}</p>
             </div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'MY_TASKS.PHONE_LABEL' | translate }}</p>
@@ -256,10 +268,15 @@
     </app-loan-disburse-modal>
 
     <ng-template #emptyPane>
-      <div class="flex-1 min-w-0 w-full card p-16 text-center">
-        <i class="pi pi-inbox text-4xl text-slate-300 block mb-3"></i>
-        <p class="font-bold text-slate-500">Select a task from the list</p>
-        <p class="text-sm text-slate-400 mt-1">Its full details will open here.</p>
+      <div class="flex-1 min-w-0 w-full card min-h-[300px] lg:min-h-[65vh] flex flex-col items-center justify-center text-center px-6">
+        <i class="pi" [class.pi-inbox]="merged.length === 0" [class.pi-reply]="merged.length > 0"
+           class="text-4xl text-slate-300 block mb-3"></i>
+        <p class="font-bold text-slate-500">
+          {{ (merged.length === 0 ? 'MY_TASKS.READING_PANE.NOTHING_TITLE' : 'MY_TASKS.READING_PANE.SELECT_TITLE') | translate }}
+        </p>
+        <p class="text-sm text-slate-400 mt-1 max-w-[280px]">
+          {{ (merged.length === 0 ? 'MY_TASKS.READING_PANE.NOTHING_HINT' : 'MY_TASKS.READING_PANE.SELECT_HINT') | translate }}
+        </p>
       </div>
     </ng-template>
   </div>

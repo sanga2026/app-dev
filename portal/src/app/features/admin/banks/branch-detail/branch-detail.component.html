@@ -8,13 +8,13 @@
 </div>
 
 <div *ngIf="!isLoading && branch"
-     class="mx-auto animate-fade-in-up"
+     class="mx-auto stagger"
      [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] space-y-4' : 'max-w-[1600px] space-y-6'">
 
   <app-back-button [fallback]="['/banks', bankId]"></app-back-button>
 
   <!-- Branch header card -->
-  <div class="card"
+  <div class="card animate-fade-in-up"
        [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
 
@@ -62,7 +62,7 @@
   </div>
 
   <!-- Tab navigation -->
-  <div class="border-b border-slate-200 dark:border-slate-800">
+  <div class="border-b border-slate-200 dark:border-slate-800 animate-fade-in-up">
     <nav class="flex items-center overflow-x-auto gap-1 px-1">
       <button *ngFor="let tab of visibleTabs"
               (click)="setTab(tab.id)"
@@ -85,12 +85,13 @@
   </div>
 
   <!-- Tab content -->
-  <div class="card"
+  <div class="card animate-fade-in-up"
        [ngClass]="currentLayout === 'compact' ? 'min-h-[500px] p-5' : 'min-h-[600px] p-6'">
 
     <ng-container *ngIf="activeTab === 'general'">
       <ng-container *appHasPermission="['branches', 'read']">
         <app-branch-general
+          class="block animate-fade-in-up"
           [branch]="branch"
           [bankId]="bankId"
           [branchId]="branchId"
@@ -103,6 +104,7 @@
     <ng-container *ngIf="activeTab === 'users'">
       <ng-container *appHasPermission="['users', 'read']">
         <app-branch-users
+          class="block animate-fade-in-up"
           [bankId]="bankId"
           [branchId]="branchId"
           [currentLayout]="currentLayout">
@@ -113,6 +115,7 @@
     <ng-container *ngIf="activeTab === 'customers'">
       <ng-container *appHasPermission="['customers', 'read']">
         <app-branch-customers
+          class="block animate-fade-in-up"
           [bankId]="bankId"
           [branchId]="branchId"
           [currentLayout]="currentLayout">
@@ -123,10 +126,31 @@
     <ng-container *ngIf="activeTab === 'loan-approvals'">
       <ng-container *appHasPermission="['loans', 'read']">
         <app-branch-loan-approvals
+          class="block animate-fade-in-up"
           [bankId]="bankId"
           [branchId]="branchId"
           [currentLayout]="currentLayout">
         </app-branch-loan-approvals>
+      </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'accounting'">
+      <ng-container *appHasPermission="['accounting', 'read']">
+        <app-global-accounting
+          class="block animate-fade-in-up"
+          [lockedBankId]="bankId"
+          [lockedBranchId]="branchId">
+        </app-global-accounting>
+      </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'loans'">
+      <ng-container *appHasPermission="['loans', 'read']">
+        <app-global-loans
+          class="block animate-fade-in-up"
+          [lockedBankId]="bankId"
+          [lockedBranchId]="branchId">
+        </app-global-loans>
       </ng-container>
     </ng-container>
 

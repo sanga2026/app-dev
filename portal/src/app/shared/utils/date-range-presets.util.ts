@@ -4,17 +4,18 @@
 // India's financial year runs 1 Apr – 31 Mar, hence the FY-specific math.
 export interface DateRangePresetOption {
   key: string;
+  /** An i18n key (COMMON.DATE_PRESETS.*) — templates must apply `| translate`. */
   label: string;
 }
 
 export const DATE_RANGE_PRESETS: DateRangePresetOption[] = [
-  { key: 'ALL', label: 'Full History' },
-  { key: 'LAST_30_DAYS', label: 'Last 30 Days' },
-  { key: 'LAST_3_MONTHS', label: 'Last 3 Months' },
-  { key: 'LAST_6_MONTHS', label: 'Last 6 Months' },
-  { key: 'CURRENT_FY', label: 'Current Financial Year' },
-  { key: 'PREVIOUS_FY', label: 'Previous Financial Year' },
-  { key: 'CUSTOM', label: 'Custom Range' },
+  { key: 'ALL', label: 'COMMON.DATE_PRESETS.FULL_HISTORY' },
+  { key: 'LAST_30_DAYS', label: 'COMMON.DATE_PRESETS.LAST_30_DAYS' },
+  { key: 'LAST_3_MONTHS', label: 'COMMON.DATE_PRESETS.LAST_3_MONTHS' },
+  { key: 'LAST_6_MONTHS', label: 'COMMON.DATE_PRESETS.LAST_6_MONTHS' },
+  { key: 'CURRENT_FY', label: 'COMMON.DATE_PRESETS.CURRENT_FY' },
+  { key: 'PREVIOUS_FY', label: 'COMMON.DATE_PRESETS.PREVIOUS_FY' },
+  { key: 'CUSTOM', label: 'COMMON.DATE_PRESETS.CUSTOM_RANGE' },
 ];
 
 function toDateStr(d: Date): string {

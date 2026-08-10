@@ -82,4 +82,13 @@ export class DashboardController {
   ) {
     return this.service.getCharts(user, period, from, to, bankId, branchId);
   }
+
+  @Get('platform-pulse')
+  @ApiOperation({
+    summary:
+      'Platform-owner-only: system health, ticket flow, and revenue widgets',
+  })
+  getPlatformPulse(@CurrentUser() user: UserEntity) {
+    return this.service.getPlatformPulse(user);
+  }
 }

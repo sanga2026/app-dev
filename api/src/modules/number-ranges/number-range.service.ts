@@ -14,6 +14,9 @@ import { BanksService } from '../banks/banks.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { CreateNumberRangeDto } from './dto/create-number-range.dto';
+import { UpdateNumberRangeDto } from './dto/update-number-range.dto';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 @Injectable()
 export class NumberRangeService {
@@ -73,13 +76,14 @@ export class NumberRangeService {
     private readonly nrRepo: Repository<NumberRangeEntity>,
     private readonly dataSource: DataSource,
     private readonly banksService: BanksService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
   /**
    * CREATE: Initializes a new sequence
    * Logic: Handles optional prefix/metadata gracefully.
    */
-  async create(dto: any, user: UserEntity) {
+  async create(dto: CreateNumberRangeDto, user: UserEntity) {
     try {
       const targetBankId = TenantScope.resolveBankScope(user, dto.bankId);
 
@@ -98,11 +102,17 @@ export class NumberRangeService {
         );
       }
 
-      if (!dto.type)
-        throw new BadRequestException(
-          'Configuration Error: Sequence "type" is mandatory.',
-        );
       const type = dto.type.toUpperCase().trim();
+
+      if (
+        dto.startNumber !== undefined &&
+        dto.endNumber !== undefined &&
+        dto.startNumber > dto.endNumber
+      ) {
+        throw new BadRequestException(
+          'Configuration Error: startNumber cannot be greater than endNumber.',
+        );
+      }
 
       const existing = await this.nrRepo.findOne({
         where: { bankId: bank.id, type },
@@ -113,13 +123,14 @@ export class NumberRangeService {
         );
       }
 
-      // 🛡️ Field whitelist: `dto` is untyped (no class-validator DTO), so it
-      // must never be spread wholesale onto a new entity — that would let a
-      // caller smuggle an `id` in, and TypeORM's save() treats an entity
-      // object carrying an explicit id as an upsert: instead of creating a
-      // new row, it silently overwrites whatever EXISTING row (any bank's)
-      // happens to have that id, corrupting its bankId/type/prefix/counter
-      // in place. Only these operational fields are ever safe to accept.
+      // 🛡️ Field whitelist: even with CreateNumberRangeDto now validating
+      // shape/type, it must never be spread wholesale onto a new entity —
+      // that would let a caller smuggle an `id` in, and TypeORM's save()
+      // treats an entity object carrying an explicit id as an upsert:
+      // instead of creating a new row, it silently overwrites whatever
+      // EXISTING row (any bank's) happens to have that id, corrupting its
+      // bankId/type/prefix/counter in place. Only these operational fields
+      // are ever safe to accept.
       const { separator, startNumber, endNumber, prefix, padding, metadata } =
         dto;
       const range = this.nrRepo.create({
@@ -129,7 +140,7 @@ export class NumberRangeService {
         startNumber,
         endNumber,
         currentNumber: startNumber ?? 1000,
-        prefix: prefix?.toUpperCase().trim() || null, // Optional
+        prefix: prefix?.toUpperCase().trim() || undefined, // Optional
         padding: padding ?? 6,
         isActive: true,
         isExhausted: false,
@@ -400,7 +411,24 @@ export class NumberRangeService {
       }
 
       // 5. Security Check
-      TenantScope.assertBankAccess(user, range.bankId, 'this sequence');
+      try {
+        TenantScope.assertBankAccess(user, range.bankId, 'this sequence');
+      } catch (error) {
+        this.systemLogging
+          .logError({
+            severity: 'WARNING',
+            category: 'BUSINESS_LOGIC',
+            message: `Tenant bypass attempt: ${user.email} tried to access a number range sequence belonging to another institution.`,
+            operation: 'NumberRangeService.findOne',
+            bankId: user.bankId ?? null,
+            branchId: user.branchId ?? null,
+            userId: user.id,
+            statusCode: 403,
+            context: { rangeId: range.id, rangeBankId: range.bankId },
+          })
+          .catch(() => {});
+        throw error;
+      }
 
       return { success: true, data: range };
     } catch (error) {
@@ -416,7 +444,7 @@ export class NumberRangeService {
   /**
    * UPDATE: Metadata updates
    */
-  async update(id: string, dto: any, user: UserEntity) {
+  async update(id: string, dto: UpdateNumberRangeDto, user: UserEntity) {
     const result = await this.findOne(id, user);
     const range = result.data;
 
@@ -429,15 +457,26 @@ export class NumberRangeService {
       );
     }
 
+    const effectiveStart = dto.startNumber ?? range.startNumber;
+    const effectiveEnd = dto.endNumber ?? range.endNumber;
+    if (
+      (dto.startNumber !== undefined || dto.endNumber !== undefined) &&
+      effectiveStart > effectiveEnd
+    ) {
+      throw new BadRequestException(
+        'Configuration Error: startNumber cannot be greater than endNumber.',
+      );
+    }
+
     // Merge metadata safely to prevent overwriting other keys
     const updatedMetadata = dto.metadata
       ? { ...(range.metadata || {}), ...dto.metadata }
       : range.metadata;
 
-    // 🛡️ Field whitelist: `dto` is untyped (no class-validator DTO), so it must
-    // never be spread wholesale onto the entity — that would let a caller smuggle
-    // `bankId`/`type`/`id` into the merge and reassign this sequence to another
-    // tenant. Only these operational fields are ever safe to accept from a caller.
+    // 🛡️ Field whitelist: UpdateNumberRangeDto deliberately never declares
+    // bankId/type/id at all (see its own doc comment), but `dto` must still
+    // never be spread wholesale onto the entity as defense in depth. Only
+    // these operational fields are ever safe to accept from a caller.
     const {
       prefix,
       separator,

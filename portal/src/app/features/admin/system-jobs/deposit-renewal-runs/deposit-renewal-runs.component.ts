@@ -10,6 +10,7 @@ import { BranchFilterComponent } from '../../../../shared/components/ui/branch-f
 import { InfiniteScrollDirective } from '../../../../shared/directives/infinite-scroll.directive';
 import { RecordCountComponent } from '../../../../shared/components/ui/record-count/record-count.component';
 import { AuthService } from '../../../auth/auth.service';
+import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
 
 /**
  * Recent-runs history + filters + line-item drill-down for the Automatic
@@ -28,6 +29,7 @@ export class DepositRenewalRunsComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly globalSettings = inject(GlobalSettingsService);
 
   readonly ownBankId: string | null = this.authService.getUserProfile()?.bankId ?? null;
   readonly isPlatformTier = !this.ownBankId;
@@ -37,7 +39,7 @@ export class DepositRenewalRunsComponent implements OnInit {
   renewalRuns: any[] = [];
   loadingRenewalRuns = false;
   renewalRunsTotal = 0;
-  readonly renewalRunsLimit = 15;
+  readonly renewalRunsLimit = this.globalSettings.getDefaultPageSize();
   private renewalRunsOffset = 0;
 
   filterBankIdRenewal: string | null = null;

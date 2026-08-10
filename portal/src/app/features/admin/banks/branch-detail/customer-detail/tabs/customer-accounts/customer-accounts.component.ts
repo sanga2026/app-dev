@@ -17,38 +17,14 @@ import { LoadingSkeletonComponent } from '../../../../../../../shared/components
 import { ConfirmModalComponent }  from '../../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { RealtimeService } from '../../../../../../../core/services/realtime.service';
 import { AuthService } from '../../../../../../auth/auth.service';
-import { formatEnumLabel, isDailyLoanFrequency } from '../../../../../../../shared/utils/format.util';
+import { formatEnumLabel, getLoanTenureUnit, LoanTenureUnit } from '../../../../../../../shared/utils/format.util';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
-const ACCOUNT_TYPES = [
-  { value: 'SAVINGS',           label: 'Savings Account'         },
-  { value: 'SAVINGS_BASIC',     label: 'Basic Savings (PMJDY)'   },
-  { value: 'CURRENT',           label: 'Current Account'         },
-  { value: 'FIXED_DEPOSIT',     label: 'Fixed Deposit'           },
-  { value: 'RECURRING_DEPOSIT', label: 'Recurring Deposit'       },
-  { value: 'NRE_SAVINGS',       label: 'NRE Savings'             },
-  { value: 'NRO_SAVINGS',       label: 'NRO Savings'             },
-  { value: 'SHARE',             label: 'Share Account'           },
-  { value: 'CASH_CREDIT',       label: 'Cash Credit'             },
-  { value: 'OVERDRAFT',         label: 'Overdraft'               },
-  { value: 'HOME_LOAN',         label: 'Home Loan'               },
-  { value: 'PERSONAL_LOAN',     label: 'Personal Loan'           },
-  { value: 'AUTO_LOAN',         label: 'Auto / Vehicle Loan'     },
-  { value: 'GOLD_LOAN',         label: 'Gold Loan'               },
-  { value: 'EDUCATION_LOAN',    label: 'Education Loan'          },
-];
-
-const ACCOUNT_STATUSES = [
-  { value: 'ACTIVE',          label: 'Active'            },
-  { value: 'DORMANT',         label: 'Dormant'           },
-  { value: 'INOPERATIVE',     label: 'Inoperative'       },
-  { value: 'FROZEN',          label: 'Frozen'            },
-  { value: 'BLOCKED',         label: 'Blocked'           },
-  { value: 'CLOSED',          label: 'Closed'            },
-  { value: 'NPA',             label: 'NPA'               },
-  { value: 'UNDER_LITIGATION','label': 'Under Litigation' },
-];
+import {
+  ACCOUNT_TYPE_OPTIONS as ACCOUNT_TYPES,
+  ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES,
+} from '../../../../../../../shared/constants/account-type-options.constant';
 
 const STATUS_BADGE: Record<string, string> = {
   ACTIVE: 'active', DORMANT: 'pending', INOPERATIVE: 'pending',
@@ -124,10 +100,14 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
 
   readonly formatEnumLabel = formatEnumLabel;
 
-  // A DAILY-accrual product is a short-cycle/daily-collection loan — its
-  // term is entered and means DAYS, not months (see isDailyLoanFrequency()).
+  // A DAILY or WEEKLY-accrual product is a short-cycle/frequent-collection
+  // loan — its term is entered and means DAYS/WEEKS, not months (see
+  // getLoanTenureUnit()).
+  get loanTenureUnit(): LoanTenureUnit {
+    return getLoanTenureUnit(this.selectedLoanProduct?.compoundingFreq);
+  }
   get isDailyLoanTenure(): boolean {
-    return isDailyLoanFrequency(this.selectedLoanProduct?.compoundingFreq);
+    return this.loanTenureUnit !== 'MONTHS';
   }
 
   loanForm = this.fb.group({
@@ -245,7 +225,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     // configured", never a limit of zero. Without the != null guard,
     // Number(null) coerces to 0 and every term/amount would incorrectly
     // fail the ">" check for a product with no configured maximum.
-    const unit = isDailyLoanFrequency(p.compoundingFreq) ? 'days' : 'months';
+    const tenureUnit = getLoanTenureUnit(p.compoundingFreq);
+    const unit = tenureUnit === 'DAYS' ? 'days' : tenureUnit === 'WEEKS' ? 'weeks' : 'months';
     if (p.minTenureMonths != null && term < Number(p.minTenureMonths)) return `Minimum ${p.minTenureMonths} ${unit} for this product.`;
     if (p.maxTenureMonths != null && term > Number(p.maxTenureMonths)) return `Maximum ${p.maxTenureMonths} ${unit} for this product.`;
     return null;
@@ -262,10 +243,15 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   }
 
   /** Same fallback handling as formatAmountRange(), for tenure bounds.
-   * `compoundingFreq` switches the unit to days for a DAILY-accrual loan
-   * product — see isDailyLoanFrequency(). */
+   * `compoundingFreq` switches the unit to days/weeks for a DAILY/WEEKLY-
+   * accrual loan product — see getLoanTenureUnit(). */
   formatTenureRange(min: number | null | undefined, max: number | null | undefined, compoundingFreq?: string | null): string {
-    const unit = this.translate.instant(isDailyLoanFrequency(compoundingFreq) ? 'BANK_DETAIL.PRODUCTS.METRICS.DAYS' : 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS');
+    const tenureUnit = getLoanTenureUnit(compoundingFreq);
+    const unit = this.translate.instant(
+      tenureUnit === 'DAYS' ? 'BANK_DETAIL.PRODUCTS.METRICS.DAYS'
+        : tenureUnit === 'WEEKS' ? 'BANK_DETAIL.PRODUCTS.METRICS.WEEKS'
+        : 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS',
+    );
     if (min != null && max != null) return `${min}–${max} ${unit}`;
     if (min != null) return `${min}+ ${unit}`;
     if (max != null) return `Up to ${max} ${unit}`;
@@ -281,6 +267,11 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     interestRateType:    ['FIXED'],
     interestPayoutFreq:  ['QUARTERLY'],
     maturityDate:        [''],
+    // The lump-sum principal funded in at opening — required for FD/RD (see
+    // isFdOrRdProduct()/onProductSelect()'s conditional validators), optional
+    // for every other type (still creatable at ₹0 and funded later, same as
+    // before this field existed).
+    openingDeposit:      [null],
     minimumBalance:      [0],
     dailyWithdrawalLimit:  [25000],
     atmDailyLimit:         [10000],
@@ -297,6 +288,16 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     this.loadAccounts();
     this.loadProducts();
     if (this.filterCategory === 'LOAN') this.loadLoanApplications();
+
+    // Re-run the maturity preview as the teller edits the amount or either
+    // date — debounced so it doesn't fire on every keystroke while typing
+    // the deposit amount.
+    this.maturityPreviewRequest$.pipe(debounceTime(400), takeUntil(this.destroy$))
+      .subscribe(() => this.runMaturityPreview());
+    ['openingDeposit', 'maturityDate', 'openedAt'].forEach((f) => {
+      this.form.get(f)?.valueChanges.pipe(takeUntil(this.destroy$))
+        .subscribe(() => this.maturityPreviewRequest$.next());
+    });
 
     // Live: a transaction posted elsewhere (balance change) or an account
     // opened/closed elsewhere refreshes this customer's account cards.
@@ -503,7 +504,76 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       this.form.patchValue({ maturityDate: maturity.toISOString().split('T')[0] });
     }
 
+    // Opening Deposit Amount — pre-filled with the product's configured
+    // minimum (the customer can always deposit more, never less) and
+    // required outright for FD/RD: mirrors AccountsService.create()'s server
+    // -side gate exactly (RENEWABLE_DEPOSIT_TYPES), since a Fixed/Recurring
+    // Deposit has no meaningful "open empty, fund later" state — the
+    // principal IS the product. Every other type stays optional, same as
+    // before this field existed.
+    const depositCtrl = this.form.get('openingDeposit');
+    depositCtrl?.patchValue(product.minimumOpeningAmount || null);
+    const minOpen = Number(product.minimumOpeningAmount) || 0;
+    depositCtrl?.setValidators(
+      this.isFdOrRdProduct(product)
+        ? [Validators.required, Validators.min(minOpen || 0.01)]
+        : (minOpen > 0 ? [Validators.min(minOpen)] : []),
+    );
+    depositCtrl?.updateValueAndValidity();
+
+    this.runMaturityPreview();
     this.cdr.detectChanges();
+  }
+
+  // ── Maturity preview (FD/RD only) ───────────────────────────────────────
+  // Calls the exact same /account-products/simulate endpoint (backed by the
+  // real computeDepositAccrual() the scheduled interest job and manual
+  // "Calculate & Apply Interest" both use — see account-product-detail.
+  // component.ts's identical pattern) so what the teller sees here is a real
+  // preview, not a separately-hand-rolled formula that could silently drift
+  // from what the account will actually earn.
+  private maturityPreviewRequest$ = new Subject<void>();
+  maturityPreview: any = null;
+  maturityPreviewLoading = false;
+
+  private runMaturityPreview() {
+    const p = this.selectedProduct;
+    const amount = Number(this.form.get('openingDeposit')?.value) || 0;
+    const maturityDateStr = this.form.get('maturityDate')?.value;
+    const openedAtStr = this.form.get('openedAt')?.value;
+
+    if (!p || !this.isFdOrRdProduct(p) || amount <= 0 || !maturityDateStr || !openedAtStr) {
+      this.maturityPreview = null;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    // Same whole-months-between-dates derivation AccountsService.create()
+    // uses to turn the chosen maturity DATE into the tenureMonths the
+    // simulator needs — kept in lockstep so this preview always matches
+    // what the real account will be opened with.
+    const opened = new Date(openedAtStr);
+    const maturity = new Date(maturityDateStr);
+    const wholeMonths =
+      (maturity.getFullYear() - opened.getFullYear()) * 12 +
+      (maturity.getMonth() - opened.getMonth());
+    const dayAdjustment = maturity.getDate() >= opened.getDate() ? 0 : -1;
+    const tenureMonths = Math.max(1, Math.round(wholeMonths + dayAdjustment));
+
+    this.maturityPreviewLoading = true;
+    this.http.post<any>('/account-products/simulate', {
+      category: 'DEPOSIT',
+      principal: amount,
+      annualRatePercent: Number(p.interestRate) || 0,
+      compoundingFreq: p.compoundingFreq ?? null,
+      payoutFreq: p.interestPayoutFreq ?? null,
+      accrualTimingMode: p.accrualTimingMode || 'ROLLING_24H',
+      tenureMonths,
+    }).pipe(takeUntil(this.destroy$), finalize(() => { this.maturityPreviewLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => { this.maturityPreview = res; this.cdr.detectChanges(); },
+        error: () => { this.maturityPreview = null; this.cdr.detectChanges(); },
+      });
   }
 
   // Loan-category products are deliberately excluded here — every loan-type
@@ -522,10 +592,13 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     this.editing        = null;
     this.selectedProduct = null;
     this.filterCat      = 'ALL';
+    this.maturityPreview = null;
     // Opening date defaults to today (still freely editable) rather than
     // sitting blank — almost every account is opened the day it's created.
     this.form.reset({ riskCategory: '', openedAt: new Date().toISOString().split('T')[0] });
     this.form.get('accountType')?.enable();
+    this.form.get('openingDeposit')?.clearValidators();
+    this.form.get('openingDeposit')?.updateValueAndValidity();
     this.saveError = null;
     this.showFormDialog = true;
   }
@@ -584,12 +657,15 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     if (this.form.invalid) { this.form.markAllAsTouched(); this.cdr.detectChanges(); scrollToFirstInvalidField(document.body); return; }
     this.saving.set(true);
     this.saveError = null;
-    // productId is only accepted on CREATE (UpdateAccountDto doesn't whitelist
-    // it — the product an account was opened against is immutable, same as
-    // accountType) — it's what lets AccountProductsService refuse to delete a
-    // product that's still in use by at least one open account.
-    const { productId, ...val } = this.form.getRawValue();
-    const createVal: any = { ...val, productId };
+    // productId and openingDeposit are only accepted on CREATE (UpdateAccountDto
+    // whitelists neither — the product an account was opened against, and the
+    // lump-sum it was funded with, are both immutable after opening, same as
+    // accountType) — productId is what lets AccountProductsService refuse to
+    // delete a product still in use by at least one open account.
+    // forbidNonWhitelisted:true on the API rejects the PATCH outright if
+    // either rides along, so both must be stripped before an edit request.
+    const { productId, openingDeposit, ...val } = this.form.getRawValue();
+    const createVal: any = { ...val, productId, openingDeposit };
     const base = `/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}/accounts`;
 
     const req = this.editing
@@ -656,7 +732,10 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
 
   isInvalid(f: string) { const c = this.form.get(f); return !!(c?.invalid && (c.dirty || c.touched)); }
 
-  getTypeLabel(type: string)  { return ACCOUNT_TYPES.find(t => t.value === type)?.label ?? type; }
+  getTypeLabel(type: string)  {
+    const key = ACCOUNT_TYPES.find(t => t.value === type)?.label;
+    return key ? this.translate.instant(key) : type;
+  }
 
   getTypeIcon(type: string): string {
     const map: Record<string, string> = {

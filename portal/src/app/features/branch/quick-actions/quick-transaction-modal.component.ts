@@ -10,6 +10,7 @@ import { Subject } from 'rxjs';
 import { takeUntil, debounceTime, distinctUntilChanged, switchMap, finalize } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { formatEnumLabel } from '../../../shared/utils/format.util';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 export type TxnType = 'CREDIT' | 'DEBIT';
 
@@ -38,6 +39,7 @@ export class QuickTransactionModalComponent implements OnChanges {
 
   private http     = inject(HttpClient);
   private translate = inject(TranslateService);
+  private globalSettings = inject(GlobalSettingsService);
   readonly cdr     = inject(ChangeDetectorRef);
   readonly formatEnumLabel = formatEnumLabel;
   private destroy$ = new Subject<void>();
@@ -121,8 +123,9 @@ export class QuickTransactionModalComponent implements OnChanges {
         }
         this.searchingCustomers = true;
         this.cdr.detectChanges();
+        const limit = this.globalSettings.getSearchSuggestionsLimit();
         return this.http.get<any>(
-          `/banks/${this.bankId}/branches/${this.branchId}/customers?search=${encodeURIComponent(q)}&limit=8`
+          `/banks/${this.bankId}/branches/${this.branchId}/customers?search=${encodeURIComponent(q)}&limit=${limit}`
         );
       })
     ).subscribe({
@@ -160,6 +163,13 @@ export class QuickTransactionModalComponent implements OnChanges {
   }
 
   selectAccount(acc: any) { this.selectedAccount = acc; this.cdr.detectChanges(); }
+
+  // Mirrors AccountsService.postTransaction()'s real DEBIT check exactly —
+  // an account with a configured overdraft facility can legitimately draw
+  // negative down to -overdraftLimit, so a warning that only ever compares
+  // against availableBalance would wrongly flag a perfectly valid debit.
+  overdraftLimit(): number { return Number(this.selectedAccount?.overdraftLimit) || 0; }
+  drawingPower(): number { return Number(this.selectedAccount?.availableBalance || 0) + this.overdraftLimit(); }
 
   nextStep() {
     this.clearError();

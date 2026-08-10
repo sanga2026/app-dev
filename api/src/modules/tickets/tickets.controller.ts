@@ -7,6 +7,8 @@ import {
   Param,
   Body,
   Query,
+  DefaultValuePipe,
+  ParseIntPipe,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -90,22 +92,26 @@ export class TicketsController {
   @ApiOperation({ summary: 'List support tickets visible to the caller' })
   async findAll(
     @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('status') status?: TicketStatus,
     @Query('priority') priority?: TicketPriority,
     @Query('bankId') bankId?: string,
     @Query('assignedToUserId') assignedToUserId?: string,
     @Query('unassigned') unassigned?: string,
+    @Query('search') search?: string,
   ) {
-    return {
-      success: true,
-      data: await this.service.findAll(user, {
-        status,
-        priority,
-        bankId,
-        assignedToUserId,
-        unassigned: unassigned === 'true',
-      }),
-    };
+    const { data, total } = await this.service.findAll(user, {
+      status,
+      priority,
+      bankId,
+      assignedToUserId,
+      unassigned: unassigned === 'true',
+      search,
+      limit,
+      offset,
+    });
+    return { success: true, data, total };
   }
 
   @Get('workload')

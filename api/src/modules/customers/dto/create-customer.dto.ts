@@ -5,14 +5,16 @@ import {
   IsEmail,
   IsDateString,
   IsEnum,
+  IsUUID,
   MaxLength,
   IsObject,
   Matches,
   IsArray,
+  IsBoolean,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CustomerCategory, FatcaCrsStatus } from '../entities/customer.entity';
+import { FatcaCrsStatus } from '../entities/customer.entity';
 import {
   IsBankName,
   IsBankPan,
@@ -23,8 +25,8 @@ import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 export class CreateCustomerDto {
   // 🛡️ The Controller will inject BankId & BranchId, but we allow them here
   // so SuperAdmins can explicitly pass them in the body if needed.
-  @IsOptional() @IsString() bankId?: string;
-  @IsOptional() @IsString() branchId?: string;
+  @IsOptional() @IsUUID('4', { message: 'Bank ID must be a valid UUID v4' }) bankId?: string;
+  @IsOptional() @IsUUID('4', { message: 'Branch ID must be a valid UUID v4' }) branchId?: string;
 
   // --- Identity ---
   // 🚀 FIXED: Renamed to perfectly match the frontend payload and the DB Entity
@@ -76,8 +78,14 @@ export class CreateCustomerDto {
   @MaxLength(20)
   gender: string;
 
-  @IsEnum(CustomerCategory)
-  customerCategory: CustomerCategory;
+  // Platform-managed reference list (Reference Data > CUSTOMER_CATEGORY).
+  @IsString()
+  @MaxLength(50)
+  customerCategory: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isNRI?: boolean;
 
   @IsString()
   @IsNotEmpty()

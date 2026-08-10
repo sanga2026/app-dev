@@ -2,7 +2,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ 'NOTIFICATIONS.TITLE' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-1">{{ total }} {{ total === 1 ? 'notification' : 'notifications' }}</p>
+      <p class="text-sm text-slate-400 mt-1">{{ (total === 1 ? 'NOTIFICATIONS.COUNT_ONE' : 'NOTIFICATIONS.COUNT_OTHER') | translate: { count: total } }}</p>
     </div>
 
     <div class="flex items-center gap-2">
@@ -53,40 +53,45 @@
       <p class="text-sm text-slate-400">{{ 'NOTIFICATIONS.EMPTY' | translate }}</p>
     </div>
 
-    <div *ngFor="let n of items; trackBy: trackById"
-         class="flex gap-3 items-start px-4 py-3.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0
-                hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
-         [ngClass]="{ 'bg-primary-50/40 dark:bg-primary-900/10': !n.isRead }"
-         (click)="openNotification(n)">
-      <input type="checkbox" [checked]="selected.has(n.id)" (click)="toggleSelect(n.id, $event)"
-             class="mt-1.5 h-4 w-4 rounded accent-primary-600 cursor-pointer shrink-0" />
+    <!-- Independent scroll region — see system-logs.component.html's
+         identical comment. #notifScrollBox is the infinite-scroll
+         sentinel's intersection root below. -->
+    <div #notifScrollBox *ngIf="items.length > 0" class="max-h-[65vh] overflow-y-auto">
+      <div *ngFor="let n of items; trackBy: trackById"
+           class="flex gap-3 items-start px-4 py-3.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0
+                  hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
+           [ngClass]="{ 'bg-primary-50/40 dark:bg-primary-900/10': !n.isRead }"
+           (click)="openNotification(n)">
+        <input type="checkbox" [checked]="selected.has(n.id)" (click)="toggleSelect(n.id, $event)"
+               class="mt-1.5 h-4 w-4 rounded accent-primary-600 cursor-pointer shrink-0" />
 
-      <div class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br shadow-sm"
-           [ngClass]="colorFor(n.type)">
-        <i class="pi text-white text-sm" [ngClass]="iconFor(n.type)"></i>
-      </div>
-
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2">
-          <span class="text-sm font-bold text-slate-800 dark:text-white truncate">{{ n.title }}</span>
-          <span *ngIf="!n.isRead" class="h-1.5 w-1.5 rounded-full bg-primary-500 shrink-0"></span>
+        <div class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br shadow-sm"
+             [ngClass]="colorFor(n.type)">
+          <i class="pi text-white text-sm" [ngClass]="iconFor(n.type)"></i>
         </div>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ n.message }}</p>
-        <p class="text-[10px] text-slate-400 mt-1">{{ timeAgo(n.createdAt) }}</p>
+
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-bold text-slate-800 dark:text-white truncate">{{ n.title }}</span>
+            <span *ngIf="!n.isRead" class="h-1.5 w-1.5 rounded-full bg-primary-500 shrink-0"></span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ n.message }}</p>
+          <p class="text-[10px] text-slate-400 mt-1">{{ timeAgo(n.createdAt) }}</p>
+        </div>
+
+        <button (click)="removeOne(n.id, $event)"
+                class="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 w-7 h-7 rounded-lg
+                       flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
+          <i class="pi pi-times text-xs"></i>
+        </button>
       </div>
 
-      <button (click)="removeOne(n.id, $event)"
-              class="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 w-7 h-7 rounded-lg
-                     flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
-        <i class="pi pi-times text-xs"></i>
-      </button>
-    </div>
-
-    <!-- Infinite scroll sentinel -->
-    <div *ngIf="!isLoading && items.length > 0" appInfiniteScroll [scrollDisabled]="!hasMore || isLoadingMore" (scrolled)="onScrolled()"
-         class="py-4 flex justify-center">
-      <i *ngIf="isLoadingMore" class="pi pi-spinner pi-spin text-slate-400"></i>
-      <span *ngIf="!hasMore && !isLoadingMore" class="text-[11px] text-slate-400">{{ 'NOTIFICATIONS.NO_MORE' | translate }}</span>
+      <!-- Infinite scroll sentinel -->
+      <div *ngIf="!isLoading" appInfiniteScroll [appInfiniteScrollRoot]="notifScrollBox" [scrollDisabled]="!hasMore || isLoadingMore" (scrolled)="onScrolled()"
+           class="py-4 flex justify-center">
+        <i *ngIf="isLoadingMore" class="pi pi-spinner pi-spin text-slate-400"></i>
+        <span *ngIf="!hasMore && !isLoadingMore" class="text-[11px] text-slate-400">{{ 'NOTIFICATIONS.NO_MORE' | translate }}</span>
+      </div>
     </div>
   </div>
 </div>
@@ -106,5 +111,5 @@
   [title]="'NOTIFICATIONS.CLEAR_SELECTED_CONFIRM_TITLE' | translate"
   [confirmText]="'NOTIFICATIONS.CLEAR_SELECTED' | translate"
   (confirm)="confirmClearSelected()">
-  {{ 'NOTIFICATIONS.CLEAR_ALL_CONFIRM_BODY' | translate }}
+  {{ 'NOTIFICATIONS.CLEAR_SELECTED_CONFIRM_BODY' | translate: { count: selected.size } }}
 </app-confirm-modal>

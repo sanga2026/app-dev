@@ -153,6 +153,16 @@ export class SubscriptionPlansService {
       const result = await this.findOne(id);
       const plan = result.data;
 
+      // `code` is immutable after creation — see CreateSubscriptionPlanDto's
+      // own doc comment for why. UpdateSubscriptionPlanDto deliberately
+      // never declares it (plain PartialType, not OmitType — see its own
+      // comment), so this is the actual enforcement point.
+      if ((dto as any).code !== undefined && (dto as any).code !== plan.code) {
+        throw new ConflictException(
+          `Security Policy: A plan's code ('${plan.code}') cannot be changed after creation.`,
+        );
+      }
+
       // Normalize against the EFFECTIVE billing model — dto.billingModel is
       // only present if the caller is actually changing it; otherwise use
       // whatever the plan is already set to, so a plain "edit the price"

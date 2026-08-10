@@ -10,7 +10,11 @@ describe('PermissionsGuard', () => {
         .mockReturnValue({ resource: 'users', action: 'changepassword' }),
     } as unknown as Reflector;
 
-    const guard = new PermissionsGuard(reflector);
+    const systemLogging = {
+      logError: jest.fn().mockResolvedValue(undefined),
+    } as any;
+
+    const guard = new PermissionsGuard(reflector, systemLogging);
 
     const context = {
       switchToHttp: () => ({

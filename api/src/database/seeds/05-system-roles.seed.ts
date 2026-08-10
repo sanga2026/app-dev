@@ -59,6 +59,42 @@ const NO_ACCESS = {
 // reuse `billing` (their own bank's Subscription) instead — see the two new
 // nav items in layout.component.ts and BankDetailComponent's `restrictTabs`
 // route-data handling.
+// `branches` and `number-ranges` are hidden here (but the underlying
+// permission stays FULL_ACCESS below) deliberately: a branch and a number
+// range both always belong to exactly one bank (see NumberRangeEntity.bankId
+// — non-nullable, no platform-level sequence concept exists), so every row
+// either global list would ever show is already reachable one click deeper,
+// via Banks -> a specific bank -> its own Branches/Number Ranges tab. Kept
+// as a genuine top-level item for Bank Admin (NAV_BANK below) though, since
+// their equivalent path is bank-scoped Branches/Number Ranges — for THEM
+// it's the primary way in, not a duplicate of a second path.
+//
+// `users`, `account-products` and `roles` look like the same kind of
+// duplicate but deliberately are NOT hidden — each one's global page does
+// something no single bank's tab can: `users` also lists/edits bank-less
+// platform-team accounts (see `/users/:userId` "no bank context" route),
+// `account-products` also manages bankId-null reusable templates every
+// bank's branches can pick up, and `roles` also lists/edits bankId-null
+// SYSTEM role templates (RolesService's SYSTEM/CUSTOM scope filter). Hiding
+// these would remove the only way to reach that platform-level data, not
+// just declutter a duplicate path.
+//
+// `customers`, `accounting` and `loans` (the "Manage Loans" nav item only —
+// see `requiresApprover` on the "My Tasks" item in layout.component.ts,
+// which already independently hides that one) ARE hidden here — but only as
+// of the new BranchDetailComponent "Customers"/"Accounting"/"Loans" tabs,
+// which embed the exact same GlobalAccountingComponent/GlobalLoansComponent/
+// BranchCustomersComponent these global pages/nav items use, locked to one
+// branch. Before those tabs existed this data had NO reachable equivalent —
+// don't re-hide these without confirming that's still true.
+// Every bank-related item stays visible here (Branches/Number
+// Ranges/Customers/Accounting/Manage Loans included) — an earlier round of
+// this same seed hid them as "redundant with Banks -> a bank/branch -> its
+// own tabs", but the user then asked for the opposite fix: keep them
+// reachable, just deprioritized. `LayoutComponent.buildMenu()` now reorders
+// a platform-tier viewer's sidebar (Admin group first, Banking group last)
+// instead of removing entries, so these stay one click away without
+// competing with system-health/billing/platform-settings for top position.
 const NAV_PLATFORM = {
   banks: true,
   'bank-management': true,
@@ -79,6 +115,7 @@ const NAV_PLATFORM = {
   'master-data': true,
   'custom-fields': true,
   'account-products': true,
+  'number-ranges': true,
   tickets: true,
   'support-team': true,
   billing: true,

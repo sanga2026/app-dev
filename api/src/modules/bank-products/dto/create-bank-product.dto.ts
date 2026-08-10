@@ -10,9 +10,7 @@ import {
   Max,
   MaxLength,
   IsIn,
-  ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
 
 // Must mirror the portal's bank-product-onboard-modal `loanTypes` list exactly —
 // that form is this DTO's only real caller, and its dropdown emits these codes.
@@ -32,13 +30,6 @@ const LOAN_PRODUCT_CODES = [
   'BILL_DISCOUNTING',
   'LOAN_AGAINST_DEPOSIT',
 ] as const;
-
-class BankProductMetadataDto {
-  @IsOptional() @IsString({ each: true }) features?: string[];
-  @IsOptional() @IsString() eligibility?: string;
-  @IsOptional() @IsString() @MaxLength(500) termsAndConditionsUrl?: string;
-  @IsOptional() @IsNumber() @Min(0) @Max(100) processingFeePercentage?: number;
-}
 
 export class CreateBankProductDto {
   // --- 1. TENANT HIERARCHY ---
@@ -161,11 +152,4 @@ export class CreateBankProductDto {
   @Min(0)
   @Max(100)
   penalInterestRate?: number;
-
-  // --- 4. EXTENSIBILITY ---
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => BankProductMetadataDto)
-  metadata?: BankProductMetadataDto;
 }

@@ -11,8 +11,8 @@
           <i class="pi pi-lock-open"></i>
         </div>
         <div>
-          <p class="font-bold text-slate-900 dark:text-white">Settle Loan</p>
-          <p class="text-xs text-slate-400">Every amount below is computed by the server, live</p>
+          <p class="font-bold text-slate-900 dark:text-white">{{ 'LOAN_SETTLE_MODAL.HEADER.TITLE' | translate }}</p>
+          <p class="text-xs text-slate-400">{{ 'LOAN_SETTLE_MODAL.HEADER.SUBTITLE' | translate }}</p>
         </div>
       </div>
       <button (click)="close()" class="w-8 h-8 rounded-xl bg-white/60 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors">
@@ -31,7 +31,7 @@
       </div>
 
       <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
-        <i class="pi pi-spin pi-spinner"></i> Calculating live figures…
+        <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_SETTLE_MODAL.LOADING' | translate }}
       </div>
 
       <ng-container *ngIf="!loading && preview">
@@ -45,8 +45,8 @@
             <div class="flex items-center gap-2.5">
               <i class="pi text-lg" [class.pi-check-circle]="mode === 'FULL'" [class.text-red-600]="mode === 'FULL'" [class.pi-circle]="mode !== 'FULL'" [class.text-slate-300]="mode !== 'FULL'"></i>
               <div>
-                <p class="font-bold text-slate-900 dark:text-white text-sm">Full Payoff &amp; Close</p>
-                <p class="text-[11px] text-slate-400">Clears principal + interest{{ preview.foreclosureChargePercent ? ' + foreclosure charge' : '' }}, then closes the account</p>
+                <p class="font-bold text-slate-900 dark:text-white text-sm">{{ 'LOAN_SETTLE_MODAL.OPTIONS.FULL_TITLE' | translate }}</p>
+                <p class="text-[11px] text-slate-400">{{ (preview.foreclosureChargePercent ? 'LOAN_SETTLE_MODAL.OPTIONS.FULL_DESC_WITH_FORECLOSURE' : 'LOAN_SETTLE_MODAL.OPTIONS.FULL_DESC') | translate }}</p>
               </div>
             </div>
             <p class="text-lg font-black text-red-600 shrink-0">&#8377;{{ preview.totalPayableToClose | number:'1.2-2' }}</p>
@@ -62,14 +62,14 @@
             <div class="flex items-center gap-2.5">
               <i class="pi text-lg" [class.pi-check-circle]="mode === 'INTEREST_ONLY'" [class.text-amber-600]="mode === 'INTEREST_ONLY'" [class.pi-circle]="mode !== 'INTEREST_ONLY'" [class.text-slate-300]="mode !== 'INTEREST_ONLY'"></i>
               <div>
-                <p class="font-bold text-slate-900 dark:text-white text-sm">Interest Only</p>
-                <p class="text-[11px] text-slate-400">Account stays open; principal keeps accruing interest</p>
+                <p class="font-bold text-slate-900 dark:text-white text-sm">{{ 'LOAN_SETTLE_MODAL.OPTIONS.INTEREST_TITLE' | translate }}</p>
+                <p class="text-[11px] text-slate-400">{{ 'LOAN_SETTLE_MODAL.OPTIONS.INTEREST_DESC' | translate }}</p>
               </div>
             </div>
             <p class="text-lg font-black text-amber-600 shrink-0">&#8377;{{ preview.interestOutstanding | number:'1.2-2' }}</p>
           </div>
           <div *ngIf="mode === 'INTEREST_ONLY'" class="mt-3 pt-3 border-t border-amber-200 dark:border-amber-800/40" (click)="$event.stopPropagation()">
-            <label class="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-widest">Amount to pay (editable, up to &#8377;{{ preview.interestOutstanding | number:'1.2-2' }})</label>
+            <label class="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.AMOUNT_LABEL' | translate: { amount: (preview.interestOutstanding | number:'1.2-2') } }}</label>
             <input type="number" [(ngModel)]="interestAmount" [ngModelOptions]="{standalone:true}"
                    [min]="0.01" [max]="preview.interestOutstanding" (click)="$event.stopPropagation()"
                    class="mt-1 w-full" />
@@ -85,8 +85,8 @@
             <div class="flex items-center gap-2.5">
               <i class="pi text-lg" [class.pi-check-circle]="mode === 'PRINCIPAL_ONLY'" [class.text-blue-600]="mode === 'PRINCIPAL_ONLY'" [class.pi-circle]="mode !== 'PRINCIPAL_ONLY'" [class.text-slate-300]="mode !== 'PRINCIPAL_ONLY'"></i>
               <div>
-                <p class="font-bold text-slate-900 dark:text-white text-sm">Principal Only</p>
-                <p class="text-[11px] text-slate-400">Clears principal now; interest stays pending and account remains open</p>
+                <p class="font-bold text-slate-900 dark:text-white text-sm">{{ 'LOAN_SETTLE_MODAL.OPTIONS.PRINCIPAL_TITLE' | translate }}</p>
+                <p class="text-[11px] text-slate-400">{{ 'LOAN_SETTLE_MODAL.OPTIONS.PRINCIPAL_DESC' | translate }}</p>
               </div>
             </div>
             <p class="text-lg font-black text-blue-600 shrink-0">&#8377;{{ preview.principalOutstanding | number:'1.2-2' }}</p>
@@ -94,7 +94,7 @@
         </button>
 
         <p *ngIf="mode === 'FULL'" class="text-[11px] text-red-500 flex items-center gap-1.5">
-          <i class="pi pi-exclamation-triangle text-[10px]"></i> This permanently closes the loan account — it cannot be reopened.
+          <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'LOAN_SETTLE_MODAL.WARNING' | translate }}
         </p>
 
       </ng-container>
@@ -102,11 +102,11 @@
 
     <!-- Footer -->
     <div class="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0 bg-slate-50/50 dark:bg-slate-800/30">
-      <button type="button" (click)="close()" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
+      <button type="button" (click)="close()" class="btn-secondary px-4 py-2 text-sm">{{ 'LOAN_SETTLE_MODAL.BUTTONS.CANCEL' | translate }}</button>
       <button type="button" (click)="submit()" [disabled]="!preview || saving"
               class="btn-primary px-5 py-2 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
         <i *ngIf="saving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ saving ? 'Processing…' : (mode === 'FULL' ? 'Pay & Close Account' : mode === 'INTEREST_ONLY' ? 'Pay Interest' : 'Pay Principal') }}
+        {{ (saving ? 'LOAN_SETTLE_MODAL.BUTTONS.PROCESSING' : mode === 'FULL' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_CLOSE' : mode === 'INTEREST_ONLY' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_INTEREST' : 'LOAN_SETTLE_MODAL.BUTTONS.PAY_PRINCIPAL') | translate }}
       </button>
     </div>
   </div>

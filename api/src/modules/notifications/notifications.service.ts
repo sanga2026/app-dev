@@ -66,6 +66,10 @@ export class NotificationsService {
         title: input.title,
         message: input.message,
         link: input.link ?? null,
+        // Who triggered this notification (e.g. whoever replied to a ticket)
+        // — undefined for system/cron-triggered notifications (interest
+        // crediting, billing reminders), which correctly has no actor.
+        createdBy: actorId ?? undefined,
       });
       const saved = await this.repo.save(notification);
 
@@ -136,6 +140,7 @@ export class NotificationsService {
     if (!notification.isRead) {
       notification.isRead = true;
       notification.readAt = new Date();
+      notification.updatedBy = userId;
       await this.repo.save(notification);
     }
     return notification;
@@ -144,7 +149,7 @@ export class NotificationsService {
   async markAllRead(userId: string): Promise<number> {
     const result = await this.repo.update(
       { recipientId: userId, isRead: false },
-      { isRead: true, readAt: new Date() },
+      { isRead: true, readAt: new Date(), updatedBy: userId },
     );
     return result.affected ?? 0;
   }

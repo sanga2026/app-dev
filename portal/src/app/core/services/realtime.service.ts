@@ -38,6 +38,14 @@ export interface NewNotificationEvent {
   unreadCount: number;
 }
 
+export interface LoginApprovalRequestEvent {
+  pendingId: string;
+  device: string;
+  ipAddress: string;
+  requestedAt: string;
+  expiresInSeconds: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class RealtimeService {
   private socket: Socket | null = null;
@@ -47,6 +55,7 @@ export class RealtimeService {
   private chatMessageDeleted$ = new Subject<ChatMessageDeletedEvent>();
   private chatRead$ = new Subject<ChatReadReceipt>();
   private notification$ = new Subject<NewNotificationEvent>();
+  private loginApprovalRequest$ = new Subject<LoginApprovalRequestEvent>();
   // A user in both a bank room and their own branch room gets the same branch-level
   // event delivered twice (once per matching room) — collapse that here so every
   // subscriber only ever sees one emission per real change.
@@ -75,6 +84,7 @@ export class RealtimeService {
     this.socket.on('chat:message-deleted', (payload: ChatMessageDeletedEvent) => this.chatMessageDeleted$.next(payload));
     this.socket.on('chat:read', (receipt: ChatReadReceipt) => this.chatRead$.next(receipt));
     this.socket.on('notification:new', (event: NewNotificationEvent) => this.notification$.next(event));
+    this.socket.on('login-approval:request', (event: LoginApprovalRequestEvent) => this.loginApprovalRequest$.next(event));
   }
 
   disconnect() {
@@ -116,5 +126,10 @@ export class RealtimeService {
   /** A new notification (ticket reply, loan decision, KYC decision, ...) just landed for me. */
   onNotification() {
     return this.notification$.asObservable();
+  }
+
+  /** Someone (hopefully me, on a new device) is trying to sign in as me right now. */
+  onLoginApprovalRequest() {
+    return this.loginApprovalRequest$.asObservable();
   }
 }

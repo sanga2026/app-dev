@@ -30,6 +30,7 @@ import { AccountProductsService } from './account-products.service';
 import {
   CreateAccountProductDto,
   UpdateAccountProductDto,
+  SimulateInterestDto,
 } from './dto/account-product.dto';
 
 /**
@@ -55,6 +56,16 @@ export class AccountProductsGlobalController {
   })
   findAll(@CurrentUser() user: UserEntity) {
     return this.svc.findAllGlobal(user);
+  }
+
+  @Post('simulate')
+  @RequirePermissions('account-products', 'read')
+  @ApiOperation({
+    summary:
+      "Preview interest accrual for a hypothetical product config (the 'Test this product' panel) — calls the exact same accrual math the real interest-crediting job uses, no data is persisted",
+  })
+  simulate(@Body() dto: SimulateInterestDto) {
+    return this.svc.simulateInterest(dto);
   }
 
   @Post()
@@ -130,8 +141,9 @@ export class AccountProductsController {
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Query('activeOnly', new DefaultValuePipe(false), ParseBoolPipe)
     activeOnly: boolean,
+    @CurrentUser() user: UserEntity,
   ) {
-    return this.svc.findAll(bankId, activeOnly);
+    return this.svc.findAll(bankId, activeOnly, user);
   }
 
   @Get(':id')
@@ -139,8 +151,9 @@ export class AccountProductsController {
   findOne(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
   ) {
-    return this.svc.findOneForBank(bankId, id);
+    return this.svc.findOneForBank(bankId, id, user);
   }
 
   @Post()

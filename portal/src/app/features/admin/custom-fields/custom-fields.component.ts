@@ -5,7 +5,7 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, Validators } 
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DialogModule } from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { DropdownModule } from 'primeng/dropdown';
@@ -16,14 +16,17 @@ import { ConfirmModalComponent } from '../../../shared/components/modals/confirm
 import { CustomFieldsService } from '../../../shared/services/custom-fields.service';
 import { CustomFieldDefinition, CustomFieldDataType } from '../../../shared/models/custom-field.model';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 @Component({
   selector: 'app-custom-fields',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, ReactiveFormsModule,
+    CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, DropdownModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
+    InfiniteScrollDirective,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,8 +37,17 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
   private fb    = inject(FormBuilder);
   private msg   = inject(MessageService);
   private translate = inject(TranslateService);
+  private globalSettings = inject(GlobalSettingsService);
   readonly cdr  = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
+
+  readonly pageSize = this.globalSettings.getDefaultPageSize();
+  visibleCount = this.pageSize;
+  get hasMoreVisible(): boolean { return this.visibleCount < this.filteredItems().length; }
+  loadMoreVisible() {
+    this.visibleCount = Math.min(this.visibleCount + this.pageSize, this.filteredItems().length);
+    this.cdr.markForCheck();
+  }
 
   items    = signal<CustomFieldDefinition[]>([]);
   loading  = signal(true);
@@ -49,11 +61,19 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
 
   searchQuery = '';
   statusFilter = '';
-  readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
+  readonly statusFilters = [
+    { label: 'COMMON.FILTERS.ALL', value: '' },
+    { label: 'COMMON.ACTIVE', value: 'true' },
+    { label: 'COMMON.INACTIVE', value: 'false' },
+  ];
   typeFilter = '';
   readonly typeFilters = [
-    { label: 'All', value: '' }, { label: 'Text', value: 'TEXT' }, { label: 'Number', value: 'NUMBER' },
-    { label: 'Yes/No', value: 'BOOLEAN' }, { label: 'Date', value: 'DATE' }, { label: 'Dropdown', value: 'SELECT' },
+    { label: 'COMMON.FILTERS.ALL', value: '' },
+    { label: 'CUSTOM_FIELDS_MODULE.TYPES.TEXT', value: 'TEXT' },
+    { label: 'CUSTOM_FIELDS_MODULE.TYPES.NUMBER', value: 'NUMBER' },
+    { label: 'CUSTOM_FIELDS_MODULE.TYPES.BOOLEAN', value: 'BOOLEAN' },
+    { label: 'CUSTOM_FIELDS_MODULE.TYPES.DATE', value: 'DATE' },
+    { label: 'CUSTOM_FIELDS_MODULE.TYPES.SELECT', value: 'SELECT' },
   ];
 
   hasActiveFilters(): boolean {
@@ -220,6 +240,8 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
         error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') }),
       });
   }
+
+  dataTypeLabel(type: string): string { return this.translate.instant('CUSTOM_FIELDS_MODULE.TYPES.' + type); }
 
   isInvalid(f: string) { const c = this.form.get(f); return !!(c?.invalid && (c.dirty || c.touched)); }
 

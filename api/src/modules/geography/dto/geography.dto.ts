@@ -4,12 +4,12 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class CreateCountryDto {
   @ApiProperty({ example: 'IN' })
   @IsString()
-  @Length(2, 2)
+  @Length(2, 2, { message: 'Country code must be exactly 2 letters (ISO 3166-1 alpha-2, e.g. IN, US).' })
   code: string;
 
   @ApiProperty({ example: 'India' })
   @IsString()
-  @Length(1, 100)
+  @Length(1, 100, { message: 'Country name must be between 1 and 100 characters.' })
   name: string;
 
   @ApiPropertyOptional({ example: '+91' })
@@ -20,7 +20,7 @@ export class CreateCountryDto {
   @ApiPropertyOptional({ example: 'INR' })
   @IsOptional()
   @IsString()
-  @Length(3, 3)
+  @Length(3, 3, { message: 'Currency code must be exactly 3 letters (e.g. INR, USD).' })
   currencyCode?: string;
 
   @ApiPropertyOptional({ example: '🇮🇳' })
@@ -32,14 +32,14 @@ export class CreateCountryDto {
 export class UpdateCountryDto {
   @IsOptional()
   @IsString()
-  @Length(1, 100)
+  @Length(1, 100, { message: 'Country name must be between 1 and 100 characters.' })
   name?: string;
   @IsOptional()
   @IsString()
   dialCode?: string;
   @IsOptional()
   @IsString()
-  @Length(3, 3)
+  @Length(3, 3, { message: 'Currency code must be exactly 3 letters (e.g. INR, USD).' })
   currencyCode?: string;
   @IsOptional()
   @IsString()
@@ -52,7 +52,7 @@ export class UpdateCountryDto {
 export class CreateStateDto {
   @ApiProperty({ example: 'Karnataka' })
   @IsString()
-  @Length(1, 100)
+  @Length(1, 100, { message: 'State name must be between 1 and 100 characters.' })
   name: string;
 
   @ApiPropertyOptional({ example: 'IN-KA' })
@@ -64,7 +64,7 @@ export class CreateStateDto {
 export class UpdateStateDto {
   @IsOptional()
   @IsString()
-  @Length(1, 100)
+  @Length(1, 100, { message: 'State name must be between 1 and 100 characters.' })
   name?: string;
   @IsOptional()
   @IsString()
@@ -77,7 +77,7 @@ export class UpdateStateDto {
 export class CreateTownDto {
   @ApiProperty({ example: 'Bengaluru' })
   @IsString()
-  @Length(1, 150)
+  @Length(1, 150, { message: 'Town name must be between 1 and 150 characters.' })
   name: string;
 
   @ApiPropertyOptional({ example: '560001' })
@@ -89,7 +89,7 @@ export class CreateTownDto {
 export class UpdateTownDto {
   @IsOptional()
   @IsString()
-  @Length(1, 150)
+  @Length(1, 150, { message: 'Town name must be between 1 and 150 characters.' })
   name?: string;
   @IsOptional()
   @IsString()
@@ -102,7 +102,7 @@ export class UpdateTownDto {
 export class CreateVillageDto {
   @ApiProperty({ example: 'Koramangala' })
   @IsString()
-  @Length(1, 150)
+  @Length(1, 150, { message: 'Village name must be between 1 and 150 characters.' })
   name: string;
 
   @ApiPropertyOptional({ example: '560034' })
@@ -114,7 +114,7 @@ export class CreateVillageDto {
 export class UpdateVillageDto {
   @IsOptional()
   @IsString()
-  @Length(1, 150)
+  @Length(1, 150, { message: 'Village name must be between 1 and 150 characters.' })
   name?: string;
   @IsOptional()
   @IsString()

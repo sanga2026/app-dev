@@ -50,17 +50,19 @@ export interface ChatPreferences {
   send_on_enter?: boolean;
 }
 
+// `label` is a translate KEY, not display text — chat-widget.component.html
+// pipes it through `| translate`.
 export const CHAT_BACKGROUND_PRESETS: { key: string; label: string; preview: string; css: string }[] = [
-  { key: 'default', label: 'Default', preview: '#f8fafc', css: '' },
-  { key: 'ocean', label: 'Ocean', preview: 'linear-gradient(135deg,#e0f2fe,#bae6fd)', css: 'linear-gradient(135deg,#e0f2fe,#bae6fd)' },
-  { key: 'sunset', label: 'Sunset', preview: 'linear-gradient(135deg,#fff1f2,#fed7aa)', css: 'linear-gradient(135deg,#fff1f2,#fed7aa)' },
-  { key: 'forest', label: 'Forest', preview: 'linear-gradient(135deg,#ecfdf5,#bbf7d0)', css: 'linear-gradient(135deg,#ecfdf5,#bbf7d0)' },
-  { key: 'lavender', label: 'Lavender', preview: 'linear-gradient(135deg,#f5f3ff,#ddd6fe)', css: 'linear-gradient(135deg,#f5f3ff,#ddd6fe)' },
-  { key: 'midnight', label: 'Midnight', preview: 'linear-gradient(135deg,#1e293b,#0f172a)', css: 'linear-gradient(135deg,#1e293b,#0f172a)' },
+  { key: 'default', label: 'CHAT.PRESETS.BACKGROUND.DEFAULT', preview: '#f8fafc', css: '' },
+  { key: 'ocean', label: 'CHAT.PRESETS.BACKGROUND.OCEAN', preview: 'linear-gradient(135deg,#e0f2fe,#bae6fd)', css: 'linear-gradient(135deg,#e0f2fe,#bae6fd)' },
+  { key: 'sunset', label: 'CHAT.PRESETS.BACKGROUND.SUNSET', preview: 'linear-gradient(135deg,#fff1f2,#fed7aa)', css: 'linear-gradient(135deg,#fff1f2,#fed7aa)' },
+  { key: 'forest', label: 'CHAT.PRESETS.BACKGROUND.FOREST', preview: 'linear-gradient(135deg,#ecfdf5,#bbf7d0)', css: 'linear-gradient(135deg,#ecfdf5,#bbf7d0)' },
+  { key: 'lavender', label: 'CHAT.PRESETS.BACKGROUND.LAVENDER', preview: 'linear-gradient(135deg,#f5f3ff,#ddd6fe)', css: 'linear-gradient(135deg,#f5f3ff,#ddd6fe)' },
+  { key: 'midnight', label: 'CHAT.PRESETS.BACKGROUND.MIDNIGHT', preview: 'linear-gradient(135deg,#1e293b,#0f172a)', css: 'linear-gradient(135deg,#1e293b,#0f172a)' },
 ];
 
 export const CHAT_SOUND_PRESETS: { key: string; label: string }[] = [
-  { key: 'chime', label: 'Chime' },
-  { key: 'pop', label: 'Pop' },
-  { key: 'ding', label: 'Ding' },
+  { key: 'chime', label: 'CHAT.PRESETS.SOUND.CHIME' },
+  { key: 'pop', label: 'CHAT.PRESETS.SOUND.POP' },
+  { key: 'ding', label: 'CHAT.PRESETS.SOUND.DING' },
 ];

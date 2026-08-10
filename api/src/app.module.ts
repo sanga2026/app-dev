@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -12,6 +14,8 @@ import { CustomersModule } from './modules/customers/customers.module';
 import { MakerCheckerModule } from './modules/maker-checker/maker-checker.module';
 import { NumberRangeModule } from './modules/number-ranges/number-range.module';
 import { DocumentTypeModule } from './modules/master-data/document-type.module';
+import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
+import { PlatformLanguageModule } from './modules/platform-languages/platform-language.module';
 import { BankProductModule } from './modules/bank-products/bank-product.module';
 import { RolesModule } from './modules/access-control/role.module';
 import { AuditModule } from './modules/audit/audit.module';
@@ -149,6 +153,8 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
     MakerCheckerModule,
     NumberRangeModule,
     DocumentTypeModule,
+    ReferenceDataModule,
+    PlatformLanguageModule,
     BankProductModule,
     AuditModule,
     GlobalSettingsModule,
@@ -169,8 +175,9 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
     RecordLockModule,
     ReportsModule,
   ],
-  controllers: [],
+  controllers: [AppController],
   providers: [
+    AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     // Global data-change audit trail — logs all POST/PATCH/DELETE results
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },

@@ -1,5 +1,5 @@
-<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent">
-  
+<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">
+
   <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-100 dark:border-slate-700 pb-4 pt-2">
     <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
       {{ 'BANK_DETAIL.ROLES.TITLE' | translate }}
@@ -18,13 +18,13 @@
   </div>
 
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
     <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
             [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
             [class.text-slate-500]="statusFilter !== f.value">
-      {{ f.label }}
+      {{ f.label | translate }}
     </button>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
@@ -37,6 +37,7 @@
     <app-record-count [loaded]="roleState.data.length" [total]="roleState.total"></app-record-count>
   </div>
 
+  <div #rolesScrollBox class="max-h-[65vh] overflow-y-auto">
   <p-table [value]="roleState.data" [styleClass]="currentLayout === 'compact' ? 'p-datatable-sm p-datatable-borderless' : 'p-datatable-borderless'" responsiveLayout="scroll">
     <ng-template pTemplate="header">
       <tr class="border-b border-slate-200 dark:border-slate-700 text-left">
@@ -106,12 +107,13 @@
     </ng-template>
   </p-table>
 
-  <div *ngIf="roleState.data.length > 0 && roleState.hasMore" appInfiniteScroll [scrollDisabled]="roleState.isLoading" (scrolled)="fetchRoles(true)"
+  <div *ngIf="roleState.data.length > 0 && roleState.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="rolesScrollBox" [scrollDisabled]="roleState.isLoading" (scrolled)="fetchRoles(true)"
        class="flex justify-center items-center gap-2 pt-2 mt-4 border-t border-slate-100 dark:border-slate-700 min-h-[40px]">
     <ng-container *ngIf="roleState.isLoading">
       <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
       <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
     </ng-container>
+  </div>
   </div>
 </div>
 
@@ -126,10 +128,10 @@
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Disable Role?' : 'Enable Role?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Disable' : 'Yes, Enable'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_TITLE' : 'ROLES_MODULE.CONFIRM.ENABLE_TITLE') | translate"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_CONFIRM' : 'ROLES_MODULE.CONFIRM.ENABLE_CONFIRM') | translate"
+  [processingText]="'COMMON.ACTIONS.SAVING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'disable' : 'enable' }} role <strong>{{ pendingStatusToggle?.name }}</strong>?
+  <span [innerHTML]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_BODY' : 'ROLES_MODULE.CONFIRM.ENABLE_BODY') | translate: { name: pendingStatusToggle?.name }"></span>
 </app-confirm-modal>

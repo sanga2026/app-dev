@@ -28,7 +28,9 @@ export class AppValidators {
   // 🏦 IFSC Prefix: Exactly 4 letters (Case-insensitive 'i' flag for better UX)
   static readonly IFSC_PREFIX_REGEX = /^[A-Z]{4}$/i;
 
-  // 🏛️ Tax ID (GSTIN/PAN Format): Exactly 15 alphanumeric characters
+  // 🏛️ GSTIN format: exactly 15 alphanumeric characters. A GSTIN embeds a
+  // PAN within it (chars 3-12), but is a distinct identifier — the
+  // institution's own PAN is tracked separately (see PAN_REGEX below).
   static readonly TAX_ID_REGEX = /^[A-Z0-9]{15}$/i;
 
   // 🪪 Individual PAN: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)

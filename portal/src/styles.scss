@@ -279,12 +279,21 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
    PRIMENG OVERRIDES  —  make them feel native
 ═══════════════════════════════════════════ */
 
-/* Table — strip PrimeNG default chrome */
+/* Table — strip PrimeNG default chrome, then reapply the same thin
+   row-divider every plain .data-table (Transactions, etc.) already has
+   (see .data-table td below) so p-table-based lists (Banks, Bank Users,
+   Bank Roles, etc.) match app-wide instead of rendering row-less. */
 .p-datatable .p-datatable-thead > tr > th,
 .p-datatable .p-datatable-tbody > tr > td {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
+}
+.p-datatable .p-datatable-tbody > tr > td {
+  border-bottom: 1px solid rgb(241 245 249 / 0.7) !important; /* slate-100/70 */
+}
+.dark .p-datatable .p-datatable-tbody > tr > td {
+  border-bottom-color: rgb(30 41 59 / 0.7) !important; /* slate-800/70 */
 }
 .p-datatable .p-datatable-tbody > tr:hover {
   background: transparent !important;

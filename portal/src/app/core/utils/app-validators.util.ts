@@ -17,6 +17,12 @@ export class AppValidators {
   // and UserEntity/CustomerEntity's varchar(100) name columns.
   static readonly FIRST_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{1,99}$/;
   static readonly LAST_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{0,99}$/;
+  // Mirrors the backend's own middleName rule exactly — IsBankName('middle')
+  // in is-bank-validated.decorator.ts, which resolves to this same pattern
+  // via the backend's AppValidators.MIDDLE_NAME_REGEX. Used identically by
+  // CreateUserDto, UpdateProfileDto, and UpdateOwnProfileDto now, so both
+  // the onboarding modal and the Detail edit form must match it exactly too.
+  static readonly MIDDLE_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{0,99}$/;
   static readonly USERNAME_REGEX = /^[a-zA-Z]{2}[0-9]{8}$/;
 
   /* =========================================================================
@@ -25,7 +31,9 @@ export class AppValidators {
   // 🏦 IFSC Prefix: Exactly 4 uppercase letters
   static readonly IFSC_PREFIX_REGEX = /^[A-Z]{4}$/i;
 
-  // 🏛️ Tax ID (GSTIN/PAN Format): Exactly 15 alphanumeric characters
+  // 🏛️ GSTIN format: exactly 15 alphanumeric characters. A GSTIN embeds a
+  // PAN within it (chars 3-12), but is a distinct identifier — the
+  // institution's own PAN is tracked separately (see PAN_REGEX below).
   static readonly TAX_ID_REGEX = /^[A-Z0-9]{15}$/i;
 
   // 🪪 Individual PAN: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)
@@ -57,6 +65,10 @@ export class AppValidators {
 
   // 🏦 SWIFT/BIC Code: 8 alphanumeric, optionally +3 for the branch suffix
   static readonly SWIFT_CODE_REGEX = /^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/;
+
+  // 🏦 MICR Code: exactly 9 digits — mirrors the backend's MICR_CODE_REGEX
+  // (api/src/common/utils/app-validators.util.ts).
+  static readonly MICR_CODE_REGEX = /^[0-9]{9}$/;
 
   // 🏦 RBI Banking License Number: permissive alphanumeric + dot/hyphen/slash/space, 4-30 chars
   static readonly RBI_LICENSE_REGEX = /^[A-Za-z0-9.\-/ ]{4,30}$/;

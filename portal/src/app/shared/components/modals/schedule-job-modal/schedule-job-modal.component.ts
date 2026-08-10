@@ -7,7 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BankFilterComponent } from '../../ui/bank-filter/bank-filter.component';
 
 export type JobFrequency = 'DAILY' | 'EVERY_12_HOURS' | 'EVERY_6_HOURS' | 'HOURLY';
@@ -89,8 +89,22 @@ export class ScheduleJobModalComponent implements OnChanges {
 
   private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
+  private translate = inject(TranslateService);
 
   readonly frequencyOptions = JOB_FREQUENCY_OPTIONS;
+
+  private readonly frequencyLabelKeys: Record<JobFrequency, string> = {
+    DAILY: 'SCHEDULE_JOB_MODAL.FREQUENCY.DAILY_LABEL',
+    EVERY_12_HOURS: 'SCHEDULE_JOB_MODAL.FREQUENCY.EVERY_12_HOURS_LABEL',
+    EVERY_6_HOURS: 'SCHEDULE_JOB_MODAL.FREQUENCY.EVERY_6_HOURS_LABEL',
+    HOURLY: 'SCHEDULE_JOB_MODAL.FREQUENCY.HOURLY_LABEL',
+  };
+  private readonly frequencyDescriptionKeys: Record<JobFrequency, string> = {
+    DAILY: 'SCHEDULE_JOB_MODAL.FREQUENCY.DAILY_DESC',
+    EVERY_12_HOURS: 'SCHEDULE_JOB_MODAL.FREQUENCY.EVERY_12_HOURS_DESC',
+    EVERY_6_HOURS: 'SCHEDULE_JOB_MODAL.FREQUENCY.EVERY_6_HOURS_DESC',
+    HOURLY: 'SCHEDULE_JOB_MODAL.FREQUENCY.HOURLY_DESC',
+  };
 
   selectedBankId: string | null = null; // platform tier only; null = platform-wide
   ownBankName: string | null = null;
@@ -108,12 +122,16 @@ export class ScheduleJobModalComponent implements OnChanges {
   saving = false;
   error: string | null = null;
 
+  frequencyLabelKey(value: JobFrequency): string {
+    return this.frequencyLabelKeys[value] ?? this.frequencyLabelKeys.DAILY;
+  }
+
   get frequencyDescription(): string {
-    return this.frequencyOptions.find((o) => o.value === this.frequency)?.description ?? '';
+    return this.translate.instant(this.frequencyDescriptionKeys[this.frequency] ?? this.frequencyDescriptionKeys.DAILY);
   }
 
   frequencyLabel(value: JobFrequency | undefined): string {
-    return this.frequencyOptions.find((o) => o.value === value)?.label ?? 'Daily';
+    return this.translate.instant(value ? this.frequencyLabelKey(value) : this.frequencyLabelKeys.DAILY);
   }
 
   formatTime(h: number, m: number): string {
@@ -136,7 +154,7 @@ export class ScheduleJobModalComponent implements OnChanges {
   }
 
   get scopeLabel(): string {
-    if (this.effectiveBankId === null) return 'Platform-wide (all banks)';
+    if (this.effectiveBankId === null) return this.translate.instant('SCHEDULE_JOB_MODAL.FORM.PLATFORM_WIDE_PLACEHOLDER');
     return this.isPlatformTier ? (this.bankNameForSelected ?? '…') : (this.ownBankName ?? '…');
   }
 
@@ -228,7 +246,7 @@ export class ScheduleJobModalComponent implements OnChanges {
       },
       error: (err) => {
         this.saving = false;
-        this.error = err?.error?.message || 'Failed to schedule the job.';
+        this.error = err?.error?.message || this.translate.instant('SCHEDULE_JOB_MODAL.ERRORS.SCHEDULE_FAILED');
         this.cdr.detectChanges();
       },
     });

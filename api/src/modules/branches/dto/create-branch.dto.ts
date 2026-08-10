@@ -14,13 +14,11 @@ import {
   IsIn,
   ValidateNested,
   ValidateIf,
-  IsEnum,
   IsDateString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AppValidators } from '../../../common/utils/app-validators.util';
 import { IsBankPostalCode } from '../../../common/decorators/is-bank-validated.decorator';
-import { BranchType } from '../entities/branch.entity';
 
 class DayScheduleDto {
   @IsBoolean() isOpen: boolean;
@@ -95,18 +93,22 @@ export class CreateBranchDto {
 
   // --- 2. CORE IDENTITY ---
 
+  // maxLength mirrors BranchEntity.name's varchar(255) — was previously
+  // capped at 100, letting the UI reject valid names the DB column could
+  // have safely held.
   @IsNotEmpty({
     message: 'Branch name is mandatory (e.g., Indiranagar Branch).',
   })
   @IsString()
   @MinLength(3, { message: 'Branch name must be at least 3 characters.' })
-  @MaxLength(100)
+  @MaxLength(255)
   name: string;
 
-  // 🚀 NEW: Added Branch Type
+  // Platform-managed reference list (Reference Data > BRANCH_TYPE).
   @IsNotEmpty({ message: 'Branch Type is mandatory.' })
-  @IsEnum(BranchType, { message: 'Invalid Branch Type provided.' })
-  branchType: BranchType;
+  @IsString()
+  @MaxLength(50)
+  branchType: string;
 
   // 🚀 NEW: Added Opening Date
   @IsNotEmpty({ message: 'Inauguration date is mandatory.' })
@@ -115,14 +117,6 @@ export class CreateBranchDto {
     { message: 'Must be a valid ISO date string (YYYY-MM-DD).' },
   )
   openingDate: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(50)
-  @Matches(/^[a-z0-9-]+$/, {
-    message: 'Slug can only contain lowercase letters, numbers, and hyphens.',
-  })
-  slug?: string;
 
   // --- 3. BANKING ROUTING & CODES ---
 

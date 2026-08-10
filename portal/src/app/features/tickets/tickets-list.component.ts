@@ -12,45 +12,41 @@ import { readListFilters, writeListFilters } from '../../core/utils/list-filter-
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { getFieldErrorMessage } from '../../shared/utils/validation.util';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
-
-const CATEGORY_OPTIONS = [
-  { value: 'TECHNICAL_ISSUE', label: 'Technical Issue' },
-  { value: 'ACCOUNT_ACCESS', label: 'Account Access' },
-  { value: 'DATA_CORRECTION', label: 'Data Correction' },
-  { value: 'BILLING', label: 'Billing' },
-  { value: 'COMPLIANCE', label: 'Compliance' },
-  { value: 'FEATURE_REQUEST', label: 'Feature Request' },
-  { value: 'OTHER', label: 'Other' },
-];
+import { GlobalSettingsService } from '../../core/services/global-settings.service';
+import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
+import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
+import { SearchSelectComponent } from '../../shared/components/ui/search-select/search-select.component';
 
 const PRIORITY_OPTIONS: { value: TicketPriority; label: string; slaHint: string }[] = [
-  { value: 'LOW', label: 'Low', slaHint: '7 day response' },
-  { value: 'MEDIUM', label: 'Medium', slaHint: '3 day response' },
-  { value: 'HIGH', label: 'High', slaHint: '24 hour response' },
-  { value: 'URGENT', label: 'Urgent', slaHint: '4 hour response' },
+  { value: 'LOW', label: 'TICKETS_LIST.PRIORITIES.LOW', slaHint: 'TICKETS_LIST.PRIORITIES.LOW_SLA' },
+  { value: 'MEDIUM', label: 'TICKETS_LIST.PRIORITIES.MEDIUM', slaHint: 'TICKETS_LIST.PRIORITIES.MEDIUM_SLA' },
+  { value: 'HIGH', label: 'TICKETS_LIST.PRIORITIES.HIGH', slaHint: 'TICKETS_LIST.PRIORITIES.HIGH_SLA' },
+  { value: 'URGENT', label: 'TICKETS_LIST.PRIORITIES.URGENT', slaHint: 'TICKETS_LIST.PRIORITIES.URGENT_SLA' },
 ];
 
 const STATUS_FILTERS: { value: TicketStatus | ''; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'OPEN', label: 'Open' },
-  { value: 'IN_PROGRESS', label: 'In Progress' },
-  { value: 'WAITING_ON_REPORTER', label: 'Waiting on You' },
-  { value: 'RESOLVED', label: 'Resolved' },
-  { value: 'CLOSED', label: 'Closed' },
+  { value: '', label: 'TICKETS_LIST.STATUSES.ALL' },
+  { value: 'OPEN', label: 'TICKETS_LIST.STATUSES.OPEN' },
+  { value: 'IN_PROGRESS', label: 'TICKETS_LIST.STATUSES.IN_PROGRESS' },
+  { value: 'WAITING_ON_REPORTER', label: 'TICKETS_LIST.STATUSES.WAITING_ON_REPORTER' },
+  { value: 'RESOLVED', label: 'TICKETS_LIST.STATUSES.RESOLVED' },
+  { value: 'CLOSED', label: 'TICKETS_LIST.STATUSES.CLOSED' },
 ];
 
 @Component({
   selector: 'app-tickets-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, DialogModule, BankFilterComponent, AttachmentPickerComponent, LoadingSkeletonComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, DialogModule, BankFilterComponent, AttachmentPickerComponent, LoadingSkeletonComponent, RecordCountComponent, InfiniteScrollDirective, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tickets-list.component.html',
 })
 export class TicketsListComponent implements OnInit, OnDestroy {
   private ticketsService = inject(TicketsService);
+  private globalSettings = inject(GlobalSettingsService);
+  private referenceListSvc = inject(ReferenceListService);
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private fb = inject(FormBuilder);
@@ -60,8 +56,11 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   readonly router = inject(Router);
   private route = inject(ActivatedRoute);
   private destroy$ = new Subject<void>();
+  private searchTimer: any;
 
-  readonly categoryOptions = CATEGORY_OPTIONS;
+  // Platform-managed (Reference Data > TICKET_CATEGORY) — loaded once,
+  // read synchronously by categoryLabel() for the table's already-rendered rows.
+  categoryOptions: DropdownOption[] = [];
   readonly priorityOptions = PRIORITY_OPTIONS;
   readonly statusFilters = STATUS_FILTERS;
 
@@ -71,7 +70,11 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   branches: any[] = [];
 
   isLoading = false;
+  isLoadingMore = false;
   tickets: Ticket[] = [];
+  ticketTotal = 0;
+  ticketOffset = 0;
+  readonly ticketLimit = this.globalSettings.getPageSize('tickets');
   searchQuery = '';
   statusFilter: TicketStatus | '' = '';
   priorityFilter: TicketPriority | '' = '';
@@ -91,6 +94,10 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
+    this.referenceListSvc.options('TICKET_CATEGORY')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((opts) => { this.categoryOptions = opts; this.cdr.markForCheck(); });
+
     const profile = this.authService.getUserProfile();
     this.isPlatformViewer = !profile?.bankId;
     this.myBankId = profile?.bankId || '';
@@ -108,7 +115,7 @@ export class TicketsListComponent implements OnInit, OnDestroy {
     if (this.myBankId && !this.myBranchId) this.loadBranches();
     this.fetch();
   }
-  ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
+  ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); clearTimeout(this.searchTimer); }
 
   // Called directly from the template (search input's ngModelChange), so it
   // can't be private — Angular's template type checker rejects calls to
@@ -128,20 +135,50 @@ export class TicketsListComponent implements OnInit, OnDestroy {
       .subscribe({ next: (r) => { this.branches = r.data ?? r ?? []; this.cdr.markForCheck(); } });
   }
 
-  fetch() {
-    this.isLoading = true;
+  fetch(loadMore = false) {
+    // Separate flags on purpose — a "load more" append must never flip the
+    // fresh-load flag, or the table (and its independent scroll box) gets
+    // torn down and rebuilt mid-append, resetting scroll position back to
+    // the top. Real bug, reported live: scrolling down to trigger the next
+    // page visibly jumped back to the top every time.
+    if (loadMore) { this.isLoadingMore = true; } else { this.isLoading = true; }
     this.cdr.markForCheck();
-    this.ticketsService.list({ status: this.statusFilter || undefined, priority: this.priorityFilter || undefined, bankId: this.bankFilter || undefined })
-      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
+    const offset = loadMore ? this.ticketOffset : 0;
+    this.ticketsService.list({
+      status: this.statusFilter || undefined,
+      priority: this.priorityFilter || undefined,
+      bankId: this.bankFilter || undefined,
+      search: this.searchQuery || undefined,
+      limit: this.ticketLimit,
+      offset,
+    })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.isLoadingMore = false; this.cdr.markForCheck(); }))
       .subscribe({
-        next: (data) => { this.tickets = data; this.cdr.markForCheck(); },
+        next: ({ data, total }) => {
+          this.tickets = loadMore ? [...this.tickets, ...data] : data;
+          this.ticketTotal = total;
+          this.ticketOffset = this.tickets.length;
+          this.cdr.markForCheck();
+        },
         error: () => this.cdr.markForCheck(),
       });
   }
 
+  loadMore() { this.fetch(true); }
+
   applyFilters() { this.persistFilters(); this.fetch(); }
   setStatusFilter(status: TicketStatus | '') { this.statusFilter = status; this.applyFilters(); }
   onBankFilterChange(bankId: string | null) { this.bankFilter = bankId; this.applyFilters(); }
+
+  // Debounced — called on every keystroke from the search input, matching
+  // the same 350ms pattern used by every other server-searched list in the
+  // app. A real re-fetch, not an in-memory filter: search now has to run
+  // server-side since the list is genuinely paginated and most matches
+  // outside the current page wouldn't be in memory to filter otherwise.
+  onSearch() {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => { this.applyFilters(); }, 350);
+  }
 
   hasActiveFilters(): boolean {
     return !!this.searchQuery || !!this.statusFilter || !!this.priorityFilter || !!this.bankFilter;
@@ -155,15 +192,9 @@ export class TicketsListComponent implements OnInit, OnDestroy {
     this.applyFilters();
   }
 
-  filteredTickets(): Ticket[] {
-    if (!this.searchQuery.trim()) return this.tickets;
-    const q = this.searchQuery.toLowerCase();
-    return this.tickets.filter(t => t.title.toLowerCase().includes(q));
-  }
-
-  categoryLabel(v: string): string { return CATEGORY_OPTIONS.find(c => c.value === v)?.label ?? v; }
-  priorityLabel(v: string): string { return PRIORITY_OPTIONS.find(p => p.value === v)?.label ?? v; }
-  statusLabel(v: string): string { return STATUS_FILTERS.find(s => s.value === v)?.label ?? v; }
+  categoryLabel(v: string): string { return this.categoryOptions.find(c => c.value === v)?.label ?? v; }
+  priorityLabel(v: string): string { const k = PRIORITY_OPTIONS.find(p => p.value === v)?.label; return k ? this.translate.instant(k) : v; }
+  statusLabel(v: string): string { const k = STATUS_FILTERS.find(s => s.value === v)?.label; return k ? this.translate.instant(k) : v; }
   isOverdue(t: Ticket): boolean { return new Date(t.slaDueAt).getTime() < Date.now(); }
 
   isInvalid(field: string): boolean {
@@ -171,8 +202,8 @@ export class TicketsListComponent implements OnInit, OnDestroy {
     return !!(c && c.invalid && (c.dirty || c.touched));
   }
 
-  errorMsg(field: string, label: string): string {
-    return getFieldErrorMessage(this.createForm.get(field), label, this.translate);
+  errorMsg(field: string, labelKey: string): string {
+    return getFieldErrorMessage(this.createForm.get(field), this.translate.instant(labelKey), this.translate);
   }
 
   openCreateModal() {
@@ -203,12 +234,12 @@ export class TicketsListComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (ticket) => {
           this.showCreateModal = false;
-          this.msg.add({ severity: 'success', summary: 'Ticket Raised', detail: `#${ticket.id.slice(0, 8)} — the platform team has been notified.` });
+          this.msg.add({ severity: 'success', summary: this.translate.instant('TICKETS_LIST.TOASTS.RAISED_TITLE'), detail: this.translate.instant('TICKETS_LIST.TOASTS.RAISED_DETAIL', { id: ticket.id.slice(0, 8) }) });
           this.router.navigate(['/tickets', ticket.id]);
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message.join(' ') : err.error?.message;
-          this.createError = m || 'Could not submit this ticket.';
+          this.createError = m || this.translate.instant('TICKETS_LIST.TOASTS.SUBMIT_FAILED');
         },
       });
   }

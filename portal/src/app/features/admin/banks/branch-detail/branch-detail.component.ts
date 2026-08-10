@@ -14,6 +14,8 @@ import { ToastModule } from 'primeng/toast';
 import { BranchUsersComponent } from './tabs/branch-users/branch-users.component';
 import { BranchCustomersComponent } from './tabs/branch-customers/branch-customers.component';
 import { BranchLoanApprovalsComponent } from './tabs/branch-loan-approvals/branch-loan-approvals.component';
+import { GlobalAccountingComponent } from '../../../global-accounting/global-accounting.component';
+import { GlobalLoansComponent } from '../../../global-loans/global-loans.component';
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.constant';
@@ -29,6 +31,8 @@ import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.
     BranchUsersComponent,
     BranchCustomersComponent,
     BranchLoanApprovalsComponent,
+    GlobalAccountingComponent,
+    GlobalLoansComponent,
     ToastModule,
     TranslateModule,
     HasPermissionDirective
@@ -59,13 +63,20 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
   }
 
   // 📚 Dynamic Tab Configuration for Branches
+  // 'accounting'/'loans' replace what used to be dead 'transactions'/
+  // 'products' placeholder entries — those keyed off resources ('transactions',
+  // 'products') that don't exist anywhere in the permission matrix, so they
+  // could never actually show for anyone. These key off the real
+  // 'accounting'/'loans' resources the matching global nav items already use,
+  // so visibility here matches exactly who can already reach that same data
+  // via /accounting or /loans.
  private readonly allBranchTabs = [
     { id: 'general', label: 'General Info', icon: 'pi-info-circle', resource: 'branches', action: 'read' },
     { id: 'users', label: 'Branch Staff', icon: 'pi-users', resource: 'users', action: 'read' },
     { id: 'customers', label: 'Customers', icon: 'pi-id-card', resource: 'customers', action: 'read' },
     { id: 'loan-approvals', label: 'Loan Approvers', icon: 'pi-shield', resource: 'loans', action: 'read' },
-    { id: 'transactions', label: 'Transactions', icon: 'pi-sync', resource: 'transactions', action: 'read' },
-    { id: 'products', label: 'Products', icon: 'pi-box', resource: 'products', action: 'read' },
+    { id: 'accounting', label: 'Accounting', icon: 'pi-chart-line', resource: 'accounting', action: 'read' },
+    { id: 'loans', label: 'Loans', icon: 'pi-file', resource: 'loans', action: 'read' },
   ];
   
 

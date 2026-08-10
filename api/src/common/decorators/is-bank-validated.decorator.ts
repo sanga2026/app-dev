@@ -177,7 +177,7 @@ export function IsBankTaxId(validationOptions?: ValidationOptions) {
           return AppValidators.TAX_ID_REGEX.test(value.trim());
         },
         defaultMessage: () =>
-          'Tax ID (GSTIN/PAN) must be exactly 15 alphanumeric characters.',
+          'GSTIN must be exactly 15 alphanumeric characters (e.g. 27ABCDE1234F1Z5). For the institution\'s own PAN, use the separate PAN field instead.',
       },
     });
   };

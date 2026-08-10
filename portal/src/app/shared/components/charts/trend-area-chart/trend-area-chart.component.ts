@@ -84,6 +84,9 @@ export class TrendAreaChartComponent implements AfterViewInit, OnChanges, OnDest
         type: 'area',
         height: this.height,
         fontFamily: 'inherit',
+        // Transparent, not ApexCharts' opaque-white default — see
+        // DonutChartComponent's identical fix for why.
+        background: 'transparent',
         toolbar: { show: false },
         sparkline: { enabled: false },
         animations: { enabled: true, easing: 'easeinout', speed: 500, animateGradually: { enabled: true, delay: 60 }, dynamicAnimation: { enabled: true, speed: 300 } },

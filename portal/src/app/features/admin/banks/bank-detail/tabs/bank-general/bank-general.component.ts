@@ -18,10 +18,12 @@ import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
 import { GeographyService } from '../../../../../../shared/services/geography.service';
 import { State, Town, Village } from '../../../../../../shared/models/geography.model';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
 @Component({
   selector: 'app-bank-general',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective,SearchSelectComponent],
   templateUrl: './bank-general.component.html'
 })
 export class BankGeneralComponent implements OnInit {
@@ -37,6 +39,7 @@ export class BankGeneralComponent implements OnInit {
   private translate = inject(TranslateService);
   private recordLockService = inject(RecordLockService);
   private geoService = inject(GeographyService);
+  private referenceListSvc = inject(ReferenceListService);
 
   private destroy$ = new Subject<void>();
 
@@ -57,17 +60,32 @@ export class BankGeneralComponent implements OnInit {
   public isLoadingStates    = false;
   public isLoadingCities    = false;
   public isLoadingVillages  = false;
+  public get countryOptions(): SearchSelectOption[] {
+    return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
+  }
+  public get stateOptions(): SearchSelectOption[] {
+    return this.states.map((s) => ({ value: s.id, label: s.name }));
+  }
+  public get cityOptions(): SearchSelectOption[] {
+    return this.filteredCities.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get villageOptions(): SearchSelectOption[] {
+    return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
+  }
 
   // bankCategory is set once at onboarding and immutable thereafter (see
-  // BanksService.update()'s immutableFields) — display-only here.
-  private readonly categoryLabels: Record<string, string> = {
-    PUBLIC_SECTOR: 'Public Sector', PRIVATE_SECTOR: 'Private Sector', COOPERATIVE: 'Cooperative',
-    REGIONAL_RURAL: 'Regional Rural', SMALL_FINANCE: 'Small Finance', PAYMENTS_BANK: 'Payments Bank',
-  };
+  // BanksService.update()'s immutableFields) — display-only here, resolved
+  // against the live Reference Data list (not a hardcoded map) so a renamed
+  // or newly-added category never goes stale on this page.
+  public bankCategories: DropdownOption[] = [];
   public categoryLabel(value: string | null | undefined): string {
     if (!value) return this.translate.instant('BANK_DETAIL.GENERAL.NOT_PROVIDED');
-    return this.categoryLabels[value] ?? value;
+    return this.bankCategories.find((c) => c.value === value)?.label ?? value;
   }
+
+  // Same upper bound the onboarding wizard applies to establishedDate — a
+  // bank can't have been established in the future.
+  public readonly today = new Date().toISOString().slice(0, 10);
 
   ngOnInit() {
     // Every maxLength/pattern here must mirror the backend's CreateBankDto
@@ -77,6 +95,17 @@ export class BankGeneralComponent implements OnInit {
     // meant invalid input only ever got caught after a round trip to the
     // server instead of inline.
     this.editBankForm = this.fb.group({
+      // Neither name nor establishedDate is in BanksService's immutableFields
+      // list — both are genuinely editable post-onboarding, just never had
+      // form controls wired up here (name only ever appeared as a read-only
+      // page-header title; establishedDate as a read-only metadata tile).
+      name: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(255)]],
+      establishedDate: [''],
+      // Not in BanksService's immutableFields list (unlike the regulatory
+      // identifiers on this page) — genuinely editable, just never had a
+      // form control wired up before, so it silently had no way to be set
+      // or corrected after onboarding.
+      website: ['', [Validators.pattern(AppValidators.URL_REGEX), Validators.maxLength(255)]],
       hqEmail: ['', [Validators.required, Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(100)]],
       // This form holds the full E.164 number directly (no separate
       // country-code control like the onboarding wizard has), so it's
@@ -92,6 +121,16 @@ export class BankGeneralComponent implements OnInit {
     });
 
     this.loadCountries();
+    this.referenceListSvc.options('BANK_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.bankCategories = opts; this.cdr.markForCheck(); });
+
+    // app-search-select has no native (change) event to bind in the template
+    // — react to each control's own valueChanges instead. prefillGeography()
+    // patches these same controls with {emitEvent:false} specifically so it
+    // doesn't double-trigger this.
+    this.editBankForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
+    this.editBankForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
+    this.editBankForm.get('city')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onCityChange(townId));
+    this.editBankForm.get('village')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
 
     // Keep the edit lock alive while the form stays open.
     interval(180_000).pipe(takeUntil(this.destroy$)).subscribe(() => {
@@ -175,6 +214,9 @@ export class BankGeneralComponent implements OnInit {
       .subscribe({
         next: () => {
           this.editBankForm.patchValue({
+            name: this.bank.name || '',
+            establishedDate: this.bank.establishedDate ? this.bank.establishedDate.slice(0, 10) : '',
+            website: this.bank.website || '',
             hqEmail: this.bank.hqEmail,
             hqPhone: this.bank.hqPhone,
             addressLine1: this.bank.addressLine1,
@@ -195,13 +237,18 @@ export class BankGeneralComponent implements OnInit {
 
   // Resolves the bank's stored country/state/city/village NAME strings back
   // to their geography IDs so the cascade dropdowns can pre-select them —
-  // mirrors branch-general.component.ts's enterEditMode().
+  // mirrors branch-general.component.ts's enterEditMode(). Every patch here
+  // uses emitEvent:false — this whole cascade is resolved manually, so
+  // letting these patches also fire the onCountryChange/onStateChange/
+  // onCityChange valueChanges subscriptions (wired for live user
+  // interaction) would kick off a second, redundant fetch chain per level
+  // and race to clear the very value being set here.
   private prefillGeography() {
     const patchCountry = (countries: any[]) => {
       this.countries = countries;
       const countryObj = countries.find(c => c.name === this.bank?.country);
       const countryCode = countryObj?.code ?? 'IN';
-      this.editBankForm.patchValue({ countryCode });
+      this.editBankForm.patchValue({ countryCode }, { emitEvent: false });
 
       this.isLoadingStates = true;
       this.geoService.getStates(countryCode, true)
@@ -211,7 +258,7 @@ export class BankGeneralComponent implements OnInit {
           const stateObj = states.find(s => s.name === this.bank?.state);
           if (!stateObj) return;
           this.editBankForm.get('stateId')?.enable();
-          this.editBankForm.patchValue({ stateId: stateObj.id });
+          this.editBankForm.patchValue({ stateId: stateObj.id }, { emitEvent: false });
 
           this.isLoadingCities = true;
           this.geoService.getTowns(stateObj.id, true)
@@ -221,7 +268,7 @@ export class BankGeneralComponent implements OnInit {
               const cityObj = towns.find(t => t.name === this.bank?.city);
               if (!cityObj) return;
               this.editBankForm.get('city')?.enable();
-              this.editBankForm.patchValue({ city: cityObj.id });
+              this.editBankForm.patchValue({ city: cityObj.id }, { emitEvent: false });
 
               this.isLoadingVillages = true;
               this.geoService.getVillages(cityObj.id, true)
@@ -230,7 +277,7 @@ export class BankGeneralComponent implements OnInit {
                   this.filteredVillages = villages;
                   this.editBankForm.get('village')?.enable();
                   const villageObj = villages.find(v => v.name === this.bank?.village);
-                  if (villageObj) this.editBankForm.patchValue({ village: villageObj.id });
+                  if (villageObj) this.editBankForm.patchValue({ village: villageObj.id }, { emitEvent: false });
                   this.cdr.markForCheck();
                 }});
             }});
@@ -271,6 +318,9 @@ export class BankGeneralComponent implements OnInit {
     // an empty string on every save, since disabled controls skip Angular's
     // required-validator check entirely.
     const payload = {
+      name: vals.name.trim(),
+      establishedDate: vals.establishedDate || null,
+      website: vals.website?.trim() || null,
       hqEmail: vals.hqEmail.trim(), hqPhone: vals.hqPhone.trim(),
       addressLine1: vals.addressLine1.trim(), addressLine2: vals.addressLine2?.trim() || null,
       country: this.countries.find(c => c.code === vals.countryCode)?.name || this.bank?.country || vals.countryCode,

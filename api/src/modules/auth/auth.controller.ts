@@ -5,6 +5,7 @@ import {
   Get,
   Post,
   Body,
+  Param,
   HttpCode,
   HttpStatus,
   Logger,
@@ -48,6 +49,44 @@ export class AuthController {
       );
       throw error;
     }
+  }
+
+  // Polled by the requesting device while it waits for the already-logged-in
+  // device to approve/decline — that device has no session/JWT of its own
+  // yet, so this has to stay public; pendingId is a crypto-random UUID that
+  // doubles as the bearer secret for this one narrow read.
+  @SkipThrottle()
+  @Get('login/pending/:pendingId')
+  getPendingLogin(@Param('pendingId') pendingId: string) {
+    return this.authService.getPendingLoginStatus(pendingId);
+  }
+
+  // Called from the device that's ALREADY logged in, after the user taps
+  // Approve/Decline on the real-time push it just received.
+  @SkipThrottle()
+  @UseGuards(JwtAuthGuard)
+  @AllowDuringForcedPasswordChange()
+  @Post('login/pending/:pendingId/respond')
+  @HttpCode(HttpStatus.OK)
+  async respondToPendingLogin(
+    @Param('pendingId') pendingId: string,
+    @Body() body: { approve?: boolean },
+    @CurrentUser() user: UserEntity,
+  ) {
+    await this.authService.respondToPendingLogin(pendingId, user.id, !!body.approve);
+    return { success: true };
+  }
+
+  // Server-side session revoke — see AuthService.logout()'s doc comment for
+  // why this needed to exist (previously logout was purely client-side).
+  @SkipThrottle()
+  @UseGuards(JwtAuthGuard)
+  @AllowDuringForcedPasswordChange()
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  async logout(@Req() req: any) {
+    await this.authService.logout(req.user?.sessionId);
+    return { success: true };
   }
 
   // Refresh tokens — protected by JwtRefreshGuard (validates refresh token)

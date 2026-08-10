@@ -9,6 +9,12 @@ import { Repository } from 'typeorm';
 import { UserEntity } from '../../users/entities/user.entity';
 import { SessionService } from '../session/session.service';
 import { FeatureAccessService } from '../../feature-access/feature-access.service';
+import { GlobalSettingsService } from '../../global-settings/global-settings.service';
+
+// Mirrors AuthService's own fallback — "Never" until a Super Admin
+// configures SESSION_EXPIRY_HOURS, so shipping this feature doesn't
+// suddenly log anyone out.
+const DEFAULT_SESSION_EXPIRY_HOURS: number | null = null;
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -20,6 +26,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly userRepo: Repository<UserEntity>,
     private readonly sessionService: SessionService,
     private readonly featureAccessService: FeatureAccessService,
+    private readonly globalSettings: GlobalSettingsService,
   ) {
     const jwtSecret = configService.get<string>('JWT_ACCESS_SECRET');
     if (!jwtSecret) {
@@ -48,14 +55,30 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     // THE KILL SWITCH: Check if this specific session is still alive
-    const isActive = await this.sessionService.isSessionActive(sessionId);
+    const session = await this.sessionService.findActiveSession(sessionId);
 
-    if (!isActive) {
+    if (!session) {
       this.logger.warn(
         `Access Denied: Session ${sessionId} is revoked/logged out.`,
       );
       throw new UnauthorizedException(
         'Your session has ended. Please log in again.',
+      );
+    }
+
+    // The platform's configurable "stay signed in for N hours" policy —
+    // enforced here (not just at refresh time) so a still-technically-valid
+    // access token can't outlive it. Measured from THIS session's own
+    // createdAt, so it's an absolute deadline from login, not reset by
+    // ongoing activity.
+    const expiryHours = await this.resolveSessionExpiryHours();
+    if (!this.sessionService.isWithinExpiryPolicy(session, expiryHours)) {
+      await this.sessionService.expireSession(sessionId);
+      this.logger.warn(
+        `Access Denied: Session ${sessionId} exceeded the platform's ${expiryHours}h session-expiry policy.`,
+      );
+      throw new UnauthorizedException(
+        'Your session has expired. Please log in again.',
       );
     }
 
@@ -109,8 +132,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // effect on this user's very next request, not just their next login.
     (user as any).excludedFeatures =
       await this.featureAccessService.getExcludedFeaturesForBank(user.bankId);
+    // Not a real column on UserEntity — attached here so routes like
+    // POST /auth/logout can revoke THIS specific session without needing a
+    // second strategy just to read the JWT payload's sessionId claim.
+    (user as any).sessionId = sessionId;
 
     // This object becomes 'req.user' available via @CurrentUser()
     return user;
+  }
+
+  /** '0' or unset means "Never" — mirrors AuthService's resolveMaxLoginAttempts() pattern. */
+  private async resolveSessionExpiryHours(): Promise<number | null> {
+    const settings = await this.globalSettings.getAllSettings();
+    const value = Number(settings['SESSION_EXPIRY_HOURS']);
+    return Number.isFinite(value) && value > 0
+      ? value
+      : DEFAULT_SESSION_EXPIRY_HOURS;
   }
 }

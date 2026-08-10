@@ -6,7 +6,7 @@
 
   <div *ngIf="!loading && !account" class="card p-12 text-center">
     <i class="pi pi-exclamation-circle text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-bold text-slate-500">Account not found</p>
+    <p class="font-bold text-slate-500">{{ 'ACCOUNT_DETAIL.NOT_FOUND' | translate }}</p>
   </div>
 
   <ng-container *ngIf="!loading && account">
@@ -18,7 +18,10 @@
           <i class="pi pi-wallet text-lg"></i>
         </div>
         <div>
-          <p class="text-lg font-black font-mono text-slate-900 dark:text-white">{{ account.accountNumber }}</p>
+          <p class="text-lg font-black font-mono text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+            {{ account.accountNumber }}
+            <app-copy-button [value]="account.accountNumber" [label]="'ACCOUNT_DETAIL.STATUS_MODAL.ACCOUNT_LABEL' | translate"></app-copy-button>
+          </p>
           <p class="text-sm text-slate-400">
             {{ account.customer?.firstName }} {{ account.customer?.lastName }}
             <span class="font-mono">· {{ account.customer?.customerNumber }}</span>
@@ -27,7 +30,7 @@
       </div>
       <div class="flex items-center gap-3">
         <div class="text-right">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ account.loanApplicationId ? 'Outstanding Loan Amount' : 'Available Balance' }}</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
           <p class="text-2xl font-black text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
         </div>
         <span class="badge" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
@@ -40,32 +43,32 @@
          reaching this account via the branch's Accounts list (not just
          Manage Loans) can quote and collect an exact closure figure. -->
     <div *ngIf="account.loanApplicationId" class="card p-5">
-      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Preview: Pay Off Today</p>
-      <div *ngIf="closurePreviewLoading" class="text-sm text-slate-400">Calculating…</div>
+      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.TITLE' | translate }}</p>
+      <div *ngIf="closurePreviewLoading" class="text-sm text-slate-400">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.CALCULATING' | translate }}</div>
       <div *ngIf="!closurePreviewLoading && closurePreview" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Principal</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.PRINCIPAL' | translate }}</p>
           <p class="text-base font-black text-slate-900 dark:text-white">₹{{ closurePreview.principalOutstanding | number:'1.2-2' }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Interest</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.INTEREST' | translate }}</p>
           <p class="text-base font-black text-amber-600 dark:text-amber-400">₹{{ closurePreview.interestOutstanding | number:'1.2-2' }}</p>
         </div>
         <div *ngIf="closurePreview.foreclosureCharge > 0">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Foreclosure Charge</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.FORECLOSURE_CHARGE' | translate }}</p>
           <p class="text-base font-black text-red-600 dark:text-red-400">₹{{ closurePreview.foreclosureCharge | number:'1.2-2' }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Payable to Close</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.TOTAL_PAYABLE' | translate }}</p>
           <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ closurePreview.totalPayableToClose | number:'1.2-2' }}</p>
         </div>
       </div>
       <p *ngIf="!closurePreviewLoading && closurePreview?.isOverdue" class="text-[11px] text-red-500 mt-2 flex items-center gap-1.5">
-        <i class="pi pi-exclamation-triangle text-[10px]"></i> Past the due date — includes penalty interest.
+        <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.OVERDUE_NOTE' | translate }}
       </p>
       <p *ngIf="!closurePreviewLoading && closurePreview?.interestOutstanding === 0 && timeUntil(closurePreview?.nextAccrualAt)"
          class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5">
-        <i class="pi pi-clock text-[10px]"></i> No interest due yet — next accrual {{ timeUntil(closurePreview?.nextAccrualAt) }}.
+        <i class="pi pi-clock text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.NO_INTEREST_DUE_NOTE' | translate: { time: timeUntil(closurePreview?.nextAccrualAt) } }}
       </p>
     </div>
 
@@ -77,30 +80,30 @@
          earns interest in real banking either, so correctly shows nothing
          here rather than a misleading ₹0. -->
     <div *ngIf="!account.loanApplicationId && account.accruedInterest != null" class="card p-5">
-      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Interest Overview</p>
+      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.TITLE' | translate }}</p>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Interest Rate</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.INTEREST_RATE' | translate }}</p>
           <p class="text-base font-black text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Accrued Interest (Live)</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.ACCRUED_LIVE' | translate }}</p>
           <p class="text-base font-black text-emerald-600 dark:text-emerald-400">₹{{ account.accruedInterest | number:'1.2-2' }}</p>
         </div>
         <div *ngIf="account.product?.interestPayoutFreq">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Payout Frequency</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.PAYOUT_FREQUENCY' | translate }}</p>
           <p class="text-base font-black text-slate-900 dark:text-white">{{ account.product.interestPayoutFreq }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Current Value (incl. Interest)</p>
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.CURRENT_VALUE' | translate }}</p>
           <p class="text-lg font-black text-slate-900 dark:text-white">₹{{ account.currentValue | number:'1.2-2' }}</p>
         </div>
       </div>
       <p class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5">
-        <i class="pi pi-info-circle text-[10px]"></i> Not yet credited to the balance — use "Calculate &amp; Apply Interest" below, or wait for the scheduled job.
+        <i class="pi pi-info-circle text-[10px]"></i> {{ 'ACCOUNT_DETAIL.NOT_YET_CREDITED_NOTE' | translate }}
       </p>
       <p *ngIf="account.accruedInterest === 0 && timeUntil(account.nextAccrualAt)" class="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
-        <i class="pi pi-clock text-[10px]"></i> No interest due yet — next accrual {{ timeUntil(account.nextAccrualAt) }}.
+        <i class="pi pi-clock text-[10px]"></i> {{ 'ACCOUNT_DETAIL.NO_INTEREST_DUE_NOTE_SHORT' | translate: { time: timeUntil(account.nextAccrualAt) } }}
       </p>
     </div>
 
@@ -116,11 +119,11 @@
         <div class="flex gap-2" *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'">
           <button type="button" (click)="quickTxn('CREDIT')"
                   class="btn-primary px-4 py-2 text-sm gap-2 !bg-emerald-600 hover:!bg-emerald-700">
-            <i class="pi pi-arrow-up text-xs"></i> Credit
+            <i class="pi pi-arrow-up text-xs"></i> {{ 'ACCOUNT_DETAIL.CREDIT_BTN' | translate }}
           </button>
           <button type="button" (click)="quickTxn('DEBIT')"
                   class="btn-primary px-4 py-2 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
-            <i class="pi pi-arrow-down text-xs"></i> Debit
+            <i class="pi pi-arrow-down text-xs"></i> {{ 'ACCOUNT_DETAIL.DEBIT_BTN' | translate }}
           </button>
         </div>
       </ng-container>
@@ -132,7 +135,7 @@
           </button>
           <button type="button" (click)="showSettleModal = true"
                   class="btn-secondary px-4 py-2 text-sm gap-2 !text-red-600 !border-red-200 hover:!bg-red-50">
-            <i class="pi pi-wallet text-xs"></i> Settle Loan
+            <i class="pi pi-wallet text-xs"></i> {{ 'ACCOUNT_DETAIL.SETTLE_LOAN_BTN' | translate }}
           </button>
         </div>
       </ng-container>
@@ -154,7 +157,7 @@
         <button *ngIf="account.loanApplicationId ? account.status !== 'CLOSED' : account.status === 'ACTIVE'"
                 type="button" (click)="showInterestApplyModal = true"
                 class="btn-secondary px-4 py-2 text-sm gap-2 !text-emerald-700 !border-emerald-200 hover:!bg-emerald-50 dark:!text-emerald-400 dark:!border-emerald-800">
-          <i class="pi pi-percentage text-xs"></i> Calculate &amp; Apply Interest
+          <i class="pi pi-percentage text-xs"></i> {{ 'ACCOUNT_DETAIL.CALC_APPLY_INTEREST_BTN' | translate }}
         </button>
       </ng-container>
 
@@ -163,11 +166,11 @@
       <ng-container *appHasPermission="['accounting', 'update']">
         <button type="button" (click)="openStatusDialog()" *ngIf="account.status !== 'CLOSED'"
                 class="btn-secondary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-shield text-xs"></i> Manage Status
+          <i class="pi pi-shield text-xs"></i> {{ 'ACCOUNT_DETAIL.MANAGE_STATUS_BTN' | translate }}
         </button>
         <button type="button" (click)="openRenewDialog()" *ngIf="isMaturedDeposit()"
                 class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-refresh text-xs"></i> Renew
+          <i class="pi pi-refresh text-xs"></i> {{ 'ACCOUNT_DETAIL.RENEW_BTN' | translate }}
         </button>
         <!-- Dedicated shortcut for the single most common status change —
              Manage Status still covers FROZEN/BLOCKED/NPA/etc, but closing a
@@ -176,7 +179,7 @@
              Settle Loan follows: cannot close with money still in it). -->
         <button type="button" (click)="openCloseAccountModal()" *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'"
                 class="btn-secondary px-4 py-2 text-sm gap-2 !text-red-600 !border-red-200 hover:!bg-red-50">
-          <i class="pi pi-lock text-xs"></i> Close Account
+          <i class="pi pi-lock text-xs"></i> {{ 'ACCOUNT_DETAIL.CLOSE_ACCOUNT_BTN' | translate }}
         </button>
       </ng-container>
 
@@ -198,14 +201,14 @@
               [class.bg-white]="activeTab === 'OVERVIEW'" [class.dark:bg-slate-700]="activeTab === 'OVERVIEW'"
               [class.shadow-sm]="activeTab === 'OVERVIEW'" [class.text-slate-900]="activeTab === 'OVERVIEW'"
               [class.dark:text-white]="activeTab === 'OVERVIEW'" [class.text-slate-500]="activeTab !== 'OVERVIEW'">
-        Overview
+        {{ 'ACCOUNT_DETAIL.OVERVIEW_TAB' | translate }}
       </button>
       <button type="button" (click)="setTab('TRANSACTIONS')"
               class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
               [class.bg-white]="activeTab === 'TRANSACTIONS'" [class.dark:bg-slate-700]="activeTab === 'TRANSACTIONS'"
               [class.shadow-sm]="activeTab === 'TRANSACTIONS'" [class.text-slate-900]="activeTab === 'TRANSACTIONS'"
               [class.dark:text-white]="activeTab === 'TRANSACTIONS'" [class.text-slate-500]="activeTab !== 'TRANSACTIONS'">
-        Transactions
+        {{ 'ACCOUNT_DETAIL.TRANSACTIONS_TAB' | translate }}
         <span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
               [class.bg-primary-100]="activeTab === 'TRANSACTIONS'" [class.text-primary-700]="activeTab === 'TRANSACTIONS'"
               [class.bg-slate-200]="activeTab !== 'TRANSACTIONS'" [class.text-slate-500]="activeTab !== 'TRANSACTIONS'">
@@ -248,23 +251,24 @@
 
       <div *ngIf="!txnLoading && transactions.length === 0" class="card p-12 text-center">
         <i class="pi pi-receipt text-3xl text-slate-300 block mb-3"></i>
-        <p class="font-bold text-slate-500">No transactions yet</p>
+        <p class="font-bold text-slate-500">{{ 'ACCOUNT_DETAIL.TXN_TABLE.EMPTY' | translate }}</p>
       </div>
 
       <div *ngIf="transactions.length > 0" class="card overflow-hidden">
         <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
           <app-record-count [loaded]="transactions.length" [total]="txnTotal"></app-record-count>
         </div>
+        <div #accountTxnsScrollBox class="max-h-[65vh] overflow-y-auto">
         <table class="w-full data-table">
-          <thead>
+          <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
             <tr>
-              <th>Transaction ID</th>
-              <th>Date &amp; Time</th>
-              <th>Type</th>
-              <th>Channel</th>
-              <th>Narration</th>
-              <th class="text-right">Amount</th>
-              <th class="text-right">Balance After</th>
+              <th>{{ 'ACCOUNT_DETAIL.TXN_TABLE.TXN_ID' | translate }}</th>
+              <th>{{ 'GLOBAL_ACCOUNTING.TABLE.DATE_TIME' | translate }}</th>
+              <th>{{ 'ACCOUNT_DETAIL.TXN_TABLE.TYPE' | translate }}</th>
+              <th>{{ 'ACCOUNT_DETAIL.TXN_TABLE.CHANNEL' | translate }}</th>
+              <th>{{ 'ACCOUNT_DETAIL.TXN_TABLE.NARRATION' | translate }}</th>
+              <th class="text-right">{{ 'ACCOUNT_DETAIL.TXN_TABLE.AMOUNT' | translate }}</th>
+              <th class="text-right">{{ 'ACCOUNT_DETAIL.TXN_TABLE.BALANCE_AFTER' | translate }}</th>
             </tr>
           </thead>
           <tbody>
@@ -280,7 +284,10 @@
               <td class="text-xs text-slate-500">{{ t.channel || 'BRANCH' }}</td>
               <td class="text-sm text-slate-600 dark:text-slate-400">
                 {{ t.note || '—' }}
-                <span *ngIf="t.reference" class="block text-[10px] text-slate-400 font-mono">Ref: {{ t.reference }}</span>
+                <span *ngIf="t.reference" class="inline-flex items-center gap-1 text-[10px] text-slate-400 font-mono">
+                  {{ 'ACCOUNT_DETAIL.TXN_TABLE.REF_LABEL' | translate }}: {{ t.reference }}
+                  <app-copy-button [value]="t.reference" [label]="'ACCOUNT_DETAIL.TXN_TABLE.REF_LABEL' | translate"></app-copy-button>
+                </span>
               </td>
               <td class="text-right font-mono text-sm font-bold" [class.text-emerald-600]="t.type === 'CREDIT'" [class.text-red-600]="t.type === 'DEBIT'">
                 {{ t.type === 'CREDIT' ? '+' : '-' }}₹{{ t.amount | number:'1.2-2' }}
@@ -290,12 +297,13 @@
           </tbody>
         </table>
         <!-- Auto-loads the next page as this sentinel scrolls into view. -->
-        <div *ngIf="transactions.length < txnTotal" appInfiniteScroll [scrollDisabled]="txnLoading" (scrolled)="loadTransactions(true)"
+        <div *ngIf="transactions.length < txnTotal" appInfiniteScroll [appInfiniteScrollRoot]="accountTxnsScrollBox" [scrollDisabled]="txnLoading" (scrolled)="loadTransactions(true)"
              class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
           <ng-container *ngIf="txnLoading">
             <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
             <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
           </ng-container>
+        </div>
         </div>
       </div>
     </div>
@@ -337,7 +345,7 @@
 <!-- ── STATUS DIALOG ── close/freeze/block/reactivate ─────────────────── -->
 <div *ngIf="showStatusDialog" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
      (click)="showStatusDialog = false">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4"
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
        (click)="$event.stopPropagation()">
     <div>
       <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.TITLE' | translate }}</h3>
@@ -356,7 +364,7 @@
     <div class="form-group">
       <label>{{ 'ACCOUNT_DETAIL.STATUS_MODAL.NEW_STATUS_LABEL' | translate }} <span class="text-red-500">*</span></label>
       <select [(ngModel)]="newStatus" [ngModelOptions]="{standalone:true}">
-        <option *ngFor="let s of accountStatuses" [value]="s.value">{{ s.label }}</option>
+        <option *ngFor="let s of accountStatuses" [value]="s.value">{{ s.label | translate }}</option>
       </select>
     </div>
 
@@ -411,12 +419,12 @@
 <!-- ── RENEW DEPOSIT DIALOG ── -->
 <div *ngIf="showRenewDialog" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
      (click)="showRenewDialog = false">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4"
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
        (click)="$event.stopPropagation()">
     <div>
-      <h3 class="text-base font-bold text-slate-900 dark:text-white">Renew Deposit</h3>
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNT_DETAIL.RENEW_MODAL.TITLE' | translate }}</h3>
       <p class="text-sm text-slate-500 mt-0.5">
-        Any accrued interest (₹{{ account?.accruedInterest ?? 0 | number:'1.2-2' }}) will be credited into the balance first, then the new term begins the day after the original maturity date ({{ account?.maturityDate | date:'mediumDate' }}) — not today, so a late renewal never costs the customer any interest.
+        {{ 'ACCOUNT_DETAIL.RENEW_MODAL.DESCRIPTION' | translate: { amount: (account?.accruedInterest ?? 0 | number:'1.2-2'), date: (account?.maturityDate | date:'mediumDate') } }}
       </p>
     </div>
 
@@ -427,27 +435,27 @@
 
     <div class="grid grid-cols-2 gap-3">
       <div class="form-group">
-        <label>Increase over current rate (%)</label>
+        <label>{{ 'ACCOUNT_DETAIL.RENEW_MODAL.RATE_INCREASE_LABEL' | translate }}</label>
         <input type="number" [(ngModel)]="renewRateIncrease" [ngModelOptions]="{standalone:true}"
-               (ngModelChange)="applyRenewRateIncrease()" min="0" max="10" placeholder="0 = keep same rate" />
+               (ngModelChange)="applyRenewRateIncrease()" min="0" max="10" [placeholder]="'ACCOUNT_DETAIL.RENEW_MODAL.RATE_INCREASE_PLACEHOLDER' | translate" />
       </div>
       <div class="form-group">
-        <label>New Interest Rate (% p.a.) <span class="text-red-500">*</span></label>
+        <label>{{ 'ACCOUNT_DETAIL.RENEW_MODAL.NEW_RATE_LABEL' | translate }} <span class="text-red-500">*</span></label>
         <input type="number" [(ngModel)]="renewInterestRate" [ngModelOptions]="{standalone:true}" min="0" max="100" />
       </div>
     </div>
-    <p class="text-xs text-slate-400 -mt-2">Current rate: {{ account?.interestRate ?? 0 }}% p.a. — enter an increase above or edit the new rate directly; leaving both unchanged keeps the same rate.</p>
+    <p class="text-xs text-slate-400 -mt-2">{{ 'ACCOUNT_DETAIL.RENEW_MODAL.CURRENT_RATE_NOTE' | translate: { rate: (account?.interestRate ?? 0) } }}</p>
 
     <div class="form-group">
-      <label>New Tenure (Months) <span class="text-red-500">*</span></label>
+      <label>{{ 'ACCOUNT_DETAIL.RENEW_MODAL.NEW_TENURE_LABEL' | translate }} <span class="text-red-500">*</span></label>
       <input type="number" [(ngModel)]="renewTenureMonths" [ngModelOptions]="{standalone:true}" min="1" max="600" />
     </div>
 
     <div class="flex gap-3 pt-2">
-      <button type="button" (click)="showRenewDialog = false" class="btn-secondary flex-1 py-2.5 text-sm">Cancel</button>
+      <button type="button" (click)="showRenewDialog = false" class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
       <button type="button" (click)="submitRenew()" [disabled]="renewSaving" class="btn-primary flex-1 py-2.5 text-sm gap-2">
         <i *ngIf="renewSaving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ renewSaving ? 'Renewing…' : 'Confirm Renewal' }}
+        {{ (renewSaving ? 'ACCOUNT_DETAIL.RENEW_MODAL.RENEWING_BTN' : 'ACCOUNT_DETAIL.RENEW_MODAL.CONFIRM_BTN') | translate }}
       </button>
     </div>
   </div>
@@ -463,14 +471,14 @@
      confirming) makes it fail anyway. -->
 <div *ngIf="showCloseAccountModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
      (click)="showCloseAccountModal = false">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4"
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
        (click)="$event.stopPropagation()">
     <div class="flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white shrink-0">
         <i class="pi pi-lock"></i>
       </div>
       <div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">Close Account</h3>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNT_DETAIL.CLOSE_MODAL.TITLE' | translate }}</h3>
         <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ account?.accountNumber }}</p>
       </div>
     </div>
@@ -486,19 +494,19 @@
     <div *ngIf="account?.availableBalance > 0" class="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
       <i class="pi pi-exclamation-triangle text-amber-500 text-sm mt-0.5 shrink-0"></i>
       <p class="text-sm text-amber-700 dark:text-amber-300">
-        This account still has an available balance of ₹{{ account?.availableBalance | number:'1.2-2' }}. Debit or transfer it out first — an account can only be closed at ₹0.
+        {{ 'ACCOUNT_DETAIL.CLOSE_MODAL.BALANCE_WARNING' | translate: { amount: (account?.availableBalance | number:'1.2-2') } }}
       </p>
     </div>
     <p *ngIf="account?.availableBalance === 0" class="text-sm text-slate-500">
-      This permanently closes the account — it cannot be reopened afterwards.
+      {{ 'ACCOUNT_DETAIL.CLOSE_MODAL.PERMANENT_NOTE' | translate }}
     </p>
 
     <div class="flex gap-3 pt-2">
-      <button type="button" (click)="showCloseAccountModal = false" class="btn-secondary flex-1 py-2.5 text-sm">Cancel</button>
+      <button type="button" (click)="showCloseAccountModal = false" class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
       <button type="button" (click)="confirmCloseAccount()" [disabled]="closeAccountSaving || account?.availableBalance > 0"
               class="btn-primary flex-1 py-2.5 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
         <i *ngIf="closeAccountSaving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ closeAccountSaving ? 'Closing…' : 'Close Account' }}
+        {{ (closeAccountSaving ? 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSING_BTN' : 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSE_BTN') | translate }}
       </button>
     </div>
   </div>

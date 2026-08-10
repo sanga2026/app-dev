@@ -4,6 +4,7 @@ import { RouterModule, Router, NavigationEnd } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { HeaderComponent } from '../../layout/header/header.component';
 import { ChatWidgetComponent } from '../../shared/components/chat-widget/chat-widget.component';
+import { LoginApprovalModalComponent } from '../../shared/components/login-approval-modal/login-approval-modal.component';
 import { AuthService } from '../../features/auth/auth.service';
 import { Subject, takeUntil, filter } from 'rxjs';
 
@@ -34,7 +35,7 @@ interface NavItem {
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
@@ -119,7 +120,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // (tasks, customers, accounting, loans) come first; bank/branch/product/
     // number-range setup is one-time-or-occasional configuration, so it's
     // pushed down even though it used to lead the list.
-    { label: 'NAV.MY_TASKS',   route: '/my-tasks',   icon: 'pi-briefcase',        group: 'Banking', resource: 'loans',      noBranch: true },
+    // Same "always empty, no approval authority" reasoning as the branchOnly
+    // My Tasks item above — Super Admin (read-only on loans) and any other
+    // noBranch-scoped non-approver never has anything routed here either;
+    // they still track loans fully via Manage Loans -> loan detail.
+    { label: 'NAV.MY_TASKS',   route: '/my-tasks',   icon: 'pi-briefcase',        group: 'Banking', resource: 'loans',      noBranch: true, requiresApprover: true },
     { label: 'NAV.CUSTOMERS',  route: '/customers',  icon: 'pi-id-card',          group: 'Banking', resource: 'customers',  noBranch: true },
     { label: 'NAV.ACCOUNTING', route: '/accounting', icon: 'pi-chart-line',       group: 'Banking', resource: 'accounting', noBranch: true },
     { label: 'NAV.LOANS',      route: '/loans',      icon: 'pi-file',             group: 'Banking', resource: 'loans',      noBranch: true },
@@ -154,6 +159,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.GEOGRAPHY',   route: '/geography',   icon: 'pi-map',    group: 'Admin', resource: 'geography'   },
     { label: 'NAV.CURRENCIES',  route: '/currencies',  icon: 'pi-dollar', group: 'Admin', resource: 'currencies'  },
     { label: 'NAV.MASTER_DATA', route: '/master-data', icon: 'pi-server', group: 'Admin', resource: 'master-data' },
+    { label: 'NAV.REFERENCE_DATA', route: '/reference-data', icon: 'pi-list', group: 'Admin', resource: 'master-data' },
     { label: 'NAV.CUSTOM_FIELDS', route: '/custom-fields', icon: 'pi-sliders-h', group: 'Admin', resource: 'custom-fields' },
     { label: 'NAV.ROLES',       route: '/roles',       icon: 'pi-shield', group: 'Admin', resource: 'roles'       },
     { label: 'NAV.SUPPORT_TEAM', route: '/support-team', icon: 'pi-headphones', group: 'Admin', resource: 'support-team' },
@@ -219,7 +225,64 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (navPerms && item.resource in navPerms) return navPerms[item.resource] === true;
       return this.authService.hasPermission(item.resource, item.action || 'read');
     });
+
+    // Platform-tier viewer (Super Admin/Support — no bankId, no branchId):
+    // what's actually important to them day-to-day is platform oversight
+    // (system health, billing config, platform settings), not routine
+    // banking operations, which they only ever touch via Banks -> a
+    // specific bank/branch anyway. Every other tier keeps the natural
+    // Banking-first, declaration order, since for them banking operations
+    // ARE the day-to-day priority.
+    if (!user?.bankId && !hasBranchId) {
+      // Billing Overview/Subscription Plans/Promotions stay tagged
+      // group:'Banking' on the shared item (Bank Admin sees them as part of
+      // running their OWN bank, correctly under "Banking" for that role) —
+      // but for a platform owner they're platform revenue/catalog
+      // administration, not banking operations, so re-tag a local clone to
+      // 'Admin' just for this tier's grouping/ordering. Never mutate
+      // `allMenuItems`' shared objects — other roles' buildMenu() calls
+      // reuse the same object references.
+      const reclassifyAsAdmin = new Set(['/billing-overview', '/subscription-plans', '/promotions']);
+      const withEffectiveGroup = this.filteredMenuItems.map(i =>
+        reclassifyAsAdmin.has(i.route) ? { ...i, group: 'Admin' } : i);
+
+      const rank = (order: string[], route: string) => {
+        const idx = order.indexOf(route);
+        return idx === -1 ? order.length : idx;
+      };
+      // Most-used-first within each section, reflecting realistic platform-
+      // owner habits: system health and revenue checked daily/weekly, admin
+      // config occasional, static reference data rarest. Unlisted routes
+      // (shouldn't normally happen) sort after everything ranked, keeping
+      // their relative order via Array.sort's stability.
+      const admin = withEffectiveGroup
+        .filter(i => i.group === 'Admin')
+        .sort((a, b) => rank(LayoutComponent.PLATFORM_ADMIN_PRIORITY, a.route) - rank(LayoutComponent.PLATFORM_ADMIN_PRIORITY, b.route));
+      const banking = withEffectiveGroup
+        .filter(i => i.group === 'Banking')
+        .sort((a, b) => rank(LayoutComponent.PLATFORM_BANKING_PRIORITY, a.route) - rank(LayoutComponent.PLATFORM_BANKING_PRIORITY, b.route));
+      const rest = withEffectiveGroup.filter(i => i.group !== 'Admin' && i.group !== 'Banking' && i.route !== '/about');
+      const about = withEffectiveGroup.filter(i => i.route === '/about');
+      this.filteredMenuItems = [...rest, ...admin, ...banking, ...about];
+    }
   }
+
+  // System health/revenue first, then admin configuration, then rarely-
+  // touched static reference data.
+  private static readonly PLATFORM_ADMIN_PRIORITY = [
+    '/system-jobs', '/system-logs', '/billing-overview', '/platform-settings',
+    '/feature-access', '/subscription-plans', '/promotions', '/roles',
+    '/support-team', '/custom-fields', '/geography', '/currencies',
+    '/master-data', '/reference-data',
+  ];
+  // Banks (the drill-in entry point) and Support Tickets (daily platform<->
+  // bank correspondence) first, then occasional admin-of-banking tasks,
+  // then the now-mostly-superseded-by-Branch-Detail cross-bank list pages.
+  private static readonly PLATFORM_BANKING_PRIORITY = [
+    '/banks', '/tickets', '/users', '/account-products', '/reports',
+    '/branches', '/number-ranges', '/customers', '/accounting', '/loans',
+    '/my-tasks',
+  ];
 
   toggleSidebar() { this.authService.setSidebarState(!this.isSidebarCollapsed); }
   toggleMobileMenu() { this.isMobileMenuOpen = !this.isMobileMenuOpen; }

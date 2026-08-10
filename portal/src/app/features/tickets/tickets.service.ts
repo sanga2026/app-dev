@@ -69,12 +69,15 @@ export interface SupportAgentWorkload {
 export class TicketsService {
   private http = inject(HttpClient);
 
-  list(filters: { status?: string; priority?: string; bankId?: string } = {}): Observable<Ticket[]> {
+  list(filters: { status?: string; priority?: string; bankId?: string; search?: string; limit?: number; offset?: number } = {}): Observable<{ data: Ticket[]; total: number }> {
     let params = new HttpParams();
     if (filters.status) params = params.set('status', filters.status);
     if (filters.priority) params = params.set('priority', filters.priority);
     if (filters.bankId) params = params.set('bankId', filters.bankId);
-    return this.http.get<any>('/tickets', { params }).pipe(map(r => r.data ?? r));
+    if (filters.search) params = params.set('search', filters.search);
+    if (filters.limit != null) params = params.set('limit', filters.limit);
+    if (filters.offset != null) params = params.set('offset', filters.offset);
+    return this.http.get<any>('/tickets', { params }).pipe(map(r => ({ data: r.data ?? r ?? [], total: r.total ?? (r.data ?? r ?? []).length })));
   }
 
   get(id: string): Observable<Ticket> {

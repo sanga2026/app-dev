@@ -8,7 +8,7 @@
       <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white shrink-0">
         <i class="pi pi-percentage text-sm"></i>
       </div>
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">Calculate &amp; Apply Interest</h3>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">{{ 'INTEREST_APPLY_MODAL.TITLE' | translate }}</h3>
     </div>
 
     <div *ngIf="error" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mt-4">
@@ -27,34 +27,33 @@
         <i class="pi text-2xl" [class.pi-check-circle]="result.amountApplied > 0" [class.text-emerald-500]="result.amountApplied > 0"
            [class.pi-info-circle]="result.amountApplied === 0" [class.text-slate-400]="result.amountApplied === 0"></i>
         <p class="text-sm font-bold text-slate-800 dark:text-white mt-2" *ngIf="result.amountApplied > 0 && result.type === 'DEPOSIT'">
-          ₹{{ result.amountApplied | number:'1.2-2' }} credited
+          {{ 'INTEREST_APPLY_MODAL.CREDITED' | translate: { amount: (result.amountApplied | number:'1.2-2') } }}
         </p>
         <p class="text-sm font-bold text-slate-800 dark:text-white mt-2" *ngIf="result.amountApplied > 0 && result.type === 'LOAN'">
-          Interest outstanding updated
+          {{ 'INTEREST_APPLY_MODAL.INTEREST_OUTSTANDING_UPDATED' | translate }}
         </p>
         <p class="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-2" *ngIf="result.amountApplied === 0">
-          Nothing was due — already fully up to date.
+          {{ 'INTEREST_APPLY_MODAL.NOTHING_DUE' | translate }}
         </p>
         <p class="text-xs text-slate-400 mt-1" *ngIf="result.type === 'DEPOSIT' && result.newBalance != null">
-          New balance: ₹{{ result.newBalance | number:'1.2-2' }}
+          {{ 'INTEREST_APPLY_MODAL.NEW_BALANCE' | translate: { amount: (result.newBalance | number:'1.2-2') } }}
         </p>
         <p class="text-xs text-slate-400 mt-1" *ngIf="result.type === 'LOAN' && result.newInterestOutstanding != null">
-          Interest outstanding: ₹{{ result.newInterestOutstanding | number:'1.2-2' }}
+          {{ 'INTEREST_APPLY_MODAL.INTEREST_OUTSTANDING_AMOUNT' | translate: { amount: (result.newInterestOutstanding | number:'1.2-2') } }}
         </p>
       </div>
-      <button type="button" (click)="close()" class="btn-primary w-full py-2.5 mt-5">Done</button>
+      <button type="button" (click)="close()" class="btn-primary w-full py-2.5 mt-5">{{ 'INTEREST_APPLY_MODAL.DONE' | translate }}</button>
     </ng-container>
 
     <!-- Preview + confirm state -->
     <ng-container *ngIf="!result">
       <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 mb-4">
-        Recomputes this account's interest right now and, if anything is due, applies it immediately —
-        exactly what the scheduled job would do, just for this one account, on demand.
+        {{ 'INTEREST_APPLY_MODAL.SUBTITLE' | translate }}
       </p>
 
       <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4">
         <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-          {{ isLoanAccount ? 'Interest Outstanding (live)' : 'Accrued Interest (live preview)' }}
+          {{ (isLoanAccount ? 'INTEREST_APPLY_MODAL.INTEREST_OUTSTANDING_LIVE' : 'INTEREST_APPLY_MODAL.ACCRUED_INTEREST_LIVE') | translate }}
         </p>
         <p class="text-2xl font-black mt-1"
            [class.text-emerald-600]="!isLoanAccount" [class.dark:text-emerald-400]="!isLoanAccount"
@@ -62,13 +61,13 @@
           ₹{{ previewAmount | number:'1.2-2' }}
         </p>
         <p class="text-[11px] text-slate-400 mt-2" *ngIf="!isLoanAccount">
-          Will be posted as a real CREDIT transaction and added to the account balance.
+          {{ 'INTEREST_APPLY_MODAL.DEPOSIT_NOTE' | translate }}
         </p>
         <p class="text-[11px] text-slate-400 mt-2" *ngIf="isLoanAccount">
-          Will be locked into the loan's interest outstanding — recomputed fresh at the moment you click Apply, so it may differ slightly from this preview.
+          {{ 'INTEREST_APPLY_MODAL.LOAN_NOTE' | translate }}
         </p>
         <p class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5" *ngIf="nextAccrualText">
-          <i class="pi pi-clock text-[10px]"></i> No interest due yet — next accrual {{ nextAccrualText }}.
+          <i class="pi pi-clock text-[10px]"></i> {{ 'INTEREST_APPLY_MODAL.NEXT_ACCRUAL_NOTE' | translate: { time: nextAccrualText } }}
         </p>
       </div>
 
@@ -76,7 +75,7 @@
         <button type="button" (click)="close()" [disabled]="applying" class="btn-secondary flex-1 py-2.5">{{ 'COMMON.CANCEL' | translate }}</button>
         <button type="button" (click)="apply()" [disabled]="applying" class="btn-primary flex-1 py-2.5 gap-2">
           <i *ngIf="applying" class="pi pi-spin pi-spinner text-xs"></i>
-          {{ applying ? 'Applying…' : 'Apply' }}
+          {{ (applying ? 'INTEREST_APPLY_MODAL.APPLYING' : 'INTEREST_APPLY_MODAL.APPLY') | translate }}
         </button>
       </div>
     </ng-container>

@@ -3,14 +3,14 @@
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-bold text-slate-900 dark:text-white">Geography</h1>
-      <p class="text-sm text-slate-400 mt-0.5">Manage countries, states, towns and villages for address validation</p>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'GEOGRAPHY_PAGE.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">{{ 'GEOGRAPHY_PAGE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['geography', 'create']">
       <button type="button" (click)="openDialog()"
               class="btn-primary px-4 py-2 text-sm gap-2 shrink-0"
               [disabled]="activeTab !== 'countries' && !canAddCurrent()">
-        <i class="pi pi-plus text-xs"></i> Add {{ tabLabel() }}
+        <i class="pi pi-plus text-xs"></i> {{ 'GEOGRAPHY_PAGE.ADD_BUTTON' | translate: { tab: tabLabel() } }}
       </button>
     </ng-container>
   </div>
@@ -30,26 +30,26 @@
   <!-- Hierarchy filters (States→Towns→Villages) -->
   <div *ngIf="activeTab !== 'countries'" class="card p-4 flex flex-wrap gap-3 items-end">
     <div *ngIf="['states','towns','villages'].includes(activeTab)" class="form-group !mb-0 min-w-[200px]">
-      <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Country</label>
+      <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'GEOGRAPHY_PAGE.COUNTRY_LABEL' | translate }}</label>
       <select [(ngModel)]="selectedCountryCode" (ngModelChange)="onCountryChange()"
               class="w-full">
-        <option value="">Select country...</option>
+        <option value="">{{ 'GEOGRAPHY_PAGE.SELECT_COUNTRY' | translate }}</option>
         <option *ngFor="let c of allCountries()" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
       </select>
     </div>
     <div *ngIf="['towns','villages'].includes(activeTab)" class="form-group !mb-0 min-w-[200px]">
-      <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">State</label>
+      <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'GEOGRAPHY_PAGE.STATE_LABEL' | translate }}</label>
       <select [(ngModel)]="selectedStateId" (ngModelChange)="onStateChange()"
               [disabled]="!selectedCountryCode" class="w-full">
-        <option value="">Select state...</option>
+        <option value="">{{ 'GEOGRAPHY_PAGE.SELECT_STATE' | translate }}</option>
         <option *ngFor="let s of states()" [value]="s.id">{{ s.name }}</option>
       </select>
     </div>
     <div *ngIf="activeTab === 'villages'" class="form-group !mb-0 min-w-[200px]">
-      <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Town</label>
+      <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'GEOGRAPHY_PAGE.TOWN_LABEL' | translate }}</label>
       <select [(ngModel)]="selectedTownId" (ngModelChange)="loadVillages()"
               [disabled]="!selectedStateId" class="w-full">
-        <option value="">Select town...</option>
+        <option value="">{{ 'GEOGRAPHY_PAGE.SELECT_TOWN' | translate }}</option>
         <option *ngFor="let t of towns()" [value]="t.id">{{ t.name }}</option>
       </select>
     </div>
@@ -60,7 +60,7 @@
     <div class="relative flex-1">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="applyFilter()"
-             [placeholder]="'Search ' + (activeTab | titlecase) + '...'"
+             [placeholder]="'GEOGRAPHY_PAGE.SEARCH_PLACEHOLDER' | translate: { tab: (activeTab | titlecase) }"
              style="padding-left:2.5rem!important"
              class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
@@ -69,13 +69,13 @@
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> Clear Filters
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'GEOGRAPHY_PAGE.CLEAR_FILTERS' | translate }}
     </button>
   </div>
 
   <!-- Status filter — its own row below the search row. -->
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
     <button *ngFor="let f of statusFilters" type="button" (click)="activeStatus = f.value; applyFilter()"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="activeStatus === f.value" [class.text-white]="activeStatus === f.value"
@@ -89,18 +89,19 @@
   <!-- Data table — shared template for all tabs -->
   <div *ngIf="!loading()" class="card overflow-hidden">
     <div *ngIf="filtered().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="filtered().length" [total]="currentTotal"></app-record-count>
+      <app-record-count [loaded]="(filtered() | slice:0:visibleCount).length" [total]="filtered().length"></app-record-count>
     </div>
+    <div #geographyScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
-          <th>Name</th>
-          <th *ngIf="activeTab === 'countries'">Code</th>
-          <th *ngIf="activeTab === 'countries'">Dial Code</th>
-          <th *ngIf="activeTab === 'countries'">Currency</th>
-          <th *ngIf="activeTab === 'states'">Code</th>
-          <th *ngIf="activeTab === 'towns' || activeTab === 'villages'">PIN Code</th>
-          <th>Status</th>
+          <th>{{ 'GEOGRAPHY_PAGE.COL_NAME' | translate }}</th>
+          <th *ngIf="activeTab === 'countries'">{{ 'GEOGRAPHY_PAGE.COL_CODE' | translate }}</th>
+          <th *ngIf="activeTab === 'countries'">{{ 'GEOGRAPHY_PAGE.COL_DIAL_CODE' | translate }}</th>
+          <th *ngIf="activeTab === 'countries'">{{ 'GEOGRAPHY_PAGE.COL_CURRENCY' | translate }}</th>
+          <th *ngIf="activeTab === 'states'">{{ 'GEOGRAPHY_PAGE.COL_CODE' | translate }}</th>
+          <th *ngIf="activeTab === 'towns' || activeTab === 'villages'">{{ 'GEOGRAPHY_PAGE.COL_PIN_CODE' | translate }}</th>
+          <th>{{ 'GEOGRAPHY_PAGE.COL_STATUS' | translate }}</th>
           <th></th>
         </tr>
       </thead>
@@ -110,12 +111,12 @@
           <td [attr.colspan]="activeTab === 'countries' ? 6 : 4" class="py-16 text-center">
             <i class="pi pi-map text-3xl text-slate-300 block mb-3"></i>
             <p class="font-bold text-slate-500">
-              {{ !canSeeList() ? 'Select a ' + parentLabel() + ' first' : 'No ' + activeTab + ' found' }}
+              {{ (!canSeeList() ? ('GEOGRAPHY_PAGE.SELECT_PARENT_FIRST' | translate: { parent: parentLabel() }) : ('GEOGRAPHY_PAGE.NO_ITEMS_FOUND' | translate: { tab: activeTab })) }}
             </p>
           </td>
         </tr>
 
-        <tr *ngFor="let item of filtered()"
+        <tr *ngFor="let item of filtered() | slice:0:visibleCount"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
 
           <!-- Name -->
@@ -154,7 +155,7 @@
               <span class="text-[10px] font-bold uppercase tracking-widest w-16"
                     [class.text-green-600]="item.isActive" [class.dark:text-green-400]="item.isActive"
                     [class.text-slate-400]="!item.isActive">
-                {{ item.isActive ? 'Active' : 'Inactive' }}
+                {{ (item.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
             </div>
           </td>
@@ -179,6 +180,9 @@
         </tr>
       </tbody>
     </table>
+    <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="geographyScrollBox" (scrolled)="loadMoreVisible()"
+         class="min-h-[24px]"></div>
+    </div>
   </div>
 </div>
 
@@ -197,7 +201,7 @@
         </div>
         <div>
           <h3 class="font-bold text-slate-900 dark:text-white text-base">
-            {{ editingItem ? 'Edit' : 'Add' }} {{ tabLabel() }}
+            {{ (editingItem ? 'GEOGRAPHY_PAGE.MODAL_EDIT_TITLE' : 'GEOGRAPHY_PAGE.MODAL_ADD_TITLE') | translate: { tab: tabLabel() } }}
           </h3>
           <p *ngIf="editingItem" class="text-xs text-slate-400">{{ editingItem.name }}</p>
         </div>
@@ -215,28 +219,28 @@
       <ng-container *ngIf="activeTab === 'countries'">
         <div class="grid grid-cols-2 gap-4">
           <div class="form-group !mb-0">
-            <label>ISO Code <span class="text-red-500">*</span> <span class="text-[10px] text-slate-400 font-normal">(2 letters)</span></label>
+            <label>{{ 'GEOGRAPHY_PAGE.FIELD_ISO_CODE' | translate }} <span class="text-red-500">*</span> <span class="text-[10px] text-slate-400 font-normal">{{ 'GEOGRAPHY_PAGE.FIELD_ISO_CODE_HINT' | translate }}</span></label>
             <input type="text" formControlName="code" placeholder="IN" maxlength="2"
                    style="text-transform:uppercase"
                    [attr.readonly]="!!editingItem ? true : null" [class.!opacity-50]="!!editingItem" />
           </div>
           <div class="form-group !mb-0">
-            <label>Currency Code <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+            <label>{{ 'GEOGRAPHY_PAGE.FIELD_CURRENCY_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
             <input type="text" formControlName="currencyCode" placeholder="INR" maxlength="3" style="text-transform:uppercase" />
           </div>
         </div>
         <div class="form-group !mb-0">
-          <label>Country Name <span class="text-red-500">*</span></label>
+          <label>{{ 'GEOGRAPHY_PAGE.FIELD_COUNTRY_NAME' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="name" placeholder="India"
                  [class.border-red-400]="isNameInvalid()" />
         </div>
         <div class="grid grid-cols-2 gap-4">
           <div class="form-group !mb-0">
-            <label>Dial Code <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+            <label>{{ 'GEOGRAPHY_PAGE.FIELD_DIAL_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
             <input type="text" formControlName="dialCode" placeholder="+91" />
           </div>
           <div class="form-group !mb-0">
-            <label>Flag Emoji <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+            <label>{{ 'GEOGRAPHY_PAGE.FIELD_FLAG_EMOJI' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
             <input type="text" formControlName="flag" placeholder="🇮🇳" />
           </div>
         </div>
@@ -245,11 +249,11 @@
       <!-- State-specific fields -->
       <ng-container *ngIf="activeTab === 'states'">
         <div class="form-group !mb-0">
-          <label>State Name <span class="text-red-500">*</span></label>
+          <label>{{ 'GEOGRAPHY_PAGE.FIELD_STATE_NAME' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="name" placeholder="Karnataka" />
         </div>
         <div class="form-group !mb-0">
-          <label>State Code <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+          <label>{{ 'GEOGRAPHY_PAGE.FIELD_STATE_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
           <input type="text" formControlName="code" placeholder="IN-KA" />
         </div>
       </ng-container>
@@ -257,11 +261,11 @@
       <!-- Town-specific fields -->
       <ng-container *ngIf="activeTab === 'towns'">
         <div class="form-group !mb-0">
-          <label>Town / City Name <span class="text-red-500">*</span></label>
+          <label>{{ 'GEOGRAPHY_PAGE.FIELD_TOWN_NAME' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="name" placeholder="Bengaluru" />
         </div>
         <div class="form-group !mb-0">
-          <label>PIN Code <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+          <label>{{ 'GEOGRAPHY_PAGE.FIELD_PIN_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
           <input type="text" formControlName="pinCode" placeholder="560001" maxlength="10" class="font-mono" />
         </div>
       </ng-container>
@@ -269,11 +273,11 @@
       <!-- Village-specific fields -->
       <ng-container *ngIf="activeTab === 'villages'">
         <div class="form-group !mb-0">
-          <label>Village / Locality Name <span class="text-red-500">*</span></label>
+          <label>{{ 'GEOGRAPHY_PAGE.FIELD_VILLAGE_NAME' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="name" placeholder="Koramangala" />
         </div>
         <div class="form-group !mb-0">
-          <label>PIN Code <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+          <label>{{ 'GEOGRAPHY_PAGE.FIELD_PIN_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
           <input type="text" formControlName="pinCode" placeholder="560034" maxlength="10" class="font-mono" />
         </div>
       </ng-container>
@@ -282,17 +286,17 @@
       <div *ngIf="editingItem" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
         <p-inputSwitch formControlName="isActive"></p-inputSwitch>
         <div>
-          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">Active</p>
-          <p class="text-[11px] text-slate-400">Inactive entries are hidden from address selection</p>
+          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'GEOGRAPHY_PAGE.ACTIVE_LABEL' | translate }}</p>
+          <p class="text-[11px] text-slate-400">{{ 'GEOGRAPHY_PAGE.ACTIVE_HINT' | translate }}</p>
         </div>
       </div>
 
       <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
+        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
         <button type="submit" [disabled]="saving() || getActiveForm().invalid" class="btn-primary px-5 py-2 text-sm gap-2">
           <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
           <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-          {{ saving() ? 'Saving...' : 'Save ' + tabLabel() }}
+          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'GEOGRAPHY_PAGE.SAVE_BUTTON') | translate: { tab: tabLabel() } }}
         </button>
       </div>
     </form>
@@ -303,22 +307,22 @@
 <app-confirm-modal
   [(visible)]="showDeleteModal"
   [isProcessing]="deleting()"
-  title="Delete {{ tabLabel() }}?"
-  confirmText="Delete"
-  processingText="Deleting..."
+  [title]="'GEOGRAPHY_PAGE.DELETE_TITLE' | translate: { tab: tabLabel() }"
+  [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
   (confirm)="executeDelete()">
-  Are you sure you want to permanently delete
-  <strong>{{ deletingItem?.name }}</strong>?
-  <span *ngIf="activeTab === 'countries' || activeTab === 'states'"> All associated {{ activeTab === 'countries' ? 'states, towns and villages' : 'towns and villages' }} may also be affected.</span>
+  {{ 'GEOGRAPHY_PAGE.DELETE_BODY' | translate: { name: deletingItem?.name } }}
+  <span *ngIf="activeTab === 'countries'">{{ 'GEOGRAPHY_PAGE.DELETE_CASCADE_COUNTRY' | translate }}</span>
+  <span *ngIf="activeTab === 'states'">{{ 'GEOGRAPHY_PAGE.DELETE_CASCADE_STATE' | translate }}</span>
 </app-confirm-modal>
 
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Disable Entry?' : 'Enable Entry?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Disable' : 'Yes, Enable'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'GEOGRAPHY_PAGE.DISABLE_ENTRY_TITLE' : 'GEOGRAPHY_PAGE.ENABLE_ENTRY_TITLE') | translate"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_CONFIRM' : 'CURRENCIES_PAGE.ENABLE_CONFIRM') | translate"
+  [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'disable' : 'enable' }} <strong>{{ pendingStatusToggle?.name }}</strong>?
+  {{ (pendingStatusToggle?.isActive ? 'GEOGRAPHY_PAGE.DISABLE_ENTRY_MESSAGE' : 'GEOGRAPHY_PAGE.ENABLE_ENTRY_MESSAGE') | translate: { name: pendingStatusToggle?.name } }}
 </app-confirm-modal>

@@ -232,3 +232,91 @@ export class CreateAccountProductDto {
 export class UpdateAccountProductDto extends PartialType(
   CreateAccountProductDto,
 ) {}
+
+// ── Interest simulation ("Test this product") ────────────────────────────
+// Deliberately a standalone DTO, not PartialType(CreateAccountProductDto) —
+// this describes a hypothetical amount/tenure/rate scenario, not a product
+// record, and several field meanings differ (e.g. `principal` here is a
+// what-if loan/deposit amount, not a product's min/max bound).
+export enum SimulateProductCategory {
+  DEPOSIT = 'DEPOSIT',
+  LOAN = 'LOAN',
+}
+
+export class SimulateInterestDto {
+  @IsEnum(SimulateProductCategory)
+  category: SimulateProductCategory;
+
+  @IsNumber()
+  @Min(0)
+  principal: number;
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  annualRatePercent: number;
+
+  @IsOptional()
+  @IsIn(['ROLLING_24H', 'CALENDAR_BOUNDARY'])
+  accrualTimingMode?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  tenureMonths?: number;
+
+  // ── Deposit-only ──────────────────────────────────────────────────────────
+  @IsOptional()
+  @IsEnum(CompoundingFreq)
+  compoundingFreq?: CompoundingFreq;
+
+  @IsOptional()
+  @IsEnum(InterestPayoutFreq)
+  payoutFreq?: InterestPayoutFreq;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(5)
+  seniorCitizenExtraRatePercent?: number;
+
+  // ── Loan-only ─────────────────────────────────────────────────────────────
+  @IsOptional()
+  @IsEnum(CompoundingFreq)
+  accrualFrequency?: CompoundingFreq;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(30)
+  penalInterestRate?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  closureDays?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(10)
+  foreclosureChargePercent?: number;
+
+  @IsOptional()
+  @IsIn(['FLAT', 'PERCENTAGE'])
+  processingFeeType?: 'FLAT' | 'PERCENTAGE';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  processingFeeValue?: number;
+
+  @IsOptional()
+  @IsIn(['FLAT', 'PERCENTAGE'])
+  shareCreditType?: 'FLAT' | 'PERCENTAGE';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  shareCreditValue?: number;
+}

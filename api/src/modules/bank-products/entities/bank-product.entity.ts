@@ -162,14 +162,4 @@ export class BankProductEntity extends BaseBankingEntity {
     },
   })
   penalInterestRate: number | null;
-
-  // --- 5. EXTENSIBILITY ---
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata: {
-    features?: string[];
-    eligibility?: string;
-    termsAndConditionsUrl?: string;
-    processingFeePercentage?: number;
-  };
 }

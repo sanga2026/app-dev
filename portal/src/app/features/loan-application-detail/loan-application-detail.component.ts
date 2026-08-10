@@ -16,7 +16,7 @@ import { HasPermissionDirective } from '../../shared/directives/has-permission.d
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
 import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-disburse-modal/loan-disburse-modal.component';
-import { formatEnumLabel, isDailyLoanFrequency } from '../../shared/utils/format.util';
+import { formatEnumLabel, getLoanTenureUnit, LoanTenureUnit } from '../../shared/utils/format.util';
 import { resolveAttachmentUrl } from '../../shared/models/attachment.model';
 
 /**
@@ -52,10 +52,20 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   loanId = '';
   loan: any = null;
 
-  // A DAILY-accrual product is a short-cycle/daily-collection loan — its
-  // tenure is entered and means DAYS, not months (see isDailyLoanFrequency()).
+  // A DAILY or WEEKLY-accrual product is a short-cycle/frequent-collection
+  // loan — its tenure is entered and means DAYS/WEEKS, not months (see
+  // getLoanTenureUnit()). Once DISBURSED, `loan.interestAccrualFrequency`
+  // is the loan's own LOCKED frequency (set at disbursement — see
+  // loan-interest.util.ts's computeAccrual() doc comment) and takes
+  // priority; a still-pending/approved loan has nothing locked yet, so
+  // falls back to the live product's frequency as an indicative preview.
+  get loanTenureUnit(): LoanTenureUnit {
+    return getLoanTenureUnit(
+      this.loan?.interestAccrualFrequency ?? this.loan?.product?.interestAccrualFrequency,
+    );
+  }
   get isDailyLoanTenure(): boolean {
-    return isDailyLoanFrequency(this.loan?.product?.interestAccrualFrequency);
+    return this.loanTenureUnit !== 'MONTHS';
   }
   loading = true;
 

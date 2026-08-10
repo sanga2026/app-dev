@@ -1,0 +1,44 @@
+<div class="relative w-full">
+  <div class="input-icon-wrap">
+    <i class="pi" [class.pi-check-circle]="!!resolvedOption" [class.pi-search]="!resolvedOption"
+       [class.text-emerald-500]="!!resolvedOption"></i>
+    <input type="text"
+           [(ngModel)]="query"
+           (ngModelChange)="onQueryChange($event)"
+           (focus)="onFocus()"
+           (blur)="onBlur()"
+           [placeholder]="(options.length === 0 ? emptyDataText : placeholder) | translate"
+           [disabled]="disabled || options.length === 0"
+           autocomplete="off"
+           [style.padding-right.rem]="resolvedOption ? 2 : null"
+           [class.border-emerald-400]="!!resolvedOption"
+           [class.bg-emerald-50]="!!resolvedOption"
+           [class.dark:bg-emerald-900\/20]="!!resolvedOption" />
+    <i *ngIf="loading" class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+  </div>
+
+  <button *ngIf="resolvedOption" type="button" (mousedown)="clear($event)"
+          class="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-red-400 hover:text-red-600 focus:outline-none">
+    <i class="pi pi-times-circle text-sm"></i>
+  </button>
+
+  <div *ngIf="showDropdown && options.length > 0"
+       class="absolute top-full left-0 right-0 mt-1 z-50 bg-white dark:bg-slate-900
+              rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl
+              overflow-y-auto max-h-72">
+    <button *ngFor="let opt of suggestions" type="button" (mousedown)="select(opt)"
+            class="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm
+                   hover:bg-primary-50 dark:hover:bg-primary-900/20
+                   border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
+      <div class="flex-1 min-w-0">
+        <p class="font-semibold text-slate-900 dark:text-slate-100 truncate">{{ opt.label }}</p>
+        <p *ngIf="opt.sublabel" class="text-[10px] text-slate-400 truncate">{{ opt.sublabel }}</p>
+      </div>
+      <i *ngIf="value === opt.value" class="pi pi-check text-xs text-primary-600 shrink-0"></i>
+    </button>
+
+    <div *ngIf="suggestions.length === 0" class="px-4 py-3 text-sm text-slate-400 text-center">
+      {{ noResultsText | translate }}
+    </div>
+  </div>
+</div>

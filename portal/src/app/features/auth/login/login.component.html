@@ -104,96 +104,161 @@
         </span>
       </div>
 
-      <!-- Heading -->
-      <div class="mb-8">
-        <h2 class="text-3xl font-extrabold text-slate-900 dark:text-white leading-tight">
-          {{ 'AUTH.LOGIN.WELCOME_BACK' | translate }}
-        </h2>
-        <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium">
-          {{ 'AUTH.LOGIN.SUBTITLE' | translate }}
-        </p>
-      </div>
+      <ng-container *ngIf="!pendingApproval; else waitingForApprovalBlock">
 
-      <!-- Form -->
-      <form class="space-y-5" (ngSubmit)="onLogin()">
-
-        <!-- User ID -->
-        <div class="form-group">
-          <label>{{ 'AUTH.LOGIN.IDENTIFIER_LABEL' | translate }}</label>
-          <div class="input-icon-wrap">
-            <i class="pi pi-user"></i>
-            <input type="text"
-                   name="identifier"
-                   [(ngModel)]="loginData.identifier"
-                   [placeholder]="'AUTH.LOGIN.IDENTIFIER_PLACEHOLDER' | translate"
-                   autocomplete="username"
-                   autofocus />
-          </div>
-          <p class="text-[11px] text-slate-400 dark:text-slate-600 mt-1">
-            Staff ID (e.g. ST00012345), username or email address
+        <!-- Heading -->
+        <div class="mb-8">
+          <h2 class="text-3xl font-extrabold text-slate-900 dark:text-white leading-tight">
+            {{ 'AUTH.LOGIN.WELCOME_BACK' | translate }}
+          </h2>
+          <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium">
+            {{ 'AUTH.LOGIN.SUBTITLE' | translate }}
           </p>
         </div>
 
-        <!-- Password -->
-        <div class="form-group">
-          <label>{{ 'COMMON.FORM.PASSWORD' | translate }}</label>
-          <div class="input-icon-wrap">
-            <i class="pi pi-lock"></i>
-            <input [type]="showPassword ? 'text' : 'password'"
-                   name="password"
-                   [(ngModel)]="loginData.password"
-                   placeholder="••••••••"
-                   maxlength="25"
-                   autocomplete="current-password"
-                   class="pr-11" />
-            <button type="button"
-                    (click)="showPassword = !showPassword"
-                    class="absolute right-3.5 top-1/2 -translate-y-1/2
-                           text-slate-400 hover:text-blue-600 dark:hover:text-blue-400
-                           transition-colors focus:outline-none">
-              <i class="pi text-sm" [ngClass]="showPassword ? 'pi-eye-slash' : 'pi-eye'"></i>
+        <!-- Form -->
+        <form class="space-y-5" (ngSubmit)="onLogin()">
+
+          <!-- User ID -->
+          <div class="form-group">
+            <label>{{ 'AUTH.LOGIN.IDENTIFIER_LABEL' | translate }}</label>
+            <div class="input-icon-wrap">
+              <i class="pi pi-user"></i>
+              <input type="text"
+                     name="identifier"
+                     [(ngModel)]="loginData.identifier"
+                     [placeholder]="'AUTH.LOGIN.IDENTIFIER_PLACEHOLDER' | translate"
+                     autocomplete="username"
+                     autofocus />
+            </div>
+            <p class="text-[11px] text-slate-400 dark:text-slate-600 mt-1">
+              Staff ID (e.g. ST00012345), username or email address
+            </p>
+          </div>
+
+          <!-- Password -->
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.PASSWORD' | translate }}</label>
+            <div class="input-icon-wrap">
+              <i class="pi pi-lock"></i>
+              <input [type]="showPassword ? 'text' : 'password'"
+                     name="password"
+                     [(ngModel)]="loginData.password"
+                     placeholder="••••••••"
+                     maxlength="25"
+                     autocomplete="current-password"
+                     class="pr-11" />
+              <button type="button"
+                      (click)="showPassword = !showPassword"
+                      class="absolute right-3.5 top-1/2 -translate-y-1/2
+                             text-slate-400 hover:text-blue-600 dark:hover:text-blue-400
+                             transition-colors focus:outline-none">
+                <i class="pi text-sm" [ngClass]="showPassword ? 'pi-eye-slash' : 'pi-eye'"></i>
+              </button>
+            </div>
+            <p *ngIf="remainingAttempts !== null" class="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1.5 flex items-center gap-1">
+              <i class="pi pi-exclamation-triangle text-[10px]"></i>
+              {{ remainingAttempts }} attempt{{ remainingAttempts === 1 ? '' : 's' }} remaining before this account is locked.
+            </p>
+          </div>
+
+          <!-- Sign in button -->
+          <button type="submit"
+                  [disabled]="isProcessing"
+                  class="btn-primary w-full py-3.5 text-base mt-2">
+            <i *ngIf="isProcessing" class="pi pi-spin pi-spinner text-sm"></i>
+            <i *ngIf="!isProcessing" class="pi pi-sign-in text-sm"></i>
+            {{ isProcessing
+               ? ('AUTH.LOGIN.SIGNING_IN' | translate)
+               : ('AUTH.LOGIN.SIGN_IN_BUTTON' | translate) }}
+          </button>
+
+        </form>
+
+        <!-- Role hint pills -->
+        <div class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800">
+          <p class="text-[11px] text-slate-400 dark:text-slate-600 text-center font-medium mb-3 uppercase tracking-widest">
+            This portal serves
+          </p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <span *ngFor="let r of roles"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg
+                         bg-slate-100 dark:bg-slate-800
+                         text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              <i class="pi text-[9px]" [class]="r.icon"></i>
+              {{ r.name }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Copyright -->
+        <p class="mt-8 text-center text-[11px] text-slate-300 dark:text-slate-700
+                  uppercase tracking-widest font-bold">
+          {{ 'APP.FOOTER' | translate }}
+        </p>
+
+      </ng-container>
+
+      <!-- ── WAITING-FOR-APPROVAL STATE ─── replaces the form while another
+           already-signed-in device decides whether this sign-in is really
+           them. ─────────────────────────────────────────────────────── -->
+      <ng-template #waitingForApprovalBlock>
+        <div class="flex flex-col items-center text-center py-6 animate-fade-in-up">
+
+          <ng-container *ngIf="!pendingOutcome; else outcomeBlock">
+            <!-- Pulsing "signal sent" icon -->
+            <div class="relative w-24 h-24 mb-6 flex items-center justify-center">
+              <span class="absolute inset-0 rounded-full bg-blue-500/15 animate-ping"></span>
+              <span class="absolute inset-2 rounded-full bg-blue-500/20 animate-pulse"></span>
+              <div class="relative w-16 h-16 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 shadow-lg shadow-blue-500/30 flex items-center justify-center">
+                <i class="pi pi-shield text-white text-2xl"></i>
+              </div>
+            </div>
+
+            <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white">
+              {{ 'AUTH.LOGIN.APPROVAL.WAITING_TITLE' | translate }}
+            </h2>
+            <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium max-w-xs">
+              {{ 'AUTH.LOGIN.APPROVAL.WAITING_DESC' | translate }}
+            </p>
+
+            <div class="mt-5 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+              <i class="pi pi-desktop text-slate-400"></i>
+              <span class="font-semibold text-slate-700 dark:text-slate-200">{{ pendingApproval?.device }}</span>
+              <span class="text-slate-300 dark:text-slate-700">•</span>
+              <span class="font-mono">{{ pendingApproval?.ipAddress }}</span>
+            </div>
+
+            <div class="mt-6 flex items-center gap-2 text-sm font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+              <i class="pi pi-clock text-xs"></i>
+              {{ 'AUTH.LOGIN.APPROVAL.TIME_LEFT' | translate: { seconds: pendingSecondsLeft } }}
+            </div>
+
+            <button type="button" (click)="cancelWaitingForApproval()"
+                    class="mt-8 text-sm font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
+              {{ 'COMMON.CANCEL' | translate }}
             </button>
-          </div>
-          <p *ngIf="remainingAttempts !== null" class="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1.5 flex items-center gap-1">
-            <i class="pi pi-exclamation-triangle text-[10px]"></i>
-            {{ remainingAttempts }} attempt{{ remainingAttempts === 1 ? '' : 's' }} remaining before this account is locked.
-          </p>
+          </ng-container>
+
+          <ng-template #outcomeBlock>
+            <div class="w-20 h-20 mb-6 rounded-full flex items-center justify-center"
+                 [ngClass]="pendingOutcome === 'declined' ? 'bg-red-50 dark:bg-red-900/20' : 'bg-amber-50 dark:bg-amber-900/20'">
+              <i class="pi text-3xl"
+                 [ngClass]="pendingOutcome === 'declined' ? 'pi-times-circle text-red-500' : 'pi-clock text-amber-500'"></i>
+            </div>
+            <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white">
+              {{ (pendingOutcome === 'declined' ? 'AUTH.LOGIN.APPROVAL.DECLINED_TITLE' : 'AUTH.LOGIN.APPROVAL.TIMEOUT_TITLE') | translate }}
+            </h2>
+            <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium max-w-xs">
+              {{ (pendingOutcome === 'declined' ? 'AUTH.LOGIN.APPROVAL.DECLINED_DESC' : 'AUTH.LOGIN.APPROVAL.TIMEOUT_DESC') | translate }}
+            </p>
+            <button type="button" (click)="backToLoginForm()" class="btn-primary px-6 py-2.5 text-sm mt-8">
+              {{ 'AUTH.LOGIN.APPROVAL.TRY_AGAIN' | translate }}
+            </button>
+          </ng-template>
+
         </div>
-
-        <!-- Sign in button -->
-        <button type="submit"
-                [disabled]="isProcessing"
-                class="btn-primary w-full py-3.5 text-base mt-2">
-          <i *ngIf="isProcessing" class="pi pi-spin pi-spinner text-sm"></i>
-          <i *ngIf="!isProcessing" class="pi pi-sign-in text-sm"></i>
-          {{ isProcessing
-             ? ('AUTH.LOGIN.SIGNING_IN' | translate)
-             : ('AUTH.LOGIN.SIGN_IN_BUTTON' | translate) }}
-        </button>
-
-      </form>
-
-      <!-- Role hint pills -->
-      <div class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800">
-        <p class="text-[11px] text-slate-400 dark:text-slate-600 text-center font-medium mb-3 uppercase tracking-widest">
-          This portal serves
-        </p>
-        <div class="flex flex-wrap justify-center gap-2">
-          <span *ngFor="let r of roles"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg
-                       bg-slate-100 dark:bg-slate-800
-                       text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-            <i class="pi text-[9px]" [class]="r.icon"></i>
-            {{ r.name }}
-          </span>
-        </div>
-      </div>
-
-      <!-- Copyright -->
-      <p class="mt-8 text-center text-[11px] text-slate-300 dark:text-slate-700
-                uppercase tracking-widest font-bold">
-        {{ 'APP.FOOTER' | translate }}
-      </p>
+      </ng-template>
     </div>
   </div>
 

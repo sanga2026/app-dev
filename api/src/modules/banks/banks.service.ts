@@ -26,13 +26,39 @@ import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import { BankSubscriptionService } from './bank-subscription.service';
 import { BillingCycle } from './entities/bank-subscription.entity';
 import { RecordLockService } from '../record-locks/record-lock.service';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 // DTOs
 import { OnboardBankDto } from './dto/onboard-bank.dto';
 import { UpdateBankDto } from './dto/update-bank.dto';
 
 // Utils
-import { getErrorMessage } from '../../common/utils/error-handler.util';
+import {
+  getErrorMessage,
+  parseDuplicateKeyMessage,
+} from '../../common/utils/error-handler.util';
+
+// Human-readable labels for BanksService.immutableFields, keyed the same —
+// used to turn a validation error like "taxIdentifier, panNumber" (meaningful
+// to a developer, opaque to the Bank Admin who triggered it) into "Tax ID
+// (GSTIN) and PAN" (the same labels the onboarding/edit forms themselves use).
+const IMMUTABLE_FIELD_DISPLAY_NAMES: Record<string, string> = {
+  slug: 'Slug',
+  taxIdentifier: 'Tax ID (GSTIN)',
+  registrationNumber: 'Registration Number (CIN)',
+  ifscPrefix: 'IFSC Prefix',
+  rbiLicenseNumber: 'RBI License Number',
+  panNumber: 'PAN',
+  baseCurrency: 'Base Currency',
+  timezone: 'Timezone',
+  bankCategory: 'Sector Category',
+};
+
+function IMMUTABLE_FIELD_LABELS(fields: string[]): string {
+  const labels = fields.map((f) => IMMUTABLE_FIELD_DISPLAY_NAMES[f] ?? f);
+  if (labels.length === 1) return labels[0];
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
 
 @Injectable()
 export class BanksService {
@@ -92,6 +118,7 @@ export class BanksService {
     private readonly numberRangeRepo: Repository<NumberRangeEntity>,
     private readonly subscriptionService: BankSubscriptionService,
     private readonly recordLockService: RecordLockService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
   /**
@@ -102,7 +129,7 @@ export class BanksService {
 
   async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
     try {
-      // 1. Normalize Inputs — IFSC Prefix and Tax ID (GSTIN/PAN) are both
+      // 1. Normalize Inputs — IFSC Prefix and Tax ID (GSTIN) are both
       // optional: many cooperative banks/credit societies aren't NEFT/RTGS
       // participants (no IFSC) and/or fall below the GST registration
       // threshold (no GSTIN), and shouldn't be blocked from onboarding for it.
@@ -155,7 +182,7 @@ export class BanksService {
         let conflictDetail = `Bank name '${dto.name}' is already registered with a similar profile.`;
 
         if (normalizedTaxId && existing.taxIdentifier === normalizedTaxId) {
-          conflictDetail = `Tax ID (GSTIN/PAN) '${normalizedTaxId}' is already linked to another institution.`;
+          conflictDetail = `Tax ID (GSTIN) '${normalizedTaxId}' is already linked to another institution.`;
         } else if (normalizedIfsc && existing.ifscPrefix === normalizedIfsc) {
           conflictDetail = `IFSC Prefix '${normalizedIfsc}' is already in use by another bank.`;
         } else if (
@@ -231,7 +258,18 @@ export class BanksService {
       // Fallback for Database-level constraint naming violations (The UQ_... error)
       if (error.code === '23505') {
         throw new ConflictException(
-          'A duplicate entry was detected. Please verify that the Tax ID and IFSC Prefix are unique.',
+          parseDuplicateKeyMessage(
+            error,
+            {
+              slug: 'Bank Name',
+              ifscPrefix: 'IFSC Prefix',
+              registrationNumber: 'Registration Number (CIN)',
+              taxIdentifier: 'Tax ID (GSTIN)',
+              rbiLicenseNumber: 'RBI License Number',
+              panNumber: 'PAN',
+            },
+            'A duplicate entry was detected. Please verify that the Bank Name, IFSC Prefix, Registration Number, Tax ID, RBI License Number and PAN are all unique.',
+          ),
         );
       }
 
@@ -252,6 +290,7 @@ export class BanksService {
     userContext?: UserEntity,
     search?: string,
     isActive?: boolean,
+    deploymentStatus?: BankDeploymentStatus,
   ) {
     try {
       // 🛡️ TENANT SCOPING: non-platform callers (Bank Admin, Branch Manager/Staff)
@@ -287,7 +326,19 @@ export class BanksService {
         query.andWhere('bank.isActive = :isActive', { isActive });
       }
 
-      query.orderBy('bank.name', 'ASC').take(limit).skip(offset);
+      if (deploymentStatus !== undefined) {
+        query.andWhere('bank.deploymentStatus = :deploymentStatus', {
+          deploymentStatus,
+        });
+      }
+
+      // Newest-first, matching the sort convention every other primary
+      // record list in the app uses (Users, Customers, Accounts,
+      // Transactions, Tickets, Loans, System Logs, etc. all order by
+      // createdAt DESC) — this used to sort alphabetically by name, which
+      // buried freshly-onboarded tenants wherever their name happened to
+      // land lexicographically instead of surfacing them at the top.
+      query.orderBy('bank.createdAt', 'DESC').take(limit).skip(offset);
 
       const [banks, total] = await query.getManyAndCount();
 
@@ -345,6 +396,24 @@ export class BanksService {
         this.logger.warn(
           `[SECURITY_ALERT] Tenant Bypass Attempt: ${userContext.email} -> ${bank.slug}`,
         );
+        // Cross-tenant access attempts are exactly the kind of thing a
+        // platform admin needs visibility into across every bank, not just
+        // whoever happens to be tailing this server's console at the
+        // moment it happens — the global SystemLogExceptionFilter won't
+        // catch this on its own (403 isn't in its NOTEWORTHY_4XX set, by
+        // design, since most 403s are routine permission denials).
+        this.systemLogging
+          .logError({
+            severity: 'WARNING',
+            category: 'BUSINESS_LOGIC',
+            message: `Tenant bypass attempt: user tried to access a bank outside their own institution.`,
+            operation: 'BanksService.findOne',
+            bankId: userContext.bankId ?? null,
+            userId: userContext.id,
+            statusCode: 403,
+            context: { attemptedBankId: bank.id, attemptedBankSlug: bank.slug },
+          })
+          .catch(() => {});
         throw new ForbiddenException(
           'Access Denied: This institution belongs to another tenant.',
         );
@@ -397,8 +466,26 @@ export class BanksService {
       );
 
       if (violations.length > 0) {
+        // An attempt to change a regulatory identifier after onboarding is
+        // exactly the kind of thing worth a platform-wide monitoring trail
+        // (could be a genuine data-entry mistake someone's retrying around,
+        // or could be an attempted identity swap on a tenant's own record)
+        // — same reasoning as the tenant-bypass alert in findOne() above.
+        // 400s aren't in the global exception filter's NOTEWORTHY_4XX set.
+        this.systemLogging
+          .logError({
+            severity: 'WARNING',
+            category: 'BUSINESS_LOGIC',
+            message: `Attempt to change immutable bank field(s): ${violations.join(', ')}.`,
+            operation: 'BanksService.update',
+            bankId: id,
+            userId: requester.id,
+            statusCode: 400,
+            context: { fields: violations },
+          })
+          .catch(() => {});
         throw new BadRequestException(
-          `Security Violation: Foundational IDs are immutable: ${violations.join(', ')}`,
+          `${IMMUTABLE_FIELD_LABELS(violations)} cannot be changed after the bank is onboarded — these are regulatory identifiers locked in at registration. Contact platform support if one was entered incorrectly.`,
         );
       }
 
@@ -624,6 +711,19 @@ export class BanksService {
     this.logger.warn(
       `[BANK_UNDEPLOYED]: ${saved.name} moved back to DRAFT by ${user.email}`,
     );
+    // A whole tenant going offline is exactly the kind of thing platform
+    // staff monitoring across every bank need to see without having to
+    // grep server console output for it.
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: `Bank '${saved.name}' undeployed (moved back to Draft) — new banking activity is now blocked.`,
+        operation: 'BanksService.undeploy',
+        bankId: saved.id,
+        userId: user.id,
+      })
+      .catch(() => {});
 
     return {
       success: true,
@@ -673,12 +773,26 @@ export class BanksService {
         );
       }
 
+      // Plain save(), not softRemove() — softRemove() issues a targeted
+      // UPDATE that only touches deletedAt, silently dropping any other
+      // dirty property (deletedBy included) set on the entity beforehand.
       bank.deletedBy = user.id;
-      await this.bankRepo.softRemove(bank);
+      bank.deletedAt = new Date();
+      await this.bankRepo.save(bank);
 
       this.logger.warn(
         `[BANK_DELETED]: ${bank.name} (${bank.id}) soft-deleted by ${user.email}`,
       );
+      this.systemLogging
+        .logError({
+          severity: 'WARNING',
+          category: 'BUSINESS_LOGIC',
+          message: `Bank '${bank.name}' deleted.`,
+          operation: 'BanksService.remove',
+          bankId: bank.id,
+          userId: user.id,
+        })
+        .catch(() => {});
 
       return { success: true, message: `'${bank.name}' has been deleted.` };
     } catch (error) {

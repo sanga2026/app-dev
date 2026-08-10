@@ -18,6 +18,8 @@ import { MyTasksStateService } from './my-tasks-state.service';
 import { formatEnumLabel } from '../../shared/utils/format.util';
 import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-disburse-modal/loan-disburse-modal.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
+import { GlobalSettingsService } from '../../core/services/global-settings.service';
+import { MasterDataService } from '../../shared/services/master-data.service';
 
 type TaskType = 'LOAN' | 'CUSTOMER';
 type UnifiedTab = 'PENDING' | 'DONE' | 'REJECTED';
@@ -54,6 +56,8 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   private translate = inject(TranslateService);
   private router = inject(Router);
   private viewState = inject(MyTasksStateService);
+  private globalSettings = inject(GlobalSettingsService);
+  private masterDataSvc = inject(MasterDataService);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
 
@@ -65,7 +69,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   public searchInput = '';
   public searchQuery = '';
 
-  public readonly pageSize = 10;
+  public readonly pageSize = this.globalSettings.getDefaultPageSize();
   private loanFeed: FeedState = { offset: 0, hasMore: true };
   private kycFeed: FeedState = { offset: 0, hasMore: true };
   public merged: any[] = [];
@@ -81,6 +85,15 @@ export class MyTasksComponent implements OnInit, OnDestroy {
 
   public isActing = false;
   public selected: any = null;
+
+  // Platform-managed (Master Data > Document Types) — fetched including
+  // inactive/retired ones so an older customer's stored code still resolves
+  // to a real name instead of falling back to the raw code.
+  public documentTypes: any[] = [];
+  public docTypeLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    return this.documentTypes.find(d => d.id === code)?.name ?? code;
+  }
 
   public showDisburseModal = false;
   public disburseLoanId: string | null = null;
@@ -108,6 +121,8 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     this.activeTab = (this.viewState.activeTab as UnifiedTab) ?? 'PENDING';
     this.searchQuery = this.viewState.searchQuery ?? '';
     this.searchInput = this.searchQuery;
+
+    this.masterDataSvc.getDocumentTypes(false).pipe(takeUntil(this.destroy$)).subscribe((docs) => { this.documentTypes = docs; this.cdr.markForCheck(); });
 
     this.searchSubject.pipe(takeUntil(this.destroy$), debounceTime(400), distinctUntilChanged()).subscribe((q) => {
       this.searchQuery = q;

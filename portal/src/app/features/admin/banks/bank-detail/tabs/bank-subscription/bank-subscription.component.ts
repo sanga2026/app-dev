@@ -13,6 +13,7 @@ import { ConfirmModalComponent } from '../../../../../../shared/components/modal
 import { SubscriptionPlansService } from '../../../../../../shared/services/subscription-plans.service';
 import { PromotionsService } from '../../../../../../shared/services/promotions.service';
 import { BankSubscriptionDetail, SubscriptionPlan, BillingCycle, UsageBreakdownRow, BranchUsageRow, BillingProgress, UsageTrendPoint, Promotion } from '../../../../../../shared/models/bank.model';
+import { BILLING_CYCLE_OPTIONS } from '../../../../../../shared/constants/billing-cycle-options.constant';
 import { UsageTrendChartComponent } from '../../../../../../shared/components/charts/usage-trend-chart/usage-trend-chart.component';
 import { formatCurrencyExact } from '../../../../../../shared/utils/format.util';
 
@@ -107,11 +108,7 @@ export class BankSubscriptionComponent implements OnChanges {
   // now (see autoApplyPromoForSelectedCycle() below for the live preview
   // of whatever actually applies today, which can change independently of
   // this static cycle list).
-  public readonly billingCycles: { value: BillingCycle; label: string }[] = [
-    { value: 'MONTHLY',   label: 'Monthly' },
-    { value: 'QUARTERLY', label: 'Quarterly' },
-    { value: 'ANNUAL',    label: 'Annual' },
-  ];
+  public readonly billingCycles = BILLING_CYCLE_OPTIONS;
 
   public showChangePlanModal = false;
   public selectedPlanId: string | null = null;

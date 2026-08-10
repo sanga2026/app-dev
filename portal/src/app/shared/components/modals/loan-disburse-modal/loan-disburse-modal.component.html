@@ -21,7 +21,7 @@
     </div>
 
     <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
-      <i class="pi pi-spin pi-spinner"></i> Loading…
+      <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_APP_DETAIL.LOADING' | translate }}
     </div>
 
     <ng-container *ngIf="!loading && loan">
@@ -36,17 +36,17 @@
            the backend computes the same value. -->
       <div *ngIf="loan.product" class="grid grid-cols-2 gap-3 pt-1">
         <div class="form-group">
-          <label>Processing Fee (₹)</label>
+          <label>{{ 'LOAN_APP_DETAIL.PROCESSING_FEE_INR' | translate }}</label>
           <input type="number" [(ngModel)]="disburseProcessingFee" [ngModelOptions]="{standalone:true}" min="0" />
         </div>
         <div class="form-group">
-          <label>Share Account Credit (₹)</label>
+          <label>{{ 'LOAN_APP_DETAIL.SHARE_CREDIT_INR' | translate }}</label>
           <input type="number" [(ngModel)]="disburseShareCredit" [ngModelOptions]="{standalone:true}" min="0" />
         </div>
       </div>
       <p *ngIf="loan.product?.penalInterestRate > 0" class="text-[11px] text-red-500 mt-2 mb-2 flex items-center gap-1.5">
         <i class="pi pi-exclamation-triangle text-[10px]"></i>
-        +{{ loan.product.penalInterestRate }}% p.a. extra interest applies if not repaid by the due date.
+        {{ 'LOAN_APP_DETAIL.PENAL_INTEREST_NOTE' | translate: { rate: loan.product.penalInterestRate } }}
       </p>
 
       <div class="flex gap-3 mt-5">

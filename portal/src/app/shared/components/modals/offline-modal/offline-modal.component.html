@@ -9,15 +9,15 @@
         </div>
 
         <h2 class="text-2xl font-black tracking-tight text-gray-900 dark:text-white mb-2">
-          Connection Lost
+          {{ 'OFFLINE_MODAL.TITLE' | translate }}
         </h2>
-        
+
         <p class="text-gray-500 dark:text-gray-400 text-sm mb-6 leading-relaxed">
-          We cannot detect an active internet connection. Don't worry, your data is safe. The application will automatically resume once your connection is restored.
+          {{ 'OFFLINE_MODAL.MESSAGE' | translate }}
         </p>
 
         <div class="flex items-center justify-center gap-3 text-sm font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 py-3 px-4 rounded-xl">
-          <i class="pi pi-spin pi-spinner text-lg"></i> Waiting for network...
+          <i class="pi pi-spin pi-spinner text-lg"></i> {{ 'OFFLINE_MODAL.WAITING' | translate }}
         </div>
         
       </div>

@@ -12,6 +12,7 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { PromotionsService } from '../../../shared/services/promotions.service';
 import { Promotion, PromotionDiscountType, BillingCycle } from '../../../shared/models/bank.model';
+import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-options.constant';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 
 /**
@@ -93,6 +94,10 @@ export class PromotionsComponent implements OnInit, OnDestroy {
     if (p.validUntil && new Date(p.validUntil) < now) return 'EXPIRED';
     if (p.validFrom && new Date(p.validFrom) > now) return 'UPCOMING';
     return 'CURRENT';
+  }
+
+  cycleLabel(c: BillingCycle): string {
+    return BILLING_CYCLE_OPTIONS.find((o) => o.value === c)?.label ?? c;
   }
 
   isCycleSelected(c: BillingCycle): boolean {

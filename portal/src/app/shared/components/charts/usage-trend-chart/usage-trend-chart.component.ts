@@ -85,6 +85,9 @@ export class UsageTrendChartComponent implements AfterViewInit, OnChanges, OnDes
         type: 'area',
         height: this.height,
         fontFamily: 'inherit',
+        // Transparent, not ApexCharts' opaque-white default — see
+        // DonutChartComponent's identical fix for why.
+        background: 'transparent',
         toolbar: { show: false },
         zoom: { enabled: false },
         animations: { enabled: true, easing: 'easeinout', speed: 500, animateGradually: { enabled: true, delay: 80 }, dynamicAnimation: { enabled: true, speed: 300 } },

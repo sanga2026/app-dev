@@ -61,8 +61,9 @@
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
     </div>
+    <div #globalCustomersScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
           <th>{{ 'GLOBAL_CUSTOMERS.TABLE.CUSTOMER' | translate }}</th>
           <th>{{ 'GLOBAL_CUSTOMERS.TABLE.CIF_KYC' | translate }}</th>
@@ -85,7 +86,7 @@
                   {{ c.title ? c.title + ' ' : '' }}{{ c.firstName }} {{ c.lastName }}
                 </p>
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {{ 'DROPDOWN_VALUES.CATEGORIES.' + (c.customerCategory || 'PUBLIC') | translate }}
+                  {{ categoryLabel(c.customerCategory) }}
                 </span>
               </div>
             </div>
@@ -120,12 +121,13 @@
       </tbody>
     </table>
 
-    <div *ngIf="state.hasMore" appInfiniteScroll [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
+    <div *ngIf="state.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="globalCustomersScrollBox" [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
          class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
       <ng-container *ngIf="state.isLoading">
         <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
         <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
       </ng-container>
+    </div>
     </div>
   </div>
 

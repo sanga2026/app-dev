@@ -58,7 +58,7 @@
       <div class="form-group">
         <label>{{ 'COMMON.FORM.EMAIL' | translate }}</label>
         <input type="text" formControlName="email" [class.border-red-400]="isInvalid('email')" />
-        <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1">Enter a valid email address.</p>
+        <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1">{{ 'USER_ONBOARD_MODAL.VALIDATION.EMAIL' | translate }}</p>
       </div>
 
       <div class="form-group">
@@ -69,7 +69,16 @@
           </select>
           <input type="text" formControlName="phone" maxlength="10" class="flex-1" [class.border-red-400]="isInvalid('phone')" />
         </div>
-        <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1">{{ form.get('phone')?.errors?.['required'] ? errorMsg('phone', 'Phone Number') : 'Enter a valid 10-digit mobile number.' }}</p>
+        <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1">{{ form.get('phone')?.errors?.['required'] ? errorMsg('phone', 'Phone Number') : ('USER_ONBOARD_MODAL.VALIDATION.PHONE' | translate) }}</p>
+      </div>
+
+      <div class="form-group">
+        <label>{{ 'USER_ONBOARD_MODAL.LANGUAGE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+        <select formControlName="language" [class.border-red-400]="isInvalid('language')">
+          <option value="" disabled>{{ 'USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER' | translate }}</option>
+          <option *ngFor="let l of languages" [value]="l.code">{{ l.name }} ({{ l.nativeName }})</option>
+        </select>
+        <p *ngIf="isInvalid('language')" class="text-xs text-red-500 mt-1">{{ errorMsg('language', 'Default Language') }}</p>
       </div>
 
       <!-- Temporary Password -->
@@ -106,7 +115,7 @@
             </button>
           </div>
         </div>
-        <p *ngIf="isInvalid('password')" class="text-xs text-red-500 mt-1.5">{{ form.get('password')?.errors?.['required'] ? errorMsg('password', 'Password') : 'Min 8 chars: uppercase, lowercase, number & special char.' }}</p>
+        <p *ngIf="isInvalid('password')" class="text-xs text-red-500 mt-1.5">{{ form.get('password')?.errors?.['required'] ? errorMsg('password', 'Password') : ('USER_ONBOARD_MODAL.VALIDATION.PASSWORD_COMPLEXITY' | translate) }}</p>
         <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2">
           <i class="pi pi-info-circle text-[10px] mr-1"></i>
           {{ 'SUPPORT_TEAM.MODAL.PASSWORD_HINT' | translate }}

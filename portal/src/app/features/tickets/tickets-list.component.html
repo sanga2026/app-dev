@@ -2,13 +2,13 @@
 
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-bold text-slate-900 dark:text-white">Support Tickets</h1>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'NAV.TICKETS' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">
-        {{ isPlatformViewer ? 'Every bank\\'s open issues — respond and track resolution.' : 'Raise an issue to the BankingOS platform team and track its status.' }}
+        {{ (isPlatformViewer ? 'TICKETS_LIST.SUBTITLE_PLATFORM' : 'TICKETS_LIST.SUBTITLE_BANK') | translate }}
       </p>
     </div>
     <button *ngIf="!isPlatformViewer" type="button" (click)="openCreateModal()" class="btn-primary px-4 py-2.5 text-sm gap-2 shrink-0">
-      <i class="pi pi-plus text-xs"></i> Raise Ticket
+      <i class="pi pi-plus text-xs"></i> {{ 'TICKETS_LIST.RAISE_TICKET' | translate }}
     </button>
   </div>
 
@@ -16,21 +16,21 @@
   <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
     <div class="relative flex-1">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="persistFilters()" placeholder="Search by title..."
+      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()" [placeholder]="'TICKETS_LIST.SEARCH_PLACEHOLDER' | translate"
              style="padding-left: 2.5rem !important"
              class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
                     outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
     </div>
     <select [(ngModel)]="priorityFilter" (ngModelChange)="applyFilters()" class="w-full sm:w-44 shrink-0">
-      <option value="">All Priorities</option>
-      <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label }}</option>
+      <option value="">{{ 'TICKETS_LIST.ALL_PRIORITIES' | translate }}</option>
+      <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label | translate }}</option>
     </select>
     <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="bankFilter" (selectedBankIdChange)="onBankFilterChange($event)"></app-bank-filter>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> Clear Filters
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
   </div>
 
@@ -41,38 +41,41 @@
             [class.bg-primary-600]="statusFilter === s.value" [class.text-white]="statusFilter === s.value"
             [class.bg-slate-100]="statusFilter !== s.value" [class.dark:bg-slate-800]="statusFilter !== s.value"
             [class.text-slate-500]="statusFilter !== s.value">
-      {{ s.label }}
+      {{ s.label | translate }}
     </button>
   </div>
 
   <app-loading-skeleton *ngIf="isLoading" [lines]="6"></app-loading-skeleton>
 
-  <div *ngIf="!isLoading && filteredTickets().length === 0" class="card p-12 text-center">
+  <div *ngIf="!isLoading && tickets.length === 0" class="card p-12 text-center">
     <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
       <i class="pi pi-ticket text-2xl text-slate-400"></i>
     </div>
-    <p class="font-bold text-slate-700 dark:text-slate-300">No tickets found</p>
-    <p class="text-sm text-slate-400 mt-1">{{ isPlatformViewer ? 'Nothing matches these filters.' : 'Raise a ticket if you run into an issue.' }}</p>
+    <p class="font-bold text-slate-700 dark:text-slate-300">{{ 'TICKETS_LIST.NO_TICKETS_FOUND' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1">{{ (isPlatformViewer ? 'TICKETS_LIST.NO_TICKETS_HINT_PLATFORM' : 'TICKETS_LIST.NO_TICKETS_HINT_BANK') | translate }}</p>
   </div>
 
-  <div *ngIf="!isLoading && filteredTickets().length > 0" class="card overflow-hidden">
+  <div *ngIf="tickets.length > 0" class="card overflow-hidden">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="filteredTickets().length" [total]="tickets.length"></app-record-count>
+      <app-record-count [loaded]="tickets.length" [total]="ticketTotal"></app-record-count>
     </div>
+    <!-- Independent scroll region — see system-logs.component.html's
+         identical comment. -->
+    <div #ticketsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
-          <th>Ticket</th>
-          <th *ngIf="isPlatformViewer">Bank</th>
-          <th *ngIf="isPlatformViewer">Assigned To</th>
-          <th>Priority</th>
-          <th>Status</th>
-          <th>SLA</th>
-          <th>Raised</th>
+          <th>{{ 'TICKETS_LIST.COL_TICKET' | translate }}</th>
+          <th *ngIf="isPlatformViewer">{{ 'TICKETS_LIST.COL_BANK' | translate }}</th>
+          <th *ngIf="isPlatformViewer">{{ 'TICKETS_LIST.COL_ASSIGNED_TO' | translate }}</th>
+          <th>{{ 'TICKETS_LIST.COL_PRIORITY' | translate }}</th>
+          <th>{{ 'TICKETS_LIST.COL_STATUS' | translate }}</th>
+          <th>{{ 'TICKETS_LIST.COL_SLA' | translate }}</th>
+          <th>{{ 'TICKETS_LIST.COL_RAISED' | translate }}</th>
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let t of filteredTickets()" (click)="router.navigate(['/tickets', t.id])"
+        <tr *ngFor="let t of tickets" (click)="router.navigate(['/tickets', t.id])"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
           <td>
             <p class="text-sm font-bold text-slate-900 dark:text-white">{{ t.title }}</p>
@@ -84,7 +87,7 @@
           </td>
           <td *ngIf="isPlatformViewer" class="text-xs">
             <span *ngIf="t.assignedTo" class="text-slate-600 dark:text-slate-300">{{ t.assignedTo.firstName }} {{ t.assignedTo.lastName }}</span>
-            <span *ngIf="!t.assignedTo" class="text-slate-400 italic">Unassigned</span>
+            <span *ngIf="!t.assignedTo" class="text-slate-400 italic">{{ 'TICKETS_LIST.UNASSIGNED' | translate }}</span>
           </td>
           <td>
             <span class="badge text-[10px]"
@@ -104,13 +107,22 @@
             <span *ngIf="t.status === 'RESOLVED' || t.status === 'CLOSED'" class="text-slate-400">—</span>
             <span *ngIf="t.status !== 'RESOLVED' && t.status !== 'CLOSED'"
                   [class.text-red-600]="isOverdue(t)" [class.font-bold]="isOverdue(t)" [class.text-slate-500]="!isOverdue(t)">
-              {{ isOverdue(t) ? 'Overdue' : 'Due' }} {{ t.slaDueAt | date: 'MMM d, h:mm a' }}
+              {{ (isOverdue(t) ? 'TICKETS_LIST.OVERDUE' : 'TICKETS_LIST.DUE') | translate }} {{ t.slaDueAt | date: 'MMM d, h:mm a' }}
             </span>
           </td>
           <td class="text-xs text-slate-500">{{ t.createdAt | date: 'MMM d, y' }}</td>
         </tr>
       </tbody>
     </table>
+    <!-- Auto-loads the next page as this sentinel scrolls into view. -->
+    <div *ngIf="tickets.length < ticketTotal" appInfiniteScroll [appInfiniteScrollRoot]="ticketsScrollBox" [scrollDisabled]="isLoadingMore" (scrolled)="loadMore()"
+         class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
+      <ng-container *ngIf="isLoadingMore">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">{{ 'TICKETS_LIST.LOADING' | translate }}</span>
+      </ng-container>
+    </div>
+    </div>
   </div>
 </div>
 
@@ -123,7 +135,7 @@
         <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-ticket text-primary-600 dark:text-primary-400"></i>
         </div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">Raise a Support Ticket</h3>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'TICKETS_LIST.RAISE_A_TICKET' | translate }}</h3>
       </div>
       <button (click)="showCreateModal = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700">
         <i class="pi pi-times text-sm"></i>
@@ -137,53 +149,52 @@
 
     <form [formGroup]="createForm" (ngSubmit)="submitTicket()" class="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto modal-scrollbar">
       <div class="form-group">
-        <label>Title <span class="text-red-500">*</span></label>
-        <input type="text" formControlName="title" placeholder="Short summary of the issue" maxlength="150"
+        <label>{{ 'TICKETS_LIST.TITLE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" formControlName="title" [placeholder]="'TICKETS_LIST.TITLE_PLACEHOLDER' | translate" maxlength="150"
                [class.border-red-400]="isInvalid('title')" />
-        <p *ngIf="isInvalid('title')" class="text-xs text-red-500 mt-1">{{ errorMsg('title', 'Title') }}</p>
+        <p *ngIf="isInvalid('title')" class="text-xs text-red-500 mt-1">{{ errorMsg('title', 'TICKETS_LIST.TITLE_LABEL') }}</p>
       </div>
 
       <div class="grid grid-cols-2 gap-4">
         <div class="form-group">
-          <label>Category <span class="text-red-500">*</span></label>
-          <select formControlName="category">
-            <option *ngFor="let c of categoryOptions" [value]="c.value">{{ c.label }}</option>
-          </select>
+          <label>{{ 'TICKETS_LIST.CATEGORY_LABEL' | translate }} <span class="text-red-500">*</span></label>
+          <app-search-select formControlName="category" [options]="categoryOptions" [class.border-red-400]="isInvalid('category')"></app-search-select>
+          <p *ngIf="isInvalid('category')" class="text-xs text-red-500 mt-1">{{ errorMsg('category', 'TICKETS_LIST.CATEGORY_LABEL') }}</p>
         </div>
         <div class="form-group">
-          <label>Priority <span class="text-red-500">*</span></label>
+          <label>{{ 'TICKETS_LIST.PRIORITY_LABEL' | translate }} <span class="text-red-500">*</span></label>
           <select formControlName="priority">
-            <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label }} — {{ p.slaHint }}</option>
+            <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label | translate }} — {{ p.slaHint | translate }}</option>
           </select>
         </div>
       </div>
 
       <div class="form-group" *ngIf="!myBranchId && branches.length > 0">
-        <label>Branch <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional — leave blank for a bank-wide issue)</span></label>
+        <label>{{ 'TICKETS_LIST.BRANCH_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'TICKETS_LIST.BRANCH_OPTIONAL_HINT' | translate }}</span></label>
         <select formControlName="branchId">
-          <option [ngValue]="null">Bank-wide issue</option>
+          <option [ngValue]="null">{{ 'TICKETS_LIST.BANK_WIDE_ISSUE' | translate }}</option>
           <option *ngFor="let b of branches" [value]="b.id">{{ b.name }}</option>
         </select>
       </div>
 
       <div class="form-group">
-        <label>Description <span class="text-red-500">*</span></label>
-        <textarea formControlName="description" rows="4" placeholder="Describe what happened, what you expected, and any error messages..."
+        <label>{{ 'TICKETS_LIST.DESCRIPTION_LABEL' | translate }} <span class="text-red-500">*</span></label>
+        <textarea formControlName="description" rows="4" [placeholder]="'TICKETS_LIST.DESCRIPTION_PLACEHOLDER' | translate"
                    [class.border-red-400]="isInvalid('description')"></textarea>
-        <p *ngIf="isInvalid('description')" class="text-xs text-red-500 mt-1">{{ errorMsg('description', 'Description') }}</p>
+        <p *ngIf="isInvalid('description')" class="text-xs text-red-500 mt-1">{{ errorMsg('description', 'TICKETS_LIST.DESCRIPTION_LABEL') }}</p>
       </div>
 
       <div class="form-group">
-        <label>Attachments <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+        <label>{{ 'TICKETS_LIST.ATTACHMENTS_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
         <app-attachment-picker [attachments]="attachments" (attachmentsChange)="attachments = $event"></app-attachment-picker>
       </div>
     </form>
 
     <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex justify-end gap-2">
-      <button type="button" (click)="showCreateModal = false" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
+      <button type="button" (click)="showCreateModal = false" class="btn-secondary px-4 py-2 text-sm">{{ 'TICKETS_LIST.CANCEL' | translate }}</button>
       <button type="button" (click)="submitTicket()" [disabled]="isSubmitting" class="btn-primary px-5 py-2 text-sm gap-2">
         <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ isSubmitting ? 'Submitting...' : 'Submit Ticket' }}
+        {{ (isSubmitting ? 'TICKETS_LIST.SUBMITTING' : 'TICKETS_LIST.SUBMIT_TICKET') | translate }}
       </button>
     </div>
   </div>

@@ -7,6 +7,7 @@ import { DialogModule } from 'primeng/dialog';
 import { Subject } from 'rxjs';
 import { takeUntil, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { TranslateModule } from '@ngx-translate/core';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 @Component({
   selector: 'app-customer-search-modal',
@@ -27,6 +28,7 @@ export class CustomerSearchModalComponent implements OnInit, OnDestroy {
   private http   = inject(HttpClient);
   private router = inject(Router);
   private cdr    = inject(ChangeDetectorRef);
+  private globalSettings = inject(GlobalSettingsService);
   private destroy$ = new Subject<void>();
   private search$  = new Subject<string>();
 
@@ -43,7 +45,8 @@ export class CustomerSearchModalComponent implements OnInit, OnDestroy {
         if (!q || q.length < 2) { this.results = []; this.isSearching = false; this.cdr.detectChanges(); return []; }
         this.isSearching = true;
         this.cdr.detectChanges();
-        return this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers?search=${encodeURIComponent(q)}&limit=10`);
+        const limit = this.globalSettings.getSearchSuggestionsLimit();
+        return this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers?search=${encodeURIComponent(q)}&limit=${limit}`);
       })
     ).subscribe({
       next: (res) => { this.results = res?.data ?? res ?? []; this.isSearching = false; this.cdr.detectChanges(); },

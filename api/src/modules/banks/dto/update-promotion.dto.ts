@@ -1,4 +1,4 @@
-import { PartialType, OmitType } from '@nestjs/swagger';
+import { PartialType } from '@nestjs/swagger';
 import { CreatePromotionDto } from './create-promotion.dto';
 
 /**
@@ -7,7 +7,9 @@ import { CreatePromotionDto } from './create-promotion.dto';
  * here either — only ever toggled through the dedicated PATCH .../status
  * route (PromotionsService.setActive()), same convention
  * UpdateSubscriptionPlanDto already established.
+ *
+ * Plain PartialType (not OmitType) — see UpdateSubscriptionPlanDto's own
+ * doc comment for why; PromotionsService.update() enforces the `code`
+ * immutability itself.
  */
-export class UpdatePromotionDto extends PartialType(
-  OmitType(CreatePromotionDto, ['code'] as const),
-) {}
+export class UpdatePromotionDto extends PartialType(CreatePromotionDto) {}

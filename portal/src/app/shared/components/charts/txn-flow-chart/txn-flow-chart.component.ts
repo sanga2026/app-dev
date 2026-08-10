@@ -114,6 +114,9 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
         type: 'area',
         height: this.height,
         fontFamily: 'inherit',
+        // Transparent, not ApexCharts' opaque-white default — see
+        // DonutChartComponent's identical fix for why.
+        background: 'transparent',
         toolbar: { show: true, tools: { download: false, selection: false, zoom: true, zoomin: true, zoomout: true, pan: true, reset: true } },
         zoom: { enabled: true, type: 'x', autoScaleYaxis: true },
         animations: { enabled: true, easing: 'easeinout', speed: 500, animateGradually: { enabled: true, delay: 80 }, dynamicAnimation: { enabled: true, speed: 300 } },

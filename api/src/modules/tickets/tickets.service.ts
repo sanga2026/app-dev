@@ -6,7 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, FindOptionsWhere, IsNull } from 'typeorm';
+import { Repository } from 'typeorm';
 import {
   TicketEntity,
   TicketPriority,
@@ -21,6 +21,7 @@ import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
 import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 // Response-time commitments — the SLA clock starts the moment a ticket is
 // filed at that priority and never moves, even if priority changes later.
@@ -42,6 +43,8 @@ export interface TicketListFilters {
   search?: string;
   assignedToUserId?: string;
   unassigned?: boolean;
+  limit?: number;
+  offset?: number;
 }
 
 @Injectable()
@@ -57,7 +60,31 @@ export class TicketsService {
     private readonly userRepo: Repository<UserEntity>,
     private readonly globalSettings: GlobalSettingsService,
     private readonly notificationsService: NotificationsService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  /** Fire-and-forget System Log capture — mirrors the identical helper
+   * already proven in BranchesService/RolesService/etc. */
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    context?: Record<string, unknown>;
+  }): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? null,
+        branchId: params.requester.branchId ?? null,
+        userId: params.requester.id,
+        statusCode: 403,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
 
   // Ticket statuses that still count against an agent's live workload — a
   // RESOLVED/CLOSED ticket no longer occupies their bandwidth.
@@ -137,14 +164,30 @@ export class TicketsService {
 
   private assertViewAccess(ticket: TicketEntity, user: UserEntity): void {
     if (TenantScope.canManageTickets(user)) return;
-    TenantScope.assertBankAccess(
-      user,
-      ticket.bankId,
-      'a support ticket belonging to another institution',
-    );
+    try {
+      TenantScope.assertBankAccess(
+        user,
+        ticket.bankId,
+        'a support ticket belonging to another institution',
+      );
+    } catch (error) {
+      this.logSecurityEvent({
+        message: `Tenant bypass attempt: ${user.email} tried to access a support ticket belonging to another institution.`,
+        operation: 'TicketsService.assertViewAccess',
+        requester: user,
+        context: { ticketId: ticket.id, ticketBankId: ticket.bankId },
+      });
+      throw error;
+    }
     if (!user.branchId) return;
     // Branch-tier viewer: only their own branch's tickets, or ones they personally filed.
     if (ticket.branchId !== user.branchId && ticket.createdBy !== user.id) {
+      this.logSecurityEvent({
+        message: `${user.email} tried to access a support ticket outside their own branch.`,
+        operation: 'TicketsService.assertViewAccess',
+        requester: user,
+        context: { ticketId: ticket.id, ticketBranchId: ticket.branchId },
+      });
       throw new ForbiddenException(
         'Access Denied: This ticket was not raised by your branch.',
       );
@@ -192,40 +235,60 @@ export class TicketsService {
   async findAll(
     user: UserEntity,
     filters: TicketListFilters = {},
-  ): Promise<TicketEntity[]> {
-    const where: FindOptionsWhere<TicketEntity> = {};
-    if (filters.status) where.status = filters.status;
-    if (filters.priority) where.priority = filters.priority;
+  ): Promise<{ data: TicketEntity[]; total: number }> {
+    const query = this.repo
+      .createQueryBuilder('ticket')
+      .leftJoinAndSelect('ticket.bank', 'bank')
+      .leftJoinAndSelect('ticket.branch', 'branch')
+      .leftJoinAndSelect('ticket.assignedTo', 'assignedTo')
+      .leftJoinAndSelect('ticket.creator', 'creator');
+
+    if (filters.status)
+      query.andWhere('ticket.status = :status', { status: filters.status });
+    if (filters.priority)
+      query.andWhere('ticket.priority = :priority', {
+        priority: filters.priority,
+      });
+    if (filters.search) {
+      query.andWhere('ticket.title ILIKE :search', {
+        search: `%${filters.search.trim()}%`,
+      });
+    }
 
     const platformScope = TenantScope.canManageTickets(user);
     if (platformScope) {
-      if (filters.bankId) where.bankId = filters.bankId;
+      if (filters.bankId)
+        query.andWhere('ticket.bankId = :bankId', { bankId: filters.bankId });
     } else if (!user.bankId) {
-      return [];
+      return { data: [], total: 0 };
     } else {
-      where.bankId = user.bankId;
+      query.andWhere('ticket.bankId = :bankId', { bankId: user.bankId });
     }
 
     if (filters.assignedToUserId)
-      where.assignedToUserId = filters.assignedToUserId;
-    if (filters.unassigned) where.assignedToUserId = IsNull();
-
-    const tickets = await this.repo.find({
-      where,
-      relations: ['bank', 'branch', 'assignedTo', 'creator'],
-      order: { createdAt: 'DESC' },
-      take: 500,
-    });
+      query.andWhere('ticket.assignedToUserId = :assignedToUserId', {
+        assignedToUserId: filters.assignedToUserId,
+      });
+    if (filters.unassigned) query.andWhere('ticket.assignedToUserId IS NULL');
 
     // Branch-tier: further narrow to their own branch or their own filings —
-    // done in-memory since it's an OR against two different columns and the
-    // result set is already capped/small (a bank's support queue, not a ledger).
+    // pushed into the SQL (not filtered in-memory after the fact) so
+    // LIMIT/OFFSET/COUNT stay accurate for a branch-tier viewer's actual
+    // visible set, not the pre-filter one.
     if (!platformScope && user.branchId) {
-      return tickets.filter(
-        (t) => t.branchId === user.branchId || t.createdBy === user.id,
+      query.andWhere(
+        '(ticket.branchId = :branchId OR ticket.createdBy = :userId)',
+        { branchId: user.branchId, userId: user.id },
       );
     }
-    return tickets;
+
+    const [data, total] = await query
+      .orderBy('ticket.createdAt', 'DESC')
+      .skip(filters.offset ?? 0)
+      .take(filters.limit ?? 20)
+      .getManyAndCount();
+
+    return { data, total };
   }
 
   async findOne(id: string, user: UserEntity): Promise<TicketEntity> {
@@ -254,7 +317,21 @@ export class TicketsService {
         `This ticket is already ${ticket.status.toLowerCase().replace('_', ' ')} — add a comment instead of editing it.`,
       );
     }
-    Object.assign(ticket, dto, { updatedBy: user.id });
+    // branchId is fixed once filed; attachments only ever grow via the
+    // comment thread — see UpdateTicketDto's own doc comment for why this
+    // check lives here instead of an OmitType at the DTO layer.
+    const lockedFields = (['branchId', 'attachments'] as const).filter(
+      (field) =>
+        (dto as any)[field] !== undefined &&
+        JSON.stringify((dto as any)[field]) !== JSON.stringify(ticket[field]),
+    );
+    if (lockedFields.length > 0) {
+      throw new BadRequestException(
+        `Security Policy: ${lockedFields.join(', ')} cannot be changed after the ticket is filed.`,
+      );
+    }
+    const { branchId: _b, attachments: _a, ...editableFields } = dto as any;
+    Object.assign(ticket, editableFields, { updatedBy: user.id });
     return await this.repo.save(ticket);
   }
 

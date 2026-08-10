@@ -53,16 +53,16 @@ export class RolesComponent implements OnInit, OnDestroy {
   createBankId  = '';  // empty string = super admin creates a system-level role
 
   readonly scopeFilters = [
-    { label: 'All', value: 'ALL' },
-    { label: 'System', value: 'SYSTEM' },
-    { label: 'Custom', value: 'CUSTOM' },
+    { label: 'COMMON.FILTERS.ALL', value: 'ALL' },
+    { label: 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM', value: 'SYSTEM' },
+    { label: 'ROLES_MODULE.FILTERS.SCOPE_CUSTOM', value: 'CUSTOM' },
   ];
 
   statusFilter = '';
   readonly statusFilters = [
-    { label: 'Any Status', value: '' },
-    { label: 'Active', value: 'true' },
-    { label: 'Inactive', value: 'false' },
+    { label: 'COMMON.FILTERS.ALL', value: '' },
+    { label: 'COMMON.ACTIVE', value: 'true' },
+    { label: 'COMMON.INACTIVE', value: 'false' },
   ];
 
   ngOnInit() {

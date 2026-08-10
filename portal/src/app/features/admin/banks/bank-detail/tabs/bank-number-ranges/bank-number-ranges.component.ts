@@ -16,6 +16,7 @@ import { HasPermissionDirective } from '../../../../../../shared/directives/has-
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { AuthService } from '../../../../../auth/auth.service';
 import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.util';
+import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 
 // Every type here corresponds to an actual `getNextNumber(bankId, type)` call
 // site in the API — kept in sync manually since number-range "type" is a free
@@ -25,11 +26,11 @@ import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.
 // there is intentionally no TRANSACTION/INVOICE option here — configuring
 // one would do nothing.
 const CORE_SEQUENCE_TYPES = [
-  { value: 'CUSTOMER',     label: 'Customer Number (CIF)' },
-  { value: 'BRANCH',       label: 'Branch Code'           },
-  { value: 'LOAN',         label: 'Loan Application'      },
-  { value: 'LOAN_ACCOUNT', label: 'Loan Account (Disbursement)' },
-  { value: 'SAVINGS',      label: 'Savings Account (generic fallback for all account types)' },
+  { value: 'CUSTOMER',     label: 'NUMBER_RANGES.TYPES.CUSTOMER' },
+  { value: 'BRANCH',       label: 'NUMBER_RANGES.TYPES.BRANCH'           },
+  { value: 'LOAN',         label: 'NUMBER_RANGES.TYPES.LOAN'      },
+  { value: 'LOAN_ACCOUNT', label: 'NUMBER_RANGES.TYPES.LOAN_ACCOUNT' },
+  { value: 'SAVINGS',      label: 'NUMBER_RANGES.TYPES.SAVINGS' },
 ];
 
 // Optional, finer-grained sequences — accounts.service.ts tries
@@ -38,20 +39,20 @@ const CORE_SEQUENCE_TYPES = [
 // these is never required, only for banks that want distinct numbering per
 // account type (e.g. Current accounts numbered separately from Savings).
 const ACCOUNT_TYPE_SEQUENCE_TYPES = [
-  { value: 'ACCOUNT_SAVINGS',           label: 'Account: Savings'              },
-  { value: 'ACCOUNT_SAVINGS_BASIC',     label: 'Account: Savings (Basic/PMJDY)'},
-  { value: 'ACCOUNT_CURRENT',           label: 'Account: Current'              },
-  { value: 'ACCOUNT_FIXED_DEPOSIT',     label: 'Account: Fixed Deposit'        },
-  { value: 'ACCOUNT_RECURRING_DEPOSIT', label: 'Account: Recurring Deposit'    },
-  { value: 'ACCOUNT_NRE_SAVINGS',       label: 'Account: NRE Savings'          },
-  { value: 'ACCOUNT_NRO_SAVINGS',       label: 'Account: NRO Savings'          },
-  { value: 'ACCOUNT_CASH_CREDIT',       label: 'Account: Cash Credit'          },
-  { value: 'ACCOUNT_OVERDRAFT',         label: 'Account: Overdraft'            },
-  { value: 'ACCOUNT_HOME_LOAN',         label: 'Account: Home Loan'            },
-  { value: 'ACCOUNT_PERSONAL_LOAN',     label: 'Account: Personal Loan'        },
-  { value: 'ACCOUNT_AUTO_LOAN',         label: 'Account: Auto Loan'            },
-  { value: 'ACCOUNT_GOLD_LOAN',         label: 'Account: Gold Loan'            },
-  { value: 'ACCOUNT_EDUCATION_LOAN',    label: 'Account: Education Loan'       },
+  { value: 'ACCOUNT_SAVINGS',           label: 'NUMBER_RANGES.TYPES.ACCOUNT_SAVINGS'              },
+  { value: 'ACCOUNT_SAVINGS_BASIC',     label: 'NUMBER_RANGES.TYPES.ACCOUNT_SAVINGS_BASIC'},
+  { value: 'ACCOUNT_CURRENT',           label: 'NUMBER_RANGES.TYPES.ACCOUNT_CURRENT'              },
+  { value: 'ACCOUNT_FIXED_DEPOSIT',     label: 'NUMBER_RANGES.TYPES.ACCOUNT_FIXED_DEPOSIT'        },
+  { value: 'ACCOUNT_RECURRING_DEPOSIT', label: 'NUMBER_RANGES.TYPES.ACCOUNT_RECURRING_DEPOSIT'    },
+  { value: 'ACCOUNT_NRE_SAVINGS',       label: 'NUMBER_RANGES.TYPES.ACCOUNT_NRE_SAVINGS'          },
+  { value: 'ACCOUNT_NRO_SAVINGS',       label: 'NUMBER_RANGES.TYPES.ACCOUNT_NRO_SAVINGS'          },
+  { value: 'ACCOUNT_CASH_CREDIT',       label: 'NUMBER_RANGES.TYPES.ACCOUNT_CASH_CREDIT'          },
+  { value: 'ACCOUNT_OVERDRAFT',         label: 'NUMBER_RANGES.TYPES.ACCOUNT_OVERDRAFT'            },
+  { value: 'ACCOUNT_HOME_LOAN',         label: 'NUMBER_RANGES.TYPES.ACCOUNT_HOME_LOAN'            },
+  { value: 'ACCOUNT_PERSONAL_LOAN',     label: 'NUMBER_RANGES.TYPES.ACCOUNT_PERSONAL_LOAN'        },
+  { value: 'ACCOUNT_AUTO_LOAN',         label: 'NUMBER_RANGES.TYPES.ACCOUNT_AUTO_LOAN'            },
+  { value: 'ACCOUNT_GOLD_LOAN',         label: 'NUMBER_RANGES.TYPES.ACCOUNT_GOLD_LOAN'            },
+  { value: 'ACCOUNT_EDUCATION_LOAN',    label: 'NUMBER_RANGES.TYPES.ACCOUNT_EDUCATION_LOAN'       },
 ];
 
 const SEQUENCE_TYPES = [...CORE_SEQUENCE_TYPES, ...ACCOUNT_TYPE_SEQUENCE_TYPES];
@@ -81,12 +82,13 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
    * for a platform user creating a brand-new sequence. */
   get bankFieldLocked(): boolean { return !!this.editing || !!this.currentUserBankId; }
 
-  readonly bankScopedSubtitle = "Configure ID generation sequences for this bank's branches and operations.";
+  bankScopedSubtitle = '';
 
   private http = inject(HttpClient);
   private fb   = inject(FormBuilder);
   private cdr  = inject(ChangeDetectorRef);
   private messageService = inject(MessageService);
+  private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
   private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
@@ -125,6 +127,7 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnInit() {
     this.currentUserBankId = this.authService.getUserProfile()?.bankId ?? null;
+    this.bankScopedSubtitle = this.translate.instant('NUMBER_RANGES.SUBTITLE_BANK_SCOPED');
     this.loadRanges();
     this.bankSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe(q => this._searchBanks(q));
@@ -143,7 +146,8 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
   private _searchBanks(q: string) {
     this.isSearchingBank  = true;
     this.showBankDropdown = true;
-    this.http.get<any>(`/banks?search=${encodeURIComponent(q)}&limit=8&offset=0`)
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
+    this.http.get<any>(`/banks?search=${encodeURIComponent(q)}&limit=${limit}&offset=0`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingBank = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.bankSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
   }
@@ -193,7 +197,7 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
           const createdCount = res.data?.created?.length ?? 0;
           this.messageService.add({
             severity: createdCount > 0 ? 'success' : 'info',
-            summary: createdCount > 0 ? 'Defaults Created' : 'Already Configured',
+            summary: this.translate.instant(createdCount > 0 ? 'NUMBER_RANGES.DEFAULTS_CREATED_TITLE' : 'NUMBER_RANGES.ALREADY_CONFIGURED_TITLE'),
             detail: res.message,
           });
           if (createdCount > 0) this.loadRanges();
@@ -201,7 +205,7 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
         error: (err) => this.messageService.add({
           severity: 'error',
           summary: this.translate.instant('COMMON.ERROR'),
-          detail: err?.error?.message || 'Could not generate default sequences.',
+          detail: err?.error?.message || this.translate.instant('NUMBER_RANGES.DEFAULTS_FAILED'),
         }),
       });
   }
@@ -226,7 +230,7 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
   save() {
     if (this.form.invalid) { this.form.markAllAsTouched(); this.cdr.detectChanges(); scrollToFirstInvalidField(document.body); return; }
     if (this.isGlobalMode && !this.editing && !this.resolvedBank) {
-      this.saveError = 'Select which bank this sequence belongs to.';
+      this.saveError = this.translate.instant('NUMBER_RANGES.SELECT_BANK_ERROR');
       this.cdr.detectChanges();
       return;
     }
@@ -235,8 +239,14 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
     const val = this.form.getRawValue();
     const targetBankId = this.isGlobalMode ? this.resolvedBank?.id : this.bankId;
 
+    // `type` is immutable after creation (disabled on the form while editing,
+    // but getRawValue() still includes disabled controls) — the API's
+    // UpdateNumberRangeDto deliberately never declares it, so it must never
+    // be sent on an edit or the global forbidNonWhitelisted ValidationPipe
+    // rejects the whole request outright.
+    const { type, ...editableVal } = val;
     const req = this.editing
-      ? this.http.patch(`/number-ranges/${this.editing.id}`, val)
+      ? this.http.patch(`/number-ranges/${this.editing.id}`, editableVal)
       : this.http.post('/number-ranges', { ...val, bankId: targetBankId });
 
     req.pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
@@ -289,7 +299,8 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   getTypeLabel(type: string): string {
-    return SEQUENCE_TYPES.find(t => t.value === type)?.label ?? type;
+    const key = SEQUENCE_TYPES.find(t => t.value === type)?.label;
+    return key ? this.translate.instant(key) : type;
   }
 
   getProgress(r: any): number {
@@ -317,5 +328,5 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
     return !!(c?.invalid && (c.dirty || c.touched));
   }
 
-  errorMsg(f: string, label: string) { return getFieldErrorMessage(this.form.get(f), label, this.translate); }
+  errorMsg(f: string, labelKey: string) { return getFieldErrorMessage(this.form.get(f), this.translate.instant(labelKey), this.translate); }
 }

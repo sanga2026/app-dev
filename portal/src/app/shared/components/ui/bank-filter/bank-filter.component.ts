@@ -7,6 +7,8 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/operators';
+import { TranslateModule } from '@ngx-translate/core';
+import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
 
 /**
  * Searchable "All Banks" filter — replaces a plain <select> that lists every
@@ -18,17 +20,19 @@ import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/op
 @Component({
   selector: 'app-bank-filter',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './bank-filter.component.html',
 })
 export class BankFilterComponent implements OnInit, OnChanges, OnDestroy {
   @Input() selectedBankId: string | null = null;
   @Output() selectedBankIdChange = new EventEmitter<string | null>();
-  @Input() placeholder = 'All Banks';
+  /** An i18n key by default — pass a literal string to override with already-resolved text. */
+  @Input() placeholder = 'BANK_FILTER.ALL_BANKS';
 
   private http = inject(HttpClient);
   private cdr  = inject(ChangeDetectorRef);
+  private globalSettings = inject(GlobalSettingsService);
   private destroy$ = new Subject<void>();
   private search$  = new Subject<string>();
 
@@ -73,7 +77,8 @@ export class BankFilterComponent implements OnInit, OnChanges, OnDestroy {
   private _search(q: string) {
     this.isSearching = true;
     const params = q ? `&search=${encodeURIComponent(q)}` : '';
-    this.http.get<any>(`/banks?limit=15&offset=0${params}`)
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
+    this.http.get<any>(`/banks?limit=${limit}&offset=0${params}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearching = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.suggestions = r.data ?? r ?? []; this.cdr.detectChanges(); } });
   }

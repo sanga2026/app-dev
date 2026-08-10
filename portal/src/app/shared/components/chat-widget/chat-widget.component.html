@@ -79,7 +79,7 @@
                   [ngClass]="prefs.sound_preset === s.key
                     ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-primary-300'">
-            {{ s.label }}
+            {{ s.label | translate }}
           </button>
         </div>
       </div>
@@ -88,7 +88,7 @@
         <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">{{ 'CHAT.BACKGROUND' | translate }}</p>
         <div class="flex gap-2 flex-wrap">
           <button *ngFor="let b of backgroundPresets" (click)="selectBackground(b.key)"
-                  [title]="b.label"
+                  [title]="b.label | translate"
                   class="w-8 h-8 shrink-0 rounded-full border-2 transition-all"
                   [ngClass]="prefs.background === b.key ? 'border-primary-500 scale-110' : 'border-slate-200 dark:border-slate-700'"
                   [style.background]="b.preview">

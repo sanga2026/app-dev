@@ -1,6 +1,6 @@
 import {
   Component, OnInit, OnDestroy, OnChanges, SimpleChanges,
-  Input, Output, EventEmitter, inject, ChangeDetectorRef
+  Input, Output, EventEmitter, inject, ChangeDetectorRef, ViewChild, ElementRef
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -17,23 +17,26 @@ import { MasterDataService } from '../../../../shared/services/master-data.servi
 import { CustomFieldsService } from '../../../../shared/services/custom-fields.service';
 import { Country, State, Town, Village } from '../../../../shared/models/geography.model';
 import { CustomFieldDefinition } from '../../../../shared/models/custom-field.model';
-import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
+import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../../core/utils/form-scroll.util';
+import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
 
 import { DialogModule }      from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
+import { TooltipModule } from 'primeng/tooltip';
 import { HasPermissionDirective } from '../../../directives/has-permission.directive';
 import { DigitsOnlyDirective } from '../../../directives/digits-only.directive';
 import { AttachmentPickerComponent } from '../../attachment-picker/attachment-picker.component';
 import { UploadedAttachment } from '../../../models/attachment.model';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
+import { SearchSelectComponent, SearchSelectOption } from '../../../components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-customer-onboard-modal',
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, InputSwitchModule, HasPermissionDirective, AttachmentPickerComponent,
-    DigitsOnlyDirective,
+    DialogModule, InputSwitchModule, TooltipModule, HasPermissionDirective, AttachmentPickerComponent,
+    DigitsOnlyDirective, SearchSelectComponent,
   ],
   templateUrl: './customer-onboard-modal.component.html',
 })
@@ -45,6 +48,13 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   @Output() visibleChange    = new EventEmitter<boolean>();
   @Output() onCustomerCreated = new EventEmitter<any>();
 
+  @ViewChild('modalBody') private modalBody?: ElementRef<HTMLElement>;
+
+  // Shown as a fixed banner right below the header (outside the scrollable
+  // body) so it's visible regardless of which step/scroll position the user
+  // is on — a toast alone can be missed or dismissed before it's read.
+  public apiError: string | null = null;
+
   private http = inject(HttpClient);
   private fb   = inject(FormBuilder);
   private msg  = inject(MessageService);
@@ -53,19 +63,20 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   private geoSvc  = inject(GeographyService);
   private masterSvc = inject(MasterDataService);
   private customFieldsSvc = inject(CustomFieldsService);
+  private referenceListSvc = inject(ReferenceListService);
   private destroy$ = new Subject<void>();
 
   // ── Wizard ──────────────────────────────────────────────────────────────
   currentStep = 0;
   readonly baseSteps = [
-    { label: 'Personal Details',   icon: 'pi-user'       },
-    { label: 'Contact & Address',  icon: 'pi-map-marker' },
-    { label: 'Identity & KYC',     icon: 'pi-id-card'    },
+    { label: 'CUSTOMER_ONBOARD_MODAL.SECTIONS.PERSONAL', icon: 'pi-user'       },
+    { label: 'CUSTOMER_ONBOARD_MODAL.SECTIONS.CONTACT',  icon: 'pi-map-marker' },
+    { label: 'CUSTOMER_ONBOARD_MODAL.SECTIONS.KYC',      icon: 'pi-id-card'    },
   ];
-  readonly reviewStep = { label: 'Review', icon: 'pi-eye' };
+  readonly reviewStep = { label: 'CUSTOMER_ONBOARD_MODAL.SECTIONS.REVIEW', icon: 'pi-eye' };
   get steps() {
     const s = this.hasCustomFields
-      ? [...this.baseSteps, { label: 'Additional Details', icon: 'pi-sliders-h' }]
+      ? [...this.baseSteps, { label: 'CUSTOMER_ONBOARD_MODAL.SECTIONS.ADDITIONAL', icon: 'pi-sliders-h' }]
       : [...this.baseSteps];
     return [...s, this.reviewStep];
   }
@@ -77,6 +88,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
 
   public customerForm!: FormGroup;
   public isSubmitting = false;
+  public stepDirection: 'forward' | 'backward' = 'forward';
 
   // KYC proof documents — optional, not tied to the reactive form since
   // they're uploaded independently (see AttachmentPickerComponent).
@@ -84,14 +96,19 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
 
   // ── Static dropdowns ──────────────────────────────────────────────────────
   public titles         = DROPDOWN_OPTIONS.TITLES;
-  public genders        = DROPDOWN_OPTIONS.GENDERS;
-  public maritalStatuses= DROPDOWN_OPTIONS.MARITAL_STATUSES;
-  public categories     = DROPDOWN_OPTIONS.CUSTOMER_CATEGORIES;
   public countryCodes   = DROPDOWN_OPTIONS.COUNTRY_CODES;
+
+  // ── Platform-managed (Reference Data) ────────────────────────────────────
+  public genders: DropdownOption[] = [];
+  public maritalStatuses: DropdownOption[] = [];
+  public categories: DropdownOption[] = [];
 
   // ── Dynamic from API ─────────────────────────────────────────────────────
   public documentTypes: any[] = [];
   public isLoadingDocs = false;
+  public get documentTypeOptions(): SearchSelectOption[] {
+    return this.documentTypes.map((d) => ({ value: d.id, label: d.isMandatory ? `${d.name} ✦` : d.name }));
+  }
 
   // Geography — full cascade
   public countries:  Country[] = [];
@@ -102,12 +119,44 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   public isLoadingStates    = false;
   public isLoadingTowns     = false;
   public isLoadingVillages  = false;
+  public get countryOptions(): SearchSelectOption[] {
+    return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
+  }
+  public get stateOptions(): SearchSelectOption[] {
+    return this.states.map((s) => ({ value: s.id, label: s.name }));
+  }
+  public get townOptions(): SearchSelectOption[] {
+    return this.towns.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get villageOptions(): SearchSelectOption[] {
+    return this.villages.map((v) => ({ value: v.id, label: v.name }));
+  }
 
   ngOnInit() {
     this.initForm();
     this.loadCountries();
     this.loadDocumentTypes();
     this.loadCustomFields();
+    this.referenceListSvc.options('GENDER').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.genders = opts; this.cdr.detectChanges(); });
+    this.referenceListSvc.options('MARITAL_STATUS').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.maritalStatuses = opts; this.cdr.detectChanges(); });
+    this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categories = opts; this.cdr.detectChanges(); });
+
+    // app-search-select has no native (change) event to bind in the template
+    // (it's a ControlValueAccessor, not a native <select>) — react to the
+    // control's own valueChanges instead, which fires on both a user pick
+    // and a programmatic reset, same as the old (change) handler did.
+    this.customerForm.get('governmentIdType')?.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((docTypeId) => this.onDocumentTypeChange(docTypeId));
+
+    // Same reasoning for the Country → State → Town → Village cascade —
+    // each level's own onXChange() already resets/disables/reloads the
+    // level(s) below it, so a valueChanges subscription per level is a
+    // drop-in replacement for the old (change) bindings.
+    this.customerForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
+    this.customerForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
+    this.customerForm.get('townId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onTownChange(townId));
+    this.customerForm.get('villageId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
   }
 
   private loadCustomFields() {
@@ -159,7 +208,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       // Step 1 — Personal
       title:            ['', Validators.required],
       firstName:        ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
-      middleName:       ['', Validators.maxLength(100)],
+      middleName:       ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
       lastName:         ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
       guardianName:     ['', Validators.maxLength(150)],
       dateOfBirth:      ['', Validators.required],
@@ -167,6 +216,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       maritalStatus:    ['', Validators.required],
       marriageDate:     [''],
       customerCategory: ['PUBLIC', Validators.required],
+      isNRI:            [false],
 
       // Step 2 — Contact & Address
       phoneCode:            ['+91', Validators.required],
@@ -193,7 +243,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   }
 
   private resetForm() {
-    this.customerForm.reset({ customerCategory: 'PUBLIC', phoneCode: '+91' });
+    this.customerForm.reset({ customerCategory: 'PUBLIC', phoneCode: '+91', isNRI: false });
     this.documents = [];
     ['stateId','townId','villageId'].forEach(f => {
       this.customerForm.get(f)?.disable();
@@ -201,6 +251,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     });
     this.states = []; this.towns = []; this.villages = [];
     this.currentStep = 0;
+    this.apiError = null;
   }
 
   // ── Wizard navigation ─────────────────────────────────────────────────────
@@ -238,52 +289,56 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     const selectedVillage = this.villages.find(v => v.id === val.villageId);
     const selectedDoc     = this.documentTypes.find(d => d.id === val.governmentIdType);
 
+    const t = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params);
+    const yn = (v: boolean) => (v ? this.translate.instant('COMMON.YES') : this.translate.instant('COMMON.NO'));
+
     const sections = [
       {
-        title: 'Personal Details',
+        title: t('CUSTOMER_ONBOARD_MODAL.SECTIONS.PERSONAL'),
         rows: [
-          { label: 'Name', value: [val.title, val.firstName, val.middleName, val.lastName].filter(Boolean).join(' ') },
-          { label: 'Guardian / Spouse', value: val.guardianName || '—' },
-          { label: 'Date of Birth', value: val.dateOfBirth || '—' },
-          { label: 'Gender', value: translated(this.genders, val.gender) },
-          { label: 'Marital Status', value: translated(this.maritalStatuses, val.maritalStatus) },
-          { label: 'Marriage Date', value: val.marriageDate || '—' },
-          { label: 'Category', value: translated(this.categories, val.customerCategory) },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.NAME'), value: [val.title, val.firstName, val.middleName, val.lastName].filter(Boolean).join(' ') },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GUARDIAN'), value: val.guardianName || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.DOB'), value: val.dateOfBirth || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GENDER'), value: translated(this.genders, val.gender) },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.MARITAL_STATUS'), value: translated(this.maritalStatuses, val.maritalStatus) },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.MARRIAGE_DATE'), value: val.marriageDate || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.CATEGORY'), value: translated(this.categories, val.customerCategory) },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.NRI'), value: yn(val.isNRI) },
         ],
       },
       {
-        title: 'Contact & Address',
+        title: t('CUSTOMER_ONBOARD_MODAL.SECTIONS.CONTACT'),
         rows: [
-          { label: 'Phone Number', value: val.phoneNumber ? `${val.phoneCode} ${val.phoneNumber}` : '—' },
-          { label: 'Alternate Phone', value: val.alternatePhoneNumber || '—' },
-          { label: 'Email', value: val.email || '—' },
-          { label: 'Address Line 1', value: val.addressLine1 || '—' },
-          { label: 'Address Line 2', value: val.addressLine2 || '—' },
-          { label: 'Location', value: [selectedVillage?.name, selectedTown?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') },
-          { label: 'PIN / Postal Code', value: val.pinCode || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.PHONE'), value: val.phoneNumber ? `${val.phoneCode} ${val.phoneNumber}` : '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ALT_PHONE'), value: val.alternatePhoneNumber || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.EMAIL'), value: val.email || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_1'), value: val.addressLine1 || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_2'), value: val.addressLine2 || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.LOCATION'), value: [selectedVillage?.name, selectedTown?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.PIN_CODE'), value: val.pinCode || '—' },
         ],
       },
       {
-        title: 'Identity & KYC',
+        title: t('CUSTOMER_ONBOARD_MODAL.SECTIONS.KYC'),
         rows: [
-          { label: 'ID Type', value: selectedDoc?.name ?? '—' },
-          { label: 'ID Number', value: val.governmentId || '—' },
-          { label: 'C-KYC Number', value: val.cKycNumber || '—' },
-          { label: 'E-KYC Number', value: val.eKycNumber || '—' },
-          { label: 'GSTIN', value: val.gstin || '—' },
-          { label: 'PAN', value: val.panNumber || '—' },
-          { label: 'KYC Documents', value: this.documents.length ? `${this.documents.length} attached` : 'None attached' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ID_TYPE'), value: selectedDoc?.name ?? '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ID_NUMBER'), value: val.governmentId || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.CKYC'), value: val.cKycNumber || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.EKYC'), value: val.eKycNumber || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GSTIN'), value: val.gstin || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.PAN'), value: val.panNumber || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.KYC_DOCS'), value: this.documents.length ? t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.KYC_DOCS_ATTACHED', { count: this.documents.length }) : t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.KYC_DOCS_NONE') },
         ],
       },
     ];
 
     if (this.hasCustomFields) {
       sections.push({
-        title: 'Additional Details',
+        title: t('CUSTOMER_ONBOARD_MODAL.SECTIONS.ADDITIONAL'),
         rows: this.customFieldDefs.map(def => {
           const raw = val.customFields?.[def.fieldKey];
           let display = raw;
-          if (def.dataType === 'BOOLEAN') display = raw ? 'Yes' : 'No';
+          if (def.dataType === 'BOOLEAN') display = yn(raw);
           if (def.dataType === 'SELECT') display = def.options?.find((o: any) => o.value === raw)?.label ?? raw;
           return { label: def.label, value: (display ?? '') === '' ? '—' : String(display) };
         }),
@@ -301,12 +356,27 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       ctrl?.markAsTouched();
       if (ctrl?.invalid) invalid = true;
     });
-    if (invalid) { this.cdr.detectChanges(); return; }
-    if (this.currentStep < this.steps.length - 1) { this.currentStep++; this.cdr.detectChanges(); }
+    if (invalid) {
+      this.cdr.detectChanges();
+      scrollToFirstInvalidField(this.modalBody?.nativeElement || document.body);
+      return;
+    }
+    if (this.currentStep < this.steps.length - 1) {
+      this.stepDirection = 'forward';
+      this.currentStep++;
+      this.apiError = null;
+      this.cdr.detectChanges();
+      scrollContainerToTop(this.modalBody?.nativeElement);
+    }
   }
 
   prevStep() {
-    if (this.currentStep > 0) { this.currentStep--; this.cdr.detectChanges(); }
+    if (this.currentStep > 0) {
+      this.stepDirection = 'backward';
+      this.currentStep--;
+      this.cdr.detectChanges();
+      scrollContainerToTop(this.modalBody?.nativeElement);
+    }
   }
 
   // ── Data loaders ──────────────────────────────────────────────────────────
@@ -406,10 +476,11 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     if (this.customerForm.invalid) {
       this.msg.add({ severity: 'warn', summary: this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.VALIDATION_ERROR_TITLE'), detail: this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.VALIDATION_ERROR') });
       this.cdr.detectChanges();
-      scrollToFirstInvalidField(document.body);
+      scrollToFirstInvalidField(this.modalBody?.nativeElement || document.body);
       return;
     }
 
+    this.apiError = null;
     this.isSubmitting = true;
 
     // Step 1: Try to get a customer number from the bank's number range
@@ -444,6 +515,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       maritalStatus:    val.maritalStatus,
       marriageDate:     val.marriageDate || null,
       customerCategory: val.customerCategory,
+      isNRI:            !!val.isNRI,
       phoneNumber:      `${val.phoneCode}${val.phoneNumber.trim()}`,
       alternatePhoneNumber: val.alternatePhoneNumber?.trim() || null,
       email:            val.email?.trim() || null,
@@ -487,7 +559,10 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: m || this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.FAILED') });
+          const detail = m || this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.FAILED');
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail });
+          this.apiError = detail;
+          scrollContainerToTop(this.modalBody?.nativeElement);
         },
       });
   }

@@ -1,0 +1,298 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <!-- Page header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'REFERENCE_DATA.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5 max-w-2xl">{{ 'REFERENCE_DATA.SUBTITLE' | translate }}</p>
+    </div>
+    <ng-container *appHasPermission="['master-data', 'create']">
+      <button type="button" (click)="openCreateDialog()" class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
+        <i class="pi pi-plus text-xs"></i> {{ 'REFERENCE_DATA.ADD_BUTTON' | translate }}
+      </button>
+    </ng-container>
+  </div>
+
+  <!-- List picker -->
+  <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit flex-wrap">
+    <button *ngFor="let key of listKeys" type="button" (click)="selectList(key)"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="activeListKey === key" [class.dark:bg-slate-700]="activeListKey === key"
+            [class.shadow-sm]="activeListKey === key" [class.text-slate-900]="activeListKey === key"
+            [class.dark:text-white]="activeListKey === key" [class.text-slate-500]="activeListKey !== key">
+      {{ 'REFERENCE_DATA.LISTS.' + key | translate }}
+    </button>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading()" [lines]="6"></app-loading-skeleton>
+
+  <div *ngIf="!loading()" class="card overflow-x-auto">
+    <div *ngIf="entries().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="(entries() | slice:0:visibleCount).length" [total]="entries().length"></app-record-count>
+    </div>
+    <div #referenceDataScrollBox class="max-h-[65vh] overflow-y-auto">
+    <table class="w-full data-table">
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
+        <tr>
+          <th>{{ 'REFERENCE_DATA.COL_VALUE' | translate }}</th>
+          <th class="text-center">{{ 'REFERENCE_DATA.COL_ORDER' | translate }}</th>
+          <th>{{ 'REFERENCE_DATA.COL_STATUS' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="entries().length === 0">
+          <td colspan="3" class="py-16 text-center">
+            <i class="pi pi-list text-3xl text-slate-300 block mb-3"></i>
+            <p class="font-bold text-slate-500">{{ 'REFERENCE_DATA.EMPTY' | translate }}</p>
+          </td>
+        </tr>
+        <tr *ngFor="let entry of entries() | slice:0:visibleCount" (click)="openManageDialog(entry)"
+            class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group">
+          <td>
+            <span class="font-mono font-black text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ entry.value }}</span>
+            <span class="text-sm text-slate-500 dark:text-slate-400 ml-2">{{ defaultLabel(entry) }}</span>
+            <i *ngIf="entry.isProtected" class="pi pi-lock text-slate-400 text-[10px] ml-1.5 cursor-help" [title]="'REFERENCE_DATA.PROTECTED_HINT' | translate"></i>
+          </td>
+          <td class="text-center font-mono text-xs text-slate-400">{{ entry.displayOrder }}</td>
+          <td (click)="$event.stopPropagation()">
+            <div class="flex items-center gap-2.5">
+              <ng-container *appHasPermission="['master-data', 'update']">
+                <button type="button" (click)="toggleStatus(entry, $event)" [disabled]="entry.isUpdating"
+                        class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-60"
+                        [class.bg-green-500]="entry.isActive" [class.dark:bg-green-600]="entry.isActive"
+                        [class.bg-slate-300]="!entry.isActive" [class.dark:bg-slate-700]="!entry.isActive">
+                  <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow flex items-center justify-center transition-transform duration-200"
+                        [class.translate-x-4]="entry.isActive" [class.translate-x-0]="!entry.isActive">
+                    <i *ngIf="entry.isUpdating" class="pi pi-spin pi-spinner text-[8px] text-primary-600"></i>
+                  </span>
+                </button>
+              </ng-container>
+              <span class="text-[10px] font-bold uppercase tracking-widest w-16"
+                    [class.text-green-600]="entry.isActive" [class.dark:text-green-400]="entry.isActive"
+                    [class.text-slate-400]="!entry.isActive">
+                {{ (entry.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+              </span>
+              <div class="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <ng-container *appHasPermission="['master-data', 'delete']">
+                  <button type="button" (click)="confirmDelete(entry)" [disabled]="entry.isProtected"
+                          [title]="entry.isProtected ? ('REFERENCE_DATA.PROTECTED_HINT' | translate) : ''"
+                          class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400">
+                    <i class="pi pi-trash text-sm"></i>
+                  </button>
+                </ng-container>
+                <i class="pi pi-chevron-right text-slate-300 dark:text-slate-600 text-xs"></i>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="referenceDataScrollBox" (scrolled)="loadMoreVisible()"
+         class="min-h-[24px]"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Create Value Modal — minimal: code + the default language's text only.
+     Every other language's text is added afterward from the Manage modal. -->
+<p-dialog [(visible)]="showCreateDialog" [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '480px', maxWidth: '98vw' }"
+          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
+  <div *ngIf="showCreateDialog && createForm"
+       class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden animate-scale-in">
+
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+          <i class="pi pi-plus text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">
+          {{ 'REFERENCE_DATA.DIALOG_CREATE_TITLE' | translate: { list: ('REFERENCE_DATA.LISTS.' + activeListKey | translate) } }}
+        </h3>
+      </div>
+      <button (click)="showCreateDialog = false"
+              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <form [formGroup]="createForm" (ngSubmit)="saveCreate()" class="p-6 space-y-4">
+      <div class="form-group !mb-0">
+        <label>{{ 'REFERENCE_DATA.FIELD_VALUE' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" formControlName="value" placeholder="TECHNICAL_ISSUE" style="text-transform:uppercase"
+               [class.border-red-400]="isInvalid(createForm, 'value')" />
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'REFERENCE_DATA.FIELD_VALUE_HINT' | translate }}</p>
+        <p *ngIf="isInvalid(createForm, 'value')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'value', ('REFERENCE_DATA.FIELD_VALUE' | translate)) }}</p>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'REFERENCE_DATA.FIELD_TEXT' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" formControlName="text" [class.border-red-400]="isInvalid(createForm, 'text')" />
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'REFERENCE_DATA.DIALOG_CREATE_HINT' | translate }}</p>
+        <p *ngIf="isInvalid(createForm, 'text')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'text', ('REFERENCE_DATA.FIELD_TEXT' | translate)) }}</p>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'REFERENCE_DATA.FIELD_ORDER' | translate }}</label>
+        <input type="number" formControlName="displayOrder" />
+      </div>
+
+      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 -mx-6 px-6 pb-1 mt-2">
+        <button type="button" (click)="showCreateDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button type="submit" [disabled]="saving() || createForm.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
+          <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
+          <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
+          {{ (saving() ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate }}
+        </button>
+      </div>
+    </form>
+  </div>
+</p-dialog>
+
+<!-- Manage Value Modal — opened by clicking a row. Order + a real list of
+     this value's language texts (add/edit/remove one at a time), replacing
+     the old one-form-with-every-language-column layout, which didn't scale
+     past a couple of languages. -->
+<p-dialog [(visible)]="showManageDialog" [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '600px', maxWidth: '98vw', maxHeight: '92vh' }"
+          [showHeader]="false" contentStyleClass="p-0 bg-transparent" (onHide)="closeManageDialog()">
+  <div *ngIf="showManageDialog && managingEntry as entry"
+       class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden animate-scale-in"
+       style="max-height:88vh">
+
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+          <i class="pi pi-language text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
+            <span class="font-mono">{{ entry.value }}</span>
+            <i *ngIf="entry.isProtected" class="pi pi-lock text-slate-400 text-xs cursor-help" [title]="'REFERENCE_DATA.PROTECTED_HINT' | translate"></i>
+          </h3>
+          <p class="text-xs text-slate-400">{{ 'REFERENCE_DATA.MANAGE_SUBTITLE' | translate }}</p>
+        </div>
+      </div>
+      <button (click)="closeManageDialog()"
+              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <div class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-5">
+
+      <!-- Display order -->
+      <div class="flex items-end gap-2">
+        <div class="form-group !mb-0 flex-1">
+          <label>{{ 'REFERENCE_DATA.FIELD_ORDER' | translate }}</label>
+          <input type="number" [(ngModel)]="managingOrder" [ngModelOptions]="{standalone:true}" />
+        </div>
+        <button type="button" (click)="saveOrder()" [disabled]="savingOrder() || managingOrder === entry.displayOrder"
+                class="btn-secondary px-4 py-2 text-sm gap-2 shrink-0">
+          <i *ngIf="savingOrder()" class="pi pi-spin pi-spinner text-xs"></i>
+          <i *ngIf="!savingOrder()" class="pi pi-check text-xs"></i>
+          {{ 'COMMON.SAVE' | translate }}
+        </button>
+      </div>
+
+      <!-- Language texts -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'REFERENCE_DATA.LANGUAGE_TEXTS_TITLE' | translate }}</p>
+          <ng-container *appHasPermission="['master-data', 'update']">
+            <button type="button" (click)="openAddLangForm()" [disabled]="availableLanguagesToAdd().length === 0"
+                    class="text-xs font-bold text-primary-600 hover:text-primary-700 dark:text-primary-400 disabled:opacity-40 disabled:hover:text-primary-600 flex items-center gap-1">
+              <i class="pi pi-plus text-[10px]"></i> {{ 'REFERENCE_DATA.ADD_LANGUAGE_BUTTON' | translate }}
+            </button>
+          </ng-container>
+        </div>
+        <p *ngIf="availableLanguagesToAdd().length === 0" class="text-[11px] text-slate-400 mb-2">
+          {{ 'REFERENCE_DATA.ALL_LANGUAGES_ADDED' | translate }}
+        </p>
+
+        <!-- Add/Edit sub-form -->
+        <div *ngIf="showLangForm" class="rounded-xl border border-primary-200 dark:border-primary-800/50 bg-primary-50/50 dark:bg-primary-900/10 p-3 mb-3 space-y-3 animate-fade-in-up">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="form-group !mb-0">
+              <label>{{ 'REFERENCE_DATA.FIELD_LANGUAGE' | translate }}</label>
+              <select [(ngModel)]="langFormCode" [ngModelOptions]="{standalone:true}" [disabled]="langFormMode === 'edit'">
+                <ng-container *ngIf="langFormMode === 'add'">
+                  <option *ngFor="let l of availableLanguagesToAdd()" [value]="l.code">{{ l.name }} ({{ l.nativeName }})</option>
+                </ng-container>
+                <option *ngIf="langFormMode === 'edit'" [value]="langFormCode">
+                  {{ languages().find(l => l.code === langFormCode)?.name }} ({{ languages().find(l => l.code === langFormCode)?.nativeName }})
+                </option>
+              </select>
+            </div>
+            <div class="form-group !mb-0">
+              <label>{{ 'REFERENCE_DATA.FIELD_TEXT' | translate }} <span class="text-red-500">*</span></label>
+              <input type="text" [(ngModel)]="langFormText" [ngModelOptions]="{standalone:true}" (keyup.enter)="saveLangForm()" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" (click)="cancelLangForm()" class="btn-secondary px-3 py-1.5 text-xs">{{ 'COMMON.CANCEL' | translate }}</button>
+            <button type="button" (click)="saveLangForm()" [disabled]="savingLabel() || !langFormText.trim()" class="btn-primary px-4 py-1.5 text-xs gap-1.5">
+              <i *ngIf="savingLabel()" class="pi pi-spin pi-spinner text-[10px]"></i>
+              <i *ngIf="!savingLabel()" class="pi pi-check text-[10px]"></i>
+              {{ (langFormMode === 'add' ? 'REFERENCE_DATA.ADD_LANGUAGE_BUTTON' : 'COMMON.SAVE') | translate }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Existing language texts -->
+        <div class="space-y-2">
+          <div *ngFor="let row of languageRows()"
+               class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 transition-colors">
+            <div class="w-16 shrink-0">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ row.code }}</span>
+              <span *ngIf="row.isDefault" class="block text-[9px] font-bold text-primary-500 uppercase tracking-widest">{{ 'REFERENCE_DATA.DEFAULT_LANGUAGE_BADGE' | translate }}</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate" [title]="row.text">{{ row.text }}</p>
+              <p class="text-[10px] text-slate-400">{{ row.name }} <span *ngIf="row.nativeName">({{ row.nativeName }})</span></p>
+            </div>
+            <ng-container *appHasPermission="['master-data', 'update']">
+              <button type="button" (click)="openEditLangForm(row)"
+                      class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 shrink-0">
+                <i class="pi pi-pencil text-sm"></i>
+              </button>
+            </ng-container>
+            <ng-container *appHasPermission="['master-data', 'update']">
+              <button type="button" (click)="confirmDeleteLanguage(row)" [disabled]="row.isDefault"
+                      [title]="row.isDefault ? ('REFERENCE_DATA.CANNOT_REMOVE_DEFAULT' | translate) : ''"
+                      class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 shrink-0">
+                <i class="pi pi-trash text-sm"></i>
+              </button>
+            </ng-container>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+      <button type="button" (click)="closeManageDialog()" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.CLOSE' | translate }}</button>
+    </div>
+  </div>
+</p-dialog>
+
+<!-- Remove-one-language confirmation -->
+<app-confirm-modal
+  [(visible)]="showDeleteLanguageModal"
+  [isProcessing]="deleting()"
+  [title]="'REFERENCE_DATA.DELETE_LANGUAGE_TITLE' | translate"
+  [confirmText]="'COMMON.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
+  (confirm)="executeDeleteLanguage()">
+  {{ 'REFERENCE_DATA.DELETE_LANGUAGE_BODY' | translate: { language: deletingLangLabel, value: managingEntry?.value } }}
+</app-confirm-modal>
+
+<!-- Delete entire value confirmation -->
+<app-confirm-modal
+  [(visible)]="showDeleteModal"
+  [isProcessing]="deleting()"
+  [title]="'REFERENCE_DATA.DELETE_TITLE' | translate"
+  [confirmText]="'COMMON.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
+  (confirm)="executeDelete()">
+  {{ 'REFERENCE_DATA.DELETE_BODY' | translate: { label: defaultLabel(deletingItem) } }}
+</app-confirm-modal>

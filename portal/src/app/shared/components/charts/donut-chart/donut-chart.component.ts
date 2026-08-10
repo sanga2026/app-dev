@@ -97,6 +97,11 @@ export class DonutChartComponent implements AfterViewInit, OnChanges, OnDestroy 
         type: 'donut',
         height: this.height,
         fontFamily: 'inherit',
+        // ApexCharts defaults chart.background to opaque white regardless of
+        // `theme.mode` — invisible on a light card, but a jarring white box
+        // behind the ring on a dark one. Transparent lets the host card's
+        // own background (light or dark) show through instead.
+        background: 'transparent',
         animations: { enabled: true, easing: 'easeinout', speed: 500 },
         events: {
           dataPointSelection: (_event: any, _ctx: any, cfg: any) => {

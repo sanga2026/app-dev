@@ -40,7 +40,11 @@ export class RoleUsersComponent implements OnInit, OnDestroy {
   public userState: TabState = { data: [], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
 
   public statusFilter = '';
-  public readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
+  public readonly statusFilters = [
+    { label: 'COMMON.FILTERS.ALL', value: '' },
+    { label: 'COMMON.ACTIVE', value: 'true' },
+    { label: 'COMMON.INACTIVE', value: 'false' },
+  ];
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip

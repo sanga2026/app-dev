@@ -3,13 +3,13 @@
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-bold text-slate-900 dark:text-white">Document Types</h1>
-      <p class="text-sm text-slate-400 mt-0.5">Manage document types used for KYC verification across all banks</p>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'MASTER_DATA_PAGE.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">{{ 'MASTER_DATA_PAGE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['master-data', 'create']">
       <button type="button" (click)="openDialog()"
               class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> Add Document Type
+        <i class="pi pi-plus text-xs"></i> {{ 'MASTER_DATA_PAGE.ADD_BUTTON' | translate }}
       </button>
     </ng-container>
   </div>
@@ -19,7 +19,7 @@
     <div class="relative flex-1">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="applyFilter()"
-             placeholder="Search by code or name..."
+             [placeholder]="'MASTER_DATA_PAGE.SEARCH_PLACEHOLDER' | translate"
              style="padding-left:2.5rem!important"
              class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
@@ -28,19 +28,19 @@
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> Clear Filters
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'MASTER_DATA_PAGE.CLEAR_FILTERS' | translate }}
     </button>
   </div>
 
   <!-- Category + status pills — filters at left, own row below the search row. -->
   <div class="flex flex-wrap items-center gap-3">
     <div class="flex gap-1 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1 self-center">Category</span>
+      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1 self-center">{{ 'MASTER_DATA_PAGE.CATEGORY_LABEL' | translate }}</span>
       <button type="button" (click)="activeCat = ''; applyFilter()"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
               [class.bg-primary-600]="activeCat === ''" [class.text-white]="activeCat === ''"
               [class.bg-slate-100]="activeCat !== ''" [class.dark:bg-slate-800]="activeCat !== ''"
-              [class.text-slate-500]="activeCat !== ''">All</button>
+              [class.text-slate-500]="activeCat !== ''">{{ 'MASTER_DATA_PAGE.CATEGORY_ALL' | translate }}</button>
       <button *ngFor="let cat of categories" type="button" (click)="activeCat = cat; applyFilter()"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200 capitalize"
               [class.bg-primary-600]="activeCat === cat" [class.text-white]="activeCat === cat"
@@ -48,7 +48,7 @@
               [class.text-slate-500]="activeCat !== cat">{{ cat | titlecase }}</button>
     </div>
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
       <button *ngFor="let f of statusFilters" type="button"
               (click)="activeStatus = f.value; applyFilter()"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -64,17 +64,18 @@
   <!-- Table -->
   <div *ngIf="!loading()" class="card overflow-hidden">
     <div *ngIf="filtered().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="filtered().length" [total]="allDocs().length"></app-record-count>
+      <app-record-count [loaded]="(filtered() | slice:0:visibleCount).length" [total]="filtered().length"></app-record-count>
     </div>
+    <div #docTypesScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
-          <th>Code</th>
-          <th>Name</th>
-          <th>Category</th>
-          <th>Regex</th>
-          <th>Mandatory</th>
-          <th>Status</th>
+          <th>{{ 'MASTER_DATA_PAGE.COL_CODE' | translate }}</th>
+          <th>{{ 'MASTER_DATA_PAGE.COL_NAME' | translate }}</th>
+          <th>{{ 'MASTER_DATA_PAGE.COL_CATEGORY' | translate }}</th>
+          <th>{{ 'MASTER_DATA_PAGE.COL_REGEX' | translate }}</th>
+          <th>{{ 'MASTER_DATA_PAGE.COL_MANDATORY' | translate }}</th>
+          <th>{{ 'MASTER_DATA_PAGE.COL_STATUS' | translate }}</th>
           <th></th>
         </tr>
       </thead>
@@ -82,10 +83,10 @@
         <tr *ngIf="filtered().length === 0">
           <td colspan="7" class="py-16 text-center">
             <i class="pi pi-file-edit text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">No document types found</p>
+            <p class="font-bold text-slate-500">{{ 'MASTER_DATA_PAGE.EMPTY' | translate }}</p>
           </td>
         </tr>
-        <tr *ngFor="let doc of filtered()"
+        <tr *ngFor="let doc of filtered() | slice:0:visibleCount"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
 
           <td><span class="font-mono font-black text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ doc.id }}</span></td>
@@ -107,8 +108,8 @@
           </td>
 
           <td>
-            <span *ngIf="doc.isMandatory" class="badge badge-red text-[10px]">Required</span>
-            <span *ngIf="!doc.isMandatory" class="badge badge-gray text-[10px]">Optional</span>
+            <span *ngIf="doc.isMandatory" class="badge badge-red text-[10px]">{{ 'MASTER_DATA_PAGE.REQUIRED_BADGE' | translate }}</span>
+            <span *ngIf="!doc.isMandatory" class="badge badge-gray text-[10px]">{{ 'MASTER_DATA_PAGE.OPTIONAL_BADGE' | translate }}</span>
           </td>
 
           <!-- Status toggle -->
@@ -128,7 +129,7 @@
               <span class="text-[10px] font-bold uppercase tracking-widest w-16"
                     [class.text-green-600]="doc.isActive" [class.dark:text-green-400]="doc.isActive"
                     [class.text-slate-400]="!doc.isActive">
-                {{ doc.isActive ? 'Active' : 'Inactive' }}
+                {{ (doc.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
             </div>
           </td>
@@ -153,6 +154,9 @@
         </tr>
       </tbody>
     </table>
+    <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="docTypesScrollBox" (scrolled)="loadMoreVisible()"
+         class="min-h-[24px]"></div>
+    </div>
   </div>
 </div>
 
@@ -170,7 +174,7 @@
           <i class="pi pi-file-edit text-primary-600 dark:text-primary-400"></i>
         </div>
         <div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ editing ? 'Edit Document Type' : 'Add Document Type' }}</h3>
+          <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ (editing ? 'MASTER_DATA_PAGE.EDIT_TITLE' : 'MASTER_DATA_PAGE.CREATE_TITLE') | translate }}</h3>
           <p *ngIf="editing" class="text-xs text-slate-400">{{ editing.id }}</p>
         </div>
       </div>
@@ -184,19 +188,19 @@
 
       <div class="grid grid-cols-2 gap-4">
         <div class="form-group !mb-0">
-          <label>Code (ID) <span class="text-red-500">*</span></label>
+          <label>{{ 'MASTER_DATA_PAGE.FIELD_CODE' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="id" placeholder="PAN"
                  style="text-transform:uppercase"
                  [class.border-red-400]="isInvalid('id')"
                  [attr.readonly]="!!editing ? true : null" [class.!opacity-50]="!!editing" />
           <p *ngIf="isInvalid('id')" class="text-xs text-red-500 mt-1">
-            {{ form.get('id')?.errors?.['required'] ? errorMsg('id', 'Code (ID)') : 'Uppercase letters and underscores only (e.g. PAN, VOTER_ID)' }}
+            {{ form.get('id')?.errors?.['required'] ? errorMsg('id', 'Code (ID)') : ('MASTER_DATA_PAGE.FIELD_CODE_PATTERN_ERROR' | translate) }}
           </p>
         </div>
         <div class="form-group !mb-0">
-          <label>Category <span class="text-red-500">*</span></label>
+          <label>{{ 'MASTER_DATA_PAGE.FIELD_CATEGORY' | translate }} <span class="text-red-500">*</span></label>
           <select formControlName="category" [class.border-red-400]="isInvalid('category')">
-            <option value="">Select...</option>
+            <option value="">{{ 'COMMON.MISC.SELECT' | translate }}</option>
             <option *ngFor="let cat of categories" [value]="cat">{{ cat | titlecase }}</option>
           </select>
           <p *ngIf="isInvalid('category')" class="text-xs text-red-500 mt-1">{{ errorMsg('category', 'Category') }}</p>
@@ -204,27 +208,27 @@
       </div>
 
       <div class="form-group !mb-0">
-        <label>Display Name <span class="text-red-500">*</span></label>
+        <label>{{ 'MASTER_DATA_PAGE.FIELD_NAME' | translate }} <span class="text-red-500">*</span></label>
         <input type="text" formControlName="name" placeholder="Permanent Account Number"
                [class.border-red-400]="isInvalid('name')" />
         <p *ngIf="isInvalid('name')" class="text-xs text-red-500 mt-1">{{ errorMsg('name', 'Display Name') }}</p>
       </div>
 
       <div class="form-group !mb-0">
-        <label>Validation Regex <span class="text-red-500">*</span></label>
+        <label>{{ 'MASTER_DATA_PAGE.FIELD_REGEX' | translate }} <span class="text-red-500">*</span></label>
         <input type="text" formControlName="validationRegex" placeholder="^[A-Z]{5}[0-9]{4}[A-Z]{1}$"
                [class.border-red-400]="isInvalid('validationRegex')" />
         <p *ngIf="isInvalid('validationRegex')" class="text-xs text-red-500 mt-1">{{ errorMsg('validationRegex', 'Validation Regex') }}</p>
-        <p class="text-[11px] text-slate-400 mt-1">Used to validate the document number on both frontend and backend.</p>
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'MASTER_DATA_PAGE.FIELD_REGEX_HINT' | translate }}</p>
       </div>
 
       <div class="grid grid-cols-2 gap-4">
         <div class="form-group !mb-0">
-          <label>Placeholder <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+          <label>{{ 'MASTER_DATA_PAGE.FIELD_PLACEHOLDER' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
           <input type="text" formControlName="placeholder" placeholder="ABCDE1234F" />
         </div>
         <div class="form-group !mb-0">
-          <label>Country <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+          <label>{{ 'MASTER_DATA_PAGE.FIELD_COUNTRY' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
           <input type="text" formControlName="country" placeholder="INDIA" style="text-transform:uppercase" />
         </div>
       </div>
@@ -233,25 +237,25 @@
         <label class="flex items-center gap-2 cursor-pointer select-none">
           <input type="checkbox" formControlName="isMandatory" class="w-4 h-4 rounded accent-primary-600" />
           <div>
-            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">Required for KYC</p>
-            <p class="text-[10px] text-slate-400">Customers must provide this document</p>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'MASTER_DATA_PAGE.MANDATORY_LABEL' | translate }}</p>
+            <p class="text-[10px] text-slate-400">{{ 'MASTER_DATA_PAGE.MANDATORY_HINT' | translate }}</p>
           </div>
         </label>
         <label *ngIf="editing" class="flex items-center gap-2 cursor-pointer select-none">
           <input type="checkbox" formControlName="isActive" class="w-4 h-4 rounded accent-emerald-600" />
           <div>
-            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">Active</p>
-            <p class="text-[10px] text-slate-400">Show in document selection</p>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'MASTER_DATA_PAGE.ACTIVE_LABEL' | translate }}</p>
+            <p class="text-[10px] text-slate-400">{{ 'MASTER_DATA_PAGE.ACTIVE_HINT' | translate }}</p>
           </div>
         </label>
       </div>
 
       <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 bg-white dark:bg-slate-900 -mx-6 px-6 pb-1 mt-2">
-        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
+        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
         <button type="submit" [disabled]="saving() || form.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
           <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
           <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-          {{ saving() ? 'Saving...' : 'Save' }}
+          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'COMMON.ACTIONS.SAVE') | translate }}
         </button>
       </div>
     </form>
@@ -262,22 +266,20 @@
 <app-confirm-modal
   [(visible)]="showDeleteModal"
   [isProcessing]="deleting()"
-  title="Delete Document Type?"
-  confirmText="Delete"
-  processingText="Deleting..."
+  [title]="'MASTER_DATA_PAGE.DELETE_TITLE' | translate"
+  [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
   (confirm)="executeDelete()">
-  Are you sure you want to permanently delete document type
-  <strong>{{ deletingItem?.id }}</strong> ({{ deletingItem?.name }})?
-  This may affect KYC validation across all banks.
+  {{ 'MASTER_DATA_PAGE.DELETE_BODY' | translate: { code: deletingItem?.id, name: deletingItem?.name } }}
 </app-confirm-modal>
 
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Disable Document Type?' : 'Enable Document Type?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Disable' : 'Yes, Enable'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'MASTER_DATA_PAGE.DISABLE_TITLE' : 'MASTER_DATA_PAGE.ENABLE_TITLE') | translate"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_CONFIRM' : 'CURRENCIES_PAGE.ENABLE_CONFIRM') | translate"
+  [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'disable' : 'enable' }} document type <strong>{{ pendingStatusToggle?.id }}</strong> ({{ pendingStatusToggle?.name }})?
+  {{ (pendingStatusToggle?.isActive ? 'MASTER_DATA_PAGE.DISABLE_MESSAGE' : 'MASTER_DATA_PAGE.ENABLE_MESSAGE') | translate: { code: pendingStatusToggle?.id, name: pendingStatusToggle?.name } }}
 </app-confirm-modal>

@@ -64,8 +64,9 @@
           <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
             {{ 'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate }}
           </p>
-          <p class="text-sm font-bold text-slate-900 dark:text-slate-200 font-mono">
+          <p class="text-sm font-bold text-slate-900 dark:text-slate-200 font-mono inline-flex items-center gap-1.5">
             {{ user?.username || ('COMMON.NOT_AVAILABLE' | translate) }}
+            <app-copy-button *ngIf="user?.username" [value]="user.username" [label]="'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate"></app-copy-button>
           </p>
         </div>
 
@@ -105,6 +106,15 @@
             {{ 'USER_DETAIL.GENERAL.HIERARCHY_LEVEL' | translate }}
           </p>
           <span class="badge badge-blue">{{ hierarchyLevelLabel(user?.hierarchyLevel) }}</span>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.LANGUAGE_LABEL' | translate }}
+          </p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-slate-200">
+            {{ languageLabel(user?.preferences?.language) }}
+          </p>
         </div>
 
         <div>
@@ -303,6 +313,18 @@
             </p>
           </div>
 
+        </div>
+
+        <!-- Default Language — mandatory, respected on every login (the user can also change it themselves via Profile) -->
+        <div class="form-group max-w-md">
+          <label>{{ 'USER_DETAIL.GENERAL.LANGUAGE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+          <select formControlName="language" [class.border-red-400]="isInvalid('language')">
+            <option value="" disabled>{{ 'USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER' | translate }}</option>
+            <option *ngFor="let l of languages" [value]="l.code">{{ l.name }} ({{ l.nativeName }})</option>
+          </select>
+          <p *ngIf="isInvalid('language')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('language', 'Default Language') }}
+          </p>
         </div>
 
         <!-- Hierarchy Level + Loan Approver + KYC Approver -->

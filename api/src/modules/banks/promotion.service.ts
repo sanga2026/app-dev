@@ -121,6 +121,16 @@ export class PromotionsService {
     try {
       const result = await this.findOne(id);
       const promo = result.data;
+
+      // `code` is immutable after creation — see CreatePromotionDto's own
+      // doc comment for why. UpdatePromotionDto deliberately never declares
+      // it, so this is the actual enforcement point.
+      if ((dto as any).code !== undefined && (dto as any).code !== promo.code) {
+        throw new ConflictException(
+          `Security Policy: A promotion's code ('${promo.code}') cannot be changed after creation.`,
+        );
+      }
+
       this.assertValidDiscount(
         dto.discountType ?? promo.discountType,
         dto.discountValue ?? Number(promo.discountValue),

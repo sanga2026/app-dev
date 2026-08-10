@@ -18,6 +18,8 @@ import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.ut
 import { roleTypeLabel } from '../../../../shared/utils/role-type-label.util';
 import { DigitsOnlyDirective } from '../../../../shared/directives/digits-only.directive';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
+import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
+import { PlatformLanguageService, PlatformLanguage } from '../../../../core/services/platform-language.service';
 
 /**
  * Mirrors api/src/common/utils/role-hierarchy.util.ts's RANK table — kept in
@@ -100,7 +102,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   private msg  = inject(MessageService);
   private translate = inject(TranslateService);
   private cdr  = inject(ChangeDetectorRef);
+  private globalSettings = inject(GlobalSettingsService);
   private authService = inject(AuthService);
+  private languageSvc = inject(PlatformLanguageService);
   private destroy$ = new Subject<void>();
   readonly roleTypeLabel = roleTypeLabel;
 
@@ -110,6 +114,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public showPassword   = false;
   public availableRoles: RoleOption[] = [];
   public countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
+  public languages: PlatformLanguage[] = [];
 
   // ── Derived hierarchy level (read-only preview — see computeClientHierarchyLevel) ──
   public get effectiveBankId(): string | null {
@@ -172,6 +177,21 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   ngOnInit() {
     this.initForm();
     this.wireSearchStreams();
+    // Default language is mandatory (see USER_ONBOARD_MODAL.LANGUAGE_LABEL) —
+    // pre-select the platform's own default once the list loads, same as a
+    // brand-new user would get if nobody ever touched this field, but the
+    // admin creating this account can still override it before submitting.
+    this.languageSvc.getAll().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (langs) => {
+        this.languages = langs;
+        const current = this.userForm.get('language')?.value;
+        if (!current) {
+          const def = langs.find(l => l.isDefault) ?? langs[0];
+          if (def) this.userForm.patchValue({ language: def.code });
+        }
+        this.cdr.detectChanges();
+      },
+    });
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -188,11 +208,12 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   private initForm() {
     this.userForm = this.fb.group({
       firstName:  ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
-      middleName: ['', [Validators.maxLength(100)]],
+      middleName: ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
       lastName:   ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
       email:      ['', [Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(100)]],
       phoneCode:  ['+91', Validators.required],
       phone:      ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
+      language:   ['', Validators.required],
       roleId:     ['', Validators.required],
       password:   ['', [Validators.required, Validators.pattern(AppValidators.PASSWORD_REGEX), Validators.maxLength(25)]],
       isLoanApprover: [false],
@@ -295,7 +316,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.showBankDropdown = false;
     this.showBranchDropdown = false;
     this.availableRoles   = [];
-    this.userForm?.reset({ phoneCode: '+91', roleId: '', isLoanApprover: false, isKycApprover: false, isManager: false });
+    const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
+    this.userForm?.reset({ phoneCode: '+91', language: defaultLangCode, roleId: '', isLoanApprover: false, isKycApprover: false, isManager: false });
     this.showPassword = false;
     this.resolvedReportsTo    = null;
     this.reportsToQuery       = '';
@@ -316,7 +338,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   private _searchBanks(q: string) {
     this.isSearchingBank  = true;
     this.showBankDropdown = true;
-    this.http.get<any>(`/banks?search=${encodeURIComponent(q)}&limit=8&offset=0`)
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
+    this.http.get<any>(`/banks?search=${encodeURIComponent(q)}&limit=${limit}&offset=0`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingBank = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.bankSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
   }
@@ -361,7 +384,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     if (!this.resolvedBank) return;
     this.isSearchingBranch  = true;
     this.showBranchDropdown = true;
-    this.http.get<any>(`/banks/${this.resolvedBank.id}/branches?search=${encodeURIComponent(q)}&limit=8&offset=0`)
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
+    this.http.get<any>(`/banks/${this.resolvedBank.id}/branches?search=${encodeURIComponent(q)}&limit=${limit}&offset=0`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingBranch = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.branchSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
   }
@@ -406,7 +430,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     if (!level) return; // L1 subjects have nobody senior to report to
     this.isSearchingReportsTo  = true;
     this.showReportsToDropdown = true;
-    this.http.get<any>(`/banks/${effectiveBankId}/users?search=${encodeURIComponent(q)}&limit=8&offset=0&isManager=true&hierarchyLevel=${level}`)
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
+    this.http.get<any>(`/banks/${effectiveBankId}/users?search=${encodeURIComponent(q)}&limit=${limit}&offset=0&isManager=true&hierarchyLevel=${level}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingReportsTo = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.reportsToSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
   }
@@ -515,7 +540,10 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       email:       val.email?.trim() || null,
       phoneNumber: `${val.phoneCode}${val.phone.trim()}`,
       password:    val.password,
-      roleId:      val.roleId,
+      // roleId (val.roleId) is only ever used locally above to resolve
+      // selectedRole — the backend's createUser() resolves the role purely
+      // from roleType (a slug lookup) and never reads a roleId at creation,
+      // so it's never sent on the wire.
       roleType:    selectedRole?.role ?? null,
       bankId:      effectiveBankId ?? null,
       branchId:    effectiveBranchId,
@@ -523,6 +551,10 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       isLoanApprover: val.isLoanApprover,
       isKycApprover:  val.isKycApprover,
       isManager:      val.isManager,
+      // Same preferences.language slot the user's own Profile page later
+      // reads/writes via self-service — see auth.service.ts's login-time
+      // setLanguageState(user.preferences.language) for where this is applied.
+      preferences: { language: val.language },
     };
 
     // Platform-level (Super Admin) creation has no bank to scope the URL to —

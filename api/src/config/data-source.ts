@@ -28,6 +28,20 @@ import { TownEntity } from '../modules/geography/entities/town.entity';
 import { VillageEntity } from '../modules/geography/entities/village.entity';
 import { CurrencyEntity } from '../modules/currencies/entities/currency.entity';
 import { CustomFieldDefinitionEntity } from '../modules/custom-fields/entities/custom-field-definition.entity';
+import { ReferenceListEntryEntity } from '../modules/reference-data/entities/reference-list-entry.entity';
+import { PlatformLanguageEntity } from '../modules/platform-languages/entities/platform-language.entity';
+import { BankDepositRenewalScheduleEntity } from '../modules/accounting/entities/bank-deposit-renewal-schedule.entity';
+import { BankInterestScheduleEntity } from '../modules/accounting/entities/bank-interest-schedule.entity';
+import { ChatMessageEntity } from '../modules/chat/entities/chat-message.entity';
+import { DataAuditLogEntity } from '../modules/audit/entities/data-audit-log.entity';
+import { DepositRenewalRunEntity } from '../modules/accounting/entities/deposit-renewal-run.entity';
+import { InterestCreditingRunEntity } from '../modules/accounting/entities/interest-crediting-run.entity';
+import { LoanApprovalLimitEntity } from '../modules/loans/entities/loan-approval-limit.entity';
+import { NotificationEntity } from '../modules/notifications/entities/notification.entity';
+import { RecordLockEntity } from '../modules/record-locks/entities/record-lock.entity';
+import { SystemLogEntity } from '../modules/system-logs/entities/system-log.entity';
+import { TicketCommentEntity } from '../modules/tickets/entities/ticket-comment.entity';
+import { TicketEntity } from '../modules/tickets/entities/ticket.entity';
 
 config();
 
@@ -66,6 +80,20 @@ export const AppDataSource = new DataSource({
     VillageEntity,
     CurrencyEntity,
     CustomFieldDefinitionEntity,
+    ReferenceListEntryEntity,
+    PlatformLanguageEntity,
+    BankDepositRenewalScheduleEntity,
+    BankInterestScheduleEntity,
+    ChatMessageEntity,
+    DataAuditLogEntity,
+    DepositRenewalRunEntity,
+    InterestCreditingRunEntity,
+    LoanApprovalLimitEntity,
+    NotificationEntity,
+    RecordLockEntity,
+    SystemLogEntity,
+    TicketCommentEntity,
+    TicketEntity,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
   synchronize: false,

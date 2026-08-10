@@ -15,6 +15,7 @@ import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RecordLockService } from '../record-locks/record-lock.service';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 // Global-template roles (bankId null) carrying the `hierarchy.platformIdentity`
 // matrix flag are genuine platform identities, not org-chart roles a tenant
@@ -35,15 +36,65 @@ export class RolesService {
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
     private readonly recordLockService: RecordLockService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  /** Fire-and-forget System Log capture — mirrors the identical helper
+   * already proven in BranchesService/BankProductService/etc. */
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    context?: Record<string, unknown>;
+  }): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? null,
+        branchId: params.requester.branchId ?? null,
+        userId: params.requester.id,
+        statusCode: 403,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
+
+  /** TenantScope.assertBankAccess wrapped with System Log capture on the
+   * BOLA path — mirrors BranchesService.assertBankAccessLogged(). */
+  private assertBankAccessLogged(
+    user: UserEntity,
+    bankId: string | null,
+    context: string,
+    operation: string,
+  ) {
+    try {
+      TenantScope.assertBankAccess(user, bankId, context);
+    } catch (error) {
+      this.logSecurityEvent({
+        message: `Tenant bypass attempt: ${user.email} tried to act on a role belonging to another institution.`,
+        operation,
+        requester: user,
+        context: { attemptedRoleBankId: bankId },
+      });
+      throw error;
+    }
+  }
 
   // 📝 1. CREATE ROLE
   async create(dto: CreateRoleDto, user: UserEntity) {
     const isSuperAdmin = TenantScope.isPlatformUser(user);
 
-    // 🚀 FIXED: Actually invoke the privilege check before proceeding!
+    // Privilege-escalation check — high-value to log: this is someone trying
+    // to grant a permission they don't personally hold.
     if (dto.permissions) {
-      this.validatePrivilegeEscalation(user, dto.permissions);
+      this.validatePrivilegeEscalation(
+        user,
+        dto.permissions,
+        'RolesService.create',
+      );
     }
 
     const targetBankId = TenantScope.resolveBankScope(user, null);
@@ -175,22 +226,29 @@ export class RolesService {
     const isSuperAdmin = TenantScope.isPlatformUser(user);
 
     // 🛡️ BOLA Guard
-    TenantScope.assertBankAccess(
+    this.assertBankAccessLogged(
       user,
       role.bankId,
       'a role belonging to another institution',
+      'RolesService.update',
     );
 
     // 🛡️ System Role Guard
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
+      this.logSecurityEvent({
+        message: `${user.email} attempted to directly modify system role '${role.role}' without manageSystem authority.`,
+        operation: 'RolesService.update',
+        requester: user,
+        context: { roleId: id, roleSlug: role.role },
+      });
       throw new ForbiddenException(
         'System roles cannot be directly modified. Please duplicate this role instead.',
       );
     }
 
-    // 🚀 FIXED: Actively prevent privilege escalation during updates!
+    // Actively prevent privilege escalation during updates.
     if (dto.permissions) {
-      this.validatePrivilegeEscalation(user, dto.permissions);
+      this.validatePrivilegeEscalation(user, dto.permissions, 'RolesService.update');
     }
 
     const finalSlug = dto.slug ? dto.slug.toUpperCase().trim() : role.role;
@@ -222,6 +280,8 @@ export class RolesService {
         bankId: user.bankId,
         isSystemRole: false,
         permissions: this.mergePermissions(role.permissions, dto.permissions),
+        createdBy: user.id,
+        updatedBy: user.id,
       });
 
       const savedCustomRole = await this.roleRepo.save(customRole);
@@ -267,6 +327,7 @@ export class RolesService {
         incomingPermissions,
       );
     }
+    role.updatedBy = user.id;
 
     const saved = await this.roleRepo.save(role);
     await this.recordLockService.release('roles', id, user);
@@ -280,18 +341,31 @@ export class RolesService {
 
     const isSuperAdmin = TenantScope.isPlatformUser(user);
 
-    TenantScope.assertBankAccess(
+    this.assertBankAccessLogged(
       user,
       role.bankId,
       'a role belonging to another institution',
+      'RolesService.remove',
     );
 
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
+      this.logSecurityEvent({
+        message: `${user.email} attempted to delete system role '${role.role}' without manageSystem authority.`,
+        operation: 'RolesService.remove',
+        requester: user,
+        context: { roleId: id, roleSlug: role.role },
+      });
       throw new ForbiddenException(
         'Global and System templates cannot be deleted.',
       );
     }
     if (role.bankId === null && !isSuperAdmin) {
+      this.logSecurityEvent({
+        message: `${user.email} attempted to delete a platform-level global template role '${role.role}'.`,
+        operation: 'RolesService.remove',
+        requester: user,
+        context: { roleId: id, roleSlug: role.role },
+      });
       throw new ForbiddenException(
         'Global and System templates cannot be deleted.',
       );
@@ -355,6 +429,7 @@ export class RolesService {
   private validatePrivilegeEscalation(
     creator: UserEntity,
     requestedPermissions: any,
+    operation: string,
   ) {
     if (this.canGrantAnyPermission(creator)) return;
 
@@ -368,6 +443,12 @@ export class RolesService {
         actions as Record<string, boolean>,
       )) {
         if (isGranted === true && creatorResourcePerms[action] !== true) {
+          this.logSecurityEvent({
+            message: `Privilege escalation attempt: ${creator.email} tried to grant '${action}' access to '${resource}', which they don't personally hold.`,
+            operation,
+            requester: creator,
+            context: { resource, action },
+          });
           throw new ForbiddenException(
             `Privilege Escalation Detected: You cannot grant '${action}' access to '${resource}'.`,
           );
@@ -455,17 +536,25 @@ export class RolesService {
     const role = await this.roleRepo.findOne({ where: { id } });
     if (!role) throw new NotFoundException('Role not found.');
 
-    TenantScope.assertBankAccess(
+    this.assertBankAccessLogged(
       user,
       role.bankId,
       'a role belonging to another institution',
+      'RolesService.updateStatus',
     );
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
+      this.logSecurityEvent({
+        message: `${user.email} attempted to deactivate/activate system role '${role.role}' without manageSystem authority.`,
+        operation: 'RolesService.updateStatus',
+        requester: user,
+        context: { roleId: id, roleSlug: role.role },
+      });
       throw new ForbiddenException(
         'System roles cannot be deactivated. Please duplicate this role and modify the custom version instead.',
       );
     }
     role.isActive = dto.isActive;
+    role.updatedBy = user.id;
     return await this.roleRepo.save(role);
   }
 }

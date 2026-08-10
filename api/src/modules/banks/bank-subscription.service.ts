@@ -102,11 +102,18 @@ export interface PlatformBankBillingRow {
 }
 
 export interface PlatformBillingOverview {
+  // Platform-wide totals — always computed over EVERY bank regardless of
+  // search/pagination, so the KPI cards never shift as the admin searches
+  // or scrolls (matches how every other list page's summary tiles work).
   totalBanks: number;
   banksWithSubscription: number;
   totalChargedSoFar: number;
   totalProjectedRevenue: number;
+  // The current page of the (optionally search-filtered) per-bank table.
   banks: PlatformBankBillingRow[];
+  // How many banks match the current search (before pagination) — what
+  // app-record-count's "X of Y" should show, distinct from totalBanks.
+  filteredTotal: number;
 }
 
 /**
@@ -689,7 +696,11 @@ export class BankSubscriptionService {
    * flagged `hasSubscription: false`, so a platform owner can see the gap
    * rather than have them silently vanish from the report.
    */
-  async getPlatformBillingOverview(): Promise<PlatformBillingOverview> {
+  async getPlatformBillingOverview(
+    limit = 20,
+    offset = 0,
+    search?: string,
+  ): Promise<PlatformBillingOverview> {
     const monthStart = this.monthStart();
 
     const [banks, subscriptions, branchCounts, userCounts, tierCounts] =
@@ -806,12 +817,25 @@ export class BankSubscriptionService {
 
     rows.sort((a, b) => b.projectedTotal - a.projectedTotal);
 
+    // Search narrows the TABLE only — the KPI cards above stay platform-
+    // wide (computed over `rows`/`banks` before this filter), matching how
+    // search behaves on every other list page in the app.
+    const q = search?.trim().toLowerCase();
+    const filteredRows = q
+      ? rows.filter(
+          (r) =>
+            r.bankName.toLowerCase().includes(q) ||
+            (r.planName ?? '').toLowerCase().includes(q),
+        )
+      : rows;
+
     return {
       totalBanks: banks.length,
       banksWithSubscription,
       totalChargedSoFar: Math.round(totalChargedSoFar * 100) / 100,
       totalProjectedRevenue: Math.round(totalProjectedRevenue * 100) / 100,
-      banks: rows,
+      banks: filteredRows.slice(offset, offset + limit),
+      filteredTotal: filteredRows.length,
     };
   }
 

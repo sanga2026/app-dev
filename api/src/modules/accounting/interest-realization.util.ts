@@ -6,10 +6,7 @@ import {
 } from './entities/transaction.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { computeDepositAccrual } from './deposit-interest.util';
-import {
-  resolveLoanProduct,
-  computeAccrual,
-} from '../loans/loan-interest.util';
+import { computeAccrual } from '../loans/loan-interest.util';
 import { generateReference } from '../../common/utils/reference-generator.util';
 
 /**
@@ -189,8 +186,7 @@ export async function realizeLoanAccrual(
       interestAccrualFrequency: null,
     };
   }
-  const product = await resolveLoanProduct(manager, loan.productId);
-  const accrual = computeAccrual(loan, product, asOf);
+  const accrual = computeAccrual(loan, asOf);
   const delta = Number(
     (
       accrual.newInterestOutstanding - Number(loan.interestOutstanding ?? 0)
@@ -212,6 +208,6 @@ export async function realizeLoanAccrual(
       delta > 0
         ? accrual.newInterestOutstanding
         : Number(loan.interestOutstanding ?? 0),
-    interestAccrualFrequency: product?.interestAccrualFrequency ?? null,
+    interestAccrualFrequency: loan.interestAccrualFrequency ?? null,
   };
 }

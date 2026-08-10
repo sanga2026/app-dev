@@ -6,7 +6,7 @@ import { MessageService } from 'primeng/api';
 import { Router } from '@angular/router';
 import { Subject, interval } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
@@ -20,7 +20,7 @@ import { RecordLockService } from '../../../../../../shared/services/record-lock
 @Component({
   selector: 'app-role-general',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, ButtonComponent, ConfirmModalComponent, HasPermissionDirective, ToastModule, TooltipModule],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, HasPermissionDirective, ToastModule, TooltipModule],
   templateUrl: './role-general.component.html'
 })
 export class RoleGeneralComponent implements OnInit, OnChanges, OnDestroy {
@@ -177,11 +177,19 @@ private initForm() {
       .pipe(takeUntil(this.destroy$), finalize(() => this.isDeleting = false))
       .subscribe({
         next: () => {
-          this.messageService.add({ severity: 'success', summary: 'Terminated', detail: 'Role deleted successfully.' });
+          this.messageService.add({
+            severity: 'success',
+            summary: this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.TERMINATED_TITLE'),
+            detail: this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.DELETED'),
+          });
           this.router.navigate(['/banks', this.bankId], { queryParams: { tab: 'roles' } });
         },
         error: (err) => {
-          this.messageService.add({ severity: 'error', summary: 'Delete Failed', detail: err?.error?.message || 'Operation failed. Please try again.' });
+          this.messageService.add({
+            severity: 'error',
+            summary: this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.DELETE_FAILED_TITLE'),
+            detail: err?.error?.message || this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.DELETE_FAILED'),
+          });
           this.showDeleteModal = false;
         }
       });

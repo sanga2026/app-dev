@@ -3,13 +3,13 @@
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-bold text-slate-900 dark:text-white">Currencies</h1>
-      <p class="text-sm text-slate-400 mt-0.5">Manage ISO 4217 currencies supported across the platform</p>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'CURRENCIES_PAGE.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">{{ 'CURRENCIES_PAGE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['currencies', 'create']">
-      <button type="button" (click)="openDialog()"
+      <button type="button" (click)="openCreateDialog()"
               class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> Add Currency
+        <i class="pi pi-plus text-xs"></i> {{ 'CURRENCIES_PAGE.ADD_BUTTON' | translate }}
       </button>
     </ng-container>
   </div>
@@ -19,7 +19,7 @@
     <div class="relative flex-1">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="applyFilter()"
-             placeholder="Search by code, name or symbol..."
+             [placeholder]="'CURRENCIES_PAGE.SEARCH_PLACEHOLDER' | translate"
              style="padding-left:2.5rem!important"
              class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
@@ -28,13 +28,13 @@
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> Clear Filters
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'CURRENCIES_PAGE.CLEAR_FILTERS' | translate }}
     </button>
   </div>
 
   <!-- Status filter — its own row below the search row. -->
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
     <button *ngFor="let f of statusFilters" type="button"
             (click)="activeStatus = f.value; applyFilter()"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -51,39 +51,40 @@
   <!-- Table -->
   <div *ngIf="!loading()" class="card overflow-hidden">
     <div *ngIf="filtered().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="filtered().length" [total]="all().length"></app-record-count>
+      <app-record-count [loaded]="(filtered() | slice:0:visibleCount).length" [total]="filtered().length"></app-record-count>
     </div>
+    <div #currenciesScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
-          <th>Code</th>
-          <th>Name</th>
-          <th>Symbol</th>
-          <th>Decimals</th>
-          <th>Status</th>
-          <th></th>
+          <th>{{ 'CURRENCIES_PAGE.COL_CODE' | translate }}</th>
+          <th>{{ 'CURRENCIES_PAGE.COL_SYMBOL' | translate }}</th>
+          <th>{{ 'CURRENCIES_PAGE.COL_DECIMALS' | translate }}</th>
+          <th>{{ 'CURRENCIES_PAGE.COL_STATUS' | translate }}</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngIf="filtered().length === 0">
-          <td colspan="6" class="py-16 text-center">
+          <td colspan="4" class="py-16 text-center">
             <i class="pi pi-dollar text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">No currencies found</p>
+            <p class="font-bold text-slate-500">{{ 'CURRENCIES_PAGE.EMPTY' | translate }}</p>
           </td>
         </tr>
-        <tr *ngFor="let c of filtered()"
-            class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
+        <tr *ngFor="let c of filtered() | slice:0:visibleCount" (click)="openManageDialog(c)"
+            class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group">
 
-          <td><span class="font-mono font-black text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg text-sm">{{ c.code }}</span></td>
-          <td class="font-semibold text-slate-900 dark:text-white">{{ c.name }}</td>
+          <td>
+            <span class="font-mono font-black text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg text-sm">{{ c.code }}</span>
+            <span class="font-semibold text-slate-900 dark:text-white ml-2">{{ resolveLabel(c) }}</span>
+          </td>
           <td class="text-2xl font-bold text-slate-700 dark:text-slate-300">{{ c.symbol }}</td>
           <td class="text-slate-500 text-sm font-mono">{{ c.decimalPlaces }}</td>
 
-          <!-- Status toggle -->
+          <!-- Status toggle + row delete -->
           <td (click)="$event.stopPropagation()">
             <div class="flex items-center gap-2.5">
               <ng-container *appHasPermission="['currencies', 'update']">
-                <button type="button" (click)="toggleStatus(c)" [disabled]="c.isUpdating"
+                <button type="button" (click)="toggleStatus(c, $event)" [disabled]="c.isUpdating"
                         class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-60"
                         [class.bg-green-500]="c.isActive" [class.dark:bg-green-600]="c.isActive"
                         [class.bg-slate-300]="!c.isActive" [class.dark:bg-slate-700]="!c.isActive">
@@ -96,129 +97,245 @@
               <span class="text-[10px] font-bold uppercase tracking-widest w-16"
                     [class.text-green-600]="c.isActive" [class.dark:text-green-400]="c.isActive"
                     [class.text-slate-400]="!c.isActive">
-                {{ c.isActive ? 'Active' : 'Inactive' }}
+                {{ (c.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
-            </div>
-          </td>
-
-          <!-- Actions -->
-          <td class="text-right" (click)="$event.stopPropagation()">
-            <div class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <ng-container *appHasPermission="['currencies', 'update']">
-                <button type="button" (click)="openDialog(c)"
-                        class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
-                  <i class="pi pi-pencil text-sm"></i>
-                </button>
-              </ng-container>
-              <ng-container *appHasPermission="['currencies', 'delete']">
-                <button type="button" (click)="confirmDelete(c)"
-                        class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
-                  <i class="pi pi-trash text-sm"></i>
-                </button>
-              </ng-container>
+              <div class="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <ng-container *appHasPermission="['currencies', 'delete']">
+                  <button type="button" (click)="confirmDelete(c)"
+                          class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
+                    <i class="pi pi-trash text-sm"></i>
+                  </button>
+                </ng-container>
+                <i class="pi pi-chevron-right text-slate-300 dark:text-slate-600 text-xs"></i>
+              </div>
             </div>
           </td>
         </tr>
       </tbody>
     </table>
+    <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="currenciesScrollBox" (scrolled)="loadMoreVisible()"
+         class="min-h-[24px]"></div>
+    </div>
   </div>
 </div>
 
-<!-- Create / Edit Modal -->
-<p-dialog [(visible)]="showDialog" [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '520px', maxWidth: '98vw' }"
+<!-- Create Currency Modal — minimal: code/symbol/decimals + the default
+     language's name only. Every other language's name is added afterward
+     from the currency's own Manage modal. -->
+<p-dialog [(visible)]="showCreateDialog" [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '480px', maxWidth: '98vw' }"
           [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div *ngIf="showDialog"
-       class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
+  <div *ngIf="showCreateDialog && createForm"
+       class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden animate-scale-in">
 
-    <!-- Modal header -->
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-dollar text-primary-600 dark:text-primary-400"></i>
         </div>
-        <div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ editing ? 'Edit Currency' : 'Add Currency' }}</h3>
-          <p class="text-xs text-slate-400">{{ editing ? editing.code + ' · ' + editing.name : 'ISO 4217 currency' }}</p>
-        </div>
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ 'CURRENCIES_PAGE.CREATE_TITLE' | translate }}</h3>
       </div>
-      <button (click)="showDialog = false"
+      <button (click)="showCreateDialog = false"
               class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
         <i class="pi pi-times text-sm"></i>
       </button>
     </div>
 
-    <!-- Form -->
-    <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-4 max-h-[70vh] overflow-y-auto modal-scrollbar">
-
+    <form [formGroup]="createForm" (ngSubmit)="saveCreate()" class="p-6 space-y-4">
       <div class="grid grid-cols-3 gap-4">
         <div class="form-group !mb-0">
-          <label>Code <span class="text-red-500">*</span> <span class="text-[10px] text-slate-400 font-normal ml-1">ISO 3-letter</span></label>
-          <input type="text" formControlName="code" placeholder="INR" maxlength="3"
-                 style="text-transform:uppercase"
-                 [class.!opacity-50]="!!editing" [attr.readonly]="!!editing ? true : null"
-                 [class.border-red-400]="isInvalid('code')" />
-          <p *ngIf="isInvalid('code')" class="text-xs text-red-500 mt-1">{{ errorMsg('code', 'Code') }}</p>
+          <label>{{ 'CURRENCIES_PAGE.FIELD_CODE' | translate }} <span class="text-red-500">*</span> <span class="text-[10px] text-slate-400 font-normal ml-1">{{ 'CURRENCIES_PAGE.FIELD_CODE_HINT' | translate }}</span></label>
+          <input type="text" formControlName="code" placeholder="INR" maxlength="3" style="text-transform:uppercase"
+                 [class.border-red-400]="isInvalid(createForm, 'code')" />
+          <p *ngIf="isInvalid(createForm, 'code')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'code', 'Code') }}</p>
         </div>
         <div class="form-group !mb-0">
-          <label>Symbol <span class="text-red-500">*</span></label>
+          <label>{{ 'CURRENCIES_PAGE.FIELD_SYMBOL' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="symbol" placeholder="₹" maxlength="10"
-                 [class.border-red-400]="isInvalid('symbol')" />
-          <p *ngIf="isInvalid('symbol')" class="text-xs text-red-500 mt-1">{{ errorMsg('symbol', 'Symbol') }}</p>
+                 [class.border-red-400]="isInvalid(createForm, 'symbol')" />
+          <p *ngIf="isInvalid(createForm, 'symbol')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'symbol', 'Symbol') }}</p>
         </div>
         <div class="form-group !mb-0">
-          <label>Decimals</label>
+          <label>{{ 'CURRENCIES_PAGE.FIELD_DECIMALS' | translate }}</label>
           <input type="number" formControlName="decimalPlaces" min="0" max="6" placeholder="2" />
         </div>
       </div>
 
       <div class="form-group !mb-0">
-        <label>Name <span class="text-red-500">*</span></label>
-        <input type="text" formControlName="name" placeholder="Indian Rupee"
-               [class.border-red-400]="isInvalid('name')" />
-        <p *ngIf="isInvalid('name')" class="text-xs text-red-500 mt-1">{{ errorMsg('name', 'Name') }}</p>
+        <label>{{ 'CURRENCIES_PAGE.FIELD_NAME' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" formControlName="text" placeholder="Indian Rupee"
+               [class.border-red-400]="isInvalid(createForm, 'text')" />
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'CURRENCIES_PAGE.CREATE_HINT' | translate }}</p>
+        <p *ngIf="isInvalid(createForm, 'text')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'text', 'Name') }}</p>
       </div>
 
-      <div *ngIf="editing" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-        <p-inputSwitch formControlName="isActive"></p-inputSwitch>
-        <div>
-          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">Active</p>
-          <p class="text-[11px] text-slate-400">Inactive currencies are hidden from dropdowns</p>
-        </div>
-      </div>
-
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
-        <button type="submit" [disabled]="saving() || form.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
+      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 -mx-6 px-6 pb-1 mt-2">
+        <button type="button" (click)="showCreateDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
+        <button type="submit" [disabled]="saving() || createForm.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
           <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
           <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-          {{ saving() ? 'Saving...' : 'Save Currency' }}
+          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'CURRENCIES_PAGE.SAVE_BUTTON') | translate }}
         </button>
       </div>
     </form>
   </div>
 </p-dialog>
 
-<!-- Delete Confirmation -->
+<!-- Manage Currency Modal — opened by clicking a row. Symbol/Decimals plus
+     a real list of this currency's language names (add/edit/remove one at
+     a time), replacing the old one-form-single-name layout. -->
+<p-dialog [(visible)]="showManageDialog" [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '600px', maxWidth: '98vw', maxHeight: '92vh' }"
+          [showHeader]="false" contentStyleClass="p-0 bg-transparent" (onHide)="closeManageDialog()">
+  <div *ngIf="showManageDialog && managingEntry as entry"
+       class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden animate-scale-in"
+       style="max-height:88vh">
+
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+          <i class="pi pi-dollar text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-bold text-slate-900 dark:text-white text-base font-mono">{{ entry.code }}</h3>
+          <p class="text-xs text-slate-400">{{ 'CURRENCIES_PAGE.MANAGE_SUBTITLE' | translate }}</p>
+        </div>
+      </div>
+      <button (click)="closeManageDialog()"
+              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <div class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-5">
+
+      <!-- Symbol + Decimals -->
+      <div class="flex items-end gap-2">
+        <div class="form-group !mb-0 flex-1">
+          <label>{{ 'CURRENCIES_PAGE.FIELD_SYMBOL' | translate }}</label>
+          <input type="text" [(ngModel)]="managingSymbol" [ngModelOptions]="{standalone:true}" maxlength="10" />
+        </div>
+        <div class="form-group !mb-0 flex-1">
+          <label>{{ 'CURRENCIES_PAGE.FIELD_DECIMALS' | translate }}</label>
+          <input type="number" [(ngModel)]="managingDecimalPlaces" [ngModelOptions]="{standalone:true}" min="0" max="6" />
+        </div>
+        <button type="button" (click)="saveBasics()" [disabled]="savingBasics() || (managingSymbol === entry.symbol && managingDecimalPlaces === entry.decimalPlaces)"
+                class="btn-secondary px-4 py-2 text-sm gap-2 shrink-0">
+          <i *ngIf="savingBasics()" class="pi pi-spin pi-spinner text-xs"></i>
+          <i *ngIf="!savingBasics()" class="pi pi-check text-xs"></i>
+          {{ 'CURRENCIES_PAGE.SAVE_BASICS_BUTTON' | translate }}
+        </button>
+      </div>
+
+      <!-- Language names -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'CURRENCIES_PAGE.LANGUAGE_NAMES_TITLE' | translate }}</p>
+          <ng-container *appHasPermission="['currencies', 'update']">
+            <button type="button" (click)="openAddLangForm()" [disabled]="availableLanguagesToAdd().length === 0"
+                    class="text-xs font-bold text-primary-600 hover:text-primary-700 dark:text-primary-400 disabled:opacity-40 disabled:hover:text-primary-600 flex items-center gap-1">
+              <i class="pi pi-plus text-[10px]"></i> {{ 'CURRENCIES_PAGE.ADD_LANGUAGE_BUTTON' | translate }}
+            </button>
+          </ng-container>
+        </div>
+        <p *ngIf="availableLanguagesToAdd().length === 0" class="text-[11px] text-slate-400 mb-2">
+          {{ 'CURRENCIES_PAGE.ALL_LANGUAGES_ADDED' | translate }}
+        </p>
+
+        <!-- Add/Edit sub-form -->
+        <div *ngIf="showLangForm" class="rounded-xl border border-primary-200 dark:border-primary-800/50 bg-primary-50/50 dark:bg-primary-900/10 p-3 mb-3 space-y-3 animate-fade-in-up">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="form-group !mb-0">
+              <label>{{ 'CURRENCIES_PAGE.FIELD_LANGUAGE' | translate }}</label>
+              <select [(ngModel)]="langFormCode" [ngModelOptions]="{standalone:true}" [disabled]="langFormMode === 'edit'">
+                <ng-container *ngIf="langFormMode === 'add'">
+                  <option *ngFor="let l of availableLanguagesToAdd()" [value]="l.code">{{ l.name }} ({{ l.nativeName }})</option>
+                </ng-container>
+                <option *ngIf="langFormMode === 'edit'" [value]="langFormCode">
+                  {{ languages().find(l => l.code === langFormCode)?.name }} ({{ languages().find(l => l.code === langFormCode)?.nativeName }})
+                </option>
+              </select>
+            </div>
+            <div class="form-group !mb-0">
+              <label>{{ 'CURRENCIES_PAGE.FIELD_NAME' | translate }} <span class="text-red-500">*</span></label>
+              <input type="text" [(ngModel)]="langFormText" [ngModelOptions]="{standalone:true}" (keyup.enter)="saveLangForm()" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" (click)="cancelLangForm()" class="btn-secondary px-3 py-1.5 text-xs">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
+            <button type="button" (click)="saveLangForm()" [disabled]="savingLabel() || !langFormText.trim()" class="btn-primary px-4 py-1.5 text-xs gap-1.5">
+              <i *ngIf="savingLabel()" class="pi pi-spin pi-spinner text-[10px]"></i>
+              <i *ngIf="!savingLabel()" class="pi pi-check text-[10px]"></i>
+              {{ (langFormMode === 'add' ? 'CURRENCIES_PAGE.ADD_LANGUAGE_BUTTON' : 'CURRENCIES_PAGE.SAVE_BASICS_BUTTON') | translate }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Existing language names -->
+        <div class="space-y-2">
+          <div *ngFor="let row of languageRows()"
+               class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 transition-colors">
+            <div class="w-16 shrink-0">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ row.code }}</span>
+              <span *ngIf="row.isDefault" class="block text-[9px] font-bold text-primary-500 uppercase tracking-widest">{{ 'CURRENCIES_PAGE.DEFAULT_LANGUAGE_BADGE' | translate }}</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate" [title]="row.text">{{ row.text }}</p>
+              <p class="text-[10px] text-slate-400">{{ row.name }} <span *ngIf="row.nativeName">({{ row.nativeName }})</span></p>
+            </div>
+            <ng-container *appHasPermission="['currencies', 'update']">
+              <button type="button" (click)="openEditLangForm(row)"
+                      class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 shrink-0">
+                <i class="pi pi-pencil text-sm"></i>
+              </button>
+            </ng-container>
+            <ng-container *appHasPermission="['currencies', 'update']">
+              <button type="button" (click)="confirmDeleteLanguage(row)" [disabled]="row.isDefault"
+                      [title]="row.isDefault ? ('CURRENCIES_PAGE.CANNOT_REMOVE_DEFAULT_HINT' | translate) : ''"
+                      class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 shrink-0">
+                <i class="pi pi-trash text-sm"></i>
+              </button>
+            </ng-container>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+      <button type="button" (click)="closeManageDialog()" class="btn-secondary px-4 py-2 text-sm">{{ 'CURRENCIES_PAGE.CLOSE_BUTTON' | translate }}</button>
+    </div>
+  </div>
+</p-dialog>
+
+<!-- Remove-one-language confirmation -->
+<app-confirm-modal
+  [(visible)]="showDeleteLanguageModal"
+  [isProcessing]="deleting()"
+  [title]="'CURRENCIES_PAGE.DELETE_LANGUAGE_TITLE' | translate"
+  [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
+  (confirm)="executeDeleteLanguage()">
+  {{ 'CURRENCIES_PAGE.DELETE_LANGUAGE_BODY' | translate: { language: deletingLangLabel, code: managingEntry?.code } }}
+</app-confirm-modal>
+
+<!-- Delete entire currency confirmation -->
 <app-confirm-modal
   [(visible)]="showDeleteModal"
   [isProcessing]="deleting()"
-  title="Delete Currency?"
-  confirmText="Delete"
-  processingText="Deleting..."
+  [title]="'CURRENCIES_PAGE.DELETE_CURRENCY_TITLE' | translate"
+  [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
   (confirm)="executeDelete()">
-  Are you sure you want to delete currency
-  <strong>{{ deletingItem?.code }}</strong> ({{ deletingItem?.name }})?
-  This action cannot be undone.
+  {{ 'CURRENCIES_PAGE.DELETE_CURRENCY_BODY' | translate: { code: deletingItem?.code, name: (deletingItem ? resolveLabel(deletingItem) : '') } }}
 </app-confirm-modal>
 
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Disable Currency?' : 'Enable Currency?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Disable' : 'Yes, Enable'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_TITLE' : 'CURRENCIES_PAGE.ENABLE_TITLE') | translate"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_CONFIRM' : 'CURRENCIES_PAGE.ENABLE_CONFIRM') | translate"
+  [processingText]="'CURRENCIES_PAGE.STATUS_UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'disable' : 'enable' }} <strong>{{ pendingStatusToggle?.code }}</strong> ({{ pendingStatusToggle?.name }})?
+  {{ (pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_MESSAGE' : 'CURRENCIES_PAGE.ENABLE_MESSAGE') | translate: { code: pendingStatusToggle?.code, name: (pendingStatusToggle ? resolveLabel(pendingStatusToggle) : '') } }}
 </app-confirm-modal>

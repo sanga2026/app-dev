@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DialogModule } from 'primeng/dialog';
 import { timeUntil } from '../../../utils/format.util';
 
@@ -43,6 +43,7 @@ export class InterestApplyModalComponent implements OnChanges {
 
   private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
+  private translate = inject(TranslateService);
   readonly timeUntil = timeUntil;
 
   applying = false;
@@ -93,7 +94,7 @@ export class InterestApplyModalComponent implements OnChanges {
       },
       error: (err) => {
         this.applying = false;
-        this.error = err?.error?.message || 'Failed to apply interest.';
+        this.error = err?.error?.message || this.translate.instant('INTEREST_APPLY_MODAL.APPLY_FAILED');
         this.cdr.detectChanges();
       },
     });

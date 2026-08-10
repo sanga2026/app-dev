@@ -13,6 +13,7 @@ import { RealtimeGateway } from '../../common/realtime/realtime.gateway';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { SendChatMessageDto } from './dto/send-chat-message.dto';
 import { UpdateChatPreferencesDto } from './dto/update-chat-preferences.dto';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 export interface ChatContact {
   id: string;
@@ -60,7 +61,31 @@ export class ChatService {
     private readonly userRepo: Repository<UserEntity>,
     private readonly gateway: RealtimeGateway,
     private readonly globalSettings: GlobalSettingsService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  /** Fire-and-forget System Log capture — mirrors the identical helper
+   * already proven in BranchesService/RolesService/TicketsService/etc. */
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    context?: Record<string, unknown>;
+  }): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? null,
+        branchId: params.requester.branchId ?? null,
+        userId: params.requester.id,
+        statusCode: 403,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
 
   // A plain `string | null` read of user.bankId doesn't narrow across the
   // await boundaries below, so every method that needs a guaranteed bankId
@@ -88,6 +113,12 @@ export class ChatService {
       throw new NotFoundException('That colleague could not be found.');
     }
     if (other.bankId !== bankId) {
+      this.logSecurityEvent({
+        message: `Tenant bypass attempt: ${user.email} tried to open a chat with a user outside their own bank.`,
+        operation: 'ChatService.assertSameBank',
+        requester: user,
+        context: { targetUserId: other.id, targetBankId: other.bankId },
+      });
       throw new ForbiddenException(
         'Access Denied: You can only chat with colleagues at your own bank.',
       );
@@ -371,6 +402,7 @@ export class ChatService {
     }
     message.message = newText.trim();
     message.editedAt = new Date();
+    message.updatedBy = user.id;
     const saved = await this.repo.save(message);
 
     this.gateway.emitToUser(message.recipientId, 'chat:message-updated', saved);
@@ -387,6 +419,7 @@ export class ChatService {
       message.isDeleted = true;
       message.message = null;
       message.attachments = [];
+      message.updatedBy = user.id;
       await this.repo.save(message);
     }
 

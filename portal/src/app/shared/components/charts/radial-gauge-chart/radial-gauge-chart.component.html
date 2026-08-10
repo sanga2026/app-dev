@@ -1,0 +1,7 @@
+    <div class="relative">
+      <div *ngIf="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-xl">
+        <i class="pi pi-spin pi-spinner text-xl text-primary-500"></i>
+      </div>
+      <div #chartEl></div>
+      <p *ngIf="label" class="text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest -mt-2">{{ label }}</p>
+    </div>

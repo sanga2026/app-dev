@@ -76,12 +76,60 @@ export async function resolveLoanProduct(
   return null;
 }
 
+// A DAILY or WEEKLY-accrual LOAN product is inherently a short-cycle/
+// frequent-collection facility (microfinance-style), so its tenure is
+// entered and stored in that SAME unit (days / weeks), not months — unlike
+// a DAILY/WEEKLY-COMPOUNDING deposit (a daily-compounding FD is still
+// normally a multi-month product, so deposit tenure always stays in months
+// regardless of compounding frequency). Only ever pass a LOAN-category
+// product's frequency field here.
+export type LoanTenureUnit = 'DAYS' | 'WEEKS' | 'MONTHS';
+
+export function getLoanTenureUnit(
+  accrualFrequency: string | null | undefined,
+): LoanTenureUnit {
+  if (accrualFrequency === 'DAILY') return 'DAYS';
+  if (accrualFrequency === 'WEEKLY') return 'WEEKS';
+  return 'MONTHS';
+}
+
+const MS_PER_DAY = 86400000;
+
+// THE single place a loan's due date is computed — used identically by the
+// real disbursement code (maker-checker.service.ts) and the account-product
+// simulator (interest-simulation.util.ts), so the two can never drift the
+// way the rest of this feature's accrual math used to before this session's
+// earlier fix. `tenureValue` is `loan.tenureMonths`/`input.tenureMonths` —
+// despite the property name, its actual UNIT depends on accrualFrequency
+// (see getLoanTenureUnit()): DAYS/WEEKS use a flat MS_PER_DAY multiple
+// (preserving disbursedAt's own time-of-day), MONTHS uses real calendar-
+// month arithmetic (truncated to local midnight).
+export function computeLoanDueDate(
+  disbursedAt: Date,
+  tenureValue: number | null | undefined,
+  accrualFrequency: string | null | undefined,
+): Date | null {
+  if (!tenureValue) return null;
+  const unit = getLoanTenureUnit(accrualFrequency);
+  if (unit === 'DAYS') {
+    return new Date(disbursedAt.getTime() + tenureValue * MS_PER_DAY);
+  }
+  if (unit === 'WEEKS') {
+    return new Date(disbursedAt.getTime() + tenureValue * 7 * MS_PER_DAY);
+  }
+  return new Date(
+    disbursedAt.getFullYear(),
+    disbursedAt.getMonth() + tenureValue,
+    disbursedAt.getDate(),
+  );
+}
+
 // DAILY/WEEKLY count every elapsed day/week; MONTHLY/QUARTERLY only count
 // once a WHOLE period has elapsed (no proration for partial periods) —
 // mirrors how most Indian retail loans actually bill interest. A 30/90-day
 // approximation is used for MONTHLY/QUARTERLY, consistent with this app's
 // existing precision choices elsewhere (no calendar-month arithmetic).
-const PERIOD_DAYS: Record<string, number> = {
+export const PERIOD_DAYS: Record<string, number> = {
   DAILY: 1,
   WEEKLY: 7,
   MONTHLY: 30,
@@ -107,13 +155,21 @@ export interface AccrualResult {
 // loan.principalOutstanding != null themselves — legacy loans predating
 // this model have no anchor to accrue from.
 //
+// Reads interestAccrualFrequency/accrualTimingMode/penalInterestRate off
+// the LOAN itself (locked at disbursement — see the entity's field
+// comments), never off a live-resolved product — a bank editing the
+// product's frequency/timing/penalty after loans are already disbursed
+// under it must not retroactively change their terms. Only the (rare)
+// pre-fix loan with these columns still null falls back to the historical
+// defaults below.
+//
 // Penalty interest: once loan.dueDate has passed with principal still
-// outstanding, product.penalInterestRate (if configured) is added on top
-// of the base rate for every accrual period from that point on. A period
-// that straddles the due date is split at the boundary — periods that
-// started before the due date still cost the base rate; only periods
-// starting on/after it cost base+penalty. Loans/products predating this
-// feature (dueDate or penalInterestRate null) behave exactly as before.
+// outstanding, loan.penalInterestRate (if configured) is added on top of
+// the base rate for every accrual period from that point on. A period that
+// straddles the due date is split at the boundary — periods that started
+// before the due date still cost the base rate; only periods starting
+// on/after it cost base+penalty. Loans predating this feature (dueDate or
+// penalInterestRate null) behave exactly as before.
 export function computeAccrual(
   loan: Pick<
     LoanApplicationEntity,
@@ -122,16 +178,16 @@ export function computeAccrual(
     | 'interestRate'
     | 'lastInterestAccrualDate'
     | 'dueDate'
+    | 'interestAccrualFrequency'
+    | 'accrualTimingMode'
+    | 'penalInterestRate'
   >,
-  product: Pick<
-    LoanProductConfig,
-    'interestAccrualFrequency' | 'accrualTimingMode' | 'penalInterestRate'
-  > | null,
   asOf: Date,
 ): AccrualResult {
-  const frequency = product?.interestAccrualFrequency ?? 'MONTHLY';
+  const frequency = loan.interestAccrualFrequency ?? 'MONTHLY';
   const periodDays = PERIOD_DAYS[frequency] ?? PERIOD_DAYS.MONTHLY;
-  const mode: AccrualTimingMode = product?.accrualTimingMode ?? 'ROLLING_24H';
+  const mode: AccrualTimingMode =
+    (loan.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H';
 
   const principal = Number(loan.principalOutstanding ?? 0);
   const currentInterest = Number(loan.interestOutstanding ?? 0);
@@ -139,7 +195,7 @@ export function computeAccrual(
     ? new Date(loan.lastInterestAccrualDate)
     : asOf;
   const baseAnnualRate = Number(loan.interestRate ?? 0);
-  const penaltyRate = Number(product?.penalInterestRate ?? 0);
+  const penaltyRate = Number(loan.penalInterestRate ?? 0);
 
   const { elapsedPeriods, newAnchor, nextBoundaryAt } = resolveElapsedPeriods(
     anchor,
@@ -199,4 +255,26 @@ export function computeAccrual(
     newLastAccrualDate: newAnchor,
     nextAccrualAt: nextBoundaryAt,
   };
+}
+
+// Standard reducing-balance amortization formula. This app's actual
+// repayment model is flexible/interest-accrual (see computeAccrual above),
+// not fixed monthly installments — this is purely the INDICATIVE EMI shown
+// on the loan detail/list pages so a customer/officer has a reference
+// figure, not a persisted repayment schedule. Returns null when either
+// input needed to compute one isn't known yet (unset tenure/rate), rather
+// than a misleading 0.
+export function computeIndicativeEmi(
+  principal: number,
+  annualRatePercent: number | null,
+  tenureMonths: number | null,
+): number | null {
+  if (!tenureMonths || tenureMonths <= 0 || !(principal > 0)) return null;
+  const monthlyRate = Number(annualRatePercent ?? 0) / 100 / 12;
+  if (monthlyRate <= 0) {
+    return Number((principal / tenureMonths).toFixed(2));
+  }
+  const factor = Math.pow(1 + monthlyRate, tenureMonths);
+  const emi = (principal * monthlyRate * factor) / (factor - 1);
+  return Number(emi.toFixed(2));
 }

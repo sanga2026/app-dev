@@ -1,10 +1,10 @@
 <div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
 
   <div>
-    <h1 class="text-xl font-black text-slate-900 dark:text-white">System Logs</h1>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">Every system failure, backend error, and interrupted service across the whole platform — in one place, so it can be acted on.</p>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="isBankTier">System failures and errors across every branch in your bank.</p>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">System failures and errors for your branch.</p>
+    <h1 class="text-xl font-black text-slate-900 dark:text-white">{{ 'SYSTEM_LOGS.TITLE' | translate }}</h1>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">{{ 'SYSTEM_LOGS.SUBTITLE_PLATFORM' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BANK' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BRANCH' | translate }}</p>
   </div>
 
   <!-- Filters — search + dropdowns row, then pills row below (standard
@@ -13,20 +13,20 @@
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
       <div class="relative xl:col-span-1">
         <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-        <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" placeholder="Search message or reason…"
+        <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" [placeholder]="'SYSTEM_LOGS.SEARCH_PLACEHOLDER' | translate"
                style="padding-left: 2.5rem !important"
                class="w-full pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
       </div>
       <select [(ngModel)]="filterCategory" (ngModelChange)="onFilterChange()"
               class="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40">
-        <option [ngValue]="null">All Categories</option>
-        <option *ngFor="let c of categories" [ngValue]="c.value">{{ c.label }}</option>
+        <option [ngValue]="null">{{ 'SYSTEM_LOGS.ALL_CATEGORIES' | translate }}</option>
+        <option *ngFor="let c of categories" [ngValue]="c.value">{{ c.label | translate }}</option>
       </select>
       <select [(ngModel)]="filterResolved" (ngModelChange)="onFilterChange()"
               class="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40">
-        <option value="">All</option>
-        <option value="false">Unresolved</option>
-        <option value="true">Resolved</option>
+        <option value="">{{ 'SYSTEM_LOGS.ALL_STATUS' | translate }}</option>
+        <option value="false">{{ 'SYSTEM_LOGS.UNRESOLVED' | translate }}</option>
+        <option value="true">{{ 'SYSTEM_LOGS.RESOLVED' | translate }}</option>
       </select>
       <div class="grid grid-cols-2 gap-2">
         <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
@@ -37,8 +37,8 @@
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" *ngIf="isPlatformTier">
-      <app-bank-filter [selectedBankId]="filterBankId" (selectedBankIdChange)="onBankFilterChange($event)" placeholder="All Banks"></app-bank-filter>
-      <app-branch-filter [bankId]="filterBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" placeholder="All Branches"></app-branch-filter>
+      <app-bank-filter [selectedBankId]="filterBankId" (selectedBankIdChange)="onBankFilterChange($event)" [placeholder]="'SYSTEM_LOGS.ALL_BANKS' | translate"></app-bank-filter>
+      <app-branch-filter [bankId]="filterBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" [placeholder]="'SYSTEM_LOGS.ALL_BRANCHES' | translate"></app-branch-filter>
     </div>
 
     <!-- Severity pills -->
@@ -48,17 +48,17 @@
               [class.bg-slate-800]="!filterSeverity" [class.text-white]="!filterSeverity"
               [class.dark:bg-slate-200]="!filterSeverity" [class.dark:text-slate-900]="!filterSeverity"
               [class.bg-slate-100]="filterSeverity" [class.dark:bg-slate-800]="filterSeverity" [class.text-slate-500]="filterSeverity">
-        All Severities
+        {{ 'SYSTEM_LOGS.ALL_SEVERITIES' | translate }}
       </button>
       <button type="button" *ngFor="let s of severities" (click)="filterSeverity = s; onFilterChange()"
               class="px-3 py-1.5 rounded-full text-xs font-bold transition-all border-2"
               [class]="filterSeverity === s ? severityStyle[s] + ' border-current' : 'bg-transparent text-slate-400 border-transparent hover:text-slate-600'">
-        {{ s }}
+        {{ severityLabelKey[s] | translate }}
       </button>
       <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
               class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400
                      hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all ml-auto">
-        <i class="pi pi-filter-slash text-[10px]"></i> Clear Filters
+        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'SYSTEM_LOGS.CLEAR_FILTERS' | translate }}
       </button>
     </div>
   </div>
@@ -67,57 +67,67 @@
 
   <app-empty-state *ngIf="!loading && logs.length === 0"
                    icon="pi-check-circle"
-                   title="No log entries"
-                   message="Nothing matches these filters — widen the date range or clear a filter. A clean slate here is a good sign.">
+                   [title]="'SYSTEM_LOGS.EMPTY_TITLE' | translate"
+                   [message]="'SYSTEM_LOGS.EMPTY_MESSAGE' | translate">
   </app-empty-state>
 
   <!-- Table -->
   <div *ngIf="logs.length > 0" class="card overflow-hidden">
     <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 dark:border-slate-800">
-      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Log Entries</p>
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'SYSTEM_LOGS.LOG_ENTRIES' | translate }}</p>
       <app-record-count [loaded]="logs.length" [total]="total"></app-record-count>
     </div>
-    <div class="overflow-x-auto max-h-[32rem] overflow-y-auto" appInfiniteScroll [scrollDisabled]="loading || !hasMore" (scrolled)="loadMore()">
+    <!-- Independent scroll region — this table scrolls on its own (sticky
+         header) instead of growing the whole page as more pages load in.
+         #logsScrollBox is handed to the infinite-scroll sentinel below as
+         its intersection root so "load more" triggers off scrolling THIS
+         box, not the page (previously the directive sat on this container
+         itself rather than a bottom sentinel, so it fired on load instead
+         of on scroll — this is the fix). -->
+    <div #logsScrollBox class="overflow-x-auto max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">
-        <thead>
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
           <tr>
-            <th>Severity</th>
-            <th>Message</th>
-            <th>Operation</th>
-            <th>Bank / Branch</th>
-            <th>When</th>
-            <th>Status</th>
+            <th>{{ 'SYSTEM_LOGS.TABLE.SEVERITY' | translate }}</th>
+            <th>{{ 'SYSTEM_LOGS.TABLE.MESSAGE' | translate }}</th>
+            <th>{{ 'SYSTEM_LOGS.TABLE.OPERATION' | translate }}</th>
+            <th>{{ 'SYSTEM_LOGS.TABLE.BANK_BRANCH' | translate }}</th>
+            <th>{{ 'SYSTEM_LOGS.TABLE.WHEN' | translate }}</th>
+            <th>{{ 'SYSTEM_LOGS.TABLE.STATUS' | translate }}</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngFor="let log of logs" (click)="openDetail(log)" class="cursor-pointer">
             <td class="whitespace-nowrap">
-              <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold" [class]="severityStyle[log.severity]">{{ log.severity }}</span>
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold" [class]="severityStyle[log.severity]">{{ severityLabelKey[log.severity] | translate }}</span>
             </td>
             <td class="max-w-[260px]">
               <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{{ log.message }}</p>
-              <p class="text-[10px] text-slate-400">{{ categoryLabel(log.category) }}</p>
+              <p class="text-[10px] text-slate-400">{{ categoryLabel(log.category) | translate }}</p>
             </td>
             <td class="max-w-[220px]">
               <p class="text-xs text-slate-500 dark:text-slate-400 font-mono truncate" [title]="log.operation">{{ log.operation || '—' }}</p>
             </td>
             <td class="max-w-[130px]">
               <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
-                <span *ngIf="!log.bankId">Platform-wide</span>
-                <span *ngIf="log.bankId">{{ log.bankId | slice:0:8 }}{{ log.branchId ? ' / ' + (log.branchId | slice:0:8) : ' (all branches)' }}</span>
+                <span *ngIf="!log.bankId">{{ 'SYSTEM_LOGS.PLATFORM_WIDE' | translate }}</span>
+                <span *ngIf="log.bankId">{{ log.bankId | slice:0:8 }}{{ log.branchId ? ' / ' + (log.branchId | slice:0:8) : ' (' + ('SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate) + ')' }}</span>
               </p>
             </td>
             <td class="whitespace-nowrap">{{ log.createdAt | date:'dd MMM, h:mm a' }}</td>
             <td class="whitespace-nowrap">
-              <span *ngIf="log.resolved" class="badge badge-green text-[10px]"><i class="pi pi-check text-[9px]"></i> Resolved</span>
-              <span *ngIf="!log.resolved" class="badge badge-red text-[10px]">Open</span>
+              <span *ngIf="log.resolved" class="badge badge-green text-[10px]"><i class="pi pi-check text-[9px]"></i> {{ 'SYSTEM_LOGS.RESOLVED' | translate }}</span>
+              <span *ngIf="!log.resolved" class="badge badge-red text-[10px]">{{ 'SYSTEM_LOGS.OPEN' | translate }}</span>
             </td>
           </tr>
         </tbody>
       </table>
-      <div *ngIf="loading && logs.length > 0" class="flex justify-center items-center gap-2 py-4">
-        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
-        <span class="text-xs text-slate-400">Loading…</span>
+      <div *ngIf="hasMore && logs.length > 0" appInfiniteScroll [appInfiniteScrollRoot]="logsScrollBox" [scrollDisabled]="loading" (scrolled)="loadMore()"
+           class="flex justify-center items-center gap-2 py-4 min-h-[40px]">
+        <ng-container *ngIf="loading">
+          <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+          <span class="text-xs text-slate-400">{{ 'SYSTEM_LOGS.LOADING' | translate }}</span>
+        </ng-container>
       </div>
     </div>
   </div>
@@ -140,8 +150,8 @@
            [class]="selectedLog ? severityStyle[selectedLog.severity] + ' bg-opacity-30' : ''">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <span *ngIf="selectedLog" class="px-2 py-0.5 rounded-lg text-[10px] font-bold" [class]="severityStyle[selectedLog.severity]">{{ selectedLog.severity }}</span>
-            <span *ngIf="selectedLog" class="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">{{ categoryLabel(selectedLog.category) }}</span>
+            <span *ngIf="selectedLog" class="px-2 py-0.5 rounded-lg text-[10px] font-bold" [class]="severityStyle[selectedLog.severity]">{{ severityLabelKey[selectedLog.severity] | translate }}</span>
+            <span *ngIf="selectedLog" class="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">{{ categoryLabel(selectedLog.category) | translate }}</span>
           </div>
           <p class="text-sm font-bold text-slate-900 dark:text-white mt-1" *ngIf="selectedLog">{{ selectedLog.message }}</p>
         </div>
@@ -152,7 +162,7 @@
 
       <div class="overflow-y-auto flex-1 p-5 space-y-5">
         <div *ngIf="loadingDetail" class="flex items-center justify-center gap-2 py-10 text-slate-400 text-sm">
-          <i class="pi pi-spin pi-spinner"></i> Loading…
+          <i class="pi pi-spin pi-spinner"></i> {{ 'SYSTEM_LOGS.LOADING' | translate }}
         </div>
 
         <ng-container *ngIf="!loadingDetail && selectedLog">
@@ -160,36 +170,36 @@
           <!-- Key facts -->
           <div class="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">When</p>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.WHEN' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300">{{ selectedLog.createdAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Operation</p>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.OPERATION' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300 font-mono">{{ selectedLog.operation || '—' }}</p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Where</p>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.WHERE' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300">
-                <span *ngIf="!selectedLog.bankId">Platform-wide / global</span>
-                <span *ngIf="selectedLog.bankId && !selectedLog.branchId" class="font-mono">Bank {{ selectedLog.bankId | slice:0:8 }} (all branches)</span>
-                <span *ngIf="selectedLog.branchId" class="font-mono">Branch {{ selectedLog.branchId | slice:0:8 }}</span>
+                <span *ngIf="!selectedLog.bankId">{{ 'SYSTEM_LOGS.DETAIL.PLATFORM_WIDE_GLOBAL' | translate }}</span>
+                <span *ngIf="selectedLog.bankId && !selectedLog.branchId" class="font-mono">{{ 'SYSTEM_LOGS.DETAIL.BANK_LABEL' | translate }} {{ selectedLog.bankId | slice:0:8 }} ({{ 'SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate }})</span>
+                <span *ngIf="selectedLog.branchId" class="font-mono">{{ 'SYSTEM_LOGS.DETAIL.BRANCH_LABEL' | translate }} {{ selectedLog.branchId | slice:0:8 }}</span>
               </p>
             </div>
             <div *ngIf="selectedLog.httpMethod || selectedLog.path">
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Request</p>
+              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.REQUEST' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300 font-mono truncate">{{ selectedLog.httpMethod }} {{ selectedLog.path }} <span *ngIf="selectedLog.statusCode">({{ selectedLog.statusCode }})</span></p>
             </div>
           </div>
 
           <!-- Why -->
           <div *ngIf="selectedLog.reason">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Why It Happened</p>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">{{ 'SYSTEM_LOGS.DETAIL.WHY_IT_HAPPENED' | translate }}</p>
             <p class="text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-3">{{ selectedLog.reason }}</p>
           </div>
 
           <!-- Step-by-step breadcrumbs -->
           <div *ngIf="selectedLog.breadcrumbs?.length">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Step-by-Step Trail</p>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'SYSTEM_LOGS.DETAIL.STEP_BY_STEP_TRAIL' | translate }}</p>
             <div class="space-y-2">
               <div *ngFor="let b of selectedLog.breadcrumbs; let i = index" class="flex gap-3">
                 <div class="flex flex-col items-center shrink-0">
@@ -207,13 +217,13 @@
 
           <!-- Context -->
           <div *ngIf="selectedLog.context">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Context</p>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">{{ 'SYSTEM_LOGS.DETAIL.CONTEXT' | translate }}</p>
             <pre class="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-3 overflow-x-auto whitespace-pre-wrap">{{ selectedLog.context | json }}</pre>
           </div>
 
           <!-- Stack trace -->
           <details *ngIf="selectedLog.stackTrace">
-            <summary class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 cursor-pointer select-none">Stack Trace</summary>
+            <summary class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 cursor-pointer select-none">{{ 'SYSTEM_LOGS.DETAIL.STACK_TRACE' | translate }}</summary>
             <pre class="text-[10px] text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/10 rounded-xl px-4 py-3 mt-1.5 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed">{{ selectedLog.stackTrace }}</pre>
           </details>
 
@@ -221,17 +231,17 @@
           <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
             <div *ngIf="selectedLog.resolved" class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3">
               <p class="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                <i class="pi pi-check-circle text-[11px]"></i> Marked resolved {{ selectedLog.resolvedAt | date:'dd MMM yyyy, h:mm a' }}
+                <i class="pi pi-check-circle text-[11px]"></i> {{ 'SYSTEM_LOGS.DETAIL.MARKED_RESOLVED' | translate }} {{ selectedLog.resolvedAt | date:'dd MMM yyyy, h:mm a' }}
               </p>
               <p *ngIf="selectedLog.resolutionNotes" class="text-xs text-emerald-600 dark:text-emerald-500 mt-1">{{ selectedLog.resolutionNotes }}</p>
             </div>
             <div *ngIf="!selectedLog.resolved" class="space-y-2">
-              <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Mark Resolved</label>
-              <textarea [(ngModel)]="resolutionNotes" rows="2" placeholder="What was done about it? (optional)"
+              <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'SYSTEM_LOGS.DETAIL.MARK_RESOLVED' | translate }}</label>
+              <textarea [(ngModel)]="resolutionNotes" rows="2" [placeholder]="'SYSTEM_LOGS.DETAIL.RESOLUTION_NOTES_PLACEHOLDER' | translate"
                         class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40"></textarea>
               <button type="button" (click)="markResolved()" [disabled]="resolving" class="btn-primary px-4 py-2 text-sm gap-2 !bg-emerald-600 hover:!bg-emerald-700 disabled:opacity-50">
                 <i class="pi" [class.pi-spin]="resolving" [class.pi-spinner]="resolving" [class.pi-check]="!resolving"></i>
-                {{ resolving ? 'Saving…' : 'Mark Resolved' }}
+                {{ resolving ? ('SYSTEM_LOGS.DETAIL.SAVING' | translate) : ('SYSTEM_LOGS.DETAIL.MARK_RESOLVED' | translate) }}
               </button>
             </div>
           </div>

@@ -2,14 +2,16 @@ import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectio
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
-import { takeUntil, finalize } from 'rxjs/operators';
+import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PlatformBillingOverview, PlatformBankBillingRow } from '../../../shared/models/bank.model';
 import { formatCurrencyExact } from '../../../shared/utils/format.util';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 /**
  * PLATFORM BILLING OVERVIEW — platform-wide rollup across every bank.
@@ -21,11 +23,17 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
  * (bank-subscription.component.ts) — this page exists purely so a platform
  * owner can see every bank's figures in one place instead of opening banks
  * one at a time, then click through to any row for that bank's full detail.
+ *
+ * The KPI cards (Total Banks, Charged So Far, etc.) are always computed
+ * platform-wide by the backend regardless of search/pagination — only the
+ * per-bank TABLE below them is paginated + searched server-side, same
+ * convention as every other list page in the app (getDefaultPageSize() +
+ * infinite scroll, not a client-side fetch-everything-then-filter).
  */
 @Component({
   selector: 'app-billing-overview',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, RecordCountComponent, InfiniteScrollDirective],
   templateUrl: './billing-overview.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -35,17 +43,28 @@ export class BillingOverviewComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private messageService = inject(MessageService);
   private translate = inject(TranslateService);
+  private globalSettings = inject(GlobalSettingsService);
 
   private destroy$ = new Subject<void>();
+  private searchSubject = new Subject<string>();
 
   public isLoading = false;
+  public isLoadingMore = false;
   public overview: PlatformBillingOverview | null = null;
+  public banks: PlatformBankBillingRow[] = [];
   public readonly formatCurrency = formatCurrencyExact;
 
   public searchQuery = '';
+  private readonly limit = this.globalSettings.getDefaultPageSize();
+  private offset = 0;
+  public get hasMore(): boolean {
+    return !!this.overview && this.banks.length < this.overview.filteredTotal;
+  }
 
   ngOnInit() {
     this.fetchOverview();
+    this.searchSubject.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .subscribe(() => this.fetchOverview());
   }
 
   ngOnDestroy() {
@@ -53,24 +72,39 @@ export class BillingOverviewComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  fetchOverview() {
-    this.isLoading = true;
-    this.http.get<any>('/banks/billing-overview')
-      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
+  onSearchChange() {
+    this.searchSubject.next(this.searchQuery);
+  }
+
+  clearSearch() {
+    this.searchQuery = '';
+    this.fetchOverview();
+  }
+
+  fetchOverview(loadMore = false) {
+    if (loadMore) { this.isLoadingMore = true; } else { this.isLoading = true; this.offset = 0; }
+    let params = new HttpParams().set('limit', this.limit).set('offset', loadMore ? this.offset : 0);
+    if (this.searchQuery.trim()) params = params.set('search', this.searchQuery.trim());
+
+    this.http.get<any>('/banks/billing-overview', { params })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.isLoadingMore = false; this.cdr.markForCheck(); }))
       .subscribe({
-        next: (res) => { this.overview = res.data ?? res; },
+        next: (res) => {
+          const data: PlatformBillingOverview = res.data ?? res;
+          this.overview = data;
+          this.banks = loadMore ? [...this.banks, ...data.banks] : data.banks;
+          this.offset = this.banks.length;
+        },
         error: (err) => {
-          this.overview = null;
+          if (!loadMore) { this.overview = null; this.banks = []; }
           this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BILLING_OVERVIEW.LOAD_FAILED') });
         },
       });
   }
 
-  public get filteredBanks(): PlatformBankBillingRow[] {
-    const rows = this.overview?.banks ?? [];
-    const q = this.searchQuery.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) => r.bankName.toLowerCase().includes(q) || (r.planName ?? '').toLowerCase().includes(q));
+  loadMore() {
+    if (this.isLoadingMore || !this.hasMore) return;
+    this.fetchOverview(true);
   }
 
   public goToBank(row: PlatformBankBillingRow) {

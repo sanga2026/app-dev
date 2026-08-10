@@ -84,26 +84,26 @@
             {{ (isLoanAccountType(acc.accountType) ? acc.totalOutstanding : acc.availableBalance) | number:'1.2-2' }}
           </p>
           <p *ngIf="acc.lienAmount > 0" class="text-[11px] text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
-            <i class="pi pi-lock text-[9px]"></i> Lien: {{ acc.currency }} {{ acc.lienAmount | number:'1.2-2' }}
+            <i class="pi pi-lock text-[9px]"></i> {{ 'ACCOUNTS.LIEN_LABEL' | translate }}: {{ acc.currency }} {{ acc.lienAmount | number:'1.2-2' }}
           </p>
         </div>
 
         <!-- Key details -->
         <div *ngIf="!isLoanAccountType(acc.accountType)" class="grid grid-cols-2 gap-2 text-xs">
           <div *ngIf="acc.interestRate">
-            <p class="text-slate-400 font-medium">Interest Rate</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
             <p class="font-bold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
           </div>
           <div *ngIf="acc.minimumBalance > 0">
-            <p class="text-slate-400 font-medium">Min Balance</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_BALANCE' | translate }}</p>
             <p class="font-bold text-slate-800 dark:text-slate-200">₹ {{ acc.minimumBalance | number:'1.0-0' }}</p>
           </div>
           <div *ngIf="acc.maturityDate">
-            <p class="text-slate-400 font-medium">Maturity</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MATURITY' | translate }}</p>
             <p class="font-bold text-slate-800 dark:text-slate-200">{{ acc.maturityDate | date:'mediumDate' }}</p>
           </div>
           <div *ngIf="acc.ifscCode">
-            <p class="text-slate-400 font-medium">IFSC</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.IFSC' | translate }}</p>
             <p class="font-bold font-mono text-slate-800 dark:text-slate-200">{{ acc.ifscCode }}</p>
           </div>
         </div>
@@ -111,21 +111,21 @@
         <!-- Key details — loan-specific -->
         <div *ngIf="isLoanAccountType(acc.accountType)" class="grid grid-cols-2 gap-2 text-xs">
           <div *ngIf="acc.interestRate">
-            <p class="text-slate-400 font-medium">Interest Rate</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
             <p class="font-bold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
           </div>
           <div *ngIf="acc.dueDate">
-            <p class="text-slate-400 font-medium">Due Date</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DUE_DATE' | translate }}</p>
             <p class="font-bold text-slate-800 dark:text-slate-200" [class.text-red-500]="acc.isOverdue">
-              {{ acc.dueDate | date:'mediumDate' }}{{ acc.isOverdue ? ' — Overdue' : '' }}
+              {{ acc.dueDate | date:'mediumDate' }}{{ acc.isOverdue ? ('ACCOUNTS.OVERDUE_SUFFIX' | translate) : '' }}
             </p>
           </div>
           <div *ngIf="acc.processingFeeCharged > 0">
-            <p class="text-slate-400 font-medium">Processing Fee</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PROCESSING_FEE' | translate }}</p>
             <p class="font-bold text-slate-800 dark:text-slate-200">₹ {{ acc.processingFeeCharged | number:'1.0-0' }}</p>
           </div>
           <div *ngIf="acc.penalInterestRate > 0">
-            <p class="text-slate-400 font-medium">Penal Rate (overdue)</p>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PENAL_RATE_OVERDUE' | translate }}</p>
             <p class="font-bold text-slate-800 dark:text-slate-200">+{{ acc.penalInterestRate }}% p.a.</p>
           </div>
         </div>
@@ -258,7 +258,7 @@
 
               <p *ngIf="!form.get('productId')?.value && form.get('productId')?.touched"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Please select a product.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'ACCOUNTS.SELECT_PRODUCT_ERROR' | translate }}
               </p>
             </div>
 
@@ -267,57 +267,115 @@
                  class="rounded-2xl border border-primary-200 dark:border-primary-800/50
                         bg-primary-50/60 dark:bg-primary-900/10 p-4 animate-fade-in-up">
               <p class="text-[10px] font-bold text-primary-600 uppercase tracking-widest mb-3 flex items-center gap-2">
-                <i class="pi pi-info-circle text-[10px]"></i> Product Configuration (from {{ selectedProduct.productCode }})
+                <i class="pi pi-info-circle text-[10px]"></i> {{ 'ACCOUNTS.PRODUCT_CONFIG_BANNER' | translate: { code: selectedProduct.productCode } }}
               </p>
               <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                 <div *ngIf="selectedProduct.interestRate">
-                  <p class="text-slate-400 font-medium">Interest Rate</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
                   <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestRate }}% p.a.</p>
                 </div>
                 <div *ngIf="selectedProduct.interestPayoutFreq">
-                  <p class="text-slate-400 font-medium">Payout</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PAYOUT' | translate }}</p>
                   <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestPayoutFreq }}</p>
                 </div>
                 <div *ngIf="selectedProduct.minimumBalance > 0">
-                  <p class="text-slate-400 font-medium">Min Balance</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_BALANCE' | translate }}</p>
                   <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.minimumBalance | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.minimumOpeningAmount > 0">
-                  <p class="text-slate-400 font-medium">Min Opening</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_OPENING' | translate }}</p>
                   <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.minimumOpeningAmount | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.dailyWithdrawalLimit">
-                  <p class="text-slate-400 font-medium">Daily Withdrawal</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DAILY_WITHDRAWAL' | translate }}</p>
                   <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.dailyWithdrawalLimit | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.defaultTenureMonths">
-                  <p class="text-slate-400 font-medium">Default Tenure</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.defaultTenureMonths }} months</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DEFAULT_TENURE' | translate }}</p>
+                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.defaultTenureMonths }} {{ 'COMMON.MISC.MONTHS_UNIT' | translate }}</p>
                 </div>
                 <div *ngIf="selectedProduct.maxLoanAmount">
-                  <p class="text-slate-400 font-medium">Max Loan</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MAX_LOAN' | translate }}</p>
                   <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.maxLoanAmount | number:'1.0-0' }}</p>
                 </div>
                 <div *ngIf="selectedProduct.currency !== 'INR'">
-                  <p class="text-slate-400 font-medium">Currency</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CURRENCY' | translate }}</p>
                   <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedProduct.currency }}</p>
                 </div>
                 <!-- Only called out when non-default (Calendar Boundary) —
                      Full Period is the vast majority case and would just be
                      noise here; see accrual-period.util.ts on the backend. -->
                 <div *ngIf="selectedProduct.accrualTimingMode === 'CALENDAR_BOUNDARY'">
-                  <p class="text-slate-400 font-medium">Interest Posting</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">Calendar Boundary</p>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_POSTING' | translate }}</p>
+                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ 'ACCOUNTS.CALENDAR_BOUNDARY' | translate }}</p>
                 </div>
               </div>
               <p class="text-[11px] text-primary-600 dark:text-primary-400 mt-3 flex items-center gap-1">
                 <i class="pi pi-check-circle text-[10px]"></i>
-                These values will be applied to the account. You can override maturity date and risk below.
+                {{ 'ACCOUNTS.VALUES_APPLIED_NOTE' | translate }}
+              </p>
+
+              <!-- Maturity preview -- real computeDepositAccrual() figures via
+                   /account-products/simulate (see runMaturityPreview()), not
+                   a separate hand-rolled formula. FD/RD only: every other
+                   type has no fixed payout date to preview toward. -->
+              <div *ngIf="isFdOrRdProduct(selectedProduct) && maturityPreview as mp"
+                   class="mt-4 pt-3 border-t border-primary-200 dark:border-primary-800/50 flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-[10px] font-bold text-primary-600 uppercase tracking-widest mb-1">
+                    {{ 'ACCOUNTS.ON_MATURITY' | translate: { date: (mp.maturityDate | date:'mediumDate') } }}
+                  </p>
+                  <p class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                    ₹{{ mp.maturityAmount | number:'1.2-2' }}
+                  </p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {{ 'ACCOUNTS.DEPOSIT_TODAY_NOTE' | translate: { amount: (form.get('openingDeposit')?.value | number:'1.0-0') } }}
+                  </p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-[10px] text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_EARNED' | translate }}</p>
+                  <p class="text-sm font-bold text-emerald-600 dark:text-emerald-400">+₹{{ mp.totalInterest | number:'1.2-2' }}</p>
+                </div>
+              </div>
+              <p *ngIf="isFdOrRdProduct(selectedProduct) && maturityPreviewLoading && !maturityPreview"
+                 class="text-[11px] text-slate-400 mt-3 flex items-center gap-1">
+                <i class="pi pi-spin pi-spinner text-[10px]"></i> Calculating maturity amount...
               </p>
             </div>
 
             <!-- Account-specific overrides (only shown after product is selected) -->
             <ng-container *ngIf="selectedProduct">
+
+              <!-- Opening Deposit Amount -- the lump-sum principal funded in
+                   the moment the account is created (see AccountsService.
+                   create()). Required for FD/RD (a Fixed/Recurring Deposit
+                   has no meaningful "open empty, fund later" state -- the
+                   principal IS the product); optional for every other type,
+                   which can still open at zero and be funded via a separate
+                   Credit transaction afterward, same as before this field
+                   existed. -->
+              <div class="form-group">
+                <label class="inline-flex items-center gap-1.5">
+                  Opening Deposit Amount
+                  <span *ngIf="isFdOrRdProduct(selectedProduct)" class="text-red-500">*</span>
+                  <span *ngIf="!isFdOrRdProduct(selectedProduct)" class="text-slate-400 font-normal text-[10px]">— optional, can fund later</span>
+                </label>
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold z-10 pointer-events-none">₹</span>
+                  <input type="number" formControlName="openingDeposit" min="0" step="0.01"
+                         style="padding-left:1.8rem!important" />
+                </div>
+                <p *ngIf="isInvalid('openingDeposit') && form.get('openingDeposit')?.errors?.['required']"
+                   class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>
+                  {{ 'ACCOUNTS.OPENING_DEPOSIT_REQUIRED_NOTE' | translate: { productName: selectedProduct.productName } }}
+                </p>
+                <p *ngIf="isInvalid('openingDeposit') && form.get('openingDeposit')?.errors?.['min']"
+                   class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>
+                  {{ 'ACCOUNTS.MIN_OPENING_DEPOSIT_NOTE' | translate: { amount: (selectedProduct.minimumOpeningAmount | number:'1.0-0') } }}
+                </p>
+              </div>
 
               <!-- Opening Date + Maturity Date (FD/RD only — other product
                    types have no maturity concept; offering the field for
@@ -326,14 +384,14 @@
                    it for a non-FD/RD account, so it was pure dead data. -->
               <div class="grid grid-cols-2 gap-3">
                 <div class="form-group">
-                  <label>Account Opening Date</label>
+                  <label>{{ 'ACCOUNTS.ACCOUNT_OPENING_DATE' | translate }}</label>
                   <input type="date" formControlName="openedAt" />
                 </div>
                 <div class="form-group" *ngIf="isFdOrRdProduct(selectedProduct)">
                   <label class="inline-flex items-center gap-1.5">
-                    Maturity Date
+                    {{ 'ACCOUNTS.MATURITY_DATE' | translate }}
                     <span *ngIf="selectedProduct.defaultTenureMonths" class="text-slate-400 font-normal text-[10px] ml-1">
-                      (default {{ selectedProduct.defaultTenureMonths }}m from today)
+                      {{ 'ACCOUNTS.DEFAULT_TENURE_SUFFIX' | translate: { months: selectedProduct.defaultTenureMonths } }}
                     </span>
                     <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                        [pTooltip]="'TOOLTIPS.MATURITY_DATE' | translate" tooltipPosition="top"></i>
@@ -346,15 +404,15 @@
               <div class="grid grid-cols-2 gap-3">
                 <div class="form-group">
                   <label class="inline-flex items-center gap-1.5">
-                    Risk Category
+                    {{ 'ACCOUNTS.RISK_CATEGORY' | translate }}
                     <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                        [pTooltip]="'TOOLTIPS.RISK_CATEGORY' | translate" tooltipPosition="top"></i>
                   </label>
                   <select formControlName="riskCategory">
-                    <option value="">— Not Set —</option>
-                    <option value="LOW">Low Risk</option>
-                    <option value="MEDIUM">Medium Risk</option>
-                    <option value="HIGH">High Risk</option>
+                    <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
+                    <option value="LOW">{{ 'ACCOUNTS.RISK_LOW' | translate }}</option>
+                    <option value="MEDIUM">{{ 'ACCOUNTS.RISK_MEDIUM' | translate }}</option>
+                    <option value="HIGH">{{ 'ACCOUNTS.RISK_HIGH' | translate }}</option>
                   </select>
                 </div>
               </div>
@@ -372,13 +430,13 @@
                   <label>{{ 'ACCOUNTS.NOMINEE_RELATIONSHIP' | translate }}</label>
                   <select formControlName="nomineeRelationship">
                     <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
-                    <option value="SPOUSE">Spouse</option>
-                    <option value="SON">Son</option>
-                    <option value="DAUGHTER">Daughter</option>
-                    <option value="FATHER">Father</option>
-                    <option value="MOTHER">Mother</option>
-                    <option value="SIBLING">Sibling</option>
-                    <option value="OTHER">Other</option>
+                    <option value="SPOUSE">{{ 'ACCOUNTS.NOMINEE_SPOUSE' | translate }}</option>
+                    <option value="SON">{{ 'ACCOUNTS.NOMINEE_SON' | translate }}</option>
+                    <option value="DAUGHTER">{{ 'ACCOUNTS.NOMINEE_DAUGHTER' | translate }}</option>
+                    <option value="FATHER">{{ 'ACCOUNTS.NOMINEE_FATHER' | translate }}</option>
+                    <option value="MOTHER">{{ 'ACCOUNTS.NOMINEE_MOTHER' | translate }}</option>
+                    <option value="SIBLING">{{ 'ACCOUNTS.NOMINEE_SIBLING' | translate }}</option>
+                    <option value="OTHER">{{ 'ACCOUNTS.NOMINEE_OTHER' | translate }}</option>
                   </select>
                 </div>
               </div>
@@ -397,7 +455,7 @@
             <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
               <i class="pi pi-th-large text-slate-400 shrink-0"></i>
               <div>
-                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Account</p>
+                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'ACCOUNTS.ACCOUNT_LABEL' | translate }}</p>
                 <p class="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono">{{ editing.accountNumber }}</p>
               </div>
               <span class="ml-auto badge badge-blue">{{ getTypeLabel(editing.accountType) }}</span>
@@ -407,7 +465,7 @@
             <div class="grid grid-cols-2 gap-3">
               <div class="form-group" *ngIf="isFdOrRdProduct(editing)">
                 <label class="inline-flex items-center gap-1.5">
-                  Maturity Date
+                  {{ 'ACCOUNTS.MATURITY_DATE' | translate }}
                   <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                      [pTooltip]="'TOOLTIPS.MATURITY_DATE' | translate" tooltipPosition="top"></i>
                 </label>
@@ -415,19 +473,19 @@
               </div>
               <div class="form-group">
                 <label class="inline-flex items-center gap-1.5">
-                  Risk Category
+                  {{ 'ACCOUNTS.RISK_CATEGORY' | translate }}
                   <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                      [pTooltip]="'TOOLTIPS.RISK_CATEGORY' | translate" tooltipPosition="top"></i>
                 </label>
                 <select formControlName="riskCategory">
-                  <option value="">— Not Set —</option>
-                  <option value="LOW">Low Risk</option>
-                  <option value="MEDIUM">Medium Risk</option>
-                  <option value="HIGH">High Risk</option>
+                  <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
+                  <option value="LOW">{{ 'ACCOUNTS.RISK_LOW' | translate }}</option>
+                  <option value="MEDIUM">{{ 'ACCOUNTS.RISK_MEDIUM' | translate }}</option>
+                  <option value="HIGH">{{ 'ACCOUNTS.RISK_HIGH' | translate }}</option>
                 </select>
               </div>
-              <div class="form-group">
-                <label>Overdraft Limit (₹) <span class="text-slate-400 font-normal text-[10px] ml-1">(OD/CC)</span></label>
+              <div class="form-group" *ngIf="editing.accountType === 'CURRENT'">
+                <label>{{ 'ACCOUNTS.OVERDRAFT_LIMIT_LABEL' | translate }}</label>
                 <div class="relative">
                   <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold z-10 pointer-events-none">₹</span>
                   <input type="number" formControlName="overdraftLimit" min="0" style="padding-left:1.8rem!important" />
@@ -441,13 +499,13 @@
                 <label>{{ 'ACCOUNTS.NOMINEE_RELATIONSHIP' | translate }}</label>
                 <select formControlName="nomineeRelationship">
                   <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
-                  <option value="SPOUSE">Spouse</option>
-                  <option value="SON">Son</option>
-                  <option value="DAUGHTER">Daughter</option>
-                  <option value="FATHER">Father</option>
-                  <option value="MOTHER">Mother</option>
-                  <option value="SIBLING">Sibling</option>
-                  <option value="OTHER">Other</option>
+                  <option value="SPOUSE">{{ 'ACCOUNTS.NOMINEE_SPOUSE' | translate }}</option>
+                  <option value="SON">{{ 'ACCOUNTS.NOMINEE_SON' | translate }}</option>
+                  <option value="DAUGHTER">{{ 'ACCOUNTS.NOMINEE_DAUGHTER' | translate }}</option>
+                  <option value="FATHER">{{ 'ACCOUNTS.NOMINEE_FATHER' | translate }}</option>
+                  <option value="MOTHER">{{ 'ACCOUNTS.NOMINEE_MOTHER' | translate }}</option>
+                  <option value="SIBLING">{{ 'ACCOUNTS.NOMINEE_SIBLING' | translate }}</option>
+                  <option value="OTHER">{{ 'ACCOUNTS.NOMINEE_OTHER' | translate }}</option>
                 </select>
               </div>
             </div>
@@ -455,12 +513,12 @@
           </ng-container>
 
           <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 bg-white dark:bg-slate-900 -mx-6 px-6 pb-1 mt-2">
-            <button type="button" (click)="showFormDialog = false" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
+            <button type="button" (click)="showFormDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
             <button type="submit" [disabled]="saving() || (!editing && !form.get('productId')?.value)"
                     class="btn-primary px-5 py-2 text-sm gap-2">
               <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
               <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-              {{ saving() ? 'Saving...' : (editing ? 'Save Changes' : 'Open Account') }}
+              {{ (saving() ? 'COMMON.ACTIONS.SAVING' : (editing ? 'COMMON.ACTIONS.SAVE' : 'ACCOUNTS.OPEN_ACCOUNT_BTN')) | translate }}
             </button>
           </div>
         </form>
@@ -472,34 +530,34 @@
               [style]="{ width: '420px' }" [showHeader]="false" contentStyleClass="p-0 bg-transparent">
       <div *ngIf="showStatusDialog"
            class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in p-6 space-y-4">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">Update Account Status</h3>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ 'ACCOUNTS.UPDATE_STATUS_TITLE' | translate }}</h3>
         <p class="text-sm text-slate-500">
-          Account: <span class="font-mono font-bold">{{ selectedAccount?.accountNumber }}</span>
+          {{ 'ACCOUNTS.ACCOUNT_COLON' | translate }} <span class="font-mono font-bold">{{ selectedAccount?.accountNumber }}</span>
         </p>
 
         <div class="form-group">
-          <label>New Status <span class="text-red-500">*</span></label>
+          <label>{{ 'ACCOUNTS.NEW_STATUS' | translate }} <span class="text-red-500">*</span></label>
           <select [(ngModel)]="newStatus">
-            <option *ngFor="let s of accountStatuses" [value]="s.value">{{ s.label }}</option>
+            <option *ngFor="let s of accountStatuses" [value]="s.value">{{ s.label | translate }}</option>
           </select>
         </div>
 
         <div class="form-group">
-          <label>Reason Code <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-          <input type="text" [(ngModel)]="statusReason" placeholder="COURT_ORDER, AML_FLAG, CUSTOMER_REQUEST..." maxlength="30" />
+          <label>{{ 'ACCOUNTS.REASON_CODE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+          <input type="text" [(ngModel)]="statusReason" [placeholder]="'ACCOUNTS.REASON_CODE_PLACEHOLDER' | translate" maxlength="30" />
         </div>
 
         <div *ngIf="newStatus === 'FROZEN' || newStatus === 'BLOCKED'" class="form-group">
-          <label>Authority / Reference <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-          <input type="text" [(ngModel)]="freezeRef" placeholder="Court order no. or authority name" maxlength="100" />
+          <label>{{ 'ACCOUNT_DETAIL.OVERVIEW.AUTHORITY_REFERENCE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+          <input type="text" [(ngModel)]="freezeRef" [placeholder]="'ACCOUNTS.FREEZE_REF_PLACEHOLDER' | translate" maxlength="100" />
         </div>
 
         <div class="flex gap-3 pt-2">
-          <button type="button" (click)="showStatusDialog = false" class="btn-secondary flex-1 py-2.5 text-sm">Cancel</button>
+          <button type="button" (click)="showStatusDialog = false" class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
           <button type="button" (click)="updateStatus()" [disabled]="saving()"
                   class="btn-primary flex-1 py-2.5 text-sm gap-2">
             <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-            Update Status
+            {{ 'ACCOUNTS.UPDATE_STATUS_BTN' | translate }}
           </button>
         </div>
       </div>
@@ -590,7 +648,7 @@
                 <p class="font-bold text-slate-800 dark:text-slate-200">{{ selectedLoanProduct.interestRate }}% p.a.</p>
               </div>
               <div>
-                <p class="text-slate-400 font-medium">Accrual Frequency</p>
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.ACCRUAL_FREQUENCY' | translate }}</p>
                 <p class="font-bold text-slate-800 dark:text-slate-200">{{ formatEnumLabel(selectedLoanProduct.compoundingFreq) }}</p>
               </div>
               <div>
@@ -608,20 +666,20 @@
                  rates, before submitting. -->
             <div *ngIf="loanForm.get('requestedAmount')?.value" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-3 pt-3 border-t border-primary-200/50 dark:border-primary-800/30">
               <div>
-                <p class="text-slate-400 font-medium">Processing Fee</p>
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PROCESSING_FEE' | translate }}</p>
                 <p class="font-bold text-amber-600 dark:text-amber-400">₹{{ computedProcessingFee() | number:'1.2-2' }}</p>
               </div>
               <div>
-                <p class="text-slate-400 font-medium">Share Account Credit</p>
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.SHARE_ACCOUNT_CREDIT' | translate }}</p>
                 <p class="font-bold text-emerald-600 dark:text-emerald-400">₹{{ computedShareCredit() | number:'1.2-2' }}</p>
               </div>
               <div>
-                <p class="text-slate-400 font-medium">Net to Wallet</p>
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.NET_TO_WALLET' | translate }}</p>
                 <p class="font-bold text-slate-800 dark:text-slate-200">₹{{ computedNetToWallet() | number:'1.2-2' }}</p>
               </div>
               <div *ngIf="computedDueDate() as dueDate">
                 <p class="text-slate-400 font-medium inline-flex items-center gap-1">
-                  Est. Due Date
+                  {{ 'ACCOUNTS.EST_DUE_DATE' | translate }}
                   <i class="pi pi-info-circle text-[9px] cursor-help"
                      [pTooltip]="'TOOLTIPS.LOAN_DUE_DATE_ESTIMATE' | translate" tooltipPosition="top"></i>
                 </p>
@@ -630,7 +688,7 @@
             </div>
             <p *ngIf="selectedLoanProduct.penalInterestRate > 0" class="text-[11px] text-red-500 mt-2 flex items-center gap-1.5">
               <i class="pi pi-exclamation-triangle text-[10px]"></i>
-              +{{ selectedLoanProduct.penalInterestRate }}% p.a. extra interest applies if not repaid by the due date{{ computedDueDate() ? ' (see estimate above)' : '' }}.
+              {{ 'ACCOUNTS.PENAL_EXTRA_NOTE' | translate: { rate: selectedLoanProduct.penalInterestRate, estimateNote: (computedDueDate() ? ('ACCOUNTS.SEE_ESTIMATE_ABOVE' | translate) : '') } }}
             </p>
           </div>
 
@@ -639,9 +697,9 @@
                places a lien on it (up to 90% of its balance), never touches
                its interest configuration. -->
           <div *ngIf="isLoanAgainstDeposit" class="form-group">
-            <label>Secure Against Deposit <span class="text-red-500">*</span></label>
+            <label>{{ 'ACCOUNTS.SECURE_AGAINST_DEPOSIT' | translate }} <span class="text-red-500">*</span></label>
             <div *ngIf="eligibleDepositAccounts.length === 0" class="text-center py-4 text-slate-400 text-sm">
-              No active Fixed/Recurring Deposit accounts found for this customer. Open one first.
+              {{ 'ACCOUNTS.NO_ELIGIBLE_DEPOSITS' | translate }}
             </div>
             <div *ngIf="eligibleDepositAccounts.length > 0" class="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto modal-scrollbar pr-1">
               <button *ngFor="let d of eligibleDepositAccounts" type="button"
@@ -669,7 +727,7 @@
               <p *ngIf="!isLoanFieldInvalid('requestedAmount') && loanForm.get('requestedAmount')?.touched && loanAmountRangeError" class="text-xs text-red-500 mt-1">{{ loanAmountRangeError }}</p>
             </div>
             <div class="form-group">
-              <label>{{ (isDailyLoanTenure ? 'LOAN_APPLICATION.TERM_DAYS' : 'LOAN_APPLICATION.TERM_MONTHS') | translate }} <span class="text-red-500">*</span></label>
+              <label>{{ (loanTenureUnit === 'DAYS' ? 'LOAN_APPLICATION.TERM_DAYS' : loanTenureUnit === 'WEEKS' ? 'LOAN_APPLICATION.TERM_WEEKS' : 'LOAN_APPLICATION.TERM_MONTHS') | translate }} <span class="text-red-500">*</span></label>
               <input type="number" formControlName="termInMonths"
                      [class.border-red-400]="isLoanFieldInvalid('termInMonths') || (loanForm.get('termInMonths')?.touched && loanTermRangeError)" />
               <p *ngIf="isLoanFieldInvalid('termInMonths')" class="text-xs text-red-500 mt-1">{{ 'LOAN_APPLICATION.MIN_TERM_ERROR' | translate }}</p>

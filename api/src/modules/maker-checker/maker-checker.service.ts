@@ -36,9 +36,14 @@ import { NumberRangeService } from '../number-ranges/number-range.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   computeAccrual,
+  computeIndicativeEmi,
+  computeLoanDueDate,
   resolveLoanProduct,
 } from '../loans/loan-interest.util';
-import { SystemLogTrail } from '../system-logs/system-logging.service';
+import {
+  SystemLogTrail,
+  SystemLoggingService,
+} from '../system-logs/system-logging.service';
 
 @Injectable()
 export class MakerCheckerService {
@@ -48,7 +53,66 @@ export class MakerCheckerService {
     private readonly dataSource: DataSource,
     private readonly nrService: NumberRangeService,
     private readonly notificationsService: NotificationsService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  // 403s aren't in the global exception filter's NOTEWORTHY_4XX set
+  // ({408,409,422,429}) — without this, a routing-bypass attempt on a loan
+  // approval (the highest-stakes authorization check in the app: someone
+  // trying to approve/act on a loan that wasn't routed to them) would be
+  // completely invisible to platform-wide System Logs monitoring, only ever
+  // visible in this one process's own console. Best-effort, never blocks
+  // the throw — mirrors the identical helper already proven in
+  // BranchesService/UsersService/CustomersService/BankProductService/
+  // AccountsService.
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    statusCode: number;
+    context?: Record<string, unknown>;
+  }): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? undefined,
+        userId: params.requester.id,
+        statusCode: params.statusCode,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
+
+  // Shared by every read/action method below — logs+rethrows on a
+  // cross-tenant attempt instead of duplicating a try/catch at each of the
+  // 6 call sites.
+  private assertLoanScope(
+    requester: UserEntity,
+    loan: LoanApplicationEntity,
+    operation: string,
+  ): void {
+    try {
+      TenantScope.assertBranchAccess(
+        requester,
+        loan.bankId,
+        loan.branchId,
+        'this loan application',
+      );
+    } catch (e) {
+      this.logSecurityEvent({
+        message:
+          'Tenant bypass attempt: user tried to access a loan application outside their own scope.',
+        operation,
+        requester,
+        statusCode: 403,
+        context: { loanId: loan.id, loanBankId: loan.bankId, loanBranchId: loan.branchId },
+      });
+      throw e;
+    }
+  }
 
   /**
    * PHASE 1: INITIATION (The Maker)
@@ -90,6 +154,15 @@ export class MakerCheckerService {
             throw new NotFoundException('Customer not found for this bank.');
           }
         } else {
+          // Legacy onboard-and-apply-in-one-step path — requires enough to
+          // actually create a valid CustomerEntity row (governmentId is how
+          // it's looked up/deduped below; firstName/lastName/phoneNumber are
+          // all NOT NULL columns on CustomerEntity itself).
+          if (!dto.governmentId || !dto.customerName || !dto.phoneNumber) {
+            throw new BadRequestException(
+              'customerId is required, or provide customerName, governmentId, and phoneNumber to onboard a new customer inline.',
+            );
+          }
           customer = await manager.findOne(CustomerEntity, {
             where: { governmentId: dto.governmentId, bankId: dto.bankId },
           });
@@ -98,9 +171,33 @@ export class MakerCheckerService {
             this.logger.log(
               `[Maker] Creating new customer profile: ${dto.governmentId}`,
             );
+            // CustomerEntity has no single `customerName` column — split into
+            // firstName/lastName (both NOT NULL). This branch previously set
+            // a non-existent `customerName` property (silently dropped by
+            // TypeORM) and never generated `customerNumber` (also NOT NULL,
+            // no default) at all, so every walk-in-customer loan application
+            // through this path unconditionally crashed on save with a raw
+            // Postgres not-null-violation — never actually reachable from the
+            // real app (the Apply-for-Loan UI always supplies customerId),
+            // but still a live bug for any direct API caller exercising the
+            // DTO's own documented "legacy path" fields.
+            const nameParts = dto.customerName.trim().split(/\s+/);
+            const firstName = nameParts[0];
+            const lastName = nameParts.slice(1).join(' ') || firstName;
+            let customerNo: string;
+            try {
+              customerNo = await this.nrService.getNextNumber(
+                dto.bankId,
+                'CUSTOMER',
+              );
+            } catch {
+              customerNo = `CUS-${Date.now()}`;
+            }
             customer = await manager.save(
               manager.create(CustomerEntity, {
-                customerName: dto.customerName,
+                customerNumber: customerNo,
+                firstName,
+                lastName,
                 governmentId: dto.governmentId,
                 email: dto.customerEmail,
                 phoneNumber: dto.phoneNumber,
@@ -147,6 +244,11 @@ export class MakerCheckerService {
         // bank-scoped or a platform-level template) first, then falls back
         // to the legacy BankProductEntity table for any loan still being
         // created under a pre-migration product.
+        // Hoisted out of the `if` block below so the loan-creation code
+        // further down can derive its own interestRate authoritatively
+        // from whichever product actually resolved, instead of trusting
+        // whatever a caller happened to send.
+        let resolvedLoanProduct: AccountProductEntity | BankProductEntity | null = null;
         if (dto.productId) {
           const accountProduct = await manager.findOne(AccountProductEntity, {
             where: [
@@ -169,6 +271,7 @@ export class MakerCheckerService {
               `Cannot initiate a loan under a disabled product (${product.productName}).`,
             );
           }
+          resolvedLoanProduct = product;
 
           // Amount/tenure bounds were previously enforced client-side only —
           // a direct API call could request any amount/term regardless of
@@ -210,6 +313,29 @@ export class MakerCheckerService {
             ) {
               throw new BadRequestException(
                 `Requested term exceeds this product's maximum of ${product.maxTenureMonths} months.`,
+              );
+            }
+          }
+
+          // Eligibility gate — only on the modern AccountProductEntity
+          // catalog (the legacy BankProductEntity fallback has no
+          // seniorCitizenOnly/nriOnly columns). Mirrors accounts.service.ts's
+          // identical gate for deposit accounts — previously enforced there
+          // only, so a Senior-Citizen-only or NRI-only LOAN product could be
+          // applied for by anyone.
+          if (accountProduct?.seniorCitizenOnly || accountProduct?.nriOnly) {
+            const age = Math.floor(
+              (Date.now() - new Date(customer.dateOfBirth).getTime()) /
+                (365.25 * 86400000),
+            );
+            if (accountProduct.seniorCitizenOnly && age < 60) {
+              throw new BadRequestException(
+                `${accountProduct.productName} is restricted to senior citizens (60+). This customer is ${age}.`,
+              );
+            }
+            if (accountProduct.nriOnly && !customer.isNRI) {
+              throw new BadRequestException(
+                `${accountProduct.productName} is restricted to NRI customers.`,
               );
             }
           }
@@ -272,8 +398,30 @@ export class MakerCheckerService {
           // /maker-checker/create entrypoint if a caller uses the entity's
           // own field name there instead.
           tenureMonths: dto.termInMonths ?? dto.tenureMonths ?? null,
-          interestRate: dto.interestRate ?? null,
-          emiAmount: dto.emiAmount ?? null,
+          // Authoritative from the resolved product when one was selected —
+          // same "a client is never the source of truth for what a product
+          // actually charges" rule the rest of this app already applies
+          // (see accounts.service.ts's create()) — a caller-supplied rate
+          // only wins when there's no catalog product to resolve one from
+          // (a legacy/custom loan type). Previously this always trusted
+          // dto.interestRate outright, so any caller hitting this generic
+          // entrypoint without explicitly supplying it (unlike the real
+          // /loans/onboarding/initiate flow, which always does) silently
+          // created a loan with a null rate — a null EMI/interestRate meant
+          // computeIndicativeEmi() also silently fell into its zero-rate
+          // branch, and computeAccrual() would accrue nothing at 0%.
+          interestRate: resolvedLoanProduct?.interestRate ?? dto.interestRate ?? null,
+          // Indicative EMI for display only (see computeIndicativeEmi doc) —
+          // computed here since tenureMonths/interestRate are immutable
+          // snapshots from this point on, never revised later in the
+          // lifecycle. A client-supplied override still wins if sent.
+          emiAmount:
+            dto.emiAmount ??
+            computeIndicativeEmi(
+              requestedAmount,
+              resolvedLoanProduct?.interestRate ?? dto.interestRate ?? null,
+              dto.termInMonths ?? dto.tenureMonths ?? null,
+            ),
           status: initialStatus,
           // Only meaningful while PENDING — stays null on an auto-approved
           // loan (initialStatus === 'APPROVED'), since there's no one left
@@ -478,12 +626,7 @@ export class MakerCheckerService {
     const result = await this.dataSource.transaction(async (manager) => {
       try {
         const loan = await this.findAndValidateLoan(manager, id, 'APPROVED');
-        TenantScope.assertBranchAccess(
-          requester,
-          loan.bankId,
-          loan.branchId,
-          'this loan application',
-        );
+        this.assertLoanScope(requester, loan, 'MakerCheckerService.disburseRequest');
         trail.step('Loan validated (APPROVED, scope confirmed)', {
           loanId: id,
         });
@@ -800,26 +943,23 @@ export class MakerCheckerService {
         loan.processingFeeCharged = processingFee;
         loan.shareCreditAmount = shareCredit;
         loan.shareAccountId = shareAccount?.id ?? null;
+        // Locked at disbursement — every real accrual/repayment/settlement
+        // from this point on reads these off the loan itself, never the
+        // live product (see computeAccrual()'s doc comment for why).
+        loan.interestAccrualFrequency = product?.interestAccrualFrequency ?? null;
+        loan.accrualTimingMode = product?.accrualTimingMode ?? null;
+        loan.penalInterestRate = product?.penalInterestRate ?? null;
         // Due date = when this loan's sanctioned tenure ends — the only
         // "due date" concept in this flexible-accrual (no fixed EMI) model.
         // Null if no tenure was recorded, meaning this loan can never become
-        // "overdue" and never accrues penalty interest.
-        //
-        // Tenure's UNIT depends on the product's accrual frequency: a DAILY
-        // product is inherently a short-cycle/daily-collection loan, so its
-        // `tenureMonths` value is entered and means DAYS, not months (a "45"
-        // tenure product-holder means 45 days, not 45 months) — matches the
-        // tenure-unit convention the Apply-for-Loan form and every loan/
-        // account display now use (see isDailyLoanFrequency()).
-        loan.dueDate = loan.tenureMonths
-          ? product?.interestAccrualFrequency === 'DAILY'
-            ? new Date(disbursedAt.getTime() + loan.tenureMonths * 86400000)
-            : new Date(
-                disbursedAt.getFullYear(),
-                disbursedAt.getMonth() + loan.tenureMonths,
-                disbursedAt.getDate(),
-              )
-          : null;
+        // "overdue" and never accrues penalty interest. Shared with the
+        // account-product simulator via computeLoanDueDate() — see its doc
+        // comment for the DAYS/WEEKS/MONTHS tenure-unit convention.
+        loan.dueDate = computeLoanDueDate(
+          disbursedAt,
+          loan.tenureMonths,
+          product?.interestAccrualFrequency,
+        );
         await manager.save(loan);
         makerId = loan.makerId;
         loanNumber = loan.loanNumber;
@@ -880,12 +1020,7 @@ export class MakerCheckerService {
   async recordRepayment(id: string, body: any, requester: UserEntity) {
     const result = await this.dataSource.transaction(async (manager) => {
       const loan = await this.findAndValidateLoan(manager, id, 'DISBURSED');
-      TenantScope.assertBranchAccess(
-        requester,
-        loan.bankId,
-        loan.branchId,
-        'this loan application',
-      );
+      this.assertLoanScope(requester, loan, 'MakerCheckerService.recordRepayment');
 
       if (!loan.loanAccountId) {
         throw new BadRequestException(
@@ -922,10 +1057,8 @@ export class MakerCheckerService {
       const hasRealSplit = loan.principalOutstanding != null;
 
       if (loan.principalOutstanding != null) {
-        const product = await resolveLoanProduct(manager, loan.productId);
         const { newInterestOutstanding, newLastAccrualDate } = computeAccrual(
           loan,
-          product,
           new Date(),
         );
 
@@ -1078,12 +1211,7 @@ export class MakerCheckerService {
     const result = await this.dataSource.transaction(async (manager) => {
       try {
         const loan = await this.findAndValidateLoan(manager, id, 'DISBURSED');
-        TenantScope.assertBranchAccess(
-          requester,
-          loan.bankId,
-          loan.branchId,
-          'this loan application',
-        );
+        this.assertLoanScope(requester, loan, 'MakerCheckerService.settleLoan');
         trail.step('Loan validated (DISBURSED, scope confirmed)', {
           loanId: id,
           mode,
@@ -1112,10 +1240,12 @@ export class MakerCheckerService {
         }
         trail.step('Loan account verified', { loanAccountId: account.id });
 
+        // Still resolved live — foreclosureChargePercent below is a one-time
+        // settlement-time charge, unlike the accrual terms inside
+        // computeAccrual() which now read the loan's own locked snapshot.
         const product = await resolveLoanProduct(manager, loan.productId);
         const { newInterestOutstanding, newLastAccrualDate } = computeAccrual(
           loan,
-          product,
           new Date(),
         );
         const principalOutstanding = Number(loan.principalOutstanding);
@@ -1332,7 +1462,10 @@ export class MakerCheckerService {
         customerId: (filters as any).customerId,
       });
 
-    return await query.orderBy('loan.createdAt', 'DESC').getMany();
+    return await query
+      .orderBy('loan.createdAt', 'DESC')
+      .take(filters.limit ?? 200)
+      .getMany();
   }
 
   /**
@@ -1485,12 +1618,7 @@ export class MakerCheckerService {
     if (!loan)
       throw new NotFoundException('Loan not found or access restricted.');
 
-    TenantScope.assertBranchAccess(
-      user,
-      loan.bankId,
-      loan.branchId,
-      'this loan application',
-    );
+    this.assertLoanScope(user, loan, 'MakerCheckerService.getLoanDetail');
 
     // While PENDING, surface exactly who this loan is routed to — directly
     // answers "who will approve it" instead of leaving the maker to guess or
@@ -1543,7 +1671,7 @@ export class MakerCheckerService {
       loan.productId,
     );
     if (loan.status === 'DISBURSED' && loan.principalOutstanding != null) {
-      const accrual = computeAccrual(loan, productConfig, new Date());
+      const accrual = computeAccrual(loan, new Date());
       principalOutstanding = Number(loan.principalOutstanding);
       interestOutstanding = accrual.newInterestOutstanding;
       totalOutstanding = Number(
@@ -1641,12 +1769,7 @@ export class MakerCheckerService {
       .getRepository(LoanApplicationEntity)
       .findOne({ where: { id } });
     if (!loan) throw new NotFoundException('Loan not found.');
-    TenantScope.assertBranchAccess(
-      user,
-      loan.bankId,
-      loan.branchId,
-      'this loan application',
-    );
+    this.assertLoanScope(user, loan, 'MakerCheckerService.getClosurePreview');
 
     if (loan.status !== 'DISBURSED' || loan.principalOutstanding == null) {
       throw new BadRequestException(
@@ -1654,12 +1777,15 @@ export class MakerCheckerService {
       );
     }
 
+    // Still resolved live — foreclosureChargePercent below is a one-time
+    // closure-time charge, unlike the accrual terms inside computeAccrual()
+    // which now read the loan's own locked snapshot.
     const product = await resolveLoanProduct(
       this.dataSource.manager,
       loan.productId,
     );
     const asOfDate = new Date(Date.now() + Math.max(0, days) * 86400000);
-    const accrual = computeAccrual(loan, product, asOfDate);
+    const accrual = computeAccrual(loan, asOfDate);
 
     const principalOutstanding = Number(loan.principalOutstanding);
     const interestOutstanding = accrual.newInterestOutstanding;
@@ -1944,12 +2070,7 @@ export class MakerCheckerService {
     requester: UserEntity,
     loan: LoanApplicationEntity,
   ) {
-    TenantScope.assertBranchAccess(
-      requester,
-      loan.bankId,
-      loan.branchId,
-      'this loan application',
-    );
+    this.assertLoanScope(requester, loan, 'MakerCheckerService.assertCanActOnLoan');
 
     if (TenantScope.isBankWideLoanApprover(requester)) {
       return;
@@ -1963,6 +2084,13 @@ export class MakerCheckerService {
     // entirely (exceeds even the highest configured limit) — only
     // bank-wide staff (handled by the early return above) can act on it.
     if (loan.assignedApproverId !== requester.id) {
+      this.logSecurityEvent({
+        message: 'Loan approval routing bypass attempt: user tried to act on a loan not routed to them.',
+        operation: 'MakerCheckerService.assertCanActOnLoan',
+        requester,
+        statusCode: 403,
+        context: { loanId: loan.id, assignedApproverId: loan.assignedApproverId },
+      });
       throw new ForbiddenException(
         loan.assignedApproverId
           ? 'Access Denied: This loan is routed to a different approver.'
@@ -1981,11 +2109,25 @@ export class MakerCheckerService {
       },
     });
     if (!limit) {
+      this.logSecurityEvent({
+        message: 'Loan approval eligibility violation: user without a configured approval limit attempted to act on a loan.',
+        operation: 'MakerCheckerService.assertCanActOnLoan',
+        requester,
+        statusCode: 403,
+        context: { loanId: loan.id, branchId: loan.branchId },
+      });
       throw new ForbiddenException(
         'Access Denied: You are not a configured approver for this branch.',
       );
     }
     if (Number(loan.loanAmount) > Number(limit.maxApprovalAmount)) {
+      this.logSecurityEvent({
+        message: "Loan approval limit exceeded: user attempted to act on a loan above their configured maxApprovalAmount.",
+        operation: 'MakerCheckerService.assertCanActOnLoan',
+        requester,
+        statusCode: 403,
+        context: { loanId: loan.id, loanAmount: loan.loanAmount, maxApprovalAmount: limit.maxApprovalAmount },
+      });
       throw new ForbiddenException(
         `Approval Limit Exceeded: Your approval limit is ${limit.maxApprovalAmount}, but this loan is ${loan.loanAmount}. Escalate to a Bank Admin for this bank.`,
       );

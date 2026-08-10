@@ -1,5 +1,5 @@
-<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent">
-  
+<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">
+
   <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-100 dark:border-slate-700 pb-4">
     <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
       {{ 'BANK_DETAIL.BRANCHES.TITLE' | translate }}
@@ -43,6 +43,7 @@
     <app-record-count [loaded]="branchState.data.length" [total]="branchState.total"></app-record-count>
   </div>
 
+  <div #branchesScrollBox class="max-h-[65vh] overflow-y-auto">
   <p-table [value]="branchState.data" [styleClass]="currentLayout === 'compact' ? 'p-datatable-sm p-datatable-borderless' : 'p-datatable-borderless'" responsiveLayout="scroll">
     <ng-template pTemplate="header">
       <tr class="border-b border-slate-200 dark:border-slate-700 text-left">
@@ -110,12 +111,13 @@
     </ng-template>
   </p-table>
 
-  <div *ngIf="branchState.data.length > 0 && branchState.hasMore" appInfiniteScroll [scrollDisabled]="branchState.isLoading" (scrolled)="fetchPaginatedBranches(true)"
+  <div *ngIf="branchState.data.length > 0 && branchState.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="branchesScrollBox" [scrollDisabled]="branchState.isLoading" (scrolled)="fetchPaginatedBranches(true)"
        class="flex justify-center items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-700 mt-4 min-h-[40px]">
     <ng-container *ngIf="branchState.isLoading">
       <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
       <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
     </ng-container>
+  </div>
   </div>
 </div>
 

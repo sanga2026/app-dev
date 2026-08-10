@@ -17,14 +17,7 @@ export const DROPDOWN_OPTIONS = {
     { label: '+27 (ZA)',      value: '+27'  },
   ],
 
-  BRANCH_TYPES: [
-    { label: 'DROPDOWN_VALUES.BRANCH_TYPES.RETAIL_BRANCH',    value: 'RETAIL_BRANCH'    },
-    { label: 'DROPDOWN_VALUES.BRANCH_TYPES.CORPORATE_BRANCH', value: 'CORPORATE_BRANCH' },
-    { label: 'DROPDOWN_VALUES.BRANCH_TYPES.SERVICE_CENTER',   value: 'SERVICE_CENTER'   },
-    { label: 'DROPDOWN_VALUES.BRANCH_TYPES.REGIONAL_OFFICE',  value: 'REGIONAL_OFFICE'  },
-    { label: 'DROPDOWN_VALUES.BRANCH_TYPES.ZONAL_OFFICE',     value: 'ZONAL_OFFICE'     },
-    { label: 'DROPDOWN_VALUES.BRANCH_TYPES.HEAD_OFFICE',      value: 'HEAD_OFFICE'      },
-  ],
+  // BRANCH_TYPES — platform-managed now, see ReferenceListService ('BRANCH_TYPE').
 
   TIERS: [
     { label: 'DROPDOWN_VALUES.TIERS.METRO',      value: 'METRO'      },
@@ -33,8 +26,8 @@ export const DROPDOWN_OPTIONS = {
     { label: 'DROPDOWN_VALUES.TIERS.RURAL',      value: 'RURAL'      },
   ],
 
-  // Mirrors the UserRole enum (features/access-control/enums/user-role.enum.ts) —
-  // human labels for the raw roleType/role.role code, so a technical value like
+  // Human labels for the raw roleType/role.role code (a legacy fixed set,
+  // pre-dating the dynamic DB-driven role system), so a technical value like
   // "BRANCH_MANAGER" never leaks straight into the UI as a fallback.
   ROLE_TYPES: [
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.SUPER_ADMIN',    value: 'SUPER_ADMIN'    },
@@ -66,42 +59,10 @@ export const DROPDOWN_OPTIONS = {
     { label: 'Dr.',   value: 'Dr.'   },
   ],
 
-  GENDERS: [
-    { label: 'DROPDOWN_VALUES.GENDERS.MALE',   value: 'MALE'   },
-    { label: 'DROPDOWN_VALUES.GENDERS.FEMALE', value: 'FEMALE' },
-    { label: 'DROPDOWN_VALUES.GENDERS.OTHER',  value: 'OTHER'  },
-  ],
-
-  MARITAL_STATUSES: [
-    { label: 'DROPDOWN_VALUES.MARITAL.SINGLE',   value: 'SINGLE'   },
-    { label: 'DROPDOWN_VALUES.MARITAL.MARRIED',  value: 'MARRIED'  },
-    { label: 'DROPDOWN_VALUES.MARITAL.DIVORCED', value: 'DIVORCED' },
-    { label: 'DROPDOWN_VALUES.MARITAL.WIDOWED',  value: 'WIDOWED'  },
-  ],
-
-  CUSTOMER_CATEGORIES: [
-    { label: 'DROPDOWN_VALUES.CATEGORIES.PUBLIC',         value: 'PUBLIC'         },
-    { label: 'DROPDOWN_VALUES.CATEGORIES.STAFF',          value: 'STAFF'          },
-    { label: 'DROPDOWN_VALUES.CATEGORIES.SENIOR_CITIZEN', value: 'SENIOR_CITIZEN' },
-    { label: 'DROPDOWN_VALUES.CATEGORIES.CORPORATE',      value: 'CORPORATE'      },
-  ],
-
-  KYC_STATUSES: [
-    { label: 'DROPDOWN_VALUES.KYC.PENDING',  value: 'PENDING'  },
-    { label: 'DROPDOWN_VALUES.KYC.VERIFIED', value: 'VERIFIED' },
-    { label: 'DROPDOWN_VALUES.KYC.REJECTED', value: 'REJECTED' },
-    { label: 'DROPDOWN_VALUES.KYC.EXPIRED',  value: 'EXPIRED'  },
-  ],
-
-  LOAN_TYPES: [
-    { label: 'DROPDOWN_VALUES.LOAN_TYPES.PERSONAL',    value: 'PERSONAL'    },
-    { label: 'DROPDOWN_VALUES.LOAN_TYPES.HOME',        value: 'HOME'        },
-    { label: 'DROPDOWN_VALUES.LOAN_TYPES.VEHICLE',     value: 'VEHICLE'     },
-    { label: 'DROPDOWN_VALUES.LOAN_TYPES.EDUCATION',   value: 'EDUCATION'   },
-    { label: 'DROPDOWN_VALUES.LOAN_TYPES.BUSINESS',    value: 'BUSINESS'    },
-    { label: 'DROPDOWN_VALUES.LOAN_TYPES.AGRICULTURE', value: 'AGRICULTURE' },
-    { label: 'DROPDOWN_VALUES.LOAN_TYPES.GOLD',        value: 'GOLD'        },
-  ],
+  // GENDERS, MARITAL_STATUSES, CUSTOMER_CATEGORIES — platform-managed now,
+  // see ReferenceListService ('GENDER', 'MARITAL_STATUS', 'CUSTOMER_CATEGORY').
+  // KYC_STATUSES, LOAN_TYPES — confirmed unused (dead: LOAN_TYPES held a stale
+  // value set that never matched the real PERSONAL_LOAN/HOME_LOAN/... codes).
 
   RISK_CATEGORIES: [
     { label: 'DROPDOWN_VALUES.RISK.LOW',    value: 'LOW'    },

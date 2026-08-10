@@ -1,6 +1,6 @@
     <div
       *ngIf="visible"
-      class="fixed inset-0 z-[100] flex items-center justify-center bg-gray-900/60 backdrop-blur-sm transition-opacity p-4"
+      class="fixed inset-0 z-[1200] flex items-center justify-center bg-gray-900/60 backdrop-blur-sm transition-opacity p-4"
     >
       <div
         class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all border border-gray-100 dark:border-gray-700 p-6 animate-scale-in"
@@ -10,7 +10,7 @@
         </div>
 
         <div class="text-center">
-          <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-2">{{ title }}</h3>
+          <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-2">{{ title || ('CONFIRM_MODAL.DEFAULT_TITLE' | translate) }}</h3>
           <p class="text-sm text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
             <ng-content></ng-content>
           </p>
@@ -22,7 +22,7 @@
             [disabled]="isProcessing"
             class="w-full sm:w-auto inline-flex justify-center rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-5 py-2.5 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {{ cancelText }}
+            {{ cancelText || ('CONFIRM_MODAL.DEFAULT_CANCEL' | translate) }}
           </button>
 
           <button
@@ -31,7 +31,7 @@
             class="w-full sm:w-auto inline-flex justify-center items-center rounded-xl border border-transparent bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition-all disabled:opacity-70 disabled:cursor-not-allowed shadow-sm shadow-red-500/20"
           >
             <i *ngIf="isProcessing" class="pi pi-spinner pi-spin mr-2"></i>
-            {{ isProcessing ? processingText : confirmText }}
+            {{ isProcessing ? (processingText || ('CONFIRM_MODAL.DEFAULT_PROCESSING' | translate)) : (confirmText || ('CONFIRM_MODAL.DEFAULT_CONFIRM' | translate)) }}
           </button>
         </div>
       </div>

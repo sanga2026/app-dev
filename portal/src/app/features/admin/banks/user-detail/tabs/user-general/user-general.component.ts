@@ -24,6 +24,9 @@ import { RecordLockService } from '../../../../../../shared/services/record-lock
 import { DialogModule } from 'primeng/dialog';
 import { DropdownModule } from 'primeng/dropdown';
 import { InputSwitchModule } from 'primeng/inputswitch';
+import { CopyButtonComponent } from '../../../../../../shared/components/ui/copy-button/copy-button.component';
+import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
+import { PlatformLanguageService, PlatformLanguage } from '../../../../../../core/services/platform-language.service';
 
 interface RoleOption {
   id: string;
@@ -72,7 +75,7 @@ function computeClientHierarchyLevel(
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, DropdownModule, InputSwitchModule, HasPermissionDirective,
-    DigitsOnlyDirective,
+    DigitsOnlyDirective, CopyButtonComponent,
   ],
   templateUrl: './user-general.component.html',
 })
@@ -85,10 +88,12 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
   private fb      = inject(FormBuilder);
   private cdr     = inject(ChangeDetectorRef);
   private messageService = inject(MessageService);
+  private globalSettings = inject(GlobalSettingsService);
   private router  = inject(Router);
   private authService = inject(AuthService);
   private translate = inject(TranslateService);
   private recordLockService = inject(RecordLockService);
+  private languageSvc = inject(PlatformLanguageService);
   private destroy$ = new Subject<void>();
 
   readonly roleTypeLabel = roleTypeLabel;
@@ -107,6 +112,16 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
 
   public countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
   public hierarchyLevelOptions = HIERARCHY_LEVEL_OPTIONS;
+
+  // Platform-managed (Platform Settings > Languages) — resolved against the
+  // live list (not a hardcoded map) so a renamed/newly-added language never
+  // goes stale on this page, same reasoning as bank-general's categoryLabel().
+  public languages: PlatformLanguage[] = [];
+  public languageLabel(code: string | null | undefined): string {
+    if (!code) return this.translate.instant('COMMON.NOT_AVAILABLE');
+    const l = this.languages.find((x) => x.code === code);
+    return l ? `${l.name} (${l.nativeName})` : code;
+  }
 
   public hierarchyLevelLabel(level: string | null | undefined): string {
     return this.hierarchyLevelOptions.find(o => o.value === level)?.label
@@ -163,7 +178,8 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
     if (!level) return; // L1 subjects have nobody senior to report to
     this.isSearchingReportsTo  = true;
     this.showReportsToDropdown = true;
-    this.http.get<any>(`/banks/${this.bankId}/users?search=${encodeURIComponent(q)}&limit=8&offset=0&isManager=true&hierarchyLevel=${level}`)
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
+    this.http.get<any>(`/banks/${this.bankId}/users?search=${encodeURIComponent(q)}&limit=${limit}&offset=0&isManager=true&hierarchyLevel=${level}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingReportsTo = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (r) => {
@@ -195,6 +211,13 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
     // gated behind users:update) — don't eagerly fetch /roles for every viewer,
     // since read-only viewers (e.g. Branch Staff) may lack roles:read entirely.
 
+    // Needed for both the view-mode display (languageLabel()) and the
+    // edit-mode picker, so fetched unconditionally (unlike roles, this has
+    // no permission gate — same public-GET reasoning as everywhere else
+    // PlatformLanguageService is used).
+    this.languageSvc.getAll().pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (langs) => { this.languages = langs; this.cdr.markForCheck(); } });
+
     this.reportsToSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe(q => this._searchReportsTo(q));
 
@@ -225,11 +248,12 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
   private initForm() {
     this.editForm = this.fb.group({
       firstName:  ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
-      middleName: ['', [Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
+      middleName: ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
       lastName:   ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
       email:      ['', [Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(100)]],
       phoneCode:  ['+91', Validators.required],
       phone:      ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
+      language:   ['', Validators.required],
       roleId:     ['', Validators.required],
       isLoanApprover: [false],
       isKycApprover: [false],
@@ -332,6 +356,14 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       || this.availableRoles.find(r => r.role === (this.user.role?.role || this.user.roleType))?.id
       || '';
 
+    // Legacy accounts created before this feature shipped have no
+    // preferences.language yet — fall back to the platform default rather
+    // than leaving the mandatory field blank (which would force a save to
+    // fail for an otherwise-unrelated edit).
+    const currentLanguage = this.user.preferences?.language
+      || this.languages.find(l => l.isDefault)?.code
+      || '';
+
     this.editForm.patchValue({
       firstName:  this.user.firstName  || '',
       middleName: this.user.middleName || '',
@@ -339,6 +371,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       email:      this.user.email      || '',
       phoneCode,
       phone,
+      language: currentLanguage,
       roleId: currentRoleId,
       isLoanApprover: !!this.user.isLoanApprover,
       isKycApprover: !!this.user.isKycApprover,
@@ -387,6 +420,11 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       isLoanApprover: !!vals.isLoanApprover,
       isKycApprover: !!vals.isKycApprover,
       isManager: !!vals.isManager,
+      // Merged into the existing preferences server-side (see
+      // UsersService.update()'s "SAFE JSON PREFERENCES MERGE") — doesn't
+      // disturb theme/dashboard-layout/notification settings this admin
+      // form never touches.
+      preferences: { language: vals.language },
     };
 
     // Platform-level users (no bankId — e.g. another Super Admin) have no bank

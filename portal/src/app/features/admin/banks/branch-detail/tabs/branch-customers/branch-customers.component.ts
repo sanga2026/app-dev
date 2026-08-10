@@ -20,6 +20,8 @@ import { InfiniteScrollDirective } from '../../../../../../shared/directives/inf
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
+import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
+import { MasterDataService } from '../../../../../../shared/services/master-data.service';
 
 interface TabState {
   data: any[]; limit: number; offset: number; hasMore: boolean; isLoading: boolean; searchQuery: string; total: number;
@@ -45,11 +47,26 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private translate = inject(TranslateService);
   private globalSettings = inject(GlobalSettingsService);
+  private referenceListSvc = inject(ReferenceListService);
+  private masterDataSvc = inject(MasterDataService);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
 
   public customerState: TabState = { data: [], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
   public showCreateModal = false;
+  public categoryOptions: DropdownOption[] = [];
+  public categoryLabel(cat: string | null | undefined): string {
+    return this.categoryOptions.find(c => c.value === (cat || 'PUBLIC'))?.label ?? (cat || 'PUBLIC');
+  }
+
+  // Platform-managed (Master Data > Document Types) — fetched including
+  // inactive/retired ones so an older customer's stored code still resolves
+  // to a real name instead of falling back to the raw code.
+  public documentTypes: any[] = [];
+  public docTypeLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    return this.documentTypes.find(d => d.id === code)?.name ?? code;
+  }
 
   public kycStatus = '';
   public readonly kycStatusFilters = [
@@ -67,6 +84,8 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
 
     this.setupSearchDebouncer();
     this.fetchCustomers();
+    this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.markForCheck(); });
+    this.masterDataSvc.getDocumentTypes(false).pipe(takeUntil(this.destroy$)).subscribe((docs) => { this.documentTypes = docs; this.cdr.markForCheck(); });
   }
 
   ngOnDestroy() {

@@ -14,7 +14,16 @@ export interface AccessLog {
   createdAt: string;
 }
 
+// Matches the {success, data, meta} shape used across the app's other
+// paginated list endpoints (see CustomersService.findAll() on the API side).
+export interface PaginatedResponse<T> {
+  success: boolean;
+  data: T[];
+  meta: { total: number; limit: number; offset: number; hasMore: boolean };
+}
+
 export interface LoginResponse {
+  success: true;
   access_token: string;
   refresh_token: string;
   user: {
@@ -25,6 +34,23 @@ export interface LoginResponse {
     role: string;
   };
 }
+
+// Returned instead of LoginResponse when the user is already signed in
+// somewhere else — the requesting device has to wait for that other
+// session to approve/decline before it gets real tokens.
+export interface PendingLoginResponse {
+  success: false;
+  pending: true;
+  pendingId: string;
+  device: string;
+  ipAddress: string;
+  expiresInSeconds: number;
+}
+
+export type PendingLoginStatus =
+  | { status: 'pending' }
+  | ({ status: 'approved' } & LoginResponse)
+  | { status: 'declined' | 'timeout' };
 
 export interface UserSession {
   id: string;
@@ -69,8 +95,26 @@ export class AuthService {
 
   /* ── Authentication ─────────────────────────────────────────────────── */
 
-  login(identifier: string, password: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${environment.apiUrl}/auth/login`, { identifier, password });
+  login(identifier: string, password: string): Observable<LoginResponse | PendingLoginResponse> {
+    return this.http.post<LoginResponse | PendingLoginResponse>(`${environment.apiUrl}/auth/login`, { identifier, password });
+  }
+
+  /** Polled by LoginComponent while a sign-in is waiting on approval from
+   * the user's other already-signed-in device. */
+  getPendingLoginStatus(pendingId: string): Observable<PendingLoginStatus> {
+    return this.http.get<PendingLoginStatus>(`${environment.apiUrl}/auth/login/pending/${pendingId}`);
+  }
+
+  /** Called from the ALREADY-signed-in device after the user taps Approve/Decline
+   * on the real-time "new sign-in" push it just received. */
+  respondToPendingLogin(pendingId: string, approve: boolean): Observable<{ success: boolean }> {
+    return this.http.post<{ success: boolean }>(`${environment.apiUrl}/auth/login/pending/${pendingId}/respond`, { approve });
+  }
+
+  /** Fires the realtime push a still-logged-in device receives when someone
+   * (hopefully them, on a new device) is trying to sign in. */
+  onLoginApprovalRequest() {
+    return this.realtimeService.onLoginApprovalRequest();
   }
 
   setSession(token: string, userProfile: any, refreshToken?: string) {
@@ -85,6 +129,13 @@ export class AuthService {
   }
 
   logout() {
+    // Best-effort — revokes the session row server-side so a deliberate
+    // logout-then-log-back-in doesn't get mistaken for "another active
+    // session" and wrongly trigger the sign-in-approval gate. Fire-and-
+    // forget: the user is leaving regardless of whether this call succeeds.
+    if (this.getToken()) {
+      this.http.post(`${environment.apiUrl}/auth/logout`, {}).subscribe({ next: () => {}, error: () => {} });
+    }
     this.clearAllStorage();
     this.realtimeService.disconnect();
     this.router.navigate(['/login']);
@@ -297,10 +348,10 @@ export class AuthService {
     );
   }
 
-  getAccessLogs(userId: string, limit = 10, offset = 0, search = ''): Observable<AccessLog[]> {
+  getAccessLogs(userId: string, limit = 10, offset = 0, search = ''): Observable<PaginatedResponse<AccessLog>> {
     const params: Record<string, string> = { limit: limit.toString(), offset: offset.toString() };
     if (search) params['search'] = search;
-    return this.http.get<AccessLog[]>(`${environment.apiUrl}/audit/logs/${userId}`, { params });
+    return this.http.get<PaginatedResponse<AccessLog>>(`${environment.apiUrl}/audit/logs/${userId}`, { params });
   }
 
   /**
@@ -341,8 +392,9 @@ export class AuthService {
     localStorage.setItem(this.USER_KEY, JSON.stringify(updated));
   }
 
-  getSessions(): Observable<UserSession[]> {
-    return this.http.get<UserSession[]>(`${environment.apiUrl}/sessions`);
+  getSessions(limit = 10, offset = 0): Observable<PaginatedResponse<UserSession>> {
+    const params = { limit: limit.toString(), offset: offset.toString() };
+    return this.http.get<PaginatedResponse<UserSession>>(`${environment.apiUrl}/sessions`, { params });
   }
 
   getHierarchy(userId: string): Observable<any> {

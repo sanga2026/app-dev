@@ -4,15 +4,22 @@ import { BankEntity } from '../../banks/entities/bank.entity';
 import { BranchEntity } from '../../branches/entities/branch.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 
-export enum TicketCategory {
-  TECHNICAL_ISSUE = 'TECHNICAL_ISSUE',
-  ACCOUNT_ACCESS = 'ACCOUNT_ACCESS',
-  DATA_CORRECTION = 'DATA_CORRECTION',
-  BILLING = 'BILLING',
-  COMPLIANCE = 'COMPLIANCE',
-  FEATURE_REQUEST = 'FEATURE_REQUEST',
-  OTHER = 'OTHER',
-}
+// Was a fixed Postgres enum — now a platform-managed reference list
+// (ReferenceListKey.TICKET_CATEGORY, see reference-data module) since
+// nothing in the codebase branches on a specific category value (confirmed
+// in the 2026-08 dropdown audit), unlike TicketPriority/TicketStatus below.
+// Kept as a plain string on the column; these constants are only the
+// values the platform ships with by default, not an exhaustive set — a
+// Super Admin can add more via Reference Data without a code change.
+export const DEFAULT_TICKET_CATEGORIES = [
+  'TECHNICAL_ISSUE',
+  'ACCOUNT_ACCESS',
+  'DATA_CORRECTION',
+  'BILLING',
+  'COMPLIANCE',
+  'FEATURE_REQUEST',
+  'OTHER',
+] as const;
 
 export enum TicketPriority {
   LOW = 'LOW',
@@ -70,8 +77,8 @@ export class TicketEntity extends BaseBankingEntity {
   description: string;
 
   @Index()
-  @Column({ type: 'enum', enum: TicketCategory, default: TicketCategory.OTHER })
-  category: TicketCategory;
+  @Column({ type: 'varchar', length: 50, default: 'OTHER' })
+  category: string;
 
   @Index()
   @Column({
@@ -96,6 +103,9 @@ export class TicketEntity extends BaseBankingEntity {
   resolvedAt: Date | null;
 
   // Which platform team member is actively handling this — null until picked up.
+  // Filtered by workload-aware auto-assign (open-ticket count per assignee)
+  // and any "my assigned tickets" view.
+  @Index()
   @Column({ type: 'uuid', nullable: true })
   assignedToUserId: string | null;
 

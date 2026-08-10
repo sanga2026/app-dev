@@ -7,6 +7,8 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/operators';
+import { TranslateModule } from '@ngx-translate/core';
+import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
 
 /**
  * Searchable "All Branches" filter, scoped to a single bank — a branch
@@ -19,7 +21,7 @@ import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/op
 @Component({
   selector: 'app-branch-filter',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-filter.component.html',
 })
@@ -27,11 +29,13 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
   @Input() bankId: string | null = null;
   @Input() selectedBranchId: string | null = null;
   @Output() selectedBranchIdChange = new EventEmitter<string | null>();
-  @Input() placeholder = 'All Branches';
-  @Input() disabledPlaceholder = 'Select a bank first';
+  /** i18n keys by default — pass a literal string to override with already-resolved text. */
+  @Input() placeholder = 'BRANCH_FILTER.ALL_BRANCHES';
+  @Input() disabledPlaceholder = 'BRANCH_FILTER.SELECT_BANK_FIRST';
 
   private http = inject(HttpClient);
   private cdr  = inject(ChangeDetectorRef);
+  private globalSettings = inject(GlobalSettingsService);
   private destroy$ = new Subject<void>();
   private search$  = new Subject<string>();
 
@@ -90,7 +94,8 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
     if (!this.bankId) return;
     this.isSearching = true;
     const params = q ? `&search=${encodeURIComponent(q)}` : '';
-    this.http.get<any>(`/banks/${this.bankId}/branches?limit=15&offset=0${params}`)
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
+    this.http.get<any>(`/banks/${this.bankId}/branches?limit=${limit}&offset=0${params}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearching = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.suggestions = r.data ?? r ?? []; this.cdr.detectChanges(); } });
   }

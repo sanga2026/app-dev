@@ -11,7 +11,7 @@
     </div>
 
     <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
-      <i class="pi pi-spin pi-spinner"></i> Loading…
+      <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_APP_DETAIL.LOADING' | translate }}
     </div>
 
     <div *ngIf="error" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mt-4">

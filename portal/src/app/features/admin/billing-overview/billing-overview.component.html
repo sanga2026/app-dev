@@ -8,12 +8,12 @@
     <div class="flex items-center gap-2">
       <div class="relative hidden sm:block group">
         <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-primary-500 transition-colors pointer-events-none z-10"></i>
-        <input type="text" [(ngModel)]="searchQuery" [ngModelOptions]="{standalone:true}"
+        <input type="text" [(ngModel)]="searchQuery" [ngModelOptions]="{standalone:true}" (ngModelChange)="onSearchChange()"
                [placeholder]="'BILLING_OVERVIEW.SEARCH_PLACEHOLDER' | translate"
                style="padding-left: 2.5rem !important"
                class="w-64 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-900 dark:text-slate-100 transition-all" />
       </div>
-      <button *ngIf="searchQuery" type="button" (click)="searchQuery = ''"
+      <button *ngIf="searchQuery" type="button" (click)="clearSearch()"
               class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                      hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
         <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
@@ -59,21 +59,22 @@
         <i class="pi pi-building-columns text-slate-400"></i>
         {{ 'BILLING_OVERVIEW.BY_BANK_TITLE' | translate }}
       </h3>
-      <app-record-count *ngIf="overview" [loaded]="filteredBanks.length" [total]="overview.totalBanks"></app-record-count>
+      <app-record-count *ngIf="overview" [loaded]="banks.length" [total]="overview.filteredTotal"></app-record-count>
     </div>
 
     <div *ngIf="isLoading" class="p-5 space-y-2">
       <div *ngFor="let _ of [1,2,3,4,5]" class="h-10 bg-slate-50 dark:bg-slate-800 rounded-lg animate-pulse"></div>
     </div>
 
-    <div *ngIf="!isLoading && filteredBanks.length === 0" class="text-center text-slate-400 text-sm py-12">
+    <div *ngIf="!isLoading && banks.length === 0" class="text-center text-slate-400 text-sm py-12">
       <i class="pi pi-building text-2xl mb-2 block text-slate-300"></i>
       {{ 'BILLING_OVERVIEW.EMPTY' | translate }}
     </div>
 
-    <div *ngIf="!isLoading && filteredBanks.length > 0" class="overflow-x-auto">
+    <div *ngIf="!isLoading && banks.length > 0" class="overflow-x-auto">
+      <div #billingOverviewScrollBox class="max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">
-        <thead>
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
           <tr>
             <th>{{ 'BILLING_OVERVIEW.TABLE.BANK' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.PLAN' | translate }}</th>
@@ -84,7 +85,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let row of filteredBanks" (click)="goToBank(row)" class="cursor-pointer">
+          <tr *ngFor="let row of banks" (click)="goToBank(row)" class="cursor-pointer">
             <td class="max-w-[220px]">
               <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{{ row.bankName }}</p>
             </td>
@@ -109,6 +110,14 @@
           </tr>
         </tbody>
       </table>
+      <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="billingOverviewScrollBox" [scrollDisabled]="isLoadingMore" (scrolled)="loadMore()"
+           class="flex justify-center items-center gap-2 py-4 min-h-[40px]">
+        <ng-container *ngIf="isLoadingMore">
+          <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+          <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+        </ng-container>
+      </div>
+      </div>
     </div>
   </div>
 </div>

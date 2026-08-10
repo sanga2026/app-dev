@@ -21,6 +21,8 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
+import { CreateNumberRangeDto } from './dto/create-number-range.dto';
+import { UpdateNumberRangeDto } from './dto/update-number-range.dto';
 
 @ApiTags('Number Ranges')
 @ApiBearerAuth()
@@ -98,18 +100,23 @@ export class NumberRangeController {
   @RequirePermissions('number-ranges', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new number range sequence for a bank' })
-  async create(@Body() dto: any, @CurrentUser() user: UserEntity) {
-    dto.bankId = TenantScope.resolveBankScope(user, dto.bankId);
-    if (!dto.bankId) throw new BadRequestException('bankId is required.');
-    if (!dto.type) throw new BadRequestException('type is required.');
-    return await this.nrService.create(dto, user);
+  async create(
+    @Body() dto: CreateNumberRangeDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const resolvedBankId = TenantScope.resolveBankScope(user, dto.bankId);
+    if (!resolvedBankId) throw new BadRequestException('bankId is required.');
+    return await this.nrService.create(
+      { ...dto, bankId: resolvedBankId },
+      user,
+    );
   }
 
   @Patch(':id')
   @RequirePermissions('number-ranges', 'update')
   async update(
     @Param('id') id: string,
-    @Body() dto: any,
+    @Body() dto: UpdateNumberRangeDto,
     @CurrentUser() user: UserEntity,
   ) {
     return await this.nrService.update(id, dto, user);

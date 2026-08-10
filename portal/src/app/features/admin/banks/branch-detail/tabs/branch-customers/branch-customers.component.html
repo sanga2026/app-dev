@@ -1,4 +1,4 @@
-<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent">
+<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">
   
   <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-100 dark:border-slate-700 pb-4 pt-2">
     <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
@@ -44,6 +44,7 @@
     <app-record-count [loaded]="customerState.data.length" [total]="customerState.total"></app-record-count>
   </div>
 
+  <div #customersScrollBox class="max-h-[65vh] overflow-y-auto">
   <p-table [value]="customerState.data" [styleClass]="currentLayout === 'compact' ? 'p-datatable-sm p-datatable-borderless' : 'p-datatable-borderless'" responsiveLayout="scroll">
     <ng-template pTemplate="header">
       <tr class="border-b border-slate-200 dark:border-slate-700 text-left">
@@ -62,14 +63,13 @@
             {{ customer.title ? customer.title + ' ' : '' }}{{ customer.firstName }} {{ customer.lastName }}
           </div>
           <div class="text-[10px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-tight">
-            <ng-container *ngIf="customer.customerCategory">{{ 'DROPDOWN_VALUES.CATEGORIES.' + customer.customerCategory | translate }}</ng-container>
-            <ng-container *ngIf="!customer.customerCategory">{{ 'DROPDOWN_VALUES.CATEGORIES.PUBLIC' | translate }}</ng-container>
+            {{ categoryLabel(customer.customerCategory) }}
           </div>
         </td>
         <td class="py-3">
           <div class="font-mono text-xs font-bold text-slate-900 dark:text-slate-300">{{ customer.customerNumber }}</div>
           <div class="text-[10px] text-slate-500">
-            <ng-container *ngIf="customer.governmentIdType">{{ 'DROPDOWN_VALUES.ID_TYPES.' + customer.governmentIdType | translate }}: </ng-container>
+            <ng-container *ngIf="customer.governmentIdType">{{ docTypeLabel(customer.governmentIdType) }}: </ng-container>
             {{ customer.governmentId }}
           </div>
         </td>
@@ -106,12 +106,13 @@
     </ng-template>
   </p-table>
 
-  <div *ngIf="customerState.data.length > 0 && customerState.hasMore" appInfiniteScroll [scrollDisabled]="customerState.isLoading" (scrolled)="fetchCustomers(true)"
+  <div *ngIf="customerState.data.length > 0 && customerState.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="customersScrollBox" [scrollDisabled]="customerState.isLoading" (scrolled)="fetchCustomers(true)"
        class="flex justify-center items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-700 mt-4 min-h-[40px]">
     <ng-container *ngIf="customerState.isLoading">
       <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
       <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
     </ng-container>
+  </div>
   </div>
 </div>
 

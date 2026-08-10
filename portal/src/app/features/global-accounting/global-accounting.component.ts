@@ -1,5 +1,5 @@
 import {
-  Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy,
+  Component, Input, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -37,6 +37,15 @@ type Tab = 'ACCOUNTS' | 'TRANSACTIONS';
   templateUrl: './global-accounting.component.html',
 })
 export class GlobalAccountingComponent implements OnInit, OnDestroy {
+  // Set when embedded as Branch Detail's "Accounting" tab (see
+  // BranchDetailComponent) instead of routed at /accounting — pins the view
+  // to one specific branch and hides the bank/branch pickers, same
+  // isPlatformViewer/isBranchScoped-driven mechanism global-loans.component
+  // uses for the identical embedding.
+  @Input() lockedBankId: string | null = null;
+  @Input() lockedBranchId: string | null = null;
+  isBranchScoped = false;
+
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
@@ -66,7 +75,12 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   txnType = '';
   readonly txnTypeFilters = ['', 'CREDIT', 'DEBIT'];
 
-  state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
+  // isLoading/isLoadingMore are deliberately separate — a "load more" append
+  // must never flip isLoading, or the template's data-driven table wrapper
+  // (gated on `!state.isLoading && state.data.length > 0`) tears the table
+  // (and its independent scroll box) down and rebuilds it mid-append,
+  // resetting scroll position back to the top. Real bug, reported live.
+  state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, isLoadingMore: false, searchQuery: '', total: 0 };
 
   branchFilterBankId(): string | null {
     return this.isPlatformViewer ? this.selectedBankId : this.myBankId;
@@ -93,6 +107,16 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     // Arriving from a dashboard chart click always means "show me
     // transactions" regardless of which tab was last open.
     if (qp['dateFrom'] || qp['dateTo']) this.tab = 'TRANSACTIONS';
+
+    // Embedded-in-Branch-Detail override — takes final precedence over
+    // whatever the profile/query-params resolved above.
+    if (this.lockedBankId) {
+      this.isPlatformViewer = false;
+      this.isBranchScoped = true;
+      this.myBankId = this.lockedBankId;
+      this.selectedBankId = this.lockedBankId;
+      this.selectedBranchId = this.lockedBranchId;
+    }
 
     this.searchSubject.pipe(takeUntil(this.destroy$), debounceTime(400), distinctUntilChanged()).subscribe((q) => {
       this.state.searchQuery = q;
@@ -202,7 +226,7 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   }
 
   fetch(isLoadMore: boolean) {
-    if (this.state.isLoading || (isLoadMore && !this.state.hasMore)) return;
+    if (this.state.isLoading || this.state.isLoadingMore || (isLoadMore && !this.state.hasMore)) return;
 
     if (!isLoadMore) {
       this.state.offset = 0;
@@ -210,7 +234,7 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
       this.state.hasMore = true;
     }
 
-    this.state.isLoading = true;
+    if (isLoadMore) { this.state.isLoadingMore = true; } else { this.state.isLoading = true; }
     this.cdr.markForCheck();
 
     let params = new HttpParams().set('limit', this.state.limit.toString()).set('offset', this.state.offset.toString());
@@ -229,7 +253,7 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     const path = this.tab === 'ACCOUNTS' ? '/accounts' : '/transactions';
 
     this.http.get<any>(path, { params })
-      .pipe(takeUntil(this.destroy$), finalize(() => { this.state.isLoading = false; this.cdr.detectChanges(); }))
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.state.isLoading = false; this.state.isLoadingMore = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (r) => {
           const data = r.data ?? r ?? [];

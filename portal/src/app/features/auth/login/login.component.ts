@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -6,7 +6,10 @@ import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
-import { AuthService } from '../auth.service';
+import { Subject, interval, takeUntil, switchMap, startWith } from 'rxjs';
+import { AuthService, PendingLoginResponse } from '../auth.service';
+
+const APPROVAL_POLL_INTERVAL_MS = 1500;
 
 @Component({
   selector: 'app-login',
@@ -15,15 +18,28 @@ import { AuthService } from '../auth.service';
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
-export class LoginComponent {
+export class LoginComponent implements OnDestroy {
   private authService    = inject(AuthService);
   private router         = inject(Router);
   private http           = inject(HttpClient);
   private messageService = inject(MessageService);
   private translate      = inject(TranslateService);
+  private cdr            = inject(ChangeDetectorRef);
+
+  private readonly destroy$ = new Subject<void>();
+  private readonly stopPolling$ = new Subject<void>();
+  private countdownHandle: ReturnType<typeof setInterval> | null = null;
 
   public showPassword               = false;
   public isProcessing               = false;
+
+  // Set while this login is waiting on approval from the user's other
+  // already-signed-in device — the animated "waiting" state replaces the
+  // credentials form until it resolves (approved/declined/timed out) or
+  // the user cancels and starts over.
+  public pendingApproval: PendingLoginResponse | null = null;
+  public pendingSecondsLeft = 0;
+  public pendingOutcome: 'declined' | 'timeout' | null = null;
 
   // Set from the backend's `remainingAttempts` field on a failed login (see
   // AuthService.login()'s registerFailedLogin() on the API side) — shown
@@ -69,24 +85,107 @@ export class LoginComponent {
 
     this.authService.login(rawIdentifier, rawPassword).subscribe({
       next: (response) => {
-        this.authService.setSession(response.access_token, response.user, response.refresh_token);
-        const name = (response.user as any).fullName ?? (response.user as any).firstName ?? 'there';
-        this.showToast('success', 'Access Granted', `Welcome back, ${name}!`);
-        setTimeout(() => {
+        if (!response.success) {
+          // Credentials were valid, but another device is already signed
+          // in as this user — wait for it to approve/decline instead of
+          // handing out tokens unilaterally.
           this.isProcessing = false;
-          const destination = (response.user as any).mustChangePassword
-            ? '/change-password'
-            : this.authService.resolvePostLoginRoute();
-          this.router.navigate([destination]);
-        }, 900);
+          this.beginWaitingForApproval(response);
+          this.cdr.detectChanges();
+          return;
+        }
+        this.completeSuccessfulLogin(response.access_token, response.refresh_token, response.user);
       },
       error: (err) => {
         this.isProcessing = false;
         const backendMsg = err.error?.message || 'Authentication failed. Please check your credentials.';
         this.showToast('error', 'Login Failed', backendMsg);
         this.remainingAttempts = typeof err.error?.remainingAttempts === 'number' ? err.error.remainingAttempts : null;
+        this.cdr.detectChanges();
       },
     });
+  }
+
+  private completeSuccessfulLogin(accessToken: string, refreshToken: string, user: any): void {
+    this.authService.setSession(accessToken, user, refreshToken);
+    const name = user.fullName ?? user.firstName ?? 'there';
+    this.showToast('success', 'Access Granted', `Welcome back, ${name}!`);
+    setTimeout(() => {
+      this.isProcessing = false;
+      const destination = user.mustChangePassword
+        ? '/change-password'
+        : this.authService.resolvePostLoginRoute();
+      this.router.navigate([destination]);
+    }, 900);
+  }
+
+  private beginWaitingForApproval(response: PendingLoginResponse): void {
+    this.pendingApproval = response;
+    this.pendingOutcome = null;
+    this.pendingSecondsLeft = response.expiresInSeconds;
+
+    this.countdownHandle = setInterval(() => {
+      this.pendingSecondsLeft = Math.max(0, this.pendingSecondsLeft - 1);
+      this.cdr.detectChanges();
+    }, 1000);
+
+    interval(APPROVAL_POLL_INTERVAL_MS)
+      .pipe(
+        startWith(0),
+        switchMap(() => this.authService.getPendingLoginStatus(response.pendingId)),
+        takeUntil(this.stopPolling$),
+        takeUntil(this.destroy$),
+      )
+      .subscribe({
+        next: (result) => {
+          if (result.status === 'approved') {
+            this.stopWaitingForApproval();
+            this.completeSuccessfulLogin(result.access_token, result.refresh_token, result.user);
+          } else if (result.status === 'declined' || result.status === 'timeout') {
+            this.stopWaitingForApproval();
+            this.pendingOutcome = result.status;
+            this.cdr.detectChanges();
+          }
+          // 'pending' — keep polling.
+        },
+        error: () => {
+          // Request expired/vanished server-side (e.g. after the cleanup
+          // sweep) — treat the same as an explicit timeout.
+          this.stopWaitingForApproval();
+          this.pendingOutcome = 'timeout';
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  /** User gave up waiting — purely local, the pending request itself just
+   * expires server-side on its own after the timeout regardless. */
+  public cancelWaitingForApproval(): void {
+    this.stopWaitingForApproval();
+    this.pendingApproval = null;
+    this.pendingOutcome = null;
+    this.cdr.detectChanges();
+  }
+
+  /** After a decline/timeout — dismiss the outcome message and return to a fresh form. */
+  public backToLoginForm(): void {
+    this.pendingApproval = null;
+    this.pendingOutcome = null;
+    this.cdr.detectChanges();
+  }
+
+  private stopWaitingForApproval(): void {
+    this.stopPolling$.next();
+    if (this.countdownHandle) {
+      clearInterval(this.countdownHandle);
+      this.countdownHandle = null;
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+    if (this.countdownHandle) clearInterval(this.countdownHandle);
   }
 
   /**

@@ -84,7 +84,7 @@ export class RealtimeInterceptor implements NestInterceptor {
         this.gateway.broadcast({
           resource,
           action,
-          entityId: this.extractEntityId(req, response),
+          entityId: this.extractEntityId(resource, req, response),
           bankId,
           branchId,
           timestamp: new Date().toISOString(),
@@ -111,7 +111,25 @@ export class RealtimeInterceptor implements NestInterceptor {
     return /^[0-9a-fA-F-]{20,}$/.test(segment);
   }
 
-  private extractEntityId(req: any, response: any): string | null {
-    return response?.id ?? response?.data?.id ?? req.params?.id ?? null;
+  // A transaction has no id a subscriber would ever recognize — detail
+  // pages watch "did THIS account change", not "was some transaction with
+  // this random id created". Preferring the parent accountId here is what
+  // lets a subscribed page's entityId match actually succeed instead of
+  // comparing against the wrong id and silently never firing.
+  private extractEntityId(
+    resource: string,
+    req: any,
+    response: any,
+  ): string | null {
+    if (resource === 'transactions' && req.params?.accountId) {
+      return req.params.accountId;
+    }
+    return (
+      response?.id ??
+      response?.data?.id ??
+      req.params?.id ??
+      req.params?.accountId ??
+      null
+    );
   }
 }

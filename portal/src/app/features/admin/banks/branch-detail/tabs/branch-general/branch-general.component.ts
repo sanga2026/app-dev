@@ -22,6 +22,10 @@ import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.
 import { WeeklyScheduleEditorComponent, WeeklySchedule, DayOfWeek } from '../../../../../../shared/components/weekly-schedule-editor/weekly-schedule-editor.component';
 import { roleTypeLabel } from '../../../../../../shared/utils/role-type-label.util';
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
+import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
+import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
+import { CopyButtonComponent } from '../../../../../../shared/components/ui/copy-button/copy-button.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-branch-general',
@@ -29,7 +33,7 @@ import { RecordLockService } from '../../../../../../shared/services/record-lock
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective, WeeklyScheduleEditorComponent,
-    DigitsOnlyDirective,
+    DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent,
   ],
   templateUrl: './branch-general.component.html'
 })
@@ -44,10 +48,12 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   private fb   = inject(FormBuilder);
   private cdr  = inject(ChangeDetectorRef);
   private messageService = inject(MessageService);
+  private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
   private router  = inject(Router);
   private geoService = inject(GeographyService);
   private recordLockService = inject(RecordLockService);
+  private referenceListSvc = inject(ReferenceListService);
   private destroy$   = new Subject<void>();
 
   public isEditing  = false;
@@ -56,10 +62,12 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   public showDeleteModal = false;
   public editForm!: FormGroup;
 
-  public branchTypes  = DROPDOWN_OPTIONS.BRANCH_TYPES;
   public countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
   public tiers        = DROPDOWN_OPTIONS.TIERS;
   readonly roleTypeLabel = roleTypeLabel;
+
+  // Platform-managed (Reference Data > BRANCH_TYPE).
+  public branchTypes: DropdownOption[] = [];
 
   // Geography from API — full cascade
   public countries:        any[]     = [];
@@ -70,6 +78,18 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   public isLoadingStates    = false;
   public isLoadingCities    = false;
   public isLoadingVillages  = false;
+  public get countryOptions(): SearchSelectOption[] {
+    return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
+  }
+  public get stateOptions(): SearchSelectOption[] {
+    return this.branchStates.map((s) => ({ value: s.id, label: s.name }));
+  }
+  public get cityOptions(): SearchSelectOption[] {
+    return this.filteredCities.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get villageOptions(): SearchSelectOption[] {
+    return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
+  }
 
   // Other branches of this bank, for the "Reports To" (parentBranchId) picker —
   // excludes this branch itself, populated lazily when edit mode opens.
@@ -104,6 +124,16 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.initForm();
     this.loadCountries();
+    this.referenceListSvc.options('BRANCH_TYPE').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.branchTypes = opts; this.cdr.markForCheck(); });
+
+    // app-search-select has no native (change) event to bind in the template
+    // — react to each control's own valueChanges instead. enterEditMode()'s
+    // own name→id resolve chain patches these same controls with
+    // {emitEvent:false} specifically so it doesn't double-trigger this.
+    this.editForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
+    this.editForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
+    this.editForm.get('city')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onCityChange(townId));
+    this.editForm.get('village')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
 
     // Debounced manager search — scoped to this bank + branch
     this.managerSearch$.pipe(
@@ -134,11 +164,11 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   private initForm() {
     this.editForm = this.fb.group({
       // 1. Identity & Routing (Excludes immutable fields like IFSC and Branch Code)
-      name: ['', [Validators.required, Validators.maxLength(100)]],
+      name: ['', [Validators.required, Validators.maxLength(255)]],
       branchType: ['RETAIL_BRANCH', Validators.required],
       openingDate: ['', Validators.required],
-      micrCode: ['', [Validators.pattern(/^[0-9]{9}$/)]], // Exactly 9 digits if provided
-      swiftCode: ['', [Validators.pattern(/^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/)]], // 8 or 11 alphanumeric if provided
+      micrCode: ['', [Validators.pattern(AppValidators.MICR_CODE_REGEX)]], // Exactly 9 digits if provided
+      swiftCode: ['', [Validators.pattern(AppValidators.SWIFT_CODE_REGEX)]], // 8 or 11 alphanumeric if provided
       tier: ['URBAN', Validators.required],
 
       // 2. Location & Contact
@@ -153,10 +183,14 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       village:     [{ value: '', disabled: true }, Validators.required],   // mandatory
       postalCode:  ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
 
-      // 3. Operations & Limits
+      // 3. Operations & Limits — manager is collectible at creation now too
+      // (see branch-onboard-modal.component.ts), so it's no longer forced
+      // mandatory here: a branch honestly may not have one assigned yet
+      // (e.g. a brand-new bank with nobody flagged "Manager" yet), and this
+      // used to silently block saving ANY OTHER edit until one was found.
       parentBranchId: [''],
-      managerName: ['', Validators.required],
-      managerId:   ['', Validators.required],
+      managerName: [''],
+      managerId:   [''],
       gstin:       [''],
       cashRetentionLimit: [null, [Validators.min(0)]],
       weeklySchedule: [null as WeeklySchedule | null],
@@ -208,8 +242,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   }
 
   // Cascading Dropdown: State (id) → City (towns)
-  public onStateChange(event: Event) {
-    const stateId     = (event.target as HTMLSelectElement).value;
+  public onStateChange(stateId: string) {
     const cityCtrl    = this.editForm.get('city');
     const villageCtrl = this.editForm.get('village');
     this.filteredCities = []; this.filteredVillages = [];
@@ -223,8 +256,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   }
 
   // Cascading Dropdown: City (id) → Village
-  public onCityChange(event: Event) {
-    const townId         = (event.target as HTMLSelectElement).value;
+  public onCityChange(townId: string) {
     const villageCtrl    = this.editForm.get('village');
     this.filteredVillages = [];
     villageCtrl?.setValue(''); villageCtrl?.disable();
@@ -241,23 +273,25 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       .subscribe({ next: (villages) => { this.filteredVillages = villages; if (villages.length) villageCtrl?.enable(); this.cdr.markForCheck(); } });
   }
 
-  public onVillageChange(event: Event) {
-    const villageId = (event.target as HTMLSelectElement).value;
+  public onVillageChange(villageId: string) {
     const village = this.filteredVillages.find(v => v.id === villageId);
     if (village?.pinCode) {
       this.editForm.get('postalCode')?.setValue(village.pinCode);
     }
   }
 
+  // Reuses the exact same i18n keys the onboarding modal's own errorMsg()
+  // uses for these fields (branch-onboard-modal.component.ts), so the
+  // wording matches between the two forms instead of drifting.
   public errorMsg(field: string, label: string): string {
     const ctrl = this.editForm.get(field);
     if (!ctrl?.errors) return '';
     if (ctrl.errors['pattern'] && !ctrl.errors['required']) {
-      if (field === 'phone')       return 'Enter a valid 10-digit mobile number.';
-      if (field === 'email')       return 'Enter a valid email address.';
-      if (field === 'micrCode')    return 'MICR must be exactly 9 digits.';
-      if (field === 'swiftCode')   return 'SWIFT must be 8 or 11 alphanumeric characters.';
-      if (field === 'postalCode')  return 'PIN code must be 6 digits.';
+      if (field === 'phone')       return this.translate.instant('BANK_DETAIL.BRANCH_MODAL.LOCATION.PHONE_ERROR');
+      if (field === 'email')       return this.translate.instant('BANK_DETAIL.BRANCH_MODAL.LOCATION.EMAIL_ERROR');
+      if (field === 'micrCode')    return this.translate.instant('BANK_DETAIL.BRANCH_MODAL.IDENTITY.MICR_ERROR');
+      if (field === 'swiftCode')   return this.translate.instant('BANK_DETAIL.BRANCH_MODAL.IDENTITY.SWIFT_ERROR');
+      if (field === 'postalCode')  return this.translate.instant('BANK_DETAIL.BRANCH_MODAL.LOCATION.PIN_ERROR');
     }
     return getFieldErrorMessage(ctrl, label, this.translate);
   }
@@ -281,9 +315,10 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     this.isSearchingManager  = true;
     this.showManagerDropdown = true;
     // Search within this branch first; fall back to bank-level users if needed
+    const limit = this.globalSettings.getSearchSuggestionsLimit();
     const url = this.branchId
-      ? `/banks/${this.bankId}/branches/${this.branchId}/staff?search=${encodeURIComponent(query)}&limit=8&offset=0&isManager=true`
-      : `/banks/${this.bankId}/users?search=${encodeURIComponent(query)}&limit=8&offset=0&isManager=true`;
+      ? `/banks/${this.bankId}/branches/${this.branchId}/staff?search=${encodeURIComponent(query)}&limit=${limit}&offset=0&isManager=true`
+      : `/banks/${this.bankId}/users?search=${encodeURIComponent(query)}&limit=${limit}&offset=0&isManager=true`;
     this.http.get<any>(url)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingManager = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.managerSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
@@ -339,7 +374,13 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     const countryObj = this.countries.find(c => c.name === this.branch.country);
     const countryCode = countryObj?.code ?? 'IN';
 
-    // Patch non-geo fields immediately
+    // Patch non-geo fields immediately. emitEvent:false throughout this
+    // method's geo patches — this whole cascade is resolved manually below
+    // (name → id per level, matching the branch's already-stored address),
+    // so letting these patches also fire the onCountryChange/onStateChange/
+    // onCityChange valueChanges subscriptions (wired for live user
+    // interaction) would kick off a second, redundant fetch chain per level
+    // and race to clear the very value being set here.
     this.editForm.patchValue({
       name:               this.branch.name,
       branchType:         this.branch.branchType || 'RETAIL_BRANCH',
@@ -361,7 +402,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       cashRetentionLimit: this.branch.metadata?.cashRetentionLimit || null,
       weeklySchedule:     this.branch.metadata?.weeklySchedule || null,
       isAtmAvailable:     this.branch.metadata?.isAtmAvailable || false,
-    });
+    }, { emitEvent: false });
 
     // Load states for the country, then cascade to city/village
     if (countryCode) {
@@ -373,7 +414,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
           const stateObj = states.find(s => s.name === this.branch.state);
           if (stateObj) {
             this.editForm.get('stateId')?.enable();
-            this.editForm.patchValue({ stateId: stateObj.id });
+            this.editForm.patchValue({ stateId: stateObj.id }, { emitEvent: false });
             // Load cities
             this.isLoadingCities = true;
             this.geoService.getTowns(stateObj.id, true)
@@ -383,7 +424,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
                 if (towns.length) this.editForm.get('city')?.enable();
                 const cityObj = towns.find(t => t.name === this.branch.city);
                 if (cityObj) {
-                  this.editForm.patchValue({ city: cityObj.id });
+                  this.editForm.patchValue({ city: cityObj.id }, { emitEvent: false });
                   // Load villages
                   this.isLoadingVillages = true;
                   this.geoService.getVillages(cityObj.id, true)
@@ -392,7 +433,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
                       this.filteredVillages = villages;
                       if (villages.length) this.editForm.get('village')?.enable();
                       const v = villages.find(v => v.name === this.branch.village);
-                      if (v) this.editForm.patchValue({ village: v.id });
+                      if (v) this.editForm.patchValue({ village: v.id }, { emitEvent: false });
                       this.cdr.markForCheck();
                     }});
                 }

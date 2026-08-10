@@ -6,7 +6,7 @@
                (ngModelChange)="onQueryChange($event)"
                (focus)="onFocus()"
                (blur)="onBlur()"
-               [placeholder]="placeholder"
+               [placeholder]="placeholder | translate"
                autocomplete="off"
                [style.padding-right.rem]="resolvedBank ? 2 : null"
                [class.border-emerald-400]="!!resolvedBank"
@@ -30,12 +30,12 @@
                        border-b border-slate-100 dark:border-slate-800 transition-colors"
                 [class.text-primary-600]="!resolvedBank" [class.bg-primary-50]="!resolvedBank"
                 [class.dark:bg-primary-900\/20]="!resolvedBank">
-          <i class="pi pi-globe text-xs"></i> {{ placeholder }}
+          <i class="pi pi-globe text-xs"></i> {{ placeholder | translate }}
           <i *ngIf="!resolvedBank" class="pi pi-check text-xs ml-auto"></i>
         </button>
 
         <div *ngIf="isSearching && suggestions.length === 0" class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
-          <i class="pi pi-spinner pi-spin text-xs"></i> Searching...
+          <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'BANK_FILTER.SEARCHING' | translate }}
         </div>
 
         <button *ngFor="let b of suggestions" type="button" (mousedown)="select(b)"
@@ -54,7 +54,7 @@
         </button>
 
         <div *ngIf="!isSearching && suggestions.length === 0 && bankQuery" class="px-4 py-3 text-sm text-slate-400 text-center">
-          No banks found.
+          {{ 'BANK_FILTER.NO_RESULTS' | translate }}
         </div>
       </div>
     </div>

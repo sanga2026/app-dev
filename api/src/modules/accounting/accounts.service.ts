@@ -39,6 +39,7 @@ import {
 } from './interest-realization.util';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 import {
   CreateAccountDto,
   UpdateAccountDto,
@@ -75,17 +76,53 @@ export class AccountsService {
     private readonly dataSource: DataSource,
     private readonly recordLockService: RecordLockService,
     private readonly notificationsService: NotificationsService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
   // ── Helpers ──────────────────────────────────────────────────────────────
 
+  // Single chokepoint nearly every method routes through — logging here once
+  // covers every cross-tenant attempt across the whole module instead of
+  // duplicating a try/catch into a dozen call sites. Never blocks the throw;
+  // best-effort like every other logSecurityEvent() in the app.
   private assertScope(user: UserEntity, bankId: string, branchId?: string) {
-    TenantScope.assertBranchAccess(
-      user,
-      bankId,
-      branchId,
-      'these account records',
-    );
+    try {
+      TenantScope.assertBranchAccess(
+        user,
+        bankId,
+        branchId,
+        'these account records',
+      );
+    } catch (e) {
+      this.systemLogging
+        .logError({
+          severity: 'WARNING',
+          category: 'BUSINESS_LOGIC',
+          message:
+            'Tenant bypass attempt: user tried to access account/transaction records outside their own scope.',
+          operation: 'AccountsService.assertScope',
+          bankId: user.bankId ?? undefined,
+          userId: user.id,
+          statusCode: 403,
+          context: { attemptedBankId: bankId, attemptedBranchId: branchId },
+        })
+        .catch(() => {});
+      throw e;
+    }
+  }
+
+  // Every dateFrom/dateTo query param below used to reach a raw
+  // `andWhere('txn.createdAt >= :dateFrom', ...)` unvalidated — a malformed
+  // value (garbage string, non-ISO format) produced an uncaught 500 from
+  // Postgres's own "invalid input syntax for type timestamp" rather than a
+  // clean 400. Same class of bug already closed in Reports/System Logs/
+  // Billing (see reports.service.ts's identical helper) — this module was
+  // explicitly flagged there as still having the gap, now closed here too.
+  private assertValidDateString(value: string | undefined, fieldName: string): void {
+    if (value === undefined || value === '') return;
+    if (Number.isNaN(new Date(value).getTime())) {
+      throw new BadRequestException(`${fieldName} must be a valid date.`);
+    }
   }
 
   // Read-only display extras — never persisted here. FD/RD accounts get the
@@ -157,11 +194,15 @@ export class AccountsService {
       loan.status === 'DISBURSED' &&
       loan.principalOutstanding != null
     ) {
+      // foreclosureChargePercent alone is still read live — it's a one-time
+      // charge that only ever applies AT settlement time, unlike the accrual
+      // terms below which must stay locked to whatever was true at
+      // disbursement (see the entity's field comments on why).
       const loanProduct = await resolveLoanProduct(
         this.dataSource.manager,
         loan.productId,
       );
-      const accrual = computeAccrual(loan, loanProduct, new Date());
+      const accrual = computeAccrual(loan, new Date());
       const principalOutstanding = Number(loan.principalOutstanding);
       extras.loanApplicationId = loan.id;
       extras.principalOutstanding = principalOutstanding;
@@ -170,18 +211,15 @@ export class AccountsService {
         (principalOutstanding + accrual.newInterestOutstanding).toFixed(2),
       );
       extras.nextAccrualAt = accrual.nextAccrualAt;
-      // Terms actually charged/configured — snapshot fields from the loan
-      // itself (what really happened at disbursement) plus the resolved
-      // product's ongoing terms (penalty/foreclosure only ever matter while
-      // the loan is still open, so these are read fresh, not snapshotted).
+      // Terms actually charged/configured — all snapshot fields from the
+      // loan itself (locked at disbursement), never the live product.
       extras.interestRate = loan.interestRate;
-      extras.interestAccrualFrequency =
-        loanProduct?.interestAccrualFrequency ?? null;
-      extras.accrualTimingMode = loanProduct?.accrualTimingMode ?? null;
+      extras.interestAccrualFrequency = loan.interestAccrualFrequency ?? null;
+      extras.accrualTimingMode = loan.accrualTimingMode ?? null;
       extras.dueDate = loan.dueDate;
       extras.processingFeeCharged = loan.processingFeeCharged;
       extras.shareCreditAmount = loan.shareCreditAmount;
-      extras.penalInterestRate = loanProduct?.penalInterestRate ?? null;
+      extras.penalInterestRate = loan.penalInterestRate ?? null;
       extras.foreclosureChargePercent =
         loanProduct?.foreclosureChargePercent ?? null;
       extras.isOverdue =
@@ -358,6 +396,8 @@ export class AccountsService {
     filters: { dateFrom?: string; dateTo?: string },
   ): Promise<{ account: AccountEntity; transactions: TransactionEntity[] }> {
     this.assertScope(user, bankId, branchId);
+    this.assertValidDateString(filters.dateFrom, 'dateFrom');
+    this.assertValidDateString(filters.dateTo, 'dateTo');
     const account = await this.repo.findOne({
       where: { id: accountId, bankId, branchId },
       relations: ['branch', 'customer', 'bank'],
@@ -398,6 +438,8 @@ export class AccountsService {
     },
   ): Promise<{ data: TransactionEntity[]; total: number }> {
     await this.findOneForBranch(bankId, branchId, accountId, user);
+    this.assertValidDateString(filters.dateFrom, 'dateFrom');
+    this.assertValidDateString(filters.dateTo, 'dateTo');
 
     const query = this.txnRepo
       .createQueryBuilder('txn')
@@ -440,6 +482,8 @@ export class AccountsService {
     },
   ): Promise<{ data: TransactionEntity[]; total: number }> {
     this.assertScope(user, bankId, branchId);
+    this.assertValidDateString(filters.dateFrom, 'dateFrom');
+    this.assertValidDateString(filters.dateTo, 'dateTo');
 
     const query = this.txnRepo
       .createQueryBuilder('txn')
@@ -594,6 +638,8 @@ export class AccountsService {
       dateTo?: string;
     },
   ): Promise<{ data: TransactionEntity[]; total: number }> {
+    this.assertValidDateString(filters.dateFrom, 'dateFrom');
+    this.assertValidDateString(filters.dateTo, 'dateTo');
     const query = this.txnRepo
       .createQueryBuilder('txn')
       .leftJoinAndSelect('txn.account', 'account')
@@ -732,10 +778,7 @@ export class AccountsService {
       }
 
       // Eligibility gate — a product marked senior-citizen-only can't be
-      // opened for a customer under 60. (nriOnly is NOT enforced here: this
-      // app has no residential-status/NRI field on CustomerEntity today, so
-      // there is nothing authoritative to check it against — configuring it
-      // is accepted but not yet enforceable without adding that field.)
+      // opened for a customer under 60.
       const age = Math.floor(
         (Date.now() - new Date(customer.dateOfBirth).getTime()) /
           (365.25 * 86400000),
@@ -744,6 +787,11 @@ export class AccountsService {
       if (product.seniorCitizenOnly && !isSeniorCitizen) {
         throw new BadRequestException(
           `${product.productName} is restricted to senior citizens (60+). This customer is ${age}.`,
+        );
+      }
+      if (product.nriOnly && !customer.isNRI) {
+        throw new BadRequestException(
+          `${product.productName} is restricted to NRI customers.`,
         );
       }
     }
@@ -812,6 +860,54 @@ export class AccountsService {
         (maturity.getMonth() - openedAt.getMonth());
       const dayAdjustment = maturity.getDate() >= openedAt.getDate() ? 0 : -1;
       tenureMonths = Math.max(1, Math.round(wholeMonths + dayAdjustment));
+      // Mirrors the loan side's tenure gate (maker-checker.service.ts) —
+      // previously only enforced by the simulation preview and the
+      // frontend's live-clamping, never by the real account-opening path.
+      if (product?.minTenureMonths != null && tenureMonths < product.minTenureMonths) {
+        throw new BadRequestException(
+          `${product.productName} requires a minimum tenure of ${product.minTenureMonths} months. Requested: ${tenureMonths}.`,
+        );
+      }
+      if (product?.maxTenureMonths != null && tenureMonths > product.maxTenureMonths) {
+        throw new BadRequestException(
+          `${product.productName} allows a maximum tenure of ${product.maxTenureMonths} months. Requested: ${tenureMonths}.`,
+        );
+      }
+    }
+
+    // Opening deposit — the lump-sum principal funded in at the moment of
+    // creation. Required for FD/RD (see RENEWABLE_DEPOSIT_TYPES: a Fixed
+    // Deposit's whole reason for existing is a known principal locked in for
+    // a fixed term; there's no real-world "open it empty, fund it later"
+    // variant of that product). Optional for every other type — a Savings/
+    // Current account can still open at ₹0 and be funded whenever, exactly
+    // as before this field existed.
+    const openingDeposit = Number(dto.openingDeposit) || 0;
+    if (RENEWABLE_DEPOSIT_TYPES.includes(dto.accountType) && openingDeposit <= 0) {
+      throw new BadRequestException(
+        `${product?.productName ?? 'This deposit product'} requires an opening deposit amount to be provided — a Fixed/Recurring Deposit cannot be opened without its principal.`,
+      );
+    }
+    if (openingDeposit > 0) {
+      // Same rules postTransaction() enforces on an account's first-ever
+      // credit — checked here too so a bad amount is rejected up front
+      // instead of creating the account and only then failing to fund it.
+      if (
+        productTerms.minimumOpeningAmount != null &&
+        openingDeposit < Number(productTerms.minimumOpeningAmount)
+      ) {
+        throw new BadRequestException(
+          `This account's product requires a minimum opening deposit of ₹${productTerms.minimumOpeningAmount}. Requested: ₹${openingDeposit}.`,
+        );
+      }
+      if (
+        productTerms.maximumBalance != null &&
+        openingDeposit > Number(productTerms.maximumBalance)
+      ) {
+        throw new BadRequestException(
+          `This account's product caps the balance at ₹${productTerms.maximumBalance}. Requested opening deposit: ₹${openingDeposit}.`,
+        );
+      }
     }
 
     // Inherit IFSC + MICR from branch
@@ -823,19 +919,44 @@ export class AccountsService {
       branchId,
       customerId,
       currency: dto.currency ?? customer.metadata?.['currency'] ?? 'INR',
-      currentBalance: 0,
-      availableBalance: 0,
+      currentBalance: openingDeposit,
+      availableBalance: openingDeposit,
       lienAmount: 0,
       openedAt,
       tenureMonths,
+      lastTransactionDate: openingDeposit > 0 ? openedAt : null,
       nomineeRegistered: dto.nomineeRegistered ?? !!dto.nomineeName,
       createdBy: user.id,
       updatedBy: user.id,
     });
 
-    const saved = await this.repo.save(account);
+    // Account row + its opening-deposit transaction are created atomically —
+    // a caller (or the DB) should never be able to observe an account that
+    // exists but is short its funding, or a "phantom" transaction against an
+    // account that doesn't exist.
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const savedAccount = await manager.save(AccountEntity, account);
+      if (openingDeposit > 0) {
+        const txn = new TransactionEntity();
+        txn.accountId = savedAccount.id;
+        txn.bankId = bankId;
+        txn.transactionNumber = generateReference('TXN');
+        txn.type = 'CREDIT' as any;
+        txn.amount = openingDeposit;
+        txn.note = 'Opening deposit';
+        txn.channel = TransactionChannel.BRANCH;
+        txn.valueDate = openedAt;
+        txn.runningBalanceSnapshot = openingDeposit;
+        txn.createdBy = user.id;
+        txn.updatedBy = user.id;
+        await manager.save(TransactionEntity, txn);
+      }
+      return savedAccount;
+    });
+
     this.logger.log(
-      `[ACCOUNT_OPENED] ${saved.accountNumber} (${saved.accountType}) for Customer ${customerId} by ${user.email}`,
+      `[ACCOUNT_OPENED] ${saved.accountNumber} (${saved.accountType}) for Customer ${customerId} by ${user.email}` +
+        (openingDeposit > 0 ? ` | Opening deposit: ₹${openingDeposit}` : ''),
     );
     return saved;
   }
@@ -1077,218 +1198,247 @@ export class AccountsService {
     user: UserEntity,
   ): Promise<TransactionEntity> {
     this.assertScope(user, bankId, branchId);
-    const account = await this.findOne(
-      bankId,
-      branchId,
-      customerId,
-      accountId,
-      user,
-    );
 
-    if (account.status !== AccountStatus.ACTIVE)
-      throw new BadRequestException(
-        `Cannot transact on an account with status: ${account.status}.`,
-      );
+    // Whole balance-check → balance-mutate → transaction-insert sequence
+    // runs inside one DB transaction, with the account row pessimistic-write
+    // locked for its duration — closes a real race: two concurrent DEBITs on
+    // the same account could previously both read the same starting balance
+    // (findOne() with no lock), both pass the "sufficient balance" check,
+    // and both post, taking the account negative past its actual drawing
+    // power. It also guarantees the balance update and its transaction
+    // record are never observed apart (a crash between the two separate
+    // .save() calls this used to make would have silently left a changed
+    // balance with no corresponding ledger entry).
+    return this.dataSource.transaction(async (manager) => {
+      // No `relations` here deliberately — Postgres can't combine `FOR
+      // UPDATE` with the outer-join/DISTINCT query TypeORM generates once
+      // relations are requested (raised a 500 in testing). This method never
+      // reads account.branch/account.customer, only findOne()'s generic
+      // version (used by other callers) needs them.
+      const account = await manager.findOne(AccountEntity, {
+        where: { id: accountId, bankId, branchId, customerId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!account) throw new NotFoundException('Account not found.');
 
-    const amount = Number(dto.amount);
-
-    // Deposit interest is only ever computed live (no cron) — realize it into
-    // the real balance the moment something actually touches the account,
-    // so a withdrawal is always evaluated against the account's true
-    // current value, not a stale principal-only figure. Mirrors exactly how
-    // loan repayments realize accrued interest before allocating a payment.
-    // Covers every interest-bearing type (savings included, not just FD/RD).
-    if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
-      await this.realizeDepositInterest(account, user);
-    }
-
-    const balanceBeforeTxn = Number(account.availableBalance);
-    const channel =
-      (dto.channel as TransactionChannel) ?? TransactionChannel.BRANCH;
-
-    if (dto.type === 'DEBIT') {
-      if (amount > Number(account.availableBalance))
+      if (account.status !== AccountStatus.ACTIVE)
         throw new BadRequestException(
-          `Insufficient balance. Available: ₹${account.availableBalance}, Requested: ₹${amount}.`,
+          `Cannot transact on an account with status: ${account.status}.`,
         );
 
-      // Product-configured limits — snapshotted onto the account at open
-      // time (see create()). Summed against TODAY's already-posted DEBITs
-      // so these are real daily caps, not per-transaction ones.
-      if (
-        Number(account.dailyWithdrawalLimit) > 0 ||
-        Number(account.atmDailyLimit) > 0 ||
-        Number(account.onlineTxnDailyLimit) > 0
-      ) {
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
-        const todaysDebits = await this.txnRepo.find({
-          where: {
-            accountId,
-            type: 'DEBIT' as any,
-            valueDate: MoreThanOrEqual(todayStart),
-          },
-        });
-        const todaysTotal = todaysDebits.reduce(
-          (s, t) => s + Number(t.amount),
-          0,
-        );
+      const amount = Number(dto.amount);
+
+      // Deposit interest is only ever computed live (no cron) — realize it
+      // into the real balance the moment something actually touches the
+      // account, so a withdrawal is always evaluated against the account's
+      // true current value, not a stale principal-only figure. Mirrors
+      // exactly how loan repayments realize accrued interest before
+      // allocating a payment. Covers every interest-bearing type (savings
+      // included, not just FD/RD).
+      if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
+        await realizeDepositInterestCore(manager, account, user.id, 'Interest credited');
+      }
+
+      const balanceBeforeTxn = Number(account.availableBalance);
+      const channel =
+        (dto.channel as TransactionChannel) ?? TransactionChannel.BRANCH;
+
+      if (dto.type === 'DEBIT') {
+        // Overdraft/sanction limit — set from the product's overdraftLimit
+        // when the account was opened (customer-accounts.component.ts
+        // auto-fills it, accepted as-is by create() below). Previously
+        // collected end-to-end (product config → account field → statement's
+        // "Drawing Power" line) but never actually consulted here, so an
+        // account configured with an overdraft facility was blocked at ₹0
+        // exactly like one without. A DEBIT may now draw the balance negative,
+        // down to -overdraftLimit.
+        const overdraftLimit = Number(account.overdraftLimit) || 0;
+        const drawingPower = Number(account.availableBalance) + overdraftLimit;
+        if (amount > drawingPower)
+          throw new BadRequestException(
+            overdraftLimit > 0
+              ? `Insufficient balance. Available: ₹${account.availableBalance} + ₹${overdraftLimit} overdraft = ₹${drawingPower} drawing power, Requested: ₹${amount}.`
+              : `Insufficient balance. Available: ₹${account.availableBalance}, Requested: ₹${amount}.`,
+          );
+
+        // Product-configured limits — snapshotted onto the account at open
+        // time (see create()). Summed against TODAY's already-posted DEBITs
+        // so these are real daily caps, not per-transaction ones.
         if (
-          Number(account.dailyWithdrawalLimit) > 0 &&
-          todaysTotal + amount > Number(account.dailyWithdrawalLimit)
+          Number(account.dailyWithdrawalLimit) > 0 ||
+          Number(account.atmDailyLimit) > 0 ||
+          Number(account.onlineTxnDailyLimit) > 0
+        ) {
+          const todayStart = new Date();
+          todayStart.setHours(0, 0, 0, 0);
+          const todaysDebits = await manager.find(TransactionEntity, {
+            where: {
+              accountId,
+              type: 'DEBIT' as any,
+              valueDate: MoreThanOrEqual(todayStart),
+            },
+          });
+          const todaysTotal = todaysDebits.reduce(
+            (s, t) => s + Number(t.amount),
+            0,
+          );
+          if (
+            Number(account.dailyWithdrawalLimit) > 0 &&
+            todaysTotal + amount > Number(account.dailyWithdrawalLimit)
+          ) {
+            throw new BadRequestException(
+              `Daily withdrawal limit exceeded. Limit: ₹${account.dailyWithdrawalLimit}, already withdrawn today: ₹${todaysTotal.toFixed(2)}, requested: ₹${amount}.`,
+            );
+          }
+          const channelLimit =
+            channel === TransactionChannel.ATM
+              ? Number(account.atmDailyLimit)
+              : channel === TransactionChannel.ONLINE
+                ? Number(account.onlineTxnDailyLimit)
+                : null;
+          if (channelLimit != null && channelLimit > 0) {
+            const todaysChannelTotal = todaysDebits
+              .filter((t) => t.channel === channel)
+              .reduce((s, t) => s + Number(t.amount), 0);
+            if (todaysChannelTotal + amount > channelLimit) {
+              throw new BadRequestException(
+                `Daily ${channel} limit exceeded. Limit: ₹${channelLimit}, already used today: ₹${todaysChannelTotal.toFixed(2)}, requested: ₹${amount}.`,
+              );
+            }
+          }
+        }
+
+        account.currentBalance = Number(
+          (Number(account.currentBalance) - amount).toFixed(2),
+        );
+        account.availableBalance = Number(
+          (Number(account.availableBalance) - amount).toFixed(2),
+        );
+      } else {
+        if (
+          account.maximumBalance != null &&
+          Number(account.currentBalance) + amount > Number(account.maximumBalance)
         ) {
           throw new BadRequestException(
-            `Daily withdrawal limit exceeded. Limit: ₹${account.dailyWithdrawalLimit}, already withdrawn today: ₹${todaysTotal.toFixed(2)}, requested: ₹${amount}.`,
+            `This account's product caps the balance at ₹${account.maximumBalance}. Current: ₹${account.currentBalance}, deposit would exceed the cap by ₹${(Number(account.currentBalance) + amount - Number(account.maximumBalance)).toFixed(2)}.`,
           );
         }
-        const channelLimit =
-          channel === TransactionChannel.ATM
-            ? Number(account.atmDailyLimit)
-            : channel === TransactionChannel.ONLINE
-              ? Number(account.onlineTxnDailyLimit)
-              : null;
-        if (channelLimit != null && channelLimit > 0) {
-          const todaysChannelTotal = todaysDebits
-            .filter((t) => t.channel === channel)
-            .reduce((s, t) => s + Number(t.amount), 0);
-          if (todaysChannelTotal + amount > channelLimit) {
-            throw new BadRequestException(
-              `Daily ${channel} limit exceeded. Limit: ₹${channelLimit}, already used today: ₹${todaysChannelTotal.toFixed(2)}, requested: ₹${amount}.`,
+        // Only the account's very first-ever funding must clear the product's
+        // configured minimum opening amount — a ₹0-balance account is always
+        // either brand new or has since been fully drawn down, and either way
+        // this is the moment that matters for the rule.
+        if (
+          Number(account.currentBalance) === 0 &&
+          account.minimumOpeningAmount != null &&
+          amount < Number(account.minimumOpeningAmount)
+        ) {
+          throw new BadRequestException(
+            `This account's product requires a minimum opening deposit of ₹${account.minimumOpeningAmount}. Requested: ₹${amount}.`,
+          );
+        }
+        account.currentBalance = Number(
+          (Number(account.currentBalance) + amount).toFixed(2),
+        );
+        account.availableBalance = Number(
+          (Number(account.availableBalance) + amount).toFixed(2),
+        );
+      }
+
+      account.lastTransactionDate = new Date();
+      account.updatedBy = user.id;
+      await manager.save(account);
+
+      // Non-maintenance penalty — charged once, the moment a DEBIT crosses the
+      // account BELOW its configured MAB (not on every subsequent transaction
+      // while it stays below, and not on a CREDIT that doesn't fix it). Product
+      // is looked up live here rather than snapshotted onto the account since
+      // this only runs on the (rare) threshold-crossing transaction, not the
+      // hot path every transaction takes.
+      if (
+        dto.type === 'DEBIT' &&
+        Number(account.minimumBalance) > 0 &&
+        balanceBeforeTxn >= Number(account.minimumBalance) &&
+        Number(account.availableBalance) < Number(account.minimumBalance) &&
+        account.productId
+      ) {
+        const product = await manager.findOne(AccountProductEntity, {
+          where: { id: account.productId },
+        });
+        if (
+          product &&
+          product.penaltyChargeType &&
+          product.penaltyChargeType !== 'NONE' &&
+          Number(product.penaltyChargeValue) > 0
+        ) {
+          const shortfall =
+            Number(account.minimumBalance) - Number(account.availableBalance);
+          const penalty =
+            product.penaltyChargeType === 'FLAT'
+              ? Number(product.penaltyChargeValue)
+              : Number(
+                  (
+                    shortfall *
+                    (Number(product.penaltyChargeValue) / 100)
+                  ).toFixed(2),
+                );
+          if (penalty > 0) {
+            account.currentBalance = Number(
+              (Number(account.currentBalance) - penalty).toFixed(2),
+            );
+            account.availableBalance = Number(
+              (Number(account.availableBalance) - penalty).toFixed(2),
+            );
+            await manager.save(account);
+            const penaltyTxn = new TransactionEntity();
+            penaltyTxn.accountId = accountId;
+            penaltyTxn.bankId = bankId;
+            penaltyTxn.transactionNumber = generateReference('TXN');
+            penaltyTxn.type = 'DEBIT' as any;
+            penaltyTxn.amount = penalty;
+            penaltyTxn.note = `Non-maintenance penalty — balance fell below the ₹${account.minimumBalance} MAB.`;
+            penaltyTxn.channel = TransactionChannel.BRANCH;
+            penaltyTxn.valueDate = new Date();
+            penaltyTxn.runningBalanceSnapshot = account.currentBalance;
+            penaltyTxn.createdBy = user.id;
+            penaltyTxn.updatedBy = user.id;
+            await manager.save(penaltyTxn);
+            this.logger.log(
+              `[MAB_PENALTY] ₹${penalty} charged on ${account.accountNumber} — balance ₹${account.availableBalance} below MAB ₹${account.minimumBalance}`,
             );
           }
         }
       }
 
-      account.currentBalance = Number(
-        (Number(account.currentBalance) - amount).toFixed(2),
+      // Transaction references are purely a display/lookup convenience (see
+      // TransactionEntity.transactionNumber) — not a gapless audited sequence
+      // the way CIF/loan/account numbers are. Generating it via
+      // NumberRangeService would take a pessimistic-write lock on one shared
+      // counter row per bank on every single posted transaction — the
+      // highest-volume call in the app — serializing concurrent tellers
+      // against each other for no real benefit. A lock-free reference avoids
+      // that hot-row contention entirely.
+      const transactionNumber = generateReference('TXN');
+
+      const txn = new TransactionEntity();
+      txn.accountId = accountId;
+      txn.bankId = bankId;
+      txn.transactionNumber = transactionNumber;
+      txn.type = dto.type as any;
+      txn.amount = amount;
+      txn.note = dto.note ?? null;
+      txn.reference = dto.reference ?? null;
+      txn.channel = (dto.channel as any) ?? TransactionChannel.BRANCH;
+      txn.valueDate = dto.valueDate ? new Date(dto.valueDate) : new Date();
+      txn.runningBalanceSnapshot = account.currentBalance;
+      txn.createdBy = user.id;
+      txn.updatedBy = user.id;
+
+      const saved = await manager.save(txn);
+      this.logger.log(
+        `[TXN] ${dto.type} ₹${amount} on ${account.accountNumber} by ${user.email} | Bal: ${account.currentBalance}`,
       );
-      account.availableBalance = Number(
-        (Number(account.availableBalance) - amount).toFixed(2),
-      );
-    } else {
-      if (
-        account.maximumBalance != null &&
-        Number(account.currentBalance) + amount > Number(account.maximumBalance)
-      ) {
-        throw new BadRequestException(
-          `This account's product caps the balance at ₹${account.maximumBalance}. Current: ₹${account.currentBalance}, deposit would exceed the cap by ₹${(Number(account.currentBalance) + amount - Number(account.maximumBalance)).toFixed(2)}.`,
-        );
-      }
-      // Only the account's very first-ever funding must clear the product's
-      // configured minimum opening amount — a ₹0-balance account is always
-      // either brand new or has since been fully drawn down, and either way
-      // this is the moment that matters for the rule.
-      if (
-        Number(account.currentBalance) === 0 &&
-        account.minimumOpeningAmount != null &&
-        amount < Number(account.minimumOpeningAmount)
-      ) {
-        throw new BadRequestException(
-          `This account's product requires a minimum opening deposit of ₹${account.minimumOpeningAmount}. Requested: ₹${amount}.`,
-        );
-      }
-      account.currentBalance = Number(
-        (Number(account.currentBalance) + amount).toFixed(2),
-      );
-      account.availableBalance = Number(
-        (Number(account.availableBalance) + amount).toFixed(2),
-      );
-    }
-
-    account.lastTransactionDate = new Date();
-    account.updatedBy = user.id;
-    await this.repo.save(account);
-
-    // Non-maintenance penalty — charged once, the moment a DEBIT crosses the
-    // account BELOW its configured MAB (not on every subsequent transaction
-    // while it stays below, and not on a CREDIT that doesn't fix it). Product
-    // is looked up live here rather than snapshotted onto the account since
-    // this only runs on the (rare) threshold-crossing transaction, not the
-    // hot path every transaction takes.
-    if (
-      dto.type === 'DEBIT' &&
-      Number(account.minimumBalance) > 0 &&
-      balanceBeforeTxn >= Number(account.minimumBalance) &&
-      Number(account.availableBalance) < Number(account.minimumBalance) &&
-      account.productId
-    ) {
-      const product = await this.productRepo.findOne({
-        where: { id: account.productId },
-      });
-      if (
-        product &&
-        product.penaltyChargeType &&
-        product.penaltyChargeType !== 'NONE' &&
-        Number(product.penaltyChargeValue) > 0
-      ) {
-        const shortfall =
-          Number(account.minimumBalance) - Number(account.availableBalance);
-        const penalty =
-          product.penaltyChargeType === 'FLAT'
-            ? Number(product.penaltyChargeValue)
-            : Number(
-                (
-                  shortfall *
-                  (Number(product.penaltyChargeValue) / 100)
-                ).toFixed(2),
-              );
-        if (penalty > 0) {
-          account.currentBalance = Number(
-            (Number(account.currentBalance) - penalty).toFixed(2),
-          );
-          account.availableBalance = Number(
-            (Number(account.availableBalance) - penalty).toFixed(2),
-          );
-          await this.repo.save(account);
-          const penaltyTxn = new TransactionEntity();
-          penaltyTxn.accountId = accountId;
-          penaltyTxn.bankId = bankId;
-          penaltyTxn.transactionNumber = generateReference('TXN');
-          penaltyTxn.type = 'DEBIT' as any;
-          penaltyTxn.amount = penalty;
-          penaltyTxn.note = `Non-maintenance penalty — balance fell below the ₹${account.minimumBalance} MAB.`;
-          penaltyTxn.channel = TransactionChannel.BRANCH;
-          penaltyTxn.valueDate = new Date();
-          penaltyTxn.runningBalanceSnapshot = account.currentBalance;
-          penaltyTxn.createdBy = user.id;
-          penaltyTxn.updatedBy = user.id;
-          await this.txnRepo.save(penaltyTxn);
-          this.logger.log(
-            `[MAB_PENALTY] ₹${penalty} charged on ${account.accountNumber} — balance ₹${account.availableBalance} below MAB ₹${account.minimumBalance}`,
-          );
-        }
-      }
-    }
-
-    // Transaction references are purely a display/lookup convenience (see
-    // TransactionEntity.transactionNumber) — not a gapless audited sequence
-    // the way CIF/loan/account numbers are. Generating it via
-    // NumberRangeService would take a pessimistic-write lock on one shared
-    // counter row per bank on every single posted transaction — the
-    // highest-volume call in the app — serializing concurrent tellers
-    // against each other for no real benefit. A lock-free reference avoids
-    // that hot-row contention entirely.
-    const transactionNumber = generateReference('TXN');
-
-    const txn = new TransactionEntity();
-    txn.accountId = accountId;
-    txn.bankId = bankId;
-    txn.transactionNumber = transactionNumber;
-    txn.type = dto.type as any;
-    txn.amount = amount;
-    txn.note = dto.note ?? null;
-    txn.reference = dto.reference ?? null;
-    txn.channel = (dto.channel as any) ?? TransactionChannel.BRANCH;
-    txn.valueDate = dto.valueDate ? new Date(dto.valueDate) : new Date();
-    txn.runningBalanceSnapshot = account.currentBalance;
-    txn.createdBy = user.id;
-    txn.updatedBy = user.id;
-
-    const saved = await this.txnRepo.save(txn);
-    this.logger.log(
-      `[TXN] ${dto.type} ₹${amount} on ${account.accountNumber} by ${user.email} | Bal: ${account.currentBalance}`,
-    );
-    return saved;
+      return saved;
+    });
   }
 
   /**

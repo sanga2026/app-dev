@@ -6,7 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DialogModule } from 'primeng/dialog';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
@@ -14,6 +14,8 @@ import { ConfirmModalComponent } from '../../../shared/components/modals/confirm
 import { MasterDataService } from '../../../shared/services/master-data.service';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 const CATEGORIES = ['IDENTITY', 'ADDRESS', 'BUSINESS', 'INCOME'];
 
@@ -21,8 +23,9 @@ const CATEGORIES = ['IDENTITY', 'ADDRESS', 'BUSINESS', 'INCOME'];
   selector: 'app-master-data',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, ReactiveFormsModule, TitleCasePipe,
+    CommonModule, FormsModule, ReactiveFormsModule, TitleCasePipe, TranslateModule,
     DialogModule, HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
+    InfiniteScrollDirective,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,6 +37,7 @@ export class MasterDataComponent implements OnInit, OnDestroy {
   private msg     = inject(MessageService);
   private translate = inject(TranslateService);
   private masterDataSvc = inject(MasterDataService);
+  private globalSettings = inject(GlobalSettingsService);
   readonly cdr    = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
@@ -43,6 +47,14 @@ export class MasterDataComponent implements OnInit, OnDestroy {
 
   allDocs  = signal<any[]>([]);
   filtered = signal<any[]>([]);
+
+  readonly pageSize = this.globalSettings.getDefaultPageSize();
+  visibleCount = this.pageSize;
+  get hasMoreVisible(): boolean { return this.visibleCount < this.filtered().length; }
+  loadMoreVisible() {
+    this.visibleCount = Math.min(this.visibleCount + this.pageSize, this.filtered().length);
+    this.cdr.markForCheck();
+  }
 
   showDialog      = false;
   showDeleteModal = false;
@@ -110,6 +122,7 @@ export class MasterDataComponent implements OnInit, OnDestroy {
       list = list.filter(d => d.id?.toLowerCase().includes(q) || d.name?.toLowerCase().includes(q));
     }
     this.filtered.set(list);
+    this.visibleCount = this.pageSize;
     this.cdr.detectChanges();
   }
 

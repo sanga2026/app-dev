@@ -7,6 +7,8 @@ import { seedSystemRoles } from './05-system-roles.seed';
 import { seedSuperAdminUser } from './06-super-admin.seed';
 import { seedSubscriptionPlans } from './07-subscription-plans.seed';
 import { seedPromotions } from './08-promotions.seed';
+import { seedReferenceLists } from './09-reference-lists.seed';
+import { seedPlatformLanguages } from './10-platform-languages.seed';
 
 async function runSeeds() {
   console.log('🌱 Initializing database connection...');
@@ -38,6 +40,12 @@ async function runSeeds() {
 
     console.log('▶  Running: Promotions');
     await seedPromotions();
+
+    console.log('▶  Running: Reference Lists');
+    await seedReferenceLists();
+
+    console.log('▶  Running: Platform Languages');
+    await seedPlatformLanguages();
 
     console.log('\n🎉 All seeds completed successfully!');
   } catch (error) {

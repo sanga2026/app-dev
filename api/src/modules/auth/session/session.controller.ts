@@ -1,4 +1,4 @@
-import { Controller, Get, Delete, Param, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Delete, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { SessionService } from './session.service';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 @Controller('sessions')
@@ -10,16 +10,34 @@ export class SessionController {
 
   @Get()
   @UseGuards(JwtAuthGuard)
-  async getMySessions(@Req() req: any) {
-    // 🛡️ Log here to make sure the controller actually sees the data
-    // console.log('Controller User-Agent:', req.headers['user-agent']);
-    // console.log('Controller IP:', req.ip);
+  async getMySessions(
+    @Query('limit') limit: string,
+    @Query('offset') offset: string,
+    @Req() req: any,
+  ) {
+    // 🔢 Hacker-Free Parsing — same bounds-checking convention as
+    // AuditController.getUserLogs (fallback 10/0, capped at 100).
+    const parsedLimit = Math.min(parseInt(limit, 10) || 10, 100);
+    const parsedOffset = parseInt(offset, 10) || 0;
 
-    return this.sessionService.findAllByUserId(
+    const { data, total } = await this.sessionService.findAllByUserId(
       req.user.id,
       req.headers['user-agent'], // 👈 This was likely missing or misspelled
       req.ip || req.connection.remoteAddress, // 👈 This was likely missing
+      parsedLimit,
+      parsedOffset,
     );
+
+    return {
+      success: true,
+      data,
+      meta: {
+        total,
+        limit: parsedLimit,
+        offset: parsedOffset,
+        hasMore: parsedOffset + data.length < total,
+      },
+    };
   }
 
   @Delete(':id')

@@ -37,7 +37,14 @@ export const RENEWABLE_DEPOSIT_TYPES: AccountType[] = [
 // interest accrues continuously and gets realized (credited) at whatever
 // event actually touches the account (withdrawal, renewal), rather than
 // waiting for a period that never comes until maturity itself.
+//
+// DAILY was missing from this table entirely until this fix — CompoundingFreq
+// offers it (account-product.entity.ts) and the product-edit UI lets an admin
+// select it, but any product actually configured with DAILY compounding
+// silently fell through the `?? PERIOD_DAYS.QUARTERLY` fallback below and
+// accrued on a 90-day cycle instead of daily. Real money, real bug.
 const PERIOD_DAYS: Record<string, number> = {
+  DAILY: 1,
   WEEKLY: 7,
   MONTHLY: 30,
   QUARTERLY: 90,

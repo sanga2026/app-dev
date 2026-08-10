@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   ConflictException,
+  BadRequestException,
   Logger,
   InternalServerErrorException,
   HttpException,
@@ -16,6 +17,7 @@ import { UserEntity } from '../users/entities/user.entity'; // Adjust this path 
 import { BanksService } from '../banks/banks.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 @Injectable()
 export class BankProductService {
@@ -27,6 +29,7 @@ export class BankProductService {
     @InjectRepository(LoanApplicationEntity)
     private readonly loanRepo: Repository<LoanApplicationEntity>,
     private readonly banksService: BanksService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
   // ====================================================================
@@ -34,20 +37,43 @@ export class BankProductService {
   // ====================================================================
 
   /**
-   * Hybrid Lookup & Tenant Guard
-   * Resolves products by either UUID or Slug, and mathematically guarantees
-   * that users can only fetch products belonging to their specific tenant.
+   * Best-effort System Logs capture for high-risk rejections (cross-tenant
+   * access attempts, immutable-field violations) — never blocks the actual
+   * throw, mirrors the identical helper already proven in
+   * BranchesService/UsersService/CustomersService.
+   */
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    statusCode: number;
+    context?: Record<string, unknown>;
+  }): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? undefined,
+        userId: params.requester.id,
+        statusCode: params.statusCode,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
+
+  /**
+   * Tenant Guard — mathematically guarantees non-platform users can only
+   * fetch products belonging to their own bank. `identifier` is always a
+   * validated UUID by the time it reaches here (every controller route
+   * runs `:productId` through ParseUUIDPipe first).
    */
   private async getProductWithIsolation(
     identifier: string,
     user: UserEntity,
   ): Promise<BankProductEntity> {
-    // Determine if the identifier is a UUID or a Slug
-    const isUuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        identifier,
-      );
-    const whereClause: any = isUuid ? { id: identifier } : { slug: identifier };
+    const whereClause: any = { id: identifier };
 
     // 🔒 Enforce DB-Level Tenant Isolation
     if (!TenantScope.isPlatformUser(user)) {
@@ -57,23 +83,30 @@ export class BankProductService {
     const product = await this.productRepo.findOne({ where: whereClause });
 
     if (!product) {
+      // Distinguish a genuine 404 from a cross-tenant probe so the latter
+      // is visible in System Logs — the client-facing message stays
+      // identical either way (no existence-leaking).
+      if (!TenantScope.isPlatformUser(user)) {
+        const existsElsewhere = await this.productRepo.exists({
+          where: { id: identifier },
+        });
+        if (existsElsewhere) {
+          this.logSecurityEvent({
+            message:
+              'Tenant bypass attempt: user tried to access a bank product outside their own bank.',
+            operation: 'BankProductService.getProductWithIsolation',
+            requester: user,
+            statusCode: 404,
+            context: { productId: identifier },
+          });
+        }
+      }
       throw new NotFoundException(
         `Product '${identifier}' not found or access denied.`,
       );
     }
 
     return product;
-  }
-
-  /**
-   * Slug Generator
-   * Creates URL-friendly slugs from product names.
-   */
-  private generateSlug(name: string): string {
-    return name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-') // Replace non-alphanumeric with hyphens
-      .replace(/(^-|-$)+/g, ''); // Remove leading/trailing hyphens
   }
 
   /**
@@ -110,7 +143,7 @@ export class BankProductService {
   /**
    * 📝 CREATE PRODUCT
    */
-  async createProduct(bankId: string, dto: any, _user: UserEntity) {
+  async createProduct(bankId: string, dto: any, user: UserEntity) {
     try {
       // 1. Bank must exist and be operational — a disabled bank shouldn't
       // gain new loan products.
@@ -144,6 +177,8 @@ export class BankProductService {
         ...dto,
         minTenureMonths: dto.minTenureMonths ?? 6,
         bankId,
+        createdBy: user.id,
+        updatedBy: user.id,
       });
       this.assertRangesCoherent(product as unknown as BankProductEntity);
 
@@ -176,8 +211,31 @@ export class BankProductService {
       // 1. Fetch with Isolation Guard
       const product = await this.getProductWithIsolation(identifier, user);
 
+      // 1b. Locked-field guard — bankId/productCode are permanent
+      // operational keys (the DB-level @Unique(['bankId','productCode'])
+      // depends on both never moving after creation). UpdateBankProductDto
+      // now accepts these fields (see its own doc comment for why), so this
+      // is the sole enforcement point rather than a blanket DTO rejection.
+      const lockedFields = (['bankId', 'productCode'] as const).filter(
+        (field) =>
+          dto[field] !== undefined && dto[field] !== product[field],
+      );
+      if (lockedFields.length > 0) {
+        this.logSecurityEvent({
+          message: `Attempt to change immutable bank-product field(s): ${lockedFields.join(', ')}.`,
+          operation: 'BankProductService.updateProduct',
+          requester: user,
+          statusCode: 400,
+          context: { productId: product.id, fields: lockedFields },
+        });
+        throw new BadRequestException(
+          `Security Policy: Permanent operational keys (${lockedFields.join(', ')}) cannot be altered.`,
+        );
+      }
+
       // 2. Merge incoming updates
       Object.assign(product, dto);
+      product.updatedBy = user.id;
       this.assertRangesCoherent(product);
 
       // 3. Save to database
@@ -209,6 +267,7 @@ export class BankProductService {
       const product = await this.getProductWithIsolation(identifier, user);
 
       product.isActive = isActive;
+      product.updatedBy = user.id;
       await this.productRepo.save(product);
 
       return {

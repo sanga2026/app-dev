@@ -41,7 +41,7 @@
            with no bank picked has no single product catalog to enumerate). -->
       <select *ngIf="loanTypeOptions.length > 0" [ngModel]="loanTypeFilter" (ngModelChange)="onLoanTypeFilterChange($event)"
               class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
-        <option value="">All Loan Types</option>
+        <option value="">{{ 'GLOBAL_LOANS.ALL_LOAN_TYPES' | translate }}</option>
         <option *ngFor="let t of loanTypeOptions" [value]="t">{{ formatEnumLabel(t) }}</option>
       </select>
       <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
@@ -75,8 +75,9 @@
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
     </div>
+    <div #globalLoansScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
           <th>{{ 'GLOBAL_LOANS.TABLE.LOAN_NO' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
@@ -118,12 +119,13 @@
         </tr>
       </tbody>
     </table>
-    <div *ngIf="state.hasMore" appInfiniteScroll [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
+    <div *ngIf="state.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="globalLoansScrollBox" [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
          class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
       <ng-container *ngIf="state.isLoading">
         <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
         <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
       </ng-container>
+    </div>
     </div>
   </div>
 

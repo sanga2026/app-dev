@@ -4,7 +4,7 @@
     <div>
       <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'NAV.ACCOUNTING' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">
-        {{ (isPlatformViewer ? 'GLOBAL_ACCOUNTING.SUBTITLE_PLATFORM' : 'GLOBAL_ACCOUNTING.SUBTITLE_BANK') | translate }}
+        {{ (isPlatformViewer ? 'GLOBAL_ACCOUNTING.SUBTITLE_PLATFORM' : (isBranchScoped ? 'GLOBAL_ACCOUNTING.SUBTITLE_BRANCH' : 'GLOBAL_ACCOUNTING.SUBTITLE_BANK')) | translate }}
       </p>
     </div>
   </div>
@@ -40,9 +40,9 @@
     <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
                       (selectedBankIdChange)="onBankFilterChange($event)"
                       [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
-    <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+    <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
                         (selectedBranchIdChange)="onBranchFilterChange($event)"
-                        placeholder="All Branches"></app-branch-filter>
+                        [placeholder]="'GLOBAL_ACCOUNTING.ALL_BRANCHES_PLACEHOLDER' | translate"></app-branch-filter>
     <app-date-range-filter *ngIf="tab === 'TRANSACTIONS'" [dateFrom]="dateFrom" [dateTo]="dateTo"
                             (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
     <!-- Account type — the bank's own CONFIGURED products (account-products
@@ -53,14 +53,14 @@
          param). Re-fetched whenever the bank filter changes. -->
     <select *ngIf="tab === 'ACCOUNTS' && accountTypeOptions.length > 0" [ngModel]="accountType" (ngModelChange)="onAccountTypeChange($event)"
             class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
-      <option value="">All Types</option>
+      <option value="">{{ 'GLOBAL_ACCOUNTING.ALL_TYPES' | translate }}</option>
       <option *ngFor="let t of accountTypeOptions" [value]="t">{{ formatEnumLabel(t) }}</option>
     </select>
     <!-- Account status — fixed system enum (unlike accountType, every bank
          shares the identical set of account lifecycle statuses). -->
     <select *ngIf="tab === 'ACCOUNTS'" [ngModel]="accountStatus" (ngModelChange)="onAccountStatusChange($event)"
             class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
-      <option value="">All Statuses</option>
+      <option value="">{{ 'GLOBAL_ACCOUNTING.ALL_STATUSES' | translate }}</option>
       <option *ngFor="let s of accountStatuses" [value]="s">{{ formatEnumLabel(s) }}</option>
     </select>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
@@ -74,13 +74,13 @@
   <!-- Transaction type — Credit/Debit, same button-row pattern as
        branch-transactions.component.ts / customer-transactions.component.ts. -->
   <div *ngIf="tab === 'TRANSACTIONS'" class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Type</span>
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate }}</span>
     <button *ngFor="let t of txnTypeFilters" type="button" (click)="setTxnTypeFilter(t)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="txnType === t" [class.text-white]="txnType === t"
             [class.bg-slate-100]="txnType !== t" [class.dark:bg-slate-800]="txnType !== t"
             [class.text-slate-500]="txnType !== t">
-      {{ t === '' ? 'All' : (t === 'CREDIT' ? 'Deposits' : 'Withdrawals') }}
+      {{ (t === '' ? 'GLOBAL_ACCOUNTING.ALL_TXN_TYPES' : (t === 'CREDIT' ? 'GLOBAL_ACCOUNTING.DEPOSITS_LABEL' : 'GLOBAL_ACCOUNTING.WITHDRAWALS_LABEL')) | translate }}
     </button>
   </div>
 
@@ -93,12 +93,13 @@
   </div>
 
   <!-- Accounts table -->
-  <div *ngIf="!state.isLoading && state.data.length > 0 && tab === 'ACCOUNTS'" class="card overflow-hidden">
+  <div *ngIf="state.data.length > 0 && tab === 'ACCOUNTS'" class="card overflow-hidden">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
     </div>
+    <div #accountsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
@@ -133,22 +134,24 @@
         </tr>
       </tbody>
     </table>
-    <div *ngIf="state.hasMore" appInfiniteScroll [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
+    <div *ngIf="state.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="accountsScrollBox" [scrollDisabled]="state.isLoadingMore" (scrolled)="fetch(true)"
          class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
-      <ng-container *ngIf="state.isLoading">
+      <ng-container *ngIf="state.isLoadingMore">
         <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
         <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
       </ng-container>
     </div>
+    </div>
   </div>
 
   <!-- Transactions table -->
-  <div *ngIf="!state.isLoading && state.data.length > 0 && tab === 'TRANSACTIONS'" class="card overflow-hidden">
+  <div *ngIf="state.data.length > 0 && tab === 'TRANSACTIONS'" class="card overflow-hidden">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
     </div>
+    <div #txnsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.TXN_ID' | translate }}</th>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.DATE_TIME' | translate }}</th>
@@ -181,12 +184,13 @@
         </tr>
       </tbody>
     </table>
-    <div *ngIf="state.hasMore" appInfiniteScroll [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
+    <div *ngIf="state.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="txnsScrollBox" [scrollDisabled]="state.isLoadingMore" (scrolled)="fetch(true)"
          class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
-      <ng-container *ngIf="state.isLoading">
+      <ng-container *ngIf="state.isLoadingMore">
         <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
         <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
       </ng-container>
+    </div>
     </div>
   </div>
 

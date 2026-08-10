@@ -3,15 +3,14 @@
 import {
   IsOptional,
   IsUUID,
-  IsEnum,
   IsBoolean,
-  IsObject,
   MaxLength,
   IsString,
   IsNotEmpty,
-  Matches,
   IsEmail,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 // 🚀 Reusing our centralized "Banking-Grade" decorators!
 import {
   IsBankName,
@@ -19,6 +18,7 @@ import {
   IsBankPassword,
 } from '../../../common/decorators/is-bank-validated.decorator';
 import { UserRole } from '../../access-control/enums/user-role.enum';
+import { UserPreferencesDto } from './update-profile.dto';
 
 export class CreateUserDto {
   /* =========================================================================
@@ -28,10 +28,13 @@ export class CreateUserDto {
   @IsBankName('first') // Ensures 3-100 chars, no weird symbols
   firstName: string;
 
+  // Unified with UpdateProfileDto/UpdateOwnProfileDto's middleName rule
+  // (both already use this same decorator) — this DTO previously had its
+  // own separate inline pattern here, permissive enough to accept values
+  // (e.g. leading punctuation) that the update path would then reject the
+  // moment anyone tried to save any other edit on that same user.
   @IsOptional()
-  @Matches(/^[a-zA-Z\s.-]{0,100}$/, {
-    message: 'Middle name contains invalid characters',
-  })
+  @IsBankName('middle')
   middleName?: string | null;
 
   @IsBankName('last') // Ensures 1-100 chars, no weird symbols
@@ -72,17 +75,13 @@ export class CreateUserDto {
   @IsUUID('4', { message: 'Branch ID must be a valid UUID v4' })
   branchId?: string | null;
 
-  @IsOptional()
-  @IsUUID('4', { message: 'Role ID must be a valid UUID v4' })
-  roleId?: string | null;
-
+  // Role resolution at creation is purely roleType-driven (see
+  // UsersService.createUser(), which looks the role up by this slug and
+  // ignores everything else) — a roleId or a separate role-enum field here
+  // would only ever be silently ignored, so neither exists on this DTO.
   @IsString()
   @IsNotEmpty({ message: 'Role is mandatory' })
   roleType?: UserRole | null;
-
-  @IsOptional()
-  @IsEnum(UserRole, { message: 'Invalid Role Type provided' })
-  role?: UserRole | null;
 
   /* =========================================================================
    * 3b. ORGANIZATIONAL HIERARCHY
@@ -118,6 +117,7 @@ export class CreateUserDto {
   isActive?: boolean;
 
   @IsOptional()
-  @IsObject({ message: 'Preferences must be a valid JSON object' })
-  preferences?: Record<string, any>;
+  @ValidateNested()
+  @Type(() => UserPreferencesDto)
+  preferences?: UserPreferencesDto;
 }

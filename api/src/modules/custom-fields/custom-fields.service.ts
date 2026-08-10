@@ -17,6 +17,7 @@ import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { CreateCustomFieldDefinitionDto } from './dto/create-custom-field-definition.dto';
 import { UpdateCustomFieldDefinitionDto } from './dto/update-custom-field-definition.dto';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 @Injectable()
 export class CustomFieldsService {
@@ -25,7 +26,31 @@ export class CustomFieldsService {
   constructor(
     @InjectRepository(CustomFieldDefinitionEntity)
     private readonly repo: Repository<CustomFieldDefinitionEntity>,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  /** Fire-and-forget System Log capture — mirrors the identical helper
+   * already proven in BranchesService/RolesService/etc. */
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    context?: Record<string, unknown>;
+  }): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? null,
+        branchId: params.requester.branchId ?? null,
+        userId: params.requester.id,
+        statusCode: 403,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
 
   // Catches an unusable pattern (e.g. "(unclosed") at definition time,
   // rather than only discovering it later when it crashes every submission
@@ -96,11 +121,21 @@ export class CustomFieldsService {
   async findOne(id: string, user: UserEntity) {
     const field = await this.repo.findOne({ where: { id } });
     if (!field) throw new NotFoundException('Custom field not found.');
-    TenantScope.assertBankAccess(
-      user,
-      field.bankId,
-      'a custom field belonging to another institution',
-    );
+    try {
+      TenantScope.assertBankAccess(
+        user,
+        field.bankId,
+        'a custom field belonging to another institution',
+      );
+    } catch (error) {
+      this.logSecurityEvent({
+        message: `Tenant bypass attempt: ${user.email} tried to access a custom field belonging to another institution.`,
+        operation: 'CustomFieldsService.findOne',
+        requester: user,
+        context: { fieldId: id, fieldBankId: field.bankId },
+      });
+      throw error;
+    }
     return field;
   }
 
@@ -118,7 +153,20 @@ export class CustomFieldsService {
       );
     }
 
+    // entityType/fieldKey/dataType are immutable after creation — see
+    // UpdateCustomFieldDefinitionDto's own doc comment for why this check
+    // lives here instead of an OmitType at the DTO layer.
+    const lockedFields = (['entityType', 'fieldKey', 'dataType'] as const).filter(
+      (key) => (dto as any)[key] !== undefined && (dto as any)[key] !== field[key],
+    );
+    if (lockedFields.length > 0) {
+      throw new BadRequestException(
+        `Security Policy: ${lockedFields.join(', ')} cannot be changed after the field is created. Delete and recreate it instead.`,
+      );
+    }
+
     Object.assign(field, dto);
+    field.updatedBy = user.id;
     return await this.repo.save(field);
   }
 
@@ -141,6 +189,7 @@ export class CustomFieldsService {
   async updateStatus(id: string, isActive: boolean, user: UserEntity) {
     const field = await this.findOne(id, user);
     field.isActive = isActive;
+    field.updatedBy = user.id;
     return await this.repo.save(field);
   }
 

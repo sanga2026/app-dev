@@ -97,9 +97,11 @@ export class BranchesController {
     @Body() dto: UpdateBranchDto,
     @CurrentUser() user: UserEntity,
   ) {
-    (['ifsc', 'branchCode', 'bankId'] as string[]).forEach(
-      (f) => delete (dto as any)[f],
-    );
+    // bankId/ifsc are immutable for every caller — see BranchesService
+    // .update()'s `immutableFields` check, which is the sole enforcement
+    // point now (nothing pre-stripped here — see update-branch.dto.ts for
+    // why stripping fields before the service ran made the service's own
+    // check unreachable).
     return await this.branchService.update(bankId, branchId, dto, user);
   }
 

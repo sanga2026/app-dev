@@ -14,18 +14,20 @@ import { BankEntity } from '../../banks/entities/bank.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 import { CustomerEntity } from '../../customers/entities/customer.entity';
 
-/**
- * 🏢 BRANCH TYPE ENUM
- * Helps in hierarchical reporting and access control
- */
-export enum BranchType {
-  HEAD_OFFICE = 'HEAD_OFFICE',
-  ZONAL_OFFICE = 'ZONAL_OFFICE',
-  REGIONAL_OFFICE = 'REGIONAL_OFFICE',
-  RETAIL_BRANCH = 'RETAIL_BRANCH',
-  CORPORATE_BRANCH = 'CORPORATE_BRANCH',
-  SERVICE_CENTER = 'SERVICE_CENTER',
-}
+// Was a fixed Postgres enum — now a platform-managed reference list
+// (ReferenceListKey.BRANCH_TYPE, see reference-data module). Display/
+// reporting classification only — actual access control is driven by the
+// separate HierarchyLevel/role system, not this field (confirmed in the
+// 2026-08 dropdown audit). These constants are only the values the
+// platform ships with by default.
+export const DEFAULT_BRANCH_TYPES = [
+  'HEAD_OFFICE',
+  'ZONAL_OFFICE',
+  'REGIONAL_OFFICE',
+  'RETAIL_BRANCH',
+  'CORPORATE_BRANCH',
+  'SERVICE_CENTER',
+] as const;
 
 export type DayOfWeek =
   | 'MONDAY'
@@ -51,10 +53,6 @@ export type WeeklySchedule = Record<DayOfWeek, DaySchedule>;
 export interface BranchMetadata {
   managerName?: string;
   managerId?: string;
-  // Legacy single daily-hours fields — superseded by weeklySchedule below,
-  // kept here only so old records display something until re-saved.
-  openingTime?: string;
-  closingTime?: string;
   // Per-day working hours (e.g. Mon-Fri 9-5, Sat 9-1, Sun closed) — this is
   // what the branch onboarding/edit UI actually writes to going forward.
   weeklySchedule?: WeeklySchedule;
@@ -109,12 +107,8 @@ export class BranchEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 255, unique: true })
   slug: string; // e.g., 'hdfc-indiranagar-001'
 
-  @Column({
-    type: 'enum',
-    enum: BranchType,
-    default: BranchType.RETAIL_BRANCH,
-  })
-  branchType: BranchType;
+  @Column({ type: 'varchar', length: 50, default: 'RETAIL_BRANCH' })
+  branchType: string;
 
   @Column({
     type: 'date',

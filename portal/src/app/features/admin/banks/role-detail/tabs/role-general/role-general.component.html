@@ -16,7 +16,7 @@
       <!-- Delete: permission-gated, never for system roles -->
       <ng-container *appHasPermission="['roles', 'delete']">
         <app-button *ngIf="!isEditing && !role.isSystemRole && role.bankId !== null"
-                    variant="danger-light" icon="pi-trash" label="Delete Role"
+                    variant="danger-light" icon="pi-trash" [label]="'ROLE_DETAIL.GENERAL.DELETE_ROLE' | translate"
                     (onClick)="showDeleteModal = true"></app-button>
       </ng-container>
 
@@ -29,14 +29,14 @@
            it is a guaranteed dead-end. View-only + a nudge toward creating
            a custom role instead is the honest UI for that case. -->
       <ng-container *ngIf="authService.hasPermission('roles', 'update') && (!role.isSystemRole || authService.hasPermission('roles', 'manageSystem'))">
-        <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil" label="Edit Role" (onClick)="toggleEdit()"></app-button>
-        <app-button *ngIf="isEditing" variant="secondary" label="Cancel" [disabled]="isSaving" (onClick)="toggleEdit()"></app-button>
-        <app-button *ngIf="isEditing" variant="success" icon="pi-check" label="Save Changes" [loading]="isSaving" (onClick)="saveChanges()"></app-button>
+        <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil" [label]="'PERMISSIONS.EDIT_ROLE' | translate" (onClick)="toggleEdit()"></app-button>
+        <app-button *ngIf="isEditing" variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="isSaving" (onClick)="toggleEdit()"></app-button>
+        <app-button *ngIf="isEditing" variant="success" icon="pi-check" [label]="'ROLE_DETAIL.GENERAL.SAVE_CHANGES' | translate" [loading]="isSaving" (onClick)="saveChanges()"></app-button>
       </ng-container>
       <p *ngIf="role.isSystemRole && !authService.hasPermission('roles', 'manageSystem') && !isEditing"
          class="text-[11px] text-slate-400 flex items-center gap-1.5">
         <i class="pi pi-lock text-[10px]"></i>
-        Platform template — read-only. Create a custom role to tailor these permissions for your institution.
+        {{ 'ROLE_DETAIL.GENERAL.READ_ONLY_TEMPLATE_HINT' | translate }}
       </p>
     </div>
   </div>
@@ -46,9 +46,9 @@
     <!-- Sidebar Visibility -->
     <div>
       <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-        <i class="pi pi-compass text-slate-400"></i> Sidebar Visibility
+        <i class="pi pi-compass text-slate-400"></i> {{ 'PERMISSIONS.SIDEBAR_VISIBILITY' | translate }}
         <span class="text-[10px] normal-case font-normal text-slate-400">
-          — Controls which items appear in the navigation menu for users assigned this role
+          — {{ 'PERMISSIONS.SIDEBAR_VISIBILITY_HINT' | translate }}
         </span>
       </h3>
       <div formGroupName="navigation"
@@ -83,18 +83,16 @@
       </div>
       <p class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5 px-1">
         <i class="pi pi-info-circle text-[10px]"></i>
-        Items not listed here (e.g. Dashboard, Profile) are always visible.
-        A green check = shown; red X = hidden from the sidebar.
-        If no navigation is configured, all items show by default.
+        {{ 'ROLE_DETAIL.GENERAL.SIDEBAR_LEGEND' | translate }}
       </p>
     </div>
 
     <!-- Data Access Privileges -->
     <div>
       <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-        <i class="pi pi-shield text-slate-400"></i> Data Access Privileges
+        <i class="pi pi-shield text-slate-400"></i> {{ 'PERMISSIONS.DATA_ACCESS' | translate }}
         <span class="text-[10px] normal-case font-normal text-slate-400">
-          — Controls what operations this role can perform on each resource
+          — {{ 'PERMISSIONS.DATA_ACCESS_HINT' | translate }}
         </span>
       </h3>
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -144,7 +142,7 @@
 <app-confirm-modal
   [(visible)]="showDeleteModal"
   [isProcessing]="isDeleting"
-  title="Delete Role?"
+  [title]="'ROLE_DETAIL.GENERAL.DELETE_CONFIRM_TITLE' | translate"
   (confirm)="executeDelete()">
-  Are you sure you want to permanently delete <strong>{{ role.name }}</strong>?
+  <span [innerHTML]="'ROLE_DETAIL.GENERAL.DELETE_CONFIRM_BODY' | translate: { name: role.name }"></span>
 </app-confirm-modal>

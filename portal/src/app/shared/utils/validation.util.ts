@@ -24,6 +24,14 @@ export function getFieldErrorMessage(
   const errors = control?.errors;
   if (!errors) return '';
 
+  // Checked before `required` — a SearchSelectComponent with typed-but-
+  // unresolved text is technically also `required`-invalid (its bound
+  // value is null), but "X doesn't match anything" is far more useful to
+  // the user than "X is required" when they can see they DID type
+  // something.
+  if (errors['noMatch']) {
+    return translate.instant('VALIDATION.FIELD_NO_MATCH', { field: fieldLabel, value: errors['noMatch'].value });
+  }
   if (errors['required']) {
     return translate.instant('VALIDATION.FIELD_REQUIRED', { field: fieldLabel });
   }

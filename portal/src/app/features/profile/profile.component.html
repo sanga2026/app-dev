@@ -132,6 +132,9 @@
           <button (click)="setTab('security')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'security' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-400 hover:text-gray-600'">
             <i class="pi pi-lock"></i> {{ 'PROFILE.TABS.SECURITY' | translate }}
           </button>
+          <button (click)="setTab('notifications')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'notifications' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-400 hover:text-gray-600'">
+            <i class="pi pi-bell"></i> {{ 'PROFILE.TABS.NOTIFICATIONS' | translate }}
+          </button>
           <button (click)="setTab('sessions')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'sessions' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-400 hover:text-gray-600'">
             <i class="pi pi-desktop"></i> {{ 'PROFILE.TABS.SESSIONS' | translate }}
           </button>
@@ -166,9 +169,8 @@
                 <div class="space-y-1 md:col-span-2">
                   <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.PHONE_NUMBER' | translate }}</label>
                   <div class="flex gap-2">
-                    <select [(ngModel)]="user.countryCode" name="countryCode" class="w-24 bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl p-2.5 text-sm dark:text-white outline-none cursor-pointer">
-                      <option value="+91">IN (+91)</option>
-                      <option value="+1">US (+1)</option>
+                    <select [(ngModel)]="user.countryCode" name="countryCode" class="w-28 shrink-0 bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl p-2.5 text-sm dark:text-white outline-none cursor-pointer">
+                      <option *ngFor="let code of countryCodes" [value]="code.value">{{ code.label }}</option>
                     </select>
                     <input type="text" inputmode="numeric" appDigitsOnly [(ngModel)]="user.phoneNumber" name="phoneNumber" maxlength="10"
                       class="flex-1 bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl p-2.5 text-sm outline-none dark:text-white focus:ring-2 focus:ring-blue-500/20"
@@ -188,16 +190,14 @@
                 <div class="space-y-1">
                   <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.LANGUAGE' | translate }}</label>
                   <select [(ngModel)]="user.language" (ngModelChange)="onLanguageChange($event)" class="w-full bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl p-2.5 text-sm outline-none dark:text-white cursor-pointer">
-                    <option value="en">English</option>
-                    <option value="kn">ಕನ್ನಡ</option>
-                    <option value="hi">हिन्दी</option>
+                    <option *ngFor="let lang of languages" [value]="lang.code">{{ lang.nativeName }}</option>
                   </select>
                 </div>
                 <div class="space-y-1">
                   <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.LAYOUT' | translate }}</label>
                   <select [(ngModel)]="user.dashboardLayout" (ngModelChange)="onLayoutChange($event)" class="w-full bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl p-2.5 text-sm outline-none dark:text-white cursor-pointer">
-                    <option value="standard">Standard</option>
-                    <option value="compact">Compact</option>
+                    <option value="standard">{{ 'PROFILE.LAYOUT_OPTIONS.STANDARD' | translate }}</option>
+                    <option value="compact">{{ 'PROFILE.LAYOUT_OPTIONS.COMPACT' | translate }}</option>
                   </select>
                 </div>
 
@@ -225,7 +225,17 @@
               </div>
             </section>
 
-            <section class="pt-5 border-t border-gray-50 dark:border-gray-700">
+            <div class="pt-4 flex justify-end">
+              <button (click)="onUpdateProfile()" [disabled]="isSaving"
+                class="btn-primary px-8 py-2.5 text-sm gap-2 transition-transform hover:scale-[1.02] active:scale-[0.98]">
+                <i *ngIf="isSaving" class="pi pi-spin pi-spinner"></i>
+                {{ (isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE') | translate }}
+              </button>
+            </div>
+          </div>
+
+          <div *ngIf="activeTab === 'notifications'" class="space-y-5 animate-in fade-in duration-300">
+            <section>
               <div class="flex items-center gap-2 mb-3">
                 <div class="h-1.5 w-1.5 bg-green-500 rounded-full"></div>
                 <h3 class="font-bold text-gray-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.NOTIFICATIONS' | translate }}</h3>
@@ -281,7 +291,7 @@
                           [ngClass]="user.soundPreset === s.key
                             ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
                             : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-primary-300'">
-                    {{ s.label }}
+                    {{ s.label | translate }}
                   </button>
                 </div>
               </div>
@@ -289,9 +299,9 @@
 
             <div class="pt-4 flex justify-end">
               <button (click)="onUpdateProfile()" [disabled]="isSaving"
-                class="btn-primary px-8 py-2.5 text-sm gap-2">
+                class="btn-primary px-8 py-2.5 text-sm gap-2 transition-transform hover:scale-[1.02] active:scale-[0.98]">
                 <i *ngIf="isSaving" class="pi pi-spin pi-spinner"></i>
-                {{ (isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE') | translate }}
+                {{ (isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE_NOTIFICATIONS') | translate }}
               </button>
             </div>
           </div>
@@ -352,27 +362,12 @@
 
               <div class="pt-2 flex justify-end">
                 <button (click)="onUpdatePassword()" [disabled]="isSavingPassword"
-                  class="btn-primary w-full sm:w-auto px-8 py-2.5 text-sm gap-2 justify-center">
+                  class="btn-primary w-full sm:w-auto px-8 py-2.5 text-sm gap-2 justify-center transition-transform hover:scale-[1.02] active:scale-[0.98]">
                   <i *ngIf="!isSavingPassword" class="pi pi-shield"></i>
                   <i *ngIf="isSavingPassword" class="pi pi-spin pi-spinner"></i>
                   {{ (isSavingPassword ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE_PASSWORD') | translate }}
                 </button>
               </div>
-            </section>
-
-            <hr class="border-gray-50 dark:border-gray-700" />
-
-            <section class="p-5 bg-blue-50/50 dark:bg-blue-900/10 rounded-2xl border border-blue-100 dark:border-blue-800/30 flex flex-col md:flex-row items-center justify-between gap-4">
-              <div class="flex gap-4 items-center">
-                <div class="h-12 w-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-lg"><i class="pi pi-verified text-xl"></i></div>
-                <div>
-                  <h4 class="font-bold text-sm dark:text-white">{{ 'PROFILE.SECURITY.2FA_TITLE' | translate }}</h4>
-                  <p class="text-[11px] text-gray-500">{{ 'PROFILE.SECURITY.2FA_DESC' | translate }}</p>
-                </div>
-              </div>
-              <button class="btn-primary w-full md:w-auto px-6 py-2 text-xs">
-                {{ 'PROFILE.SECURITY.2FA_BTN' | translate }}
-              </button>
             </section>
           </div>
 
@@ -382,13 +377,17 @@
                 <h3 class="font-bold text-gray-800 dark:text-white text-sm">{{ 'PROFILE.SESSIONS.TITLE' | translate }}</h3>
                 <p class="text-[11px] text-gray-500">{{ 'PROFILE.SESSIONS.SUB_TITLE' | translate }}</p>
               </div>
-              <button (click)="fetchSessions()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
-                <i class="pi pi-refresh text-xs" [ngClass]="{'pi-spin': isLoadingSessions}"></i>
-              </button>
+              <div class="flex items-center gap-3">
+                <app-record-count [loaded]="sessions.length" [total]="sessionsTotal"></app-record-count>
+                <button (click)="loadInitialSessions()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
+                  <i class="pi pi-refresh text-xs" [ngClass]="{'pi-spin': isLoadingSessions}"></i>
+                </button>
+              </div>
             </div>
 
+            <div #sessionsScrollBox class="max-h-[60vh] overflow-y-auto">
             <div class="grid gap-3">
-              <div *ngFor="let session of sessions" class="p-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50/30 dark:bg-gray-900/20 flex items-center justify-between shadow-sm">
+              <div *ngFor="let session of sessions; trackBy: trackBySessionId" class="p-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50/30 dark:bg-gray-900/20 flex items-center justify-between shadow-sm">
                 <div class="flex items-center gap-4">
                   <div class="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600">
                     <i [class]="session.device.toLowerCase().includes('mobile') ? 'pi pi-mobile' : 'pi pi-desktop'"></i>
@@ -425,8 +424,17 @@
                 <p class="text-xs">{{ 'PROFILE.SESSIONS.NO_OTHER_SESSIONS' | translate }}</p>
               </div>
             </div>
+
+            <div *ngIf="hasMoreSessions && sessions.length > 0" appInfiniteScroll [appInfiniteScrollRoot]="sessionsScrollBox" [scrollDisabled]="isLoadingSessions" (scrolled)="fetchSessions()"
+                 class="flex justify-center items-center gap-2 mt-4 pt-2 min-h-[40px]">
+              <ng-container *ngIf="isLoadingSessions">
+                <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+                <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+              </ng-container>
+            </div>
+            </div>
           </div>
-          
+
           <div *ngIf="activeTab === 'logs'" class="space-y-4 animate-in fade-in duration-300">
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-2">
               <div class="flex items-center gap-3">
@@ -434,9 +442,7 @@
                 <button (click)="refreshLogs()" [disabled]="isLoadingLogs" class="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 transition-all active:rotate-180 duration-500">
                   <i class="pi pi-refresh text-xs" [ngClass]="{ 'pi-spin': isLoadingLogs }"></i>
                 </button>
-                <span *ngIf="accessLogs.length" class="text-[10px] text-blue-600 font-bold bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded">
-                  {{ 'PROFILE.LOGS.LAST_ACTIVITIES' | translate: { count: accessLogs.length } }}
-                </span>
+                <app-record-count [loaded]="accessLogs.length" [total]="logsTotal"></app-record-count>
               </div>
               <div class="relative w-full sm:w-64">
                 <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
@@ -450,38 +456,46 @@
               <div *ngIf="isLoadingLogs && accessLogs.length === 0" class="absolute inset-0 bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm flex items-center justify-center z-10">
                 <i class="pi pi-spin pi-spinner text-blue-600 text-2xl"></i>
               </div>
-              <table class="w-full text-left text-sm">
-                <thead class="bg-gray-50 dark:bg-gray-900/50 text-gray-500 uppercase font-bold text-xs">
-                  <tr>
-                    <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.EVENT' | translate }}</th>
-                    <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.IP_ADDRESS' | translate }}</th>
-                    <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.DEVICE' | translate }}</th>
-                    <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.DATE' | translate }}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-50 dark:divide-gray-700">
-                  <tr *ngIf="!isLoadingLogs && (!filteredLogs || filteredLogs.length === 0)">
-                    <td colspan="4" class="px-4 py-10 text-center text-gray-400 text-xs">
-                      <i class="pi pi-info-circle text-2xl mb-2 opacity-50 block"></i>
-                      {{ searchTerm ? ('PROFILE.LOGS.NO_MATCH' | translate) : ('PROFILE.LOGS.NO_LOGS' | translate) }}
-                    </td>
-                  </tr>
-                  <tr *ngFor="let log of filteredLogs" class="dark:text-gray-300 hover:bg-gray-50/50 dark:hover:bg-gray-700/30 transition-colors text-xs">
-                    <td class="px-4 py-3 font-medium">{{ log.event }}</td>
-                    <td class="px-4 py-3 text-gray-500 font-mono">{{ log.ipAddress || ('PROFILE.LOGS.UNKNOWN' | translate) }}</td>
-                    <td class="px-4 py-3 text-gray-500">{{ log.device || ('PROFILE.LOGS.UNKNOWN' | translate) }}</td>
-                    <td class="px-4 py-3 text-gray-400">{{ log.createdAt | date: 'medium' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
 
-            <div *ngIf="hasMoreLogs && filteredLogs.length > 0" appInfiniteScroll [scrollDisabled]="isLoadingLogs" (scrolled)="fetchLogs()"
-                 class="flex justify-center items-center gap-2 mt-4 pt-2 min-h-[40px]">
-              <ng-container *ngIf="isLoadingLogs">
-                <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
-                <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
-              </ng-container>
+              <!-- Independent scroll region — this table scrolls on its own
+                   (sticky header) instead of growing the whole page as more
+                   pages load in. #logsScrollBox is handed to the infinite-
+                   scroll sentinel below as its intersection root so "loaded
+                   more" triggers off scrolling THIS box, not the page. -->
+              <div #logsScrollBox class="max-h-[60vh] overflow-y-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="sticky top-0 z-[5] bg-gray-50 dark:bg-gray-900/50 text-gray-500 uppercase font-bold text-xs">
+                    <tr>
+                      <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.EVENT' | translate }}</th>
+                      <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.IP_ADDRESS' | translate }}</th>
+                      <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.DEVICE' | translate }}</th>
+                      <th class="px-4 py-3">{{ 'PROFILE.LOGS.TABLE.DATE' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-gray-700">
+                    <tr *ngIf="!isLoadingLogs && (!accessLogs || accessLogs.length === 0)">
+                      <td colspan="4" class="px-4 py-10 text-center text-gray-400 text-xs">
+                        <i class="pi pi-info-circle text-2xl mb-2 opacity-50 block"></i>
+                        {{ searchTerm ? ('PROFILE.LOGS.NO_MATCH' | translate) : ('PROFILE.LOGS.NO_LOGS' | translate) }}
+                      </td>
+                    </tr>
+                    <tr *ngFor="let log of accessLogs; trackBy: trackByLogId" class="dark:text-gray-300 hover:bg-gray-50/50 dark:hover:bg-gray-700/30 transition-colors text-xs">
+                      <td class="px-4 py-3 font-medium">{{ log.event }}</td>
+                      <td class="px-4 py-3 text-gray-500 font-mono">{{ log.ipAddress || ('PROFILE.LOGS.UNKNOWN' | translate) }}</td>
+                      <td class="px-4 py-3 text-gray-500">{{ log.device || ('PROFILE.LOGS.UNKNOWN' | translate) }}</td>
+                      <td class="px-4 py-3 text-gray-400">{{ log.createdAt | date: 'medium' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div *ngIf="hasMoreLogs && accessLogs.length > 0" appInfiniteScroll [appInfiniteScrollRoot]="logsScrollBox" [scrollDisabled]="isLoadingLogs" (scrolled)="fetchLogs()"
+                     class="flex justify-center items-center gap-2 py-3 min-h-[40px]">
+                  <ng-container *ngIf="isLoadingLogs">
+                    <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+                    <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+                  </ng-container>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -528,7 +542,7 @@
               </div>
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-bold text-gray-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
-                <p class="text-[11px] text-gray-500 truncate">{{ hierarchyLevelLabels[entry.level] || entry.level }}</p>
+                <p class="text-[11px] text-gray-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
               </div>
 
               <!-- MS Teams-style persona card — pure CSS group-hover reveal, flush
@@ -546,7 +560,7 @@
                     </div>
                     <div class="min-w-0">
                       <p class="text-sm font-bold text-gray-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
-                      <p class="text-[11px] text-gray-500 truncate">{{ hierarchyLevelLabels[entry.level] || entry.level }}</p>
+                      <p class="text-[11px] text-gray-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                     </div>
                   </div>
                   <p *ngIf="entry.user.email" class="text-[11px] text-gray-500 dark:text-gray-400 truncate flex items-center gap-1.5">
@@ -570,7 +584,7 @@
             <div class="min-w-0 flex-1">
               <p class="text-sm font-bold text-gray-900 dark:text-white truncate">{{ hierarchyData.self.firstName }} {{ hierarchyData.self.lastName }}</p>
               <p class="text-[11px] text-primary-600 dark:text-primary-400 font-semibold truncate">
-                {{ hierarchyLevelLabels[hierarchyData.self.hierarchyLevel] || ('PROFILE.HIERARCHY.NOT_SET' | translate) }}
+                {{ hierarchyData.self.hierarchyLevel ? (hierarchyLevelLabels[hierarchyData.self.hierarchyLevel] | translate) : ('PROFILE.HIERARCHY.NOT_SET' | translate) }}
               </p>
             </div>
           </div>
@@ -590,7 +604,7 @@
                   </div>
                   <div class="min-w-0 flex-1">
                     <p class="text-xs font-bold text-gray-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
-                    <p class="text-[10px] text-gray-500 truncate">{{ hierarchyLevelLabels[entry.level] || entry.level }}</p>
+                    <p class="text-[10px] text-gray-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                   </div>
 
                   <!-- MS Teams-style persona card — pure CSS group-hover reveal, flush
@@ -606,7 +620,7 @@
                         </div>
                         <div class="min-w-0">
                           <p class="text-sm font-bold text-gray-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
-                          <p class="text-[11px] text-gray-500 truncate">{{ hierarchyLevelLabels[entry.level] || entry.level }}</p>
+                          <p class="text-[11px] text-gray-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                         </div>
                       </div>
                       <p *ngIf="entry.user.email" class="text-[11px] text-gray-500 dark:text-gray-400 truncate flex items-center gap-1.5">

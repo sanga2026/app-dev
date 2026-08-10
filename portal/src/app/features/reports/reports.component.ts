@@ -5,15 +5,19 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject, takeUntil } from 'rxjs';
 import { TranslateModule } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { TooltipModule } from 'primeng/tooltip';
 import { AuthService } from '../auth/auth.service';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
+import { CopyButtonComponent } from '../../shared/components/ui/copy-button/copy-button.component';
 import { formatEnumLabel, toExclusiveDateTo } from '../../shared/utils/format.util';
 import { downloadFile } from '../../shared/utils/file-download.util';
 import { extractErrorMessage } from '../../shared/utils/error.util';
 import { DATE_RANGE_PRESETS, resolveDateRangePreset } from '../../shared/utils/date-range-presets.util';
+import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
+import { GlobalSettingsService } from '../../core/services/global-settings.service';
 
 type ReportTab = 'INTEREST' | 'LOAN_INTEREST' | 'NPA' | 'BALANCE_CONFIRMATION';
 
@@ -29,7 +33,7 @@ type ReportTab = 'INTEREST' | 'LOAN_INTEREST' | 'NPA' | 'BALANCE_CONFIRMATION';
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, LoadingSkeletonComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, BankFilterComponent, BranchFilterComponent, LoadingSkeletonComponent, RecordCountComponent, CopyButtonComponent, InfiniteScrollDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reports.component.html',
 })
@@ -37,6 +41,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private authService = inject(AuthService);
   private messageService = inject(MessageService);
+  private globalSettings = inject(GlobalSettingsService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
@@ -62,6 +67,30 @@ export class ReportsComponent implements OnInit, OnDestroy {
   loanInterestData: any[] = [];
   loanInterestGrandTotal = { interestPaid: 0, principalPaid: 0 };
   npaData: any[] = [];
+
+  // Each report tab's full dataset (bounded by the selected scope/date
+  // range) is fetched in one request — Grand Total and CSV export both need
+  // the complete set regardless. What's RENDERED on screen is paginated
+  // client-side off that already-fetched array, platform-page-size at a
+  // time, instead of dumping potentially hundreds of rows into the DOM at
+  // once — same "X of Y + load more" convention every other list in the
+  // app follows, just sliced locally since there's nothing more to fetch.
+  readonly pageSize = this.globalSettings.getDefaultPageSize();
+  visibleCount = this.pageSize;
+
+  get currentTabData(): any[] {
+    return this.tab === 'INTEREST' ? this.interestData
+      : this.tab === 'LOAN_INTEREST' ? this.loanInterestData
+      : this.tab === 'NPA' ? this.npaData
+      : [];
+  }
+  get hasMoreVisible(): boolean {
+    return this.visibleCount < this.currentTabData.length;
+  }
+  loadMoreVisible() {
+    this.visibleCount = Math.min(this.visibleCount + this.pageSize, this.currentTabData.length);
+    this.cdr.markForCheck();
+  }
 
   // Balance Confirmation tab
   accountSearchQuery = '';
@@ -123,6 +152,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
   fetchCurrentTab() {
     if (this.tab === 'BALANCE_CONFIRMATION') return;
     this.isLoading = true;
+    this.visibleCount = this.pageSize;
     this.cdr.markForCheck();
 
     let params = this.baseParams();

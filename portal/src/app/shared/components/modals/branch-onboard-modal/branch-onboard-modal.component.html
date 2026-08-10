@@ -30,7 +30,7 @@
               {{ 'BANK_DETAIL.BRANCH_MODAL.TITLE' | translate }}
             </h3>
             <p class="text-[11px] text-slate-400 mt-0.5">
-              Step {{ currentStep + 1 }} of {{ steps.length }}
+              {{ 'COMMON.MISC.STEP' | translate }} {{ currentStep + 1 }} {{ 'COMMON.MISC.OF' | translate }} {{ steps.length }}
             </p>
           </div>
         </div>
@@ -39,6 +39,14 @@
                        dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
           <i class="pi pi-times text-sm"></i>
         </button>
+      </div>
+
+      <!-- API error banner — outside the scrollable body so it's visible
+           regardless of step/scroll position, not just a dismissible toast -->
+      <div *ngIf="apiError" class="mx-6 mt-4 shrink-0 flex items-start gap-2.5 rounded-2xl
+                  bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 px-4 py-3">
+        <i class="pi pi-exclamation-triangle text-red-500 text-sm shrink-0 mt-0.5"></i>
+        <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ apiError }}</p>
       </div>
 
       <!-- Step indicator -->
@@ -55,17 +63,18 @@
                    [class.bg-white]="currentStep === i"
                    [class.dark:bg-slate-900]="currentStep === i"
                    [class.shadow-brand-sm]="currentStep === i"
+                   [class.pulse-ring]="currentStep === i"
                    [class.border-slate-200]="currentStep < i"
                    [class.dark:border-slate-700]="currentStep < i"
                    [class.text-slate-400]="currentStep < i">
-                <i *ngIf="currentStep > i" class="pi pi-check text-[11px]"></i>
+                <i *ngIf="currentStep > i" class="pi pi-check text-[11px] animate-scale-in"></i>
                 <span *ngIf="currentStep <= i">{{ i + 1 }}</span>
               </div>
               <span class="text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
                     [class.text-primary-600]="currentStep >= i"
                     [class.dark:text-primary-400]="currentStep >= i"
                     [class.text-slate-400]="currentStep < i">
-                {{ step.label }}
+                {{ step.label | translate }}
               </span>
             </div>
             <div *ngIf="!last" class="flex-1 h-[2px] mx-2 mb-5 rounded-full transition-all duration-500"
@@ -78,22 +87,24 @@
       </div>
 
       <!-- Form Body -->
-      <div class="overflow-y-auto flex-1 modal-scrollbar">
+      <div #modalBody class="overflow-y-auto flex-1 modal-scrollbar">
         <form [formGroup]="branchForm" class="p-6 space-y-4">
 
           <!-- ── STEP 1: Identity & Classification ─────────────────────── -->
-          <ng-container *ngIf="currentStep === 0">
+          <div *ngIf="currentStep === 0" class="space-y-4"
+               [class.animate-slide-right]="stepDirection === 'forward'"
+               [class.animate-slide-left]="stepDirection === 'backward'">
 
             <!-- Branch Name -->
             <div class="form-group">
-              <label>Branch Name <span class="text-red-500">*</span></label>
+              <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.NAME_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-building"></i>
-                <input type="text" formControlName="name" placeholder="e.g. Indiranagar Main Branch"
-                       maxlength="100" [class.border-red-400]="isInvalid('name')" />
+                <input type="text" formControlName="name" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.IDENTITY.NAME_PLACEHOLDER' | translate"
+                       maxlength="255" [class.border-red-400]="isInvalid('name')" />
               </div>
               <p *ngIf="isInvalid('name')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('name', 'Branch Name') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('name', 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.NAME_LABEL') }}
               </p>
             </div>
 
@@ -101,29 +112,28 @@
             <div class="grid grid-cols-3 gap-3">
               <div class="form-group">
                 <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.BRANCH_TYPE' | translate }} <span class="text-red-500">*</span></label>
-                <select formControlName="branchType" [class.border-red-400]="isInvalid('branchType')">
-                  <option *ngFor="let t of branchTypes" [value]="t.value">
-                    {{ 'DROPDOWN_VALUES.BRANCH_TYPES.' + t.value | translate }}
-                  </option>
-                </select>
+                <app-search-select formControlName="branchType" [options]="branchTypes" [class.border-red-400]="isInvalid('branchType')"></app-search-select>
+                <p *ngIf="isInvalid('branchType')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('branchType', 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.BRANCH_TYPE') }}
+                </p>
               </div>
               <div class="form-group">
                 <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.INAUGURATION_DATE' | translate }} <span class="text-red-500">*</span></label>
                 <input type="date" formControlName="openingDate" [class.border-red-400]="isInvalid('openingDate')" />
                 <p *ngIf="isInvalid('openingDate')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('openingDate', 'Inauguration Date') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('openingDate', 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.INAUGURATION_DATE') }}
                 </p>
               </div>
               <div class="form-group">
                 <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.TIER_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <select formControlName="tier" [class.border-red-400]="isInvalid('tier')">
-                  <option value="">Select tier...</option>
+                  <option value="">{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.SELECT_TIER' | translate }}</option>
                   <option *ngFor="let tier of tiers" [value]="tier.value">
                     {{ 'DROPDOWN_VALUES.TIERS.' + tier.value | translate }}
                   </option>
                 </select>
                 <p *ngIf="isInvalid('tier')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>Please select a branch tier.
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.TIER_ERROR' | translate }}
                 </p>
               </div>
             </div>
@@ -132,36 +142,38 @@
             <div class="grid grid-cols-3 gap-3">
               <div class="form-group">
                 <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
-                <input type="text" formControlName="ifsc" placeholder="SBIN0001234"
+                <input type="text" formControlName="ifsc" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_PLACEHOLDER' | translate"
                        style="text-transform:uppercase" maxlength="11"
                        [class.border-red-400]="isInvalid('ifsc')" />
                 <p *ngIf="isInvalid('ifsc')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('ifsc', 'IFSC Code') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('ifsc', 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_LABEL') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>MICR Code <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-                <input type="text" formControlName="micrCode" placeholder="9-digit code"
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.MICR_CODE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+                <input type="text" formControlName="micrCode" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.IDENTITY.MICR_PLACEHOLDER' | translate"
                        maxlength="9" [class.border-red-400]="isInvalid('micrCode')" />
                 <p *ngIf="isInvalid('micrCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('micrCode', 'MICR Code') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('micrCode', 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.MICR_CODE') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>SWIFT Code <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-                <input type="text" formControlName="swiftCode" placeholder="8 or 11 chars"
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.SWIFT_CODE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+                <input type="text" formControlName="swiftCode" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.IDENTITY.SWIFT_PLACEHOLDER' | translate"
                        style="text-transform:uppercase" maxlength="11"
                        [class.border-red-400]="isInvalid('swiftCode')" />
                 <p *ngIf="isInvalid('swiftCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('swiftCode', 'SWIFT Code') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('swiftCode', 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.SWIFT_CODE') }}
                 </p>
               </div>
             </div>
 
-          </ng-container>
+          </div>
 
           <!-- ── STEP 2: Geographic Location ───────────────────────────── -->
-          <ng-container *ngIf="currentStep === 1">
+          <div *ngIf="currentStep === 1" class="space-y-4"
+               [class.animate-slide-right]="stepDirection === 'forward'"
+               [class.animate-slide-left]="stepDirection === 'backward'">
 
             <!-- Phone + Email -->
             <div class="grid grid-cols-2 gap-4">
@@ -178,18 +190,18 @@
                          [class.border-red-400]="isInvalid('phone')" />
                 </div>
                 <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phone', 'Phone Number') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phone', 'COMMON.FORM.PHONE') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Email <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.EMAIL_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
                 <div class="input-icon-wrap">
                   <i class="pi pi-envelope"></i>
-                  <input type="email" formControlName="email" placeholder="branch@bank.com" maxlength="150"
+                  <input type="email" formControlName="email" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.LOCATION.EMAIL_PLACEHOLDER' | translate" maxlength="150"
                          [class.border-red-400]="isInvalid('email')" />
                 </div>
                 <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email', 'Email') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.EMAIL_LABEL') }}
                 </p>
               </div>
             </div>
@@ -197,102 +209,182 @@
             <!-- Address 1 + 2 -->
             <div class="grid grid-cols-2 gap-4">
               <div class="form-group">
-                <label>Address Line 1 <span class="text-red-500">*</span></label>
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_1_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <div class="input-icon-wrap">
                   <i class="pi pi-map-marker"></i>
                   <input type="text" formControlName="addressLine1"
-                         placeholder="Building / Street / Area" maxlength="255"
+                         [placeholder]="'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_1_PLACEHOLDER' | translate" maxlength="255"
                          [class.border-red-400]="isInvalid('addressLine1')" />
                 </div>
                 <p *ngIf="isInvalid('addressLine1')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('addressLine1', 'Address Line 1') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('addressLine1', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_1_LABEL') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Address Line 2 <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-                <input type="text" formControlName="addressLine2" placeholder="Landmark, Locality" maxlength="255" />
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_2_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+                <input type="text" formControlName="addressLine2" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_2_PLACEHOLDER' | translate" maxlength="255" />
               </div>
             </div>
 
             <!-- Country → State → City → Village -->
             <div class="grid grid-cols-2 gap-3">
               <div class="form-group">
-                <label>Country <span class="text-red-500">*</span></label>
-                <select formControlName="countryCode"
-                        (change)="onCountryChange($any($event.target).value)"
-                        [class.border-red-400]="isInvalid('countryCode')">
-                  <option value="">{{ isLoadingCountries ? 'Loading...' : 'Select Country' }}</option>
-                  <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
-                </select>
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.COUNTRY_LABEL' | translate }} <span class="text-red-500">*</span></label>
+                <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
+                        [class.border-red-400]="isInvalid('countryCode')"></app-search-select>
                 <p *ngIf="isInvalid('countryCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'Country') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.COUNTRY_LABEL') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>State / Province <span class="text-red-500">*</span></label>
-                <select formControlName="stateId"
-                        (change)="onBranchStateChange($any($event.target).value)"
-                        [class.border-red-400]="isInvalid('stateId')">
-                  <option value="">{{ isLoadingStates ? 'Loading...' : 'Select State' }}</option>
-                  <option *ngFor="let s of branchStates" [value]="s.id">{{ s.name }}</option>
-                </select>
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.STATE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+                <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
+                        [class.border-red-400]="isInvalid('stateId')"></app-search-select>
                 <p *ngIf="isInvalid('stateId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'State / Province') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.STATE_LABEL') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>City / District <span class="text-red-500">*</span></label>
-                <select formControlName="city"
-                        (change)="onBranchCityChange($any($event.target).value)"
-                        [class.border-red-400]="isInvalid('city')">
-                  <option value="">{{ isLoadingCities ? 'Loading...' : 'Select City' }}</option>
-                  <option *ngFor="let city of filteredBranchCities" [value]="city.id">{{ city.name }}</option>
-                </select>
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.CITY_LABEL' | translate }} <span class="text-red-500">*</span></label>
+                <app-search-select formControlName="city" [options]="cityOptions" [loading]="isLoadingCities"
+                        [class.border-red-400]="isInvalid('city')"></app-search-select>
                 <p *ngIf="isInvalid('city')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('city', 'City / District') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('city', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.CITY_LABEL') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Village / Locality <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-                <select formControlName="village"
-                        (change)="onBranchVillageChange($any($event.target).value)">
-                  <option value="">{{ isLoadingVillages ? 'Loading...' : 'Select Village' }}</option>
-                  <option *ngFor="let v of filteredBranchVillages" [value]="v.id">{{ v.name }}</option>
-                </select>
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.VILLAGE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+                <app-search-select formControlName="village" [options]="villageOptions" [loading]="isLoadingVillages"></app-search-select>
+                <p *ngIf="isInvalid('village')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('village', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.VILLAGE_LABEL') }}
+                </p>
               </div>
             </div>
 
             <!-- Postal Code -->
             <div class="form-group">
-              <label>Postal / PIN Code <span class="text-red-500">*</span></label>
+              <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.PIN_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-hashtag"></i>
-                <input type="text" formControlName="postalCode" placeholder="e.g. 560001" maxlength="6"
+                <input type="text" formControlName="postalCode" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.LOCATION.PIN_PLACEHOLDER' | translate" maxlength="6"
                        [class.border-red-400]="isInvalid('postalCode')" />
               </div>
               <p *ngIf="isInvalid('postalCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('postalCode', 'Postal / PIN Code') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('postalCode', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.PIN_LABEL') }}
               </p>
             </div>
 
-          </ng-container>
+          </div>
 
           <!-- ── STEP 3: Operations & Limits ───────────────────────────── -->
-          <ng-container *ngIf="currentStep === 2">
+          <div *ngIf="currentStep === 2" class="space-y-4"
+               [class.animate-slide-right]="stepDirection === 'forward'"
+               [class.animate-slide-left]="stepDirection === 'backward'">
+
+            <!-- Reports To (org hierarchy) — optional, e.g. a RETAIL_BRANCH reporting to its REGIONAL_OFFICE -->
+            <div class="form-group">
+              <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.REPORTS_TO' | translate }}
+                <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
+              </label>
+              <select formControlName="parentBranchId">
+                <option value="">— {{ 'BRANCH_DETAIL.GENERAL.MISC.NONE' | translate }} —</option>
+                <option *ngFor="let b of siblingBranches" [value]="b.id">{{ b.name }} ({{ getBranchTypeLabel(b.branchType) }})</option>
+              </select>
+            </div>
+
+            <!-- Branch Manager — optional, searchable autocomplete (bank-level, since this branch doesn't exist yet) -->
+            <div class="form-group manager-autocomplete">
+              <label>{{ 'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.MANAGER_LABEL' | translate }}
+                <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
+              </label>
+              <div class="relative">
+                <div class="flex gap-2">
+                  <div class="input-icon-wrap flex-1">
+                    <i class="pi"
+                       [class.pi-user]="!branchForm.get('managerId')?.value"
+                       [class.pi-check-circle]="!!branchForm.get('managerId')?.value"
+                       [class.text-emerald-500]="!!branchForm.get('managerId')?.value"></i>
+                    <input type="text"
+                           [(ngModel)]="managerQuery"
+                           [ngModelOptions]="{ standalone: true }"
+                           (ngModelChange)="onManagerQueryChange($event)"
+                           (focus)="(managerQuery || '').length >= 2 && (showManagerDropdown = true)"
+                           [placeholder]="'BRANCH_DETAIL.GENERAL.LABELS.MANAGER_SEARCH_PLACEHOLDER' | translate"
+                           autocomplete="off"
+                           [class.border-emerald-400]="!!branchForm.get('managerId')?.value"
+                           [class.bg-emerald-50]="!!branchForm.get('managerId')?.value"
+                           [class.dark:bg-emerald-900\/20]="!!branchForm.get('managerId')?.value" />
+                    <i *ngIf="isSearchingManager"
+                       class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  </div>
+                  <button *ngIf="branchForm.get('managerId')?.value || managerQuery"
+                          type="button" (click)="clearManager()"
+                          class="btn-icon w-10 h-10 rounded-xl text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 shrink-0"
+                          [title]="'BRANCH_DETAIL.GENERAL.LABELS.CLEAR_MANAGER' | translate">
+                    <i class="pi pi-times-circle text-sm"></i>
+                  </button>
+                </div>
+
+                <!-- Suggestions dropdown -->
+                <div *ngIf="showManagerDropdown && (managerSuggestions.length > 0 || isSearchingManager)"
+                     class="absolute top-full left-0 right-0 mt-1 z-50
+                            bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700
+                            shadow-xl overflow-hidden">
+                  <div *ngIf="isSearchingManager && managerSuggestions.length === 0"
+                       class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
+                    <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'BRANCH_DETAIL.GENERAL.LABELS.SEARCHING_USERS' | translate }}
+                  </div>
+                  <button *ngFor="let u of managerSuggestions" type="button"
+                          (click)="selectManager(u)"
+                          class="w-full flex items-center gap-3 px-4 py-3 text-left
+                                 hover:bg-primary-50 dark:hover:bg-primary-900/20
+                                 border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
+                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-primary-500 to-indigo-600
+                                text-white text-xs font-bold flex items-center justify-center shrink-0">
+                      {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                      <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {{ u.firstName }} {{ u.middleName ? u.middleName + ' ' : '' }}{{ u.lastName }}
+                      </p>
+                      <p class="text-[10px] text-slate-400 flex items-center gap-1.5">
+                        <span class="font-mono">{{ u.username }}</span>
+                      </p>
+                    </div>
+                    <i class="pi pi-arrow-right text-xs text-slate-300 shrink-0"></i>
+                  </button>
+                  <div *ngIf="!isSearchingManager && managerSuggestions.length === 0"
+                       class="px-4 py-3 text-sm text-slate-400 text-center">
+                    {{ 'BRANCH_DETAIL.GENERAL.LABELS.NO_USERS_FOUND' | translate }}
+                  </div>
+                </div>
+              </div>
+
+              <p *ngIf="branchForm.get('managerId')?.value"
+                 class="text-xs text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
+                <i class="pi pi-check-circle text-[10px]"></i>
+                {{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER_ASSIGNED' | translate }} <strong class="ml-1">{{ managerQuery }}</strong>
+              </p>
+              <p *ngIf="!branchForm.get('managerId')?.value"
+                 class="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                <i class="pi pi-info-circle text-[10px]"></i>
+                {{ 'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.MANAGER_SEARCH_HINT' | translate }}
+              </p>
+            </div>
 
             <!-- GSTIN + Vault Limit -->
             <div class="grid grid-cols-2 gap-3">
               <div class="form-group">
-                <label>Regional GSTIN <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
-                <input type="text" formControlName="gstin" placeholder="GST Number"
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.GSTIN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+                <input type="text" formControlName="gstin" [placeholder]="'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.GSTIN_PLACEHOLDER' | translate"
                        style="text-transform:uppercase" maxlength="15" />
               </div>
               <div class="form-group">
-                <label>Max Vault Retention (₹) <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.VAULT_LIMIT_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
                 <div class="relative">
                   <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold pointer-events-none z-10">₹</span>
                   <input type="number" formControlName="cashRetentionLimit"
-                         placeholder="e.g. 5000000" min="0"
+                         [placeholder]="'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.VAULT_LIMIT_PLACEHOLDER' | translate" min="0"
                          style="padding-left: 2rem !important" />
                 </div>
               </div>
@@ -300,7 +392,7 @@
 
             <!-- Weekly operating schedule -->
             <div class="form-group">
-              <label>Operating Hours</label>
+              <label>{{ 'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.OPERATING_HOURS_LABEL' | translate }}</label>
               <app-weekly-schedule-editor formControlName="weeklySchedule"></app-weekly-schedule-editor>
             </div>
 
@@ -308,13 +400,37 @@
             <div class="flex items-center justify-between p-4 rounded-2xl
                         bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
               <div>
-                <p class="text-sm font-bold text-slate-900 dark:text-white">ATM Facility</p>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Does this branch have an ATM on premises?</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white">{{ 'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.ATM_LABEL' | translate }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.ATM_DESC' | translate }}</p>
               </div>
               <p-inputSwitch formControlName="isAtmAvailable"></p-inputSwitch>
             </div>
 
-          </ng-container>
+          </div>
+
+          <!-- ── STEP 4: Review ─────────────────────────────────────────── -->
+          <div *ngIf="isLastStep" class="space-y-4 stagger"
+               [class.animate-slide-right]="stepDirection === 'forward'"
+               [class.animate-slide-left]="stepDirection === 'backward'">
+            <div class="flex items-center gap-2 rounded-2xl bg-primary-50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/30 px-4 py-3 mb-1 animate-fade-in-up">
+              <i class="pi pi-info-circle text-primary-500 text-sm shrink-0"></i>
+              <p class="text-xs text-primary-700 dark:text-primary-300">
+                {{ 'BANK_DETAIL.BRANCH_MODAL.REVIEW_BANNER' | translate }}
+              </p>
+            </div>
+
+            <div *ngFor="let section of reviewSections" class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-fade-in-up">
+              <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
+                <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ section.title }}</p>
+              </div>
+              <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 p-4">
+                <div *ngFor="let row of section.rows">
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{{ row.label }}</p>
+                  <p class="text-sm text-slate-800 dark:text-slate-200 font-medium break-words">{{ row.value || '—' }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
 
         </form>
       </div>
@@ -324,7 +440,7 @@
                   bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between shrink-0">
         <button type="button" (click)="prevStep()" [disabled]="currentStep === 0"
                 class="btn-secondary px-4 py-2 text-sm gap-1.5 disabled:opacity-40">
-          <i class="pi pi-chevron-left text-xs"></i> Back
+          <i class="pi pi-chevron-left text-xs"></i> {{ 'COMMON.ACTIONS.BACK' | translate }}
         </button>
 
         <!-- Step dots -->
@@ -338,17 +454,17 @@
                [class.dark:bg-slate-600]="currentStep !== i"></div>
         </div>
 
-        <ng-container *ngIf="currentStep < 2">
+        <ng-container *ngIf="!isLastStep">
           <button type="button" (click)="nextStep()" class="btn-primary px-5 py-2 text-sm gap-1.5">
-            Next <i class="pi pi-chevron-right text-xs"></i>
+            {{ 'COMMON.ACTIONS.NEXT' | translate }} <i class="pi pi-chevron-right text-xs"></i>
           </button>
         </ng-container>
-        <ng-container *ngIf="currentStep === 2">
+        <ng-container *ngIf="isLastStep">
           <button type="button" (click)="submitBranch()" [disabled]="isSubmitting"
                   class="btn-primary px-5 py-2 text-sm gap-2">
             <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
             <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
-            {{ isSubmitting ? 'Provisioning...' : 'Finalize Branch' }}
+            {{ (isSubmitting ? 'BANK_DETAIL.BRANCH_MODAL.FOOTER.PROVISIONING' : 'BANK_DETAIL.BRANCH_MODAL.FOOTER.FINALIZE') | translate }}
           </button>
         </ng-container>
       </div>

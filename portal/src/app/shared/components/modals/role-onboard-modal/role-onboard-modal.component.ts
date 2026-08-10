@@ -41,7 +41,12 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   @Input() roleData: any = null;
 
   @Output() visibleChange  = new EventEmitter<boolean>();
-  @Output() onRoleSaved    = new EventEmitter<any>();
+  // Fires on both create and edit — named onRoleCreated to match what both
+  // real callers (roles.component.html, bank-roles.component.html) already
+  // bind to; a prior onRoleSaved name here didn't match either binding, so
+  // Angular silently fell back to an unfired native DOM event and neither
+  // list ever refreshed after a role was created.
+  @Output() onRoleCreated  = new EventEmitter<any>();
 
   private http         = inject(HttpClient);
   private fb           = inject(FormBuilder);
@@ -182,17 +187,17 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       next: (res: any) => {
         this.messageService.add({
           severity: 'success',
-          summary: 'Success',
-          detail: this.isEditMode ? 'Role updated.' : 'Role created.',
+          summary: this.translate.instant('COMMON.SUCCESS'),
+          detail: this.isEditMode ? this.translate.instant('PERMISSIONS.TOASTS.ROLE_UPDATED') : this.translate.instant('PERMISSIONS.TOASTS.ROLE_CREATED'),
         });
-        this.onRoleSaved.emit(res.data || res);
+        this.onRoleCreated.emit(res.data || res);
         this.closeModal();
       },
       error: (err) => {
         this.messageService.add({
           severity: 'error',
-          summary: 'Failed',
-          detail: err.error?.message || 'Could not process role.',
+          summary: this.translate.instant('COMMON.FAILED'),
+          detail: err.error?.message || this.translate.instant('PERMISSIONS.TOASTS.SAVE_FAILED'),
         });
       },
     });
@@ -203,7 +208,7 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     return !!(ctrl?.invalid && (ctrl.dirty || ctrl.touched));
   }
 
-  public errorMsg(field: string, label: string): string {
-    return getFieldErrorMessage(this.roleForm.get(field), label, this.translate);
+  public errorMsg(field: string, labelKey: string): string {
+    return getFieldErrorMessage(this.roleForm.get(field), this.translate.instant(labelKey), this.translate);
   }
 }

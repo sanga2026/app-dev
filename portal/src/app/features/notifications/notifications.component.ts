@@ -9,8 +9,7 @@ import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll
 import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { timeAgo } from '../../shared/utils/format.util';
-
-const PAGE_SIZE = 20;
+import { GlobalSettingsService } from '../../core/services/global-settings.service';
 
 @Component({
   selector: 'app-notifications',
@@ -25,9 +24,11 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   private msg = inject(MessageService);
   private translate = inject(TranslateService);
   private cdr = inject(ChangeDetectorRef);
+  private globalSettings = inject(GlobalSettingsService);
   private destroy$ = new Subject<void>();
 
   readonly timeAgo = timeAgo;
+  private readonly pageSize = this.globalSettings.getDefaultPageSize();
 
   items: AppNotification[] = [];
   selected = new Set<string>();
@@ -62,7 +63,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
       this.isLoadingMore = true;
     }
 
-    this.notificationsService.list(PAGE_SIZE, this.offset, this.unreadOnly)
+    this.notificationsService.list(this.pageSize, this.offset, this.unreadOnly)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (res) => {
@@ -136,7 +137,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
         this.isBulkDeleting = false;
         this.showClearSelectedModal = false;
         this.notificationsService.refreshUnreadCount();
-        this.msg.add({ severity: 'success', summary: this.translate.instant('MESSAGES.SUCCESS_TITLE'), detail: `${ids.length} notification(s) cleared.` });
+        this.msg.add({ severity: 'success', summary: this.translate.instant('MESSAGES.SUCCESS_TITLE'), detail: this.translate.instant('NOTIFICATIONS.TOASTS.SELECTED_CLEARED', { count: ids.length }) });
         this.cdr.markForCheck();
       },
       error: () => {
@@ -163,7 +164,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
         this.isBulkDeleting = false;
         this.showClearAllModal = false;
         this.notificationsService.refreshUnreadCount();
-        this.msg.add({ severity: 'success', summary: this.translate.instant('MESSAGES.SUCCESS_TITLE'), detail: 'All notifications cleared.' });
+        this.msg.add({ severity: 'success', summary: this.translate.instant('MESSAGES.SUCCESS_TITLE'), detail: this.translate.instant('NOTIFICATIONS.TOASTS.ALL_CLEARED') });
         this.cdr.markForCheck();
       },
       error: () => {

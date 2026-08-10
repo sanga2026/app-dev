@@ -10,16 +10,17 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { EmptyStateComponent } from '../../../shared/components/ui/empty-state/empty-state.component';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { AuthService } from '../../../features/auth/auth.service';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 const SEVERITIES = ['CRITICAL', 'ERROR', 'WARNING', 'INFO'];
 const CATEGORIES = [
-  { value: 'API_ERROR', label: 'API Error' },
-  { value: 'BUSINESS_LOGIC', label: 'Business Logic' },
-  { value: 'DATABASE', label: 'Database' },
-  { value: 'EXTERNAL_SERVICE', label: 'External Service' },
-  { value: 'SCHEDULED_JOB', label: 'Scheduled Job' },
-  { value: 'STARTUP_SHUTDOWN', label: 'Startup / Shutdown' },
-  { value: 'SYSTEM', label: 'System' },
+  { value: 'API_ERROR', label: 'SYSTEM_LOGS.CATEGORIES.API_ERROR' },
+  { value: 'BUSINESS_LOGIC', label: 'SYSTEM_LOGS.CATEGORIES.BUSINESS_LOGIC' },
+  { value: 'DATABASE', label: 'SYSTEM_LOGS.CATEGORIES.DATABASE' },
+  { value: 'EXTERNAL_SERVICE', label: 'SYSTEM_LOGS.CATEGORIES.EXTERNAL_SERVICE' },
+  { value: 'SCHEDULED_JOB', label: 'SYSTEM_LOGS.CATEGORIES.SCHEDULED_JOB' },
+  { value: 'STARTUP_SHUTDOWN', label: 'SYSTEM_LOGS.CATEGORIES.STARTUP_SHUTDOWN' },
+  { value: 'SYSTEM', label: 'SYSTEM_LOGS.CATEGORIES.SYSTEM' },
 ];
 
 const SEVERITY_STYLE: Record<string, string> = {
@@ -27,6 +28,13 @@ const SEVERITY_STYLE: Record<string, string> = {
   ERROR: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
   WARNING: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
   INFO: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+};
+
+const SEVERITY_LABEL_KEY: Record<string, string> = {
+  CRITICAL: 'SYSTEM_LOGS.SEVERITIES.CRITICAL',
+  ERROR: 'SYSTEM_LOGS.SEVERITIES.ERROR',
+  WARNING: 'SYSTEM_LOGS.SEVERITIES.WARNING',
+  INFO: 'SYSTEM_LOGS.SEVERITIES.INFO',
 };
 
 /**
@@ -48,6 +56,7 @@ export class SystemLogsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
+  private readonly globalSettings = inject(GlobalSettingsService);
 
   readonly ownBankId = this.authService.getUserProfile()?.bankId ?? null;
   readonly ownBranchId = this.authService.getUserProfile()?.branchId ?? null;
@@ -57,12 +66,16 @@ export class SystemLogsComponent implements OnInit {
   readonly severities = SEVERITIES;
   readonly categories = CATEGORIES;
   readonly severityStyle = SEVERITY_STYLE;
+  readonly severityLabelKey = SEVERITY_LABEL_KEY;
 
   logs: any[] = [];
   total = 0;
   loading = false;
   private offset = 0;
-  readonly limit = 20;
+  // Platform-configurable (Platform Settings → Default Page Size) instead of
+  // a hardcoded literal — a Super Admin can change how many rows load per
+  // page here without a redeploy, same as every other list in the app.
+  readonly limit = this.globalSettings.getDefaultPageSize();
 
   filterSeverity: string | null = null;
   filterCategory: string | null = null;

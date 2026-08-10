@@ -5,6 +5,7 @@ import { BranchEntity } from './entities/branch.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { AccountEntity } from '../accounting/entities/account.entity';
 import { UserEntity } from '../users/entities/user.entity';
+import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { BranchesService } from './branches.service'; // Import the service
 import {
   BranchesController,
@@ -22,6 +23,7 @@ import { RecordLockModule } from '../record-locks/record-lock.module';
       CustomerEntity,
       AccountEntity,
       UserEntity,
+      LoanApplicationEntity,
     ]),
     forwardRef(() => UsersModule),
     BanksModule,

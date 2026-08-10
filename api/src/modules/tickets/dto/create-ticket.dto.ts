@@ -9,7 +9,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { TicketCategory, TicketPriority } from '../entities/ticket.entity';
+import { TicketPriority } from '../entities/ticket.entity';
 import { AttachmentDto as TicketAttachmentDto } from '../../../common/uploads/attachment.dto';
 
 // Re-exported under its original name — create-ticket-comment.dto.ts (and
@@ -30,8 +30,12 @@ export class CreateTicketDto {
   })
   description: string;
 
-  @IsEnum(TicketCategory)
-  category: TicketCategory;
+  // Platform-managed reference list (Reference Data > TICKET_CATEGORY), not
+  // a fixed enum — trusted like loanType/loan.status elsewhere in this app,
+  // since the UI only ever offers values the platform admin has configured.
+  @IsString()
+  @MaxLength(50)
+  category: string;
 
   @IsEnum(TicketPriority)
   priority: TicketPriority;

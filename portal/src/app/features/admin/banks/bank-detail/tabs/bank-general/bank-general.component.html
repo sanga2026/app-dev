@@ -38,6 +38,26 @@
         <i class="pi pi-building text-slate-400"></i>
         {{ 'BANK_DETAIL.GENERAL.CORP_IDENTITY' | translate }}
       </h3>
+
+      <!-- Name + Established Date are the only Corporate Identity fields NOT
+           locked by BanksService's immutableFields check — everything else
+           in this section is a regulatory identifier fixed at onboarding,
+           so only these two get an editable input. -->
+      <div *ngIf="isEditingBank" class="grid grid-cols-1 md:grid-cols-2 gap-5 p-5 mb-4 bg-primary-50/30 dark:bg-primary-900/10 rounded-2xl border border-primary-100 dark:border-primary-900/30 animate-fade-in-up">
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.BANK_NAME' | translate }} <span class="text-red-500">*</span></label>
+          <input type="text" formControlName="name" maxlength="255"
+            [class.border-red-500]="isFieldInvalid(editBankForm, 'name')" />
+          <small *ngIf="isFieldInvalid(editBankForm, 'name')" class="text-red-500 text-[10px]">
+            {{ 'BANKS.VALIDATION.NAME_REQUIRED' | translate }}
+          </small>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.ESTABLISHED_DATE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+          <input type="date" formControlName="establishedDate" [max]="today" />
+        </div>
+      </div>
+
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
 
         <div>
@@ -199,6 +219,15 @@
             </small>
           </div>
 
+          <div class="form-group">
+            <label>{{ 'BANKS.FORM.WEBSITE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+            <input type="text" formControlName="website" maxlength="255" placeholder="www.bank.com"
+              [class.border-red-500]="isFieldInvalid(editBankForm, 'website')" />
+            <small *ngIf="isFieldInvalid(editBankForm, 'website')" class="text-red-500 text-[10px]">
+              {{ 'BANKS.VALIDATION.WEBSITE_INVALID' | translate }}
+            </small>
+          </div>
+
           <div class="md:col-span-2 pt-2 border-t border-primary-100 dark:border-primary-900/30">
             <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">
               {{ 'BANK_DETAIL.GENERAL.HQ_LOCATION' | translate }}
@@ -222,34 +251,22 @@
           <!-- Cascade: Country → State → City → Village, same as the onboarding wizard -->
           <div class="form-group">
             <label>{{ 'BANKS.FORM.COUNTRY' | translate }} <span class="text-red-500">*</span></label>
-            <select formControlName="countryCode"
-                    (change)="onCountryChange($any($event.target).value)"
-                    [class.border-red-500]="isFieldInvalid(editBankForm, 'countryCode')">
-              <option value="">{{ isLoadingCountries ? ('COMMON.MISC.LOADING' | translate) : ('GEOGRAPHY.SELECT_COUNTRY' | translate) }}</option>
-              <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
-            </select>
+            <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
+                    [class.border-red-500]="isFieldInvalid(editBankForm, 'countryCode')"></app-search-select>
             <small *ngIf="isFieldInvalid(editBankForm, 'countryCode')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'countryCode', 'Country') }}</small>
           </div>
 
           <div class="form-group">
             <label>{{ 'BANKS.FORM.STATE' | translate }} <span class="text-red-500">*</span></label>
-            <select formControlName="stateId"
-                    (change)="onStateChange($any($event.target).value)"
-                    [class.border-red-500]="isFieldInvalid(editBankForm, 'stateId')">
-              <option value="">{{ isLoadingStates ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.STATES.SELECT' | translate) }}</option>
-              <option *ngFor="let s of states" [value]="s.id">{{ s.name }}</option>
-            </select>
+            <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
+                    [class.border-red-500]="isFieldInvalid(editBankForm, 'stateId')"></app-search-select>
             <small *ngIf="isFieldInvalid(editBankForm, 'stateId')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'stateId', 'State') }}</small>
           </div>
 
           <div class="form-group">
             <label>{{ 'BANKS.FORM.CITY' | translate }} <span class="text-red-500">*</span></label>
-            <select formControlName="city"
-                    (change)="onCityChange($any($event.target).value)"
-                    [class.border-red-500]="isFieldInvalid(editBankForm, 'city')">
-              <option value="">{{ isLoadingCities ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.CITIES.SELECT' | translate) }}</option>
-              <option *ngFor="let city of filteredCities" [value]="city.id">{{ city.name }}</option>
-            </select>
+            <app-search-select formControlName="city" [options]="cityOptions" [loading]="isLoadingCities"
+                    [class.border-red-500]="isFieldInvalid(editBankForm, 'city')"></app-search-select>
             <small *ngIf="isFieldInvalid(editBankForm, 'city')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'city', 'City') }}</small>
           </div>
 
@@ -258,11 +275,8 @@
               {{ 'BRANCH_DETAIL.GENERAL.LABELS.VILLAGE' | translate }}
               <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
             </label>
-            <select formControlName="village"
-                    (change)="onVillageChange($any($event.target).value)">
-              <option value="">{{ isLoadingVillages ? ('COMMON.MISC.LOADING' | translate) : ('DROPDOWN_VALUES.VILLAGES.SELECT' | translate) }}</option>
-              <option *ngFor="let v of filteredVillages" [value]="v.id">{{ v.name }}</option>
-            </select>
+            <app-search-select formControlName="village" [options]="villageOptions" [loading]="isLoadingVillages"></app-search-select>
+            <small *ngIf="isFieldInvalid(editBankForm, 'village')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'village', 'Village') }}</small>
           </div>
 
           <div class="form-group">
@@ -283,8 +297,20 @@
         <p class="text-xs font-medium text-slate-600 dark:text-slate-400">{{ bank?.createdAt | date:'MMM dd, yyyy' }}</p>
       </div>
       <div>
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.CREATED_BY' | translate }}</p>
+        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">
+          {{ bank?.creator ? (bank.creator.firstName + ' ' + bank.creator.lastName) : ('BANK_DETAIL.GENERAL.SYSTEM' | translate) }}
+        </p>
+      </div>
+      <div>
         <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.UPDATED_AT' | translate }}</p>
         <p class="text-xs font-medium text-slate-600 dark:text-slate-400">{{ bank?.updatedAt | date:'MMM dd, yyyy' }}</p>
+      </div>
+      <div>
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.UPDATED_BY' | translate }}</p>
+        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">
+          {{ bank?.updater ? (bank.updater.firstName + ' ' + bank.updater.lastName) : ('BANK_DETAIL.GENERAL.SYSTEM' | translate) }}
+        </p>
       </div>
       <div *ngIf="bank?.slug">
         <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.SLUG' | translate }}</p>

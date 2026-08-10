@@ -13,6 +13,7 @@ import {
   CreateLoanApprovalLimitDto,
   UpdateLoanApprovalLimitDto,
 } from './dto/loan-approval-limit.dto';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 @Injectable()
 export class LoanApprovalLimitsService {
@@ -21,18 +22,54 @@ export class LoanApprovalLimitsService {
     private readonly repo: Repository<LoanApprovalLimitEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  /** TenantScope.assertBranchAccess wrapped with System Log capture — this
+   * table governs WHO can approve loans and up to what amount, so a
+   * cross-branch probe here is worth a durable record. Consolidates what
+   * were 4 duplicate call sites (mirrors MakerCheckerService.assertLoanScope). */
+  private assertBranchAccessLogged(
+    requester: UserEntity,
+    bankId: string,
+    branchId: string,
+    operation: string,
+  ) {
+    try {
+      TenantScope.assertBranchAccess(
+        requester,
+        bankId,
+        branchId,
+        'the approval table for this branch',
+      );
+    } catch (error) {
+      this.systemLogging
+        .logError({
+          severity: 'WARNING',
+          category: 'BUSINESS_LOGIC',
+          message: `Tenant bypass attempt: ${requester.email} tried to access the loan-approval table for a branch outside their own scope.`,
+          operation,
+          bankId: requester.bankId ?? null,
+          branchId: requester.branchId ?? null,
+          userId: requester.id,
+          statusCode: 403,
+          context: { attemptedBankId: bankId, attemptedBranchId: branchId },
+        })
+        .catch(() => {});
+      throw error;
+    }
+  }
 
   async findAllForBranch(
     bankId: string,
     branchId: string,
     requester: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(
+    this.assertBranchAccessLogged(
       requester,
       bankId,
       branchId,
-      'the approval table for this branch',
+      'LoanApprovalLimitsService.findAllForBranch',
     );
     return await this.repo.find({
       where: { bankId, branchId },
@@ -51,11 +88,11 @@ export class LoanApprovalLimitsService {
     dto: CreateLoanApprovalLimitDto,
     requester: UserEntity,
   ) {
-    TenantScope.assertBranchAccess(
+    this.assertBranchAccessLogged(
       requester,
       bankId,
       branchId,
-      'the approval table for this branch',
+      'LoanApprovalLimitsService.create',
     );
 
     const approver = await this.userRepo.findOne({
@@ -107,11 +144,11 @@ export class LoanApprovalLimitsService {
   ) {
     const limit = await this.repo.findOne({ where: { id } });
     if (!limit) throw new NotFoundException('Approval limit entry not found.');
-    TenantScope.assertBranchAccess(
+    this.assertBranchAccessLogged(
       requester,
       limit.bankId,
       limit.branchId,
-      'the approval table for this branch',
+      'LoanApprovalLimitsService.update',
     );
 
     Object.assign(limit, dto);
@@ -122,11 +159,11 @@ export class LoanApprovalLimitsService {
   async remove(id: string, requester: UserEntity) {
     const limit = await this.repo.findOne({ where: { id } });
     if (!limit) throw new NotFoundException('Approval limit entry not found.');
-    TenantScope.assertBranchAccess(
+    this.assertBranchAccessLogged(
       requester,
       limit.bankId,
       limit.branchId,
-      'the approval table for this branch',
+      'LoanApprovalLimitsService.remove',
     );
 
     await this.repo.remove(limit);

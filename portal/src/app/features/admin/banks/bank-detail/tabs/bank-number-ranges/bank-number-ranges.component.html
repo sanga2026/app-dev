@@ -1,10 +1,10 @@
     <!-- Header -->
     <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
       <div>
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ isGlobalMode ? 'Manage Number Ranges' : 'Number Range Sequences' }}</h3>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ (isGlobalMode ? 'NUMBER_RANGES.TITLE_GLOBAL' : 'NUMBER_RANGES.TITLE_BANK') | translate }}</h3>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           {{ isGlobalMode
-            ? 'Configure ID generation sequences across every bank.'
+            ? ('NUMBER_RANGES.SUBTITLE_GLOBAL' | translate)
             : bankScopedSubtitle }}
         </p>
       </div>
@@ -12,15 +12,15 @@
         <ng-container *appHasPermission="['number-ranges', 'create']">
           <button *ngIf="!isGlobalMode" type="button"
                   (click)="bootstrapDefaults()" [disabled]="bootstrapping()"
-                  title="Create any of the standard sequences (Customer, Branch, Loan, Loan Account, Savings) this bank is still missing, with sensible default prefixes and ranges."
+                  [title]="'NUMBER_RANGES.AUTO_GENERATE_HINT' | translate"
                   class="btn-secondary px-4 py-2 text-sm gap-2">
             <i class="pi text-xs" [class.pi-bolt]="!bootstrapping()" [class.pi-spinner]="bootstrapping()" [class.pi-spin]="bootstrapping()"></i>
-            {{ bootstrapping() ? 'Generating...' : 'Auto-Generate Defaults' }}
+            {{ (bootstrapping() ? 'NUMBER_RANGES.GENERATING' : 'NUMBER_RANGES.AUTO_GENERATE') | translate }}
           </button>
         </ng-container>
         <button *appHasPermission="['number-ranges', 'create']"
                 (click)="openDialog()" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-plus text-xs"></i> Add Sequence
+          <i class="pi pi-plus text-xs"></i> {{ 'NUMBER_RANGES.ADD_SEQUENCE' | translate }}
         </button>
       </div>
     </div>
@@ -29,8 +29,8 @@
 
     <app-empty-state *ngIf="!loading() && ranges().length === 0"
                      icon="pi-hashtag"
-                     title="No Sequences Configured"
-                     message="Set up number ranges so this bank's branches can generate formatted IDs for customers, loans, and accounts.">
+                     title="NUMBER_RANGES.EMPTY_TITLE"
+                     message="NUMBER_RANGES.EMPTY_MESSAGE">
     </app-empty-state>
 
     <!-- Sequence cards grid -->
@@ -56,7 +56,7 @@
           </div>
           <div class="flex items-center gap-1">
             <app-status-badge *ngIf="r.isExhausted"
-                              status="rejected" label="Exhausted"></app-status-badge>
+                              status="rejected" label="NUMBER_RANGES.EXHAUSTED"></app-status-badge>
             <app-status-badge *ngIf="!r.isExhausted"
                               [status]="r.isActive ? 'active' : 'inactive'"
                               [label]="r.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE'">
@@ -67,7 +67,7 @@
         <!-- Progress bar -->
         <div>
           <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
-            <span>Progress</span>
+            <span>{{ 'NUMBER_RANGES.PROGRESS' | translate }}</span>
             <span class="font-mono">{{ r.currentNumber }} / {{ r.endNumber }}</span>
           </div>
           <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -79,13 +79,13 @@
             </div>
           </div>
           <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-            {{ getProgress(r) }}% used · {{ r.endNumber - r.currentNumber }} remaining
+            {{ 'NUMBER_RANGES.USED_REMAINING' | translate:{ pct: getProgress(r), remaining: r.endNumber - r.currentNumber } }}
           </p>
         </div>
 
         <!-- Format preview -->
         <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl px-3 py-2.5 flex items-center justify-between">
-          <span class="text-[11px] text-slate-500 dark:text-slate-400">Sample Output</span>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.SAMPLE_OUTPUT' | translate }}</span>
           <span class="font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
             {{ getSampleOutput(r) }}
           </span>
@@ -100,7 +100,7 @@
           </button>
           <button *appHasPermission="['number-ranges', 'update']"
                   (click)="toggleStatus(r)"
-                  [title]="r.isActive ? 'Suspend sequence' : 'Activate sequence'"
+                  [title]="(r.isActive ? 'NUMBER_RANGES.SUSPEND_SEQUENCE' : 'NUMBER_RANGES.ACTIVATE_SEQUENCE') | translate"
                   class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400"
                   [class.hover:text-red-500]="r.isActive"
                   [class.hover:text-emerald-500]="!r.isActive">
@@ -121,7 +121,7 @@
               <i class="pi pi-hashtag text-primary-600 dark:text-primary-400"></i>
             </div>
             <h3 class="font-bold text-slate-900 dark:text-white text-base">
-              {{ editing ? 'Edit Sequence' : 'New Number Sequence' }}
+              {{ (editing ? 'NUMBER_RANGES.EDIT_SEQUENCE' : 'NUMBER_RANGES.NEW_SEQUENCE') | translate }}
             </h3>
           </div>
           <button (click)="showDialog = false"
@@ -142,17 +142,17 @@
           <div *ngIf="isGlobalMode" class="rounded-2xl border border-slate-200 dark:border-slate-700
                       bg-slate-50 dark:bg-slate-800/40 p-4 space-y-3">
             <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-              <i class="pi pi-sitemap text-[10px]"></i> Sequence Scope (Bank)
+              <i class="pi pi-sitemap text-[10px]"></i> {{ 'NUMBER_RANGES.SEQUENCE_SCOPE_BANK' | translate }}
             </p>
 
             <div class="form-group bank-autocomplete">
               <label>
-                Bank
+                {{ 'NUMBER_RANGES.BANK_LABEL' | translate }}
                 <span *ngIf="bankFieldLocked && editing" class="text-[10px] font-bold text-primary-600 ml-1">
-                  <i class="pi pi-lock text-[9px]"></i> Locked after creation
+                  <i class="pi pi-lock text-[9px]"></i> {{ 'NUMBER_RANGES.LOCKED_AFTER_CREATION' | translate }}
                 </span>
                 <span *ngIf="bankFieldLocked && !editing" class="text-[10px] font-bold text-primary-600 ml-1">
-                  <i class="pi pi-lock text-[9px]"></i> Auto-filled — your bank
+                  <i class="pi pi-lock text-[9px]"></i> {{ 'NUMBER_RANGES.AUTO_FILLED_YOUR_BANK' | translate }}
                 </span>
               </label>
 
@@ -169,7 +169,7 @@
                          (focus)="!bankFieldLocked && resolvedBank === null && (showBankDropdown = bankSuggestions.length > 0)"
                          (blur)="onBankBlur()"
                          [readonly]="bankFieldLocked"
-                         placeholder="Search bank..."
+                         [placeholder]="'NUMBER_RANGES.SEARCH_BANK_PLACEHOLDER' | translate"
                          autocomplete="off"
                          [style.padding-right.rem]="resolvedBank && !bankFieldLocked ? 2 : null"
                          [class.border-emerald-400]="!!resolvedBank"
@@ -195,7 +195,7 @@
                             shadow-xl overflow-hidden">
                   <div *ngIf="isSearchingBank && bankSuggestions.length === 0"
                        class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
-                    <i class="pi pi-spinner pi-spin text-xs"></i> Searching...
+                    <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'NUMBER_RANGES.SEARCHING' | translate }}
                   </div>
                   <button *ngFor="let b of bankSuggestions" type="button"
                           (mousedown)="selectBank(b)"
@@ -210,11 +210,11 @@
                       <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ b.name }}</p>
                       <p class="text-[10px] text-slate-400 font-mono">{{ b.ifscPrefix }}</p>
                     </div>
-                    <span *ngIf="b.isActive"  class="badge badge-green text-[9px]">Active</span>
-                    <span *ngIf="!b.isActive" class="badge badge-gray text-[9px]">Inactive</span>
+                    <span *ngIf="b.isActive"  class="badge badge-green text-[9px]">{{ 'COMMON.STATUS.ACTIVE' | translate }}</span>
+                    <span *ngIf="!b.isActive" class="badge badge-gray text-[9px]">{{ 'COMMON.STATUS.INACTIVE' | translate }}</span>
                   </button>
                   <div *ngIf="!isSearchingBank && bankSuggestions.length === 0"
-                       class="px-4 py-3 text-sm text-slate-400 text-center">No banks found.</div>
+                       class="px-4 py-3 text-sm text-slate-400 text-center">{{ 'NUMBER_RANGES.NO_BANKS_FOUND' | translate }}</div>
                 </div>
               </div>
             </div>
@@ -222,75 +222,75 @@
 
           <!-- Type -->
           <div class="form-group">
-            <label>Sequence Type <span class="text-red-500">*</span></label>
+            <label>{{ 'NUMBER_RANGES.SEQUENCE_TYPE_LABEL' | translate }} <span class="text-red-500">*</span></label>
             <select formControlName="type" [class.border-red-400]="isInvalid('type')"
                     [attr.disabled]="editing ? true : null">
-              <option value="">Select type...</option>
-              <optgroup label="Core Sequences">
-                <option *ngFor="let t of coreSequenceTypes" [value]="t.value">{{ t.label }}</option>
+              <option value="">{{ 'NUMBER_RANGES.SELECT_TYPE' | translate }}</option>
+              <optgroup [label]="'NUMBER_RANGES.CORE_SEQUENCES' | translate">
+                <option *ngFor="let t of coreSequenceTypes" [value]="t.value">{{ t.label | translate }}</option>
               </optgroup>
-              <optgroup label="Per Account-Type Sequences (optional)">
-                <option *ngFor="let t of accountTypeSequenceTypes" [value]="t.value">{{ t.label }}</option>
+              <optgroup [label]="'NUMBER_RANGES.PER_ACCOUNT_TYPE_SEQUENCES' | translate">
+                <option *ngFor="let t of accountTypeSequenceTypes" [value]="t.value">{{ t.label | translate }}</option>
               </optgroup>
             </select>
             <p *ngIf="isInvalid('type')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('type', 'Sequence Type') }}
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('type', 'NUMBER_RANGES.SEQUENCE_TYPE_LABEL') }}
             </p>
             <p *ngIf="editing" class="text-[11px] text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
-              <i class="pi pi-info-circle text-[10px]"></i>Type cannot be changed after creation.
+              <i class="pi pi-info-circle text-[10px]"></i>{{ 'NUMBER_RANGES.TYPE_LOCKED_HINT' | translate }}
             </p>
           </div>
 
           <!-- Prefix + Separator -->
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
-              <label>Prefix <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'NUMBER_RANGES.PREFIX_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="prefix" placeholder="CUS, LOAN, ACC..."
                      style="text-transform:uppercase" maxlength="10" />
-              <p class="text-[11px] text-slate-400 mt-1">Prepended to every generated ID.</p>
+              <p class="text-[11px] text-slate-400 mt-1">{{ 'NUMBER_RANGES.PREFIX_HINT' | translate }}</p>
             </div>
             <div class="form-group">
-              <label>Separator <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'NUMBER_RANGES.SEPARATOR_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="separator" placeholder="-" maxlength="5" />
-              <p class="text-[11px] text-slate-400 mt-1">Between prefix and number (e.g. -)</p>
+              <p class="text-[11px] text-slate-400 mt-1">{{ 'NUMBER_RANGES.SEPARATOR_HINT' | translate }}</p>
             </div>
           </div>
 
           <!-- Start + End + Padding -->
           <div class="grid grid-cols-3 gap-3">
             <div class="form-group">
-              <label>Start Number <span class="text-red-500">*</span></label>
+              <label>{{ 'NUMBER_RANGES.START_NUMBER_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <input type="number" formControlName="startNumber" min="1"
                      [class.border-red-400]="isInvalid('startNumber')" />
-              <p *ngIf="isInvalid('startNumber')" class="text-xs text-red-500 mt-1">{{ errorMsg('startNumber', 'Start Number') }}</p>
+              <p *ngIf="isInvalid('startNumber')" class="text-xs text-red-500 mt-1">{{ errorMsg('startNumber', 'NUMBER_RANGES.START_NUMBER_LABEL') }}</p>
             </div>
             <div class="form-group">
-              <label>End Number <span class="text-red-500">*</span></label>
+              <label>{{ 'NUMBER_RANGES.END_NUMBER_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <input type="number" formControlName="endNumber" min="1"
                      [class.border-red-400]="isInvalid('endNumber')" />
-              <p *ngIf="isInvalid('endNumber')" class="text-xs text-red-500 mt-1">{{ errorMsg('endNumber', 'End Number') }}</p>
+              <p *ngIf="isInvalid('endNumber')" class="text-xs text-red-500 mt-1">{{ errorMsg('endNumber', 'NUMBER_RANGES.END_NUMBER_LABEL') }}</p>
             </div>
             <div class="form-group">
-              <label>Zero Padding</label>
+              <label>{{ 'NUMBER_RANGES.ZERO_PADDING_LABEL' | translate }}</label>
               <input type="number" formControlName="padding" min="1" max="12" />
-              <p class="text-[11px] text-slate-400 mt-1">e.g. 6 → 000001</p>
+              <p class="text-[11px] text-slate-400 mt-1">{{ 'NUMBER_RANGES.ZERO_PADDING_HINT' | translate }}</p>
             </div>
           </div>
 
           <!-- Live preview -->
           <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 flex items-center justify-between">
-            <span class="text-xs text-slate-500 dark:text-slate-400">Preview</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.PREVIEW' | translate }}</span>
             <span class="font-mono text-base font-bold text-primary-600 dark:text-primary-400">
               {{ previewOutput() }}
             </span>
           </div>
 
           <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
+            <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'NUMBER_RANGES.CANCEL' | translate }}</button>
             <button type="submit" [disabled]="saving()" class="btn-primary px-5 py-2 text-sm gap-2">
               <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
               <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-              {{ saving() ? 'Saving...' : 'Save Sequence' }}
+              {{ (saving() ? 'NUMBER_RANGES.SAVING' : 'NUMBER_RANGES.SAVE_SEQUENCE') | translate }}
             </button>
           </div>
         </form>
@@ -300,10 +300,10 @@
     <app-confirm-modal
       [visible]="showStatusConfirm"
       [isProcessing]="isTogglingStatus"
-      [title]="pendingStatusToggle?.isActive ? 'Suspend Sequence?' : 'Activate Sequence?'"
-      [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Suspend' : 'Yes, Activate'"
-      processingText="Updating..."
+      [title]="(pendingStatusToggle?.isActive ? 'NUMBER_RANGES.SUSPEND_CONFIRM_TITLE' : 'NUMBER_RANGES.ACTIVATE_CONFIRM_TITLE') | translate"
+      [confirmText]="(pendingStatusToggle?.isActive ? 'NUMBER_RANGES.YES_SUSPEND' : 'NUMBER_RANGES.YES_ACTIVATE') | translate"
+      [processingText]="'NUMBER_RANGES.UPDATING' | translate"
       (confirm)="confirmStatusToggle()"
       (visibleChange)="cancelStatusToggle()">
-      Are you sure you want to {{ pendingStatusToggle?.isActive ? 'suspend' : 'activate' }} the <strong>{{ getTypeLabel(pendingStatusToggle?.type) }}</strong> sequence?
+      {{ (pendingStatusToggle?.isActive ? 'NUMBER_RANGES.CONFIRM_SUSPEND_BODY' : 'NUMBER_RANGES.CONFIRM_ACTIVATE_BODY') | translate:{ type: getTypeLabel(pendingStatusToggle?.type) } }}
     </app-confirm-modal>

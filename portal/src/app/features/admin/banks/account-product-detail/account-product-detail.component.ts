@@ -9,78 +9,33 @@ import { HttpClient } from '@angular/common/http';
 import { Subject, interval } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { StatusBadgeComponent } from '../../../../shared/components/ui/status-badge/status-badge.component';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
-import { isDailyLoanFrequency } from '../../../../shared/utils/format.util';
+import { MultiTrendChartComponent, TrendSeries } from '../../../../shared/components/charts/multi-trend-chart/multi-trend-chart.component';
+import { getLoanTenureUnit, LoanTenureUnit } from '../../../../shared/utils/format.util';
 import { RecordLockService } from '../../../../shared/services/record-lock.service';
 import { CurrenciesService } from '../../../../shared/services/currencies.service';
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
-
-// ── Static data (same as bank-account-products) ──────────────────────────────
-const ACCOUNT_TYPES = [
-  { value: 'SAVINGS',           label: 'Savings Account',       category: 'DEPOSIT' },
-  { value: 'SAVINGS_BASIC',     label: 'Basic Savings (PMJDY)', category: 'DEPOSIT' },
-  { value: 'CURRENT',           label: 'Current Account',       category: 'DEPOSIT' },
-  { value: 'FIXED_DEPOSIT',     label: 'Fixed Deposit (FD)',    category: 'DEPOSIT' },
-  { value: 'RECURRING_DEPOSIT', label: 'Recurring Deposit (RD)',category: 'DEPOSIT' },
-  { value: 'NRE_SAVINGS',       label: 'NRE Savings',           category: 'DEPOSIT' },
-  { value: 'NRO_SAVINGS',       label: 'NRO Savings',           category: 'DEPOSIT' },
-  { value: 'SHARE',             label: 'Share Account',         category: 'DEPOSIT' },
-  { value: 'CASH_CREDIT',       label: 'Cash Credit (CC)',      category: 'LOAN'    },
-  { value: 'OVERDRAFT',         label: 'Overdraft (OD)',        category: 'LOAN'    },
-  { value: 'HOME_LOAN',         label: 'Home Loan',             category: 'LOAN'    },
-  { value: 'PERSONAL_LOAN',     label: 'Personal Loan',         category: 'LOAN'    },
-  { value: 'AUTO_LOAN',         label: 'Auto / Vehicle Loan',   category: 'LOAN'    },
-  { value: 'GOLD_LOAN',         label: 'Gold Loan',             category: 'LOAN'    },
-  { value: 'EDUCATION_LOAN',    label: 'Education Loan',        category: 'LOAN'    },
-  { value: 'AGRICULTURE_LOAN',      label: 'Agriculture Loan',        category: 'LOAN' },
-  { value: 'MICROFINANCE',          label: 'Microfinance',           category: 'LOAN' },
-  { value: 'CONSUMER_DURABLE_LOAN', label: 'Consumer Durable Loan',  category: 'LOAN' },
-  { value: 'TERM_LOAN',             label: 'Corporate Term Loan',    category: 'LOAN' },
-  { value: 'WORKING_CAPITAL',       label: 'Working Capital / OD',   category: 'LOAN' },
-  { value: 'TRADE_FINANCE',         label: 'Trade Finance',          category: 'LOAN' },
-  { value: 'SYNDICATED_LOAN',       label: 'Syndicated Loan',        category: 'LOAN' },
-  { value: 'BILL_DISCOUNTING',      label: 'Bill Discounting',       category: 'LOAN' },
-  { value: 'LOAN_AGAINST_DEPOSIT',  label: 'Loan Against Deposit',   category: 'LOAN' },
-];
-
-const SUBTYPE_MAP: Record<string, string[]> = {
-  SAVINGS:           ['REGULAR','SALARY','BSBD_PMJDY','SENIOR_CITIZEN','MINOR','NRI'],
-  SAVINGS_BASIC:     ['REGULAR','BSBD_PMJDY'],
-  CURRENT:           ['REGULAR','PREMIUM','STARTUP','CORPORATE','FLEXI'],
-  FIXED_DEPOSIT:     ['REGULAR','SENIOR_CITIZEN','TAX_SAVER_80C','FLEXI_FD','CUMULATIVE','NON_CUMULATIVE','RECURRING'],
-  RECURRING_DEPOSIT: ['REGULAR','FLEXIBLE','SENIOR_CITIZEN'],
-  NRE_SAVINGS:       ['REGULAR','PREMIUM','JOINT'],
-  NRO_SAVINGS:       ['REGULAR','PREMIUM'],
-  SHARE:             ['REGULAR'],
-  HOME_LOAN:         ['REGULAR','TOP_UP','PLOT_PURCHASE','UNDER_CONSTRUCTION','BALANCE_TRANSFER','NRI'],
-  PERSONAL_LOAN:     ['REGULAR','SALARY','PENSIONER','GOLD_SECURITY','DOCTOR_LOAN','CONSUMER_DURABLE'],
-  AUTO_LOAN:         ['CAR_NEW','CAR_USED','TWO_WHEELER','COMMERCIAL_VEHICLE','ELECTRIC_VEHICLE'],
-  GOLD_LOAN:         ['REGULAR','OVERDRAFT_AGAINST_GOLD','BULLET_REPAYMENT'],
-  EDUCATION_LOAN:    ['DOMESTIC','ABROAD','VOCATIONAL','SKILL_DEVELOPMENT'],
-  CASH_CREDIT:       ['AGAINST_STOCK','AGAINST_PROPERTY','AGAINST_RECEIVABLES'],
-  OVERDRAFT:         ['AGAINST_FD','AGAINST_SALARY','AGAINST_PROPERTY','AGAINST_SHARES'],
-  LOAN_AGAINST_DEPOSIT: ['REGULAR'],
-};
-
-const LOAN_TYPES = [
-  'CASH_CREDIT','OVERDRAFT','HOME_LOAN','PERSONAL_LOAN','AUTO_LOAN','GOLD_LOAN','EDUCATION_LOAN',
-  'AGRICULTURE_LOAN','MICROFINANCE','CONSUMER_DURABLE_LOAN','TERM_LOAN','WORKING_CAPITAL',
-  'TRADE_FINANCE','SYNDICATED_LOAN','BILL_DISCOUNTING','LOAN_AGAINST_DEPOSIT',
-];
-const DEPOSIT_WITH_TENURE = ['FIXED_DEPOSIT','RECURRING_DEPOSIT'];
+import { SearchSelectComponent, SearchSelectOption } from '../../../../shared/components/ui/search-select/search-select.component';
+import {
+  ACCOUNT_TYPE_OPTIONS as ACCOUNT_TYPES,
+  ACCOUNT_SUBTYPE_MAP as SUBTYPE_MAP,
+  LOAN_TYPE_VALUES as LOAN_TYPES,
+  DEPOSIT_WITH_TENURE_VALUES as DEPOSIT_WITH_TENURE,
+} from '../../../../shared/constants/account-type-options.constant';
 
 @Component({
   selector: 'app-account-product-detail',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, ReactiveFormsModule,
+    CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     DialogModule, HasPermissionDirective, TooltipModule,
     DecimalPipe, TitleCasePipe, BackButtonComponent,
+    MultiTrendChartComponent, SearchSelectComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-product-detail.component.html',
@@ -130,26 +85,33 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
 
   // Currencies from API
   currencies: any[] = [];
-  currencySearch = '';
-  showCurrencyDropdown = false;
 
-  // Simulation
+  // Simulation — backed entirely by POST /account-products/simulate, which
+  // calls the exact same computeAccrual()/computeDepositAccrual() the real
+  // interest-crediting job uses (see interest-simulation.util.ts on the
+  // API). See bank-account-products.component.ts's identical panel for the
+  // full rationale — this used to be a second, independently-drifted
+  // hand-written copy of the same accrual math.
   showSimPanel = false;
   simAmount    = 100000;
   simTenure    = 12;
   simClosureDays = 30;
   simResults: any = null;
+  simLoading   = false;
+  private simRequest$ = new Subject<void>();
 
+  // Labels are translate KEYS, not resolved text — see the identical comment
+  // in bank-account-products.component.ts's featuresList for why.
   readonly featuresList = [
-    { key: 'debitCard',     label: 'Debit Card' },
-    { key: 'chequebook',    label: 'Cheque Book' },
-    { key: 'sweepFacility', label: 'Sweep Facility' },
-    { key: 'tdsApplicable', label: 'TDS Applicable' },
-    { key: 'form15gAllowed',label: 'Form 15G/H Allowed' },
-    { key: 'netBanking',    label: 'Net Banking' },
-    { key: 'upiEnabled',    label: 'UPI Enabled' },
-    { key: 'taxBenefit80C', label: 'Tax Benefit (80C)' },
-    { key: 'dematLinked',   label: 'Demat Linked' },
+    { key: 'debitCard',     label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.DEBIT_CARD' },
+    { key: 'chequebook',    label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.CHEQUEBOOK' },
+    { key: 'sweepFacility', label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.SWEEP_FACILITY' },
+    { key: 'tdsApplicable', label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.TDS_APPLICABLE' },
+    { key: 'form15gAllowed',label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.FORM_15G_ALLOWED' },
+    { key: 'netBanking',    label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.NET_BANKING' },
+    { key: 'upiEnabled',    label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.UPI_ENABLED' },
+    { key: 'taxBenefit80C', label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.TAX_BENEFIT_80C' },
+    { key: 'dematLinked',   label: 'ACCOUNT_PRODUCT_FIELDS.FEATURES.DEMAT_LINKED' },
   ];
 
   features: Record<string, any> = {};
@@ -162,11 +124,13 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     minimumOpeningAmount:    [0],
     minimumBalance:          [0],
     maximumBalance:          [null],
+    penaltyChargeType:       ['NONE'],
+    penaltyChargeValue:      [0],
     interestRate:            [null],
     interestRateType:        ['FIXED'],
-    interestPayoutFreq:      ['QUARTERLY'],
-    compoundingFreq:         ['QUARTERLY'],
-    accrualTimingMode:       ['ROLLING_24H'],
+    interestPayoutFreq:      ['YEARLY'],
+    compoundingFreq:         [''],
+    accrualTimingMode:       ['CALENDAR_BOUNDARY'],
     seniorCitizenExtraRate:  [null],
     minTenureMonths:         [null],
     maxTenureMonths:         [null],
@@ -203,6 +167,11 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     // Reactive simulation
     this.form.valueChanges.pipe(debounceTime(200), takeUntil(this.destroy$))
       .subscribe(() => { if (this.showSimPanel) this.computeSimulation(); });
+    // computeSimulation() is also called directly from plain [(ngModel)]
+    // sim inputs on every keystroke — funnel every trigger through one
+    // shared debounce before it actually calls the API.
+    this.simRequest$.pipe(debounceTime(250), takeUntil(this.destroy$))
+      .subscribe(() => this.runSimulation());
 
     // Keep the edit lock alive while the form stays open.
     interval(180_000).pipe(takeUntil(this.destroy$)).subscribe(() => {
@@ -231,6 +200,15 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
           this.product  = res.data ?? res;
           this.features = this.product.features ?? {};
           this.form.patchValue({ ...this.product });
+          // A loan product with no/zero rate is unusable — rejected the
+          // moment a customer applies (create-loan-application.dto.ts's own
+          // "Interest Rate must be greater than zero"). Requiring it here
+          // too stops an existing loan product from being edited BACK into
+          // that broken state. accountType is immutable on this page, so
+          // this only needs setting once per load, unlike the wizard.
+          const rateCtrl = this.form.get('interestRate');
+          rateCtrl?.setValidators(this.isLoanType ? [Validators.required, Validators.min(0.01)] : []);
+          rateCtrl?.updateValueAndValidity({ emitEvent: false });
           this.simAmount  = this.product.minimumOpeningAmount || 100000;
           this.simTenure  = this.product.defaultTenureMonths || 12;
           this.isEditing  = false;
@@ -254,22 +232,16 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
       .subscribe({ next: (res) => { this.currencies = res ?? []; this.cdr.detectChanges(); } });
   }
 
-  filteredCurrencies(): any[] {
-    const q = this.currencySearch.toLowerCase();
-    return this.currencies.filter(c =>
-      !q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
-    ).slice(0, 20);
-  }
+  /** Currency name resolved to the viewer's current language — a
+   * currency's real display name lives in its `labels` map now, not a
+   * single hardcoded `.name`. */
+  resolveCurrencyLabel = (c: any) => this.currenciesService.resolveLabel(c);
 
-  selectCurrency(c: any) {
-    this.form.get('currency')?.setValue(c.code);
-    this.currencySearch = '';
-    this.showCurrencyDropdown = false;
-    this.cdr.detectChanges();
-  }
-
-  onCurrencyBlur() {
-    setTimeout(() => { this.showCurrencyDropdown = false; this.cdr.detectChanges(); }, 200);
+  /** Platform-managed data (CurrenciesService, editable live by a Super
+   * Admin) — rendered via app-search-select, not a hand-rolled filter
+   * input, so this field visually reads as platform config. */
+  get currencyOptions(): SearchSelectOption[] {
+    return this.currencies.map((c) => ({ value: c.code, label: `${c.code} — ${this.resolveCurrencyLabel(c)}`, sublabel: c.symbol }));
   }
 
   get isLoanType(): boolean {
@@ -280,14 +252,50 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     return DEPOSIT_WITH_TENURE.includes(this.product?.accountType ?? '');
   }
 
+  // Overdraft/sanction limit is meaningful ONLY for a Current account's
+  // overdraft facility — accounts.service.ts's postTransaction() DEBIT
+  // check honors it. Deliberately NOT shown for loan types (including CC/
+  // OD): loan disbursement never copies it onto the resulting loan account,
+  // and repayments/settlement don't go through postTransaction() at all —
+  // a real CC/OD revolving-drawdown facility isn't supported yet.
+  get isCurrentAccount(): boolean {
+    return this.product?.accountType === 'CURRENT';
+  }
+
   // A DAILY-accrual LOAN (microfinance/daily-collection style) is naturally
   // measured in days, not months — deposits always stay in months regardless
   // of compounding frequency (a daily-compounding FD is still multi-month).
-  get isDailyLoanTenure(): boolean {
-    return this.isLoanType && isDailyLoanFrequency(this.form.get('compoundingFreq')?.value);
+  get loanTenureUnit(): LoanTenureUnit {
+    return this.isLoanType ? getLoanTenureUnit(this.form.get('compoundingFreq')?.value) : 'MONTHS';
   }
-  get tenureUnitLabelValue(): 'Days' | 'Months' {
-    return this.isDailyLoanTenure ? 'Days' : 'Months';
+  get isDailyLoanTenure(): boolean {
+    return this.loanTenureUnit !== 'MONTHS';
+  }
+  get tenureUnitLabelValue(): string {
+    const unit = this.loanTenureUnit;
+    const key = unit === 'DAYS' ? 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT.DAYS' : unit === 'WEEKS' ? 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT.WEEKS' : 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT.MONTHS';
+    return this.translate.instant(key);
+  }
+  // Single-letter unit abbreviation (12d / 26w / 6m) — deliberately left as a
+  // raw ASCII letter, not translated: a compact numeric suffix, not prose.
+  get tenureUnitAbbrev(): 'd' | 'w' | 'm' {
+    const unit = this.loanTenureUnit;
+    return unit === 'DAYS' ? 'd' : unit === 'WEEKS' ? 'w' : 'm';
+  }
+  tenurePlaceholder(days: string, weeks: string, months: string): string {
+    const unit = this.loanTenureUnit;
+    const value = unit === 'DAYS' ? days : unit === 'WEEKS' ? weeks : months;
+    return this.translate.instant('ACCOUNT_PRODUCT_FIELDS.EXAMPLE_PREFIX', { value });
+  }
+  get tenureUnitSingular(): string {
+    const unit = this.loanTenureUnit;
+    const key = unit === 'DAYS' ? 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT_SINGULAR.DAY' : unit === 'WEEKS' ? 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT_SINGULAR.WEEK' : 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT_SINGULAR.MONTH';
+    return this.translate.instant(key);
+  }
+  get annualRateTooltip(): string {
+    const cycleKey = this.loanTenureUnit === 'DAYS' ? 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT_SINGULAR.DAY' : 'ACCOUNT_PRODUCT_FIELDS.TENURE_UNIT_SINGULAR.WEEK';
+    const cycle = this.translate.instant(cycleKey);
+    return this.translate.instant('ACCOUNT_PRODUCT_FIELDS.ANNUAL_RATE_TOOLTIP', { cycle });
   }
 
   get availableSubtypes(): string[] {
@@ -295,7 +303,8 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   }
 
   getTypeLabel(type: string): string {
-    return ACCOUNT_TYPES.find(t => t.value === type)?.label ?? type;
+    const key = ACCOUNT_TYPES.find(t => t.value === type)?.label;
+    return key ? this.translate.instant(key) : type;
   }
 
   getFeature(key: string): boolean { return !!this.features[key]; }
@@ -318,6 +327,9 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     // — @IsIn(['FLAT','PERCENTAGE']) would otherwise reject an empty string.
     if (!val.processingFeeType) { val.processingFeeType = null; val.processingFeeValue = null; }
     if (!val.shareCreditType) { val.shareCreditType = null; val.shareCreditValue = null; }
+    // Same sentinel — Compounding Frequency can be genuinely unset (see the
+    // wizard's identical comment); '' must become null or @IsEnum rejects it.
+    if (!val.compoundingFreq) { val.compoundingFreq = null; }
     this.http.patch(this.productUrl(), val)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
       .subscribe({
@@ -423,122 +435,150 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     this.simTenure = def > 0 ? def : (mn && mx ? Math.round((mn + mx) / 2) : (mx || mn || 12));
   }
 
+  /** Public trigger — see bank-account-products.component.ts's identical
+   * method for the full rationale. Just queues a debounced request;
+   * runSimulation() (subscribed in ngOnInit) does the actual work. */
   computeSimulation() {
-    const r          = parseFloat(String(this.form.get('interestRate')?.value ?? '')) || 0;
-    const rateType   = this.form.get('interestRateType')?.value || 'FIXED';
-    const compFreq   = this.form.get('compoundingFreq')?.value || 'QUARTERLY';
-    const payFreq    = this.form.get('interestPayoutFreq')?.value || 'AT_MATURITY';
-    const seniorEx   = parseFloat(String(this.form.get('seniorCitizenExtraRate')?.value ?? '')) || 0;
-    const procFeePct = parseFloat(String(this.form.get('processingFeePercent')?.value ?? '')) || 0;
-    const foreclosePct = parseFloat(String(this.form.get('foreclosureChargePercent')?.value ?? '')) || 0;
-    const penalRate  = parseFloat(String(this.form.get('penalInterestRate')?.value ?? '')) || 0;
-    const minTenure  = parseInt(String(this.form.get('minTenureMonths')?.value ?? '')) || 0;
-    const maxTenure  = parseInt(String(this.form.get('maxTenureMonths')?.value ?? '')) || 0;
+    this.simRequest$.next();
+  }
+
+  private runSimulation() {
+    const r = parseFloat(String(this.form.get('interestRate')?.value ?? '')) || 0;
+    const rateType = this.form.get('interestRateType')?.value || 'FIXED';
+    const minTenure = parseInt(String(this.form.get('minTenureMonths')?.value ?? '')) || 0;
+    const maxTenure = parseInt(String(this.form.get('maxTenureMonths')?.value ?? '')) || 0;
 
     const P = this.simAmount || 0;
-    let   N = this.simTenure || 12;
+    let N = this.simTenure || 12;
     if (minTenure > 0 && N < minTenure) N = minTenure;
     if (maxTenure > 0 && N > maxTenure) N = maxTenure;
 
     if (!r || !P) { this.simResults = null; this.cdr.detectChanges(); return; }
 
-    const compPerYear: Record<string, number> = { DAILY:365, MONTHLY:12, QUARTERLY:4, HALF_YEARLY:2, YEARLY:1 };
-    const payPerYear:  Record<string, number> = { MONTHLY:12, QUARTERLY:4, HALF_YEARLY:2, YEARLY:1, AT_MATURITY:0 };
-    const n  = compPerYear[compFreq] ?? 4;
-    const pp = payPerYear[payFreq] ?? 0;
-    const t  = N / 12;
+    const accrualTimingMode = this.form.get('accrualTimingMode')?.value || 'ROLLING_24H';
 
     if (this.isLoanType) {
-      // Mirrors the real system exactly (loan-interest.util.ts computeAccrual())
-      // — flexible accrual, no fixed EMI. compoundingFreq doubles as the
-      // loan's interest-accrual frequency.
-      const PERIOD_DAYS: Record<string, number> = { DAILY:1, WEEKLY:7, MONTHLY:30, QUARTERLY:90, HALF_YEARLY:182, YEARLY:365 };
-      const periodDays = PERIOD_DAYS[compFreq] ?? 30;
-
-      const procFeeType  = this.form.get('processingFeeType')?.value || null;
+      const compFreq = this.form.get('compoundingFreq')?.value || 'MONTHLY';
+      const penalRate = parseFloat(String(this.form.get('penalInterestRate')?.value ?? '')) || 0;
+      const foreclosePct = parseFloat(String(this.form.get('foreclosureChargePercent')?.value ?? '')) || 0;
+      const procFeeType = this.form.get('processingFeeType')?.value || null;
       const procFeeValue = parseFloat(String(this.form.get('processingFeeValue')?.value ?? '')) || 0;
-      const shareType     = this.form.get('shareCreditType')?.value || null;
-      const shareValue    = parseFloat(String(this.form.get('shareCreditValue')?.value ?? '')) || 0;
-      const computeCharge = (type: string | null, value: number) => (!type || !value) ? 0 : (type === 'FLAT' ? value : P * value / 100);
-      const processingFee = computeCharge(procFeeType, procFeeValue);
-      const shareCredit   = computeCharge(shareType, shareValue);
-      const netToWallet   = P - processingFee - shareCredit;
-
-      const dueDateDays = this.isDailyLoanTenure ? N : N * 30;
-      // Returns total interest AND the penalty-only slice of it — i.e. just
-      // the extra amount attributable to penalRate itself during overdue
-      // periods, not the base-rate interest that would've accrued anyway.
-      const accrueTo = (days: number): { total: number; penalty: number } => {
-        const elapsedPeriods = Math.floor(days / periodDays);
-        if (elapsedPeriods === 0) return { total: 0, penalty: 0 };
-        const periodsBeforeDue = Math.floor(Math.min(days, dueDateDays) / periodDays);
-        const periodsAtBase = Math.min(elapsedPeriods, Math.max(0, periodsBeforeDue));
-        const periodsAtPenalty = elapsedPeriods - periodsAtBase;
-        const base = periodsAtBase * P * (r / 100) * (periodDays / 365);
-        const penaltyOnly = periodsAtPenalty * P * (penalRate / 100) * (periodDays / 365);
-        const overduePortionAtBaseRate = periodsAtPenalty * P * (r / 100) * (periodDays / 365);
-        return { total: base + overduePortionAtBaseRate + penaltyOnly, penalty: penaltyOnly };
-      };
-
+      const shareType = this.form.get('shareCreditType')?.value || null;
+      const shareValue = parseFloat(String(this.form.get('shareCreditValue')?.value ?? '')) || 0;
       const closureDays = this.simClosureDays || 30;
-      const closureAccrual = accrueTo(closureDays);
-      const closureInterest = closureAccrual.total;
-      const closurePenalty = closureAccrual.penalty;
-      const forecloseFee = foreclosePct > 0 ? (P * foreclosePct / 100) : 0;
-      const totalPayableToClose = P + closureInterest + forecloseFee;
-      const isOverdue = closureDays > dueDateDays;
+      const PERIOD_DAYS_LABEL: Record<string, number> = { DAILY: 1, WEEKLY: 7, MONTHLY: 30, QUARTERLY: 90, HALF_YEARLY: 182, YEARLY: 365 };
 
-      const milestoneDays = [7, 30, 90, 180, 365, dueDateDays].filter((d, i, arr) => d > 0 && arr.indexOf(d) === i).sort((a, b) => a - b);
-      const accrualOverTime = milestoneDays.map(days => {
-        const a = accrueTo(days);
-        return { days, interest: a.total, penalty: a.penalty, total: P + a.total, pastDue: days > dueDateDays };
-      });
-
-      this.simResults = {
-        processingFee, shareCredit, netToWallet,
-        closureDays, closureInterest, closurePenalty, forecloseFee, totalPayableToClose, isOverdue,
-        accrualOverTime, periodDays, compFreq,
-        penalRate, rateType, foreclosePct, N, minTenure, maxTenure, dueDateDays,
-      };
-    } else {
-      const maturityAmount   = P * Math.pow(1 + (r/100)/n, n*t);
-      const compoundInterest = maturityAmount - P;
-      const simpleInterest   = P * r / 100 * t;
-      const effectiveRate    = (Math.pow(1 + (r/100)/n, n) - 1) * 100;
-      const growthPercent    = Math.round((compoundInterest/P)*100*10)/10;
-
-      const payoutSchedule: any[] = [];
-      if (pp > 0) {
-        const perPeriod = P * (r/100) / pp;
-        const periodsInTenure = t * pp;
-        const totalPaidOut = perPeriod * periodsInTenure;
-        const lbl: Record<string,string> = { MONTHLY:'Per Month', QUARTERLY:'Per Quarter', HALF_YEARLY:'Per 6 Months', YEARLY:'Per Year' };
-        payoutSchedule.push({ label: lbl[payFreq]||'Per Period', amount: perPeriod, highlight: true });
-        payoutSchedule.push({ label: `Total over ${N}m (${periodsInTenure.toFixed(0)} payouts)`, amount: totalPaidOut, highlight: false });
-        payoutSchedule.push({ label: 'Principal at maturity', amount: P, highlight: false });
-        payoutSchedule.push({ label: 'Net total received', amount: P + totalPaidOut, highlight: true });
-      } else {
-        payoutSchedule.push({ label: 'Maturity (Principal + Interest)', amount: maturityAmount, highlight: true });
-      }
-
-      let seniorMaturity=0, seniorInterest=0, seniorExtra2=0;
-      if (seniorEx > 0) {
-        const sr = r + seniorEx;
-        seniorMaturity  = P * Math.pow(1 + (sr/100)/n, n*t);
-        seniorInterest  = seniorMaturity - P;
-        seniorExtra2    = seniorInterest - compoundInterest;
-      }
-
-      const yearGrowth: any[] = [];
-      for (let y=1; y<=Math.ceil(t); y++) {
-        const yt = Math.min(y, t);
-        const amt = P * Math.pow(1+(r/100)/n, n*yt);
-        const sAmt = seniorEx > 0 ? P * Math.pow(1+((r+seniorEx)/100)/n, n*yt) : null;
-        yearGrowth.push({ year:y, amount:Math.round(amt), interest:Math.round(amt-P), seniorAmount:sAmt?Math.round(sAmt):null });
-      }
-
-      this.simResults = { maturityAmount, compoundInterest, simpleInterest, effectiveRate, growthPercent, payFreq, payoutSchedule, seniorExtra:seniorEx, seniorMaturity, seniorInterest, seniorExtra2, yearGrowth, compFreq, n, rateType, N, minTenure, maxTenure };
+      this.simLoading = true;
+      this.http.post<any>('/account-products/simulate', {
+        category: 'LOAN',
+        principal: P,
+        annualRatePercent: r,
+        accrualFrequency: compFreq,
+        accrualTimingMode,
+        penalInterestRate: penalRate,
+        tenureMonths: N,
+        closureDays,
+        foreclosureChargePercent: foreclosePct,
+        processingFeeType: procFeeType,
+        processingFeeValue: procFeeValue,
+        shareCreditType: shareType,
+        shareCreditValue: shareValue,
+      }).pipe(takeUntil(this.destroy$), finalize(() => { this.simLoading = false; this.cdr.detectChanges(); }))
+        .subscribe({
+          next: (res) => {
+            this.simResults = {
+              ...res,
+              compFreq, periodDays: PERIOD_DAYS_LABEL[compFreq] ?? 30, penalRate,
+              rateType, foreclosePct, N, minTenure, maxTenure,
+            };
+            this.cdr.detectChanges();
+          },
+          error: () => { this.simResults = null; this.cdr.detectChanges(); },
+        });
+      return;
     }
-    this.cdr.detectChanges();
+
+    // ── DEPOSIT products ─────────────────────────────────────────────────
+    // See the wizard's identical comment — computeDepositAccrual() already
+    // falls back to Payout Frequency (then Quarterly) when Compounding
+    // Frequency is unset, so this passes it through as-is rather than
+    // blocking, and flags the preview as provisional via compFreqChosen.
+    const compFreqChosen = this.form.get('compoundingFreq')?.value || null;
+    const payFreq = this.form.get('interestPayoutFreq')?.value || 'YEARLY';
+    const seniorEx = parseFloat(String(this.form.get('seniorCitizenExtraRate')?.value ?? '')) || 0;
+
+    this.simLoading = true;
+    this.http.post<any>('/account-products/simulate', {
+      category: 'DEPOSIT',
+      principal: P,
+      annualRatePercent: r,
+      compoundingFreq: compFreqChosen,
+      payoutFreq: payFreq,
+      accrualTimingMode,
+      tenureMonths: N,
+      seniorCitizenExtraRatePercent: seniorEx || undefined,
+    }).pipe(takeUntil(this.destroy$), finalize(() => { this.simLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          this.simResults = {
+            ...res,
+            compFreq: compFreqChosen || payFreq, compFreqChosen, payFreq, seniorExtra: seniorEx, rateType, N, minTenure, maxTenure,
+            seniorExtra2: res.seniorTotalInterest != null ? res.seniorTotalInterest - res.totalInterest : 0,
+          };
+          this.cdr.detectChanges();
+        },
+        error: () => { this.simResults = null; this.cdr.detectChanges(); },
+      });
+  }
+
+  // ── Simulation charts — see bank-account-products.component.ts's
+  // identical methods for the full rationale. ─────────────────────────────
+  loanAccrualChartCategories(): string[] {
+    return (this.simResults?.accrualOverTime ?? []).map((a: any) => a.label ?? `${a.days}d`);
+  }
+  loanAccrualChartSeries(): TrendSeries[] {
+    const rows = this.simResults?.accrualOverTime ?? [];
+    if (!rows.length) return [];
+    return [
+      { name: this.translate.instant('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOTAL_PAYABLE_SERIES'), color: '#dc2626', data: rows.map((a: any) => a.total) },
+      { name: this.translate.instant('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_LABEL'), color: '#94a3b8', data: rows.map(() => this.simAmount), dashed: true },
+    ];
+  }
+
+  // See the wizard's identical methods for the full rationale — when no
+  // Compounding Frequency is chosen, headline figures switch to Simple
+  // Interest instead of the compound-at-Payout-Frequency fallback.
+  depositHeroMaturityAmount(): number {
+    if (!this.simResults) return 0;
+    return this.simResults.compFreqChosen
+      ? this.simResults.maturityAmount
+      : Number((this.simResults.principal + this.simResults.simpleInterestAmount).toFixed(2));
+  }
+  depositHeroInterest(): number {
+    if (!this.simResults) return 0;
+    return this.simResults.compFreqChosen ? this.simResults.totalInterest : this.simResults.simpleInterestAmount;
+  }
+  depositGrowthChartCategories(): string[] {
+    if (this.simResults && !this.simResults.compFreqChosen) return ['Opening', 'Maturity'];
+    return (this.simResults?.yearGrowth ?? []).map((r: any) => r.year === 0 ? 'Opening' : `Yr ${r.year}`);
+  }
+  depositGrowthChartSeries(): TrendSeries[] {
+    if (this.simResults && !this.simResults.compFreqChosen) {
+      const principal = this.simResults.principal ?? this.simAmount;
+      return [
+        { name: this.translate.instant('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_SIMPLE_SERIES'), color: '#10b981', data: [principal, this.depositHeroMaturityAmount()] },
+        { name: this.translate.instant('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_LABEL'), color: '#94a3b8', data: [principal, principal], dashed: true },
+      ];
+    }
+    const rows = this.simResults?.yearGrowth ?? [];
+    if (!rows.length) return [];
+    const series: TrendSeries[] = [
+      { name: this.translate.instant('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.BALANCE_LABEL'), color: '#10b981', data: rows.map((r: any) => r.balance) },
+    ];
+    if (this.simResults?.seniorExtra > 0) {
+      series.push({ name: this.translate.instant('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SENIOR_BALANCE_LABEL'), color: '#14b8a6', data: rows.map((r: any) => r.seniorBalance ?? r.balance) });
+    }
+    series.push({ name: this.translate.instant('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_LABEL'), color: '#94a3b8', data: rows.map(() => this.simAmount), dashed: true });
+    return series;
   }
 }

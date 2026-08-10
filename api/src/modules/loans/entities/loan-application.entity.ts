@@ -8,6 +8,10 @@ import { CustomerEntity } from '../../customers/entities/customer.entity';
 // unique index was global across every tenant (same class of bug as
 // CustomerEntity.customerNumber), so a second bank's first loan application hit
 // a raw Postgres 23505 and fell through to a generic 500 error.
+// Matches MakerCheckerService.getMyTasks()'s exact PENDING-queue query
+// (WHERE assignedApproverId = :requesterId AND status = 'PENDING') — every
+// approver's dashboard/My Tasks badge hits this on load.
+@Index(['assignedApproverId', 'status'])
 @Entity('loan_applications')
 @Unique(['bankId', 'loanNumber'])
 export class LoanApplicationEntity extends BaseBankingEntity {
@@ -198,11 +202,39 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   interestOutstanding: number | null;
 
   // Anchor point for the lazy-accrual calculation — advances only by whole
-  // elapsed accrual periods (per the product's interestAccrualFrequency),
-  // never all the way to "now", so partial-period days are never lost
-  // between calls.
+  // elapsed accrual periods (per interestAccrualFrequency below), never all
+  // the way to "now", so partial-period days are never lost between calls.
   @Column({ type: 'timestamptz', nullable: true })
   lastInterestAccrualDate: Date | null;
+
+  // Locked at disbursement time from the product's compoundingFreq/
+  // accrualTimingMode/penalInterestRate — independent of the product's
+  // config changing later, exactly like interestRate above. Before this
+  // existed, computeAccrual() re-resolved these three live from
+  // AccountProductEntity on every single accrual/repayment/settlement, so
+  // editing a loan product's frequency or penalty rate silently changed the
+  // terms of every already-disbursed loan under it on its very next accrual
+  // — a real correctness bug, not just a display issue, since the result
+  // was persisted onto interestOutstanding. Null on every field below means
+  // this loan predates the fix and hasn't been backfilled; computeAccrual()
+  // falls back to sane defaults for those.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  interestAccrualFrequency: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  accrualTimingMode: string | null;
+
+  @Column({
+    type: 'decimal',
+    precision: 6,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v === null ? null : parseFloat(v)),
+    },
+  })
+  penalInterestRate: number | null;
 
   // Processing fee actually charged at disbursement (0 if the product had
   // none configured) — snapshot, independent of the product's config
@@ -279,6 +311,7 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // closed — a closed loan can never be repaid/settled/disbursed against
   // again (findAndValidateLoan()'s required-status checks naturally reject
   // it, since none of them accept 'CLOSED').
+  @Index()
   @Column({ type: 'varchar', length: 20, default: 'PENDING' })
   status: string; // PENDING, APPROVED, REJECTED, DISBURSED, CLOSED
 
@@ -287,9 +320,6 @@ export class LoanApplicationEntity extends BaseBankingEntity {
 
   @Column({ type: 'text', nullable: true })
   notes: string;
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata: Record<string, any>;
 
   // Supporting documents (income proof, collateral papers, etc.) — optional
   // at application time, reviewable by whoever approves/rejects/disburses.

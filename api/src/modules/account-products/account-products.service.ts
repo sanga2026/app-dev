@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -22,8 +23,16 @@ import { TenantScope } from '../../common/utils/tenant-scope.util';
 import {
   CreateAccountProductDto,
   UpdateAccountProductDto,
+  SimulateInterestDto,
+  SimulateProductCategory,
 } from './dto/account-product.dto';
 import { RecordLockService } from '../record-locks/record-lock.service';
+import {
+  simulateLoanInterest,
+  simulateDepositInterest,
+} from './interest-simulation.util';
+import { AccrualTimingMode } from '../../common/utils/accrual-period.util';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 // Which AccountType values belong to LOAN vs DEPOSIT
 const LOAN_TYPES: AccountType[] = [
@@ -57,7 +66,30 @@ export class AccountProductsService {
     @InjectRepository(BankEntity)
     private readonly bankRepo: Repository<BankEntity>,
     private readonly recordLockService: RecordLockService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  /** Fire-and-forget System Log capture for high-risk rejections — mirrors the
+   * identical helper already proven in BranchesService/BankProductService. */
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    user: UserEntity;
+    context?: Record<string, unknown>;
+  }): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.user.bankId ?? null,
+        userId: params.user.id,
+        statusCode: 403,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
 
   /** Refuse to delete a product that at least one open account was created against. */
   private async assertNotInUse(product: AccountProductEntity) {
@@ -71,12 +103,27 @@ export class AccountProductsService {
     }
   }
 
-  private assertScope(user: UserEntity, bankId: string) {
-    TenantScope.assertBankAccess(
-      user,
-      bankId,
-      'account products for this institution',
-    );
+  private assertScope(
+    user: UserEntity,
+    bankId: string,
+    operation = 'AccountProductsService.assertScope',
+  ) {
+    try {
+      TenantScope.assertBankAccess(
+        user,
+        bankId,
+        'account products for this institution',
+      );
+    } catch (error) {
+      this.logSecurityEvent({
+        message:
+          'Tenant bypass attempt: user tried to access account products outside their own bank.',
+        operation,
+        user,
+        context: { attemptedBankId: bankId },
+      });
+      throw error;
+    }
   }
 
   /** Derive ProductCategory from AccountType */
@@ -84,6 +131,32 @@ export class AccountProductsService {
     return LOAN_TYPES.includes(accountType)
       ? ProductCategory.LOAN
       : ProductCategory.DEPOSIT;
+  }
+
+  // A deposit product can legitimately sit at "no rate configured yet"
+  // while a bank admin is still setting it up (the UI already shows a soft
+  // "this product currently earns no interest" note for that case) — but a
+  // LOAN product with no/zero rate is never valid; it's unusable the moment
+  // a customer tries to apply (create-loan-application.dto.ts's own
+  // `@Min(0.1, {message: 'Interest Rate must be greater than zero.'})`
+  // already rejects it there). Catching it here, at the source, instead of
+  // only downstream at application time, is what stops a product like that
+  // from ever being saved in the first place. Same message both places on
+  // purpose, so a bank admin sees the identical wording that later blocked
+  // the loan officer.
+  private assertValidInterestRate(product: {
+    productCategory: ProductCategory;
+    interestRate: number | null;
+    productName?: string;
+  }) {
+    if (
+      product.productCategory === ProductCategory.LOAN &&
+      !(Number(product.interestRate) > 0)
+    ) {
+      throw new BadRequestException(
+        `Interest Rate must be greater than zero${product.productName ? ` (${product.productName})` : ''}.`,
+      );
+    }
   }
 
   /**
@@ -130,7 +203,12 @@ export class AccountProductsService {
    * sees global templates a Super Admin defined as reusable by everyone,
    * alongside whatever this bank defined for itself.
    */
-  findAll(bankId: string, activeOnly = false): Promise<AccountProductEntity[]> {
+  findAll(
+    bankId: string,
+    activeOnly = false,
+    user: UserEntity,
+  ): Promise<AccountProductEntity[]> {
+    this.assertScope(user, bankId, 'AccountProductsService.findAll');
     const scopes = [{ bankId }, { bankId: IsNull() }];
     return this.repo.find({
       where: activeOnly
@@ -181,7 +259,9 @@ export class AccountProductsService {
   async findOneForBank(
     bankId: string,
     id: string,
+    user: UserEntity,
   ): Promise<AccountProductEntity> {
+    this.assertScope(user, bankId, 'AccountProductsService.findOneForBank');
     const product = await this.repo.findOne({ where: { id } });
     if (!product || (product.bankId !== null && product.bankId !== bankId)) {
       throw new NotFoundException(`Account product '${id}' not found.`);
@@ -207,8 +287,15 @@ export class AccountProductsService {
     if (!product)
       throw new NotFoundException(`Account product '${id}' not found.`);
     if (product.bankId) {
-      this.assertScope(user, product.bankId);
+      this.assertScope(user, product.bankId, 'AccountProductsService.findOneGlobal');
     } else if (!TenantScope.isPlatformUser(user)) {
+      this.logSecurityEvent({
+        message:
+          'Access denied: non-platform user tried to modify a platform-level product template.',
+        operation: 'AccountProductsService.findOneGlobal',
+        user,
+        context: { productId: id },
+      });
       throw new ForbiddenException(
         'Access Denied: Only a Platform Admin can modify a platform-level product template.',
       );
@@ -285,6 +372,7 @@ export class AccountProductsService {
       createdBy: user.id,
       updatedBy: user.id,
     });
+    this.assertValidInterestRate(product);
 
     const saved = await this.repo.save(product);
     this.logger.log(
@@ -312,6 +400,7 @@ export class AccountProductsService {
     // productCode and accountType are immutable after creation
     const { accountType: _type, ...updateFields } = dto as any;
     Object.assign(product, { ...updateFields, updatedBy: user.id });
+    this.assertValidInterestRate(product);
     const saved = await this.repo.save(product);
     await this.recordLockService.release('account-products', id, user);
     return saved;
@@ -344,6 +433,7 @@ export class AccountProductsService {
     );
     const { accountType: _type, ...updateFields } = dto as any;
     Object.assign(product, { ...updateFields, updatedBy: user.id });
+    this.assertValidInterestRate(product);
     const saved = await this.repo.save(product);
     await this.recordLockService.release('account-products', id, user);
     return saved;
@@ -382,5 +472,44 @@ export class AccountProductsService {
     await this.assertNotInUse(product);
     await this.repo.remove(product);
     return { message: `Product '${product.productName}' deleted.` };
+  }
+
+  // ── Interest simulation ("Test this product") ────────────────────────────
+  // Pure delegation to interest-simulation.util.ts, which itself calls the
+  // exact same computeAccrual()/computeDepositAccrual() the real
+  // interest-crediting job and manual-apply paths use — this method's only
+  // job is mapping the DTO's flat field names onto each simulator's input
+  // shape. No DB read/write at all (a hypothetical scenario, not a real
+  // product), so unlike every other method here this never touches `repo`.
+  simulateInterest(dto: SimulateInterestDto) {
+    const accrualTimingMode = (dto.accrualTimingMode ??
+      'ROLLING_24H') as AccrualTimingMode;
+
+    if (dto.category === SimulateProductCategory.LOAN) {
+      return simulateLoanInterest({
+        principal: dto.principal,
+        annualRatePercent: dto.annualRatePercent,
+        accrualFrequency: dto.accrualFrequency ?? 'MONTHLY',
+        accrualTimingMode,
+        penalInterestRate: dto.penalInterestRate ?? null,
+        tenureMonths: dto.tenureMonths ?? null,
+        closureDays: dto.closureDays ?? 30,
+        foreclosureChargePercent: dto.foreclosureChargePercent ?? null,
+        processingFeeType: dto.processingFeeType ?? null,
+        processingFeeValue: dto.processingFeeValue ?? null,
+        shareCreditType: dto.shareCreditType ?? null,
+        shareCreditValue: dto.shareCreditValue ?? null,
+      });
+    }
+
+    return simulateDepositInterest({
+      principal: dto.principal,
+      annualRatePercent: dto.annualRatePercent,
+      compoundingFreq: dto.compoundingFreq ?? null,
+      payoutFreq: dto.payoutFreq ?? null,
+      accrualTimingMode,
+      tenureMonths: dto.tenureMonths ?? null,
+      seniorCitizenExtraRatePercent: dto.seniorCitizenExtraRatePercent ?? null,
+    });
   }
 }

@@ -12,6 +12,7 @@ import { AccessLogEntity } from './entities/access-log.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 @Injectable()
 export class AuditService {
@@ -24,6 +25,7 @@ export class AuditService {
     // 🚀 Injecting UserRepository to validate user existence
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
   /**
@@ -94,7 +96,11 @@ export class AuditService {
     offset: number,
     requester: UserEntity,
     search?: string,
-  ): Promise<AccessLogEntity[]> {
+  ): Promise<{
+    success: true;
+    data: AccessLogEntity[];
+    meta: { total: number; limit: number; offset: number; hasMore: boolean };
+  }> {
     // 1. Strict Input Validation
     if (!userId) {
       throw new BadRequestException('User ID is required to fetch user logs'); // Using keys for translation support
@@ -127,11 +133,28 @@ export class AuditService {
       }
 
       if (targetUser.id !== requester.id) {
-        TenantScope.assertBankAccess(
-          requester,
-          targetUser.bankId,
-          'access logs for a user outside your own institution',
-        );
+        try {
+          TenantScope.assertBankAccess(
+            requester,
+            targetUser.bankId,
+            'access logs for a user outside your own institution',
+          );
+        } catch (error) {
+          this.systemLogging
+            .logError({
+              severity: 'WARNING',
+              category: 'BUSINESS_LOGIC',
+              message: `Tenant bypass attempt: ${requester.email} tried to view access logs for a user outside their own institution.`,
+              operation: 'AuditService.getUserLogs',
+              bankId: requester.bankId ?? null,
+              branchId: requester.branchId ?? null,
+              userId: requester.id,
+              statusCode: 403,
+              context: { targetUserId: userId, targetBankId: targetUser.bankId },
+            })
+            .catch(() => {});
+          throw error;
+        }
       }
 
       // 4. Paginated (and optionally searched) Database Query
@@ -146,13 +169,22 @@ export class AuditService {
         );
       }
 
-      const logs = await query
+      const [logs, total] = await query
         .orderBy('log.createdAt', 'DESC') // Keep latest logs at the top
         .take(safeLimit) // SQL LIMIT
         .skip(safeOffset) // SQL OFFSET (The fix for your "repeating data" issue)
-        .getMany();
+        .getManyAndCount();
 
-      return logs;
+      return {
+        success: true,
+        data: logs,
+        meta: {
+          total,
+          limit: safeLimit,
+          offset: safeOffset,
+          hasMore: safeOffset + logs.length < total,
+        },
+      };
     } catch (error) {
       // 5. Intelligent Exception Bubbling
       // If it's a known error (400, 403, 404), throw it directly so the message reaches the Frontend

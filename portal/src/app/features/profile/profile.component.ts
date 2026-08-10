@@ -6,6 +6,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService, UserSession } from '../../features/auth/auth.service';
+import { GlobalSettingsService } from '../../core/services/global-settings.service';
+import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { AppValidators } from '../../core/utils/app-validators.util';
 import { ToastModule } from 'primeng/toast';
 import { MessageService } from 'primeng/api';
@@ -16,6 +18,8 @@ import { DigitsOnlyDirective } from '../../shared/directives/digits-only.directi
 import { NOTIFICATION_SOUND_PRESETS, playNotificationTone } from '../../shared/utils/notification-sound.util';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
+import { PlatformLanguageService, PlatformLanguage } from '../../core/services/platform-language.service';
+import { DROPDOWN_OPTIONS } from '../../shared/constants/dropdown-options.constant';
 
 /**
  * 🏛️ Production Interface for User Profile
@@ -45,12 +49,12 @@ export interface UserProfile {
   soundPreset: string;
 }
 
-type ProfileTab = 'profile' | 'security' | 'logs' | 'sessions';
+type ProfileTab = 'profile' | 'security' | 'notifications' | 'logs' | 'sessions';
 
 @Component({
   selector: 'app-profile', 
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent, RecordCountComponent],
   templateUrl: './profile.component.html',
   // 🚀 PERFORMANCE: OnPush prevents UI lag when scrolling through hundreds of access logs
   changeDetection: ChangeDetectionStrategy.OnPush 
@@ -66,6 +70,8 @@ export class ProfileComponent implements OnInit, OnDestroy {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly languageSvc = inject(PlatformLanguageService);
+  private readonly globalSettings = inject(GlobalSettingsService);
   private readonly destroy$ = new Subject<void>();
   private readonly logSearchSubject = new Subject<string>();
 
@@ -93,7 +99,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
   // -- Lists & Data State --
   public accessLogs: any[] = [];
-  public filteredLogs: any[] = [];
   public sessions: UserSession[] = [];
 
   // -- Hierarchy State --
@@ -106,13 +111,23 @@ export class ProfileComponent implements OnInit, OnDestroy {
   } | null = null;
 
   // -- Pagination & Filtering State --
+  // Page sizes are platform-configurable (Platform Settings > Per-Table Page
+  // Sizes, keys 'accessLogs'/'sessions') via the same GlobalSettingsService
+  // convention every other paginated list in the app uses — set from
+  // ngOnInit rather than at field-init time since settings must be loaded
+  // first (see AppInitializer).
   public searchTerm: string = '';
   public isLoadingLogs = false;
   public isLoadingSessions = false;
   public logLimit = 10;
   public logOffset = 0;
+  public logsTotal = 0;
   public hasMoreLogs = true;
   public logsNeedRefresh = false;
+  public sessionsLimit = 10;
+  public sessionsOffset = 0;
+  public sessionsTotal = 0;
+  public hasMoreSessions = true;
 
   // -- Core Model --
   public user: UserProfile = {
@@ -125,15 +140,22 @@ export class ProfileComponent implements OnInit, OnDestroy {
   };
 
   readonly soundPresets = NOTIFICATION_SOUND_PRESETS;
+  public languages: PlatformLanguage[] = [];
+  public readonly countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
 
   /* =========================================================================
    * 3. LIFECYCLE HOOKS
    * ========================================================================= */
   ngOnInit(): void {
     this.initializeProfile();
+    this.logLimit = this.globalSettings.getPageSize('accessLogs');
+    this.sessionsLimit = this.globalSettings.getPageSize('sessions');
+
+    this.languageSvc.getAll().pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (langs) => { this.languages = langs; this.cdr.markForCheck(); } });
 
     const savedTab = readListFilters(this.route)['tab'] as ProfileTab | undefined;
-    if (savedTab && ['profile', 'security', 'logs', 'sessions'].includes(savedTab)) {
+    if (savedTab && ['profile', 'security', 'notifications', 'logs', 'sessions'].includes(savedTab)) {
       this.setTab(savedTab);
     }
 
@@ -211,7 +233,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
         break;
       case 'sessions':
         if (this.sessions.length === 0) {
-          this.fetchSessions();
+          this.loadInitialSessions();
         }
         break;
     }
@@ -320,10 +342,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
   }
 
   public readonly hierarchyLevelLabels: Record<string, string> = {
-    L1: 'Platform Owner',
-    L2: 'Bank Owner',
-    L3: 'Branch Owner / Manager',
-    L4: 'Branch Staff',
+    L1: 'PROFILE.HIERARCHY.LEVELS.L1',
+    L2: 'PROFILE.HIERARCHY.LEVELS.L2',
+    L3: 'PROFILE.HIERARCHY.LEVELS.L3',
+    L4: 'PROFILE.HIERARCHY.LEVELS.L4',
   };
 
   /** Ascending chain reversed so the topmost authority renders first — top-down, MS Teams-style. */
@@ -379,11 +401,18 @@ export class ProfileComponent implements OnInit, OnDestroy {
    * 7. DATA FETCHING (LOGS & SESSIONS)
    * ========================================================================= */
   
+  public loadInitialSessions(): void {
+    this.sessionsOffset = 0;
+    this.sessions = [];
+    this.hasMoreSessions = true;
+    this.fetchSessions();
+  }
+
   public fetchSessions(): void {
-    if (this.isLoadingSessions) return; 
+    if (this.isLoadingSessions || !this.hasMoreSessions) return;
     this.isLoadingSessions = true;
-    
-    this.authService.getSessions()
+
+    this.authService.getSessions(this.sessionsLimit, this.sessionsOffset)
       .pipe(
         takeUntil(this.destroy$),
         finalize(() => {
@@ -392,7 +421,21 @@ export class ProfileComponent implements OnInit, OnDestroy {
         })
       )
       .subscribe({
-        next: (data) => this.sessions = data,
+        next: (res) => {
+          this.sessionsTotal = res.meta.total;
+
+          // 🚀 Performance: O(1) duplicate check — same guard as fetchLogs(),
+          // needed for the same reason: a revoke-triggered reload can race
+          // with an in-flight scroll-triggered page fetch.
+          const existingIds = new Set(this.sessions.map(s => s.id));
+          const uniqueNew = res.data.filter(s => !existingIds.has(s.id));
+          if (uniqueNew.length > 0) {
+            this.sessions = [...this.sessions, ...uniqueNew];
+            this.sessionsOffset += this.sessionsLimit;
+          }
+
+          this.hasMoreSessions = res.meta.hasMore;
+        },
         error: (err) => this.showDirectToast('error', 'COMMON.ERROR', err.error?.message)
       });
   }
@@ -412,7 +455,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       .subscribe({
         next: () => {
           this.showDirectToast('success', 'MESSAGES.SUCCESS_TITLE', this.translate.instant('MESSAGES.SESSION_REVOKED'));
-          this.fetchSessions(); 
+          this.loadInitialSessions();
         },
         error: (err) => {
           this.showDirectToast('error', 'COMMON.ERROR', err.error?.message);
@@ -423,7 +466,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
   public loadInitialLogs(): void {
     this.logOffset = 0;
     this.accessLogs = [];
-    this.filteredLogs = [];
     this.hasMoreLogs = true;
     this.fetchLogs();
   }
@@ -447,25 +489,19 @@ export class ProfileComponent implements OnInit, OnDestroy {
         })
       )
       .subscribe({
-        next: (newLogs: any[]) => {
-          if (!newLogs || newLogs.length === 0) {
-            this.hasMoreLogs = false;
-            return;
-          }
+        next: (res) => {
+          this.logsTotal = res.meta.total;
 
           // 🚀 Performance: O(1) duplicate check
           const existingIds = new Set(this.accessLogs.map(log => log.id));
-          const uniqueNewLogs = newLogs.filter(log => !existingIds.has(log.id));
+          const uniqueNewLogs = res.data.filter(log => !existingIds.has(log.id));
 
           if (uniqueNewLogs.length > 0) {
             this.accessLogs = [...this.accessLogs, ...uniqueNewLogs];
-            this.filteredLogs = this.accessLogs;
             this.logOffset += this.logLimit;
           }
 
-          if (newLogs.length < this.logLimit) {
-            this.hasMoreLogs = false;
-          }
+          this.hasMoreLogs = res.meta.hasMore;
         },
         error: (err) => {
           this.hasMoreLogs = false;

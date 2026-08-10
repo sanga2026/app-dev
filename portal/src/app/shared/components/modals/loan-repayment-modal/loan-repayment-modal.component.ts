@@ -63,7 +63,7 @@ export class LoanRepaymentModalComponent implements OnChanges, OnDestroy {
         next: (r) => { this.loan = r.data ?? r; },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.error = m || 'Could not load this loan.';
+          this.error = m || this.translate.instant('LOAN_APP_DETAIL.COULD_NOT_LOAD_LOAN');
         },
       });
   }

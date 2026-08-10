@@ -23,15 +23,19 @@ export enum KycStatus {
   EXPIRED = 'EXPIRED',
 }
 
-/**
- * 👥 CUSTOMER CATEGORY ENUM (Maps to legacy PES: Public/Emp/Senior)
- */
-export enum CustomerCategory {
-  PUBLIC = 'PUBLIC',
-  STAFF = 'STAFF',
-  SENIOR_CITIZEN = 'SENIOR_CITIZEN',
-  CORPORATE = 'CORPORATE',
-}
+// Was a fixed Postgres enum (legacy PES: Public/Emp/Senior) — now a
+// platform-managed reference list (ReferenceListKey.CUSTOMER_CATEGORY, see
+// reference-data module). Pure classification: the actual senior-citizen
+// interest-rate logic (AccountsService) computes age from dateOfBirth
+// directly and never reads this field — confirmed in the 2026-08 dropdown
+// audit. These constants are only the values the platform ships with by
+// default.
+export const DEFAULT_CUSTOMER_CATEGORIES = [
+  'PUBLIC',
+  'STAFF',
+  'SENIOR_CITIZEN',
+  'CORPORATE',
+] as const;
 
 /**
  * 🌐 FATCA/CRS DECLARATION STATUS
@@ -127,12 +131,14 @@ export class CustomerEntity extends BaseBankingEntity {
   })
   marriageDate: Date;
 
-  @Column({
-    type: 'enum',
-    enum: CustomerCategory,
-    default: CustomerCategory.PUBLIC,
-  })
-  customerCategory: CustomerCategory;
+  @Column({ type: 'varchar', length: 50, default: 'PUBLIC' })
+  customerCategory: string;
+
+  // Drives AccountProductEntity.nriOnly eligibility gating (accounts.service.ts's
+  // create()) and NRE/NRO product suitability — distinct from FatcaCrsStatus
+  // below, which is about foreign TAX residency, not NRI status itself.
+  @Column({ type: 'boolean', default: false })
+  isNRI: boolean;
 
   // ==========================================
   // 3. CONTACT & ADDRESS DETAILS

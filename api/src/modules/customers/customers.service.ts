@@ -23,6 +23,7 @@ import { CustomFieldsService } from '../custom-fields/custom-fields.service';
 import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RecordLockService } from '../record-locks/record-lock.service';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 @Injectable()
 export class CustomersService {
@@ -41,7 +42,33 @@ export class CustomersService {
     private readonly customFieldsService: CustomFieldsService,
     private readonly notificationsService: NotificationsService,
     private readonly recordLockService: RecordLockService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  // 403s/400s from a cross-tenant or KYC-eligibility violation aren't in
+  // the global exception filter's NOTEWORTHY_4XX set ({408,409,422,429}) —
+  // same gap already closed on Banks/Branches/Users this session. Never
+  // throws itself.
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    statusCode: number;
+    context?: Record<string, unknown>;
+  }) {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? null,
+        userId: params.requester.id,
+        statusCode: params.statusCode,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
 
   /**
    * 🚀 CREATE: Onboard a new customer under specific bank & branch hierarchy
@@ -281,8 +308,11 @@ export class CustomersService {
           addressLine1: true,
           addressLine2: true,
           city: true,
+          village: true,
           state: true,
+          country: true,
           pinCode: true,
+          isNRI: true,
           kycStatus: true,
           kycVerifiedAt: true,
           kycVerifiedBy: true,
@@ -292,6 +322,9 @@ export class CustomersService {
           cKycNumber: true,
           eKycNumber: true,
           gstin: true,
+          panNumber: true,
+          fatcaCrsStatus: true,
+          fatcaCrsDeclaredAt: true,
           isActive: true,
           isBlacklisted: true,
           isLocked: true,
@@ -345,6 +378,13 @@ export class CustomersService {
         this.logger.warn(
           `[SECURITY_ALERT]: User ${user.email} attempted cross-tenant access to Customer ${identifier}`,
         );
+        this.logSecurityEvent({
+          message: `Tenant bypass attempt: user tried to access a customer record outside their own scope.`,
+          operation: 'CustomersService.findOne',
+          requester: user,
+          statusCode: 403,
+          context: { attemptedIdentifier: identifier, customerId: customer.id },
+        });
         throw e;
       }
 
@@ -407,6 +447,13 @@ export class CustomersService {
       );
 
       if (illegalChanges.length > 0) {
+        this.logSecurityEvent({
+          message: `Attempt to change immutable customer field(s): ${illegalChanges.join(', ')}.`,
+          operation: 'CustomersService.update',
+          requester: user,
+          statusCode: 400,
+          context: { customerId: id, fields: illegalChanges },
+        });
         throw new BadRequestException(
           `Security Policy: Permanent operational keys (${illegalChanges.join(', ')}) cannot be altered.`,
         );
@@ -653,16 +700,34 @@ export class CustomersService {
    * configured KYC approver for that specific branch.
    */
   private assertCanActOnKyc(customer: CustomerEntity, requester: UserEntity) {
-    TenantScope.assertBranchAccess(
-      requester,
-      customer.bankId,
-      customer.branchId,
-      "this customer's KYC",
-    );
+    try {
+      TenantScope.assertBranchAccess(
+        requester,
+        customer.bankId,
+        customer.branchId,
+        "this customer's KYC",
+      );
+    } catch (e) {
+      this.logSecurityEvent({
+        message: `Tenant bypass attempt: user tried to act on a customer's KYC outside their own scope.`,
+        operation: 'CustomersService.assertCanActOnKyc',
+        requester,
+        statusCode: 403,
+        context: { customerId: customer.id },
+      });
+      throw e;
+    }
 
     if (TenantScope.isBankWideKycApprover(requester)) return;
 
     if (!requester.isKycApprover) {
+      this.logSecurityEvent({
+        message: `KYC eligibility violation: user without isKycApprover attempted to verify/reject a customer's KYC.`,
+        operation: 'CustomersService.assertCanActOnKyc',
+        requester,
+        statusCode: 403,
+        context: { customerId: customer.id },
+      });
       throw new ForbiddenException(
         'Access Denied: You are not a configured KYC approver for this branch.',
       );
@@ -682,6 +747,13 @@ export class CustomersService {
       throw new NotFoundException(`Customer record '${id}' not found.`);
 
     if (!TenantScope.isPlatformUser(user) && customer.bankId !== user.bankId) {
+      this.logSecurityEvent({
+        message: `Tenant bypass attempt: user tried to load a customer's KYC record outside their own bank.`,
+        operation: 'CustomersService.loadPendingCustomerForKyc',
+        requester: user,
+        statusCode: 403,
+        context: { customerId: id },
+      });
       throw new ForbiddenException(
         'Access Denied: You do not have permission to access this customer record.',
       );

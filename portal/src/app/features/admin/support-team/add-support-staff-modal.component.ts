@@ -14,6 +14,7 @@ import { SecurityUtils } from '../../../core/utils/security.util';
 import { DROPDOWN_OPTIONS } from '../../../shared/constants/dropdown-options.constant';
 import { scrollToFirstInvalidField } from '../../../core/utils/form-scroll.util';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
+import { PlatformLanguageService, PlatformLanguage } from '../../../core/services/platform-language.service';
 
 /**
  * Deliberately its own small modal rather than a variant of the general
@@ -41,12 +42,14 @@ export class AddSupportStaffModalComponent implements OnInit, OnChanges {
   private msg = inject(MessageService);
   private translate = inject(TranslateService);
   private cdr = inject(ChangeDetectorRef);
+  private languageSvc = inject(PlatformLanguageService);
   private destroy$ = new Subject<void>();
 
   form!: FormGroup;
   isSubmitting = false;
   showPassword = false;
   countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
+  public languages: PlatformLanguage[] = [];
 
   // Resolved once per modal session — the "Platform Support" system role's id.
   private supportRoleId: string | null = null;
@@ -61,12 +64,29 @@ export class AddSupportStaffModalComponent implements OnInit, OnChanges {
       phoneCode: ['+91', Validators.required],
       phone: ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
       password: ['', [Validators.required, Validators.pattern(AppValidators.PASSWORD_REGEX)]],
+      // Mandatory at onboarding — mirrors UserOnboardModalComponent (same
+      // preferences.language slot); this modal never collected it, which
+      // meant every submission was silently 400ing against
+      // UsersService.createUser()'s "A default language is required" check.
+      language: ['', Validators.required],
+    });
+    this.languageSvc.getAll().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (langs) => {
+        this.languages = langs;
+        const current = this.form.get('language')?.value;
+        if (!current) {
+          const def = langs.find(l => l.isDefault) ?? langs[0];
+          if (def) this.form.patchValue({ language: def.code });
+        }
+        this.cdr.detectChanges();
+      },
     });
   }
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['visible']?.currentValue === true) {
-      this.form?.reset({ phoneCode: '+91' });
+      const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
+      this.form?.reset({ phoneCode: '+91', language: defaultLangCode });
       this.showPassword = false;
       if (!this.supportRoleId) this.resolveSupportRoleId();
     }
@@ -131,11 +151,11 @@ export class AddSupportStaffModalComponent implements OnInit, OnChanges {
       email: val.email?.trim() || null,
       phoneNumber: `${val.phoneCode}${val.phone.trim()}`,
       password: val.password,
-      roleId: this.supportRoleId,
       roleType: 'SUPPORT',
       bankId: null,
       branchId: null,
       reportsToUserId: null,
+      preferences: { language: val.language },
     };
 
     this.isSubmitting = true;

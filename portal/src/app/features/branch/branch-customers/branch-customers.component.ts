@@ -17,6 +17,7 @@ import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scr
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { CustomerOnboardModalComponent } from '../../../shared/components/modals/customer-onboard-modal/customer-onboard-modal.component';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { ReferenceListService, DropdownOption } from '../../../core/services/reference-list.service';
 
 @Component({
   selector: 'app-branch-customers',
@@ -30,11 +31,17 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   private realtimeService = inject(RealtimeService);
   private http        = inject(HttpClient);
   private globalSettings = inject(GlobalSettingsService);
+  private referenceListSvc = inject(ReferenceListService);
   readonly cdr        = inject(ChangeDetectorRef);
   readonly router     = inject(Router);
   private route       = inject(ActivatedRoute);
   private destroy$    = new Subject<void>();
   private searchTimer: any;
+
+  categoryOptions: DropdownOption[] = [];
+  categoryLabel(cat: string | null | undefined): string {
+    return this.categoryOptions.find(c => c.value === (cat || 'PUBLIC'))?.label ?? (cat || 'PUBLIC');
+  }
 
   bankId   = '';
   branchId = '';
@@ -68,6 +75,7 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     if (qp['kycStatus']) this.kycStatus = qp['kycStatus'];
 
     this.fetch();
+    this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.detectChanges(); });
 
     // Live: a customer created/updated anywhere in this branch refreshes the list.
     this.realtimeService.onResource('customers')

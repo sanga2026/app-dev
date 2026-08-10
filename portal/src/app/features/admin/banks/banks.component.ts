@@ -1,7 +1,7 @@
 // src/app/features/admin/banks/banks.component.ts
 
-import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
-import { scrollToFirstInvalidField } from '../../../core/utils/form-scroll.util';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
+import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../core/utils/form-scroll.util';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -18,9 +18,13 @@ import { RealtimeService } from '../../../core/services/realtime.service';
 import { State, Town, Village } from '../../../shared/models/geography.model';
 import { CurrenciesService } from '../../../shared/services/currencies.service';
 import { Currency } from '../../../shared/models/currency.model';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { SubscriptionPlansService } from '../../../shared/services/subscription-plans.service';
 import { SubscriptionPlan, BillingCycle } from '../../../shared/models/bank.model';
+import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-options.constant';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
+import { ReferenceListService } from '../../../core/services/reference-list.service';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 // PrimeNG Modules
 import { TableModule } from 'primeng/table';
@@ -53,7 +57,8 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
     InfiniteScrollDirective,
     ConfirmModalComponent,
     DigitsOnlyDirective,
-    RecordCountComponent
+    RecordCountComponent,
+    SearchSelectComponent
   ],
   templateUrl: './banks.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -73,6 +78,8 @@ export class BanksComponent implements OnInit, OnDestroy {
   private currenciesService = inject(CurrenciesService);
   private subscriptionPlansService = inject(SubscriptionPlansService);
   private realtimeService = inject(RealtimeService);
+  private referenceListSvc = inject(ReferenceListService);
+  private globalSettings = inject(GlobalSettingsService);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
 
@@ -82,7 +89,7 @@ export class BanksComponent implements OnInit, OnDestroy {
   public banks: any[] = [];
   public isLoading = false;
   public isLoadingMore = false;
-  public limit = 10;
+  public limit = this.globalSettings.getPageSize('banks');
   public offset = 0;
   public hasMoreBanks = true;
   public total = 0;
@@ -91,10 +98,26 @@ export class BanksComponent implements OnInit, OnDestroy {
    * static list is correct here — unlike accountType-style filters. */
   public statusFilter = '';
   public readonly statusFilters = [{ value: '', label: 'All' }, { value: 'true', label: 'Active' }, { value: 'false', label: 'Suspended' }];
+  /** Deploy-stage filter — independent of the Active/Suspended status above:
+   * a bank can be DRAFT (still being set up, never gone live) or ACTIVE
+   * (deployed), regardless of its isActive suspension state. */
+  public deployFilter = '';
+  public readonly deployFilters = [{ value: '', label: 'All' }, { value: 'DRAFT', label: 'Draft' }, { value: 'ACTIVE', label: 'Deployed' }];
 
   public showOnboardModal = false;
   public currentStepIndex = 0;
   public isSubmitting = false;
+  public justProvisioned = false;
+  /** Drives which of the two slide keyframes (see styles.scss) the newly-
+   * active step's container plays — 'forward' slides in from the right
+   * (advancing through the wizard), 'backward' from the left (Back button),
+   * so the motion itself reads as "which direction did I just move." */
+  public stepDirection: 'forward' | 'backward' = 'forward';
+
+  @ViewChild('onboardModalBody') private onboardModalBody?: ElementRef<HTMLElement>;
+  /** Fixed banner right below the header (outside the scrollable body) so an
+   * onboarding failure stays visible regardless of step/scroll position. */
+  public onboardApiError: string | null = null;
 
   public onboardForm!: FormGroup;
   private stepGroups = ['identity', 'contact', 'plan'];
@@ -119,20 +142,26 @@ export class BanksComponent implements OnInit, OnDestroy {
     const selectedCountry = this.countries.find(c => c.code === v.contact.countryCode);
     const selectedState   = this.states.find(s => s.id === v.contact.stateId);
     const selectedCity    = this.filteredCities.find(t => t.id === v.contact.city);
+    // Optional regulatory/contact fields that were left blank are omitted
+    // entirely rather than rendered as a label with no value — a bare label
+    // followed by empty space reads as "did I forget this?" rather than
+    // "you didn't fill this in, and that's fine" (see BANKS.REVIEW.TAX_ID /
+    // .PAN — two genuinely distinct fields, GSTIN vs the institution's own
+    // PAN, that only look redundant when both show up blank side by side).
     return [
       { label: 'BANKS.REVIEW.BANK',     value: v.identity.name },
       { label: 'BANKS.REVIEW.CATEGORY', value: this.bankCategories.find(c => c.value === v.identity.bankCategory)?.label ?? v.identity.bankCategory },
       { label: 'BANKS.REVIEW.IFSC',     value: v.identity.ifscPrefix?.toUpperCase() },
       { label: 'BANKS.REVIEW.TAX_ID',   value: v.identity.taxIdentifier?.toUpperCase() },
-      { label: 'BANKS.REVIEW.PAN',      value: v.identity.panNumber?.toUpperCase() },
       { label: 'BANKS.REVIEW.RBI_LICENSE', value: v.identity.rbiLicenseNumber?.toUpperCase() },
+      { label: 'BANKS.REVIEW.PAN',      value: v.identity.panNumber?.toUpperCase() },
       { label: 'BANKS.REVIEW.SWIFT',    value: v.identity.swiftCode?.toUpperCase() },
       { label: 'BANKS.REVIEW.CURRENCY', value: v.identity.baseCurrency },
       { label: 'BANKS.REVIEW.ESTABLISHED_DATE', value: v.identity.establishedDate },
       { label: 'BANKS.REVIEW.EMAIL',    value: v.contact.hqEmail },
       { label: 'BANKS.REVIEW.PHONE',    value: v.contact.hqPhone ? `${v.contact.phoneCode} ${v.contact.hqPhone}` : '' },
       { label: 'BANKS.REVIEW.LOCATION', value: [selectedCity?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') },
-    ];
+    ].filter(row => !!row.value);
   }
 
   public countryCodes = [
@@ -151,6 +180,18 @@ export class BanksComponent implements OnInit, OnDestroy {
   public isLoadingStates = false;
   public isLoadingCities = false;
   public isLoadingVillages = false;
+  public get countryOptions(): SearchSelectOption[] {
+    return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
+  }
+  public get stateOptions(): SearchSelectOption[] {
+    return this.states.map((s) => ({ value: s.id, label: s.name }));
+  }
+  public get cityOptions(): SearchSelectOption[] {
+    return this.filteredCities.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get villageOptions(): SearchSelectOption[] {
+    return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
+  }
 
   // Loaded from the platform's subscription_plans catalog (Super-Admin
   // managed via the Subscription Plans admin page) — NOT a hardcoded
@@ -162,11 +203,7 @@ export class BanksComponent implements OnInit, OnDestroy {
 
   // No hardcoded "(5% off)"-style suffixes — discounts are promotion-driven
   // now, not a fixed cycle percentage (see PromotionEntity on the backend).
-  public readonly billingCycles: { value: BillingCycle; label: string }[] = [
-    { value: 'MONTHLY',   label: 'Monthly' },
-    { value: 'QUARTERLY', label: 'Quarterly' },
-    { value: 'ANNUAL',    label: 'Annual' },
-  ];
+  public readonly billingCycles = BILLING_CYCLE_OPTIONS;
 
   private loadSubscriptionPlans() {
     this.isLoadingPlans = true;
@@ -185,15 +222,8 @@ export class BanksComponent implements OnInit, OnDestroy {
       });
   }
 
-  // RBI regulatory classification — mirrors BankCategory on the backend.
-  public bankCategories = [
-    { value: 'PUBLIC_SECTOR',  label: 'Public Sector' },
-    { value: 'PRIVATE_SECTOR', label: 'Private Sector' },
-    { value: 'COOPERATIVE',    label: 'Cooperative' },
-    { value: 'REGIONAL_RURAL', label: 'Regional Rural' },
-    { value: 'SMALL_FINANCE',  label: 'Small Finance' },
-    { value: 'PAYMENTS_BANK',  label: 'Payments Bank' },
-  ];
+  // RBI regulatory classification — platform-managed (Reference Data > BANK_CATEGORY).
+  public bankCategories: { value: string; label: string }[] = [];
 
   // Common IANA zones relevant to an India-first platform that also serves
   // NRE/NRO accounts — not exhaustive, just the realistic set for onboarding.
@@ -212,6 +242,17 @@ export class BanksComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe({ next: (c) => { this.currencies = c; this.cdr.markForCheck(); } });
   }
+  /** Currency name resolved to the viewer's current language, for the base-
+   * currency picker — a currency's real display name lives in its `labels`
+   * map now, not a single hardcoded `.name`. */
+  public resolveCurrencyLabel = (c: Currency) => this.currenciesService.resolveLabel(c);
+  /** Platform-managed data (Currencies come from CurrenciesService, editable
+   * live by a Super Admin) — rendered via app-search-select, not a plain
+   * <select>, so this field visually reads as platform config rather than a
+   * hardcoded list. */
+  public get currencyOptions(): SearchSelectOption[] {
+    return this.currencies.map((c) => ({ value: c.code, label: `${c.code} — ${this.resolveCurrencyLabel(c)}`, sublabel: c.symbol }));
+  }
 
   /* =========================================================================
    * 3. LIFECYCLE HOOKS
@@ -219,12 +260,25 @@ export class BanksComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.initForm();
 
+    this.referenceListSvc.options('BANK_CATEGORY')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((opts) => { this.bankCategories = opts; this.cdr.markForCheck(); });
+
+    // app-search-select has no native (change) event to bind in the template
+    // — react to each control's own valueChanges instead.
+    const contact = this.onboardForm.get('contact');
+    contact?.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
+    contact?.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
+    contact?.get('city')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onCityChange(townId));
+    contact?.get('village')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
+
     // Restore filters from the URL — survives a detail-page-and-back trip
     // (BackButtonComponent's Location.back() lands on this exact URL) and a
     // hard refresh (they're literally part of the current URL already).
     const qp = readListFilters(this.route);
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['status']) this.statusFilter = qp['status'];
+    if (qp['deploy']) this.deployFilter = qp['deploy'];
 
     this.fetchBanks();
 
@@ -245,7 +299,7 @@ export class BanksComponent implements OnInit, OnDestroy {
   }
 
   private persistFilters() {
-    writeListFilters(this.router, this.route, { search: this.searchQuery, status: this.statusFilter });
+    writeListFilters(this.router, this.route, { search: this.searchQuery, status: this.statusFilter, deploy: this.deployFilter });
   }
 
   public onSearch(event: Event) {
@@ -258,13 +312,20 @@ export class BanksComponent implements OnInit, OnDestroy {
     this.fetchBanks(false);
   }
 
+  public setDeployFilter(v: string) {
+    this.deployFilter = v;
+    this.persistFilters();
+    this.fetchBanks(false);
+  }
+
   public hasActiveFilters(): boolean {
-    return !!this.searchQuery || !!this.statusFilter;
+    return !!this.searchQuery || !!this.statusFilter || !!this.deployFilter;
   }
 
   public clearFilters() {
     this.searchQuery = '';
     this.statusFilter = '';
+    this.deployFilter = '';
     this.persistFilters();
     this.fetchBanks(false);
   }
@@ -431,7 +492,8 @@ export class BanksComponent implements OnInit, OnDestroy {
     // 🚀 Ensure this matches your interceptor or exact backend route (e.g., /api/v1/banks)
     const searchParam = this.searchQuery ? `&search=${encodeURIComponent(this.searchQuery)}` : '';
     const statusParam = this.statusFilter ? `&isActive=${this.statusFilter}` : '';
-    this.http.get<any>(`/banks?limit=${this.limit}&offset=${this.offset}${searchParam}${statusParam}`)
+    const deployParam = this.deployFilter ? `&deploymentStatus=${this.deployFilter}` : '';
+    this.http.get<any>(`/banks?limit=${this.limit}&offset=${this.offset}${searchParam}${statusParam}${deployParam}`)
       .pipe(
         takeUntil(this.destroy$),
         finalize(() => {
@@ -475,15 +537,26 @@ export class BanksComponent implements OnInit, OnDestroy {
       currentGroup.markAllAsTouched();
       this.showToast('warn', 'BANKS.VALIDATION.ERROR_TITLE', 'BANKS.VALIDATION.ERROR_DETAIL');
       this.cdr.detectChanges();
-      scrollToFirstInvalidField(document.body);
+      scrollToFirstInvalidField(this.onboardModalBody?.nativeElement || document.body);
       return;
     }
 
-    if (this.currentStepIndex < 3) this.currentStepIndex++;
+    if (this.currentStepIndex < 3) {
+      this.stepDirection = 'forward';
+      this.currentStepIndex++;
+      this.onboardApiError = null;
+      this.cdr.detectChanges();
+      scrollContainerToTop(this.onboardModalBody?.nativeElement);
+    }
   }
 
   public prevStep() {
-    if (this.currentStepIndex > 0) this.currentStepIndex--;
+    if (this.currentStepIndex > 0) {
+      this.stepDirection = 'backward';
+      this.currentStepIndex--;
+      this.cdr.detectChanges();
+      scrollContainerToTop(this.onboardModalBody?.nativeElement);
+    }
   }
 
   public submitBank() {
@@ -491,9 +564,10 @@ export class BanksComponent implements OnInit, OnDestroy {
       this.onboardForm.markAllAsTouched();
       this.showToast('warn', 'BANKS.VALIDATION.ERROR_TITLE', 'BANKS.VALIDATION.ERROR_DETAIL');
       this.cdr.detectChanges();
-      scrollToFirstInvalidField(document.body);
+      scrollToFirstInvalidField(this.onboardModalBody?.nativeElement || document.body);
       return;
     }
+    this.onboardApiError = null;
     this.isSubmitting = true;
     const formVals = this.onboardForm.getRawValue();
 
@@ -538,35 +612,48 @@ export class BanksComponent implements OnInit, OnDestroy {
         catchError((error) => {
           let backendMsg = error.error?.message;
           backendMsg = Array.isArray(backendMsg) ? backendMsg[0] : backendMsg;
-          this.showDirectToast('error', 'BANKS.VALIDATION.ERROR_TITLE', backendMsg || 'Registration failed');
-          return EMPTY; 
+          const detail = backendMsg || 'Registration failed';
+          this.showDirectToast('error', 'BANKS.VALIDATION.ERROR_TITLE', detail);
+          this.onboardApiError = detail;
+          scrollContainerToTop(this.onboardModalBody?.nativeElement);
+          return EMPTY;
         })
       )
       .subscribe({
         next: (res: any) => {
           this.showDirectToast('success', 'COMMON.SUCCESS', res.message || 'Bank onboarded successfully.');
-          
-          // 🚀 THE FIX: Clear UI state properly
-          this.showOnboardModal = false;
-          this.currentStepIndex = 0;
-          this.filteredCities = []; // Prevent state leak!
-          
-          // Reset keys must match the actual form control names
-          // (bankCategory/baseCurrency/timezone, not the old
-          // 'category'/'Private Sector' typo which silently failed to
-          // reset anything and left the previous bank's category selected
-          // when the modal was reopened).
-          this.onboardForm.reset({
-            plan:     { planId: this.availablePlans[0]?.id ?? '', billingCycle: 'MONTHLY' },
-            identity: { bankCategory: 'PRIVATE_SECTOR', baseCurrency: 'INR', timezone: 'Asia/Kolkata' },
-            contact:  { phoneCode: '+91' }
-          });
-          this.states = []; this.filteredCities = []; this.filteredVillages = [];
-          this.onboardForm.get('contact.stateId')?.disable();
-          this.onboardForm.get('contact.city')?.disable();
-          this.onboardForm.get('contact.village')?.disable(); 
-          
-          this.fetchBanks(false); 
+          this.fetchBanks(false);
+
+          // A brief in-modal success state (checkmark + confirmation) reads
+          // as a real confirmation of what just happened — an instant close
+          // straight to a toast is easy to miss if you're not looking at the
+          // corner of the screen. Same "acknowledge, then dismiss" beat as
+          // any modern checkout/provisioning flow.
+          this.justProvisioned = true;
+          this.cdr.detectChanges();
+          setTimeout(() => {
+            this.showOnboardModal = false;
+            this.justProvisioned = false;
+            this.currentStepIndex = 0;
+            this.onboardApiError = null;
+            this.filteredCities = []; // Prevent state leak!
+
+            // Reset keys must match the actual form control names
+            // (bankCategory/baseCurrency/timezone, not the old
+            // 'category'/'Private Sector' typo which silently failed to
+            // reset anything and left the previous bank's category selected
+            // when the modal was reopened).
+            this.onboardForm.reset({
+              plan:     { planId: this.availablePlans[0]?.id ?? '', billingCycle: 'MONTHLY' },
+              identity: { bankCategory: 'PRIVATE_SECTOR', baseCurrency: 'INR', timezone: 'Asia/Kolkata' },
+              contact:  { phoneCode: '+91' }
+            });
+            this.states = []; this.filteredCities = []; this.filteredVillages = [];
+            this.onboardForm.get('contact.stateId')?.disable();
+            this.onboardForm.get('contact.city')?.disable();
+            this.onboardForm.get('contact.village')?.disable();
+            this.cdr.detectChanges();
+          }, 1100);
         }
       });
   }

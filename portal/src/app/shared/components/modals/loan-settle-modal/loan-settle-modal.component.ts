@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { DialogModule } from 'primeng/dialog';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 
@@ -25,7 +26,7 @@ export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
 @Component({
   selector: 'app-loan-settle-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule],
+  imports: [CommonModule, FormsModule, DialogModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './loan-settle-modal.component.html',
 })
@@ -37,6 +38,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
 
   private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
+  private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
 
   loading = false;
@@ -66,7 +68,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.error = m || 'Could not load closure figures.';
+          this.error = m || this.translate.instant('LOAN_SETTLE_MODAL.ERRORS.LOAD_FAILED');
         },
       });
   }
@@ -87,7 +89,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.error = m || 'Could not settle this loan.';
+          this.error = m || this.translate.instant('LOAN_SETTLE_MODAL.ERRORS.SETTLE_FAILED');
         },
       });
   }

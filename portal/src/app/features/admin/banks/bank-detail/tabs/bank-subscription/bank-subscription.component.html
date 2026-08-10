@@ -367,7 +367,7 @@
                 [class.dark:bg-primary-900/20]="selectedBillingCycle === c.value" [class.text-primary-700]="selectedBillingCycle === c.value"
                 [class.dark:text-primary-300]="selectedBillingCycle === c.value" [class.border-slate-200]="selectedBillingCycle !== c.value"
                 [class.dark:border-slate-700]="selectedBillingCycle !== c.value" [class.text-slate-500]="selectedBillingCycle !== c.value">
-          {{ c.label }}
+          {{ c.label | translate }}
         </button>
       </div>
     </div>

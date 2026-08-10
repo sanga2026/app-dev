@@ -127,7 +127,7 @@ export class LoanDetailComponent implements OnInit, OnDestroy {
   private handleError(message: string) {
     this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: message });
     if (this.bankId) {
-        this.router.navigate(['/banks', this.bankId], { queryParams: { tab: 'loans' } });
+        this.router.navigate(['/banks', this.bankId], { queryParams: { tab: 'loansproducts' } });
     } else {
         this.router.navigate(['/dashboard']);
     }
@@ -216,7 +216,7 @@ export class LoanDetailComponent implements OnInit, OnDestroy {
         next: () => {
           this.messageService.add({ severity: 'success', summary: this.translate.instant('LOAN_DETAIL.TOASTS.DELETED_TITLE'), detail: this.translate.instant('LOAN_DETAIL.TOASTS.DELETED') });
           this.showDeleteModal = false;
-          setTimeout(() => this.router.navigate(['/banks', this.bankId], { queryParams: { tab: 'loans' } }), 1000);
+          setTimeout(() => this.router.navigate(['/banks', this.bankId], { queryParams: { tab: 'loansproducts' } }), 1000);
         },
         error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err.error?.message || this.translate.instant('LOAN_DETAIL.TOASTS.DELETE_FAILED') })
       });

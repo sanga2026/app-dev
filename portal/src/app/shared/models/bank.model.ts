@@ -273,4 +273,5 @@ export interface PlatformBillingOverview {
   totalChargedSoFar: number;
   totalProjectedRevenue: number;
   banks: PlatformBankBillingRow[];
+  filteredTotal: number;
 }

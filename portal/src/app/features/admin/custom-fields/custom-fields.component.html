@@ -2,12 +2,12 @@
 
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-bold text-slate-900 dark:text-white">Custom Fields</h1>
-      <p class="text-sm text-slate-400 mt-0.5">Define your institution's own fields for customer records — no code changes needed.</p>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'CUSTOM_FIELDS_MODULE.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5">{{ 'CUSTOM_FIELDS_MODULE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['custom-fields', 'create']">
       <button type="button" (click)="openDialog()" class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> Add Custom Field
+        <i class="pi pi-plus text-xs"></i> {{ 'CUSTOM_FIELDS_MODULE.ADD_BUTTON' | translate }}
       </button>
     </ng-container>
   </div>
@@ -17,7 +17,7 @@
     <div class="relative flex-1">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" [(ngModel)]="searchQuery"
-             placeholder="Search by label or field key..."
+             [placeholder]="'CUSTOM_FIELDS_MODULE.SEARCH_PLACEHOLDER' | translate"
              style="padding-left:2.5rem!important"
              class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
@@ -26,30 +26,30 @@
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> Clear Filters
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
   </div>
 
   <!-- Status + type pills — own row below the search row. -->
   <div *ngIf="!loading()" class="flex items-center gap-4 flex-wrap">
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
       <button *ngFor="let f of statusFilters" type="button" (click)="statusFilter = f.value"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
               [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
               [class.bg-slate-100]="statusFilter !== f.value" [class.dark:bg-slate-800]="statusFilter !== f.value"
               [class.text-slate-500]="statusFilter !== f.value">
-        {{ f.label }}
+        {{ f.label | translate }}
       </button>
     </div>
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Type</span>
+      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'CUSTOM_FIELDS_MODULE.TYPE_LABEL' | translate }}</span>
       <button *ngFor="let t of typeFilters" type="button" (click)="typeFilter = t.value"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
               [class.bg-primary-600]="typeFilter === t.value" [class.text-white]="typeFilter === t.value"
               [class.bg-slate-100]="typeFilter !== t.value" [class.dark:bg-slate-800]="typeFilter !== t.value"
               [class.text-slate-500]="typeFilter !== t.value">
-        {{ t.label }}
+        {{ t.label | translate }}
       </button>
     </div>
   </div>
@@ -58,17 +58,18 @@
 
   <div *ngIf="!loading()" class="card overflow-hidden">
     <div *ngIf="filteredItems().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="filteredItems().length" [total]="items().length"></app-record-count>
+      <app-record-count [loaded]="(filteredItems() | slice:0:visibleCount).length" [total]="filteredItems().length"></app-record-count>
     </div>
+    <div #customFieldsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
-          <th>Label</th>
-          <th>Field Key</th>
-          <th>Type</th>
-          <th>Required</th>
-          <th>Scope</th>
-          <th>Status</th>
+          <th>{{ 'CUSTOM_FIELDS_MODULE.TABLE.LABEL' | translate }}</th>
+          <th>{{ 'CUSTOM_FIELDS_MODULE.TABLE.FIELD_KEY' | translate }}</th>
+          <th>{{ 'CUSTOM_FIELDS_MODULE.TYPE_LABEL' | translate }}</th>
+          <th>{{ 'CUSTOM_FIELDS_MODULE.TABLE.REQUIRED' | translate }}</th>
+          <th>{{ 'CUSTOM_FIELDS_MODULE.TABLE.SCOPE' | translate }}</th>
+          <th>{{ 'COMMON.FILTERS.STATUS' | translate }}</th>
           <th></th>
         </tr>
       </thead>
@@ -76,13 +77,13 @@
         <tr *ngIf="filteredItems().length === 0">
           <td colspan="7" class="py-16 text-center">
             <i class="pi pi-sliders-h text-3xl text-slate-300 block mb-3"></i>
-            <p class="font-bold text-slate-500">No custom fields {{ items().length === 0 ? 'defined yet' : 'match these filters' }}</p>
+            <p class="font-bold text-slate-500">{{ (items().length === 0 ? 'CUSTOM_FIELDS_MODULE.EMPTY_STATE.NONE_DEFINED' : 'CUSTOM_FIELDS_MODULE.EMPTY_STATE.NO_MATCH') | translate }}</p>
           </td>
         </tr>
-        <tr *ngFor="let f of filteredItems()" class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
+        <tr *ngFor="let f of filteredItems() | slice:0:visibleCount" class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
           <td class="font-semibold text-slate-900 dark:text-white">{{ f.label }}</td>
           <td><span class="font-mono text-xs text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">{{ f.fieldKey }}</span></td>
-          <td class="text-slate-500 text-sm">{{ f.dataType }}</td>
+          <td class="text-slate-500 text-sm">{{ dataTypeLabel(f.dataType) }}</td>
           <td>
             <i class="pi" [class.pi-check-circle]="f.isRequired" [class.text-emerald-500]="f.isRequired"
                [class.pi-times-circle]="!f.isRequired" [class.text-slate-300]="!f.isRequired"></i>
@@ -91,7 +92,7 @@
             <span class="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full"
                   [class.bg-primary-50]="f.bankId === null" [class.text-primary-600]="f.bankId === null"
                   [class.bg-slate-100]="f.bankId !== null" [class.text-slate-500]="f.bankId !== null">
-              {{ f.bankId === null ? 'Global' : 'This Bank' }}
+              {{ (f.bankId === null ? 'CUSTOM_FIELDS_MODULE.SCOPE_GLOBAL' : 'CUSTOM_FIELDS_MODULE.SCOPE_BANK') | translate }}
             </span>
           </td>
           <td (click)="$event.stopPropagation()">
@@ -110,7 +111,7 @@
               <span class="text-[10px] font-bold uppercase tracking-widest w-14"
                     [class.text-green-600]="f.isActive" [class.dark:text-green-400]="f.isActive"
                     [class.text-slate-400]="!f.isActive">
-                {{ f.isActive ? 'Active' : 'Inactive' }}
+                {{ (f.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
             </div>
           </td>
@@ -118,7 +119,7 @@
             <div class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <ng-container *appHasPermission="['custom-fields', 'update']">
                 <button type="button" (click)="openDialog(f)" [disabled]="f.bankId === null"
-                        [class.opacity-30]="f.bankId === null" [attr.title]="f.bankId === null ? 'Global templates cannot be edited' : 'Edit'"
+                        [class.opacity-30]="f.bankId === null" [attr.title]="(f.bankId === null ? 'CUSTOM_FIELDS_MODULE.GLOBAL_READONLY_HINT' : 'COMMON.EDIT') | translate"
                         class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
                   <i class="pi pi-pencil text-sm"></i>
                 </button>
@@ -135,6 +136,9 @@
         </tr>
       </tbody>
     </table>
+    <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="customFieldsScrollBox" (scrolled)="loadMoreVisible()"
+         class="min-h-[24px]"></div>
+    </div>
   </div>
 </div>
 
@@ -145,8 +149,8 @@
   <div *ngIf="showDialog" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
       <div>
-        <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ editing ? 'Edit Custom Field' : 'Add Custom Field' }}</h3>
-        <p class="text-xs text-slate-400">Applies to Customer records</p>
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ (editing ? 'CUSTOM_FIELDS_MODULE.EDIT_TITLE' : 'CUSTOM_FIELDS_MODULE.ADD_TITLE') | translate }}</h3>
+        <p class="text-xs text-slate-400">{{ 'CUSTOM_FIELDS_MODULE.APPLIES_TO_CUSTOMER' | translate }}</p>
       </div>
       <button (click)="showDialog = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
         <i class="pi pi-times text-sm"></i>
@@ -155,56 +159,56 @@
 
     <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
       <div class="form-group !mb-0">
-        <label>Label <span class="text-red-500">*</span></label>
-        <input type="text" formControlName="label" placeholder="e.g. Religion" [class.border-red-400]="isInvalid('label')" />
-        <p *ngIf="isInvalid('label')" class="text-xs text-red-500 mt-1">{{ errorMsg('label', 'Label') }}</p>
+        <label>{{ 'CUSTOM_FIELDS_MODULE.LABEL_FIELD' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" formControlName="label" [placeholder]="'CUSTOM_FIELDS_MODULE.LABEL_PLACEHOLDER' | translate" [class.border-red-400]="isInvalid('label')" />
+        <p *ngIf="isInvalid('label')" class="text-xs text-red-500 mt-1">{{ errorMsg('label', ('CUSTOM_FIELDS_MODULE.LABEL_FIELD' | translate)) }}</p>
       </div>
 
       <div class="grid grid-cols-2 gap-4">
         <div class="form-group !mb-0">
-          <label>Field Key <span class="text-red-500">*</span> <span class="text-[10px] text-slate-400 font-normal">machine name</span></label>
+          <label>{{ 'CUSTOM_FIELDS_MODULE.FIELD_KEY' | translate }} <span class="text-red-500">*</span> <span class="text-[10px] text-slate-400 font-normal">{{ 'CUSTOM_FIELDS_MODULE.MACHINE_NAME_HINT' | translate }}</span></label>
           <input type="text" formControlName="fieldKey" placeholder="religion" [attr.readonly]="!!editing ? true : null"
                  [class.!opacity-50]="!!editing" [class.border-red-400]="isInvalid('fieldKey')" />
           <p *ngIf="isInvalid('fieldKey')" class="text-xs text-red-500 mt-1">
-            {{ form.get('fieldKey')?.errors?.['required'] ? errorMsg('fieldKey', 'Field Key') : 'Must start with a letter and contain only letters, numbers, and underscores' }}
+            {{ form.get('fieldKey')?.errors?.['required'] ? errorMsg('fieldKey', ('CUSTOM_FIELDS_MODULE.FIELD_KEY' | translate)) : ('CUSTOM_FIELDS_MODULE.FIELD_KEY_PATTERN_HINT' | translate) }}
           </p>
         </div>
         <div class="form-group !mb-0">
-          <label>Type <span class="text-red-500">*</span></label>
+          <label>{{ 'CUSTOM_FIELDS_MODULE.TYPE_LABEL' | translate }} <span class="text-red-500">*</span></label>
           <select formControlName="dataType" [attr.disabled]="!!editing ? true : null" (change)="onTypeChange()">
-            <option value="TEXT">Text</option>
-            <option value="NUMBER">Number</option>
-            <option value="BOOLEAN">Yes / No</option>
-            <option value="DATE">Date</option>
-            <option value="SELECT">Dropdown</option>
+            <option value="TEXT">{{ 'CUSTOM_FIELDS_MODULE.TYPES.TEXT' | translate }}</option>
+            <option value="NUMBER">{{ 'CUSTOM_FIELDS_MODULE.TYPES.NUMBER' | translate }}</option>
+            <option value="BOOLEAN">{{ 'CUSTOM_FIELDS_MODULE.TYPES.BOOLEAN' | translate }}</option>
+            <option value="DATE">{{ 'CUSTOM_FIELDS_MODULE.TYPES.DATE' | translate }}</option>
+            <option value="SELECT">{{ 'CUSTOM_FIELDS_MODULE.TYPES.SELECT' | translate }}</option>
           </select>
         </div>
       </div>
 
       <!-- TEXT: optional regex -->
       <div class="form-group !mb-0" *ngIf="form.value.dataType === 'TEXT'">
-        <label>Validation Pattern <span class="text-[10px] text-slate-400 font-normal">optional regex</span></label>
+        <label>{{ 'CUSTOM_FIELDS_MODULE.VALIDATION_PATTERN' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'CUSTOM_FIELDS_MODULE.OPTIONAL_REGEX_HINT' | translate }}</span></label>
         <input type="text" formControlName="validationRegex" placeholder="^[A-Za-z ]+$" />
       </div>
 
       <!-- NUMBER: min/max -->
       <div class="grid grid-cols-2 gap-4" *ngIf="form.value.dataType === 'NUMBER'">
         <div class="form-group !mb-0">
-          <label>Min Value</label>
+          <label>{{ 'CUSTOM_FIELDS_MODULE.MIN_VALUE' | translate }}</label>
           <input type="number" formControlName="minValue" />
         </div>
         <div class="form-group !mb-0">
-          <label>Max Value</label>
+          <label>{{ 'CUSTOM_FIELDS_MODULE.MAX_VALUE' | translate }}</label>
           <input type="number" formControlName="maxValue" />
         </div>
       </div>
 
       <!-- SELECT: options editor -->
       <div *ngIf="form.value.dataType === 'SELECT'" class="space-y-2">
-        <label>Options <span class="text-red-500">*</span></label>
+        <label>{{ 'CUSTOM_FIELDS_MODULE.OPTIONS' | translate }} <span class="text-red-500">*</span></label>
         <div formArrayName="options" class="space-y-2">
           <div *ngFor="let opt of optionsArray.controls; let i = index" [formGroupName]="i" class="flex gap-2">
-            <input type="text" [formControl]="optCtrl(i,'label')" placeholder="Label" class="flex-1" />
+            <input type="text" [formControl]="optCtrl(i,'label')" [placeholder]="'CUSTOM_FIELDS_MODULE.LABEL_FIELD' | translate" class="flex-1" />
             <input type="text" [formControl]="optCtrl(i,'value')" placeholder="value" class="flex-1" />
             <button type="button" (click)="removeOption(i)" class="btn-ghost btn-icon w-9 h-9 rounded-lg text-slate-400 hover:text-red-500">
               <i class="pi pi-trash text-xs"></i>
@@ -212,24 +216,24 @@
           </div>
         </div>
         <button type="button" (click)="addOption()" class="btn-secondary px-3 py-1.5 text-xs gap-1.5">
-          <i class="pi pi-plus text-[10px]"></i> Add Option
+          <i class="pi pi-plus text-[10px]"></i> {{ 'CUSTOM_FIELDS_MODULE.ADD_OPTION' | translate }}
         </button>
       </div>
 
       <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
         <p-inputSwitch formControlName="isRequired"></p-inputSwitch>
         <div>
-          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">Required</p>
-          <p class="text-[11px] text-slate-400">Customers cannot be saved without this field</p>
+          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'CUSTOM_FIELDS_MODULE.TABLE.REQUIRED' | translate }}</p>
+          <p class="text-[11px] text-slate-400">{{ 'CUSTOM_FIELDS_MODULE.REQUIRED_HINT' | translate }}</p>
         </div>
       </div>
 
       <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">Cancel</button>
+        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
         <button type="submit" [disabled]="saving() || form.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
           <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
           <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-          {{ saving() ? 'Saving...' : 'Save Field' }}
+          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'CUSTOM_FIELDS_MODULE.SAVE_FIELD') | translate }}
         </button>
       </div>
     </form>
@@ -239,21 +243,20 @@
 <app-confirm-modal
   [(visible)]="showDeleteModal"
   [isProcessing]="deleting()"
-  title="Delete Custom Field?"
-  confirmText="Delete"
-  processingText="Deleting..."
+  [title]="'CUSTOM_FIELDS_MODULE.DELETE_CONFIRM_TITLE' | translate"
+  [confirmText]="'COMMON.DELETE' | translate"
+  [processingText]="'CUSTOM_FIELDS_MODULE.DELETING' | translate"
   (confirm)="executeDelete()">
-  Are you sure you want to delete <strong>{{ deletingItem?.label }}</strong>?
-  Existing customer records will keep this value in their data, but it will no longer be editable or validated.
+  <span [innerHTML]="'CUSTOM_FIELDS_MODULE.DELETE_CONFIRM_BODY' | translate: { name: deletingItem?.label }"></span>
 </app-confirm-modal>
 
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Disable Field?' : 'Enable Field?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Disable' : 'Yes, Enable'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'CUSTOM_FIELDS_MODULE.DISABLE_CONFIRM_TITLE' : 'CUSTOM_FIELDS_MODULE.ENABLE_CONFIRM_TITLE') | translate"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_CONFIRM' : 'ROLES_MODULE.CONFIRM.ENABLE_CONFIRM') | translate"
+  [processingText]="'COMMON.ACTIONS.SAVING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'disable' : 'enable' }} <strong>{{ pendingStatusToggle?.label }}</strong>?
+  <span [innerHTML]="(pendingStatusToggle?.isActive ? 'CUSTOM_FIELDS_MODULE.DISABLE_CONFIRM_BODY' : 'CUSTOM_FIELDS_MODULE.ENABLE_CONFIRM_BODY') | translate: { name: pendingStatusToggle?.label }"></span>
 </app-confirm-modal>

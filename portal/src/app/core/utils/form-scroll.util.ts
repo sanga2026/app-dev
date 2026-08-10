@@ -29,3 +29,13 @@ export function scrollToFirstInvalidField(container: HTMLElement | null | undefi
   // page doesn't jump again right as it settles.
   if (focusable) setTimeout(() => focusable.focus(), 300);
 }
+
+/**
+ * Resets a scrollable container to its top — used when a multi-step modal
+ * advances to a new step, so the next step always opens at its own top
+ * (matching where its first field is) instead of carrying over whatever
+ * scroll position the previous, possibly longer, step was left at.
+ */
+export function scrollContainerToTop(container: HTMLElement | null | undefined): void {
+  container?.scrollTo({ top: 0, behavior: 'auto' });
+}

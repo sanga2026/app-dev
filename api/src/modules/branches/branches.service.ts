@@ -14,8 +14,13 @@ import { BanksService } from '../banks/banks.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { AccountEntity } from '../accounting/entities/account.entity';
+import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { NumberRangeService } from '../number-ranges/number-range.service';
-import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
+import {
+  getErrorMessage,
+  parseDuplicateKeyMessage,
+} from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { RecordLockService } from '../record-locks/record-lock.service';
 
@@ -32,21 +37,59 @@ export class BranchesService {
     private readonly accountRepo: Repository<AccountEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
+    @InjectRepository(LoanApplicationEntity)
+    private readonly loanApplicationRepo: Repository<LoanApplicationEntity>,
     private readonly bankService: BanksService,
     private readonly nrService: NumberRangeService,
     private readonly recordLockService: RecordLockService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
-  /**
-   * 🚀 CREATE: Onboards a new branch
-   */
+  // 403s aren't in the global exception filter's NOTEWORTHY_4XX set
+  // ({408,409,422,429}), so a cross-tenant branch access attempt is
+  // otherwise invisible outside this process's own console — same gap
+  // already closed on BanksService.findOne(). Never throws itself.
+  private logTenantBypass(user: UserEntity, bankId: string, operation: string) {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: `Tenant bypass attempt: user tried to access branches outside their own institution.`,
+        operation,
+        bankId: user.bankId ?? null,
+        userId: user.id,
+        statusCode: 403,
+        context: { attemptedBankId: bankId },
+      })
+      .catch(() => {});
+  }
+
+  private assertBankAccessLogged(
+    user: UserEntity,
+    bankId: string,
+    context: string,
+    operation: string,
+  ) {
+    try {
+      TenantScope.assertBankAccess(user, bankId, context);
+    } catch (error) {
+      this.logTenantBypass(user, bankId, operation);
+      throw error;
+    }
+  }
+
   /**
    * 🚀 CREATE: Onboards a new branch with Auto-Generated Branch Code
    */
   async create(bankId: string, dto: any, user: UserEntity) {
     try {
       // 🛡️ 1. TENANT RESOLUTION & RBAC
-      TenantScope.assertBankAccess(user, bankId, 'the requested bank context');
+      this.assertBankAccessLogged(
+        user,
+        bankId,
+        'the requested bank context',
+        'BranchesService.create',
+      );
 
       // 🛡️ 2. PARENT BANK VALIDATION
       const bankResult = await this.bankService.findOne(bankId);
@@ -175,7 +218,15 @@ export class BranchesService {
 
       if (error.code === '23505') {
         throw new ConflictException(
-          `Identity Conflict: A branch with this IFSC or Branch Code already exists.`,
+          parseDuplicateKeyMessage(
+            error,
+            {
+              slug: 'Branch Name',
+              ifsc: 'IFSC Code',
+              branchCode: 'Branch Code',
+            },
+            'Identity Conflict: A branch with this Name, IFSC or Branch Code already exists.',
+          ),
         );
       }
 
@@ -192,10 +243,11 @@ export class BranchesService {
   async findOne(bankId: string, identifier: string, user: UserEntity) {
     try {
       // 1. 🔒 IAM SECURITY: Verify authorization for this bankId
-      TenantScope.assertBankAccess(
+      this.assertBankAccessLogged(
         user,
         bankId,
         'branches for this institution',
+        'BranchesService.findOne',
       );
 
       const isUuid =
@@ -247,10 +299,11 @@ export class BranchesService {
   ) {
     try {
       // 1. SECURITY: Cross-Tenant Validation
-      TenantScope.assertBankAccess(
+      this.assertBankAccessLogged(
         user,
         bankId,
         'branches for another institution',
+        'BranchesService.findAllByBank',
       );
 
       // 2. 🚀 BUILD SEARCH CRITERIA
@@ -279,7 +332,11 @@ export class BranchesService {
         where: whereClause,
         take: query.limit,
         skip: query.offset,
-        order: { name: 'ASC' }, // Sort alphabetically by branch name
+        // Newest-first, matching every other primary record list app-wide
+        // (Banks, Users, Customers, Transactions, etc. all order by
+        // createdAt DESC) — alphabetical sort buried freshly-onboarded
+        // branches wherever their name happened to land lexicographically.
+        order: { createdAt: 'DESC' },
       });
 
       return {
@@ -340,7 +397,7 @@ export class BranchesService {
       }
 
       const [branches, total] = await qb
-        .orderBy('branch.name', 'ASC')
+        .orderBy('branch.createdAt', 'DESC')
         .take(query.limit)
         .skip(query.offset)
         .getManyAndCount();
@@ -371,8 +428,15 @@ export class BranchesService {
       branch.name,
     );
 
-    // 🛡️ REFINED IMMUTABILITY CHECK
-    const immutableFields = ['slug', 'branchCode', 'bankId', 'ifsc'];
+    // 🛡️ REFINED IMMUTABILITY CHECK — only bankId/ifsc actually need a
+    // runtime compare here. slug and branchCode are never client-settable
+    // at all (neither exists on CreateBranchDto/UpdateBranchDto — slug is
+    // always server-generated in create() above, branchCode always comes
+    // from NumberRangeService), so a request touching either is already
+    // rejected at the DTO-validation layer (forbidNonWhitelisted) before
+    // this method ever runs — listing them here would be misleading, not
+    // extra protection.
+    const immutableFields = ['bankId', 'ifsc'];
     const illegal = immutableFields.filter((field) => {
       const newValue = dto[field];
       if (newValue === undefined) return false;
@@ -385,6 +449,20 @@ export class BranchesService {
     });
 
     if (illegal.length > 0) {
+      // 400s aren't in the global exception filter's NOTEWORTHY_4XX set
+      // either — same reasoning as the tenant-bypass log above.
+      this.systemLogging
+        .logError({
+          severity: 'WARNING',
+          category: 'BUSINESS_LOGIC',
+          message: `Attempt to change immutable branch field(s): ${illegal.join(', ')}.`,
+          operation: 'BranchesService.update',
+          bankId,
+          userId: user.id,
+          statusCode: 400,
+          context: { branchId, fields: illegal },
+        })
+        .catch(() => {});
       throw new BadRequestException(
         `Security Violation: Core identifiers (${illegal.join(', ')}) are immutable.`,
       );
@@ -516,16 +594,24 @@ export class BranchesService {
    * up front with a specific, actionable message before attempting the
    * delete, rather than letting the DB's FK constraints surface as an
    * opaque 500 (which told the caller nothing about WHAT was blocking it).
+   *
+   * Soft-delete, matching BanksService.remove() — deletedBy/deletedAt are
+   * plain save()'d together (not softRemove(), which issues a targeted
+   * UPDATE that only touches deletedAt and silently drops deletedBy). Every
+   * existing find()/findOne() call already excludes soft-deleted rows
+   * automatically (deletedAt is a real @DeleteDateColumn), so no other
+   * query in this service needed to change.
    */
   async delete(bankId: string, branchId: string, user: UserEntity) {
     const result = await this.findOne(bankId, branchId, user);
 
-    const [customerCount, accountCount, staffCount, childBranchCount] =
+    const [customerCount, accountCount, staffCount, childBranchCount, loanCount] =
       await Promise.all([
         this.customerRepo.count({ where: { branchId } }),
         this.accountRepo.count({ where: { branchId } }),
         this.userRepo.count({ where: { branchId } }),
         this.branchRepo.count({ where: { parentBranchId: branchId } }),
+        this.loanApplicationRepo.count({ where: { branchId } }),
       ]);
 
     if (customerCount > 0) {
@@ -548,19 +634,22 @@ export class BranchesService {
         `Cannot delete this branch — ${childBranchCount} branch(es) report to it as their parent. Reassign them first.`,
       );
     }
+    if (loanCount > 0) {
+      throw new ConflictException(
+        `Cannot delete this branch — ${loanCount} loan application(s) are on record here. Transfer or close them first.`,
+      );
+    }
 
     try {
-      await this.branchRepo.remove(result.data);
+      const branch = result.data;
+      branch.deletedBy = user.id;
+      branch.deletedAt = new Date();
+      await this.branchRepo.save(branch);
       this.logger.log(
-        `[BRANCH_DELETED] Branch ${branchId} removed by ${user.email}`,
+        `[BRANCH_DELETED] Branch ${branchId} soft-deleted by ${user.email}`,
       );
-      return { success: true, message: 'Branch permanently deleted.' };
+      return { success: true, message: 'Branch deleted successfully.' };
     } catch (error: any) {
-      if (error?.code === '23503') {
-        throw new ConflictException(
-          'Cannot delete this branch — other records still reference it.',
-        );
-      }
       this.logger.error(`[BRANCH_DELETE_ERROR]: ${getErrorMessage(error)}`);
       throw new InternalServerErrorException('Failed to delete branch.');
     }

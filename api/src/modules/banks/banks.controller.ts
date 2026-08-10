@@ -16,6 +16,7 @@ import {
   BadRequestException,
   ParseUUIDPipe,
   ParseBoolPipe,
+  ParseEnumPipe,
   DefaultValuePipe,
   ParseIntPipe,
   UseInterceptors,
@@ -25,6 +26,7 @@ import {
   Delete,
 } from '@nestjs/common';
 import { BanksService } from './banks.service';
+import { BankDeploymentStatus } from './entities/bank.entity';
 import { BankSubscriptionService } from './bank-subscription.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -81,6 +83,11 @@ export class BanksController {
     @Query('search') search?: string,
     @Query('isActive', new ParseBoolPipe({ optional: true }))
     isActive?: boolean,
+    @Query(
+      'deploymentStatus',
+      new ParseEnumPipe(BankDeploymentStatus, { optional: true }),
+    )
+    deploymentStatus?: BankDeploymentStatus,
   ) {
     return await this.bankService.findAll(
       limit,
@@ -88,6 +95,7 @@ export class BanksController {
       user,
       search,
       isActive,
+      deploymentStatus,
     );
   }
 
@@ -106,13 +114,22 @@ export class BanksController {
     summary:
       'Platform-wide billing rollup across every bank (platform staff only)',
   })
-  async getPlatformBillingOverview(@CurrentUser() user: UserEntity) {
+  async getPlatformBillingOverview(
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('search') search?: string,
+  ) {
     if (!TenantScope.isPlatformUser(user)) {
       throw new ForbiddenException(
         'Only platform staff can view the platform-wide billing overview.',
       );
     }
-    const data = await this.subscriptionService.getPlatformBillingOverview();
+    const data = await this.subscriptionService.getPlatformBillingOverview(
+      limit,
+      offset,
+      search,
+    );
     return { success: true, data };
   }
 
@@ -139,15 +156,15 @@ export class BanksController {
     @Body() dto: UpdateBankDto,
     @CurrentUser() user: UserEntity,
   ) {
-    const isPlatform = TenantScope.isPlatformUser(user);
+    // Regulatory identifiers (IFSC/GSTIN/PAN/CIN/RBI license/base currency/
+    // timezone/sector category) are immutable for EVERY caller, platform
+    // staff included — see BanksService.update()'s `immutableFields` check,
+    // which is the sole enforcement point (no platform-user exemption
+    // exists there, intentionally, so there's nothing for this controller
+    // to strip pre-emptively for non-platform callers either).
     const targetBankId = TenantScope.resolveBankScope(user, id);
     if (!targetBankId)
       throw new BadRequestException('Bank identification failed.');
-    if (!isPlatform) {
-      (['ifscPrefix', 'taxIdentifier'] as (keyof UpdateBankDto)[]).forEach(
-        (f) => delete dto[f],
-      );
-    }
     return await this.bankService.update(targetBankId, dto, user);
   }
 

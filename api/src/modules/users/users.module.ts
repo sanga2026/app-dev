@@ -10,6 +10,7 @@ import { BranchEntity } from '../branches/entities/branch.entity';
 import { LoanApprovalLimitEntity } from '../loans/entities/loan-approval-limit.entity';
 import { AuditModule } from '../audit/audit.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
+import { PlatformLanguageModule } from '../platform-languages/platform-language.module';
 
 @Module({
   // 1. Register the User Entity for TypeORM
@@ -26,6 +27,7 @@ import { RecordLockModule } from '../record-locks/record-lock.module';
     BranchesModule,
     AuditModule,
     RecordLockModule,
+    PlatformLanguageModule,
   ],
 
   // 2. Register the Controller to handle HTTP requests

@@ -162,7 +162,7 @@
                   [class.dark:bg-primary-900/20]="isCycleSelected(c)" [class.text-primary-700]="isCycleSelected(c)"
                   [class.dark:text-primary-300]="isCycleSelected(c)" [class.border-slate-200]="!isCycleSelected(c)"
                   [class.dark:border-slate-700]="!isCycleSelected(c)" [class.text-slate-500]="!isCycleSelected(c)">
-            {{ c | titlecase }}
+            {{ cycleLabel(c) | translate }}
           </button>
         </div>
         <p class="text-[11px] text-slate-400 mt-2">{{ 'PROMOTIONS.FORM.CYCLES_HINT' | translate }}</p>

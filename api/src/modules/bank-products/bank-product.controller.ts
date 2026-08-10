@@ -87,6 +87,11 @@ export class BankProductController {
     @Param('productId', ParseUUIDPipe) productId: string,
     @CurrentUser() user: UserEntity,
   ) {
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      'bank products for this institution',
+    );
     return await this.bankProductService.getProduct(productId, user);
   }
 
@@ -98,6 +103,11 @@ export class BankProductController {
     @Body() dto: UpdateBankProductDto,
     @CurrentUser() user: UserEntity,
   ) {
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      'bank products for this institution',
+    );
     if (Object.keys(dto).length === 0)
       throw new BadRequestException('Request body empty.');
     return await this.bankProductService.updateProduct(productId, dto, user);
@@ -111,6 +121,11 @@ export class BankProductController {
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
   ) {
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      'bank products for this institution',
+    );
     return await this.bankProductService.toggleProductStatus(
       productId,
       isActive,
@@ -125,6 +140,11 @@ export class BankProductController {
     @Param('productId', ParseUUIDPipe) productId: string,
     @CurrentUser() user: UserEntity,
   ) {
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      'bank products for this institution',
+    );
     return await this.bankProductService.deleteProduct(productId, user);
   }
 }

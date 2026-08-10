@@ -64,6 +64,13 @@ export class CurrenciesController {
     return this.service.toggleStatus(code);
   }
 
+  @Delete(':code/labels/:langCode')
+  @RequirePermissions('currencies', 'update')
+  @ApiOperation({ summary: "Remove one language's name from a currency, leaving the others untouched" })
+  removeLabel(@Param('code') code: string, @Param('langCode') langCode: string) {
+    return this.service.removeLabel(code, langCode);
+  }
+
   @Delete(':code')
   @RequirePermissions('currencies', 'delete')
   @ApiOperation({ summary: 'Delete currency' })

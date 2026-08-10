@@ -7,7 +7,7 @@ import {
   IsEnum,
   Matches,
 } from 'class-validator';
-import { PartialType, OmitType } from '@nestjs/swagger';
+import { PartialType } from '@nestjs/swagger';
 import { DocumentCategory } from '../entities/document-type.entity';
 
 // ==========================================
@@ -62,10 +62,18 @@ export class CreateDocumentTypeDto {
 // ==========================================
 // 2. UPDATE DTO
 // ==========================================
-// We explicitly omit 'id' because the primary key should NEVER be updated.
-export class UpdateDocumentTypeDto extends PartialType(
-  OmitType(CreateDocumentTypeDto, ['id'] as const),
-) {}
+/**
+ * PartialType clones every field on CreateDocumentTypeDto and makes it
+ * optional — deliberately NOT OmitType(['id']). Under this app's global
+ * ValidationPipe({forbidNonWhitelisted: true}), omitting a field from the
+ * DTO doesn't just make it "not checkable" — it makes the whole request get
+ * REJECTED the instant that field is present at all (e.g. a form resending
+ * its full loaded object, id included), before it ever reaches
+ * DocumentTypeService.update()'s own immutability check. See
+ * UpdateCustomerDto/UpdateBranchDto/UpdateBankProductDto for the identical
+ * fix already applied elsewhere this session.
+ */
+export class UpdateDocumentTypeDto extends PartialType(CreateDocumentTypeDto) {}
 
 // ==========================================
 // 3. STATUS TOGGLE DTO

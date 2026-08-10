@@ -10,12 +10,12 @@
 
 <!-- Page content -->
 <div *ngIf="!isLoading && customer"
-     class="mx-auto animate-fade-in-up space-y-5 max-w-[1600px]">
+     class="mx-auto stagger space-y-5 max-w-[1600px]">
 
   <app-back-button [fallback]="viewerIsBranchScoped ? ['/branch/customers'] : ['/banks', bankId, 'branches', branchId]"></app-back-button>
 
   <!-- Header card -->
-  <div class="card p-5">
+  <div class="card p-5 animate-fade-in-up">
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
 
       <!-- Left: avatar + name + CIF -->
@@ -32,7 +32,7 @@
               {{ customer.middleName ? customer.middleName + ' ' : '' }}{{ customer.lastName }}
             </h1>
             <span class="badge" [class]="getCategoryBadge(customer.customerCategory)">
-              {{ 'DROPDOWN_VALUES.CATEGORIES.' + (customer.customerCategory || 'PUBLIC') | translate }}
+              {{ categoryLabel(customer.customerCategory) }}
             </span>
             <span class="badge" [class]="getKycBadge(customer.kycStatus)">
               {{ 'COMMON.KYC_STATUS.' + customer.kycStatus | translate }}
@@ -45,11 +45,13 @@
           <div class="flex items-center gap-4 mt-1.5 flex-wrap">
             <span class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <i class="pi pi-hashtag text-[10px]"></i>
-              CIF: <span class="font-mono font-bold text-slate-800 dark:text-slate-200 ml-1">{{ customer.customerNumber }}</span>
+              {{ 'CUSTOMER_DETAIL.HEADER.CIF' | translate }}: <span class="font-mono font-bold text-slate-800 dark:text-slate-200 ml-1">{{ customer.customerNumber }}</span>
+              <app-copy-button [value]="customer.customerNumber" [label]="'CUSTOMER_DETAIL.HEADER.CIF' | translate"></app-copy-button>
             </span>
             <span *ngIf="customer.governmentId" class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <i class="pi pi-id-card text-[10px]"></i>
-              {{ customer.governmentIdType }}: <span class="font-mono font-bold text-slate-800 dark:text-slate-200 ml-1">{{ customer.governmentId }}</span>
+              {{ docTypeLabel(customer.governmentIdType) }}: <span class="font-mono font-bold text-slate-800 dark:text-slate-200 ml-1">{{ customer.governmentId }}</span>
+              <app-copy-button [value]="customer.governmentId" [label]="docTypeLabel(customer.governmentIdType)"></app-copy-button>
             </span>
           </div>
           <p *ngIf="customer.kycStatus === 'REJECTED' && customer.kycRejectionReason"
@@ -70,17 +72,17 @@
         <ng-container *appHasPermission="['customers', 'update']">
           <button *ngIf="!isEditing" type="button" (click)="toggleEditMode()"
                   class="btn-primary px-4 py-2 text-sm gap-1.5">
-            <i class="pi pi-pencil text-xs"></i> Edit Profile
+            <i class="pi pi-pencil text-xs"></i> {{ 'CUSTOMER_DETAIL.PROFILE.EDIT_BTN' | translate }}
           </button>
           <button *ngIf="isEditing" type="button" (click)="cancelEdit()"
                   [disabled]="isSaving" class="btn-secondary px-4 py-2 text-sm">
-            Cancel
+            {{ 'COMMON.ACTIONS.CANCEL' | translate }}
           </button>
           <button *ngIf="isEditing" type="button" (click)="saveDetails()"
                   [disabled]="isSaving" class="btn-primary px-4 py-2 text-sm gap-2">
             <i *ngIf="isSaving" class="pi pi-spin pi-spinner text-xs"></i>
             <i *ngIf="!isSaving" class="pi pi-check text-xs"></i>
-            {{ isSaving ? 'Saving...' : 'Save Changes' }}
+            {{ (isSaving ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_DETAIL.HEADER.SAVE_CHANGES') | translate }}
           </button>
         </ng-container>
 
@@ -101,7 +103,7 @@
         <ng-container *appHasPermission="['customers', 'delete']">
           <button *ngIf="!isEditing" type="button" (click)="confirmDelete()"
                   class="btn-danger px-4 py-2 text-sm gap-1.5">
-            <i class="pi pi-trash text-xs"></i> Delete
+            <i class="pi pi-trash text-xs"></i> {{ 'COMMON.ACTIONS.DELETE' | translate }}
           </button>
         </ng-container>
       </div>
@@ -109,7 +111,7 @@
   </div>
 
   <!-- Tab navigation -->
-  <div class="border-b border-slate-200 dark:border-slate-800">
+  <div class="border-b border-slate-200 dark:border-slate-800 animate-fade-in-up">
     <nav class="flex items-center overflow-x-auto gap-1 px-1">
       <button *ngFor="let tab of customerTabs" (click)="setTab(tab.id)" type="button"
               class="relative whitespace-nowrap font-semibold transition-all duration-200
@@ -120,13 +122,13 @@
               [class.text-slate-500]="activeTab !== tab.id"
               [class.border-transparent]="activeTab !== tab.id">
         <i class="pi {{ tab.icon }} text-sm"></i>
-        {{ tab.label }}
+        {{ tab.label | translate }}
       </button>
     </nav>
   </div>
 
   <!-- Tab content -->
-  <div class="card min-h-[500px] p-6">
+  <div class="card min-h-[500px] p-6 animate-fade-in-up">
 
     <!-- ══ PROFILE TAB ═══════════════════════════════════════════════════ -->
     <ng-container *ngIf="activeTab === 'profile'">
@@ -184,11 +186,11 @@
             </div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'CUSTOMER_DETAIL.PROFILE.GENDER' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.gender || '—' }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ genderLabel(customer.gender) }}</p>
             </div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'CUSTOMER_DETAIL.PROFILE.MARITAL' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.maritalStatus || '—' }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ maritalStatusLabel(customer.maritalStatus) }}</p>
             </div>
           </div>
         </div>
@@ -236,7 +238,7 @@
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Document Type</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.governmentIdType || '—' }}</p>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ docTypeLabel(customer.governmentIdType) || '—' }}</p>
             </div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Document Number</p>
@@ -364,7 +366,7 @@
                 <input type="text" formControlName="guardianName" maxlength="150" />
               </div>
               <div class="form-group">
-                <label>Date of Birth <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.DOB_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <input type="date" formControlName="dateOfBirth"
                        [class.border-red-400]="isInvalid('dateOfBirth')" />
                 <p *ngIf="isInvalid('dateOfBirth')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -376,20 +378,14 @@
             <div class="grid grid-cols-4 gap-3">
               <div class="form-group">
                 <label>Gender <span class="text-red-500">*</span></label>
-                <select formControlName="gender" [class.border-red-400]="isInvalid('gender')">
-                  <option value="">Select</option>
-                  <option *ngFor="let g of genders" [value]="g.value">{{ g.label | translate }}</option>
-                </select>
+                <app-search-select formControlName="gender" [options]="genders" [class.border-red-400]="isInvalid('gender')"></app-search-select>
                 <p *ngIf="isInvalid('gender')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('gender', 'Gender') }}
                 </p>
               </div>
               <div class="form-group">
                 <label>Marital Status <span class="text-red-500">*</span></label>
-                <select formControlName="maritalStatus" [class.border-red-400]="isInvalid('maritalStatus')">
-                  <option value="">Select</option>
-                  <option *ngFor="let m of maritalStatuses" [value]="m.value">{{ m.label | translate }}</option>
-                </select>
+                <app-search-select formControlName="maritalStatus" [options]="maritalStatuses" [class.border-red-400]="isInvalid('maritalStatus')"></app-search-select>
                 <p *ngIf="isInvalid('maritalStatus')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('maritalStatus', 'Marital Status') }}
                 </p>
@@ -400,11 +396,10 @@
               </div>
               <div class="form-group">
                 <label>Category <span class="text-red-500">*</span></label>
-                <select formControlName="customerCategory">
-                  <option *ngFor="let cat of categories" [value]="cat.value">
-                    {{ 'DROPDOWN_VALUES.CATEGORIES.' + cat.value | translate }}
-                  </option>
-                </select>
+                <app-search-select formControlName="customerCategory" [options]="categories" [class.border-red-400]="isInvalid('customerCategory')"></app-search-select>
+                <p *ngIf="isInvalid('customerCategory')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('customerCategory', 'Category') }}
+                </p>
               </div>
             </div>
           </div>
@@ -472,48 +467,32 @@
             <div class="grid grid-cols-2 gap-3 mb-3">
               <div class="form-group">
                 <label>Country <span class="text-red-500">*</span></label>
-                <select formControlName="countryCode"
-                        (change)="onCountryChange($any($event.target).value)"
-                        [class.border-red-400]="isInvalid('countryCode')">
-                  <option value="">{{ isLoadingCountries ? 'Loading...' : 'Select Country' }}</option>
-                  <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
-                </select>
+                <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
+                        [class.border-red-400]="isInvalid('countryCode')"></app-search-select>
                 <p *ngIf="isInvalid('countryCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'Country') }}
                 </p>
               </div>
               <div class="form-group">
                 <label>State <span class="text-red-500">*</span></label>
-                <select formControlName="stateId"
-                        (change)="onStateChange($any($event.target).value)"
-                        [class.border-red-400]="isInvalid('stateId')">
-                  <option value="">{{ isLoadingStates ? 'Loading...' : 'Select State' }}</option>
-                  <option *ngFor="let s of states" [value]="s.id">{{ s.name }}</option>
-                </select>
+                <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
+                        [class.border-red-400]="isInvalid('stateId')"></app-search-select>
                 <p *ngIf="isInvalid('stateId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'State') }}
                 </p>
               </div>
               <div class="form-group">
                 <label>Town / City <span class="text-red-500">*</span></label>
-                <select formControlName="townId"
-                        (change)="onTownChange($any($event.target).value)"
-                        [class.border-red-400]="isInvalid('townId')">
-                  <option value="">{{ isLoadingTowns ? 'Loading...' : 'Select Town' }}</option>
-                  <option *ngFor="let t of towns" [value]="t.id">{{ t.name }}</option>
-                </select>
+                <app-search-select formControlName="townId" [options]="townOptions" [loading]="isLoadingTowns"
+                        [class.border-red-400]="isInvalid('townId')"></app-search-select>
                 <p *ngIf="isInvalid('townId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('townId', 'Town / City') }}
                 </p>
               </div>
               <div class="form-group">
                 <label>Village / Locality <span class="text-red-500">*</span></label>
-                <select formControlName="villageId"
-                        (change)="onVillageChange($any($event.target).value)"
-                        [class.border-red-400]="isInvalid('villageId')">
-                  <option value="">{{ isLoadingVillages ? 'Loading...' : 'Select Village' }}</option>
-                  <option *ngFor="let v of villages" [value]="v.id">{{ v.name }}</option>
-                </select>
+                <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
+                        [class.border-red-400]="isInvalid('villageId')"></app-search-select>
                 <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('villageId', 'Village / Locality') }}
                 </p>
@@ -538,9 +517,9 @@
 
     </ng-container>
 
-    <!-- ══ Coming soon tabs ══════════════════════════════════════════════ -->
     <ng-container *ngIf="activeTab === 'accounts'">
       <app-customer-accounts
+        class="block animate-fade-in-up"
         [bankId]="bankId"
         [branchId]="branchId"
         [customerId]="customerId"
@@ -550,6 +529,7 @@
 
     <ng-container *ngIf="activeTab === 'loans'">
       <app-customer-accounts
+        class="block animate-fade-in-up"
         [bankId]="bankId"
         [branchId]="branchId"
         [customerId]="customerId"
@@ -559,6 +539,7 @@
 
     <ng-container *ngIf="activeTab === 'transactions'">
       <app-customer-transactions
+        class="block animate-fade-in-up"
         [bankId]="bankId"
         [branchId]="branchId"
         [customerId]="customerId">

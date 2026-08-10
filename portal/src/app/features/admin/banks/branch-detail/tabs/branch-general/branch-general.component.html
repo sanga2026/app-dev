@@ -61,7 +61,7 @@
           </div>
           <div>
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.TYPE' | translate }}</p>
-            <p class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ getBranchTypeLabel(branch?.branchType) | translate }}</p>
+            <p class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ getBranchTypeLabel(branch?.branchType) }}</p>
           </div>
           <div class="md:col-span-4 border-t border-slate-100 dark:border-slate-800"></div>
           <div>
@@ -70,7 +70,10 @@
           </div>
           <div>
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.IFSC' | translate }}</p>
-            <p class="text-sm font-bold text-slate-900 dark:text-white font-mono">{{ branch?.ifsc }}</p>
+            <p class="text-sm font-bold text-slate-900 dark:text-white font-mono inline-flex items-center gap-1.5">
+              {{ branch?.ifsc }}
+              <app-copy-button *ngIf="branch?.ifsc" [value]="branch.ifsc" [label]="'BRANCH_DETAIL.GENERAL.LABELS.IFSC' | translate"></app-copy-button>
+            </p>
           </div>
           <div>
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.MICR' | translate }}</p>
@@ -95,7 +98,7 @@
               <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.NAME' | translate }} <span class="text-red-500">*</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-building"></i>
-                <input type="text" formControlName="name" maxlength="100"
+                <input type="text" formControlName="name" maxlength="255"
                        [class.border-red-400]="isFieldInvalid('name')" />
               </div>
               <p *ngIf="isFieldInvalid('name')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -104,9 +107,10 @@
             </div>
             <div class="form-group col-span-4">
               <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.TYPE' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="branchType">
-                <option *ngFor="let t of branchTypes" [value]="t.value">{{ t.label | translate }}</option>
-              </select>
+              <app-search-select formControlName="branchType" [options]="branchTypes" [class.border-red-400]="isFieldInvalid('branchType')"></app-search-select>
+              <p *ngIf="isFieldInvalid('branchType')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('branchType', 'Branch Type') }}
+              </p>
             </div>
           </div>
 
@@ -244,44 +248,32 @@
           <div class="grid grid-cols-2 gap-3">
             <div class="form-group">
               <label>{{ 'BANKS.FORM.COUNTRY' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="countryCode"
-                      (change)="onCountryChange($any($event.target).value)"
-                      [class.border-red-400]="isFieldInvalid('countryCode')">
-                <option value="">{{ isLoadingCountries ? 'Loading...' : ('GEOGRAPHY.SELECT_COUNTRY' | translate) }}</option>
-                <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
-              </select>
+              <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
+                      [class.border-red-400]="isFieldInvalid('countryCode')"></app-search-select>
               <p *ngIf="isFieldInvalid('countryCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'Country') }}
               </p>
             </div>
             <div class="form-group">
               <label>{{ 'BANKS.FORM.STATE' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="stateId" (change)="onStateChange($event)"
-                      [class.border-red-400]="isFieldInvalid('stateId')">
-                <option value="">{{ isLoadingStates ? 'Loading...' : ('DROPDOWN_VALUES.STATES.SELECT' | translate) }}</option>
-                <option *ngFor="let s of branchStates" [value]="s.id">{{ s.name }}</option>
-              </select>
+              <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
+                      [class.border-red-400]="isFieldInvalid('stateId')"></app-search-select>
               <p *ngIf="isFieldInvalid('stateId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'State') }}
               </p>
             </div>
             <div class="form-group">
               <label>{{ 'BANKS.FORM.CITY' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="city" (change)="onCityChange($event)"
-                      [class.border-red-400]="isFieldInvalid('city')">
-                <option value="">{{ isLoadingCities ? 'Loading...' : ('DROPDOWN_VALUES.CITIES.SELECT' | translate) }}</option>
-                <option *ngFor="let city of filteredCities" [value]="city.id">{{ city.name }}</option>
-              </select>
+              <app-search-select formControlName="city" [options]="cityOptions" [loading]="isLoadingCities"
+                      [class.border-red-400]="isFieldInvalid('city')"></app-search-select>
               <p *ngIf="isFieldInvalid('city')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('city', 'City') }}
               </p>
             </div>
             <div class="form-group">
               <label>Village / Locality <span class="text-red-500">*</span></label>
-              <select formControlName="village" (change)="onVillageChange($event)" [class.border-red-400]="isFieldInvalid('village')">
-                <option value="">{{ isLoadingVillages ? 'Loading...' : ('DROPDOWN_VALUES.VILLAGES.SELECT' | translate) }}</option>
-                <option *ngFor="let v of filteredVillages" [value]="v.id">{{ v.name }}</option>
-              </select>
+              <app-search-select formControlName="village" [options]="villageOptions" [loading]="isLoadingVillages"
+                      [class.border-red-400]="isFieldInvalid('village')"></app-search-select>
               <p *ngIf="isFieldInvalid('village')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>Village / Locality is required.
               </p>
@@ -375,13 +367,13 @@
               </label>
               <select formControlName="parentBranchId">
                 <option value="">— {{ 'BRANCH_DETAIL.GENERAL.MISC.NONE' | translate }} —</option>
-                <option *ngFor="let b of siblingBranches" [value]="b.id">{{ b.name }} ({{ getBranchTypeLabel(b.branchType) | translate }})</option>
+                <option *ngFor="let b of siblingBranches" [value]="b.id">{{ b.name }} ({{ getBranchTypeLabel(b.branchType) }})</option>
               </select>
             </div>
 
-            <!-- Branch Manager — REQUIRED, searchable autocomplete scoped to bank+branch -->
+            <!-- Branch Manager — optional, searchable autocomplete scoped to bank+branch -->
             <div class="form-group manager-autocomplete">
-              <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }} <span class="text-red-500">*</span></label>
+              <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
 
               <div class="relative">
                 <div class="flex gap-2">
@@ -395,9 +387,8 @@
                            [ngModelOptions]="{ standalone: true }"
                            (ngModelChange)="onManagerQueryChange($event)"
                            (focus)="(managerQuery || '').length >= 2 && (showManagerDropdown = true)"
-                           placeholder="Type name to search branch/bank users..."
+                           [placeholder]="'BRANCH_DETAIL.GENERAL.LABELS.MANAGER_SEARCH_PLACEHOLDER' | translate"
                            autocomplete="off"
-                           [class.border-red-400]="editForm.get('managerId')?.invalid && editForm.get('managerId')?.touched"
                            [class.border-emerald-400]="!!editForm.get('managerId')?.value"
                            [class.bg-emerald-50]="!!editForm.get('managerId')?.value"
                            [class.dark:bg-emerald-900\/20]="!!editForm.get('managerId')?.value" />
@@ -407,7 +398,7 @@
                   <button *ngIf="editForm.get('managerId')?.value || managerQuery"
                           type="button" (click)="clearManager()"
                           class="btn-icon w-10 h-10 rounded-xl text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 shrink-0"
-                          title="Clear manager">
+                          [title]="'BRANCH_DETAIL.GENERAL.LABELS.CLEAR_MANAGER' | translate">
                     <i class="pi pi-times-circle text-sm"></i>
                   </button>
                 </div>
@@ -419,7 +410,7 @@
                             shadow-xl overflow-hidden">
                   <div *ngIf="isSearchingManager && managerSuggestions.length === 0"
                        class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
-                    <i class="pi pi-spinner pi-spin text-xs"></i> Searching users...
+                    <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'BRANCH_DETAIL.GENERAL.LABELS.SEARCHING_USERS' | translate }}
                   </div>
                   <button *ngFor="let u of managerSuggestions" type="button"
                           (click)="selectManager(u)"
@@ -444,7 +435,7 @@
                   </button>
                   <div *ngIf="!isSearchingManager && managerSuggestions.length === 0"
                        class="px-4 py-3 text-sm text-slate-400 text-center">
-                    No users found for this branch.
+                    {{ 'BRANCH_DETAIL.GENERAL.LABELS.NO_USERS_FOUND' | translate }}
                   </div>
                 </div>
               </div>
@@ -453,17 +444,12 @@
               <p *ngIf="editForm.get('managerId')?.value"
                  class="text-xs text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
                 <i class="pi pi-check-circle text-[10px]"></i>
-                Manager assigned: <strong class="ml-1">{{ managerQuery }}</strong>
+                {{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER_ASSIGNED' | translate }} <strong class="ml-1">{{ managerQuery }}</strong>
               </p>
-              <p *ngIf="editForm.get('managerId')?.invalid && editForm.get('managerId')?.touched"
-                 class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>
-                Branch Manager is required. Search by name from branch staff.
-              </p>
-              <p *ngIf="!editForm.get('managerId')?.value && !editForm.get('managerId')?.touched"
+              <p *ngIf="!editForm.get('managerId')?.value"
                  class="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
                 <i class="pi pi-info-circle text-[10px]"></i>
-                Searches users within this branch first, then bank-level staff.
+                {{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER_SEARCH_HINT' | translate }}
               </p>
             </div>
 

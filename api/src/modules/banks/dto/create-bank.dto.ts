@@ -13,7 +13,6 @@ import {
   IsUrl,
   Matches, // 🚀 Added Matches for E.164 phone validation
 } from 'class-validator';
-import { BankCategory } from '../entities/bank.entity';
 
 // 🚀 Removed IsBankMobile from imports since we are switching to global E.164 regex
 import {
@@ -44,13 +43,14 @@ export class CreateBankDto {
   @MaxLength(255)
   website?: string;
 
-  // RBI regulatory classification — not required for backwards compatibility
-  // with pre-existing rows, but every new bank should declare one.
+  // RBI regulatory classification — platform-managed reference list
+  // (Reference Data > BANK_CATEGORY), not a fixed enum. Not required for
+  // backwards compatibility with pre-existing rows, but every new bank
+  // should declare one.
   @IsOptional()
-  @IsEnum(BankCategory, {
-    message: 'bankCategory must be a valid regulatory classification.',
-  })
-  bankCategory?: BankCategory;
+  @IsString()
+  @MaxLength(50)
+  bankCategory?: string;
 
   // --- 2. REGULATORY & COMPLIANCE ---
   // IFSC Prefix, CIN, and GSTIN are all optional: many cooperative banks and

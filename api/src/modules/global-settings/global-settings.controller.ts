@@ -43,9 +43,6 @@ export class GlobalSettingsController {
     @Body() dto: CreateSettingDto,
     @CurrentUser() admin: UserEntity,
   ) {
-    console.log('\n👉 [HTTP POST] /global-settings hit! Controller reached.');
-    console.log(`👉 [PAYLOAD] Key: ${dto.key}, Admin: ${admin?.email}\n`);
-
     dto.key = dto.key.toUpperCase().trim();
     const newSetting = await this.settingsService.createSetting(dto, admin.id);
 

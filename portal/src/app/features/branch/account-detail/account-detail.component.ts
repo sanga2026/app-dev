@@ -9,6 +9,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../auth/auth.service';
 import { readListFilters, writeListFilters } from '../../../core/utils/list-filter-sync.util';
 import { RealtimeService } from '../../../core/services/realtime.service';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
@@ -20,17 +21,8 @@ import { LoanRepaymentModalComponent } from '../../../shared/components/modals/l
 import { InterestApplyModalComponent } from '../../../shared/components/modals/interest-apply-modal/interest-apply-modal.component';
 import { timeUntil } from '../../../shared/utils/format.util';
 import { ReportDownloadMenuComponent } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
-
-const ACCOUNT_STATUSES = [
-  { value: 'ACTIVE',           label: 'Active' },
-  { value: 'DORMANT',          label: 'Dormant' },
-  { value: 'INOPERATIVE',      label: 'Inoperative' },
-  { value: 'FROZEN',           label: 'Frozen' },
-  { value: 'BLOCKED',          label: 'Blocked' },
-  { value: 'CLOSED',           label: 'Closed' },
-  { value: 'NPA',              label: 'NPA' },
-  { value: 'UNDER_LITIGATION', label: 'Under Litigation' },
-];
+import { CopyButtonComponent } from '../../../shared/components/ui/copy-button/copy-button.component';
+import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES } from '../../../shared/constants/account-type-options.constant';
 
 // Valid, translatable status-change reason codes — stored verbatim in
 // account.statusReasonCode. "OTHER" is a UI-only sentinel: picking it swaps
@@ -53,7 +45,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, LoanRepaymentModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, LoanRepaymentModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -63,6 +55,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private realtimeService = inject(RealtimeService);
+  private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
@@ -72,8 +65,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
    * the account product form — see accrual-period.util.ts (backend) for
    * the full rationale of what these mean. */
   accrualTimingModeLabel(mode: string | null | undefined): string | null {
-    if (mode === 'CALENDAR_BOUNDARY') return 'Calendar Boundary';
-    if (mode === 'ROLLING_24H') return 'Full Period (Rolling)';
+    if (mode === 'CALENDAR_BOUNDARY') return this.translate.instant('ACCOUNTS.CALENDAR_BOUNDARY');
+    if (mode === 'ROLLING_24H') return this.translate.instant('ACCOUNTS.FULL_PERIOD_ROLLING');
     return null;
   }
 
@@ -88,7 +81,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   transactions: any[] = [];
   txnTotal = 0;
   txnOffset = 0;
-  readonly txnLimit = 20;
+  readonly txnLimit = this.globalSettings.getPageSize('transactions');
   txnLoading = false;
 
   showTxnModal = false;
@@ -187,11 +180,16 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
     // Live: a transaction posted elsewhere (e.g. this same account, credited
     // from the branch-wide Accounts list in another tab) refreshes both the
-    // balance and the transaction list without a manual reload.
+    // balance and the transaction list without a manual reload. Matches on
+    // accountId ONLY — this used to also treat any event with no entityId as
+    // "mine" (a broad "something in accounts/transactions changed somewhere"
+    // fallback meant for list pages), which meant unrelated activity
+    // elsewhere in the same bank/branch kept resetting this page's
+    // already-scrolled transaction list back to page one mid-scroll.
     this.realtimeService.onResource(['accounts', 'transactions'])
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
-        if (event.entityId === this.accountId || !event.entityId) {
+        if (event.entityId === this.accountId) {
           this.load();
           this.loadTransactions();
         }
@@ -301,20 +299,21 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     if (!a) return [];
     const isLoan = !!a.loanApplicationId;
     const dateStr = (d: any) => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+    const t = (key: string, params?: any) => this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.' + key, params);
 
     const groups = [
       {
-        title: 'Product & Type', icon: 'pi-th-large',
+        title: t('GROUPS.PRODUCT_TYPE'), icon: 'pi-th-large',
         rows: [
-          { label: 'Account Type', value: a.accountType, mono: false },
-          { label: 'Sub-type', value: a.accountSubtype, mono: false },
-          { label: 'Opened Under Product', value: a.product?.productName ?? null, mono: false },
-          { label: 'Currency', value: a.currency, mono: false },
-          { label: 'Interest Rate', value: a.interestRate ? a.interestRate + '% p.a.' : null, mono: false },
-          { label: 'Interest Payout Frequency', value: !isLoan ? (a.product?.interestPayoutFreq ?? null) : null, mono: false },
-          { label: 'Compounding Frequency', value: !isLoan ? (a.product?.compoundingFreq ?? null) : null, mono: false },
-          { label: 'Interest Accrual Frequency', value: isLoan ? (a.interestAccrualFrequency ?? null) : null, mono: false },
-          { label: 'Interest Posting Timing', value: this.accrualTimingModeLabel(a.accrualTimingMode), mono: false },
+          { label: t('LABELS.ACCOUNT_TYPE'), value: a.accountType, mono: false },
+          { label: t('LABELS.SUB_TYPE'), value: a.accountSubtype, mono: false },
+          { label: t('LABELS.OPENED_UNDER_PRODUCT'), value: a.product?.productName ?? null, mono: false },
+          { label: t('LABELS.CURRENCY'), value: a.currency, mono: false },
+          { label: t('LABELS.INTEREST_RATE'), value: a.interestRate ? a.interestRate + '% p.a.' : null, mono: false },
+          { label: t('LABELS.INTEREST_PAYOUT_FREQUENCY'), value: !isLoan ? (a.product?.interestPayoutFreq ?? null) : null, mono: false },
+          { label: t('LABELS.COMPOUNDING_FREQUENCY'), value: !isLoan ? (a.product?.compoundingFreq ?? null) : null, mono: false },
+          { label: t('LABELS.INTEREST_ACCRUAL_FREQUENCY'), value: isLoan ? (a.interestAccrualFrequency ?? null) : null, mono: false },
+          { label: t('LABELS.INTEREST_POSTING_TIMING'), value: this.accrualTimingModeLabel(a.accrualTimingMode), mono: false },
         ],
       },
       // A loan account's "balance" is debt, not spendable money — Current/
@@ -323,65 +322,65 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       // is the real loan number here (the live, interest-inclusive figure
       // is already shown in the header).
       isLoan ? {
-        title: 'Loan Amounts', icon: 'pi-wallet',
+        title: t('GROUPS.LOAN_AMOUNTS'), icon: 'pi-wallet',
         rows: [
-          { label: 'Principal Outstanding', value: '₹' + (a.principalOutstanding ?? 0), mono: true },
-          { label: 'Processing Fee Charged', value: a.processingFeeCharged ? '₹' + a.processingFeeCharged : '₹0 (none configured)', mono: true, color: a.processingFeeCharged ? 'amber' as const : undefined },
-          { label: 'Share Account Credit Given', value: a.shareCreditAmount ? '₹' + a.shareCreditAmount : (a.shareCreditAmount != null ? '₹0 (none configured)' : null), mono: true, color: a.shareCreditAmount ? 'emerald' as const : undefined },
+          { label: t('LABELS.PRINCIPAL_OUTSTANDING'), value: '₹' + (a.principalOutstanding ?? 0), mono: true },
+          { label: t('LABELS.PROCESSING_FEE_CHARGED'), value: a.processingFeeCharged ? '₹' + a.processingFeeCharged : t('LABELS.NONE_CONFIGURED_FEE'), mono: true, color: a.processingFeeCharged ? 'amber' as const : undefined },
+          { label: t('LABELS.SHARE_CREDIT_GIVEN'), value: a.shareCreditAmount ? '₹' + a.shareCreditAmount : (a.shareCreditAmount != null ? t('LABELS.NONE_CONFIGURED_FEE') : null), mono: true, color: a.shareCreditAmount ? 'emerald' as const : undefined },
         ],
       } : {
-        title: 'Balances', icon: 'pi-wallet',
+        title: t('GROUPS.BALANCES'), icon: 'pi-wallet',
         rows: [
-          { label: 'Current Balance', value: '₹' + (a.currentBalance ?? 0), mono: true, color: 'emerald' as const },
-          { label: 'Available Balance', value: '₹' + (a.availableBalance ?? 0), mono: true, color: 'emerald' as const },
-          { label: 'Lien Amount', value: a.lienAmount ? '₹' + a.lienAmount : null, mono: true, color: a.lienAmount ? 'amber' as const : undefined },
-          { label: 'Minimum Balance', value: a.minimumBalance ? '₹' + a.minimumBalance : null, mono: true },
-          { label: 'Accrued Interest (live, not yet credited)', value: a.accruedInterest ? '₹' + a.accruedInterest : null, mono: true, color: a.accruedInterest ? 'emerald' as const : undefined },
-          { label: 'Current Value (incl. accrued interest)', value: a.currentValue ? '₹' + a.currentValue : null, mono: true },
+          { label: t('LABELS.CURRENT_BALANCE'), value: '₹' + (a.currentBalance ?? 0), mono: true, color: 'emerald' as const },
+          { label: t('LABELS.AVAILABLE_BALANCE'), value: '₹' + (a.availableBalance ?? 0), mono: true, color: 'emerald' as const },
+          { label: t('LABELS.LIEN_AMOUNT'), value: a.lienAmount ? '₹' + a.lienAmount : null, mono: true, color: a.lienAmount ? 'amber' as const : undefined },
+          { label: t('LABELS.MINIMUM_BALANCE'), value: a.minimumBalance ? '₹' + a.minimumBalance : null, mono: true },
+          { label: t('LABELS.ACCRUED_INTEREST_LIVE'), value: a.accruedInterest ? '₹' + a.accruedInterest : null, mono: true, color: a.accruedInterest ? 'emerald' as const : undefined },
+          { label: t('LABELS.CURRENT_VALUE_INCL_INTEREST'), value: a.currentValue ? '₹' + a.currentValue : null, mono: true },
         ],
       },
       // Penalty only ever applies once the due date passes — shown as a
       // configured rate regardless of frequency (a Daily-accrual loan is
       // just as capable of going overdue as any other frequency).
       isLoan ? {
-        title: 'Due Date & Penalty', icon: 'pi-calendar',
+        title: t('GROUPS.DUE_DATE_PENALTY'), icon: 'pi-calendar',
         rows: [
-          { label: 'Due Date', value: a.dueDate ? dateStr(a.dueDate) + (a.isOverdue ? ' — OVERDUE' : '') : null, mono: false, color: a.isOverdue ? 'red' as const : undefined },
-          { label: 'Penal Interest Rate (if overdue)', value: a.penalInterestRate ? '+' + a.penalInterestRate + '% p.a.' : 'None configured', mono: false, color: a.penalInterestRate ? 'red' as const : undefined },
-          { label: 'Foreclosure Charge', value: a.foreclosureChargePercent ? a.foreclosureChargePercent + '% of principal' : 'None configured', mono: false },
+          { label: t('LABELS.DUE_DATE'), value: a.dueDate ? dateStr(a.dueDate) + (a.isOverdue ? t('LABELS.OVERDUE_SUFFIX_UPPER') : '') : null, mono: false, color: a.isOverdue ? 'red' as const : undefined },
+          { label: t('LABELS.PENAL_INTEREST_RATE'), value: a.penalInterestRate ? '+' + a.penalInterestRate + '% p.a.' : t('LABELS.NONE_CONFIGURED'), mono: false, color: a.penalInterestRate ? 'red' as const : undefined },
+          { label: t('LABELS.FORECLOSURE_CHARGE'), value: a.foreclosureChargePercent ? t('LABELS.FORECLOSURE_CHARGE_VALUE', { pct: a.foreclosureChargePercent }) : t('LABELS.NONE_CONFIGURED'), mono: false },
         ],
       } : null,
       !isLoan ? {
-        title: 'Maturity', icon: 'pi-calendar',
+        title: t('GROUPS.MATURITY'), icon: 'pi-calendar',
         rows: [
-          { label: 'Maturity Date', value: dateStr(a.maturityDate), mono: false },
+          { label: t('LABELS.MATURITY_DATE'), value: dateStr(a.maturityDate), mono: false },
         ],
       } : null,
       !isLoan ? {
-        title: 'Transaction Limits', icon: 'pi-sliders-h',
+        title: t('GROUPS.TXN_LIMITS'), icon: 'pi-sliders-h',
         rows: [
-          { label: 'Daily Withdrawal Limit', value: a.dailyWithdrawalLimit ? '₹' + a.dailyWithdrawalLimit : null, mono: true },
-          { label: 'ATM Daily Limit', value: a.atmDailyLimit ? '₹' + a.atmDailyLimit : null, mono: true },
-          { label: 'Online Txn Limit', value: a.onlineTxnDailyLimit ? '₹' + a.onlineTxnDailyLimit : null, mono: true },
+          { label: t('LABELS.DAILY_WITHDRAWAL_LIMIT'), value: a.dailyWithdrawalLimit ? '₹' + a.dailyWithdrawalLimit : null, mono: true },
+          { label: t('LABELS.ATM_DAILY_LIMIT'), value: a.atmDailyLimit ? '₹' + a.atmDailyLimit : null, mono: true },
+          { label: t('LABELS.ONLINE_TXN_LIMIT'), value: a.onlineTxnDailyLimit ? '₹' + a.onlineTxnDailyLimit : null, mono: true },
         ],
       } : null,
       {
-        title: 'Account Identity', icon: 'pi-id-card',
+        title: t('GROUPS.ACCOUNT_IDENTITY'), icon: 'pi-id-card',
         rows: [
-          { label: 'IFSC Code', value: a.ifscCode, mono: true },
-          { label: 'MICR Code', value: a.micrCode, mono: true },
-          { label: 'Opened On', value: dateStr(a.openedAt), mono: false },
+          { label: t('LABELS.IFSC_CODE'), value: a.ifscCode, mono: true },
+          { label: t('LABELS.MICR_CODE'), value: a.micrCode, mono: true },
+          { label: t('LABELS.OPENED_ON'), value: dateStr(a.openedAt), mono: false },
         ],
       },
       {
-        title: 'Risk & Compliance', icon: 'pi-shield',
+        title: t('GROUPS.RISK_COMPLIANCE'), icon: 'pi-shield',
         rows: [
-          { label: 'Risk Category', value: a.riskCategory, mono: false },
-          { label: 'Nominee', value: a.nomineeName ? `${a.nomineeName} (${a.nomineeRelationship || 'Relationship not set'})` : 'Not registered', mono: false },
+          { label: t('LABELS.RISK_CATEGORY'), value: a.riskCategory, mono: false },
+          { label: t('LABELS.NOMINEE'), value: a.nomineeName ? `${a.nomineeName} (${a.nomineeRelationship || t('LABELS.RELATIONSHIP_NOT_SET')})` : t('LABELS.NOT_REGISTERED'), mono: false },
         ],
       },
       {
-        title: 'Status History', icon: 'pi-history',
+        title: t('GROUPS.STATUS_HISTORY'), icon: 'pi-history',
         rows: [
           { label: this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.STATUS_REASON'), value: this.reasonLabel(a.statusReasonCode), mono: false },
           { label: this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.AUTHORITY_REFERENCE'), value: a.freezeReference, mono: false },

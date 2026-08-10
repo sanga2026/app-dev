@@ -7,14 +7,20 @@ import { BankProductEntity } from '../../bank-products/entities/bank-product.ent
 import { CustomerEntity } from '../../customers/entities/customer.entity';
 import { BankSubscriptionEntity } from './bank-subscription.entity';
 
-export enum BankCategory {
-  PUBLIC_SECTOR = 'PUBLIC_SECTOR',
-  PRIVATE_SECTOR = 'PRIVATE_SECTOR',
-  COOPERATIVE = 'COOPERATIVE',
-  REGIONAL_RURAL = 'REGIONAL_RURAL',
-  SMALL_FINANCE = 'SMALL_FINANCE',
-  PAYMENTS_BANK = 'PAYMENTS_BANK',
-}
+// Was a fixed Postgres enum — now a platform-managed reference list
+// (ReferenceListKey.BANK_CATEGORY, see reference-data module). Nothing in
+// BanksService branches on a specific category (confirmed in the 2026-08
+// dropdown audit) — it's stored/returned/whitelisted for update, never
+// altering deploy checks, fee logic, or compliance workflow. These
+// constants are only the values the platform ships with by default.
+export const DEFAULT_BANK_CATEGORIES = [
+  'PUBLIC_SECTOR',
+  'PRIVATE_SECTOR',
+  'COOPERATIVE',
+  'REGIONAL_RURAL',
+  'SMALL_FINANCE',
+  'PAYMENTS_BANK',
+] as const;
 
 /**
  * A bank starts life in DRAFT (onboarded but not yet live) and moves to
@@ -54,8 +60,8 @@ export class BankEntity extends BaseBankingEntity {
   // compliance regime applies (e.g. cooperative banks report to NABARD/RCS
   // in addition to RBI, small finance banks have different capital-adequacy
   // norms). Nullable only for pre-existing rows predating this column.
-  @Column({ type: 'enum', enum: BankCategory, nullable: true })
-  bankCategory: BankCategory | null;
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  bankCategory: string | null;
 
   // --- 2. REGULATORY & COMPLIANCE (HDFC/SBI Standard) ---
 

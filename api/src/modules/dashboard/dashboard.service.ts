@@ -7,6 +7,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { UserEntity } from '../users/entities/user.entity';
 import { HierarchyLevel } from '../users/enums/hierarchy-level.enum';
+import { BankSubscriptionService } from '../banks/bank-subscription.service';
 
 /** Map period code → SQL interval + bucket + label format */
 const PERIOD_CONFIG: Record<
@@ -140,7 +141,10 @@ function resolveRangeCfg(period: string, from?: string, to?: string): RangeCfg {
 
 @Injectable()
 export class DashboardService {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly bankSubscriptionService: BankSubscriptionService,
+  ) {}
 
   async getStats(
     user: UserEntity,
@@ -173,6 +177,130 @@ export class DashboardService {
       return this.getBranchCharts(scope.bankId!, scope.branchId, cfg);
     if (scope.bankId) return this.getBankAdminCharts(scope.bankId, cfg);
     return this.getSuperAdminCharts(cfg);
+  }
+
+  /**
+   * Platform-owner-only widget data: system health (job runs, error-log
+   * volume, backend heartbeat), support-ticket flow, and platform revenue —
+   * the three things a platform owner actually monitors day-to-day, as
+   * opposed to per-bank/branch counts (already covered by getSuperAdminStats
+   * above). Deliberately a SEPARATE endpoint rather than folded into
+   * getSuperAdminStats(): that one is scope-shared plumbing every drill-down
+   * level's stats() call touches, while this is platform-tier-only and would
+   * just be dead weight computed-and-discarded for a Bank Admin/branch view.
+   */
+  async getPlatformPulse(user: UserEntity): Promise<Record<string, any>> {
+    if (user.hierarchyLevel !== HierarchyLevel.L1_PLATFORM_OWNER) {
+      throw new ForbiddenException(
+        'Platform Pulse is only available to platform-tier roles.',
+      );
+    }
+
+    const [
+      heartbeatRows,
+      lastInterestRunRows,
+      lastRenewalRunRows,
+      logCounts24hRows,
+      unresolvedRows,
+      ticketStatusRows,
+      ticketFlagRows,
+      billingOverview,
+    ] = await Promise.all([
+      this.dataSource.query(
+        `SELECT value FROM global_settings WHERE key = 'SYSTEM_HEARTBEAT_LAST_SEEN'`,
+      ),
+      // Platform-total row of the three-tier fan-out (bankId/branchId both
+      // null) — see InterestCreditingRunEntity's own doc comment.
+      this.dataSource.query(
+        `SELECT "runAt", "depositAccountsCredited", "loansAccrued", errors
+         FROM interest_crediting_runs
+         WHERE "bankId" IS NULL AND "branchId" IS NULL
+         ORDER BY "runAt" DESC LIMIT 1`,
+      ),
+      this.dataSource.query(
+        `SELECT "runAt", "accountsRenewed", errors
+         FROM deposit_renewal_runs
+         WHERE "bankId" IS NULL AND "branchId" IS NULL
+         ORDER BY "runAt" DESC LIMIT 1`,
+      ),
+      this.dataSource.query(
+        `SELECT severity, COUNT(*) as count FROM system_logs
+         WHERE "createdAt" >= NOW() - INTERVAL '24 hours'
+         GROUP BY severity`,
+      ),
+      this.dataSource.query(
+        `SELECT COUNT(*) as count FROM system_logs
+         WHERE resolved = false AND severity IN ('CRITICAL','ERROR')`,
+      ),
+      this.dataSource.query(
+        `SELECT status, COUNT(*) as count FROM support_tickets GROUP BY status`,
+      ),
+      this.dataSource.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE status IN ('OPEN','IN_PROGRESS','WAITING_ON_REPORTER')) as open_count,
+           COUNT(*) FILTER (WHERE status IN ('OPEN','IN_PROGRESS') AND "assignedToUserId" IS NULL) as unassigned_count
+         FROM support_tickets`,
+      ),
+      this.bankSubscriptionService.getPlatformBillingOverview(),
+    ]);
+
+    let heartbeatLastSeenAt: string | null = null;
+    if (heartbeatRows[0]?.value) {
+      try {
+        heartbeatLastSeenAt = JSON.parse(heartbeatRows[0].value)?.lastSeenAt ?? null;
+      } catch {
+        heartbeatLastSeenAt = null;
+      }
+    }
+    const heartbeatHealthy =
+      !!heartbeatLastSeenAt &&
+      Date.now() - new Date(heartbeatLastSeenAt).getTime() < 3 * 60 * 1000;
+
+    const lastInterestRun = lastInterestRunRows[0]
+      ? {
+          runAt: lastInterestRunRows[0].runAt,
+          creditedCount:
+            +lastInterestRunRows[0].depositAccountsCredited +
+            +lastInterestRunRows[0].loansAccrued,
+          errorCount: (lastInterestRunRows[0].errors || []).length,
+        }
+      : null;
+
+    const lastDepositRenewalRun = lastRenewalRunRows[0]
+      ? {
+          runAt: lastRenewalRunRows[0].runAt,
+          renewedCount: +lastRenewalRunRows[0].accountsRenewed,
+          errorCount: (lastRenewalRunRows[0].errors || []).length,
+        }
+      : null;
+
+    return {
+      systemHealth: {
+        heartbeatLastSeenAt,
+        heartbeatHealthy,
+        lastInterestRun,
+        lastDepositRenewalRun,
+        logCounts24h: logCounts24hRows.reduce((a: any, r: any) => {
+          a[r.severity] = +r.count;
+          return a;
+        }, {}),
+        unresolvedCriticalCount: +(unresolvedRows[0]?.count ?? 0),
+      },
+      ticketFlow: {
+        statusBreakdown: ticketStatusRows.reduce((a: any, r: any) => {
+          a[r.status] = +r.count;
+          return a;
+        }, {}),
+        openCount: +(ticketFlagRows[0]?.open_count ?? 0),
+        unassignedCount: +(ticketFlagRows[0]?.unassigned_count ?? 0),
+      },
+      revenue: {
+        totalBanks: billingOverview.totalBanks,
+        banksWithSubscription: billingOverview.banksWithSubscription,
+        totalChargedSoFar: billingOverview.totalChargedSoFar,
+        totalProjectedRevenue: billingOverview.totalProjectedRevenue,
+      },
+    };
   }
 
   /**

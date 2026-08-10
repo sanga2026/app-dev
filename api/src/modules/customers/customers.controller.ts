@@ -11,7 +11,6 @@ import {
   HttpCode,
   UseGuards,
   BadRequestException,
-  ForbiddenException,
   ParseBoolPipe,
   ParseUUIDPipe,
   DefaultValuePipe,
@@ -131,29 +130,19 @@ export class CustomersController {
     @Body() dto: UpdateCustomerDto,
     @CurrentUser() user: UserEntity,
   ) {
+    // Locked-field enforcement (bankId/branchId/customerNumber/governmentId/
+    // governmentIdType/isActive/isBlacklisted/isLocked/kycStatus — the
+    // latter 4 aren't even fields UpdateCustomerDto declares, so the
+    // ValidationPipe already refuses them unconditionally) lives solely in
+    // CustomersService.update()'s `lockedFields` check now. This used to
+    // also duplicate a subset of that check here, checking mostly-dead
+    // conditions that diverged from the service's own list.
     TenantScope.assertBranchAccess(
       user,
       bankId,
       branchId,
       'customer records for this branch',
     );
-    const securityFlags = [
-      'isActive',
-      'isBlacklisted',
-      'isLocked',
-      'kycStatus',
-      'customerNumber',
-      'governmentId',
-      'governmentIdType',
-    ];
-    const violations = securityFlags.filter(
-      (f) => dto[f as keyof UpdateCustomerDto] !== undefined,
-    );
-    if (violations.length > 0) {
-      throw new ForbiddenException(
-        `Security Violation: [${violations.join(', ')}] cannot be altered via profile update.`,
-      );
-    }
     return await this.customerService.update(id, dto, user);
   }
 

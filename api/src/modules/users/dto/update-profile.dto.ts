@@ -1,17 +1,41 @@
 import {
   IsString,
   IsOptional,
-  IsObject,
   IsIn,
   IsBoolean,
   MaxLength,
   IsUUID,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import {
   IsBankMobile,
   IsBankName,
   IsBankEmail,
 } from '../../../common/decorators/is-bank-validated.decorator';
+
+// Mirrors the shape profile.component.ts actually sends (onUpdateProfile()).
+export class NotificationTogglesDto {
+  @IsOptional()
+  @IsBoolean()
+  email_alerts?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  sms_alerts?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  in_app_alerts?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  sound_enabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  sound_preset?: string;
+}
 
 // Allowed preferences shape
 export class UserPreferencesDto {
@@ -31,6 +55,11 @@ export class UserPreferencesDto {
   @IsOptional()
   @IsBoolean()
   is_sidebar_collapsed?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NotificationTogglesDto)
+  notification_toggles?: NotificationTogglesDto;
 }
 
 export class UpdateProfileDto {
@@ -83,6 +112,7 @@ export class UpdateProfileDto {
   isManager?: boolean;
 
   @IsOptional()
-  @IsObject({ message: 'Preferences must be a valid JSON object.' })
-  preferences?: Record<string, any>;
+  @ValidateNested()
+  @Type(() => UserPreferencesDto)
+  preferences?: UserPreferencesDto;
 }

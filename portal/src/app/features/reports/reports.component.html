@@ -2,7 +2,7 @@
 
   <div>
     <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'NAV.REPORTS' | translate }}</h1>
-    <p class="text-sm text-slate-400 mt-0.5">Bank/branch-wide compliance &amp; tax-purpose documents for your CA or auditor.</p>
+    <p class="text-sm text-slate-400 mt-0.5">{{ 'REPORTS.PAGE.SUBTITLE' | translate }}</p>
   </div>
 
   <!-- Tabs -->
@@ -12,39 +12,37 @@
             [class.bg-white]="tab === 'INTEREST'" [class.dark:bg-slate-700]="tab === 'INTEREST'"
             [class.shadow-sm]="tab === 'INTEREST'" [class.text-slate-900]="tab === 'INTEREST'"
             [class.dark:text-white]="tab === 'INTEREST'" [class.text-slate-500]="tab !== 'INTEREST'">
-      Interest Summary
+      {{ 'REPORTS.PAGE.TABS.INTEREST' | translate }}
     </button>
     <button type="button" (click)="setTab('LOAN_INTEREST')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'LOAN_INTEREST'" [class.dark:bg-slate-700]="tab === 'LOAN_INTEREST'"
             [class.shadow-sm]="tab === 'LOAN_INTEREST'" [class.text-slate-900]="tab === 'LOAN_INTEREST'"
             [class.dark:text-white]="tab === 'LOAN_INTEREST'" [class.text-slate-500]="tab !== 'LOAN_INTEREST'">
-      Loan Interest
+      {{ 'REPORTS.PAGE.TABS.LOAN_INTEREST' | translate }}
     </button>
     <button type="button" (click)="setTab('NPA')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'NPA'" [class.dark:bg-slate-700]="tab === 'NPA'"
             [class.shadow-sm]="tab === 'NPA'" [class.text-slate-900]="tab === 'NPA'"
             [class.dark:text-white]="tab === 'NPA'" [class.text-slate-500]="tab !== 'NPA'">
-      NPA &amp; Overdue
+      {{ 'REPORTS.PAGE.TABS.NPA' | translate }}
     </button>
     <button type="button" (click)="setTab('BALANCE_CONFIRMATION')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'BALANCE_CONFIRMATION'" [class.dark:bg-slate-700]="tab === 'BALANCE_CONFIRMATION'"
             [class.shadow-sm]="tab === 'BALANCE_CONFIRMATION'" [class.text-slate-900]="tab === 'BALANCE_CONFIRMATION'"
             [class.dark:text-white]="tab === 'BALANCE_CONFIRMATION'" [class.text-slate-500]="tab !== 'BALANCE_CONFIRMATION'">
-      Balance Confirmation
+      {{ 'REPORTS.PAGE.TABS.BALANCE_CONFIRMATION' | translate }}
     </button>
   </div>
 
   <!-- Scope filters (bank/branch) — every tab except Balance Confirmation, which has its own account search instead -->
   <div *ngIf="tab !== 'BALANCE_CONFIRMATION'" class="card p-4 flex flex-col sm:flex-row gap-3 items-center flex-wrap">
     <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
-                      (selectedBankIdChange)="selectedBankId = $event; onScopeChange()"
-                      placeholder="All Banks"></app-bank-filter>
+                      (selectedBankIdChange)="selectedBankId = $event; onScopeChange()"></app-bank-filter>
     <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                        (selectedBranchIdChange)="selectedBranchId = $event; onScopeChange()"
-                        placeholder="All Branches"></app-branch-filter>
+                        (selectedBranchIdChange)="selectedBranchId = $event; onScopeChange()"></app-branch-filter>
 
     <!-- Period presets — not shown for NPA (point-in-time, not period-bound) -->
     <div *ngIf="tab !== 'NPA'" class="flex items-center gap-1.5 flex-wrap">
@@ -53,7 +51,7 @@
               [class.bg-primary-600]="selectedPreset === p.key" [class.text-white]="selectedPreset === p.key"
               [class.bg-slate-100]="selectedPreset !== p.key" [class.dark:bg-slate-800]="selectedPreset !== p.key"
               [class.text-slate-500]="selectedPreset !== p.key">
-        {{ p.label }}
+        {{ p.label | translate }}
       </button>
       <ng-container *ngIf="selectedPreset === 'CUSTOM'">
         <input type="date" [(ngModel)]="customFrom" [max]="customTo || undefined" (change)="applyCustomRange()"
@@ -69,7 +67,7 @@
                    bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-primary-400 hover:text-primary-600
                    dark:hover:text-primary-400 transition-all disabled:opacity-60">
       <i class="pi text-xs" [class.pi-download]="!isDownloading" [class.pi-spin]="isDownloading" [class.pi-spinner]="isDownloading"></i>
-      Download CSV
+      {{ 'REPORTS.PAGE.DOWNLOAD_CSV' | translate }}
     </button>
   </div>
 
@@ -79,22 +77,31 @@
   <div *ngIf="!isLoading && tab === 'INTEREST'">
     <div *ngIf="interestData.length === 0" class="card p-12 text-center">
       <i class="pi pi-percentage text-3xl text-slate-300 block mb-3"></i>
-      <p class="font-bold text-slate-500">No interest credited in this period.</p>
+      <p class="font-bold text-slate-500">{{ 'REPORTS.PAGE.INTEREST.EMPTY' | translate }}</p>
     </div>
     <div *ngIf="interestData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-        <app-record-count [loaded]="interestData.length" [total]="interestData.length"></app-record-count>
+        <app-record-count [loaded]="(interestData | slice:0:visibleCount).length" [total]="interestData.length"></app-record-count>
       </div>
+      <div #interestScrollBox class="max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">
-        <thead>
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
           <tr>
-            <th>Account Number</th><th>Customer</th><th>Type</th>
-            <th class="text-right">Total Interest Credited</th><th class="text-right">Closing Balance</th>
+            <th>{{ 'REPORTS.PAGE.INTEREST.COL_ACCOUNT' | translate }}</th>
+            <th>{{ 'REPORTS.PAGE.INTEREST.COL_CUSTOMER' | translate }}</th>
+            <th>{{ 'REPORTS.PAGE.INTEREST.COL_TYPE' | translate }}</th>
+            <th class="text-right">{{ 'REPORTS.PAGE.INTEREST.COL_TOTAL_INTEREST' | translate }}</th>
+            <th class="text-right">{{ 'REPORTS.PAGE.INTEREST.COL_CLOSING_BALANCE' | translate }}</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of interestData">
-            <td class="font-mono text-sm">{{ r.accountNumber }}</td>
+          <tr *ngFor="let r of interestData | slice:0:visibleCount">
+            <td class="font-mono text-sm">
+              <span class="inline-flex items-center gap-1.5">
+                {{ r.accountNumber }}
+                <app-copy-button [value]="r.accountNumber" [label]="'REPORTS.PAGE.INTEREST.COL_ACCOUNT' | translate"></app-copy-button>
+              </span>
+            </td>
             <td class="text-sm font-semibold">{{ r.customerName }}</td>
             <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.accountType) }}</span></td>
             <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.totalInterest | number:'1.2-2' }}</td>
@@ -103,12 +110,15 @@
         </tbody>
         <tfoot>
           <tr class="font-bold border-t-2 border-slate-200 dark:border-slate-700">
-            <td colspan="3" class="text-right">Grand Total</td>
+            <td colspan="3" class="text-right">{{ 'REPORTS.PAGE.GRAND_TOTAL' | translate }}</td>
             <td class="text-right font-mono text-emerald-600 dark:text-emerald-400">₹{{ interestGrandTotal | number:'1.2-2' }}</td>
             <td></td>
           </tr>
         </tfoot>
       </table>
+      <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="interestScrollBox" (scrolled)="loadMoreVisible()"
+           class="min-h-[24px]"></div>
+      </div>
     </div>
   </div>
 
@@ -116,24 +126,34 @@
   <div *ngIf="!isLoading && tab === 'LOAN_INTEREST'">
     <div *ngIf="loanInterestData.length === 0" class="card p-12 text-center">
       <i class="pi pi-file text-3xl text-slate-300 block mb-3"></i>
-      <p class="font-bold text-slate-500">No tracked loan repayments in this period.</p>
-      <p class="text-xs text-slate-400 mt-1">Only repayments recorded after certificate tracking was enabled appear here.</p>
+      <p class="font-bold text-slate-500">{{ 'REPORTS.PAGE.LOAN_INTEREST.EMPTY' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-1">{{ 'REPORTS.PAGE.LOAN_INTEREST.EMPTY_HINT' | translate }}</p>
     </div>
     <div *ngIf="loanInterestData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-        <app-record-count [loaded]="loanInterestData.length" [total]="loanInterestData.length"></app-record-count>
+        <app-record-count [loaded]="(loanInterestData | slice:0:visibleCount).length" [total]="loanInterestData.length"></app-record-count>
       </div>
+      <div #loanInterestScrollBox class="max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">
-        <thead>
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
           <tr>
-            <th>Loan Number</th><th>Customer</th><th>Type</th>
-            <th class="text-right">Interest Paid</th><th class="text-right">Principal Paid</th>
-            <th class="text-right">Outstanding</th><th *ngIf="canExport"></th>
+            <th>{{ 'REPORTS.PAGE.LOAN_INTEREST.COL_LOAN_NUMBER' | translate }}</th>
+            <th>{{ 'REPORTS.PAGE.LOAN_INTEREST.COL_CUSTOMER' | translate }}</th>
+            <th>{{ 'REPORTS.PAGE.LOAN_INTEREST.COL_TYPE' | translate }}</th>
+            <th class="text-right">{{ 'REPORTS.PAGE.LOAN_INTEREST.COL_INTEREST_PAID' | translate }}</th>
+            <th class="text-right">{{ 'REPORTS.PAGE.LOAN_INTEREST.COL_PRINCIPAL_PAID' | translate }}</th>
+            <th class="text-right">{{ 'REPORTS.PAGE.LOAN_INTEREST.COL_OUTSTANDING' | translate }}</th>
+            <th *ngIf="canExport"></th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of loanInterestData">
-            <td class="font-mono text-sm">{{ r.loanNumber }}</td>
+          <tr *ngFor="let r of loanInterestData | slice:0:visibleCount">
+            <td class="font-mono text-sm">
+              <span class="inline-flex items-center gap-1.5">
+                {{ r.loanNumber }}
+                <app-copy-button [value]="r.loanNumber" [label]="'REPORTS.PAGE.LOAN_INTEREST.COL_LOAN_NUMBER' | translate"></app-copy-button>
+              </span>
+            </td>
             <td class="text-sm font-semibold">{{ r.customerName }}</td>
             <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.loanType) }}</span></td>
             <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.interestPaid | number:'1.2-2' }}</td>
@@ -142,20 +162,23 @@
             <td *ngIf="canExport" class="text-right">
               <button type="button" (click)="downloadLoanCertificate(r)" [disabled]="isDownloading"
                       class="text-xs font-bold text-primary-600 hover:text-primary-700 dark:text-primary-400 disabled:opacity-50">
-                <i class="pi pi-file-pdf text-[10px]"></i> Certificate
+                <i class="pi pi-file-pdf text-[10px]"></i> {{ 'REPORTS.PAGE.LOAN_INTEREST.CERTIFICATE' | translate }}
               </button>
             </td>
           </tr>
         </tbody>
         <tfoot>
           <tr class="font-bold border-t-2 border-slate-200 dark:border-slate-700">
-            <td colspan="3" class="text-right">Grand Total</td>
+            <td colspan="3" class="text-right">{{ 'REPORTS.PAGE.GRAND_TOTAL' | translate }}</td>
             <td class="text-right font-mono text-emerald-600 dark:text-emerald-400">₹{{ loanInterestGrandTotal.interestPaid | number:'1.2-2' }}</td>
             <td class="text-right font-mono">₹{{ loanInterestGrandTotal.principalPaid | number:'1.2-2' }}</td>
             <td colspan="2"></td>
           </tr>
         </tfoot>
       </table>
+      <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="loanInterestScrollBox" (scrolled)="loadMoreVisible()"
+           class="min-h-[24px]"></div>
+      </div>
     </div>
   </div>
 
@@ -163,41 +186,67 @@
   <div *ngIf="!isLoading && tab === 'NPA'">
     <div *ngIf="npaData.length === 0" class="card p-12 text-center">
       <i class="pi pi-check-circle text-3xl text-emerald-300 block mb-3"></i>
-      <p class="font-bold text-slate-500">No NPA or overdue loans right now.</p>
+      <p class="font-bold text-slate-500">{{ 'REPORTS.PAGE.NPA.EMPTY' | translate }}</p>
     </div>
     <div *ngIf="npaData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-        <app-record-count [loaded]="npaData.length" [total]="npaData.length"></app-record-count>
+        <app-record-count [loaded]="(npaData | slice:0:visibleCount).length" [total]="npaData.length"></app-record-count>
       </div>
+      <div #npaScrollBox class="max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">
-        <thead>
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
           <tr>
-            <th>Loan Number</th><th>Customer</th><th>Type</th><th>Status</th>
-            <th class="text-right">Days Overdue</th><th class="text-right">Principal Outstanding</th><th class="text-right">Interest Outstanding</th>
+            <th>{{ 'REPORTS.PAGE.NPA.COL_LOAN_NUMBER' | translate }}</th>
+            <th>{{ 'REPORTS.PAGE.NPA.COL_CUSTOMER' | translate }}</th>
+            <th>{{ 'REPORTS.PAGE.NPA.COL_TYPE' | translate }}</th>
+            <th>
+              <span class="inline-flex items-center gap-1">
+                {{ 'REPORTS.PAGE.NPA.COL_STATUS' | translate }}
+                <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help" [pTooltip]="'REPORTS.PAGE.NPA.TOOLTIP' | translate" tooltipPosition="top"></i>
+              </span>
+            </th>
+            <th class="text-right">{{ 'REPORTS.PAGE.NPA.COL_DAYS_OVERDUE' | translate }}</th>
+            <th class="text-right">{{ 'REPORTS.PAGE.NPA.COL_PRINCIPAL_OUTSTANDING' | translate }}</th>
+            <th class="text-right">{{ 'REPORTS.PAGE.NPA.COL_INTEREST_OUTSTANDING' | translate }}</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of npaData">
-            <td class="font-mono text-sm">{{ r.loanNumber }}</td>
+          <tr *ngFor="let r of npaData | slice:0:visibleCount">
+            <td class="font-mono text-sm">
+              <span class="inline-flex items-center gap-1.5">
+                {{ r.loanNumber }}
+                <app-copy-button [value]="r.loanNumber" [label]="'REPORTS.PAGE.NPA.COL_LOAN_NUMBER' | translate"></app-copy-button>
+              </span>
+            </td>
             <td class="text-sm font-semibold">{{ r.customerName }}</td>
             <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.loanType) }}</span></td>
-            <td><span class="badge" [class.badge-red]="r.accountStatus === 'NPA'" [class.badge-amber]="r.accountStatus !== 'NPA'">{{ r.accountStatus === 'NPA' ? 'NPA' : 'Overdue' }}</span></td>
+            <td>
+              <span class="badge" [class.badge-red]="r.accountStatus === 'NPA'" [class.badge-amber]="r.accountStatus !== 'NPA'">
+                {{ (r.accountStatus === 'NPA' ? 'REPORTS.PAGE.NPA.STATUS_NPA' : 'REPORTS.PAGE.NPA.STATUS_OVERDUE') | translate }}
+              </span>
+            </td>
             <td class="text-right font-mono text-sm font-bold text-red-600 dark:text-red-400">{{ r.daysOverdue }}</td>
             <td class="text-right font-mono text-sm">₹{{ r.principalOutstanding | number:'1.2-2' }}</td>
             <td class="text-right font-mono text-sm">₹{{ r.interestOutstanding | number:'1.2-2' }}</td>
           </tr>
         </tbody>
       </table>
+      <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="npaScrollBox" (scrolled)="loadMoreVisible()"
+           class="min-h-[24px]"></div>
+      </div>
     </div>
   </div>
 
   <!-- ── Balance Confirmation ── -->
   <div *ngIf="tab === 'BALANCE_CONFIRMATION'" class="card p-5 space-y-4 max-w-xl">
     <div>
-      <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Account</label>
+      <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+        {{ 'REPORTS.PAGE.BALANCE_CONFIRMATION.ACCOUNT_LABEL' | translate }}
+        <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help normal-case tracking-normal font-normal" [pTooltip]="'REPORTS.PAGE.BALANCE_CONFIRMATION.TOOLTIP' | translate" tooltipPosition="top"></i>
+      </label>
       <div class="relative">
         <input type="text" [(ngModel)]="accountSearchQuery" (ngModelChange)="onAccountSearch()"
-               placeholder="Search by account number or customer name..."
+               [placeholder]="'REPORTS.PAGE.BALANCE_CONFIRMATION.SEARCH_PLACEHOLDER' | translate"
                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
         <button *ngIf="selectedAccount" type="button" (click)="clearSelectedAccount()"
                 class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
@@ -214,7 +263,7 @@
     </div>
 
     <div>
-      <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">Balance As Of</label>
+      <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1.5">{{ 'REPORTS.PAGE.BALANCE_CONFIRMATION.AS_OF_LABEL' | translate }}</label>
       <input type="date" [(ngModel)]="asOfDate" [max]="today"
              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
     </div>
@@ -222,10 +271,10 @@
     <button *ngIf="canExport" type="button" (click)="downloadBalanceConfirmation()" [disabled]="!selectedAccount || isDownloading"
             class="btn-primary w-full py-2.5 text-sm gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
       <i class="pi" [class.pi-download]="!isDownloading" [class.pi-spin]="isDownloading" [class.pi-spinner]="isDownloading"></i>
-      Generate Certificate
+      {{ 'REPORTS.PAGE.BALANCE_CONFIRMATION.GENERATE' | translate }}
     </button>
     <p *ngIf="!canExport" class="text-xs text-slate-400 flex items-center gap-1.5">
-      <i class="pi pi-lock text-[10px]"></i> Your role can view reports but not download this certificate.
+      <i class="pi pi-lock text-[10px]"></i> {{ 'REPORTS.PAGE.BALANCE_CONFIRMATION.NO_EXPORT_PERMISSION' | translate }}
     </p>
   </div>
 

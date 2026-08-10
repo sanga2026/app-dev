@@ -1,5 +1,5 @@
 import {
-  Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy,
+  Component, Input, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -41,6 +41,14 @@ import { RecordCountComponent } from '../../shared/components/ui/record-count/re
   templateUrl: './global-loans.component.html',
 })
 export class GlobalLoansComponent implements OnInit, OnDestroy {
+  // Set when embedded as Branch Detail's "Loans" tab (see
+  // BranchDetailComponent) instead of routed at /loans — pins the view to
+  // one specific branch and hides the bank/branch pickers, reusing the same
+  // isPlatformViewer/isBranchScoped flags a real branch-scoped VIEWER
+  // already drives those off of.
+  @Input() lockedBankId: string | null = null;
+  @Input() lockedBranchId: string | null = null;
+
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
@@ -118,6 +126,16 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     // branch that silently still shows my own data" moment).
     if (qp['branchId'] && !this.isBranchScoped) this.selectedBranchId = qp['branchId'];
     if (qp['loanType']) this.loanTypeFilter = qp['loanType'];
+
+    // Embedded-in-Branch-Detail override — takes final precedence over
+    // whatever the profile/query-params resolved above.
+    if (this.lockedBankId) {
+      this.isPlatformViewer = false;
+      this.isBranchScoped = true;
+      this.myBankId = this.lockedBankId;
+      this.selectedBankId = this.lockedBankId;
+      this.selectedBranchId = this.lockedBranchId;
+    }
 
     this.searchSubject.pipe(takeUntil(this.destroy$), debounceTime(400), distinctUntilChanged()).subscribe((q) => {
       this.state.searchQuery = q;

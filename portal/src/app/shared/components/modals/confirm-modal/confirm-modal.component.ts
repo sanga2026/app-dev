@@ -1,10 +1,11 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, ElementRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslateModule } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-confirm-modal',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslateModule],
   templateUrl: './confirm-modal.component.html',
 })
 export class ConfirmModalComponent implements OnInit, OnDestroy {
@@ -12,11 +13,11 @@ export class ConfirmModalComponent implements OnInit, OnDestroy {
   @Input() visible: boolean = false;
   @Input() isProcessing: boolean = false;
 
-  // 📝 Text Configuration
-  @Input() title: string = 'Confirm Action';
-  @Input() confirmText: string = 'Yes, Confirm';
-  @Input() processingText: string = 'Processing...';
-  @Input() cancelText: string = 'Cancel';
+  // 📝 Text Configuration — empty means "use the component's own translated default" (see template)
+  @Input() title: string = '';
+  @Input() confirmText: string = '';
+  @Input() processingText: string = '';
+  @Input() cancelText: string = '';
 
   // 📡 Event Emitters
   @Output() visibleChange = new EventEmitter<boolean>();

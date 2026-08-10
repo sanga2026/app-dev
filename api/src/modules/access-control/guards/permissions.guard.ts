@@ -10,12 +10,49 @@ import { Reflector } from '@nestjs/core';
 import { REQUIRE_PERMISSIONS_KEY } from '../../../common/decorators/require-permissions.decorator';
 import { SKIP_PERMISSION_CHECK_KEY } from '../../../common/decorators/skip-permission-check.decorator';
 import { PermissionAction } from '../entities/role.entity';
+import { SystemLoggingService } from '../../system-logs/system-logging.service';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   private readonly logger = new Logger(PermissionsGuard.name);
 
-  constructor(private reflector: Reflector) {}
+  constructor(
+    private reflector: Reflector,
+    private readonly systemLogging: SystemLoggingService,
+  ) {}
+
+  /**
+   * Fire-and-forget System Log capture for authorization denials — this
+   * guard is the single enforcement choke point for nearly every
+   * permission-gated request across the whole app, yet a 403 is explicitly
+   * NOT one of the global SystemLogExceptionFilter's NOTEWORTHY_4XX codes
+   * (see its own doc comment), so without this, every denial here vanished
+   * after the Nest logger line scrolled off stdout. Never awaited — must not
+   * add latency to the hottest guard in the request pipeline.
+   */
+  private logSecurityEvent(
+    request: any,
+    user: any,
+    message: string,
+    operation: string,
+    context?: Record<string, unknown>,
+  ): void {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message,
+        operation,
+        bankId: user?.bankId ?? null,
+        branchId: user?.branchId ?? null,
+        userId: user?.id ?? null,
+        httpMethod: request.method,
+        path: request.originalUrl ?? request.path,
+        statusCode: 403,
+        context,
+      })
+      .catch(() => {});
+  }
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest();
@@ -56,6 +93,12 @@ export class PermissionsGuard implements CanActivate {
     if (!user.role || !user.role.permissions) {
       this.logger.warn(
         `Permission Denied: User ${user.email} lacks a populated permissions object.`,
+      );
+      this.logSecurityEvent(
+        request,
+        user,
+        `${user.email} was denied access: no populated permissions object on their role.`,
+        'PermissionsGuard.canActivate',
       );
       throw new ForbiddenException(
         'Access Denied: Your account profile is missing assigned permissions.',
@@ -101,6 +144,13 @@ export class PermissionsGuard implements CanActivate {
       this.logger.warn(
         `[SECURITY] ${user.email} attempted to access restricted resource: ${resource}`,
       );
+      this.logSecurityEvent(
+        request,
+        user,
+        `${user.email} attempted to access restricted resource '${resource}' — role grants no permissions on it at all.`,
+        'PermissionsGuard.canActivate',
+        { resource, requiredAction },
+      );
       throw new ForbiddenException(
         `Access Violation: Your role does not grant access to the '${resource}' module.`,
       );
@@ -113,6 +163,13 @@ export class PermissionsGuard implements CanActivate {
         requiredAction === 'changepassword' && resourcePerms.update === true;
 
       if (!directGrant && !fallbackGrant) {
+        this.logSecurityEvent(
+          request,
+          user,
+          `${user.email} was denied '${requiredAction}' on '${resource}'.`,
+          'PermissionsGuard.canActivate',
+          { resource, requiredAction },
+        );
         throw new ForbiddenException(
           `Operation Blocked: Your role cannot perform '${requiredAction}' on ${resource}.`,
         );
@@ -129,6 +186,13 @@ export class PermissionsGuard implements CanActivate {
     const action = this.mapMethodToAction(method);
 
     if (action && resourcePerms[action] === false) {
+      this.logSecurityEvent(
+        request,
+        user,
+        `${user.email} was denied '${action}' on '${resource}' (HTTP ${method}).`,
+        'PermissionsGuard.canActivate',
+        { resource, action, method },
+      );
       throw new ForbiddenException(this.buildDenialMessage(action, resource));
     }
 

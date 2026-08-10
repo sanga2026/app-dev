@@ -34,13 +34,17 @@ import { AllowDuringForcedPasswordChange } from '../../common/decorators/allow-d
 import { UpdatePasswordDto } from './dto/update-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('users')
 export class UsersController {
   private readonly logger = new Logger(UsersController.name);
 
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly systemLogging: SystemLoggingService,
+  ) {}
 
   // ==========================================================================
   // SECTION 2: TENANT ONBOARDING (Bank & Branch Level)
@@ -74,6 +78,23 @@ export class UsersController {
       (dto.roleType === UserRole.SUPER_ADMIN ||
         dto.roleType === UserRole.SUPPORT)
     ) {
+      // This is the guard that actually fires for the common case (a literal
+      // roleType match) — UsersService.createUser()'s identical-looking
+      // check only ever reaches its own log call for the edge cases this
+      // one misses (e.g. case variation), so it's logged here too. 403s
+      // aren't in the global exception filter's NOTEWORTHY_4XX set.
+      this.systemLogging
+        .logError({
+          severity: 'WARNING',
+          category: 'BUSINESS_LOGIC',
+          message: `Privilege escalation attempt: non-Super-Admin tried to onboard a ${dto.roleType} account.`,
+          operation: 'UsersController.createUser',
+          bankId: admin.bankId ?? null,
+          userId: admin.id,
+          statusCode: 403,
+          context: { attemptedRoleType: dto.roleType },
+        })
+        .catch(() => {});
       throw new ForbiddenException(
         'Escalation Denied: Insufficient authority to create a Super Admin or Support account.',
       );

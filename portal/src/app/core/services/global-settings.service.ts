@@ -52,6 +52,35 @@ export class GlobalSettingsService {
   }
 
   /**
+   * Per-table override of the platform default above — e.g. a Transactions
+   * feed might warrant more rows per scroll than a Roles list. Reads from
+   * the TABLE_PAGE_SIZES setting (a Super-Admin-editable {tableKey: number}
+   * map), falling back to getDefaultPageSize() for any table that's never
+   * been individually overridden. `tableKey` matches Platform Settings'
+   * per-table page-size fields (e.g. 'transactions', 'tickets').
+   */
+  getPageSize(tableKey: string): number {
+    const map = this.getSetting('TABLE_PAGE_SIZES');
+    const v = map && typeof map === 'object' ? Number(map[tableKey]) : NaN;
+    return Number.isFinite(v) && v > 0 ? v : this.getDefaultPageSize();
+  }
+
+  /**
+   * How many results a live "type to search" dropdown (customer/bank/branch/
+   * user pickers — a suggestion list under a search box, not a full
+   * paginated table) shows at once. A separate setting from
+   * getDefaultPageSize()/getPageSize() on purpose: these pickers have no
+   * "load more" UI, so their limit is really "how many suggestions is
+   * useful to show," a different tradeoff than a table's page size. Falls
+   * back to 10 — the most common value these searches were hardcoded to
+   * before this became configurable.
+   */
+  getSearchSuggestionsLimit(): number {
+    const v = Number(this.getSetting('SEARCH_SUGGESTIONS_LIMIT'));
+    return Number.isFinite(v) && v > 0 ? v : 10;
+  }
+
+  /**
    * 🛡️ Force Refresh: Call this after a Super Admin updates a setting.
    */
   refreshSettings(): void {

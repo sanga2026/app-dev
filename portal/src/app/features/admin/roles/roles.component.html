@@ -3,15 +3,15 @@
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-bold text-slate-900 dark:text-white">Roles & Permissions</h1>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ 'ROLES_MODULE.TITLE' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">
-        Manage system roles and custom bank roles. Click a role to view and edit its permission matrix.
+        {{ 'ROLES_MODULE.SUBTITLE' | translate }}
       </p>
     </div>
     <ng-container *appHasPermission="['roles', 'create']">
       <button type="button" (click)="showRoleModal = true"
               class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> New Role
+        <i class="pi pi-plus text-xs"></i> {{ 'ROLES_MODULE.NEW_ROLE_BUTTON' | translate }}
       </button>
     </ng-container>
   </div>
@@ -21,7 +21,7 @@
     <div class="relative flex-1">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
-             placeholder="Search roles by name or slug..."
+             [placeholder]="'ROLES_MODULE.SEARCH_PLACEHOLDER' | translate"
              style="padding-left: 2.5rem !important"
              class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
@@ -32,7 +32,7 @@
   <!-- Scope + status pills — filters at left, own row below the search row. -->
   <div class="flex flex-wrap items-center gap-3">
     <div class="flex gap-1 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1 self-center">Scope</span>
+      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1 self-center">{{ 'ROLES_MODULE.FILTERS.SCOPE_LABEL' | translate }}</span>
       <button *ngFor="let f of scopeFilters" type="button"
               (click)="setScopeFilter(f.value)"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -41,11 +41,11 @@
               [class.bg-slate-100]="activeScope !== f.value"
               [class.dark:bg-slate-800]="activeScope !== f.value"
               [class.text-slate-500]="activeScope !== f.value">
-        {{ f.label }}
+        {{ f.label | translate }}
       </button>
     </div>
     <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+      <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
       <button *ngFor="let f of statusFilters" type="button"
               (click)="setStatusFilter(f.value)"
               class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
@@ -54,13 +54,13 @@
               [class.bg-slate-100]="statusFilter !== f.value"
               [class.dark:bg-slate-800]="statusFilter !== f.value"
               [class.text-slate-500]="statusFilter !== f.value">
-        {{ f.label }}
+        {{ f.label | translate }}
       </button>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all ml-auto">
-      <i class="pi pi-filter-slash text-[10px]"></i> Clear Filters
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
   </div>
 
@@ -72,13 +72,14 @@
     <div *ngIf="state.data.length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="filteredRoles().length" [total]="state.total"></app-record-count>
     </div>
+    <div #rolesScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full [&_th]:text-[10px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-widest [&_th]:text-slate-400 [&_th]:py-3 [&_th]:px-5 [&_th]:bg-slate-50/80 [&_th]:dark:bg-slate-800/60 [&_th]:border-b [&_th]:border-slate-100 [&_th]:dark:border-slate-800 [&_td]:py-3.5 [&_td]:px-5 [&_td]:border-b [&_td]:border-slate-100/70 [&_td]:dark:border-slate-800/70">
-      <thead>
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
         <tr>
-          <th>Role</th>
-          <th>Scope / Bank</th>
-          <th>Type</th>
-          <th>Status</th>
+          <th>{{ 'ROLES_MODULE.TABLE.ROLE' | translate }}</th>
+          <th>{{ 'ROLES_MODULE.TABLE.SCOPE_BANK' | translate }}</th>
+          <th>{{ 'ROLES_MODULE.TABLE.TYPE' | translate }}</th>
+          <th>{{ 'COMMON.FILTERS.STATUS' | translate }}</th>
           <th></th>
         </tr>
       </thead>
@@ -113,7 +114,7 @@
           <td>
             <div *ngIf="role.bankId === null"
                  class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 uppercase tracking-wider">
-              <i class="pi pi-globe text-[9px]"></i> System
+              <i class="pi pi-globe text-[9px]"></i> {{ 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM' | translate }}
             </div>
             <div *ngIf="role.bankId !== null"
                  class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 uppercase tracking-wider">
@@ -128,7 +129,7 @@
                   [class.badge-purple]="role.isSystemRole"
                   [class.badge-blue]="!role.isSystemRole">
               <i *ngIf="role.isSystemRole" class="pi pi-lock text-[9px]"></i>
-              {{ role.isSystemRole ? 'System' : 'Custom' }}
+              {{ (role.isSystemRole ? 'ROLES_MODULE.FILTERS.SCOPE_SYSTEM' : 'ROLES_MODULE.FILTERS.SCOPE_CUSTOM') | translate }}
             </span>
           </td>
 
@@ -151,7 +152,7 @@
               <span class="text-[10px] font-bold uppercase tracking-widest w-16"
                     [class.text-green-600]="role.isActive" [class.dark:text-green-400]="role.isActive"
                     [class.text-slate-400]="!role.isActive">
-                {{ role.isActive ? 'Active' : 'Inactive' }}
+                {{ (role.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
             </div>
           </td>
@@ -170,20 +171,21 @@
             <div class="w-14 h-14 rounded-full bg-slate-50 dark:bg-slate-800/50 flex items-center justify-center mx-auto mb-3">
               <i class="pi pi-shield text-xl text-slate-400"></i>
             </div>
-            <p class="text-sm font-bold text-slate-700 dark:text-slate-300">No roles found</p>
-            <p class="text-xs text-slate-400 mt-1">{{ state.searchQuery ? 'Try a different search term' : 'Create the first role using the button above' }}</p>
+            <p class="text-sm font-bold text-slate-700 dark:text-slate-300">{{ 'ROLES_MODULE.EMPTY_STATE.TITLE' | translate }}</p>
+            <p class="text-xs text-slate-400 mt-1">{{ (state.searchQuery ? 'ROLES_MODULE.EMPTY_STATE.NO_MATCH' : 'ROLES_MODULE.EMPTY_STATE.CREATE_HINT') | translate }}</p>
           </td>
         </tr>
       </tbody>
     </table>
 
     <!-- Auto-loads the next page as this sentinel scrolls into view. -->
-    <div *ngIf="state.hasMore" appInfiniteScroll [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
+    <div *ngIf="state.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="rolesScrollBox" [scrollDisabled]="state.isLoading" (scrolled)="fetch(true)"
          class="flex justify-center items-center gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800 min-h-[52px]">
       <ng-container *ngIf="state.isLoading">
         <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
         <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
       </ng-container>
+    </div>
     </div>
   </div>
 
@@ -201,10 +203,10 @@
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Disable Role?' : 'Enable Role?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Disable' : 'Yes, Enable'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_TITLE' : 'ROLES_MODULE.CONFIRM.ENABLE_TITLE') | translate"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_CONFIRM' : 'ROLES_MODULE.CONFIRM.ENABLE_CONFIRM') | translate"
+  [processingText]="'COMMON.ACTIONS.SAVING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'disable' : 'enable' }} role <strong>{{ pendingStatusToggle?.name }}</strong>?
+  <span [innerHTML]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_BODY' : 'ROLES_MODULE.CONFIRM.ENABLE_BODY') | translate: { name: pendingStatusToggle?.name }"></span>
 </app-confirm-modal>

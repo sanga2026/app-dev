@@ -1,8 +1,10 @@
-import { IsOptional, IsObject } from 'class-validator';
+import { IsOptional, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import {
   IsBankMobile,
   IsBankName,
 } from '../../../common/decorators/is-bank-validated.decorator';
+import { UserPreferencesDto } from './update-profile.dto';
 
 /**
  * Deliberately narrow — self-service profile editing must never expose the
@@ -30,6 +32,7 @@ export class UpdateOwnProfileDto {
   phoneNumber?: string;
 
   @IsOptional()
-  @IsObject({ message: 'Preferences must be a valid JSON object.' })
-  preferences?: Record<string, any>;
+  @ValidateNested()
+  @Type(() => UserPreferencesDto)
+  preferences?: UserPreferencesDto;
 }

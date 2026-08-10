@@ -31,27 +31,27 @@
             <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">
               {{ 'PERMISSIONS.ROLE_NAME' | translate }} <span class="text-red-500">*</span>
             </label>
-            <input pInputText formControlName="name" placeholder="e.g. Senior Teller" maxlength="100"
+            <input pInputText formControlName="name" [placeholder]="'PERMISSIONS.ROLE_NAME_PLACEHOLDER' | translate" maxlength="100"
                    (blur)="generateSlug()"
                    class="w-full px-3 py-2 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white outline-none" />
-            <small *ngIf="isFieldInvalid('name')" class="text-red-500 text-xs">{{ errorMsg('name', 'Role Name') }}</small>
+            <small *ngIf="isFieldInvalid('name')" class="text-red-500 text-xs">{{ errorMsg('name', 'PERMISSIONS.ROLE_NAME') }}</small>
           </div>
           <div class="flex flex-col gap-1">
             <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">
               {{ 'PERMISSIONS.ROLE_ID' | translate }} <span class="text-red-500">*</span>
             </label>
-            <input pInputText formControlName="slug" placeholder="SENIOR_TELLER" maxlength="50"
+            <input pInputText formControlName="slug" [placeholder]="'PERMISSIONS.ROLE_ID_PLACEHOLDER' | translate" maxlength="50"
                    class="w-full px-3 py-2 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white outline-none font-mono uppercase" />
             <small *ngIf="isFieldInvalid('slug')" class="text-red-500 text-xs">
-              {{ roleForm.get('slug')?.errors?.['required'] ? errorMsg('slug', 'Role ID') : 'Uppercase letters, numbers and underscores only (e.g. SENIOR_TELLER)' }}
+              {{ roleForm.get('slug')?.errors?.['required'] ? errorMsg('slug', 'PERMISSIONS.ROLE_ID') : ('PERMISSIONS.SLUG_PATTERN_HINT' | translate) }}
             </small>
-            <small *ngIf="!isFieldInvalid('slug')" class="text-gray-400 text-[10px]">Auto-generated · uppercase, underscores only</small>
+            <small *ngIf="!isFieldInvalid('slug')" class="text-gray-400 text-[10px]">{{ 'PERMISSIONS.SLUG_AUTO_HINT' | translate }}</small>
           </div>
           <div class="flex flex-col gap-1">
             <label class="text-xs font-semibold text-gray-700 dark:text-gray-300">
               {{ 'PERMISSIONS.DESCRIPTION' | translate }}
             </label>
-            <input pInputText formControlName="description" placeholder="Optional description"
+            <input pInputText formControlName="description" [placeholder]="'PERMISSIONS.DESCRIPTION_PLACEHOLDER' | translate"
                    class="w-full px-3 py-2 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white outline-none" />
           </div>
         </div>
@@ -62,8 +62,8 @@
           <div class="bg-gray-50 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
             <div class="px-4 py-2.5 border-b border-gray-200 dark:border-gray-700 flex items-center gap-2">
               <i class="pi pi-bars text-primary-600 text-sm"></i>
-              <span class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Sidebar Menu Visibility</span>
-              <span class="text-[10px] text-gray-400 ml-1">— which nav items this role sees</span>
+              <span class="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">{{ 'PERMISSIONS.SIDEBAR_VISIBILITY' | translate }}</span>
+              <span class="text-[10px] text-gray-400 ml-1">— {{ 'PERMISSIONS.SIDEBAR_VISIBILITY_HINT' | translate }}</span>
             </div>
             <div class="p-4" formGroupName="navigation">
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -95,10 +95,10 @@
                     <p class="text-xs font-semibold text-gray-800 dark:text-gray-200 leading-snug">{{ res.label }}</p>
                     <div class="flex gap-2 mt-1.5">
                       <button type="button" (click)="toggleAllActions(res.key, true)"
-                              class="text-[10px] text-emerald-600 hover:underline font-semibold">All</button>
+                              class="text-[10px] text-emerald-600 hover:underline font-semibold">{{ 'PERMISSIONS.GRANT_ALL' | translate }}</button>
                       <span class="text-gray-300 dark:text-gray-600 text-[10px]">|</span>
                       <button type="button" (click)="toggleAllActions(res.key, false)"
-                              class="text-[10px] text-red-400 hover:underline font-semibold">None</button>
+                              class="text-[10px] text-red-400 hover:underline font-semibold">{{ 'PERMISSIONS.REVOKE_ALL' | translate }}</button>
                     </div>
                   </div>
 

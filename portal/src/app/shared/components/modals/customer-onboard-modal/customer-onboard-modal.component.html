@@ -27,7 +27,7 @@
             {{ 'CUSTOMER_ONBOARD_MODAL.TITLE' | translate }}
           </h3>
           <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-            Step {{ currentStep + 1 }} of {{ steps.length }}
+            {{ 'COMMON.MISC.STEP' | translate }} {{ currentStep + 1 }} {{ 'COMMON.MISC.OF' | translate }} {{ steps.length }}
           </p>
         </div>
       </div>
@@ -36,6 +36,14 @@
                      dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
         <i class="pi pi-times text-sm"></i>
       </button>
+    </div>
+
+    <!-- ── API error banner — outside the scrollable body so it's visible
+         regardless of step/scroll position, not just a dismissible toast ── -->
+    <div *ngIf="apiError" class="mx-6 mt-4 shrink-0 flex items-start gap-2.5 rounded-2xl
+                bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 px-4 py-3">
+      <i class="pi pi-exclamation-triangle text-red-500 text-sm shrink-0 mt-0.5"></i>
+      <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ apiError }}</p>
     </div>
 
     <!-- ── Step Indicator ─────────────────────────────────────────────── -->
@@ -52,17 +60,18 @@
                  [class.bg-white]="currentStep === i"
                  [class.dark:bg-slate-900]="currentStep === i"
                  [class.shadow-brand-sm]="currentStep === i"
+                 [class.pulse-ring]="currentStep === i"
                  [class.border-slate-200]="currentStep < i"
                  [class.dark:border-slate-700]="currentStep < i"
                  [class.text-slate-400]="currentStep < i">
-              <i *ngIf="currentStep > i" class="pi pi-check text-[11px]"></i>
+              <i *ngIf="currentStep > i" class="pi pi-check text-[11px] animate-scale-in"></i>
               <span *ngIf="currentStep <= i">{{ i + 1 }}</span>
             </div>
             <span class="text-[10px] font-bold uppercase tracking-wide whitespace-nowrap"
                   [class.text-primary-600]="currentStep >= i"
                   [class.dark:text-primary-400]="currentStep >= i"
                   [class.text-slate-400]="currentStep < i">
-              {{ step.label }}
+              {{ step.label | translate }}
             </span>
           </div>
           <div *ngIf="!last" class="flex-1 h-[2px] mx-2 mb-5 rounded-full transition-all duration-500"
@@ -74,16 +83,18 @@
     </div>
 
     <!-- ── Form Body ───────────────────────────────────────────────────── -->
-    <div class="overflow-y-auto flex-1 modal-scrollbar">
+    <div #modalBody class="overflow-y-auto flex-1 modal-scrollbar">
       <form [formGroup]="customerForm" class="p-6 space-y-4">
 
         <!-- ══ STEP 1: Personal Details ══════════════════════════════════ -->
-        <ng-container *ngIf="currentStep === 0">
+        <div *ngIf="currentStep === 0" class="space-y-4"
+             [class.animate-slide-right]="stepDirection === 'forward'"
+             [class.animate-slide-left]="stepDirection === 'backward'">
 
           <!-- Title + First + Middle + Last -->
           <div class="grid grid-cols-12 gap-3">
             <div class="form-group col-span-2">
-              <label>Title <span class="text-red-500">*</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.TITLE_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <select formControlName="title" [class.border-red-400]="isInvalid('title')">
                 <option value="">—</option>
                 <option *ngFor="let t of titles" [value]="t.value">{{ t.label }}</option>
@@ -101,7 +112,7 @@
               </p>
             </div>
             <div class="form-group col-span-3">
-              <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+              <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="middleName" placeholder="Kumar" maxlength="100" />
             </div>
             <div class="form-group col-span-4">
@@ -117,7 +128,7 @@
           <!-- Guardian + DOB -->
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
-              <label>Guardian / Spouse <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.GUARDIAN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-users"></i>
                 <input type="text" formControlName="guardianName"
@@ -138,20 +149,14 @@
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.GENDER_LABEL' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="gender" [class.border-red-400]="isInvalid('gender')">
-                <option value="">{{ 'COMMON.MISC.SELECT' | translate }}</option>
-                <option *ngFor="let g of genders" [value]="g.value">{{ g.label | translate }}</option>
-              </select>
+              <app-search-select formControlName="gender" [options]="genders" [class.border-red-400]="isInvalid('gender')"></app-search-select>
               <p *ngIf="isInvalid('gender')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('gender', 'Gender') }}
               </p>
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.MARITAL_STATUS_LABEL' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="maritalStatus" [class.border-red-400]="isInvalid('maritalStatus')">
-                <option value="">{{ 'COMMON.MISC.SELECT' | translate }}</option>
-                <option *ngFor="let ms of maritalStatuses" [value]="ms.value">{{ ms.label | translate }}</option>
-              </select>
+              <app-search-select formControlName="maritalStatus" [options]="maritalStatuses" [class.border-red-400]="isInvalid('maritalStatus')"></app-search-select>
               <p *ngIf="isInvalid('maritalStatus')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('maritalStatus', 'Marital Status') }}
               </p>
@@ -160,26 +165,36 @@
 
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
-              <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.MARRIAGE_DATE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.MARRIAGE_DATE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="date" formControlName="marriageDate" />
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.CATEGORY_LABEL' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="customerCategory" [class.border-red-400]="isInvalid('customerCategory')">
-                <option *ngFor="let cat of categories" [value]="cat.value">
-                  {{ 'DROPDOWN_VALUES.CATEGORIES.' + cat.value | translate }}
-                </option>
-              </select>
+              <app-search-select formControlName="customerCategory" [options]="categories" [class.border-red-400]="isInvalid('customerCategory')"></app-search-select>
               <p *ngIf="isInvalid('customerCategory')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Please select a category.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('customerCategory', 'Category') }}
               </p>
             </div>
           </div>
 
-        </ng-container>
+          <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none hover:border-primary-300 transition-colors">
+            <input type="checkbox" formControlName="isNRI" class="w-4 h-4 rounded accent-primary-600" />
+            <div>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                {{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.NRI_LABEL' | translate }}
+                <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
+                   [pTooltip]="'CUSTOMER_ONBOARD_MODAL.PERSONAL.NRI_TOOLTIP' | translate" tooltipPosition="top"></i>
+              </p>
+              <p class="text-[11px] text-slate-400">{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.NRI_HINT' | translate }}</p>
+            </div>
+          </label>
+
+        </div>
 
         <!-- ══ STEP 2: Contact & Address ══════════════════════════════════ -->
-        <ng-container *ngIf="currentStep === 1">
+        <div *ngIf="currentStep === 1" class="space-y-4"
+             [class.animate-slide-right]="stepDirection === 'forward'"
+             [class.animate-slide-left]="stepDirection === 'backward'">
 
           <!-- Phone + Alt Phone + Email -->
           <div class="grid grid-cols-3 gap-3">
@@ -200,11 +215,11 @@
               </p>
             </div>
             <div class="form-group">
-              <label>Alternate Phone <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.ALT_PHONE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="tel" formControlName="alternatePhoneNumber" placeholder="Landline/Other" maxlength="20" />
             </div>
             <div class="form-group">
-              <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-envelope"></i>
                 <input type="email" formControlName="email" placeholder="customer@email.com" maxlength="150"
@@ -231,7 +246,7 @@
               </p>
             </div>
             <div class="form-group">
-              <label>Address Line 2 <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.ADDRESS_2_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="addressLine2" placeholder="Landmark, Locality" maxlength="255" />
             </div>
           </div>
@@ -239,49 +254,33 @@
           <!-- Country → State → Town → Village (2-col grid) -->
           <div class="grid grid-cols-2 gap-3">
             <div class="form-group">
-              <label>Country <span class="text-red-500">*</span></label>
-              <select formControlName="countryCode"
-                      (change)="onCountryChange($any($event.target).value)"
-                      [class.border-red-400]="isInvalid('countryCode')">
-                <option value="">{{ isLoadingCountries ? 'Loading...' : 'Select Country' }}</option>
-                <option *ngFor="let c of countries" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
-              </select>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.COUNTRY_LABEL' | translate }} <span class="text-red-500">*</span></label>
+              <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
+                      [class.border-red-400]="isInvalid('countryCode')"></app-search-select>
               <p *ngIf="isInvalid('countryCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'Country') }}
               </p>
             </div>
             <div class="form-group">
-              <label>State / Province <span class="text-red-500">*</span></label>
-              <select formControlName="stateId"
-                      (change)="onStateChange($any($event.target).value)"
-                      [class.border-red-400]="isInvalid('stateId')">
-                <option value="">{{ isLoadingStates ? 'Loading...' : 'Select State' }}</option>
-                <option *ngFor="let s of states" [value]="s.id">{{ s.name }}</option>
-              </select>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.STATE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+              <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
+                      [class.border-red-400]="isInvalid('stateId')"></app-search-select>
               <p *ngIf="isInvalid('stateId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'State / Province') }}
               </p>
             </div>
             <div class="form-group">
-              <label>Town / City <span class="text-red-500">*</span></label>
-              <select formControlName="townId"
-                      (change)="onTownChange($any($event.target).value)"
-                      [class.border-red-400]="isInvalid('townId')">
-                <option value="">{{ isLoadingTowns ? 'Loading...' : 'Select Town / City' }}</option>
-                <option *ngFor="let t of towns" [value]="t.id">{{ t.name }}</option>
-              </select>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.TOWN_LABEL' | translate }} <span class="text-red-500">*</span></label>
+              <app-search-select formControlName="townId" [options]="townOptions" [loading]="isLoadingTowns"
+                      [class.border-red-400]="isInvalid('townId')"></app-search-select>
               <p *ngIf="isInvalid('townId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('townId', 'Town / City') }}
               </p>
             </div>
             <div class="form-group">
-              <label>Village / Locality <span class="text-red-500">*</span></label>
-              <select formControlName="villageId"
-                      (change)="onVillageChange($any($event.target).value)"
-                      [class.border-red-400]="isInvalid('villageId')">
-                <option value="">{{ isLoadingVillages ? 'Loading...' : 'Select Village' }}</option>
-                <option *ngFor="let v of villages" [value]="v.id">{{ v.name }}</option>
-              </select>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.VILLAGE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+              <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
+                      [class.border-red-400]="isInvalid('villageId')"></app-search-select>
               <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('villageId', 'Village / Locality') }}
               </p>
@@ -290,7 +289,7 @@
 
           <!-- PIN Code — full width -->
           <div class="form-group">
-            <label>PIN / Postal Code <span class="text-red-500">*</span></label>
+            <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.PIN_CODE_LABEL' | translate }} <span class="text-red-500">*</span></label>
             <div class="input-icon-wrap">
               <i class="pi pi-hashtag"></i>
               <input type="text" inputmode="numeric" appDigitsOnly formControlName="pinCode" placeholder="e.g. 560001" maxlength="6"
@@ -301,24 +300,19 @@
             </p>
           </div>
 
-        </ng-container>
+        </div>
 
         <!-- ══ STEP 3: Identity & KYC ════════════════════════════════════ -->
-        <ng-container *ngIf="currentStep === 2">
+        <div *ngIf="currentStep === 2" class="space-y-4"
+             [class.animate-slide-right]="stepDirection === 'forward'"
+             [class.animate-slide-left]="stepDirection === 'backward'">
 
           <!-- Document Type + Number -->
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.DOC_TYPE_LABEL' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="governmentIdType"
-                      (change)="onDocumentTypeChange($any($event.target).value)"
-                      [class.border-red-400]="isInvalid('governmentIdType')">
-                <option value="">{{ isLoadingDocs ? 'Loading...' : ('COMMON.MISC.SELECT_DOC' | translate) }}</option>
-                <option *ngFor="let doc of documentTypes" [value]="doc.id">
-                  {{ doc.name }}
-                  <ng-container *ngIf="doc.isMandatory"> ✦</ng-container>
-                </option>
-              </select>
+              <app-search-select formControlName="governmentIdType" [options]="documentTypeOptions" [loading]="isLoadingDocs"
+                      [class.border-red-400]="isInvalid('governmentIdType')"></app-search-select>
               <p *ngIf="isInvalid('governmentIdType')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('governmentIdType', 'ID Type') }}
               </p>
@@ -339,9 +333,9 @@
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
                 <span *ngIf="customerForm.get('governmentId')?.errors?.['required']">{{ errorMsg('governmentId', 'ID Number') }}</span>
                 <span *ngIf="customerForm.get('governmentId')?.errors?.['pattern']">
-                  Invalid format — expected: {{ selectedDocPlaceholder || 'check document type' }}
+                  {{ 'CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_INVALID_FORMAT' | translate: { format: selectedDocPlaceholder || ('CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_CHECK_TYPE' | translate) } }}
                 </span>
-                <span *ngIf="customerForm.get('governmentId')?.errors?.['maxlength']">Too long.</span>
+                <span *ngIf="customerForm.get('governmentId')?.errors?.['maxlength']">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_TOO_LONG' | translate }}</span>
               </p>
             </div>
           </div>
@@ -349,12 +343,12 @@
           <!-- C-KYC + E-KYC -->
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
-              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.C_KYC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.C_KYC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="cKycNumber" maxlength="50"
                      placeholder="C-KYC number" class="font-mono" />
             </div>
             <div class="form-group">
-              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.E_KYC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.E_KYC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="eKycNumber" maxlength="50"
                      placeholder="E-KYC number" class="font-mono" />
             </div>
@@ -362,7 +356,7 @@
 
           <!-- GSTIN -->
           <div class="form-group">
-            <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.GSTIN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional — Corporate customers)</span></label>
+            <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.GSTIN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.GSTIN_OPTIONAL_HINT' | translate }}</span></label>
             <input type="text" formControlName="gstin" placeholder="27AAPFU0939F1ZV"
                    style="text-transform:uppercase" maxlength="15" class="font-mono" />
           </div>
@@ -370,13 +364,13 @@
           <!-- PAN + FATCA/CRS -->
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
-              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.PAN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.PAN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="panNumber" placeholder="ABCDE1234F"
                      style="text-transform:uppercase" maxlength="10" class="font-mono"
                      [class.border-red-400]="isInvalid('panNumber')" />
               <p *ngIf="isInvalid('panNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                Invalid PAN format (e.g. ABCDE1234F)
+                {{ 'CUSTOMER_ONBOARD_MODAL.KYC.PAN_INVALID_FORMAT' | translate }}
               </p>
             </div>
             <div class="form-group">
@@ -394,30 +388,32 @@
           <div class="flex items-start gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40">
             <i class="pi pi-shield text-blue-600 dark:text-blue-400 mt-0.5 shrink-0 text-sm"></i>
             <p class="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
-              Document details are used for KYC verification. The customer will be set to
-              <strong>PENDING</strong> status until verified by the branch. Ensure the document
-              number matches the original document exactly.
+              {{ 'CUSTOMER_ONBOARD_MODAL.KYC_BANNER_PREFIX' | translate }}
+              <strong>{{ 'CUSTOMER_ONBOARD_MODAL.KYC_BANNER_STATUS' | translate }}</strong>
+              {{ 'CUSTOMER_ONBOARD_MODAL.KYC_BANNER_SUFFIX' | translate }}
             </p>
           </div>
 
           <!-- KYC proof documents — optional at onboarding, reviewable later by whoever verifies KYC -->
           <div class="form-group">
-            <label>{{ 'CUSTOMER_DETAIL.DOCUMENTS.TITLE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+            <label>{{ 'CUSTOMER_DETAIL.DOCUMENTS.TITLE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
             <app-attachment-picker context="customers" [attachments]="documents" (attachmentsChange)="documents = $event"
                                     placeholder="{{ 'CUSTOMER_DETAIL.DOCUMENTS.PLACEHOLDER' | translate }}"></app-attachment-picker>
           </div>
 
-        </ng-container>
+        </div>
 
         <!-- ══ STEP 4: Additional Details (bank-defined custom fields) ══════ -->
         <!-- Explicit hasCustomFields guard, not just the index — Review also
              lands at index 3 when there are no custom fields (one fewer step
              ahead of it), so index alone would wrongly show this instead. -->
-        <ng-container *ngIf="currentStep === 3 && hasCustomFields" formGroupName="customFields">
+        <div *ngIf="currentStep === 3 && hasCustomFields" formGroupName="customFields" class="space-y-4"
+             [class.animate-slide-right]="stepDirection === 'forward'"
+             [class.animate-slide-left]="stepDirection === 'backward'">
           <div class="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 mb-2">
             <i class="pi pi-sliders-h text-slate-500 dark:text-slate-400 mt-0.5 shrink-0 text-sm"></i>
             <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              These fields were defined by your institution and apply only to your bank's customer records.
+              {{ 'CUSTOMER_ONBOARD_MODAL.CUSTOM_FIELDS_BANNER' | translate }}
             </p>
           </div>
 
@@ -442,22 +438,24 @@
 
               <p *ngIf="customerForm.get('customFields.' + def.fieldKey)?.invalid && customerForm.get('customFields.' + def.fieldKey)?.touched"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Invalid value.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'VALIDATION.INVALID_VALUE' | translate }}
               </p>
             </div>
           </div>
-        </ng-container>
+        </div>
 
         <!-- ══ FINAL STEP: Review ═══════════════════════════════════════════ -->
-        <ng-container *ngIf="isLastStep">
-          <div class="flex items-center gap-2 rounded-2xl bg-primary-50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/30 px-4 py-3 mb-1">
+        <div *ngIf="isLastStep" class="space-y-4 stagger"
+             [class.animate-slide-right]="stepDirection === 'forward'"
+             [class.animate-slide-left]="stepDirection === 'backward'">
+          <div class="flex items-center gap-2 rounded-2xl bg-primary-50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/30 px-4 py-3 mb-1 animate-fade-in-up">
             <i class="pi pi-info-circle text-primary-500 text-sm shrink-0"></i>
             <p class="text-xs text-primary-700 dark:text-primary-300">
-              Please review every section below before creating this customer.
+              {{ 'CUSTOMER_ONBOARD_MODAL.REVIEW_BANNER' | translate }}
             </p>
           </div>
 
-          <div *ngFor="let section of reviewSections" class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div *ngFor="let section of reviewSections" class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-fade-in-up">
             <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
               <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ section.title }}</p>
             </div>
@@ -468,7 +466,7 @@
               </div>
             </div>
           </div>
-        </ng-container>
+        </div>
 
       </form>
     </div>
@@ -479,7 +477,7 @@
 
       <button type="button" (click)="prevStep()" [disabled]="currentStep === 0"
               class="btn-secondary px-4 py-2 text-sm gap-1.5 disabled:opacity-40">
-        <i class="pi pi-chevron-left text-xs"></i> Back
+        <i class="pi pi-chevron-left text-xs"></i> {{ 'COMMON.ACTIONS.BACK' | translate }}
       </button>
 
       <!-- Progress dots -->
@@ -495,7 +493,7 @@
 
       <ng-container *ngIf="!isLastStep">
         <button type="button" (click)="nextStep()" class="btn-primary px-5 py-2 text-sm gap-1.5">
-          Next <i class="pi pi-chevron-right text-xs"></i>
+          {{ 'COMMON.ACTIONS.NEXT' | translate }} <i class="pi pi-chevron-right text-xs"></i>
         </button>
       </ng-container>
 
@@ -505,7 +503,7 @@
                   class="btn-primary px-5 py-2 text-sm gap-2">
             <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
             <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
-            {{ isSubmitting ? 'Saving...' : ('CUSTOMER_ONBOARD_MODAL.BUTTONS.SAVE' | translate) }}
+            {{ (isSubmitting ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_ONBOARD_MODAL.BUTTONS.SAVE') | translate }}
           </button>
         </ng-container>
       </ng-container>

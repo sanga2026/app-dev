@@ -392,6 +392,12 @@ export const routes: Routes = [
         data: { resource: 'master-data' },
       },
       {
+        path: 'reference-data',
+        loadComponent: () => import('./features/admin/reference-data/reference-data.component').then(m => m.ReferenceDataComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'master-data' },
+      },
+      {
         path: 'geography',
         loadComponent: () => import('./features/admin/geography/geography.component').then(m => m.GeographyComponent),
         canActivate: [permissionGuard],

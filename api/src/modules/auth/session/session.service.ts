@@ -18,21 +18,36 @@ export class SessionService {
 
   // modules/session/session.service.ts
 
-  async createSession(data: {
-    userId: string;
-    device: string;
-    ipAddress: string;
-    refreshTokenHash: string;
-  }): Promise<SessionEntity> {
+  async createSession(
+    data: {
+      userId: string;
+      device: string;
+      ipAddress: string;
+      refreshTokenHash: string;
+    },
+    // The login-approval flow (AuthService.respondToPendingLogin) sets this —
+    // that login was already confirmed as a genuinely separate device by a
+    // human approving it, so it must always get its own row. Without this,
+    // two sessions that happen to share a device+IP fingerprint (same
+    // browser/machine in practice — the common case while testing, and a
+    // real risk behind NAT) would silently collapse into ONE row here,
+    // meaning the approver's own session and the just-approved one become
+    // the same session: revoking/logging out either one kills both, and the
+    // next login attempt wrongly sails through ungated because
+    // hasActiveSession() no longer finds anything.
+    forceNew = false,
+  ): Promise<SessionEntity> {
     // 🔍 1. Check if an active session already exists for this specific Device & IP
-    const existingSession = await this.sessionRepo.findOne({
-      where: {
-        userId: data.userId,
-        device: data.device,
-        ipAddress: data.ipAddress,
-        isActive: true, // Only match currently active ones
-      },
-    });
+    const existingSession = forceNew
+      ? null
+      : await this.sessionRepo.findOne({
+          where: {
+            userId: data.userId,
+            device: data.device,
+            ipAddress: data.ipAddress,
+            isActive: true, // Only match currently active ones
+          },
+        });
 
     if (existingSession) {
       // 🔄 2. UPDATE: If it exists, just refresh the activity and token
@@ -41,7 +56,7 @@ export class SessionService {
       return await this.sessionRepo.save(existingSession);
     }
 
-    // ✨ 3. INSERT: If no match, create a brand new session entry
+    // ✨ 3. INSERT: If no match (or forceNew), create a brand new session entry
     const newSession = this.sessionRepo.create({
       ...data,
       isActive: true,
@@ -68,14 +83,21 @@ export class SessionService {
 
   /**
    * Centralizes the 'isCurrent' identification logic to protect the active session.
+   * Paginated — `lastActive` is bumped on every silent token refresh (see
+   * `updateRefreshTokenHash`), so the current session's timestamp is almost
+   * always the most recent of the set and naturally sorts onto page 1 without
+   * needing a cross-page "pin to top" trick; the within-page re-sort below
+   * just tidies up the rare tie/edge case.
    */
   async findAllByUserId(
     userId: string,
-    currentUA?: string,
-    currentIP?: string,
-  ): Promise<any[]> {
-    // 1. Database Optimization: Fetch active sessions
-    const sessions = await this.sessionRepo.find({
+    currentUA: string | undefined,
+    currentIP: string | undefined,
+    limit: number,
+    offset: number,
+  ): Promise<{ data: any[]; total: number }> {
+    // 1. Database Optimization: Fetch one page of active sessions
+    const [sessions, total] = await this.sessionRepo.findAndCount({
       where: {
         userId,
         isActive: true,
@@ -83,6 +105,8 @@ export class SessionService {
       order: {
         lastActive: 'DESC', // Initial chronological sort
       },
+      take: limit,
+      skip: offset,
     });
 
     // 2. Normalize Current Metadata
@@ -95,8 +119,8 @@ export class SessionService {
 
     const normalizedCurrentIP = normalize(rawIP);
 
-    // 3. Mapping, Identification & Final Sorting
-    return sessions
+    // 3. Mapping, Identification & Within-Page Sorting
+    const data = sessions
       .map((session) => {
         const normalizedStoredIP = normalize(session.ipAddress);
 
@@ -122,6 +146,8 @@ export class SessionService {
         if (b.isCurrent) return 1;
         return 0;
       });
+
+    return { data, total };
   }
 
   // modules/session/session.service.ts
@@ -183,5 +209,46 @@ export class SessionService {
     }
 
     await this.sessionRepo.delete(sessionId);
+  }
+
+  /**
+   * Full row lookup for JwtStrategy's per-request check — needs `createdAt`
+   * (not just the boolean isSessionActive() gives) to enforce the platform's
+   * configurable session-expiry policy alongside the existing revoked check.
+   */
+  async findActiveSession(sessionId: string): Promise<SessionEntity | null> {
+    return this.sessionRepo.findOne({
+      where: { id: sessionId, isActive: true },
+    });
+  }
+
+  /**
+   * The platform's SESSION_EXPIRY_HOURS policy is measured from THIS
+   * session's own `createdAt` — not sliding on activity — so a user who
+   * never stops using the app still gets bounced back to the login page
+   * once that many hours have passed since they actually entered their
+   * credentials. `hours === null` means "Never" (no cap).
+   */
+  isWithinExpiryPolicy(session: SessionEntity, hours: number | null): boolean {
+    if (hours === null) return true;
+    const deadline = session.createdAt.getTime() + hours * 60 * 60 * 1000;
+    return Date.now() < deadline;
+  }
+
+  /** Soft-revoke — same effect as `revoke()` but without the ownership
+   * guard/hard-delete, for system-initiated expiry (policy timeout) rather
+   * than a user clicking "Sign Out" on their own session. */
+  async expireSession(sessionId: string): Promise<void> {
+    await this.sessionRepo.update(sessionId, { isActive: false });
+  }
+
+  /** Does this user have any OTHER currently-active session right now?
+   * Drives the "approve this new sign-in from your other device" gate —
+   * only fires when there's actually a session to ask. */
+  async hasActiveSession(userId: string): Promise<boolean> {
+    const count = await this.sessionRepo.count({
+      where: { userId, isActive: true },
+    });
+    return count > 0;
   }
 }

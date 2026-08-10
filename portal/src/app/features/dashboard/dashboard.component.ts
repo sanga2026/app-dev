@@ -16,10 +16,13 @@ import { RealtimeService } from '../../core/services/realtime.service';
 import { TxnFlowChartComponent } from '../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
 import { TrendAreaChartComponent } from '../../shared/components/charts/trend-area-chart/trend-area-chart.component';
 import { DonutChartComponent } from '../../shared/components/charts/donut-chart/donut-chart.component';
+import { RadialGaugeChartComponent } from '../../shared/components/charts/radial-gauge-chart/radial-gauge-chart.component';
 import { ChartExpandModalComponent, ExpandableChartKind } from '../../shared/components/charts/chart-expand-modal/chart-expand-modal.component';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
+import { CountUpDirective } from '../../shared/directives/count-up.directive';
 import { formatCurrencyExact } from '../../shared/utils/format.util';
+import { timeAgo } from '../../shared/utils/format.util';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 
 @Component({
@@ -27,8 +30,8 @@ import { readListFilters, writeListFilters } from '../../core/utils/list-filter-
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterModule, DatePipe, TranslateModule, TooltipModule,
-    TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, ChartExpandModalComponent,
-    BankFilterComponent, BranchFilterComponent,
+    TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent,
+    BankFilterComponent, BranchFilterComponent, CountUpDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.component.html',
@@ -46,6 +49,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   chartLoading   = signal(false);
   data           = signal<any>(null);
   chartData      = signal<any>(null);
+
+  // ── Platform Pulse — system health / ticket flow / revenue, platform-tier
+  // only (see isPlatformScoped()). A separate signal/load so a Bank Admin's
+  // dashboard never even issues this request. ──────────────────────────────
+  platformPulse  = signal<any>(null);
+  pulseLoading   = signal(false);
   period         = signal<string>('1M');
   showCustomRange = signal(false);
   activeFrom: string | null = null;
@@ -112,6 +121,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     this.loadStats();
     this.loadCharts();
+    if (this.isPlatformScoped()) this.loadPlatformPulse();
 
     // Live: pending-approval counts, KPI chips, and every analytics chart
     // stay current without a manual refresh. Debounced so a burst of events
@@ -120,6 +130,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.realtimeService.onResource(['customers', 'loans', 'accounts', 'transactions'])
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe(() => { this.loadStats(); this.loadCharts(); });
+
+    // Ticket/system-log activity only ever moves the Platform Pulse widgets
+    // (no other part of this page reads it) — its own debounced subscription
+    // so a burst of ticket updates doesn't also re-trigger the stats/charts
+    // reload above.
+    if (this.isPlatformScoped()) {
+      this.realtimeService.onResource(['tickets', 'system-logs'])
+        .pipe(debounceTime(500), takeUntil(this.destroy$))
+        .subscribe(() => this.loadPlatformPulse());
+    }
   }
 
   private persistFilters() {
@@ -222,6 +242,90 @@ export class DashboardComponent implements OnInit, OnDestroy {
         next: (d) => { this.chartData.set(d); this.cdr.detectChanges(); },
         error: () => { this.chartLoading.set(false); this.cdr.detectChanges(); },
       });
+  }
+
+  loadPlatformPulse() {
+    this.pulseLoading.set(true);
+    this.http.get<any>(`/dashboard/platform-pulse`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.pulseLoading.set(false); this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (d) => { this.platformPulse.set(d); this.cdr.detectChanges(); },
+        error: () => { this.pulseLoading.set(false); this.cdr.detectChanges(); },
+      });
+  }
+
+  readonly timeAgo = timeAgo;
+
+  // ── System Health ──────────────────────────────────────────────────────
+  /** A single 0-100 score distilled from 4 independent signals — heartbeat
+   * alive, no unresolved critical/error logs, and the two nightly jobs'
+   * error counts — so the card has one number worth animating as its
+   * headline instead of forcing the reader to mentally combine 4 signals
+   * themselves. The gauge's color band (see healthScoreColor) carries the
+   * "is this actually fine" read at a glance; the number is the detail. */
+  platformHealthScore(): number {
+    const h = this.platformPulse()?.systemHealth;
+    if (!h) return 0;
+    let score = 0;
+    score += h.heartbeatHealthy ? 40 : 0;
+    score += h.unresolvedCriticalCount === 0 ? 20 : Math.max(0, 20 - h.unresolvedCriticalCount);
+    score += !h.lastInterestRun || h.lastInterestRun.errorCount === 0 ? 20 : 5;
+    score += !h.lastDepositRenewalRun || h.lastDepositRenewalRun.errorCount === 0 ? 20 : 5;
+    return Math.round(score);
+  }
+  healthScoreColor(): string {
+    const s = this.platformHealthScore();
+    if (s >= 80) return '#10b981';
+    if (s >= 50) return '#f59e0b';
+    return '#ef4444';
+  }
+  healthScoreLabel(): string {
+    const s = this.platformHealthScore();
+    if (s >= 80) return 'Healthy';
+    if (s >= 50) return 'Needs Attention';
+    return 'Critical';
+  }
+
+  logSeverityBars(): { label: string; count: number; hex: string; pct: number }[] {
+    const counts = this.platformPulse()?.systemHealth?.logCounts24h || {};
+    const cfg = [
+      { key: 'CRITICAL', label: 'Critical', hex: '#ef4444' },
+      { key: 'ERROR',    label: 'Error',    hex: '#f97316' },
+      { key: 'WARNING',  label: 'Warning',  hex: '#f59e0b' },
+      { key: 'INFO',     label: 'Info',     hex: '#60a5fa' },
+    ];
+    const max = Math.max(1, ...cfg.map(c => counts[c.key] || 0));
+    return cfg.map(c => ({ label: c.label, count: counts[c.key] || 0, hex: c.hex, pct: Math.round(((counts[c.key] || 0) / max) * 100) }));
+  }
+
+  // ── Ticket Flow ─────────────────────────────────────────────────────────
+  platformTicketChartData(): any[] {
+    const tickets = this.platformPulse()?.ticketFlow?.statusBreakdown;
+    if (!tickets || !Object.keys(tickets).length) return [];
+    const total = Object.values(tickets).reduce((a: any, b: any) => a + b, 0) as number;
+    if (!total) return [];
+    const cfg: Record<string, any> = {
+      OPEN:                 { label:'Open',           hex:'#60a5fa' },
+      IN_PROGRESS:          { label:'In Progress',     hex:'#fbbf24' },
+      WAITING_ON_REPORTER:  { label:'Awaiting Reply',  hex:'#fb923c' },
+      RESOLVED:             { label:'Resolved',        hex:'#34d399' },
+      CLOSED:               { label:'Closed',          hex:'#cbd5e1' },
+    };
+    return Object.entries(tickets)
+      .map(([s, c]: any) => ({ key:s, label:cfg[s]?.label||s, count:c, hex:cfg[s]?.hex||'#94a3b8', pct:Math.round((c/total)*100) }))
+      .filter(i => i.count > 0).sort((a,b) => b.count - a.count);
+  }
+
+  onPlatformTicketSliceClick(slice: { key?: string }) {
+    if (!slice.key) return;
+    this.router.navigate(['/tickets'], { queryParams: { status: slice.key } });
+  }
+
+  // ── Revenue ─────────────────────────────────────────────────────────────
+  revenueConversionPct(): number {
+    const r = this.platformPulse()?.revenue;
+    if (!r || !r.totalBanks) return 0;
+    return Math.round((r.banksWithSubscription / r.totalBanks) * 100);
   }
 
   setPeriod(p: string) {

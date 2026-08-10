@@ -16,6 +16,8 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { HttpClient } from '@angular/common/http';
+import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 type GeoTab = 'countries' | 'states' | 'towns' | 'villages';
 
@@ -30,6 +32,7 @@ const TOGGLE_OFF = 'bg-slate-300 dark:bg-slate-700';
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
+    InfiniteScrollDirective,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,8 +44,17 @@ export class GeographyComponent implements OnInit, OnDestroy {
   private messageService = inject(MessageService);
   private translate = inject(TranslateService);
   private fb             = inject(FormBuilder);
+  private globalSettings = inject(GlobalSettingsService);
   readonly cdr           = inject(ChangeDetectorRef);
   private destroy$       = new Subject<void>();
+
+  readonly pageSize = this.globalSettings.getDefaultPageSize();
+  visibleCount = this.pageSize;
+  get hasMoreVisible(): boolean { return this.visibleCount < this.filtered().length; }
+  loadMoreVisible() {
+    this.visibleCount = Math.min(this.visibleCount + this.pageSize, this.filtered().length);
+    this.cdr.markForCheck();
+  }
 
   activeTab: GeoTab = 'countries';
   tabs = [
@@ -75,9 +87,9 @@ export class GeographyComponent implements OnInit, OnDestroy {
   activeStatus = 'ALL';
 
   readonly statusFilters = [
-    { label: 'All', value: 'ALL' },
-    { label: 'Active', value: 'active' },
-    { label: 'Inactive', value: 'inactive' },
+    { label: 'GEOGRAPHY.STATUS_ALL', value: 'ALL' },
+    { label: 'COMMON.ACTIVE', value: 'active' },
+    { label: 'COMMON.INACTIVE', value: 'inactive' },
   ];
 
   // Forms per entity
@@ -108,9 +120,15 @@ export class GeographyComponent implements OnInit, OnDestroy {
     return !!(c?.invalid && c.touched);
   }
 
-  tabLabel()  { return { countries:'Country', states:'State', towns:'Town', villages:'Village' }[this.activeTab]; }
+  tabLabel()  {
+    const key = { countries: 'COUNTRIES', states: 'STATES', towns: 'TOWNS', villages: 'VILLAGES' }[this.activeTab];
+    return this.translate.instant('GEOGRAPHY_PAGE.TAB_SINGULAR.' + key);
+  }
   tabIcon()   { return { countries:'pi-globe', states:'pi-map-marker', towns:'pi-building', villages:'pi-home' }[this.activeTab]; }
-  parentLabel() { return { states:'country', towns:'state', villages:'town' }[this.activeTab as 'states'|'towns'|'villages'] || ''; }
+  parentLabel() {
+    const key = { states: 'STATES', towns: 'TOWNS', villages: 'VILLAGES' }[this.activeTab as 'states'|'towns'|'villages'];
+    return key ? this.translate.instant('GEOGRAPHY_PAGE.PARENT_SINGULAR.' + key) : '';
+  }
 
   canAddCurrent() {
     if (this.activeTab === 'states')   return !!this.selectedCountryCode;
@@ -205,14 +223,6 @@ export class GeographyComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Unfiltered count for the active tab's currently-loaded list — every
-   * geography record is fetched in one shot (no server pagination here), so
-   * "total" just means "before the search/status filter narrowed it", same
-   * semantics RecordCountComponent already documents. */
-  get currentTotal(): number {
-    return this.getCurrentList().length;
-  }
-
   applyFilter() {
     let list = this.getCurrentList();
     if (this.activeStatus === 'active')   list = list.filter(i => i.isActive);
@@ -222,6 +232,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
       list = list.filter(i => i.name?.toLowerCase().includes(q) || i.code?.toLowerCase().includes(q) || i.pinCode?.includes(q));
     }
     this.filtered.set(list);
+    this.visibleCount = this.pageSize;
     this.cdr.detectChanges();
   }
 

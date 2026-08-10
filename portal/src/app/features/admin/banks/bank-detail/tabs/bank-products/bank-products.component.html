@@ -1,5 +1,5 @@
-<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent">
-  
+<div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">
+
   <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-100 dark:border-slate-700 pb-4">
     <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
       {{ 'BANK_DETAIL.PRODUCTS.TITLE' | translate }}
@@ -17,7 +17,7 @@
   </div>
 
   <div class="flex items-center gap-1.5 flex-wrap">
-    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">Status</span>
+    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
     <button *ngFor="let f of statusFilters" type="button" (click)="setStatusFilter(f.value)"
             class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
             [class.bg-primary-600]="statusFilter === f.value" [class.text-white]="statusFilter === f.value"
@@ -36,6 +36,7 @@
     <app-record-count [loaded]="productState.data.length" [total]="productState.total"></app-record-count>
   </div>
 
+  <div #productsScrollBox class="max-h-[65vh] overflow-y-auto">
   <p-table [value]="productState.data" [styleClass]="currentLayout === 'compact' ? 'p-datatable-sm p-datatable-borderless' : 'p-datatable-borderless'" responsiveLayout="scroll">
     <ng-template pTemplate="header">
       <tr class="border-b border-slate-200 dark:border-slate-700 text-left">
@@ -85,12 +86,13 @@
     </ng-template>
   </p-table>
 
-  <div *ngIf="productState.data.length > 0 && productState.hasMore" appInfiniteScroll [scrollDisabled]="productState.isLoading" (scrolled)="fetchPaginatedProducts(true)"
+  <div *ngIf="productState.data.length > 0 && productState.hasMore" appInfiniteScroll [appInfiniteScrollRoot]="productsScrollBox" [scrollDisabled]="productState.isLoading" (scrolled)="fetchPaginatedProducts(true)"
        class="flex justify-center items-center gap-2 pt-2 mt-4 border-t border-slate-100 dark:border-slate-700 min-h-[40px]">
     <ng-container *ngIf="productState.isLoading">
       <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
       <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
     </ng-container>
+  </div>
   </div>
 </div>
 
@@ -105,10 +107,10 @@
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Disable Product?' : 'Enable Product?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Disable' : 'Yes, Enable'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.DISABLE_TITLE' : 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.ENABLE_TITLE') | translate"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.DISABLE_CONFIRM' : 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.ENABLE_CONFIRM') | translate"
+  [processingText]="'BANK_DETAIL.PRODUCTS.STATUS_MODAL.PROCESSING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'disable' : 'enable' }} <strong>{{ pendingStatusToggle?.productName }}</strong>?
+  {{ (pendingStatusToggle?.isActive ? 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.DISABLE_MESSAGE' : 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.ENABLE_MESSAGE') | translate }} <strong>{{ pendingStatusToggle?.productName }}</strong>?
 </app-confirm-modal>

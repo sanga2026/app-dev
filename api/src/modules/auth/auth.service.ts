@@ -2,6 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   ForbiddenException,
+  NotFoundException,
   Logger,
   InternalServerErrorException,
   HttpException,
@@ -21,6 +22,12 @@ import { LoginDto } from './dto/login.dto';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import { AuditService } from '../audit/audit.service';
+import {
+  LoginApprovalService,
+  LOGIN_APPROVAL_TIMEOUT_SECONDS,
+} from './login-approval.service';
+import { RealtimeGateway } from '../../common/realtime/realtime.gateway';
 
 export interface LoginPayload {
   identifier: string;
@@ -46,6 +53,9 @@ export class AuthService {
     private readonly featureAccessService: FeatureAccessService,
     private readonly systemLogging: SystemLoggingService,
     private readonly globalSettings: GlobalSettingsService,
+    private readonly auditService: AuditService,
+    private readonly loginApproval: LoginApprovalService,
+    private readonly realtimeGateway: RealtimeGateway,
   ) {}
 
   private async resolveMaxLoginAttempts(): Promise<number> {
@@ -54,6 +64,15 @@ export class AuthService {
     return Number.isFinite(value) && value > 0
       ? value
       : DEFAULT_MAX_LOGIN_ATTEMPTS;
+  }
+
+  // '0'/unset means "Never" — a Super Admin-configured cap, in hours, on
+  // how long a session stays valid from the moment of login, independent of
+  // ongoing activity. See SessionService.isWithinExpiryPolicy().
+  private async resolveSessionExpiryHours(): Promise<number | null> {
+    const settings = await this.globalSettings.getAllSettings();
+    const value = Number(settings['SESSION_EXPIRY_HOURS']);
+    return Number.isFinite(value) && value > 0 ? value : null;
   }
 
   private signTokens(userId: string, sessionId: string, user: UserEntity) {
@@ -80,6 +99,8 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto, req: any) {
+    const userAgent = req.headers['user-agent'] || 'Unknown Device';
+    const ipAddress = req.ip || req.connection?.remoteAddress || '0.0.0.0';
     try {
       const { identifier, password } = loginDto;
       const user = await this.usersService.findByIdentifier(identifier);
@@ -113,6 +134,17 @@ export class AuthService {
         // string) so the frontend can render it inline near the password
         // field instead of only inside the generic toast text.
         const remaining = await this.registerFailedLogin(user);
+        // Best-effort — a logging failure must never block the error the
+        // user is already about to see, just like the session-create
+        // failure below doesn't block a successful login.
+        this.auditService
+          .createLog(
+            user.id,
+            'Login Failed: Incorrect Password',
+            ipAddress,
+            userAgent,
+          )
+          .catch(() => {});
         throw new UnauthorizedException({
           message: 'Invalid email/username or password.',
           remainingAttempts: remaining,
@@ -123,63 +155,196 @@ export class AuthService {
         await this.userRepo.update(user.id, { failedLoginAttempts: 0 });
       }
 
-      const userAgent = req.headers['user-agent'] || 'Unknown Device';
-      const ipAddress = req.ip || req.connection?.remoteAddress || '0.0.0.0';
-      const cleanDeviceName = simplifyUserAgent(userAgent);
+      // Credentials are genuinely valid at this point. If this user is
+      // already signed in somewhere else right now, don't hand out a fresh
+      // session unilaterally — ask whoever's already logged in to approve
+      // it first (real-time push to every socket in their `user:id` room).
+      // Only gates on a DIFFERENT still-active session ever existing; a
+      // solo user's normal login always sails straight through.
+      if (await this.sessionService.hasActiveSession(user.id)) {
+        return this.beginPendingLogin(user, ipAddress, userAgent);
+      }
 
-      let sessionId: string | null = null;
-      try {
-        const session = await this.sessionService.createSession({
+      return await this.completeLogin(user, ipAddress, userAgent);
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      throw new InternalServerErrorException('An unexpected error occurred.');
+    }
+  }
+
+  /**
+   * Finishes what login() started — session creation, token signing, the
+   * audit log entry — shared by both the "no other session, straight
+   * through" path and the "approved by the other device" path so the two
+   * can never drift into producing differently-shaped results.
+   */
+  private async completeLogin(
+    user: UserEntity,
+    ipAddress: string,
+    userAgent: string,
+    forceNewSession = false,
+  ) {
+    const cleanDeviceName = simplifyUserAgent(userAgent);
+
+    let sessionId: string | null = null;
+    try {
+      const session = await this.sessionService.createSession(
+        {
           userId: user.id,
           device: cleanDeviceName,
           ipAddress,
           refreshTokenHash: `TEMP_${user.id}_${Date.now()}`,
-        });
-        sessionId = session.id;
-      } catch (e) {
-        this.logger.error(`[SESSION_ERROR] ${user.id}: ${getErrorMessage(e)}`);
-        // Non-fatal by design (login still proceeds without a trackable
-        // session), but that's a real degradation — this user's session
-        // can't be listed/revoked later — worth a leader seeing, not just
-        // the console.
-        this.systemLogging
-          .logError({
-            severity: 'WARNING',
-            category: 'DATABASE',
-            message:
-              'Failed to create a session record during login — login succeeded but this session cannot be tracked or revoked.',
-            error: e,
-            operation: 'AuthService.login()',
-            userId: user.id,
-            bankId: user.bankId,
-            branchId: user.branchId,
-          })
-          .catch(() => {});
-      }
-
-      const { accessToken, refreshToken } = this.signTokens(
-        user.id,
-        sessionId!,
-        user,
+        },
+        forceNewSession,
       );
-      if (sessionId) {
-        const hash = crypto
-          .createHash('sha256')
-          .update(refreshToken)
-          .digest('hex');
-        await this.sessionService.updateRefreshTokenHash(sessionId, hash);
-      }
-      this.recordLogin(user.id);
-
-      return {
-        success: true,
-        access_token: accessToken,
-        refresh_token: refreshToken,
-        user: (await this.buildProfileResponse(user)).user,
-      };
+      sessionId = session.id;
     } catch (e) {
-      if (e instanceof HttpException) throw e;
-      throw new InternalServerErrorException('An unexpected error occurred.');
+      this.logger.error(`[SESSION_ERROR] ${user.id}: ${getErrorMessage(e)}`);
+      // Non-fatal by design (login still proceeds without a trackable
+      // session), but that's a real degradation — this user's session
+      // can't be listed/revoked later — worth a leader seeing, not just
+      // the console.
+      this.systemLogging
+        .logError({
+          severity: 'WARNING',
+          category: 'DATABASE',
+          message:
+            'Failed to create a session record during login — login succeeded but this session cannot be tracked or revoked.',
+          error: e,
+          operation: 'AuthService.login()',
+          userId: user.id,
+          bankId: user.bankId,
+          branchId: user.branchId,
+        })
+        .catch(() => {});
+    }
+
+    const { accessToken, refreshToken } = this.signTokens(
+      user.id,
+      sessionId!,
+      user,
+    );
+    if (sessionId) {
+      const hash = crypto
+        .createHash('sha256')
+        .update(refreshToken)
+        .digest('hex');
+      await this.sessionService.updateRefreshTokenHash(sessionId, hash);
+    }
+    this.recordLogin(user.id);
+    this.auditService
+      .createLog(user.id, 'Login Successful', ipAddress, userAgent)
+      .catch(() => {});
+
+    return {
+      success: true,
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      user: (await this.buildProfileResponse(user)).user,
+    };
+  }
+
+  /**
+   * Kicks off the "approve this sign-in" round trip: registers a pending
+   * request, pushes it over the socket to every one of this user's
+   * currently-connected sessions, and hands the requesting device back a
+   * pendingId to poll (it has no session/JWT of its own yet to listen on
+   * the authenticated realtime channel with).
+   */
+  private beginPendingLogin(user: UserEntity, ipAddress: string, userAgent: string) {
+    const device = simplifyUserAgent(userAgent);
+    const pending = this.loginApproval.create({
+      user,
+      ipAddress,
+      userAgent,
+      device,
+    });
+
+    this.realtimeGateway.emitToUser(user.id, 'login-approval:request', {
+      pendingId: pending.id,
+      device,
+      ipAddress,
+      requestedAt: new Date(pending.createdAt).toISOString(),
+      expiresInSeconds: LOGIN_APPROVAL_TIMEOUT_SECONDS,
+    });
+
+    return {
+      success: false,
+      pending: true,
+      pendingId: pending.id,
+      device,
+      ipAddress,
+      expiresInSeconds: LOGIN_APPROVAL_TIMEOUT_SECONDS,
+    };
+  }
+
+  /** Polled by the requesting (not-yet-authenticated) device. */
+  getPendingLoginStatus(pendingId: string) {
+    const record = this.loginApproval.get(pendingId);
+    if (!record) {
+      throw new NotFoundException(
+        'This sign-in request could not be found or has expired.',
+      );
+    }
+    if (record.status === 'pending') return { status: 'pending' as const };
+    if (record.status === 'approved') {
+      return { status: 'approved' as const, ...record.result };
+    }
+    return { status: record.status };
+  }
+
+  /**
+   * Called from the ALREADY-authenticated device that received the
+   * `login-approval:request` push — only that same user may resolve their
+   * own pending request.
+   */
+  async respondToPendingLogin(
+    pendingId: string,
+    responderUserId: string,
+    approve: boolean,
+  ): Promise<void> {
+    const record = this.loginApproval.get(pendingId);
+    if (!record || record.status !== 'pending') {
+      throw new NotFoundException(
+        'This sign-in request is no longer waiting for a response.',
+      );
+    }
+    if (record.userId !== responderUserId) {
+      throw new ForbiddenException(
+        'You are not authorized to respond to this sign-in request.',
+      );
+    }
+
+    const resolved = this.loginApproval.resolve(pendingId, approve);
+    if (!resolved) return;
+
+    if (approve) {
+      const result = await this.completeLogin(
+        resolved.user,
+        resolved.ipAddress,
+        resolved.userAgent,
+        /* forceNewSession */ true,
+      );
+      this.loginApproval.attachResult(pendingId, result);
+    }
+  }
+
+  /**
+   * Server-side session revoke on sign-out — previously logout() was purely
+   * client-side (clear localStorage, disconnect the socket), which left the
+   * SessionEntity row `isActive: true` forever. Harmless on its own, but it
+   * meant a deliberate logout-then-log-back-in on the SAME device would
+   * still find an "active" session and wrongly trigger the new
+   * sign-in-approval gate above with nobody left to answer it (the old
+   * session's socket is long disconnected). Best-effort: a failed revoke
+   * must never block the client from clearing its own local session state.
+   */
+  async logout(sessionId: string | null | undefined): Promise<void> {
+    if (!sessionId) return;
+    try {
+      await this.sessionService.expireSession(sessionId);
+    } catch (e) {
+      this.logger.warn(`[LOGOUT] Failed to revoke session ${sessionId}: ${getErrorMessage(e)}`);
     }
   }
 
@@ -230,6 +395,21 @@ export class AuthService {
     });
     if (!user || !user.isActive)
       throw new UnauthorizedException('User not found or deactivated.');
+
+    // Same absolute-from-login deadline JwtStrategy enforces on every
+    // request — checked again here since a silent refresh is exactly the
+    // moment a session that's past its policy window would otherwise slip
+    // through and mint itself a brand new access token.
+    const session = await this.sessionService.findActiveSession(sessionId);
+    if (!session) {
+      throw new UnauthorizedException('Session expired. Please log in again.');
+    }
+    const expiryHours = await this.resolveSessionExpiryHours();
+    if (!this.sessionService.isWithinExpiryPolicy(session, expiryHours)) {
+      await this.sessionService.expireSession(sessionId);
+      throw new UnauthorizedException('Your session has expired. Please log in again.');
+    }
+
     const { accessToken, refreshToken: newRT } = this.signTokens(
       userId,
       sessionId,

@@ -9,10 +9,13 @@ const SOUND_FREQUENCIES: Record<string, number[]> = {
   ding: [1046, 1318],
 };
 
+// `label` is a translate KEY, not display text (rendered via `| translate`
+// in profile.component.html) — reuses the identical CHAT.PRESETS.SOUND.*
+// keys the chat widget's own (separately defined, same 3 presets) picker uses.
 export const NOTIFICATION_SOUND_PRESETS: { key: string; label: string }[] = [
-  { key: 'chime', label: 'Chime' },
-  { key: 'pop', label: 'Pop' },
-  { key: 'ding', label: 'Ding' },
+  { key: 'chime', label: 'CHAT.PRESETS.SOUND.CHIME' },
+  { key: 'pop', label: 'CHAT.PRESETS.SOUND.POP' },
+  { key: 'ding', label: 'CHAT.PRESETS.SOUND.DING' },
 ];
 
 let audioCtx: AudioContext | null = null;

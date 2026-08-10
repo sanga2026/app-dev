@@ -7,7 +7,7 @@
                (focus)="onFocus()"
                (blur)="onBlur()"
                [disabled]="!bankId"
-               [placeholder]="bankId ? placeholder : disabledPlaceholder"
+               [placeholder]="(bankId ? placeholder : disabledPlaceholder) | translate"
                autocomplete="off"
                [style.padding-right.rem]="resolvedBranch ? 2 : null"
                [class.border-emerald-400]="!!resolvedBranch"
@@ -31,12 +31,12 @@
                        border-b border-slate-100 dark:border-slate-800 transition-colors"
                 [class.text-primary-600]="!resolvedBranch" [class.bg-primary-50]="!resolvedBranch"
                 [class.dark:bg-primary-900\/20]="!resolvedBranch">
-          <i class="pi pi-sitemap text-xs"></i> {{ placeholder }}
+          <i class="pi pi-sitemap text-xs"></i> {{ placeholder | translate }}
           <i *ngIf="!resolvedBranch" class="pi pi-check text-xs ml-auto"></i>
         </button>
 
         <div *ngIf="isSearching && suggestions.length === 0" class="flex items-center gap-2 px-4 py-3 text-sm text-slate-400">
-          <i class="pi pi-spinner pi-spin text-xs"></i> Searching...
+          <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'BRANCH_FILTER.SEARCHING' | translate }}
         </div>
 
         <button *ngFor="let b of suggestions" type="button" (mousedown)="select(b)"
@@ -55,7 +55,7 @@
         </button>
 
         <div *ngIf="!isSearching && suggestions.length === 0 && branchQuery" class="px-4 py-3 text-sm text-slate-400 text-center">
-          No branches found.
+          {{ 'BRANCH_FILTER.NO_RESULTS' | translate }}
         </div>
       </div>
     </div>

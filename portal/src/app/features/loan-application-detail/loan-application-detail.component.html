@@ -95,7 +95,7 @@
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.interestRate ? (loan.interestRate + '% p.a.') : '—' }}</p>
           </div>
           <div *ngIf="loan.product?.interestAccrualFrequency">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Accrual Frequency</p>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNTS.ACCRUAL_FREQUENCY' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ formatEnumLabel(loan.product.interestAccrualFrequency) }}</p>
           </div>
           <div *ngIf="loan.product?.accrualTimingMode">
@@ -108,7 +108,7 @@
           </div>
           <div>
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'MY_TASKS.TENURE_LABEL' | translate }}</p>
-            <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.tenureMonths ? ((isDailyLoanTenure ? 'MY_TASKS.TENURE_DAYS' : 'MY_TASKS.TENURE_MONTHS') | translate: { count: loan.tenureMonths }) : '—' }}</p>
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.tenureMonths ? ((loanTenureUnit === 'DAYS' ? 'MY_TASKS.TENURE_DAYS' : loanTenureUnit === 'WEEKS' ? 'MY_TASKS.TENURE_WEEKS' : 'MY_TASKS.TENURE_MONTHS') | translate: { count: loan.tenureMonths }) : '—' }}</p>
           </div>
           <div>
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.EMI' | translate }}</p>

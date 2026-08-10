@@ -283,6 +283,10 @@ export class AccountEntity extends BaseBankingEntity {
   })
   onlineTxnDailyLimit: number;
 
+  // Drawing power beyond ₹0 — enforced in accounts.service.ts's
+  // postTransaction() DEBIT check (availableBalance may go negative down to
+  // -overdraftLimit). Auto-filled from the product's overdraftLimit when the
+  // account is opened (customer-accounts.component.ts).
   @Column({
     type: 'numeric',
     precision: 14,
@@ -296,6 +300,11 @@ export class AccountEntity extends BaseBankingEntity {
   overdraftLimit: number | null;
 
   // ── 7. STATUS & LIFECYCLE ─────────────────────────────────────────────
+  // Filtered directly by every account list view (findAllGlobal's `status`
+  // query param, branch-accounts pages) — confirmed via EXPLAIN ANALYZE on
+  // 39k rows: a Seq Scan removing ~13k non-matching rows every call (17ms)
+  // with no index to narrow it.
+  @Index()
   @Column({ type: 'enum', enum: AccountStatus, default: AccountStatus.ACTIVE })
   status: AccountStatus;
 

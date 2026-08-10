@@ -184,10 +184,10 @@
                         bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100
                         outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
         </div>
-        <p *ngIf="txnType === 'DEBIT' && amount > (selectedAccount?.availableBalance || 0)"
+        <p *ngIf="txnType === 'DEBIT' && amount > drawingPower()"
            class="text-xs text-red-500 mt-1.5 flex items-center gap-1">
           <i class="pi pi-exclamation-triangle text-[10px]"></i>
-          {{ 'QUICK_TXN_MODAL.EXCEEDS_BALANCE' | translate: { balance: (selectedAccount?.availableBalance | number:'1.2-2') } }}
+          {{ (overdraftLimit() > 0 ? 'QUICK_TXN_MODAL.EXCEEDS_DRAWING_POWER' : 'QUICK_TXN_MODAL.EXCEEDS_BALANCE') | translate: { balance: (selectedAccount?.availableBalance | number:'1.2-2'), overdraft: (overdraftLimit() | number:'1.2-2'), drawingPower: (drawingPower() | number:'1.2-2') } }}
         </p>
       </div>
 

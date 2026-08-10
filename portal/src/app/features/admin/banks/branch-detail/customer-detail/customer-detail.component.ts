@@ -15,6 +15,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { AppValidators } from '../../../../../core/utils/app-validators.util';
 import { DROPDOWN_OPTIONS } from '../../../../../shared/constants/dropdown-options.constant';
+import { ReferenceListService, DropdownOption } from '../../../../../core/services/reference-list.service';
 import { GeographyService } from '../../../../../shared/services/geography.service';
 import { MasterDataService } from '../../../../../shared/services/master-data.service';
 import { Country, State, Town, Village } from '../../../../../shared/models/geography.model';
@@ -32,6 +33,8 @@ import { UploadedAttachment, resolveAttachmentUrl } from '../../../../../shared/
 import { DigitsOnlyDirective } from '../../../../../shared/directives/digits-only.directive';
 import { getFieldErrorMessage } from '../../../../../shared/utils/validation.util';
 import { RecordLockService } from '../../../../../shared/services/record-lock.service';
+import { CopyButtonComponent } from '../../../../../shared/components/ui/copy-button/copy-button.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-customer-detail',
@@ -40,7 +43,7 @@ import { RecordLockService } from '../../../../../shared/services/record-lock.se
     CommonModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
-    DigitsOnlyDirective,
+    DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent,
   ],
   templateUrl: './customer-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Default,
@@ -58,6 +61,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private realtimeService = inject(RealtimeService);
   private recordLockService = inject(RecordLockService);
+  private referenceListSvc = inject(ReferenceListService);
   private destroy$ = new Subject<void>();
 
   public bankId!: string;
@@ -83,18 +87,19 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public activeTab     = 'profile';
 
   public readonly customerTabs = [
-    { id: 'profile',      label: 'Profile & KYC',    icon: 'pi-id-card'  },
-    { id: 'accounts',     label: 'Accounts',          icon: 'pi-wallet'   },
-    { id: 'loans',        label: 'Loan Facilities',   icon: 'pi-file'     },
-    { id: 'transactions', label: 'Transactions',      icon: 'pi-list'     },
+    { id: 'profile',      label: 'CUSTOMER_DETAIL.TABS.PROFILE',      icon: 'pi-id-card'  },
+    { id: 'accounts',     label: 'CUSTOMER_DETAIL.TABS.ACCOUNTS',     icon: 'pi-wallet'   },
+    { id: 'loans',        label: 'CUSTOMER_DETAIL.TABS.LOANS',        icon: 'pi-file'     },
+    { id: 'transactions', label: 'CUSTOMER_DETAIL.TABS.TRANSACTIONS', icon: 'pi-list'     },
   ];
 
   // ── Static dropdowns ──────────────────────────────────────────────────────
   public titles          = DROPDOWN_OPTIONS.TITLES;
-  public genders         = DROPDOWN_OPTIONS.GENDERS;
-  public maritalStatuses = DROPDOWN_OPTIONS.MARITAL_STATUSES;
-  public categories      = DROPDOWN_OPTIONS.CUSTOMER_CATEGORIES;
   public countryCodes    = DROPDOWN_OPTIONS.COUNTRY_CODES;
+  // Platform-managed (Reference Data > GENDER/MARITAL_STATUS/CUSTOMER_CATEGORY).
+  public genders: DropdownOption[] = [];
+  public maritalStatuses: DropdownOption[] = [];
+  public categories: DropdownOption[] = [];
 
   // ── Dynamic from API ─────────────────────────────────────────────────────
   public documentTypes: any[]  = [];
@@ -107,6 +112,18 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public isLoadingStates    = false;
   public isLoadingTowns     = false;
   public isLoadingVillages  = false;
+  public get countryOptions(): SearchSelectOption[] {
+    return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
+  }
+  public get stateOptions(): SearchSelectOption[] {
+    return this.states.map((s) => ({ value: s.id, label: s.name }));
+  }
+  public get townOptions(): SearchSelectOption[] {
+    return this.towns.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get villageOptions(): SearchSelectOption[] {
+    return this.villages.map((v) => ({ value: v.id, label: v.name }));
+  }
 
   public selectedDocPlaceholder = '';
 
@@ -114,6 +131,10 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public editForm!: FormGroup;
 
   ngOnInit() {
+    this.referenceListSvc.options('GENDER').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.genders = o; this.cdr.markForCheck(); });
+    this.referenceListSvc.options('MARITAL_STATUS').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.maritalStatuses = o; this.cdr.markForCheck(); });
+    this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.categories = o; this.cdr.markForCheck(); });
+
     const viewerProfile = this.authService.getUserProfile();
     this.viewerIsBranchScoped = !!viewerProfile?.branchId;
 
@@ -141,6 +162,15 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     this.initForm();
     this.loadCountries();
     this.loadDocumentTypes();
+
+    // app-search-select has no native (change) event to bind in the template
+    // — react to each control's own valueChanges instead. enterEditMode()'s
+    // own name→id resolve chain patches these same controls with
+    // {emitEvent:false} specifically so it doesn't double-trigger this.
+    this.editForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
+    this.editForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
+    this.editForm.get('townId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onTownChange(townId));
+    this.editForm.get('villageId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
 
     if (this.customerId) {
       this.fetchCustomerDetails();
@@ -219,7 +249,12 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
 
   private loadDocumentTypes() {
     this.isLoadingDocs = true;
-    this.masterSvc.getDocumentTypes(true)
+    // Includes inactive/retired types too (unlike the onboarding picker) —
+    // governmentIdType is immutable post-onboarding (see the lockedFields
+    // check in customers.service.ts), so this array is only ever used here
+    // to resolve an existing customer's stored code to a display name, and
+    // a customer onboarded before a type was retired must still resolve.
+    this.masterSvc.getDocumentTypes(false)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingDocs = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (docs) => { this.documentTypes = docs; this.cdr.detectChanges(); } });
   }
@@ -279,6 +314,12 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     const countryObj = this.countries.find(c => c.name === this.customer.country);
     const countryCode = countryObj?.code ?? 'IN';
 
+    // emitEvent:false on every geography field here — this whole cascade is
+    // resolved manually below (name → id per level, matching the customer's
+    // already-stored address), so letting these patches also fire the
+    // onCountryChange/onStateChange/onTownChange valueChanges subscriptions
+    // (wired for live user interaction) would kick off a second, redundant
+    // fetch chain per level and race to clear the very value being set here.
     this.editForm.patchValue({
       title:            this.customer.title     || '',
       firstName:        this.customer.firstName || '',
@@ -298,7 +339,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
       addressLine2:     this.customer.addressLine2 || '',
       countryCode,
       pinCode:          this.customer.pinCode   || '',
-    });
+    }, { emitEvent: false });
 
     // Cascade load: country → states → towns → villages
     if (countryCode) {
@@ -310,7 +351,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
           const stateObj = states.find(s => s.name === this.customer.state);
           if (stateObj) {
             this.editForm.get('stateId')?.enable();
-            this.editForm.patchValue({ stateId: stateObj.id });
+            this.editForm.patchValue({ stateId: stateObj.id }, { emitEvent: false });
             this.isLoadingTowns = true;
             this.geoSvc.getTowns(stateObj.id, true)
               .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTowns = false; this.cdr.detectChanges(); }))
@@ -319,14 +360,14 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
                 const townObj = towns.find(t => t.name === this.customer.city);
                 if (townObj) {
                   this.editForm.get('townId')?.enable();
-                  this.editForm.patchValue({ townId: townObj.id });
+                  this.editForm.patchValue({ townId: townObj.id }, { emitEvent: false });
                   this.isLoadingVillages = true;
                   this.geoSvc.getVillages(townObj.id, true)
                     .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
                     .subscribe({ next: (villages) => {
                       this.villages = villages;
                       const v = villages.find(v => v.name === this.customer.village);
-                      if (v) { this.editForm.get('villageId')?.enable(); this.editForm.patchValue({ villageId: v.id }); }
+                      if (v) { this.editForm.get('villageId')?.enable(); this.editForm.patchValue({ villageId: v.id }, { emitEvent: false }); }
                       this.cdr.detectChanges();
                     }});
                 }
@@ -554,5 +595,22 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
       SENIOR_CITIZEN: 'badge-green', CORPORATE: 'badge-amber',
     };
     return map[cat] ?? 'badge-gray';
+  }
+
+  public categoryLabel(cat: string | null | undefined): string {
+    return this.categories.find((c) => c.value === (cat || 'PUBLIC'))?.label ?? (cat || 'PUBLIC');
+  }
+
+  public genderLabel(g: string | null | undefined): string {
+    return this.genders.find((o) => o.value === g)?.label ?? (g || '—');
+  }
+
+  public maritalStatusLabel(m: string | null | undefined): string {
+    return this.maritalStatuses.find((o) => o.value === m)?.label ?? (m || '—');
+  }
+
+  public docTypeLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    return this.documentTypes.find((d) => d.id === code)?.name ?? code;
   }
 }

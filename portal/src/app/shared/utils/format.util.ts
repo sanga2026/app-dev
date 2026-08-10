@@ -48,21 +48,35 @@ export function toExclusiveDateTo(dateStr: string): string {
   return d.toISOString();
 }
 
-/** A DAILY-accrual LOAN product is inherently a short-cycle/daily-collection
- * facility (microfinance-style), so its tenure is entered and stored in DAYS,
- * not months — unlike a DAILY-COMPOUNDING deposit (a daily-compounding FD is
- * still normally a multi-month product, so deposit tenure always stays in
- * months regardless of compounding frequency). Only ever pass a LOAN-category
+/** A DAILY or WEEKLY-accrual LOAN product is inherently a short-cycle/
+ * frequent-collection facility (microfinance-style), so its tenure is
+ * entered and stored in that SAME unit (days / weeks), not months — unlike
+ * a DAILY/WEEKLY-COMPOUNDING deposit (a daily-compounding FD is still
+ * normally a multi-month product, so deposit tenure always stays in months
+ * regardless of compounding frequency). Only ever pass a LOAN-category
  * product's frequency field here (`compoundingFreq` on AccountProductEntity /
  * `interestAccrualFrequency` on the legacy BankProductEntity) — never a
- * deposit product's. */
+ * deposit product's. Mirrors the API's getLoanTenureUnit() in
+ * loan-interest.util.ts — keep both in sync. */
+export type LoanTenureUnit = 'DAYS' | 'WEEKS' | 'MONTHS';
+
+export function getLoanTenureUnit(accrualFrequency: string | null | undefined): LoanTenureUnit {
+  if (accrualFrequency === 'DAILY') return 'DAYS';
+  if (accrualFrequency === 'WEEKLY') return 'WEEKS';
+  return 'MONTHS';
+}
+
+/** A DAILY-accrual LOAN product's tenure is entered in DAYS, not months —
+ * see [[getLoanTenureUnit]]. Kept for callers that only ever cared about
+ * the days-vs-not distinction. */
 export function isDailyLoanFrequency(accrualFrequency: string | null | undefined): boolean {
   return accrualFrequency === 'DAILY';
 }
 
-/** "Term (Days)" vs "Term (Months)" — see [[isDailyLoanFrequency]]. */
-export function tenureUnitLabel(accrualFrequency: string | null | undefined): 'Days' | 'Months' {
-  return isDailyLoanFrequency(accrualFrequency) ? 'Days' : 'Months';
+/** "Term (Days)" / "Term (Weeks)" / "Term (Months)" — see [[getLoanTenureUnit]]. */
+export function tenureUnitLabel(accrualFrequency: string | null | undefined): 'Days' | 'Weeks' | 'Months' {
+  const unit = getLoanTenureUnit(accrualFrequency);
+  return unit === 'DAYS' ? 'Days' : unit === 'WEEKS' ? 'Weeks' : 'Months';
 }
 
 /** "2026-07-24T10:00:00Z" -> "3m ago" / "5h ago" / "2d ago" / a plain date once it's over a week old. */

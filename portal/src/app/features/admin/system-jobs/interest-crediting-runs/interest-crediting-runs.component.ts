@@ -3,13 +3,14 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { BankFilterComponent } from '../../../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../../../shared/components/ui/branch-filter/branch-filter.component';
 import { InfiniteScrollDirective } from '../../../../shared/directives/infinite-scroll.directive';
 import { RecordCountComponent } from '../../../../shared/components/ui/record-count/record-count.component';
 import { AuthService } from '../../../auth/auth.service';
+import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
 
 /**
  * Recent-runs history + filters + line-item drill-down for the Automatic
@@ -29,6 +30,8 @@ export class InterestCreditingRunsComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
+  private readonly globalSettings = inject(GlobalSettingsService);
 
   readonly ownBankId: string | null = this.authService.getUserProfile()?.bankId ?? null;
   readonly isPlatformTier = !this.ownBankId;
@@ -38,7 +41,7 @@ export class InterestCreditingRunsComponent implements OnInit {
   interestRuns: any[] = [];
   loadingRuns = false;
   runsTotal = 0;
-  readonly runsLimit = 15;
+  readonly runsLimit = this.globalSettings.getDefaultPageSize();
   private runsOffset = 0;
 
   filterBankId: string | null = null;
@@ -137,7 +140,7 @@ export class InterestCreditingRunsComponent implements OnInit {
       },
       error: (err) => {
         this.loadingRunDetail = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to load run details.' });
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('INTEREST_CREDITING_RUNS.TOASTS.LOAD_DETAIL_FAILED') });
         this.cdr.detectChanges();
       },
     });

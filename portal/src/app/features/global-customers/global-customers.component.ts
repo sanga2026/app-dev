@@ -16,6 +16,7 @@ import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-ske
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
+import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
 
 const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'All' },
@@ -46,9 +47,15 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private translate = inject(TranslateService);
   private globalSettings = inject(GlobalSettingsService);
+  private referenceListSvc = inject(ReferenceListService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
+
+  categoryOptions: DropdownOption[] = [];
+  categoryLabel(cat: string | null | undefined): string {
+    return this.categoryOptions.find(c => c.value === (cat || 'PUBLIC'))?.label ?? (cat || 'PUBLIC');
+  }
 
   isPlatformViewer = false;
   myBankId: string | null = null;
@@ -93,6 +100,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     });
 
     this.fetch(false);
+    this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.markForCheck(); });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 

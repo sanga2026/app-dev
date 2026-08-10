@@ -4,28 +4,27 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Subject, takeUntil, finalize } from 'rxjs';
 import { MessageService } from 'primeng/api';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
 import { TicketsService, Ticket, TicketComment, TicketStatus, SupportAgentWorkload, ticketAttachmentUrl } from './tickets.service';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
+import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
 
+// Reuses TICKETS_LIST.STATUSES.* — the exact same status set the list page's
+// filter pills already use (minus 'ALL', not relevant here).
 const STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
-  { value: 'OPEN', label: 'Open' },
-  { value: 'IN_PROGRESS', label: 'In Progress' },
-  { value: 'WAITING_ON_REPORTER', label: 'Waiting on Reporter' },
-  { value: 'RESOLVED', label: 'Resolved' },
-  { value: 'CLOSED', label: 'Closed' },
+  { value: 'OPEN', label: 'TICKETS_LIST.STATUSES.OPEN' },
+  { value: 'IN_PROGRESS', label: 'TICKETS_LIST.STATUSES.IN_PROGRESS' },
+  { value: 'WAITING_ON_REPORTER', label: 'TICKETS_LIST.STATUSES.WAITING_ON_REPORTER' },
+  { value: 'RESOLVED', label: 'TICKETS_LIST.STATUSES.RESOLVED' },
+  { value: 'CLOSED', label: 'TICKETS_LIST.STATUSES.CLOSED' },
 ];
-
-const CATEGORY_LABELS: Record<string, string> = {
-  TECHNICAL_ISSUE: 'Technical Issue', ACCOUNT_ACCESS: 'Account Access', DATA_CORRECTION: 'Data Correction',
-  BILLING: 'Billing', COMPLIANCE: 'Compliance', FEATURE_REQUEST: 'Feature Request', OTHER: 'Other',
-};
 
 @Component({
   selector: 'app-ticket-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, AttachmentPickerComponent, BackButtonComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, AttachmentPickerComponent, BackButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ticket-detail.component.html',
 })
@@ -34,11 +33,15 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
   private ticketsService = inject(TicketsService);
   private authService = inject(AuthService);
   private msg = inject(MessageService);
+  private translate = inject(TranslateService);
+  private referenceListSvc = inject(ReferenceListService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
   readonly statusOptions = STATUS_OPTIONS;
   readonly resolveUrl = ticketAttachmentUrl;
+  // Platform-managed (Reference Data > TICKET_CATEGORY).
+  categoryOptions: DropdownOption[] = [];
 
   isPlatformViewer = false;
   loading = true;
@@ -59,6 +62,10 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
   isSendingReply = false;
 
   ngOnInit() {
+    this.referenceListSvc.options('TICKET_CATEGORY')
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((opts) => { this.categoryOptions = opts; this.cdr.markForCheck(); });
+
     this.isPlatformViewer = !this.authService.getUserProfile()?.bankId;
     const id = this.route.snapshot.paramMap.get('id');
     if (id) this.load(id);
@@ -96,8 +103,9 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
       .subscribe({ next: (c) => { this.comments = c; this.cdr.markForCheck(); } });
   }
 
-  categoryLabel(v: string): string { return CATEGORY_LABELS[v] ?? v; }
-  statusLabel(v: string): string { return STATUS_OPTIONS.find(s => s.value === v)?.label ?? v; }
+  categoryLabel(v: string): string { return this.categoryOptions.find(c => c.value === v)?.label ?? v; }
+  statusLabel(v: string): string { const k = STATUS_OPTIONS.find(s => s.value === v)?.label; return k ? this.translate.instant(k) : v; }
+  priorityLabel(v: string): string { return this.translate.instant('TICKETS_LIST.PRIORITIES.' + v); }
   isResolved(): boolean { return this.ticket?.status === 'RESOLVED' || this.ticket?.status === 'CLOSED'; }
   isOverdue(): boolean { return !!this.ticket && !this.isResolved() && new Date(this.ticket.slaDueAt).getTime() < Date.now(); }
 
@@ -107,10 +115,10 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
     this.ticketsService.updateStatus(this.ticket.id, { status: this.statusDraft })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isUpdatingStatus = false; this.cdr.markForCheck(); }))
       .subscribe({
-        next: (t) => { this.ticket = t; this.msg.add({ severity: 'success', summary: 'Status updated' }); },
+        next: (t) => { this.ticket = t; this.msg.add({ severity: 'success', summary: this.translate.instant('TICKET_DETAIL.TOASTS.STATUS_UPDATED') }); },
         error: (err) => {
           this.statusDraft = this.ticket!.status;
-          this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Could not update status.' });
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('TICKET_DETAIL.TOASTS.STATUS_UPDATE_FAILED') });
         },
       });
   }
@@ -126,11 +134,11 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
           this.assigneeDraft = t.assignedToUserId;
           this.loadWorkload();
           this.loadComments(t.id);
-          this.msg.add({ severity: 'success', summary: 'Ticket reassigned' });
+          this.msg.add({ severity: 'success', summary: this.translate.instant('TICKET_DETAIL.TOASTS.REASSIGNED') });
         },
         error: (err) => {
           this.assigneeDraft = this.ticket!.assignedToUserId;
-          this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Could not reassign ticket.' });
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('TICKET_DETAIL.TOASTS.REASSIGN_FAILED') });
         },
       });
   }
@@ -156,7 +164,7 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
             this.statusDraft = 'IN_PROGRESS';
           }
         },
-        error: (err) => this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Could not send reply.' }),
+        error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('TICKET_DETAIL.TOASTS.REPLY_FAILED') }),
       });
   }
 }

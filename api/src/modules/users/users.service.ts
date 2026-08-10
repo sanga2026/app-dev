@@ -29,6 +29,8 @@ import * as bcrypt from 'bcrypt';
 import { UpdatePasswordDto } from './dto/update-password.dto';
 import { AuditService } from '../audit/audit.service';
 import { RecordLockService } from '../record-locks/record-lock.service';
+import { PlatformLanguageService } from '../platform-languages/platform-language.service';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
 
 /**
  * Interface for User Search Filters
@@ -58,7 +60,47 @@ export class UsersService {
     private readonly loanApprovalLimitRepo: Repository<LoanApprovalLimitEntity>,
     private readonly auditService: AuditService,
     private readonly recordLockService: RecordLockService,
+    private readonly platformLanguageService: PlatformLanguageService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
+
+  // 403s/400s from a privilege-escalation or cross-tenant attempt against a
+  // user account aren't in the global exception filter's NOTEWORTHY_4XX set
+  // ({408,409,422,429}) — same gap already closed on Banks/Branches this
+  // session. Never throws itself.
+  private logSecurityEvent(params: {
+    message: string;
+    operation: string;
+    requester: UserEntity;
+    statusCode: number;
+    context?: Record<string, unknown>;
+  }) {
+    this.systemLogging
+      .logError({
+        severity: 'WARNING',
+        category: 'BUSINESS_LOGIC',
+        message: params.message,
+        operation: params.operation,
+        bankId: params.requester.bankId ?? null,
+        userId: params.requester.id,
+        statusCode: params.statusCode,
+        context: params.context,
+      })
+      .catch(() => {});
+  }
+
+  /** Throws if `code` isn't a real, currently-active platform language —
+   * shared by createUser() (mandatory) and update() (optional, but must be
+   * valid if given) so a user's preferences.language can never point at a
+   * language the platform doesn't actually support. */
+  private async assertValidLanguageCode(code: string): Promise<void> {
+    const languages = await this.platformLanguageService.findAll();
+    if (!languages.some((l) => l.code === code)) {
+      throw new BadRequestException(
+        `'${code}' is not a currently active platform language.`,
+      );
+    }
+  }
 
   /**
    * Invariant: the platform must always retain at least one active Super
@@ -96,17 +138,33 @@ export class UsersService {
 
       const normalizedEmail = email?.toLowerCase().trim();
 
-      // 1. Validation: Identity Conflict
-
-      const existing = await this.userRepo.findOne({
-        where: { email: normalizedEmail },
-      });
-
-      if (existing && normalizedEmail)
-        throw new ConflictException('A user with this email already exists.');
+      // 1. Validation: Identity Conflict — only worth a query when an email
+      // was actually provided (optional field); TypeORM drops an undefined
+      // key from the WHERE clause rather than filtering on it, so without
+      // this guard an email-less onboarding ran an unfiltered "fetch the
+      // first user in the table" query every time for no reason.
+      if (normalizedEmail) {
+        const existing = await this.userRepo.findOne({
+          where: { email: normalizedEmail },
+        });
+        if (existing)
+          throw new ConflictException('A user with this email already exists.');
+      }
 
       if (!roleType)
         throw new BadRequestException('Role identifier (Slug) is required.');
+
+      // Default language is mandatory at onboarding (see profile.component.ts
+      // / auth.service.ts's setLanguageState() for how it's applied on every
+      // subsequent login) — stored under preferences.language, same slot the
+      // user's own Profile page later reads/writes via self-service.
+      const languageCode = dto.preferences?.language;
+      if (!languageCode) {
+        throw new BadRequestException(
+          "A default language is required (preferences.language).",
+        );
+      }
+      await this.assertValidLanguageCode(languageCode);
 
       // 🚀 2. Tenant Lockdown (Moved UP for secure queries)
       // If Super Admin, they can assign users to ANY bank. Otherwise, lock to Admin's bank.
@@ -154,6 +212,12 @@ export class UsersService {
         targetRole.role === UserRole.SUPER_ADMIN &&
         adminUser.roleType !== UserRole.SUPER_ADMIN
       ) {
+        this.logSecurityEvent({
+          message: `Privilege escalation attempt: non-Super-Admin tried to onboard a Super Admin account.`,
+          operation: 'UsersService.createUser',
+          requester: adminUser,
+          statusCode: 403,
+        });
         throw new ForbiddenException(
           'Security Policy: Only Platform Owners can onboard Super Admins.',
         );
@@ -170,6 +234,12 @@ export class UsersService {
         targetRole.role === UserRole.SUPPORT &&
         adminUser.roleType !== UserRole.SUPER_ADMIN
       ) {
+        this.logSecurityEvent({
+          message: `Privilege escalation attempt: non-Super-Admin tried to onboard a Support account.`,
+          operation: 'UsersService.createUser',
+          requester: adminUser,
+          statusCode: 403,
+        });
         throw new ForbiddenException(
           'Security Policy: Only Platform Owners can onboard Support staff.',
         );
@@ -628,6 +698,7 @@ export class UsersService {
           'user.isLoanApprover',
           'user.isKycApprover',
           'user.isManager',
+          'user.preferences',
           'user.createdBy',
           'user.createdAt',
           'user.updatedBy',
@@ -712,6 +783,13 @@ export class UsersService {
           this.logger.warn(
             `[SECURITY_VIOLATION]: ${requester.email} tried accessing out-of-scope user: ${identifier}`,
           );
+          this.logSecurityEvent({
+            message: `Tenant bypass attempt: user tried to access a user profile outside their own scope.`,
+            operation: 'UsersService.findOne',
+            requester,
+            statusCode: 403,
+            context: { attemptedIdentifier: identifier, targetUserId: user.id },
+          });
           throw e;
         }
       }
@@ -906,6 +984,13 @@ export class UsersService {
         this.logger.warn(
           `[SECURITY_ALERT] User ${currentUser.email} attempted cross-tenant lookup for Bank ID: ${bankId}`,
         );
+        this.logSecurityEvent({
+          message: `Tenant bypass attempt: user tried to look up users outside their own bank.`,
+          operation: 'UsersService.findBankUser',
+          requester: currentUser,
+          statusCode: 403,
+          context: { attemptedBankId: bankId, targetUserId: userId },
+        });
         throw new ForbiddenException(
           'Access Denied: You do not have permission to view users for this institution.',
         );
@@ -939,6 +1024,7 @@ export class UsersService {
           isLoanApprover: true,
           isKycApprover: true,
           isManager: true,
+          preferences: true,
           createdAt: true,
           updatedAt: true,
           role: {
@@ -1457,6 +1543,13 @@ export class UsersService {
 
     // 5. 🚀 SAFE JSON PREFERENCES MERGE
     if (dto.preferences) {
+      // Language is mandatory at onboarding but optional here (most updates
+      // don't touch it) — only validated if this particular call is actually
+      // changing it, so an admin editing role/reports-to isn't forced to
+      // resend a language that's already correctly set.
+      if (dto.preferences.language) {
+        await this.assertValidLanguageCode(dto.preferences.language);
+      }
       dto.preferences = {
         ...(user.preferences || {}),
         ...dto.preferences,
@@ -1527,12 +1620,23 @@ export class UsersService {
     // 2. 🛡️ Tenant Isolation Security Check
     // Branch-level, not just bank-level — a Branch Manager may only delete
     // users in their OWN branch, not every branch of their bank.
-    TenantScope.assertBranchAccess(
-      requester,
-      targetUser.bankId,
-      targetUser.branchId,
-      'users outside your own scope',
-    );
+    try {
+      TenantScope.assertBranchAccess(
+        requester,
+        targetUser.bankId,
+        targetUser.branchId,
+        'users outside your own scope',
+      );
+    } catch (e) {
+      this.logSecurityEvent({
+        message: `Tenant bypass attempt: user tried to delete a user outside their own scope.`,
+        operation: 'UsersService.remove',
+        requester,
+        statusCode: 403,
+        context: { targetUserId: targetUser.id },
+      });
+      throw e;
+    }
 
     // 3. 🛡️ Prevent Self-Deletion
     if (targetUser.id === requester.id) {
@@ -1552,6 +1656,13 @@ export class UsersService {
         targetUser.roleType === UserRole.SUPPORT) &&
       requester.roleType !== UserRole.SUPER_ADMIN
     ) {
+      this.logSecurityEvent({
+        message: `Privilege escalation attempt: non-Super-Admin tried to delete a Platform Owner or Support account.`,
+        operation: 'UsersService.remove',
+        requester,
+        statusCode: 403,
+        context: { targetUserId: targetUser.id, targetRoleType: targetUser.roleType },
+      });
       throw new ForbiddenException(
         'Security Policy: You do not have clearance to delete Platform Owner or Support accounts.',
       );
@@ -1585,9 +1696,16 @@ export class UsersService {
 
     // 5. Execute Deletion
     try {
-      // NOTE: For financial apps, you might prefer this.userRepo.softRemove(targetUser)
-      // if you have @DeleteDateColumn() configured on your entity for audit trails!
-      await this.userRepo.remove(targetUser);
+      // Soft delete via plain save(), not softRemove() — UserEntity extends
+      // BaseBankingEntity (@DeleteDateColumn), and a hard `remove()` here
+      // throws a raw FK-violation 500 for any user who has ever
+      // created/updated a role, bank, product, custom field, etc. (every
+      // BaseBankingEntity row's createdBy/updatedBy points at users.id with
+      // no ON DELETE CASCADE). softRemove() would only persist deletedAt,
+      // silently dropping deletedBy, so this sets both and saves directly.
+      targetUser.deletedBy = requester.id;
+      targetUser.deletedAt = new Date();
+      await this.userRepo.save(targetUser);
 
       this.logger.log(
         `[USER_DELETED]: User ${targetUser.email} was deleted by ${requester.email}`,

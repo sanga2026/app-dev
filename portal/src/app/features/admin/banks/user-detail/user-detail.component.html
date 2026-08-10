@@ -8,13 +8,13 @@
 </div>
 
 <div *ngIf="!isLoading && user"
-     class="mx-auto animate-fade-in-up"
+     class="mx-auto stagger"
      [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] p-1 space-y-4' : 'max-w-[1600px] p-1 space-y-6'">
 
   <app-back-button [fallback]="arrivedViaBankRoute && !viewerIsBranchScoped ? ['/banks', bankId] : ['/users']"></app-back-button>
 
   <!-- Header card -->
-  <div class="card" [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
+  <div class="card animate-fade-in-up" [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div class="flex items-center gap-4">
         <div class="bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center
@@ -31,7 +31,7 @@
             </span>
           </h1>
           <div class="flex items-center gap-2 mt-1">
-            <span class="text-xs font-medium text-slate-400">Username:</span>
+            <span class="text-xs font-medium text-slate-400">{{ 'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate }}:</span>
             <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-300
                          bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">
               {{ user.username || 'N/A' }}
@@ -54,7 +54,7 @@
   </div>
 
   <!-- Tab navigation -->
-  <div class="border-b border-slate-200 dark:border-slate-800">
+  <div class="border-b border-slate-200 dark:border-slate-800 animate-fade-in-up">
     <nav class="flex items-center overflow-x-auto no-scrollbar gap-1 px-1">
       <button *ngFor="let tab of userTabs"
               (click)="setTab(tab.id)"
@@ -77,10 +77,11 @@
   </div>
 
   <!-- Tab content -->
-  <div class="card" [ngClass]="currentLayout === 'compact' ? 'min-h-[500px] p-5' : 'min-h-[600px] p-6'">
+  <div class="card animate-fade-in-up" [ngClass]="currentLayout === 'compact' ? 'min-h-[500px] p-5' : 'min-h-[600px] p-6'">
     <ng-container *ngIf="activeTab === 'general'">
       <ng-container *appHasPermission="['users', 'read']">
         <app-user-general
+          class="block animate-fade-in-up"
           [user]="user"
           [bankId]="bankId"
           (refreshData)="fetchUserDetails()">

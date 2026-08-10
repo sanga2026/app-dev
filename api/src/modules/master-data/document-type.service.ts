@@ -11,9 +11,10 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { DocumentTypeEntity } from './entities/document-type.entity';
 import { UserEntity } from '../users/entities/user.entity';
+import { CustomerEntity } from '../customers/entities/customer.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 
@@ -37,6 +38,7 @@ export class DocumentTypeService implements OnModuleInit {
     @InjectRepository(DocumentTypeEntity)
     private readonly docRepo: Repository<DocumentTypeEntity>,
     private readonly systemLogging: SystemLoggingService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -172,6 +174,17 @@ export class DocumentTypeService implements OnModuleInit {
       if (!doc) {
         throw new NotFoundException(
           `Lookup Error: Document type '${docId}' does not exist.`,
+        );
+      }
+
+      // 🛡️ 0. IMMUTABLE ID GUARD — UpdateDocumentTypeDto now accepts `id`
+      // (see its own doc comment for why); this is the actual enforcement
+      // point, not the DTO layer, so an unchanged resubmission (e.g. an
+      // edit form that resends the full loaded object) stays a valid no-op
+      // instead of a rejection, while a genuine attempted change is still caught.
+      if ((dto as any).id !== undefined && (dto as any).id.toUpperCase().trim() !== docId) {
+        throw new BadRequestException(
+          'Security Policy: The document type ID cannot be changed after creation.',
         );
       }
 
@@ -448,6 +461,20 @@ export class DocumentTypeService implements OnModuleInit {
     const doc = await this.docRepo.findOne({ where: { id: docId } });
     if (!doc)
       throw new NotFoundException(`Document Type '${docId}' not found.`);
+    // No DB-level FK — CustomerEntity.governmentIdType is a bare string
+    // holding this code, never a real relation (avoids a circular import
+    // between master-data and customers). Without this check, deleting an
+    // in-use document type silently orphans every customer already KYC'd
+    // against it — their ID type would resolve to nothing in any UI that
+    // looks the code up against this registry.
+    const inUseCount = await this.dataSource
+      .getRepository(CustomerEntity)
+      .count({ where: { governmentIdType: docId } });
+    if (inUseCount > 0) {
+      throw new ConflictException(
+        `Cannot delete document type '${docId}' — ${inUseCount} customer(s) are KYC'd against it. Deactivate it instead if it shouldn't be accepted for new customers.`,
+      );
+    }
     await this.docRepo.remove(doc);
     return { success: true, message: `Document Type '${docId}' deleted.` };
   }
