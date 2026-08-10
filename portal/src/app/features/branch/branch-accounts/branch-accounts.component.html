@@ -81,7 +81,7 @@
             <p class="text-[10px] text-slate-400 font-mono">{{ acc.customer?.customerNumber }}</p>
           </td>
           <td>
-            <span class="badge badge-blue text-[10px]">{{ formatEnumLabel(acc.accountType) }}</span>
+            <span class="badge badge-blue text-[10px]">{{ accountTypeLabel(acc.accountType) }}</span>
           </td>
           <td class="text-right">
             <p class="text-sm font-bold font-mono text-slate-900 dark:text-white">₹{{ acc.availableBalance | number:'1.2-2' }}</p>
@@ -89,7 +89,7 @@
           </td>
           <td>
             <span class="badge" [class.badge-green]="acc.status === 'ACTIVE'" [class.badge-red]="acc.status !== 'ACTIVE'">
-              {{ acc.status === 'ACTIVE' ? ('COMMON.ACTIVE' | translate) : formatEnumLabel(acc.status) }}
+              {{ acc.status === 'ACTIVE' ? ('COMMON.ACTIVE' | translate) : accountStatusLabel(acc.status) }}
             </span>
           </td>
           <td *appHasPermission="['accounting', 'create']" class="text-right" (click)="$event.stopPropagation()">

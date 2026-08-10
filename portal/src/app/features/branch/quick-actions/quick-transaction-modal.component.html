@@ -140,11 +140,11 @@
             <i class="pi pi-wallet text-slate-500 text-sm"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ formatEnumLabel(acc.accountType) }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ accountTypeLabel(acc.accountType) }}</p>
             <p class="text-[10px] text-slate-400 font-mono">{{ acc.accountNumber }} · {{ 'QUICK_TXN_MODAL.BAL' | translate }}: ₹{{ acc.availableBalance | number:'1.2-2' }}</p>
           </div>
           <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-emerald-100 text-emerald-700">
-            {{ acc.status === 'ACTIVE' ? ('COMMON.ACTIVE' | translate) : formatEnumLabel(acc.status) }}
+            {{ acc.status === 'ACTIVE' ? ('COMMON.ACTIVE' | translate) : accountStatusLabel(acc.status) }}
           </span>
         </button>
       </div>
@@ -166,7 +166,7 @@
         <div class="flex-1">
           <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</p>
           <p class="text-sm font-bold text-slate-900 dark:text-white font-mono">{{ selectedAccount?.accountNumber }}</p>
-          <p class="text-xs text-slate-400">{{ selectedCustomer?.firstName }} {{ selectedCustomer?.lastName }} · {{ formatEnumLabel(selectedAccount?.accountType) }}</p>
+          <p class="text-xs text-slate-400">{{ selectedCustomer?.firstName }} {{ selectedCustomer?.lastName }} · {{ accountTypeLabel(selectedAccount?.accountType) }}</p>
         </div>
         <div class="text-right">
           <p class="text-xs font-bold text-slate-400">{{ 'QUICK_TXN_MODAL.AVAILABLE' | translate }}</p>
@@ -215,7 +215,7 @@
       <div class="form-group">
         <label class="text-sm font-bold">{{ 'GLOBAL_ACCOUNTING.TABLE.CHANNEL' | translate }}</label>
         <select [(ngModel)]="channel" class="mt-1">
-          <option *ngFor="let c of channelOptions" [value]="c">{{ formatEnumLabel(c) }}</option>
+          <option *ngFor="let c of channelOptions" [value]="c">{{ txnChannelLabel(c) }}</option>
         </select>
       </div>
     </div>
@@ -257,7 +257,7 @@
           </div>
           <div class="flex justify-between text-sm">
             <span class="text-slate-500">{{ 'GLOBAL_ACCOUNTING.TABLE.CHANNEL' | translate }}</span>
-            <span class="font-semibold text-slate-900 dark:text-white">{{ formatEnumLabel(channel) }}</span>
+            <span class="font-semibold text-slate-900 dark:text-white">{{ txnChannelLabel(channel) }}</span>
           </div>
         </div>
       </div>

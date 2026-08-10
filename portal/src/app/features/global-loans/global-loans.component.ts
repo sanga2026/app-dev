@@ -17,7 +17,7 @@ import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
-import { formatEnumLabel } from '../../shared/utils/format.util';
+import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
 import { UploadedAttachment, resolveAttachmentUrl } from '../../shared/models/attachment.model';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
@@ -62,7 +62,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   private searchSubject = new Subject<string>();
   private customerSearch$ = new Subject<string>();
 
-  readonly formatEnumLabel = formatEnumLabel;
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
   isPlatformViewer = false;
   isBranchScoped = false;
   myBankId: string | null = null;
@@ -95,7 +95,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   get loanTypeSelectOptions(): SearchSelectOption[] {
     return [
       { value: '', label: this.translate.instant('GLOBAL_LOANS.ALL_LOAN_TYPES') },
-      ...this.loanTypeOptions.map((t) => ({ value: t, label: this.formatEnumLabel(t) })),
+      ...this.loanTypeOptions.map((t) => ({ value: t, label: this.accountTypeLabel(t) })),
     ];
   }
 
@@ -295,7 +295,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   }
 
   loanTypeLabel(loan: any): string {
-    return loan.product?.productName || formatEnumLabel(loan.loanType);
+    return loan.product?.productName || this.accountTypeLabel(loan.loanType);
   }
 
   // ── Create modal ────────────────────────────────────────────────────────

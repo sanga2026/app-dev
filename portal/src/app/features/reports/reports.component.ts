@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject, takeUntil } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { TooltipModule } from 'primeng/tooltip';
 import { AuthService } from '../auth/auth.service';
@@ -12,7 +12,8 @@ import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { CopyButtonComponent } from '../../shared/components/ui/copy-button/copy-button.component';
-import { formatEnumLabel, toExclusiveDateTo } from '../../shared/utils/format.util';
+import { toExclusiveDateTo } from '../../shared/utils/format.util';
+import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
 import { downloadFile } from '../../shared/utils/file-download.util';
 import { extractErrorMessage } from '../../shared/utils/error.util';
 import { DATE_RANGE_PRESETS, resolveDateRangePreset } from '../../shared/utils/date-range-presets.util';
@@ -42,10 +43,11 @@ export class ReportsComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private messageService = inject(MessageService);
   private globalSettings = inject(GlobalSettingsService);
+  private translate = inject(TranslateService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
-  readonly formatEnumLabel = formatEnumLabel;
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
   readonly presets = DATE_RANGE_PRESETS;
 
   isPlatformViewer = false;

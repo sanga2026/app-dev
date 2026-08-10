@@ -15,7 +15,7 @@ import { HasPermissionDirective } from '../../shared/directives/has-permission.d
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { MyTasksStateService } from './my-tasks-state.service';
-import { formatEnumLabel } from '../../shared/utils/format.util';
+import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
 import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-disburse-modal/loan-disburse-modal.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
@@ -180,7 +180,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   // fallback formats the code itself ("HOME_LOAN" -> "Home Loan") for the
   // rare loan with no linked product.
   public loanTypeLabel(item: any): string {
-    return item.product?.productName || formatEnumLabel(item.loanType);
+    return item.product?.productName || accountTypeLabel(item.loanType, this.translate);
   }
 
   public snippetFor(item: any): string {

@@ -5,6 +5,9 @@
 // in en.json/kn.json) — single source instead of the 3-4 hand-duplicated
 // copies this consolidates.
 
+import type { TranslateService } from '@ngx-translate/core';
+import { formatEnumLabel } from '../utils/format.util';
+
 export interface AccountTypeOption {
   value: string;
   label: string; // i18n key
@@ -75,3 +78,22 @@ export const ACCOUNT_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'NPA',              label: 'DROPDOWN_VALUES.ACCOUNT_STATUSES.NPA' },
   { value: 'UNDER_LITIGATION', label: 'DROPDOWN_VALUES.ACCOUNT_STATUSES.UNDER_LITIGATION' },
 ];
+
+/** Translated account/loan type name for a raw enum value (e.g. "HOME_LOAN"
+ * -> "Home Loan", properly through DROPDOWN_VALUES.ACCOUNT_TYPES so it
+ * responds to a language switch) — falls back to [[formatEnumLabel]] only
+ * for a value that isn't in ACCOUNT_TYPE_OPTIONS (a bank-defined custom
+ * type/subtype, which has no pre-authored translation to look up). */
+export function accountTypeLabel(value: string | null | undefined, translate: TranslateService): string {
+  if (!value) return '';
+  const key = ACCOUNT_TYPE_OPTIONS.find((t) => t.value === value)?.label;
+  return key ? translate.instant(key) : formatEnumLabel(value);
+}
+
+/** Translated account lifecycle-status name for a raw enum value — see
+ * [[accountTypeLabel]]'s doc comment for the same reasoning. */
+export function accountStatusLabel(value: string | null | undefined, translate: TranslateService): string {
+  if (!value) return '';
+  const key = ACCOUNT_STATUS_OPTIONS.find((s) => s.value === value)?.label;
+  return key ? translate.instant(key) : formatEnumLabel(value);
+}

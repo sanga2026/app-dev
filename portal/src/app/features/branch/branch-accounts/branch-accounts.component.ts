@@ -15,7 +15,7 @@ import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scr
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-transaction-modal.component';
 import { CustomerSearchModalComponent } from '../quick-actions/customer-search-modal.component';
-import { formatEnumLabel } from '../../../shared/utils/format.util';
+import { accountTypeLabel, accountStatusLabel } from '../../../shared/constants/account-type-options.constant';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
@@ -35,7 +35,8 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
   private route       = inject(ActivatedRoute);
   private translate   = inject(TranslateService);
   readonly cdr        = inject(ChangeDetectorRef);
-  readonly formatEnumLabel = formatEnumLabel;
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
+  accountStatusLabel(value: string | null | undefined): string { return accountStatusLabel(value, this.translate); }
   private destroy$    = new Subject<void>();
   private searchTimer: any;
 
@@ -53,12 +54,12 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
   get typeSelectOptions(): SearchSelectOption[] {
     return [
       { value: 'ALL', label: this.translate.instant('GLOBAL_LOANS.STATUS_ALL') },
-      ...this.typeOptions.map((f) => ({ value: f, label: this.formatEnumLabel(f) })),
+      ...this.typeOptions.map((f) => ({ value: f, label: this.accountTypeLabel(f) })),
     ];
   }
 
   get statusSelectOptions(): SearchSelectOption[] {
-    return this.statusOptions.map((s) => ({ value: s, label: s === '' ? 'All' : this.formatEnumLabel(s) }));
+    return this.statusOptions.map((s) => ({ value: s, label: s === '' ? this.translate.instant('COMMON.FILTERS.ALL') : this.accountStatusLabel(s) }));
   }
   showTxnModal = false; activeTxnType: TxnType = 'CREDIT'; activeTxnAccount: any = null;
   showCustomerSearch = false;

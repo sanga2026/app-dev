@@ -1413,6 +1413,17 @@
       "DEPOSIT": "💰 ಠೇವಣಿ ಉತ್ಪನ್ನಗಳು",
       "LOAN": "🏦 ಸಾಲ ಉತ್ಪನ್ನಗಳು"
     },
+    "TXN_CHANNELS": {
+      "BRANCH": "ಶಾಖೆ",
+      "ATM": "ATM",
+      "ONLINE": "ಆನ್‌ಲೈನ್",
+      "MOBILE": "ಮೊಬೈಲ್",
+      "NEFT": "NEFT",
+      "RTGS": "RTGS",
+      "IMPS": "IMPS",
+      "UPI": "UPI",
+      "SYSTEM": "ಸಿಸ್ಟಂ"
+    },
     "BILLING_CYCLES": {
       "MONTHLY": "ಮಾಸಿಕ",
       "QUARTERLY": "ತ್ರೈಮಾಸಿಕ",

@@ -16,7 +16,8 @@ import { HasPermissionDirective } from '../../shared/directives/has-permission.d
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
 import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-disburse-modal/loan-disburse-modal.component';
-import { formatEnumLabel, getLoanTenureUnit, LoanTenureUnit } from '../../shared/utils/format.util';
+import { frequencyLabel, getLoanTenureUnit, LoanTenureUnit } from '../../shared/utils/format.util';
+import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
 import { resolveAttachmentUrl } from '../../shared/models/attachment.model';
 
 /**
@@ -45,7 +46,8 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   private msg = inject(MessageService);
   private translate = inject(TranslateService);
   readonly cdr = inject(ChangeDetectorRef);
-  readonly formatEnumLabel = formatEnumLabel;
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
+  frequencyLabel(value: string | null | undefined): string { return frequencyLabel(value, this.translate); }
   readonly resolveAttachmentUrl = resolveAttachmentUrl;
   private destroy$ = new Subject<void>();
 
@@ -135,7 +137,7 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   private cameFromMyTasks = false;
 
   loanTypeLabel(): string {
-    return this.loan?.product?.productName || formatEnumLabel(this.loan?.loanType);
+    return this.loan?.product?.productName || this.accountTypeLabel(this.loan?.loanType);
   }
 
   isOverdue(): boolean {

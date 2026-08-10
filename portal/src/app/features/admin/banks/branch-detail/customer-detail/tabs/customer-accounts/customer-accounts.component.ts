@@ -17,7 +17,7 @@ import { LoadingSkeletonComponent } from '../../../../../../../shared/components
 import { ConfirmModalComponent }  from '../../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { RealtimeService } from '../../../../../../../core/services/realtime.service';
 import { AuthService } from '../../../../../../auth/auth.service';
-import { formatEnumLabel, getLoanTenureUnit, LoanTenureUnit } from '../../../../../../../shared/utils/format.util';
+import { frequencyLabel, getLoanTenureUnit, LoanTenureUnit } from '../../../../../../../shared/utils/format.util';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -98,7 +98,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   loanSaveError: string | null = null;
   selectedLoanProduct: any = null;   // currently chosen loan product in the apply form
 
-  readonly formatEnumLabel = formatEnumLabel;
+  frequencyLabel(value: string | null | undefined): string { return frequencyLabel(value, this.translate); }
 
   // A DAILY or WEEKLY-accrual product is a short-cycle/frequent-collection
   // loan — its term is entered and means DAYS/WEEKS, not months (see

@@ -103,7 +103,7 @@
               </span>
             </td>
             <td class="text-sm font-semibold">{{ r.customerName }}</td>
-            <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.accountType) }}</span></td>
+            <td><span class="badge badge-blue text-[10px]">{{ accountTypeLabel(r.accountType) }}</span></td>
             <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.totalInterest | number:'1.2-2' }}</td>
             <td class="text-right font-mono text-sm">₹{{ r.closingBalance | number:'1.2-2' }}</td>
           </tr>
@@ -155,7 +155,7 @@
               </span>
             </td>
             <td class="text-sm font-semibold">{{ r.customerName }}</td>
-            <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.loanType) }}</span></td>
+            <td><span class="badge badge-blue text-[10px]">{{ accountTypeLabel(r.loanType) }}</span></td>
             <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.interestPaid | number:'1.2-2' }}</td>
             <td class="text-right font-mono text-sm">₹{{ r.principalPaid | number:'1.2-2' }}</td>
             <td class="text-right font-mono text-sm text-slate-500">₹{{ r.outstandingPrincipal | number:'1.2-2' }}</td>
@@ -219,7 +219,7 @@
               </span>
             </td>
             <td class="text-sm font-semibold">{{ r.customerName }}</td>
-            <td><span class="badge badge-blue text-[10px]">{{ formatEnumLabel(r.loanType) }}</span></td>
+            <td><span class="badge badge-blue text-[10px]">{{ accountTypeLabel(r.loanType) }}</span></td>
             <td>
               <span class="badge" [class.badge-red]="r.accountStatus === 'NPA'" [class.badge-amber]="r.accountStatus !== 'NPA'">
                 {{ (r.accountStatus === 'NPA' ? 'REPORTS.PAGE.NPA.STATUS_NPA' : 'REPORTS.PAGE.NPA.STATUS_OVERDUE') | translate }}
@@ -256,7 +256,7 @@
           <button *ngFor="let a of accountSearchResults" type="button" (click)="pickAccount(a)"
                   class="w-full flex flex-col items-start px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
             <span class="text-sm font-mono font-bold text-slate-900 dark:text-white">{{ a.accountNumber }}</span>
-            <span class="text-xs text-slate-400">{{ a.customer?.firstName }} {{ a.customer?.lastName }} · {{ formatEnumLabel(a.accountType) }}</span>
+            <span class="text-xs text-slate-400">{{ a.customer?.firstName }} {{ a.customer?.lastName }} · {{ accountTypeLabel(a.accountType) }}</span>
           </button>
         </div>
       </div>

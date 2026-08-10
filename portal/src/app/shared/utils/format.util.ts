@@ -8,6 +8,18 @@ export function formatEnumLabel(value: string | null | undefined): string {
     .join(' ');
 }
 
+/** Translated accrual/compounding-frequency name for a raw enum value
+ * (DAILY/WEEKLY/MONTHLY/QUARTERLY/HALF_YEARLY/YEARLY/AT_MATURITY) via the
+ * shared ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS dictionary — falls back to
+ * [[formatEnumLabel]] for anything outside that fixed set. Takes
+ * `translate` as a parameter rather than injecting it itself, matching
+ * this file's other consumers (e.g. getFieldErrorMessage). */
+export function frequencyLabel(value: string | null | undefined, translate: { instant: (key: string) => string }): string {
+  if (!value) return '';
+  const known = ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'AT_MATURITY'];
+  return known.includes(value) ? translate.instant('ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.' + value) : formatEnumLabel(value);
+}
+
 /** 9385 -> "₹9.4K", 1250000 -> "₹12.5L", 105000000 -> "₹10.5Cr" — compact
  * Indian lakh/crore notation. Deliberately NOT used for any figure a banking
  * user actually reads to make a decision (balances, deposits, withdrawals) —

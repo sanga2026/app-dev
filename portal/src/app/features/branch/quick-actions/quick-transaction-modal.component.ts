@@ -9,7 +9,8 @@ import { DialogModule } from 'primeng/dialog';
 import { Subject } from 'rxjs';
 import { takeUntil, debounceTime, distinctUntilChanged, switchMap, finalize } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { formatEnumLabel } from '../../../shared/utils/format.util';
+import { accountTypeLabel, accountStatusLabel } from '../../../shared/constants/account-type-options.constant';
+import { txnChannelLabel } from '../../../shared/constants/transaction-channel-options.constant';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 
 export type TxnType = 'CREDIT' | 'DEBIT';
@@ -41,7 +42,9 @@ export class QuickTransactionModalComponent implements OnChanges {
   private translate = inject(TranslateService);
   private globalSettings = inject(GlobalSettingsService);
   readonly cdr     = inject(ChangeDetectorRef);
-  readonly formatEnumLabel = formatEnumLabel;
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
+  accountStatusLabel(value: string | null | undefined): string { return accountStatusLabel(value, this.translate); }
+  txnChannelLabel(value: string | null | undefined): string { return txnChannelLabel(value, this.translate); }
   private destroy$ = new Subject<void>();
   private cusSearch$ = new Subject<string>();
 

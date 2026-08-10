@@ -96,7 +96,7 @@
           </div>
           <div *ngIf="loan.product?.interestAccrualFrequency">
             <p class="field-label">{{ 'ACCOUNTS.ACCRUAL_FREQUENCY' | translate }}</p>
-            <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ formatEnumLabel(loan.product.interestAccrualFrequency) }}</p>
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ frequencyLabel(loan.product.interestAccrualFrequency) }}</p>
           </div>
           <div *ngIf="loan.product?.accrualTimingMode">
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 inline-flex items-center gap-1">

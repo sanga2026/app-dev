@@ -16,7 +16,9 @@ import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-ske
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { DateRangeFilterComponent, DateRange } from '../../shared/components/ui/date-range-filter/date-range-filter.component';
-import { formatEnumLabel, toExclusiveDateTo } from '../../shared/utils/format.util';
+import { toExclusiveDateTo } from '../../shared/utils/format.util';
+import { accountTypeLabel, accountStatusLabel } from '../../shared/constants/account-type-options.constant';
+import { txnChannelLabel } from '../../shared/constants/transaction-channel-options.constant';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { ReportDownloadMenuComponent } from '../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
@@ -54,7 +56,9 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
   readonly cdr = inject(ChangeDetectorRef);
-  readonly formatEnumLabel = formatEnumLabel;
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
+  accountStatusLabel(value: string | null | undefined): string { return accountStatusLabel(value, this.translate); }
+  txnChannelLabel(value: string | null | undefined): string { return txnChannelLabel(value, this.translate); }
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
 
@@ -86,13 +90,13 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   get accountTypeSelectOptions(): SearchSelectOption[] {
     return [
       { value: '', label: this.translate.instant('GLOBAL_ACCOUNTING.ALL_TYPES') },
-      ...this.accountTypeOptions.map((t) => ({ value: t, label: this.formatEnumLabel(t) })),
+      ...this.accountTypeOptions.map((t) => ({ value: t, label: this.accountTypeLabel(t) })),
     ];
   }
   get accountStatusSelectOptions(): SearchSelectOption[] {
     return [
       { value: '', label: this.translate.instant('GLOBAL_ACCOUNTING.ALL_STATUSES') },
-      ...this.accountStatuses.map((s) => ({ value: s, label: this.formatEnumLabel(s) })),
+      ...this.accountStatuses.map((s) => ({ value: s, label: this.accountStatusLabel(s) })),
     ];
   }
 

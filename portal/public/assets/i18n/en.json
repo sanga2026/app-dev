@@ -1413,6 +1413,17 @@
       "DEPOSIT": "💰 Deposit Products",
       "LOAN": "🏦 Loan Products"
     },
+    "TXN_CHANNELS": {
+      "BRANCH": "Branch",
+      "ATM": "ATM",
+      "ONLINE": "Online",
+      "MOBILE": "Mobile",
+      "NEFT": "NEFT",
+      "RTGS": "RTGS",
+      "IMPS": "IMPS",
+      "UPI": "UPI",
+      "SYSTEM": "System"
+    },
     "BILLING_CYCLES": {
       "MONTHLY": "Monthly",
       "QUARTERLY": "Quarterly",
