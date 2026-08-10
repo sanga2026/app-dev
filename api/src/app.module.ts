@@ -39,6 +39,7 @@ import { SystemLogExceptionFilter } from './modules/system-logs/system-log-excep
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { RealtimeInterceptor } from './common/interceptors/realtime.interceptor';
 import { UsageMeterInterceptor } from './common/interceptors/usage-meter.interceptor';
+import { AuditIdentityInterceptor } from './common/interceptors/audit-identity.interceptor';
 import { RealtimeModule } from './common/realtime/realtime.module';
 
 // Entities
@@ -190,6 +191,12 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
     // Pay-As-You-Go/Tiered billing and the Subscription tab's live usage
     // transparency dashboards.
     { provide: APP_INTERCEPTOR, useClass: UsageMeterInterceptor },
+    // Global audit-identity scrub — replaces every creator/updater relation
+    // in an outgoing response with a trimmed, viewer-aware AuditActor (real
+    // name, or "System" when the actor is a Super Admin and the viewer
+    // isn't platform-tier). See audit-identity.interceptor.ts /
+    // audit-identity.util.ts.
+    { provide: APP_INTERCEPTOR, useClass: AuditIdentityInterceptor },
     // Global safety net — every otherwise-unlogged 500 (and a short list of
     // noteworthy 4xx) lands in System Logs with a real stack trace and
     // tenant/user context. See system-log-exception.filter.ts.

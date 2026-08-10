@@ -23,9 +23,10 @@
           </span>
           <span class="text-[11px] text-slate-400">{{ categoryLabel(ticket.category) }}</span>
         </div>
-        <h1 class="text-xl font-bold text-slate-900 dark:text-white">{{ ticket.title }}</h1>
+        <h1 class="page-title">{{ ticket.title }}</h1>
         <p class="text-xs text-slate-400 mt-1">
-          {{ 'TICKET_DETAIL.RAISED_BY' | translate }} <strong class="text-slate-600 dark:text-slate-300">{{ ticket.creator?.firstName }} {{ ticket.creator?.lastName }}</strong>
+          {{ 'TICKET_DETAIL.RAISED_BY' | translate }}
+          <strong class="text-slate-600 dark:text-slate-300">{{ ticket.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (ticket.creator?.firstName + ' ' + ticket.creator?.lastName) }}</strong>
           <span *ngIf="isPlatformViewer"> · {{ ticket.bank?.name }}<span *ngIf="ticket.branch?.name"> / {{ ticket.branch?.name }}</span></span>
           · {{ ticket.createdAt | date: 'MMM d, y, h:mm a' }}
         </p>
@@ -88,13 +89,13 @@
         <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold uppercase shrink-0"
              [class.bg-gradient-to-br]="true" [class.from-violet-500]="c.isInternalNote" [class.to-purple-600]="c.isInternalNote"
              [class.from-blue-500]="!c.isInternalNote" [class.to-cyan-500]="!c.isInternalNote">
-          {{ c.creator?.firstName?.charAt(0) }}{{ c.creator?.lastName?.charAt(0) }}
+          {{ c.creator?.isSystem ? 'S' : (c.creator?.firstName?.charAt(0)) }}{{ c.creator?.isSystem ? '' : (c.creator?.lastName?.charAt(0)) }}
         </div>
         <div class="flex-1 min-w-0 rounded-xl border p-3"
              [class.border-violet-200]="c.isInternalNote" [class.bg-violet-50\/50]="c.isInternalNote" [class.dark:bg-violet-900\/10]="c.isInternalNote"
              [class.border-slate-100]="!c.isInternalNote" [class.dark:border-slate-800]="!c.isInternalNote" [class.bg-slate-50\/50]="!c.isInternalNote" [class.dark:bg-slate-800\/40]="!c.isInternalNote">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-sm font-bold text-slate-900 dark:text-white">{{ c.creator?.firstName }} {{ c.creator?.lastName }}</span>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">{{ c.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (c.creator?.firstName + ' ' + c.creator?.lastName) }}</span>
             <span *ngIf="c.isInternalNote" class="badge badge-purple text-[9px]">{{ 'TICKET_DETAIL.INTERNAL_NOTE' | translate }}</span>
             <span class="text-[11px] text-slate-400">{{ c.createdAt | date: 'MMM d, h:mm a' }}</span>
           </div>

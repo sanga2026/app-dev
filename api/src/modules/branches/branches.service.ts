@@ -541,9 +541,17 @@ export class BranchesService {
     // it to null does nothing, since the stale relation object still points
     // at the old parent). Drop it so the scalar column change actually persists.
     delete (updated as any).parentBranch;
+    // Same issue for `updater` — the stale relation object (still pointing
+    // at whoever updated it before this call) would otherwise win over the
+    // updatedBy scalar set above and silently persist the WRONG updater.
+    delete (updated as any).updater;
 
     try {
       const saved = await this.branchRepo.save(updated);
+      // Same relation-vs-scalar staleness as parentBranch above, but for
+      // `updater` — save() persists the updatedBy column, not the relation
+      // object still pointing at whoever updated it before this call.
+      saved.updater = user;
       this.logger.log(
         `[BRANCH_UPDATE] Branch '${saved.name}' updated by ${user.email}`,
       );
@@ -575,6 +583,7 @@ export class BranchesService {
     branch.isActive = isActive;
     branch.updatedBy = user.id;
     branch.updatedAt = new Date();
+    branch.updater = user; // keep the relation object in sync with the FK just above
 
     const saved = await this.branchRepo.save(branch);
     this.logger.warn(

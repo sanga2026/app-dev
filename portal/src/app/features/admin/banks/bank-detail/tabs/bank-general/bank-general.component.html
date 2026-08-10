@@ -291,30 +291,12 @@
     </div>
 
     <!-- Metadata row: created / updated -->
-    <div *ngIf="!isEditingBank" class="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.CREATED_AT' | translate }}</p>
-        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">{{ bank?.createdAt | date:'MMM dd, yyyy' }}</p>
-      </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.CREATED_BY' | translate }}</p>
-        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">
-          {{ bank?.creator ? (bank.creator.firstName + ' ' + bank.creator.lastName) : ('BANK_DETAIL.GENERAL.SYSTEM' | translate) }}
-        </p>
-      </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.UPDATED_AT' | translate }}</p>
-        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">{{ bank?.updatedAt | date:'MMM dd, yyyy' }}</p>
-      </div>
-      <div>
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.UPDATED_BY' | translate }}</p>
-        <p class="text-xs font-medium text-slate-600 dark:text-slate-400">
-          {{ bank?.updater ? (bank.updater.firstName + ' ' + bank.updater.lastName) : ('BANK_DETAIL.GENERAL.SYSTEM' | translate) }}
-        </p>
-      </div>
+    <div *ngIf="!isEditingBank" class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+      <app-audit-trail label="COMMON.CREATED_BY" [actor]="bank?.creator" [date]="bank?.createdAt"></app-audit-trail>
+      <app-audit-trail label="COMMON.UPDATED_BY" [actor]="bank?.updater" [date]="bank?.updatedAt"></app-audit-trail>
       <div *ngIf="bank?.slug">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.SLUG' | translate }}</p>
-        <p class="text-xs font-mono font-medium text-slate-600 dark:text-slate-400">{{ bank.slug }}</p>
+        <p class="field-label">{{ 'BANK_DETAIL.GENERAL.SLUG' | translate }}</p>
+        <p class="field-value font-mono">{{ bank.slug }}</p>
       </div>
     </div>
 

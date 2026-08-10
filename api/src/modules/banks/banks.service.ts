@@ -494,7 +494,18 @@ export class BanksService {
         updatedBy: requester.id,
       });
 
+      // findOne() eager-loads the `updater` (and `creator`) relation
+      // objects — if still attached, TypeORM derives the updated_by FK from
+      // the stale relation object on save and silently overrides the
+      // updatedBy scalar column set just above (same class of bug this
+      // file's own parentBranch-equivalent handling elsewhere guards
+      // against). Drop it so the scalar change actually persists.
+      delete (merged as any).updater;
+
       const saved = await this.bankRepo.save(merged);
+      // Now safe to set for the response — the persisted column is correct,
+      // this just repopulates the relation object save() doesn't refresh.
+      saved.updater = requester;
 
       await this.recordLockService.release('banks', id, requester);
 
@@ -527,6 +538,7 @@ export class BanksService {
 
       bank.isActive = isActive;
       bank.updatedBy = user.id;
+      bank.updater = user; // keep the relation object in sync with the FK just above
 
       const saved = await this.bankRepo.save(bank);
 

@@ -1,0 +1,9 @@
+<div>
+  <p class="field-label">{{ label | translate }}</p>
+  <p class="field-value">
+    <ng-container *ngIf="actor?.isSystem">{{ 'COMMON.SYSTEM' | translate }}</ng-container>
+    <ng-container *ngIf="actor && !actor.isSystem">{{ actor.firstName }} {{ actor.lastName }}</ng-container>
+    <ng-container *ngIf="!actor">&mdash;</ng-container>
+    <span *ngIf="date" class="text-slate-400 dark:text-slate-500"> &middot; {{ date | date:'dd MMM yyyy, h:mm a' }}</span>
+  </p>
+</div>

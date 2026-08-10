@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
+import { AuditActor } from '../../shared/models/audit-actor.model';
 
 // Attachment URLs come back API-relative ("/uploads/tickets/xyz.png") since
 // they're served as static files, not through the "/api/v1" JSON API prefix —
@@ -42,7 +43,7 @@ export interface Ticket {
   assignedTo?: { id: string; firstName: string; lastName: string } | null;
   attachments: TicketAttachment[];
   createdBy: string;
-  creator?: { id: string; firstName: string; lastName: string };
+  creator?: AuditActor;
   createdAt: string;
   updatedAt: string;
 }
@@ -54,7 +55,7 @@ export interface TicketComment {
   attachments: TicketAttachment[];
   isInternalNote: boolean;
   createdBy: string;
-  creator?: { id: string; firstName: string; lastName: string };
+  creator?: AuditActor;
   createdAt: string;
 }
 

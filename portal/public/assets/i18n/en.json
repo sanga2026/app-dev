@@ -349,7 +349,10 @@
     "ENTITIES": {
       "USER": "User",
       "STAFF": "Staff"
-    }
+    },
+    "SYSTEM": "System",
+    "CREATED_BY": "Created By",
+    "UPDATED_BY": "Updated By"
   },
   "NAV": {
     "DASHBOARD": "Dashboard",
@@ -1838,10 +1841,7 @@
       "ESTABLISHED_DATE": "Established Date",
       "ADDRESS_2": "Address Line 2",
       "CREATED_AT": "Created",
-      "CREATED_BY": "Created By",
       "UPDATED_AT": "Last Updated",
-      "UPDATED_BY": "Last Updated By",
-      "SYSTEM": "System",
       "SLUG": "Slug"
     },
     "SUBSCRIPTION": {

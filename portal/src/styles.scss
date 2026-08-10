@@ -218,6 +218,25 @@
     @apply text-sm text-slate-500 dark:text-slate-400 mt-0.5;
   }
 
+  /* Sub-heading inside a card/tab — one tier below .page-title, for section
+     headers within a detail page rather than the page itself. */
+  .section-title {
+    @apply text-base font-bold text-slate-900 dark:text-white;
+  }
+
+  /* Small-caps label above a single field's value on a detail page —
+     was copy-pasted as raw Tailwind (text-[10px] font-bold uppercase
+     tracking-widest text-slate-400) across many detail pages before this;
+     one shared class now. Distinct from .form-label (an editable form
+     input's label, which uses a different weight/size). */
+  .field-label {
+    @apply text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1;
+  }
+
+  .field-value {
+    @apply text-xs font-medium text-slate-600 dark:text-slate-400;
+  }
+
   /* ── SIDEBAR ACTIVE LINK ─────────────────────── */
   .active-link {
     @apply bg-blue-50 dark:bg-blue-500/10

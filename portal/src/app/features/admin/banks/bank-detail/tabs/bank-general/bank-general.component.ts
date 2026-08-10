@@ -20,10 +20,11 @@ import { GeographyService } from '../../../../../../shared/services/geography.se
 import { State, Town, Village } from '../../../../../../shared/models/geography.model';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
+import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 @Component({
   selector: 'app-bank-general',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective,SearchSelectComponent],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective,SearchSelectComponent,AuditTrailComponent],
   templateUrl: './bank-general.component.html'
 })
 export class BankGeneralComponent implements OnInit {

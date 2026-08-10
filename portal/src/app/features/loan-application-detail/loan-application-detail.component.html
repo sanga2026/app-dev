@@ -19,7 +19,7 @@
         </div>
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-xl font-bold text-slate-900 dark:text-white font-mono">{{ loan.loanNumber || '—' }}</h1>
+            <h1 class="page-title font-mono">{{ loan.loanNumber || '—' }}</h1>
             <span class="badge" [class.badge-amber]="loan.status === 'PENDING'"
                   [class.badge-green]="loan.status === 'APPROVED' || loan.status === 'DISBURSED'"
                   [class.badge-gray]="loan.status === 'CLOSED'"

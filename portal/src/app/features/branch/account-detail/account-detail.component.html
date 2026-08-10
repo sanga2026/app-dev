@@ -18,10 +18,10 @@
           <i class="pi pi-wallet text-lg"></i>
         </div>
         <div>
-          <p class="text-lg font-black font-mono text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+          <h1 class="page-title font-mono inline-flex items-center gap-1.5">
             {{ account.accountNumber }}
             <app-copy-button [value]="account.accountNumber" [label]="'ACCOUNT_DETAIL.STATUS_MODAL.ACCOUNT_LABEL' | translate"></app-copy-button>
-          </p>
+          </h1>
           <p class="text-sm text-slate-400">
             {{ account.customer?.firstName }} {{ account.customer?.lastName }}
             <span class="font-mono">· {{ account.customer?.customerNumber }}</span>
