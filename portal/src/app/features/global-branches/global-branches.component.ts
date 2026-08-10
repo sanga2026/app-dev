@@ -62,7 +62,7 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
   createBankId: string | null = null;
 
   statusFilter = '';
-  readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Suspended', value: 'false' }];
+  readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
 
   state = { data: [] as any[], limit: this.globalSettings.getDefaultPageSize(), offset: 0, hasMore: true, isLoading: false, searchQuery: '', total: 0 };
 

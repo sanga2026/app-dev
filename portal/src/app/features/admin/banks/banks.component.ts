@@ -94,11 +94,11 @@ export class BanksComponent implements OnInit, OnDestroy {
   public hasMoreBanks = true;
   public total = 0;
   public searchQuery = '';
-  /** Fixed system enum (every tenant bank shares Active/Suspended), so a
+  /** Fixed system enum (every tenant bank shares Active/Inactive), so a
    * static list is correct here — unlike accountType-style filters. */
   public statusFilter = '';
-  public readonly statusFilters = [{ value: '', label: 'All' }, { value: 'true', label: 'Active' }, { value: 'false', label: 'Suspended' }];
-  /** Deploy-stage filter — independent of the Active/Suspended status above:
+  public readonly statusFilters = [{ value: '', label: 'All' }, { value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }];
+  /** Deploy-stage filter — independent of the Active/Inactive status above:
    * a bank can be DRAFT (still being set up, never gone live) or ACTIVE
    * (deployed), regardless of its isActive suspension state. */
   public deployFilter = '';
@@ -731,7 +731,7 @@ export class BanksComponent implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (res: any) => {
-          this.showDirectToast('success', 'COMMON.SUCCESS', res.message || `${bank.name} has been ${newStatus ? 'activated' : 'suspended'}.`);
+          this.showDirectToast('success', 'COMMON.SUCCESS', res.message || `${bank.name} has been ${newStatus ? 'activated' : 'deactivated'}.`);
         },
         error: (err) => {
           // 🚨 Revert the UI switch if the backend rejects the change!

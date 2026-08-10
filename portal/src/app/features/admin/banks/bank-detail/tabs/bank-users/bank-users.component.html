@@ -86,7 +86,7 @@
             
             <span class="text-[10px] font-bold uppercase tracking-widest w-16" [ngClass]="user.isActive ? 'text-green-600 dark:text-green-400' : 'text-slate-500'">
               <ng-container *ngIf="user.isUpdatingStatus">{{ 'COMMON.ACTIONS.SAVING' | translate }}</ng-container>
-              <ng-container *ngIf="!user.isUpdatingStatus">{{ (user.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.SUSPENDED') | translate }}</ng-container>
+              <ng-container *ngIf="!user.isUpdatingStatus">{{ (user.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}</ng-container>
             </span>
           </div>
         </td>
@@ -126,10 +126,10 @@
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Deactivate User?' : 'Activate User?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Deactivate' : 'Yes, Activate'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('COMMON.ENTITIES.USER' | translate) }"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
+  [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'deactivate' : 'activate' }} <strong>{{ pendingStatusToggle?.firstName }} {{ pendingStatusToggle?.lastName }}</strong>?
+  {{ (pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }} <strong>{{ pendingStatusToggle?.firstName }} {{ pendingStatusToggle?.lastName }}</strong>?
 </app-confirm-modal>

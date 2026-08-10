@@ -158,7 +158,7 @@
               <span class="text-[10px] font-bold uppercase tracking-widest w-16"
                     [class.text-green-600]="u.isActive" [class.dark:text-green-400]="u.isActive"
                     [class.text-slate-400]="!u.isActive">
-                {{ u.isActive ? 'Active' : 'Inactive' }}
+                {{ (u.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
               <span *ngIf="u.isLocked" class="badge badge-red text-[9px] flex items-center gap-1">
                 <i class="pi pi-lock text-[9px]"></i>Locked
@@ -202,10 +202,10 @@
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Deactivate User?' : 'Activate User?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Deactivate' : 'Yes, Activate'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('COMMON.ENTITIES.USER' | translate) }"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
+  [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'deactivate' : 'activate' }} <strong>{{ pendingStatusToggle?.firstName }} {{ pendingStatusToggle?.lastName }}</strong>?
+  {{ (pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }} <strong>{{ pendingStatusToggle?.firstName }} {{ pendingStatusToggle?.lastName }}</strong>?
 </app-confirm-modal>

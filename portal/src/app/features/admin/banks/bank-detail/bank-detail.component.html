@@ -35,7 +35,7 @@
               {{ categoryLabel(bank.bankCategory) }}
             </span>
             <span class="badge" [class.badge-green]="bank.isActive" [class.badge-red]="!bank.isActive">
-              {{ (bank.isActive ? 'COMMON.STATUS.OPERATIONAL' : 'COMMON.STATUS.SUSPENDED') | translate }}
+              {{ (bank.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}
             </span>
             <span class="badge" [class.badge-amber]="deploymentStatus === 'DRAFT'" [class.badge-green]="deploymentStatus === 'ACTIVE'">
               {{ (deploymentStatus === 'DRAFT' ? 'BANK_DETAIL.DEPLOY.DRAFT_BADGE' : 'BANK_DETAIL.DEPLOY.ACTIVE_BADGE') | translate }}

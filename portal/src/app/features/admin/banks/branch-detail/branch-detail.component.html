@@ -32,7 +32,7 @@
             </h1>
             <span class="badge badge-blue">{{ getTierLabel(branch.metadata?.tier || 'URBAN') | translate }}</span>
             <span class="badge" [class.badge-green]="branch.isActive" [class.badge-red]="!branch.isActive">
-              {{ (branch.isActive ? 'COMMON.STATUS.OPERATIONAL' : 'COMMON.STATUS.SUSPENDED') | translate }}
+              {{ (branch.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}
             </span>
           </div>
           <div class="flex items-center gap-4 mt-1.5 flex-wrap">

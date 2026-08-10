@@ -37,7 +37,7 @@
               [class.bg-green-50]="p.isActive" [class.text-green-600]="p.isActive"
               [class.dark:bg-green-900/20]="p.isActive" [class.dark:text-green-400]="p.isActive"
               [class.bg-slate-100]="!p.isActive" [class.text-slate-400]="!p.isActive" [class.dark:bg-slate-800]="!p.isActive">
-          {{ (p.isActive ? 'SUBSCRIPTION_PLANS.ACTIVE' : 'SUBSCRIPTION_PLANS.RETIRED') | translate }}
+          {{ (p.isActive ? 'SUBSCRIPTION_PLANS.ACTIVE' : 'COMMON.INACTIVE') | translate }}
         </span>
       </div>
 

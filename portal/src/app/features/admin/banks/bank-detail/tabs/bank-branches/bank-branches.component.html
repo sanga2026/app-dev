@@ -91,7 +91,7 @@
 
             <span class="text-[10px] font-bold uppercase tracking-widest w-20" [ngClass]="branch.isActive ? 'text-green-600 dark:text-green-400' : 'text-slate-500'">
               <ng-container *ngIf="branch.isUpdatingStatus">{{ 'COMMON.ACTIONS.SAVING' | translate }}</ng-container>
-              <ng-container *ngIf="!branch.isUpdatingStatus">{{ (branch.isActive ? 'COMMON.STATUS.OPERATIONAL' : 'COMMON.STATUS.SUSPENDED') | translate }}</ng-container>
+              <ng-container *ngIf="!branch.isUpdatingStatus">{{ (branch.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}</ng-container>
             </span>
           </div>
         </td>
@@ -132,10 +132,10 @@
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Suspend Branch?' : 'Activate Branch?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Suspend' : 'Yes, Activate'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('BANK_DETAIL.BRANCH_ENTITY_LABEL' | translate) }"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
+  [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'suspend' : 'activate' }} branch <strong>{{ pendingStatusToggle?.name }}</strong>?
+  {{ (pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }} branch <strong>{{ pendingStatusToggle?.name }}</strong>?
 </app-confirm-modal>

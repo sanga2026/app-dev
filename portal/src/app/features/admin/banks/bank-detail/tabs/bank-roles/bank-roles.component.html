@@ -82,7 +82,7 @@
 
             <span class="text-[10px] font-bold uppercase tracking-widest w-16" [ngClass]="role.isActive ? 'text-green-600 dark:text-green-400' : 'text-slate-500'">
               <ng-container *ngIf="role.isUpdatingStatus">{{ 'COMMON.ACTIONS.SAVING' | translate }}</ng-container>
-              <ng-container *ngIf="!role.isUpdatingStatus">{{ (role.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.SUSPENDED') | translate }}</ng-container>
+              <ng-container *ngIf="!role.isUpdatingStatus">{{ (role.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}</ng-container>
             </span>
           </div>
         </td>

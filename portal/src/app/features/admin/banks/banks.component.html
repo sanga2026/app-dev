@@ -166,7 +166,7 @@
                 </ng-container>
 
                 <ng-template #statusText>
-                  {{ (bank.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.SUSPENDED') | translate }}
+                  {{ (bank.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}
                 </ng-template>
               </span>
             </div>
@@ -865,10 +865,10 @@
 <app-confirm-modal
   [visible]="showStatusConfirm"
   [isProcessing]="isTogglingStatus"
-  [title]="pendingStatusToggle?.isActive ? 'Suspend Bank?' : 'Activate Bank?'"
-  [confirmText]="pendingStatusToggle?.isActive ? 'Yes, Suspend' : 'Yes, Activate'"
-  processingText="Updating..."
+  [title]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('BANKS.ENTITY_LABEL' | translate) }"
+  [confirmText]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
+  [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
-  Are you sure you want to {{ pendingStatusToggle?.isActive ? 'suspend' : 'activate' }} <strong>{{ pendingStatusToggle?.name }}</strong>?
+  {{ (pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }} <strong>{{ pendingStatusToggle?.name }}</strong>?
 </app-confirm-modal>

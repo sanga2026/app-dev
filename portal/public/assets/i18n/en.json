@@ -83,13 +83,13 @@
     "DELETE_LANGUAGE_BODY": "Remove the {{language}} name from {{code}}? Viewers in that language will fall back to the default language's name instead.",
     "DELETE_CURRENCY_TITLE": "Delete Currency?",
     "DELETE_CURRENCY_BODY": "Are you sure you want to delete currency {{code}} ({{name}})? This action cannot be undone.",
-    "DISABLE_TITLE": "Disable Currency?",
-    "ENABLE_TITLE": "Enable Currency?",
-    "DISABLE_CONFIRM": "Yes, Disable",
-    "ENABLE_CONFIRM": "Yes, Enable",
+    "DISABLE_TITLE": "Deactivate Currency?",
+    "ENABLE_TITLE": "Activate Currency?",
+    "DISABLE_CONFIRM": "Yes, Deactivate",
+    "ENABLE_CONFIRM": "Yes, Activate",
     "STATUS_UPDATING": "Updating...",
-    "DISABLE_MESSAGE": "Are you sure you want to disable {{code}} ({{name}})?",
-    "ENABLE_MESSAGE": "Are you sure you want to enable {{code}} ({{name}})?"
+    "DISABLE_MESSAGE": "Are you sure you want to deactivate {{code}} ({{name}})?",
+    "ENABLE_MESSAGE": "Are you sure you want to activate {{code}} ({{name}})?"
   },
   "MASTER_DATA_PAGE": {
     "TITLE": "Document Types",
@@ -124,10 +124,10 @@
     "ACTIVE_HINT": "Show in document selection",
     "DELETE_TITLE": "Delete Document Type?",
     "DELETE_BODY": "Are you sure you want to permanently delete document type {{code}} ({{name}})? This may affect KYC validation across all banks.",
-    "DISABLE_TITLE": "Disable Document Type?",
-    "ENABLE_TITLE": "Enable Document Type?",
-    "DISABLE_MESSAGE": "Are you sure you want to disable document type {{code}} ({{name}})?",
-    "ENABLE_MESSAGE": "Are you sure you want to enable document type {{code}} ({{name}})?"
+    "DISABLE_TITLE": "Deactivate Document Type?",
+    "ENABLE_TITLE": "Activate Document Type?",
+    "DISABLE_MESSAGE": "Are you sure you want to deactivate document type {{code}} ({{name}})?",
+    "ENABLE_MESSAGE": "Are you sure you want to activate document type {{code}} ({{name}})?"
   },
   "GEOGRAPHY_PAGE": {
     "TITLE": "Geography",
@@ -180,10 +180,10 @@
     "DELETE_BODY": "Are you sure you want to permanently delete {{name}}?",
     "DELETE_CASCADE_COUNTRY": " All associated states, towns and villages may also be affected.",
     "DELETE_CASCADE_STATE": " All associated towns and villages may also be affected.",
-    "DISABLE_ENTRY_TITLE": "Disable Entry?",
-    "ENABLE_ENTRY_TITLE": "Enable Entry?",
-    "DISABLE_ENTRY_MESSAGE": "Are you sure you want to disable {{name}}?",
-    "ENABLE_ENTRY_MESSAGE": "Are you sure you want to enable {{name}}?"
+    "DISABLE_ENTRY_TITLE": "Deactivate Entry?",
+    "ENABLE_ENTRY_TITLE": "Activate Entry?",
+    "DISABLE_ENTRY_MESSAGE": "Are you sure you want to deactivate {{name}}?",
+    "ENABLE_ENTRY_MESSAGE": "Are you sure you want to activate {{name}}?"
   },
   "BANK_FILTER": {
     "ALL_BANKS": "All Banks",
@@ -273,9 +273,6 @@
     "STATUS": {
       "ACTIVE": "Active",
       "INACTIVE": "Inactive",
-      "OPERATIONAL": "Operational",
-      "SUSPENDED": "Suspended",
-      "DISABLED": "Disabled",
       "LOCKED": "Locked",
       "UNKNOWN": "Unknown"
     },
@@ -340,6 +337,18 @@
       "REJECTED": "Rejected",
       "PENDING": "Pending",
       "IN_REVIEW": "In Review"
+    },
+    "CONFIRM": {
+      "DEACTIVATE_TITLE": "Deactivate {{entity}}?",
+      "ACTIVATE_TITLE": "Activate {{entity}}?",
+      "DEACTIVATE_BODY": "Are you sure you want to deactivate",
+      "ACTIVATE_BODY": "Are you sure you want to activate",
+      "YES_DEACTIVATE": "Yes, Deactivate",
+      "YES_ACTIVATE": "Yes, Activate"
+    },
+    "ENTITIES": {
+      "USER": "User",
+      "STAFF": "Staff"
     }
   },
   "NAV": {
@@ -583,12 +592,12 @@
       "SCOPE_NOTE": "Support agents are platform-scoped, not tied to any bank or branch. This role can only be assigned here — it never appears in a bank's own user-onboarding role picker."
     },
     "CONFIRM": {
-      "DISABLE_TITLE": "Disable agent?",
-      "DISABLE_BUTTON": "Yes, Disable",
-      "DISABLE_BODY": "Are you sure you want to disable {{name}}? They'll lose access immediately and stop receiving new ticket assignments.",
-      "ENABLE_TITLE": "Enable agent?",
-      "ENABLE_BUTTON": "Yes, Enable",
-      "ENABLE_BODY": "Are you sure you want to enable {{name}}?",
+      "DISABLE_TITLE": "Deactivate agent?",
+      "DISABLE_BUTTON": "Yes, Deactivate",
+      "DISABLE_BODY": "Are you sure you want to deactivate {{name}}? They will lose access immediately and stop receiving new ticket assignments.",
+      "ENABLE_TITLE": "Activate agent?",
+      "ENABLE_BUTTON": "Yes, Activate",
+      "ENABLE_BODY": "Are you sure you want to activate {{name}}?",
       "DELETE_TITLE": "Delete agent?",
       "DELETE_BUTTON": "Yes, Delete",
       "DELETE_BODY": "Are you sure you want to permanently delete {{name}}? This cannot be undone."
@@ -965,12 +974,12 @@
       "CREATE_HINT": "Create the first role using the button above"
     },
     "CONFIRM": {
-      "DISABLE_TITLE": "Disable Role?",
-      "ENABLE_TITLE": "Enable Role?",
-      "DISABLE_CONFIRM": "Yes, Disable",
-      "ENABLE_CONFIRM": "Yes, Enable",
-      "DISABLE_BODY": "Are you sure you want to disable role <strong>{{name}}</strong>?",
-      "ENABLE_BODY": "Are you sure you want to enable role <strong>{{name}}</strong>?"
+      "DISABLE_TITLE": "Deactivate Role?",
+      "ENABLE_TITLE": "Activate Role?",
+      "DISABLE_CONFIRM": "Yes, Deactivate",
+      "ENABLE_CONFIRM": "Yes, Activate",
+      "DISABLE_BODY": "Are you sure you want to deactivate role <strong>{{name}}</strong>?",
+      "ENABLE_BODY": "Are you sure you want to activate role <strong>{{name}}</strong>?"
     }
   },
   "MASTER_DATA_MODULE": {
@@ -1042,10 +1051,10 @@
     "DELETE_CONFIRM_TITLE": "Delete Custom Field?",
     "DELETING": "Deleting...",
     "DELETE_CONFIRM_BODY": "Are you sure you want to delete <strong>{{name}}</strong>? Existing customer records will keep this value in their data, but it will no longer be editable or validated.",
-    "DISABLE_CONFIRM_TITLE": "Disable Field?",
-    "ENABLE_CONFIRM_TITLE": "Enable Field?",
-    "DISABLE_CONFIRM_BODY": "Are you sure you want to disable <strong>{{name}}</strong>?",
-    "ENABLE_CONFIRM_BODY": "Are you sure you want to enable <strong>{{name}}</strong>?"
+    "DISABLE_CONFIRM_TITLE": "Deactivate Field?",
+    "ENABLE_CONFIRM_TITLE": "Activate Field?",
+    "DISABLE_CONFIRM_BODY": "Are you sure you want to deactivate <strong>{{name}}</strong>?",
+    "ENABLE_CONFIRM_BODY": "Are you sure you want to activate <strong>{{name}}</strong>?"
   },
   "MY_TASKS": {
     "TITLE": "My Tasks",
@@ -1609,7 +1618,8 @@
       "PROCESSING_TEXT": "Deleting...",
       "MESSAGE_P1": "Are you sure you want to permanently delete ",
       "MESSAGE_P2": "? This is only available for a Draft bank with no branches or users under it yet — it's meant for cleaning up a mistaken onboarding, not for retiring a live tenant. This action cannot be undone."
-    }
+    },
+    "ENTITY_LABEL": "Bank"
   },
   "BILLING_OVERVIEW": {
     "TITLE": "Billing Overview",
@@ -1649,13 +1659,12 @@
     "STATUS_UPDATED": "Plan status updated.",
     "NO_DESCRIPTION": "No description provided.",
     "ACTIVE": "Available",
-    "RETIRED": "Retired",
     "MONTH_ABBR": "mo",
-    "RETIRE_TITLE": "Retire this plan?",
-    "RETIRE_CONFIRM": "Yes, Retire",
+    "RETIRE_TITLE": "Deactivate this plan?",
+    "RETIRE_CONFIRM": "Yes, Deactivate",
     "RETIRE_BODY": "{{name}} will no longer be offered to new subscribers. Banks already on this plan are not affected.",
-    "REACTIVATE_TITLE": "Reactivate this plan?",
-    "REACTIVATE_CONFIRM": "Yes, Reactivate",
+    "REACTIVATE_TITLE": "Activate this plan?",
+    "REACTIVATE_CONFIRM": "Yes, Activate",
     "REACTIVATE_BODY": "{{name}} will become available for new subscribers again.",
     "CUSTOM_HINT": "Flat negotiated fee — no usage metering applies to this plan.",
     "MODEL": {
@@ -1724,7 +1733,6 @@
     "NO_DESCRIPTION": "No description provided.",
     "NONE_YET": "No promotions created yet.",
     "ACTIVE": "Active",
-    "DISABLED": "Disabled",
     "AUTO_APPLY": "Auto-Applied",
     "CODE_REQUIRED": "Code Required",
     "PERCENTAGE": "Percentage",
@@ -1734,11 +1742,11 @@
     "ALL_CYCLES": "All cycles",
     "VALID_WINDOW": "Valid",
     "NO_END": "No end date",
-    "DISABLE_TITLE": "Disable this promotion?",
-    "DISABLE_CONFIRM": "Yes, Disable",
+    "DISABLE_TITLE": "Deactivate this promotion?",
+    "DISABLE_CONFIRM": "Yes, Deactivate",
     "DISABLE_BODY": "{{name}} will no longer apply to new subscriptions. Banks already subscribed under it keep their snapshotted discount.",
-    "ENABLE_TITLE": "Enable this promotion?",
-    "ENABLE_CONFIRM": "Yes, Enable",
+    "ENABLE_TITLE": "Activate this promotion?",
+    "ENABLE_CONFIRM": "Yes, Activate",
     "ENABLE_BODY": "{{name}} will become available again.",
     "FORM": {
       "NAME": "Promotion Name",
@@ -2032,13 +2040,13 @@
         "ACTIONS": "Actions"
       },
       "STATUS_MODAL": {
-        "DISABLE_TITLE": "Disable Product?",
-        "ENABLE_TITLE": "Enable Product?",
-        "DISABLE_CONFIRM": "Yes, Disable",
-        "ENABLE_CONFIRM": "Yes, Enable",
+        "DISABLE_TITLE": "Deactivate Product?",
+        "ENABLE_TITLE": "Activate Product?",
+        "DISABLE_CONFIRM": "Yes, Deactivate",
+        "ENABLE_CONFIRM": "Yes, Activate",
         "PROCESSING": "Updating...",
-        "DISABLE_MESSAGE": "Are you sure you want to disable",
-        "ENABLE_MESSAGE": "Are you sure you want to enable"
+        "DISABLE_MESSAGE": "Are you sure you want to deactivate",
+        "ENABLE_MESSAGE": "Are you sure you want to activate"
       }
     },
     "ROLES": {
@@ -2145,7 +2153,8 @@
       "MATRIX_DISCLAIMER": "You can only assign privileges that you currently possess.",
       "BUTTON_CREATE": "Provision Role",
       "BUTTON_UPDATE": "Update Role"
-    }
+    },
+    "BRANCH_ENTITY_LABEL": "Branch"
   },
   "USER_ONBOARD_MODAL": {
     "HEADER_ADMIN": "Provision Administrator",
@@ -2409,7 +2418,7 @@
     "PROGRESS": "Progress",
     "USED_REMAINING": "{{pct}}% used · {{remaining}} remaining",
     "SAMPLE_OUTPUT": "Sample Output",
-    "SUSPEND_SEQUENCE": "Suspend sequence",
+    "SUSPEND_SEQUENCE": "Deactivate sequence",
     "ACTIVATE_SEQUENCE": "Activate sequence",
     "EDIT_SEQUENCE": "Edit Sequence",
     "NEW_SEQUENCE": "New Number Sequence",
@@ -2437,12 +2446,12 @@
     "CANCEL": "Cancel",
     "SAVING": "Saving...",
     "SAVE_SEQUENCE": "Save Sequence",
-    "SUSPEND_CONFIRM_TITLE": "Suspend Sequence?",
+    "SUSPEND_CONFIRM_TITLE": "Deactivate Sequence?",
     "ACTIVATE_CONFIRM_TITLE": "Activate Sequence?",
-    "YES_SUSPEND": "Yes, Suspend",
+    "YES_SUSPEND": "Yes, Deactivate",
     "YES_ACTIVATE": "Yes, Activate",
     "UPDATING": "Updating...",
-    "CONFIRM_SUSPEND_BODY": "Are you sure you want to suspend the {{type}} sequence?",
+    "CONFIRM_SUSPEND_BODY": "Are you sure you want to deactivate the {{type}} sequence?",
     "CONFIRM_ACTIVATE_BODY": "Are you sure you want to activate the {{type}} sequence?",
     "DEFAULTS_CREATED_TITLE": "Defaults Created",
     "ALREADY_CONFIGURED_TITLE": "Already Configured",
@@ -2474,7 +2483,7 @@
       "FAILED": "Failed.",
       "UPDATED": "Updated",
       "ACTIVATED": "Sequence activated.",
-      "SUSPENDED": "Sequence suspended.",
+      "SUSPENDED": "Sequence deactivated.",
       "OPERATION_FAILED": "Operation failed. Please try again."
     },
     "SELECT_BANK_ERROR": "Select which bank this sequence belongs to."
@@ -2680,7 +2689,7 @@
       "UPDATE_FAILED": "Update failed.",
       "STATUS_UPDATED_TITLE": "Updated",
       "ACTIVATED": "Customer activated.",
-      "SUSPENDED": "Customer suspended.",
+      "SUSPENDED": "Customer deactivated.",
       "OPERATION_FAILED": "Operation failed. Please try again.",
       "DELETED_TITLE": "Deleted",
       "DELETED": "Customer record removed."
@@ -2688,9 +2697,10 @@
     "HEADER": {
       "CIF": "CIF",
       "STATUS": "KYC Status",
-      "SUSPEND": "Suspend Account",
+      "SUSPEND": "Deactivate Account",
       "ACTIVATE": "Activate Account",
-      "SAVE_CHANGES": "Save Changes"
+      "SAVE_CHANGES": "Save Changes",
+      "CUSTOMER_ENTITY": "Customer"
     },
     "PROFILE": {
       "TITLE": "Customer Master Data",
@@ -2723,7 +2733,6 @@
       "REJECTED_LABEL": "KYC Rejected:",
       "PENDING_INLINE_TITLE": "Awaiting KYC verification",
       "PENDING_INLINE_DESC": "accounts and loans are blocked until reviewed.",
-      "SUSPENDED": "Suspended",
       "BLACKLISTED": "Blacklisted"
     }
   },

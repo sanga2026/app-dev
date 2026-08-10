@@ -37,7 +37,7 @@
             <span class="badge" [class]="getKycBadge(customer.kycStatus)">
               {{ 'COMMON.KYC_STATUS.' + customer.kycStatus | translate }}
             </span>
-            <span *ngIf="!customer.isActive" class="badge badge-red">{{ 'CUSTOMER_DETAIL.KYC_BANNER.SUSPENDED' | translate }}</span>
+            <span *ngIf="!customer.isActive" class="badge badge-red">{{ 'COMMON.INACTIVE' | translate }}</span>
             <span *ngIf="customer.isBlacklisted" class="badge badge-red">
               <i class="pi pi-ban text-[9px]"></i> {{ 'CUSTOMER_DETAIL.KYC_BANNER.BLACKLISTED' | translate }}
             </span>
@@ -588,19 +588,19 @@
       <i class="pi pi-exclamation-triangle text-3xl text-amber-500"></i>
     </div>
     <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">
-      {{ customer?.isActive ? 'Suspend Customer?' : 'Activate Customer?' }}
+      {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('CUSTOMER_DETAIL.HEADER.CUSTOMER_ENTITY' | translate) } }}
     </h3>
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-      Are you sure you want to {{ customer?.isActive ? 'suspend' : 'activate' }}
+      {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }}
       <span class="font-bold text-slate-900 dark:text-white">{{ customer?.firstName }} {{ customer?.lastName }}</span>?
     </p>
     <div class="flex gap-3">
       <button type="button" (click)="showStatusConfirm = false"
-              class="btn-secondary flex-1 py-2.5 text-sm">Cancel</button>
+              class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
       <button type="button" (click)="confirmToggleCustomerStatus()"
               [disabled]="isUpdatingStatus" class="btn-primary flex-1 py-2.5 text-sm gap-2">
         <i *ngIf="isUpdatingStatus" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ customer?.isActive ? 'Yes, Suspend' : 'Yes, Activate' }}
+        {{ (customer?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate }}
       </button>
     </div>
   </div>

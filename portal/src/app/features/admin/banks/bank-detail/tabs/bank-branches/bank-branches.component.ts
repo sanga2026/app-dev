@@ -92,7 +92,7 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   public showBranchModal = false;
 
   public statusFilter = '';
-  public readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Suspended', value: 'false' }];
+  public readonly statusFilters = [{ label: 'All', value: '' }, { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' }];
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip
@@ -252,7 +252,7 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'success',
             summary: 'Updated',
-            detail: res.message || `Branch is now ${newStatus ? 'Operational' : 'Suspended'}.`
+            detail: res.message || `Branch is now ${newStatus ? 'Active' : 'Inactive'}.`
           });
         },
         error: (err) => {
