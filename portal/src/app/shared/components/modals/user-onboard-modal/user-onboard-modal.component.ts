@@ -520,10 +520,11 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
     const val = this.userForm.getRawValue();
     const selectedRole = this.availableRoles.find(r => r.id === val.roleId);
-    // A Super Admin is a platform-level (L1) account with no bank — the only
-    // role that's allowed to have no bank at all. Every other role still needs
-    // one, same as before.
-    const isPlatformLevelUser = selectedRole?.role === 'SUPER_ADMIN';
+    // Super Admin and Support are the only two roles allowed to have no bank
+    // at all (both are platform-scoped identities) — matches the backend's
+    // own bankId-mandatory check in UsersController.createUser(). Every
+    // other role, including any bank-custom one, still needs a bank.
+    const isPlatformLevelUser = selectedRole?.role === 'SUPER_ADMIN' || selectedRole?.role === 'SUPPORT';
 
     if (!effectiveBankId && !isPlatformLevelUser) {
       this.msg.add({ severity: 'warn', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.BANK_REQUIRED_TITLE'),

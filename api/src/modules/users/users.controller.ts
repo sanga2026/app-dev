@@ -35,6 +35,7 @@ import { UpdatePasswordDto } from './dto/update-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { TenantScope } from '../../common/utils/tenant-scope.util';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('users')
@@ -63,8 +64,16 @@ export class UsersController {
     @Body() dto: CreateUserDto,
     @CurrentUser() admin: UserEntity,
   ) {
-    // 🛡️ 1. TENANT ENFORCEMENT: A Bank Admin can ONLY onboard users for their own bank.
-    if (admin.role?.role === UserRole.BANK_ADMIN) {
+    // 🛡️ 1. TENANT ENFORCEMENT: any bank-scoped caller (Bank Admin OR a
+    // bank-custom role with 'users:create') can ONLY onboard users for their
+    // own bank — was previously gated on the literal 'BANK_ADMIN' slug, which
+    // would have let a bank-custom role with this permission pass an
+    // arbitrary bankId in the request body (masked in practice only because
+    // UsersService.createUser() independently re-derives the correct scope
+    // via TenantScope.resolveBankScope() before persisting — this keeps that
+    // guarantee explicit at the boundary instead of relying on the service's
+    // redundant check alone).
+    if (!TenantScope.isPlatformUser(admin)) {
       dto.bankId = admin.bankId; // Force the bankId to match the admin's bank context
     }
 
