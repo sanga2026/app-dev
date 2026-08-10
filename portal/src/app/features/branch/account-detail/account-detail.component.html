@@ -28,11 +28,14 @@
 
   <ng-container *ngIf="!loading && account">
 
-    <!-- Header -->
-    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative">
-      <span class="badge absolute top-4 right-5" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
-        {{ account.status }}
-      </span>
+    <!-- Header — badge sits above the balance (own row, right-aligned)
+         instead of overlapping it, so a long "OUTSTANDING LOAN AMOUNT"
+         label never runs under it at any width. For a loan account, the
+         old standalone "Preview: Pay Off Today" card is folded in here too
+         (Principal/Interest breakdown + any overdue/no-interest-due note) —
+         Total Payable to Close is dropped since it's the exact same figure
+         already shown as the big balance above. -->
+    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div class="flex items-center gap-4">
         <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
           <i class="pi pi-wallet text-lg"></i>
@@ -48,47 +51,35 @@
           </p>
         </div>
       </div>
-      <div class="text-right">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
-        <p class="text-2xl font-bold text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
+      <div class="flex flex-col items-end gap-1.5">
+        <span class="badge" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
+          {{ account.status }}
+        </span>
+        <div class="text-right">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
+          <p class="text-2xl font-bold text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
+          <ng-container *ngIf="account.loanApplicationId">
+            <p *ngIf="closurePreviewLoading" class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.CALCULATING' | translate }}</p>
+            <p *ngIf="!closurePreviewLoading && closurePreview" class="text-[11px] text-slate-400 mt-1">
+              {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.PRINCIPAL' | translate }} ₹{{ closurePreview.principalOutstanding | number:'1.2-2' }}
+              <span class="text-amber-600 dark:text-amber-400">· {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.INTEREST' | translate }} ₹{{ closurePreview.interestOutstanding | number:'1.2-2' }}</span>
+              <span *ngIf="closurePreview.foreclosureCharge > 0" class="text-red-600 dark:text-red-400">· {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.FORECLOSURE_CHARGE' | translate }} ₹{{ closurePreview.foreclosureCharge | number:'1.2-2' }}</span>
+            </p>
+            <p *ngIf="!closurePreviewLoading && closurePreview?.isOverdue" class="text-[11px] text-red-500 mt-1 flex items-center justify-end gap-1.5">
+              <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.OVERDUE_NOTE' | translate }}
+            </p>
+            <p *ngIf="!closurePreviewLoading && closurePreview?.interestOutstanding === 0 && timeUntil(closurePreview?.nextAccrualAt)"
+               class="text-[11px] text-slate-400 mt-1 flex items-center justify-end gap-1.5">
+              <i class="pi pi-clock text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.NO_INTEREST_DUE_NOTE' | translate: { time: timeUntil(closurePreview?.nextAccrualAt) } }}
+            </p>
+          </ng-container>
+        </div>
       </div>
     </div>
 
-    <!-- Loan accounts only — "if paid off in N days, what's owed?" so staff
-         reaching this account via the branch's Accounts list (not just
-         Manage Loans) can quote and collect an exact closure figure. -->
-    <div *ngIf="account.loanApplicationId" class="card p-5">
-      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.TITLE' | translate }}</p>
-      <div *ngIf="closurePreviewLoading" class="text-sm text-slate-400">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.CALCULATING' | translate }}</div>
-      <div *ngIf="!closurePreviewLoading && closurePreview" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div>
-          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.PRINCIPAL' | translate }}</p>
-          <p class="text-base font-bold text-slate-900 dark:text-white">₹{{ closurePreview.principalOutstanding | number:'1.2-2' }}</p>
-        </div>
-        <div>
-          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.INTEREST' | translate }}</p>
-          <p class="text-base font-bold text-amber-600 dark:text-amber-400">₹{{ closurePreview.interestOutstanding | number:'1.2-2' }}</p>
-        </div>
-        <div *ngIf="closurePreview.foreclosureCharge > 0">
-          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.FORECLOSURE_CHARGE' | translate }}</p>
-          <p class="text-base font-bold text-red-600 dark:text-red-400">₹{{ closurePreview.foreclosureCharge | number:'1.2-2' }}</p>
-        </div>
-        <div>
-          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.TOTAL_PAYABLE' | translate }}</p>
-          <p class="text-lg font-bold text-slate-900 dark:text-white">₹{{ closurePreview.totalPayableToClose | number:'1.2-2' }}</p>
-        </div>
-      </div>
-      <p *ngIf="!closurePreviewLoading && closurePreview?.isOverdue" class="text-[11px] text-red-500 mt-2 flex items-center gap-1.5">
-        <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.OVERDUE_NOTE' | translate }}
-      </p>
-      <p *ngIf="!closurePreviewLoading && closurePreview?.interestOutstanding === 0 && timeUntil(closurePreview?.nextAccrualAt)"
-         class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5">
-        <i class="pi pi-clock text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.NO_INTEREST_DUE_NOTE' | translate: { time: timeUntil(closurePreview?.nextAccrualAt) } }}
-      </p>
-    </div>
-
-    <!-- Deposit accounts only — mirrors the loan preview card above, same
-         position/prominence. Only rendered when accruedInterest is actually
+    <!-- Deposit accounts only — the loan case's equivalent breakdown now
+         lives in the header card above instead of its own card. Only
+         rendered when accruedInterest is actually
          present on the response, which the backend only ever attaches for
          genuinely interest-bearing types (SAVINGS/SAVINGS_BASIC/NRE/NRO/
          FIXED_DEPOSIT/RECURRING_DEPOSIT) — a Share/Current account never
