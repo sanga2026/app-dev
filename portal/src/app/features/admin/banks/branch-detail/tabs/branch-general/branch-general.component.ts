@@ -26,6 +26,7 @@ import { ReferenceListService, DropdownOption } from '../../../../../../core/ser
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { CopyButtonComponent } from '../../../../../../shared/components/ui/copy-button/copy-button.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
 @Component({
   selector: 'app-branch-general',
@@ -33,7 +34,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../../../../sha
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective, WeeklyScheduleEditorComponent,
-    DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent,
+    DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
   ],
   templateUrl: './branch-general.component.html'
 })

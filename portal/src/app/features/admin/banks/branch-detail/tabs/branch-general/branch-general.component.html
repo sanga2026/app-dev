@@ -50,41 +50,41 @@
         <!-- VIEW mode -->
         <div *ngIf="!isEditing" class="grid grid-cols-2 md:grid-cols-4 gap-5">
           <div class="md:col-span-2">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.NAME' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.NAME' | translate }}</p>
             <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ branch?.name }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.CODE' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.CODE' | translate }}</p>
             <p class="text-sm font-bold text-primary-600 dark:text-primary-400 font-mono">
               {{ branch?.branchCode || ('BRANCH_DETAIL.GENERAL.PLACEHOLDERS.GENERATING' | translate) }}
             </p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.TYPE' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.TYPE' | translate }}</p>
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ getBranchTypeLabel(branch?.branchType) }}</p>
           </div>
           <div class="md:col-span-4 border-t border-slate-100 dark:border-slate-800"></div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.OPENING_DATE' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.OPENING_DATE' | translate }}</p>
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ branch?.openingDate | date: 'mediumDate' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.IFSC' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.IFSC' | translate }}</p>
             <p class="text-sm font-bold text-slate-900 dark:text-white font-mono inline-flex items-center gap-1.5">
               {{ branch?.ifsc }}
               <app-copy-button *ngIf="branch?.ifsc" [value]="branch.ifsc" [label]="'BRANCH_DETAIL.GENERAL.LABELS.IFSC' | translate"></app-copy-button>
             </p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.MICR' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.MICR' | translate }}</p>
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300 font-mono">{{ branch?.micrCode || 'N/A' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.SWIFT' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.SWIFT' | translate }}</p>
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300 font-mono">{{ branch?.swiftCode || 'N/A' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.CLASSIFICATION' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.CLASSIFICATION' | translate }}</p>
             <span class="badge badge-blue">{{ getTierLabel(branch?.metadata?.tier || 'URBAN') | translate }}</span>
           </div>
         </div>
@@ -172,15 +172,15 @@
         <!-- VIEW mode -->
         <div *ngIf="!isEditing" class="grid grid-cols-1 md:grid-cols-3 gap-5">
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.EMAIL' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.EMAIL' | translate }}</p>
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ branch?.email || 'N/A' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.PHONE' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.PHONE' | translate }}</p>
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300 font-mono">{{ branch?.phone || 'N/A' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.ADDRESS' | translate }}</p>
+            <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.ADDRESS' | translate }}</p>
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
               {{ branch?.addressLine1 }}<br *ngIf="branch?.addressLine1" />
               <span *ngIf="branch?.addressLine2">{{ branch?.addressLine2 }}<br /></span>
@@ -314,37 +314,37 @@
           <!-- VIEW mode -->
           <div *ngIf="!isEditing" class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }}</p>
+              <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }}</p>
               <p class="text-sm font-semibold text-slate-900 dark:text-white">
                 {{ branch?.metadata?.managerName || ('BRANCH_DETAIL.GENERAL.MISC.UNASSIGNED' | translate) }}
               </p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.REPORTS_TO' | translate }}</p>
+              <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.REPORTS_TO' | translate }}</p>
               <p class="text-sm font-semibold text-slate-900 dark:text-white">
                 {{ branch?.parentBranch?.name || ('BRANCH_DETAIL.GENERAL.MISC.NONE' | translate) }}
               </p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.GSTIN' | translate }}</p>
+              <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.GSTIN' | translate }}</p>
               <p class="text-sm font-mono text-slate-700 dark:text-slate-300">{{ branch?.metadata?.gstin || 'N/A' }}</p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.VAULT_LIMIT' | translate }}</p>
+              <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.VAULT_LIMIT' | translate }}</p>
               <p class="text-sm font-mono text-slate-700 dark:text-slate-300">
                 <span *ngIf="branch?.metadata?.cashRetentionLimit">₹{{ branch.metadata.cashRetentionLimit | number }}</span>
                 <span *ngIf="!branch?.metadata?.cashRetentionLimit">{{ 'BRANCH_DETAIL.GENERAL.MISC.NO_LIMIT' | translate }}</span>
               </p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.GENERAL.LABELS.ATM' | translate }}</p>
+              <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.ATM' | translate }}</p>
               <span class="badge" [class.badge-green]="branch?.metadata?.isAtmAvailable" [class.badge-gray]="!branch?.metadata?.isAtmAvailable">
                 {{ branch?.metadata?.isAtmAvailable ? 'Available' : 'Not Available' }}
               </span>
             </div>
             <div class="md:col-span-4 border-t border-slate-100 dark:border-slate-800"></div>
             <div class="md:col-span-4">
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'BRANCH_DETAIL.GENERAL.LABELS.OPERATING_HOURS' | translate }}</p>
+              <p class="field-label mb-2">{{ 'BRANCH_DETAIL.GENERAL.LABELS.OPERATING_HOURS' | translate }}</p>
               <div *ngIf="scheduleRows(branch?.metadata?.weeklySchedule).length; else noSchedule" class="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-1.5">
                 <div *ngFor="let row of scheduleRows(branch?.metadata?.weeklySchedule)" class="flex items-center justify-between text-sm">
                   <span class="text-slate-500 dark:text-slate-400">{{ row.day }}</span>
@@ -492,6 +492,16 @@
         </div>
       </div>
     </ng-container>
+
+    <!-- Metadata row: created / updated / slug -->
+    <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+      <app-audit-trail label="COMMON.CREATED_BY" [actor]="branch?.creator" [date]="branch?.createdAt"></app-audit-trail>
+      <app-audit-trail label="COMMON.UPDATED_BY" [actor]="branch?.updater" [date]="branch?.updatedAt"></app-audit-trail>
+      <div *ngIf="branch?.slug">
+        <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.SLUG' | translate }}</p>
+        <p class="field-value font-mono">{{ branch.slug }}</p>
+      </div>
+    </div>
 
   </form>
 </div>

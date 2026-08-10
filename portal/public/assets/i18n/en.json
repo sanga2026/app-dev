@@ -2580,7 +2580,8 @@
         "SEARCHING_USERS": "Searching users...",
         "NO_USERS_FOUND": "No users found for this branch.",
         "MANAGER_ASSIGNED": "Manager assigned:",
-        "MANAGER_SEARCH_HINT": "Searches users within this branch first, then bank-level staff."
+        "MANAGER_SEARCH_HINT": "Searches users within this branch first, then bank-level staff.",
+        "SLUG": "Slug"
       },
       "PLACEHOLDERS": {
         "GENERATING": "Generating...",

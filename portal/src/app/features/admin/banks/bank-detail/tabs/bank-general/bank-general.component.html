@@ -34,7 +34,7 @@
 
     <!-- Corporate Identity -->
     <div>
-      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+      <h3 class="subsection-label flex items-center gap-2">
         <i class="pi pi-building text-slate-400"></i>
         {{ 'BANK_DETAIL.GENERAL.CORP_IDENTITY' | translate }}
       </h3>
@@ -61,49 +61,49 @@
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.REGISTRATION_NUMBER' | translate }}</p>
+          <p class="field-label">{{ 'BANKS.FORM.REGISTRATION_NUMBER' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
             {{ bank?.registrationNumber || '—' }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.TAX_ID' | translate }}</p>
+          <p class="field-label">{{ 'BANKS.FORM.TAX_ID' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
             {{ bank?.taxIdentifier || '—' }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.IFSC_PREFIX' | translate }}</p>
+          <p class="field-label">{{ 'BANKS.FORM.IFSC_PREFIX' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
             {{ bank?.ifscPrefix || '—' }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.RBI_LICENSE' | translate }}</p>
+          <p class="field-label">{{ 'BANKS.FORM.RBI_LICENSE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
             {{ bank?.rbiLicenseNumber || '—' }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.SWIFT_CODE' | translate }}</p>
+          <p class="field-label">{{ 'BANKS.FORM.SWIFT_CODE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
             {{ bank?.swiftCode || '—' }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.CATEGORY' | translate }}</p>
+          <p class="field-label">{{ 'BANKS.FORM.CATEGORY' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
             {{ categoryLabel(bank?.bankCategory) }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANKS.FORM.PAN' | translate }}</p>
+          <p class="field-label">{{ 'BANKS.FORM.PAN' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
             {{ bank?.panNumber || '—' }}
           </p>
@@ -114,7 +114,7 @@
 
     <!-- Contact Information -->
     <div>
-      <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+      <h3 class="subsection-label flex items-center gap-2">
         <i class="pi pi-address-book text-slate-400"></i>
         {{ 'BANK_DETAIL.GENERAL.CONTACT_INFO' | translate }}
       </h3>
@@ -124,7 +124,7 @@
            class="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.EMAIL' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.GENERAL.EMAIL' | translate }}</p>
           <div class="flex items-center gap-2">
             <i class="pi pi-envelope text-xs text-slate-400 shrink-0"></i>
             <p class="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
@@ -134,7 +134,7 @@
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.PHONE' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.GENERAL.PHONE' | translate }}</p>
           <div class="flex items-center gap-2">
             <i class="pi pi-phone text-xs text-slate-400 shrink-0"></i>
             <p class="text-sm font-medium text-slate-800 dark:text-slate-200 font-mono">
@@ -144,22 +144,24 @@
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.HQ_LOCATION' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.GENERAL.HQ_LOCATION' | translate }}</p>
           <div class="flex items-start gap-2">
             <i class="pi pi-map-marker text-xs text-slate-400 shrink-0 mt-0.5"></i>
             <p class="text-sm font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
               <ng-container *ngIf="bank?.addressLine1">{{ bank.addressLine1 }}<br /></ng-container>
               <ng-container *ngIf="bank?.addressLine2">{{ bank.addressLine2 }}<br /></ng-container>
+              <ng-container *ngIf="bank?.village">{{ bank.village }}<br /></ng-container>
               <ng-container *ngIf="bank?.city || bank?.state">
                 {{ bank?.city }}<ng-container *ngIf="bank?.city && bank?.state">, </ng-container>{{ bank?.state }}
                 <ng-container *ngIf="bank?.postalCode"> — {{ bank.postalCode }}</ng-container>
               </ng-container>
+              <ng-container *ngIf="bank?.country"><br />{{ bank.country }}</ng-container>
             </p>
           </div>
         </div>
 
         <div *ngIf="bank?.website">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.WEBSITE' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.GENERAL.WEBSITE' | translate }}</p>
           <div class="flex items-center gap-2">
             <i class="pi pi-globe text-xs text-slate-400 shrink-0"></i>
             <a [href]="bank.website" target="_blank" rel="noopener"
@@ -170,7 +172,7 @@
         </div>
 
         <div *ngIf="bank?.timezone">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.TIMEZONE' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.GENERAL.TIMEZONE' | translate }}</p>
           <div class="flex items-center gap-2">
             <i class="pi pi-clock text-xs text-slate-400 shrink-0"></i>
             <p class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ bank.timezone }}</p>
@@ -178,7 +180,7 @@
         </div>
 
         <div *ngIf="bank?.baseCurrency">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.BASE_CURRENCY' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.GENERAL.BASE_CURRENCY' | translate }}</p>
           <div class="flex items-center gap-2">
             <i class="pi pi-dollar text-xs text-slate-400 shrink-0"></i>
             <p class="text-sm font-mono font-bold text-slate-800 dark:text-slate-200">{{ bank.baseCurrency }}</p>
@@ -186,7 +188,7 @@
         </div>
 
         <div *ngIf="bank?.establishedDate">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.GENERAL.ESTABLISHED_DATE' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.GENERAL.ESTABLISHED_DATE' | translate }}</p>
           <div class="flex items-center gap-2">
             <i class="pi pi-calendar text-xs text-slate-400 shrink-0"></i>
             <p class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ bank.establishedDate | date:'MMM dd, yyyy' }}</p>

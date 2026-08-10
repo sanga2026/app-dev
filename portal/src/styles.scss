@@ -237,6 +237,14 @@
     @apply text-xs font-medium text-slate-600 dark:text-slate-400;
   }
 
+  /* Groups several fields under one heading within a card (e.g. "Corporate
+     Identity", "HQ Contact") — one tier below .section-title, above
+     .field-label. Was copy-pasted as raw Tailwind across ~10 detail pages
+     before this. */
+  .subsection-label {
+    @apply text-xs font-black text-slate-400 uppercase tracking-widest mb-3;
+  }
+
   /* ── SIDEBAR ACTIVE LINK ─────────────────────── */
   .active-link {
     @apply bg-blue-50 dark:bg-blue-500/10
