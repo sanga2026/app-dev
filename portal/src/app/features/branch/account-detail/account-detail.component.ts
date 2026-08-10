@@ -52,7 +52,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 export class AccountDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private authService = inject(AuthService);
+  readonly authService = inject(AuthService); // public so the template can call hasPermission()
   private http = inject(HttpClient);
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
@@ -445,6 +445,23 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     if (!a || (a.accountType !== 'FIXED_DEPOSIT' && a.accountType !== 'RECURRING_DEPOSIT')) return false;
     if (a.status !== 'ACTIVE' || !a.maturityDate) return false;
     return new Date(a.maturityDate).getTime() <= Date.now();
+  }
+
+  /** Mirrors every *appHasPermission + *ngIf gate inside the Credit/Debit/
+   * Manage Status/Renew/Close Account button row — a viewer who fails all
+   * of them (e.g. Branch Staff without accounting:update on a loan
+   * account) would otherwise still render that row's empty flex container,
+   * which still eats a space-y gap on both sides even with nothing visible
+   * inside it. Used to *ngIf the whole row away instead. */
+  get hasRowActions(): boolean {
+    if (!this.account) return false;
+    const isDepositActive = !this.account.loanApplicationId && this.account.status === 'ACTIVE';
+    if (this.authService.hasPermission('accounting', 'create') && isDepositActive) return true;
+    const canUpdate = this.authService.hasPermission('accounting', 'update');
+    if (canUpdate && this.account.status !== 'CLOSED') return true;
+    if (canUpdate && this.isMaturedDeposit()) return true;
+    if (canUpdate && isDepositActive) return true;
+    return false;
   }
 
   openRenewDialog() {

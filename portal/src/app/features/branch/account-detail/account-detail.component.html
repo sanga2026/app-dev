@@ -29,7 +29,10 @@
   <ng-container *ngIf="!loading && account">
 
     <!-- Header -->
-    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative">
+      <span class="badge absolute top-4 right-5" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
+        {{ account.status }}
+      </span>
       <div class="flex items-center gap-4">
         <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
           <i class="pi pi-wallet text-lg"></i>
@@ -45,14 +48,9 @@
           </p>
         </div>
       </div>
-      <div class="flex items-center gap-3">
-        <div class="text-right">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
-          <p class="text-2xl font-bold text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
-        </div>
-        <span class="badge" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
-          {{ account.status }}
-        </span>
+      <div class="text-right">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
+        <p class="text-2xl font-bold text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
       </div>
     </div>
 
@@ -129,8 +127,11 @@
          mode) and Calculate & Apply Interest sit up on the back-link row
          instead — they read as page-level actions (pay against/close this
          loan, true up interest) rather than transactional ones like
-         Credit/Debit below, which only ever apply to a deposit account. -->
-    <div class="flex flex-wrap items-center gap-2">
+         Credit/Debit below, which only ever apply to a deposit account.
+         *ngIf'd on the whole row — see hasRowActions()'s doc comment —
+         so a viewer who fails every permission/state gate inside doesn't
+         still get an empty flex container eating a space-y gap. -->
+    <div *ngIf="hasRowActions" class="flex flex-wrap items-center gap-2">
       <!-- Deposit accounts: generic Credit/Debit. A loan account never gets
            these — a payment against a loan is always a repayment (interest
            first, then principal), never a generic credit/debit, so it gets
