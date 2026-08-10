@@ -18,11 +18,12 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { CustomerOnboardModalComponent } from '../../../shared/components/modals/customer-onboard-modal/customer-onboard-modal.component';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../../core/services/reference-list.service';
+import { SearchSelectComponent } from '../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-branch-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-customers.component.html',
 })

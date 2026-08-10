@@ -16,13 +16,14 @@ import { RealtimeService } from '../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent } from '../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-support-team',
   standalone: true,
   imports: [
     CommonModule, FormsModule, TranslateModule,
-    AddSupportStaffModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, InfiniteScrollDirective, RecordCountComponent,
+    AddSupportStaffModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -27,63 +27,55 @@
     </button>
   </div>
 
-  <!-- Filters + search — txn-type pills (Transactions tab only) left, search/dropdowns right. -->
-  <div class="card p-4 flex flex-col gap-3">
-    <!-- Transaction type — Credit/Debit, same button-row pattern as
-         branch-transactions.component.ts / customer-transactions.component.ts. -->
-    <div *ngIf="tab === 'TRANSACTIONS'" class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate }}</span>
-      <button *ngFor="let t of txnTypeFilters" type="button" (click)="setTxnTypeFilter(t)"
-              class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-              [class.bg-primary-600]="txnType === t" [class.text-white]="txnType === t"
-              [class.bg-slate-100]="txnType !== t" [class.dark:bg-slate-800]="txnType !== t"
-              [class.text-slate-500]="txnType !== t">
-        {{ (t === '' ? 'GLOBAL_ACCOUNTING.ALL_TXN_TYPES' : (t === 'CREDIT' ? 'GLOBAL_ACCOUNTING.DEPOSITS_LABEL' : 'GLOBAL_ACCOUNTING.WITHDRAWALS_LABEL')) | translate }}
-      </button>
+  <!-- Filters + search — compact search-selects left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <!-- Transaction type — Credit/Debit. -->
+    <div *ngIf="tab === 'TRANSACTIONS'" class="w-44 shrink-0">
+      <app-search-select [options]="txnTypeSelectOptions" [ngModel]="txnType"
+                          (ngModelChange)="setTxnTypeFilter($event ?? '')"
+                          [placeholder]="'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate"></app-search-select>
     </div>
+    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+                      (selectedBankIdChange)="onBankFilterChange($event)"
+                      [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+    <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                        (selectedBranchIdChange)="onBranchFilterChange($event)"
+                        [placeholder]="'GLOBAL_ACCOUNTING.ALL_BRANCHES_PLACEHOLDER' | translate"></app-branch-filter>
+    <app-date-range-filter *ngIf="tab === 'TRANSACTIONS'" [dateFrom]="dateFrom" [dateTo]="dateTo"
+                            (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
+    <!-- Account type — the bank's own CONFIGURED products (account-products
+         module), not a hardcoded enum list: two banks can offer completely
+         different product line-ups, and this filter should only ever offer
+         types that actually exist to pick from. Also what an Account Mix
+         chart slice click-through lands on (via the accountType query
+         param). Re-fetched whenever the bank filter changes. -->
+    <div *ngIf="tab === 'ACCOUNTS' && accountTypeOptions.length > 0" class="w-44 shrink-0">
+      <app-search-select [options]="accountTypeSelectOptions" [ngModel]="accountType"
+                          (ngModelChange)="onAccountTypeChange($event ?? '')"
+                          [placeholder]="'GLOBAL_ACCOUNTING.ALL_TYPES' | translate"></app-search-select>
+    </div>
+    <!-- Account status — fixed system enum (unlike accountType, every bank
+         shares the identical set of account lifecycle statuses). -->
+    <div *ngIf="tab === 'ACCOUNTS'" class="w-44 shrink-0">
+      <app-search-select [options]="accountStatusSelectOptions" [ngModel]="accountStatus"
+                          (ngModelChange)="onAccountStatusChange($event ?? '')"
+                          [placeholder]="'GLOBAL_ACCOUNTING.ALL_STATUSES' | translate"></app-search-select>
+    </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+    <app-report-download-menu *ngIf="tab === 'TRANSACTIONS'" csvUrl="/transactions/export" [getParams]="buildExportParams" filenamePrefix="transactions"></app-report-download-menu>
 
-    <div class="flex flex-col sm:flex-row gap-3 items-center">
-      <div class="relative flex-1">
-        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-        <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
-               [placeholder]="(tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.SEARCH_ACCOUNTS' : 'GLOBAL_ACCOUNTING.SEARCH_TRANSACTIONS') | translate"
-               style="padding-left: 2.5rem !important"
-               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
-                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
-                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
-      </div>
-      <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
-                        (selectedBankIdChange)="onBankFilterChange($event)"
-                        [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
-      <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                          (selectedBranchIdChange)="onBranchFilterChange($event)"
-                          [placeholder]="'GLOBAL_ACCOUNTING.ALL_BRANCHES_PLACEHOLDER' | translate"></app-branch-filter>
-      <app-date-range-filter *ngIf="tab === 'TRANSACTIONS'" [dateFrom]="dateFrom" [dateTo]="dateTo"
-                              (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
-      <!-- Account type — the bank's own CONFIGURED products (account-products
-           module), not a hardcoded enum list: two banks can offer completely
-           different product line-ups, and this filter should only ever offer
-           types that actually exist to pick from. Also what an Account Mix
-           chart slice click-through lands on (via the accountType query
-           param). Re-fetched whenever the bank filter changes. -->
-      <select *ngIf="tab === 'ACCOUNTS' && accountTypeOptions.length > 0" [ngModel]="accountType" (ngModelChange)="onAccountTypeChange($event)"
-              class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
-        <option value="">{{ 'GLOBAL_ACCOUNTING.ALL_TYPES' | translate }}</option>
-        <option *ngFor="let t of accountTypeOptions" [value]="t">{{ formatEnumLabel(t) }}</option>
-      </select>
-      <!-- Account status — fixed system enum (unlike accountType, every bank
-           shares the identical set of account lifecycle statuses). -->
-      <select *ngIf="tab === 'ACCOUNTS'" [ngModel]="accountStatus" (ngModelChange)="onAccountStatusChange($event)"
-              class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
-        <option value="">{{ 'GLOBAL_ACCOUNTING.ALL_STATUSES' | translate }}</option>
-        <option *ngFor="let s of accountStatuses" [value]="s">{{ formatEnumLabel(s) }}</option>
-      </select>
-      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-              class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
-                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-        <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-      </button>
-      <app-report-download-menu *ngIf="tab === 'TRANSACTIONS'" csvUrl="/transactions/export" [getParams]="buildExportParams" filenamePrefix="transactions"></app-report-download-menu>
+    <div class="relative w-full sm:w-64 sm:ml-auto">
+      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+      <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
+             [placeholder]="(tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.SEARCH_ACCOUNTS' : 'GLOBAL_ACCOUNTING.SEARCH_TRANSACTIONS') | translate"
+             style="padding-left: 2.5rem !important"
+             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
     </div>
   </div>
 

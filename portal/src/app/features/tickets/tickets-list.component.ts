@@ -18,7 +18,7 @@ import { RecordCountComponent } from '../../shared/components/ui/record-count/re
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
-import { SearchSelectComponent } from '../../shared/components/ui/search-select/search-select.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 
 const PRIORITY_OPTIONS: { value: TicketPriority; label: string; slaHint: string }[] = [
   { value: 'LOW', label: 'TICKETS_LIST.PRIORITIES.LOW', slaHint: 'TICKETS_LIST.PRIORITIES.LOW_SLA' },
@@ -63,6 +63,16 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   categoryOptions: DropdownOption[] = [];
   readonly priorityOptions = PRIORITY_OPTIONS;
   readonly statusFilters = STATUS_FILTERS;
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+  get prioritySelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('TICKETS_LIST.ALL_PRIORITIES') },
+      ...this.priorityOptions.map((p) => ({ value: p.value, label: this.translate.instant(p.label) })),
+    ];
+  }
 
   isPlatformViewer = false;
   myBankId = '';

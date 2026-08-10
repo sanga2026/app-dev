@@ -16,6 +16,7 @@ import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 const CATEGORIES = ['IDENTITY', 'ADDRESS', 'BUSINESS', 'INCOME'];
 
@@ -25,7 +26,7 @@ const CATEGORIES = ['IDENTITY', 'ADDRESS', 'BUSINESS', 'INCOME'];
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TitleCasePipe, TranslateModule,
     DialogModule, HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
-    InfiniteScrollDirective,
+    InfiniteScrollDirective, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -71,6 +72,15 @@ export class MasterDataComponent implements OnInit, OnDestroy {
     { label: 'Active', value: 'active' },
     { label: 'Inactive', value: 'inactive' },
   ];
+
+  private titleCase(s: string): string { return s.charAt(0) + s.slice(1).toLowerCase(); }
+
+  get categorySelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('MASTER_DATA_PAGE.CATEGORY_ALL') },
+      ...this.categories.map((c) => ({ value: c, label: this.titleCase(c) })),
+    ];
+  }
 
   form = this.fb.group({
     id:              ['', [Validators.required, Validators.pattern(/^[A-Z_]+$/)]],

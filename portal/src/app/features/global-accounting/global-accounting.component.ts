@@ -19,6 +19,7 @@ import { DateRangeFilterComponent, DateRange } from '../../shared/components/ui/
 import { formatEnumLabel, toExclusiveDateTo } from '../../shared/utils/format.util';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { ReportDownloadMenuComponent } from '../../shared/components/ui/report-download-menu/report-download-menu.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 
 type Tab = 'ACCOUNTS' | 'TRANSACTIONS';
 
@@ -32,7 +33,7 @@ type Tab = 'ACCOUNTS' | 'TRANSACTIONS';
 @Component({
   selector: 'app-global-accounting',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-accounting.component.html',
 })
@@ -51,6 +52,7 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private globalSettings = inject(GlobalSettingsService);
+  private translate = inject(TranslateService);
   readonly cdr = inject(ChangeDetectorRef);
   readonly formatEnumLabel = formatEnumLabel;
   private destroy$ = new Subject<void>();
@@ -74,6 +76,25 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   readonly accountStatuses = ['ACTIVE', 'DORMANT', 'INOPERATIVE', 'FROZEN', 'BLOCKED', 'CLOSED', 'NPA', 'UNDER_LITIGATION'];
   txnType = '';
   readonly txnTypeFilters = ['', 'CREDIT', 'DEBIT'];
+
+  get txnTypeSelectOptions(): SearchSelectOption[] {
+    return this.txnTypeFilters.map((t) => ({
+      value: t,
+      label: this.translate.instant(t === '' ? 'GLOBAL_ACCOUNTING.ALL_TXN_TYPES' : (t === 'CREDIT' ? 'GLOBAL_ACCOUNTING.DEPOSITS_LABEL' : 'GLOBAL_ACCOUNTING.WITHDRAWALS_LABEL')),
+    }));
+  }
+  get accountTypeSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('GLOBAL_ACCOUNTING.ALL_TYPES') },
+      ...this.accountTypeOptions.map((t) => ({ value: t, label: this.formatEnumLabel(t) })),
+    ];
+  }
+  get accountStatusSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('GLOBAL_ACCOUNTING.ALL_STATUSES') },
+      ...this.accountStatuses.map((s) => ({ value: s, label: this.formatEnumLabel(s) })),
+    ];
+  }
 
   // isLoading/isLoadingMore are deliberately separate — a "load more" append
   // must never flip isLoading, or the template's data-driven table wrapper

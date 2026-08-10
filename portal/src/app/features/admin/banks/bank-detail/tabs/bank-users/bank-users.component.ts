@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, Input, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -21,6 +22,7 @@ import { InfiniteScrollDirective } from '../../../../../../shared/directives/inf
 import { RealtimeService } from '../../../../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent } from '../../../../../../shared/components/ui/search-select/search-select.component';
 // 🚀 Removed DialogModule because the shared component handles it now!
 
 interface TabState {
@@ -31,7 +33,7 @@ interface TabState {
   selector: 'app-bank-users',
   standalone: true,
   // 🚀 Replaced ReactiveFormsModule & DialogModule with UserOnboardModalComponent
-  imports: [CommonModule, TranslateModule, TableModule, TooltipModule, ButtonComponent, UserOnboardModalComponent, ConfirmModalComponent, HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, TableModule, TooltipModule, ButtonComponent, UserOnboardModalComponent, ConfirmModalComponent, HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent],
   templateUrl: './bank-users.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

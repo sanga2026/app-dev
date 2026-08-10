@@ -1,8 +1,9 @@
 import { Component, OnInit, OnDestroy, Input, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { readListFilters, writeListFilters } from '../../../../../../core/utils/list-filter-sync.util';
@@ -12,6 +13,7 @@ import { InfiniteScrollDirective } from '../../../../../../shared/directives/inf
 import { RealtimeService } from '../../../../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 interface TabState {
   data: any[]; limit: number; offset: number; hasMore: boolean; isLoading: boolean; searchQuery: string; total: number;
@@ -20,7 +22,7 @@ interface TabState {
 @Component({
   selector: 'app-role-users',
   standalone: true,
-  imports: [CommonModule, TranslateModule, TableModule, InfiniteScrollDirective, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, TableModule, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent],
   templateUrl: './role-users.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -34,6 +36,7 @@ export class RoleUsersComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
+  private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
 
@@ -45,6 +48,10 @@ export class RoleUsersComponent implements OnInit, OnDestroy {
     { label: 'COMMON.ACTIVE', value: 'true' },
     { label: 'COMMON.INACTIVE', value: 'false' },
   ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip

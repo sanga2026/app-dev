@@ -17,6 +17,7 @@ import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
+import { SearchSelectComponent } from '../../shared/components/ui/search-select/search-select.component';
 
 const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'All' },
@@ -36,7 +37,7 @@ const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
 @Component({
   selector: 'app-global-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-customers.component.html',
 })

@@ -17,11 +17,12 @@ import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-
 import { CustomerSearchModalComponent } from '../quick-actions/customer-search-modal.component';
 import { formatEnumLabel } from '../../../shared/utils/format.util';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-branch-accounts',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerSearchModalComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerSearchModalComponent, RecordCountComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-accounts.component.html',
 })
@@ -32,6 +33,7 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
   private globalSettings = inject(GlobalSettingsService);
   private router      = inject(Router);
   private route       = inject(ActivatedRoute);
+  private translate   = inject(TranslateService);
   readonly cdr        = inject(ChangeDetectorRef);
   readonly formatEnumLabel = formatEnumLabel;
   private destroy$    = new Subject<void>();
@@ -47,6 +49,17 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
   activeFilter = 'ALL'; searchQuery = '';
   statusFilter = '';
   readonly statusOptions = ['', 'ACTIVE', 'DORMANT', 'INOPERATIVE', 'FROZEN', 'BLOCKED', 'CLOSED', 'NPA', 'UNDER_LITIGATION'];
+
+  get typeSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: 'ALL', label: this.translate.instant('GLOBAL_LOANS.STATUS_ALL') },
+      ...this.typeOptions.map((f) => ({ value: f, label: this.formatEnumLabel(f) })),
+    ];
+  }
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusOptions.map((s) => ({ value: s, label: s === '' ? 'All' : this.formatEnumLabel(s) }));
+  }
   showTxnModal = false; activeTxnType: TxnType = 'CREDIT'; activeTxnAccount: any = null;
   showCustomerSearch = false;
 

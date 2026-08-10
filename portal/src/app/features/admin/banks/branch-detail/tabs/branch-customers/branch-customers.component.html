@@ -11,25 +11,20 @@
     </div>
   </div>
 
-  <!-- Filters + search -->
-  <div class="card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-    <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">KYC Status</span>
-      <button *ngFor="let f of kycStatusFilters" type="button" (click)="setKycStatusFilter(f.value)"
-              class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-              [class.bg-primary-600]="kycStatus === f.value" [class.text-white]="kycStatus === f.value"
-              [class.bg-slate-100]="kycStatus !== f.value" [class.dark:bg-slate-800]="kycStatus !== f.value"
-              [class.text-slate-500]="kycStatus !== f.value">
-        {{ f.label }}
-      </button>
-      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
-                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-      </button>
+  <!-- Filters + search — compact search-select left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <div class="w-40 shrink-0">
+      <app-search-select [options]="kycStatusFilters" [ngModel]="kycStatus"
+                          (ngModelChange)="setKycStatusFilter($event ?? '')"
+                          placeholder="KYC Status"></app-search-select>
     </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
 
-    <div class="relative w-full lg:w-72 shrink-0">
+    <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm group-focus-within:text-blue-500 transition-colors"></i>
       <input type="text" [placeholder]="'BRANCH_DETAIL.CUSTOMERS.SEARCH_PLACEHOLDER' | translate" (input)="onSearch($event)" [value]="customerState.searchQuery"
         style="padding-left: 2.5rem !important"

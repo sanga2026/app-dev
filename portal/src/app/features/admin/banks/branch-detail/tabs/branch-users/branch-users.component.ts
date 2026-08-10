@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, Input, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -22,6 +23,7 @@ import { GlobalSettingsService } from '../../../../../../core/services/global-se
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { roleTypeLabel } from '../../../../../../shared/utils/role-type-label.util';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 // 🚀 Removed DialogModule & ReactiveFormsModule since they are handled by the shared modal
 
 interface TabState {
@@ -31,7 +33,7 @@ interface TabState {
 @Component({
   selector: 'app-branch-users',
   standalone: true,
-  imports: [CommonModule, TranslateModule, TableModule, TooltipModule, ButtonComponent, UserOnboardModalComponent, ConfirmModalComponent, HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, TableModule, TooltipModule, ButtonComponent, UserOnboardModalComponent, ConfirmModalComponent, HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent],
   templateUrl: './branch-users.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

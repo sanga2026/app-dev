@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, Input, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -16,12 +17,14 @@ import { BankProductOnboardModalComponent } from '../../../../../../shared/compo
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-bank-products',
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     TranslateModule,
     TableModule,
     ButtonComponent,
@@ -29,7 +32,8 @@ import { RecordCountComponent } from '../../../../../../shared/components/ui/rec
     ConfirmModalComponent,
     HasPermissionDirective,
     InfiniteScrollDirective,
-    RecordCountComponent
+    RecordCountComponent,
+    SearchSelectComponent,
   ],
   templateUrl: './bank-products.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush

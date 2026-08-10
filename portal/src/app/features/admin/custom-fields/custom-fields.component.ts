@@ -18,6 +18,7 @@ import { CustomFieldDefinition, CustomFieldDataType } from '../../../shared/mode
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-custom-fields',
@@ -26,7 +27,7 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, DropdownModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
-    InfiniteScrollDirective,
+    InfiniteScrollDirective, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -75,6 +76,13 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
     { label: 'CUSTOM_FIELDS_MODULE.TYPES.DATE', value: 'DATE' },
     { label: 'CUSTOM_FIELDS_MODULE.TYPES.SELECT', value: 'SELECT' },
   ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+  get typeSelectOptions(): SearchSelectOption[] {
+    return this.typeFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   hasActiveFilters(): boolean {
     return !!this.searchQuery || !!this.statusFilter || !!this.typeFilter;

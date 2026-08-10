@@ -7,59 +7,42 @@
     <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BRANCH' | translate }}</p>
   </div>
 
-  <!-- Filters — search + dropdowns row, then pills row below (standard
-       two-row layout used across this app's other filterable list pages). -->
-  <div class="card p-4 space-y-3">
-    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
-      <div class="relative xl:col-span-1">
-        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-        <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" [placeholder]="'SYSTEM_LOGS.SEARCH_PLACEHOLDER' | translate"
-               style="padding-left: 2.5rem !important"
-               class="w-full pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-      </div>
-      <select [(ngModel)]="filterCategory" (ngModelChange)="onFilterChange()"
-              class="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40">
-        <option [ngValue]="null">{{ 'SYSTEM_LOGS.ALL_CATEGORIES' | translate }}</option>
-        <option *ngFor="let c of categories" [ngValue]="c.value">{{ c.label | translate }}</option>
-      </select>
-      <select [(ngModel)]="filterResolved" (ngModelChange)="onFilterChange()"
-              class="px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40">
-        <option value="">{{ 'SYSTEM_LOGS.ALL_STATUS' | translate }}</option>
-        <option value="false">{{ 'SYSTEM_LOGS.UNRESOLVED' | translate }}</option>
-        <option value="true">{{ 'SYSTEM_LOGS.RESOLVED' | translate }}</option>
-      </select>
-      <div class="grid grid-cols-2 gap-2">
-        <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
-               class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-        <input type="date" [(ngModel)]="filterDateTo" (ngModelChange)="onFilterChange()"
-               class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-      </div>
+  <!-- Filters + search — compact search-selects left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <div class="w-44 shrink-0">
+      <app-search-select [options]="severitySelectOptions" [ngModel]="filterSeverity"
+                          (ngModelChange)="filterSeverity = $event; onFilterChange()"
+                          [placeholder]="'SYSTEM_LOGS.ALL_SEVERITIES' | translate"></app-search-select>
     </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" *ngIf="isPlatformTier">
+    <div class="w-48 shrink-0">
+      <app-search-select [options]="categorySelectOptions" [ngModel]="filterCategory"
+                          (ngModelChange)="filterCategory = $event; onFilterChange()"
+                          [placeholder]="'SYSTEM_LOGS.ALL_CATEGORIES' | translate"></app-search-select>
+    </div>
+    <div class="w-40 shrink-0">
+      <app-search-select [options]="resolvedSelectOptions" [ngModel]="filterResolved"
+                          (ngModelChange)="filterResolved = ($event ?? ''); onFilterChange()"
+                          [placeholder]="'SYSTEM_LOGS.ALL_STATUS' | translate"></app-search-select>
+    </div>
+    <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
+           class="w-36 shrink-0 px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+    <input type="date" [(ngModel)]="filterDateTo" (ngModelChange)="onFilterChange()"
+           class="w-36 shrink-0 px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+    <ng-container *ngIf="isPlatformTier">
       <app-bank-filter [selectedBankId]="filterBankId" (selectedBankIdChange)="onBankFilterChange($event)" [placeholder]="'SYSTEM_LOGS.ALL_BANKS' | translate"></app-bank-filter>
       <app-branch-filter [bankId]="filterBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" [placeholder]="'SYSTEM_LOGS.ALL_BRANCHES' | translate"></app-branch-filter>
-    </div>
+    </ng-container>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'SYSTEM_LOGS.CLEAR_FILTERS' | translate }}
+    </button>
 
-    <!-- Severity pills -->
-    <div class="flex flex-wrap gap-1.5">
-      <button type="button" (click)="filterSeverity = null; onFilterChange()"
-              class="px-3 py-1.5 rounded-full text-xs font-bold transition-all"
-              [class.bg-slate-800]="!filterSeverity" [class.text-white]="!filterSeverity"
-              [class.dark:bg-slate-200]="!filterSeverity" [class.dark:text-slate-900]="!filterSeverity"
-              [class.bg-slate-100]="filterSeverity" [class.dark:bg-slate-800]="filterSeverity" [class.text-slate-500]="filterSeverity">
-        {{ 'SYSTEM_LOGS.ALL_SEVERITIES' | translate }}
-      </button>
-      <button type="button" *ngFor="let s of severities" (click)="filterSeverity = s; onFilterChange()"
-              class="px-3 py-1.5 rounded-full text-xs font-bold transition-all border-2"
-              [class]="filterSeverity === s ? severityStyle[s] + ' border-current' : 'bg-transparent text-slate-400 border-transparent hover:text-slate-600'">
-        {{ severityLabelKey[s] | translate }}
-      </button>
-      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400
-                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all ml-auto">
-        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'SYSTEM_LOGS.CLEAR_FILTERS' | translate }}
-      </button>
+    <div class="relative w-full sm:w-64 sm:ml-auto">
+      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+      <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" [placeholder]="'SYSTEM_LOGS.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important"
+             class="w-full pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
     </div>
   </div>
 

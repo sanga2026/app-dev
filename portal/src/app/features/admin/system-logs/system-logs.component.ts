@@ -2,7 +2,7 @@ import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BankFilterComponent } from '../../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../../shared/components/ui/branch-filter/branch-filter.component';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
@@ -12,6 +12,7 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { AuthService } from '../../../features/auth/auth.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 const SEVERITIES = ['CRITICAL', 'ERROR', 'WARNING', 'INFO'];
 const CATEGORIES = [
@@ -50,7 +51,7 @@ const SEVERITY_LABEL_KEY: Record<string, string> = {
 @Component({
   selector: 'app-system-logs',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, AuditTrailComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, AuditTrailComponent, SearchSelectComponent],
   templateUrl: './system-logs.component.html',
 })
 export class SystemLogsComponent implements OnInit {
@@ -58,6 +59,7 @@ export class SystemLogsComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
   private readonly globalSettings = inject(GlobalSettingsService);
+  private readonly translate = inject(TranslateService);
 
   readonly ownBankId = this.authService.getUserProfile()?.bankId ?? null;
   readonly ownBranchId = this.authService.getUserProfile()?.branchId ?? null;
@@ -68,6 +70,26 @@ export class SystemLogsComponent implements OnInit {
   readonly categories = CATEGORIES;
   readonly severityStyle = SEVERITY_STYLE;
   readonly severityLabelKey = SEVERITY_LABEL_KEY;
+
+  get severitySelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('SYSTEM_LOGS.ALL_SEVERITIES') },
+      ...this.severities.map((s) => ({ value: s, label: this.translate.instant(this.severityLabelKey[s]) })),
+    ];
+  }
+  get categorySelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('SYSTEM_LOGS.ALL_CATEGORIES') },
+      ...this.categories.map((c) => ({ value: c.value, label: this.translate.instant(c.label) })),
+    ];
+  }
+  get resolvedSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('SYSTEM_LOGS.ALL_STATUS') },
+      { value: 'false', label: this.translate.instant('SYSTEM_LOGS.UNRESOLVED') },
+      { value: 'true', label: this.translate.instant('SYSTEM_LOGS.RESOLVED') },
+    ];
+  }
 
   logs: any[] = [];
   total = 0;

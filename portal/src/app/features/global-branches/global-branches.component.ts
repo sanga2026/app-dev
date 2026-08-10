@@ -17,6 +17,7 @@ import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-ske
 import { BranchOnboardModalComponent } from '../../shared/components/modals/branch-onboard-modal/branch-onboard-modal.component';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent } from '../../shared/components/ui/search-select/search-select.component';
 
 /**
  * Cross-bank Branches view — backs the "Branches" sidebar item for platform
@@ -36,7 +37,7 @@ import { RecordCountComponent } from '../../shared/components/ui/record-count/re
   standalone: true,
   imports: [
     CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective,
-    LoadingSkeletonComponent, BranchOnboardModalComponent, BankFilterComponent, RecordCountComponent,
+    LoadingSkeletonComponent, BranchOnboardModalComponent, BankFilterComponent, RecordCountComponent, SearchSelectComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-branches.component.html',

@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, Input, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router'; // 🚀 Added Router
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -18,12 +19,14 @@ import { RealtimeService } from '../../../../../../core/services/realtime.servic
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { AuthService } from '../../../../../auth/auth.service';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-bank-roles',
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     TranslateModule,
     TableModule,
     ButtonComponent,
@@ -31,7 +34,8 @@ import { RecordCountComponent } from '../../../../../../shared/components/ui/rec
     InfiniteScrollDirective,
     RoleOnboardModalComponent,
     ConfirmModalComponent,
-    RecordCountComponent
+    RecordCountComponent,
+    SearchSelectComponent,
   ],
   templateUrl: './bank-roles.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -62,6 +66,10 @@ export class BankRolesComponent implements OnInit, OnDestroy {
     { label: 'COMMON.ACTIVE', value: 'true' },
     { label: 'COMMON.INACTIVE', value: 'false' },
   ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip

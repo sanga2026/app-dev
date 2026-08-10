@@ -17,44 +17,36 @@
     </ng-container>
   </div>
 
-  <!-- Filters + search — status pills left, search/dropdowns right. -->
-  <div class="card p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-    <div class="flex items-center gap-1.5 flex-wrap">
-      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'MANAGE_USERS_PAGE.STATUS_LABEL' | translate }}</span>
-      <button *ngFor="let f of statusFilters" type="button"
-              (click)="setStatusFilter(f.value)"
-              class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-              [class.bg-primary-600]="activeStatus === f.value" [class.text-white]="activeStatus === f.value"
-              [class.bg-slate-100]="activeStatus !== f.value" [class.dark:bg-slate-800]="activeStatus !== f.value"
-              [class.text-slate-500]="activeStatus !== f.value">
-        {{ f.label }}
-      </button>
-      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
-                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-        <i class="pi pi-filter-slash text-[10px]"></i> Clear Filters
-      </button>
+  <!-- Filters + search — compact search-selects left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <div class="w-40 shrink-0">
+      <app-search-select [options]="statusFilters" [ngModel]="activeStatus"
+                          (ngModelChange)="setStatusFilter($event ?? 'ALL')"
+                          [placeholder]="'MANAGE_USERS_PAGE.STATUS_LABEL' | translate"></app-search-select>
     </div>
+    <!-- Bank filter — platform viewer only (myBankId empty means Super Admin,
+         who otherwise sees every bank's users mixed together). -->
+    <app-bank-filter *ngIf="!myBankId" [selectedBankId]="selectedBankId"
+                      (selectedBankIdChange)="onBankFilterChange($event)"></app-bank-filter>
+    <!-- Branch filter — hidden for an already-branch-scoped viewer (they only
+         have the one branch, nothing to filter). -->
+    <app-branch-filter *ngIf="!myBranchId" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                        (selectedBranchIdChange)="onBranchFilterChange($event)"
+                        placeholder="All Branches"></app-branch-filter>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-[10px]"></i> Clear Filters
+    </button>
 
-    <div class="flex flex-col sm:flex-row gap-3 items-center">
-      <div class="relative w-full sm:w-64">
-        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-        <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
-               placeholder="Search by name, email or username..."
-               style="padding-left: 2.5rem !important"
-               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
-                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
-                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
-      </div>
-      <!-- Bank filter — platform viewer only (myBankId empty means Super Admin,
-           who otherwise sees every bank's users mixed together). -->
-      <app-bank-filter *ngIf="!myBankId" [selectedBankId]="selectedBankId"
-                        (selectedBankIdChange)="onBankFilterChange($event)"></app-bank-filter>
-      <!-- Branch filter — hidden for an already-branch-scoped viewer (they only
-           have the one branch, nothing to filter). -->
-      <app-branch-filter *ngIf="!myBranchId" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                          (selectedBranchIdChange)="onBranchFilterChange($event)"
-                          placeholder="All Branches"></app-branch-filter>
+    <div class="relative w-full sm:w-64 sm:ml-auto">
+      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
+             placeholder="Search by name, email or username..."
+             style="padding-left: 2.5rem !important"
+             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
     </div>
   </div>
 

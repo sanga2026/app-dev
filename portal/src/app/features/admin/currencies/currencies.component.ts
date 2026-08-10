@@ -19,6 +19,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../../core/service
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { SearchSelectComponent } from '../../../shared/components/ui/search-select/search-select.component';
 
 /** One language's name on a currency, resolved against the platform
  * language catalog for display — the row shape the "manage" modal's
@@ -38,7 +39,7 @@ interface LanguageTextRow {
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
-    InfiniteScrollDirective,
+    InfiniteScrollDirective, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

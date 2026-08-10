@@ -12,50 +12,32 @@
     </ng-container>
   </div>
 
-  <!-- Filters + search — one row: both pill groups left, search right. -->
-  <div class="card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-    <div class="flex items-center gap-3 flex-wrap">
-      <!-- Account type — this branch's bank's actually-CONFIGURED products
-           (account-products module), not a hardcoded enum list: two banks can
-           offer completely different product line-ups. See loadTypeOptions(). -->
-      <div class="flex gap-1 flex-wrap">
-        <button type="button" (click)="setFilter('ALL')"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
-                [class.bg-primary-600]="activeFilter === 'ALL'" [class.text-white]="activeFilter === 'ALL'"
-                [class.bg-slate-100]="activeFilter !== 'ALL'" [class.dark:bg-slate-800]="activeFilter !== 'ALL'"
-                [class.text-slate-500]="activeFilter !== 'ALL'">
-          {{ 'GLOBAL_LOANS.STATUS_ALL' | translate }}
-        </button>
-        <button *ngFor="let f of typeOptions" type="button" (click)="setFilter(f)"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
-                [class.bg-primary-600]="activeFilter === f" [class.text-white]="activeFilter === f"
-                [class.bg-slate-100]="activeFilter !== f" [class.dark:bg-slate-800]="activeFilter !== f"
-                [class.text-slate-500]="activeFilter !== f">
-          {{ formatEnumLabel(f) }}
-        </button>
-      </div>
-
-      <!-- Account status — a fixed system enum every bank shares (unlike
-           account type), so a static list is correct here. -->
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
-        <button *ngFor="let s of statusOptions" type="button" (click)="setStatusFilter(s)"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-                [class.bg-primary-600]="statusFilter === s" [class.text-white]="statusFilter === s"
-                [class.bg-slate-100]="statusFilter !== s" [class.dark:bg-slate-800]="statusFilter !== s"
-                [class.text-slate-500]="statusFilter !== s">
-          {{ s === '' ? 'All' : formatEnumLabel(s) }}
-        </button>
-      </div>
-
-      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
-                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-      </button>
+  <!-- Filters + search — compact search-selects left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <!-- Account type — this branch's bank's actually-CONFIGURED products
+         (account-products module), not a hardcoded enum list: two banks can
+         offer completely different product line-ups. See loadTypeOptions(). -->
+    <div class="w-44 shrink-0">
+      <app-search-select [options]="typeSelectOptions" [ngModel]="activeFilter"
+                          (ngModelChange)="setFilter($event ?? 'ALL')"
+                          [placeholder]="'GLOBAL_LOANS.STATUS_ALL' | translate"></app-search-select>
     </div>
 
-    <div class="relative w-full lg:w-64 shrink-0">
+    <!-- Account status — a fixed system enum every bank shares (unlike
+         account type), so a static list is correct here. -->
+    <div class="w-40 shrink-0">
+      <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
+                          (ngModelChange)="setStatusFilter($event ?? '')"
+                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+    </div>
+
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+
+    <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
       <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
              [placeholder]="'GLOBAL_ACCOUNTING.SEARCH_ACCOUNTS' | translate"

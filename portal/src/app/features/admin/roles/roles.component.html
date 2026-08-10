@@ -16,43 +16,25 @@
     </ng-container>
   </div>
 
-  <!-- Filters + search — pill groups left, search right. -->
-  <div class="card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="flex gap-1 flex-wrap">
-        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1 self-center">{{ 'ROLES_MODULE.FILTERS.SCOPE_LABEL' | translate }}</span>
-        <button *ngFor="let f of scopeFilters" type="button"
-                (click)="setScopeFilter(f.value)"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-                [class.bg-primary-600]="activeScope === f.value"
-                [class.text-white]="activeScope === f.value"
-                [class.bg-slate-100]="activeScope !== f.value"
-                [class.dark:bg-slate-800]="activeScope !== f.value"
-                [class.text-slate-500]="activeScope !== f.value">
-          {{ f.label | translate }}
-        </button>
-      </div>
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">{{ 'COMMON.FILTERS.STATUS' | translate }}</span>
-        <button *ngFor="let f of statusFilters" type="button"
-                (click)="setStatusFilter(f.value)"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-                [class.bg-primary-600]="statusFilter === f.value"
-                [class.text-white]="statusFilter === f.value"
-                [class.bg-slate-100]="statusFilter !== f.value"
-                [class.dark:bg-slate-800]="statusFilter !== f.value"
-                [class.text-slate-500]="statusFilter !== f.value">
-          {{ f.label | translate }}
-        </button>
-      </div>
-      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
-                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-      </button>
+  <!-- Filters + search — compact search-selects left, search flush right. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <div class="w-44 shrink-0">
+      <app-search-select [options]="scopeSelectOptions" [ngModel]="activeScope"
+                          (ngModelChange)="setScopeFilter($event ?? 'ALL')"
+                          [placeholder]="'ROLES_MODULE.FILTERS.SCOPE_LABEL' | translate"></app-search-select>
     </div>
+    <div class="w-40 shrink-0">
+      <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
+                          (ngModelChange)="setStatusFilter($event ?? '')"
+                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+    </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
 
-    <div class="relative w-full lg:w-72 shrink-0">
+    <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
              [placeholder]="'ROLES_MODULE.SEARCH_PLACEHOLDER' | translate"

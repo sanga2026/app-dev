@@ -20,6 +20,7 @@ import { RealtimeService } from '../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { AuthService } from '../../auth/auth.service';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-roles',
@@ -27,7 +28,7 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
   imports: [
     CommonModule, FormsModule, TranslateModule, TableModule,
     HasPermissionDirective, InfiniteScrollDirective,
-    RoleOnboardModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
+    RoleOnboardModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,6 +65,15 @@ export class RolesComponent implements OnInit, OnDestroy {
     { label: 'COMMON.ACTIVE', value: 'true' },
     { label: 'COMMON.INACTIVE', value: 'false' },
   ];
+
+  // app-search-select renders opt.label verbatim (no translate pipe inside
+  // the component), so these pre-resolve the i18n keys above.
+  get scopeSelectOptions(): SearchSelectOption[] {
+    return this.scopeFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   ngOnInit() {
     // Restore filters from the URL — survives a detail-page-and-back trip

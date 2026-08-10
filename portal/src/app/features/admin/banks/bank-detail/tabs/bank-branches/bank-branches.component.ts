@@ -8,6 +8,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
@@ -29,6 +30,7 @@ import { RealtimeService } from '../../../../../../core/services/realtime.servic
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { DROPDOWN_OPTIONS } from '../../../../../../shared/constants/dropdown-options.constant';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent } from '../../../../../../shared/components/ui/search-select/search-select.component';
 interface TabState {
   data: any[];
   limit: number;
@@ -45,6 +47,7 @@ interface TabState {
   // 🚀 Replaced ReactiveFormsModule & DialogModule with BranchOnboardModalComponent
   imports: [
     CommonModule,
+    FormsModule,
     TranslateModule,
     TableModule,
     ButtonComponent,
@@ -52,7 +55,8 @@ interface TabState {
     ConfirmModalComponent,
     HasPermissionDirective,
     InfiniteScrollDirective,
-    RecordCountComponent
+    RecordCountComponent,
+    SearchSelectComponent,
   ],
   templateUrl: './bank-branches.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

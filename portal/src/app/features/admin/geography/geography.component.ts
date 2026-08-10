@@ -18,6 +18,7 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { HttpClient } from '@angular/common/http';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 type GeoTab = 'countries' | 'states' | 'towns' | 'villages';
 
@@ -32,7 +33,7 @@ const TOGGLE_OFF = 'bg-slate-300 dark:bg-slate-700';
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
-    InfiniteScrollDirective,
+    InfiniteScrollDirective, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -91,6 +92,10 @@ export class GeographyComponent implements OnInit, OnDestroy {
     { label: 'COMMON.ACTIVE', value: 'active' },
     { label: 'COMMON.INACTIVE', value: 'inactive' },
   ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   // Forms per entity
   countryForm = this.fb.group({

@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, Input, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { MessageService } from 'primeng/api';
@@ -22,6 +23,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
 import { MasterDataService } from '../../../../../../shared/services/master-data.service';
+import { SearchSelectComponent } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 interface TabState {
   data: any[]; limit: number; offset: number; hasMore: boolean; isLoading: boolean; searchQuery: string; total: number;
@@ -30,7 +32,7 @@ interface TabState {
 @Component({
   selector: 'app-branch-customers',
   standalone: true,
-  imports: [CommonModule, TableModule, TooltipModule, ToastModule, ButtonComponent,TranslateModule, CustomerOnboardModalComponent,HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent
+  imports: [CommonModule, FormsModule, TableModule, TooltipModule, ToastModule, ButtonComponent,TranslateModule, CustomerOnboardModalComponent,HasPermissionDirective, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent
   ],
   templateUrl: './branch-customers.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
