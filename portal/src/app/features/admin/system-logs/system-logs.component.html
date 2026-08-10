@@ -170,15 +170,15 @@
           <!-- Key facts -->
           <div class="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.WHEN' | translate }}</p>
+              <p class="field-label">{{ 'SYSTEM_LOGS.DETAIL.WHEN' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300">{{ selectedLog.createdAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.OPERATION' | translate }}</p>
+              <p class="field-label">{{ 'SYSTEM_LOGS.DETAIL.OPERATION' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300 font-mono">{{ selectedLog.operation || '—' }}</p>
             </div>
             <div>
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.WHERE' | translate }}</p>
+              <p class="field-label">{{ 'SYSTEM_LOGS.DETAIL.WHERE' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300">
                 <span *ngIf="!selectedLog.bankId">{{ 'SYSTEM_LOGS.DETAIL.PLATFORM_WIDE_GLOBAL' | translate }}</span>
                 <span *ngIf="selectedLog.bankId && !selectedLog.branchId" class="font-mono">{{ 'SYSTEM_LOGS.DETAIL.BANK_LABEL' | translate }} {{ selectedLog.bankId | slice:0:8 }} ({{ 'SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate }})</span>
@@ -186,9 +186,10 @@
               </p>
             </div>
             <div *ngIf="selectedLog.httpMethod || selectedLog.path">
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'SYSTEM_LOGS.DETAIL.REQUEST' | translate }}</p>
+              <p class="field-label">{{ 'SYSTEM_LOGS.DETAIL.REQUEST' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300 font-mono truncate">{{ selectedLog.httpMethod }} {{ selectedLog.path }} <span *ngIf="selectedLog.statusCode">({{ selectedLog.statusCode }})</span></p>
             </div>
+            <app-audit-trail label="SYSTEM_LOGS.DETAIL.TRIGGERED_BY" [actor]="selectedLog.actor" [date]="null"></app-audit-trail>
           </div>
 
           <!-- Why -->
@@ -232,6 +233,10 @@
             <div *ngIf="selectedLog.resolved" class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3">
               <p class="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                 <i class="pi pi-check-circle text-[11px]"></i> {{ 'SYSTEM_LOGS.DETAIL.MARKED_RESOLVED' | translate }} {{ selectedLog.resolvedAt | date:'dd MMM yyyy, h:mm a' }}
+                <span *ngIf="selectedLog.resolver">
+                  {{ 'SYSTEM_LOGS.DETAIL.BY_SUFFIX' | translate }}
+                  {{ selectedLog.resolver.isSystem ? ('COMMON.SYSTEM' | translate) : (selectedLog.resolver.firstName + ' ' + selectedLog.resolver.lastName) }}
+                </span>
               </p>
               <p *ngIf="selectedLog.resolutionNotes" class="text-xs text-emerald-600 dark:text-emerald-500 mt-1">{{ selectedLog.resolutionNotes }}</p>
             </div>

@@ -11,6 +11,7 @@ import { EmptyStateComponent } from '../../../shared/components/ui/empty-state/e
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { AuthService } from '../../../features/auth/auth.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
 
 const SEVERITIES = ['CRITICAL', 'ERROR', 'WARNING', 'INFO'];
 const CATEGORIES = [
@@ -49,7 +50,7 @@ const SEVERITY_LABEL_KEY: Record<string, string> = {
 @Component({
   selector: 'app-system-logs',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, AuditTrailComponent],
   templateUrl: './system-logs.component.html',
 })
 export class SystemLogsComponent implements OnInit {

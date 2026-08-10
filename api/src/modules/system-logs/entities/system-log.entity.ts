@@ -4,7 +4,10 @@ import {
   Column,
   CreateDateColumn,
   Index,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { UserEntity } from '../../users/entities/user.entity';
 
 export type SystemLogSeverity = 'CRITICAL' | 'ERROR' | 'WARNING' | 'INFO';
 export type SystemLogCategory =
@@ -72,6 +75,14 @@ export class SystemLogEntity {
   @Column({ type: 'uuid', nullable: true })
   userId: string | null;
 
+  // Who was authenticated when this fired, if anyone (many system logs are
+  // unauthenticated/background-job failures with no actor at all). Never
+  // shown to a bank/branch viewer if it was a Super Admin — see
+  // AuditIdentityInterceptor's ACTOR_KEYS.
+  @ManyToOne(() => UserEntity, { nullable: true })
+  @JoinColumn({ name: 'userId' })
+  actor: UserEntity;
+
   @Column({ type: 'varchar', length: 10, nullable: true })
   httpMethod: string | null;
 
@@ -96,6 +107,10 @@ export class SystemLogEntity {
 
   @Column({ type: 'uuid', nullable: true })
   resolvedBy: string | null;
+
+  @ManyToOne(() => UserEntity, { nullable: true })
+  @JoinColumn({ name: 'resolvedBy' })
+  resolver: UserEntity;
 
   @Column({ type: 'timestamptz', nullable: true })
   resolvedAt: Date | null;

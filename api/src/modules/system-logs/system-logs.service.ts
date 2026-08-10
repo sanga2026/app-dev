@@ -80,7 +80,10 @@ export class SystemLogsService {
   ): Promise<{ data: SystemLogEntity[]; total: number }> {
     this.assertValidDateString(filters.dateFrom, 'dateFrom');
     this.assertValidDateString(filters.dateTo, 'dateTo');
-    const qb = this.repo.createQueryBuilder('log');
+    const qb = this.repo
+      .createQueryBuilder('log')
+      .leftJoinAndSelect('log.actor', 'actor')
+      .leftJoinAndSelect('log.resolver', 'resolver');
     const scope = this.applyScope(qb, user);
 
     // Platform viewers may additionally narrow to one bank/branch — everyone
@@ -122,7 +125,10 @@ export class SystemLogsService {
   }
 
   async getOne(id: string, user: UserEntity): Promise<SystemLogEntity> {
-    const log = await this.repo.findOne({ where: { id } });
+    const log = await this.repo.findOne({
+      where: { id },
+      relations: ['actor', 'resolver'],
+    });
     if (!log) throw new NotFoundException('Log entry not found.');
     this.assertVisible(log, user);
     return log;

@@ -3886,11 +3886,13 @@
       "BANK_LABEL": "Bank",
       "BRANCH_LABEL": "Branch",
       "REQUEST": "Request",
+      "TRIGGERED_BY": "Triggered By",
       "WHY_IT_HAPPENED": "Why It Happened",
       "STEP_BY_STEP_TRAIL": "Step-by-Step Trail",
       "CONTEXT": "Context",
       "STACK_TRACE": "Stack Trace",
       "MARKED_RESOLVED": "Marked resolved",
+      "BY_SUFFIX": "by",
       "MARK_RESOLVED": "Mark as Resolved",
       "RESOLUTION_NOTES_PLACEHOLDER": "Resolution notes (optional)...",
       "SAVING": "Saving..."

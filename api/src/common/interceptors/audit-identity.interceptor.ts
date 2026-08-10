@@ -11,10 +11,19 @@ import { AuditIdentity } from '../utils/audit-identity.util';
 // Deliberately not a generic "anything shaped like a user" heuristic, which
 // would be both slower and riskier (a false match could scrub or leak the
 // wrong field). `creator`/`updater` cover every entity's audit authorship
-// (see BaseBankingEntity); `kycVerifier` is the one entity-specific
-// approval-identity relation that carries the same "Super Admin shouldn't
-// leak to bank/branch viewers" concern (CustomerEntity.kycVerifiedBy).
-const ACTOR_KEYS = new Set(['creator', 'updater', 'kycVerifier']);
+// (see BaseBankingEntity); the rest are entity-specific actor relations that
+// carry the same "Super Admin shouldn't leak to bank/branch viewers"
+// concern: `kycVerifier` (CustomerEntity.kycVerifiedBy), `actor`/`resolver`
+// (SystemLogEntity.userId/resolvedBy — a Bank/Branch viewer can see system
+// logs scoped to their own tenant, including ones logged against a Super
+// Admin's own cross-tenant/bypass action).
+const ACTOR_KEYS = new Set([
+  'creator',
+  'updater',
+  'kycVerifier',
+  'actor',
+  'resolver',
+]);
 
 // Deep enough for the realistic response shapes ({data: entity}, entity
 // lists, and one level of nested child arrays like ticket.comments[] or

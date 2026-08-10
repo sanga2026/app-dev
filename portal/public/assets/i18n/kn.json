@@ -3716,11 +3716,13 @@
       "BANK_LABEL": "ಬ್ಯಾಂಕ್",
       "BRANCH_LABEL": "ಶಾಖೆ",
       "REQUEST": "ವಿನಂತಿ",
+      "TRIGGERED_BY": "ಪ್ರಚೋದಿಸಿದವರು",
       "WHY_IT_HAPPENED": "ಇದು ಏಕೆ ಸಂಭವಿಸಿತು",
       "STEP_BY_STEP_TRAIL": "ಹಂತ-ಹಂತದ ಜಾಡು",
       "CONTEXT": "ಸಂದರ್ಭ",
       "STACK_TRACE": "ಸ್ಟಾಕ್ ಟ್ರೇಸ್",
       "MARKED_RESOLVED": "ಬಗೆಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ",
+      "BY_SUFFIX": "ಇವರಿಂದ",
       "MARK_RESOLVED": "ಬಗೆಹರಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಿ",
       "RESOLUTION_NOTES_PLACEHOLDER": "ಪರಿಹಾರ ಟಿಪ್ಪಣಿಗಳು (ಐಚ್ಛಿಕ)...",
       "SAVING": "ಉಳಿಸಲಾಗುತ್ತಿದೆ..."
