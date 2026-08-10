@@ -80,7 +80,10 @@ export class BankProductService {
       whereClause.bankId = user.bankId;
     }
 
-    const product = await this.productRepo.findOne({ where: whereClause });
+    const product = await this.productRepo.findOne({
+      where: whereClause,
+      relations: ['creator', 'updater'],
+    });
 
     if (!product) {
       // Distinguish a genuine 404 from a cross-tenant probe so the latter
@@ -238,6 +241,12 @@ export class BankProductService {
       product.updatedBy = user.id;
       this.assertRangesCoherent(product);
 
+      // getProductWithIsolation() above now loads the `updater` relation;
+      // left attached, save() derives updated_by's FK from that STALE object
+      // instead of the updatedBy scalar just set (same bug class fixed
+      // across Banks/Branches/Roles/Customers/Accounts/AccountProducts).
+      delete (product as any).updater;
+
       // 3. Save to database
       const updatedProduct = await this.productRepo.save(product);
 
@@ -268,6 +277,7 @@ export class BankProductService {
 
       product.isActive = isActive;
       product.updatedBy = user.id;
+      delete (product as any).updater;
       await this.productRepo.save(product);
 
       return {

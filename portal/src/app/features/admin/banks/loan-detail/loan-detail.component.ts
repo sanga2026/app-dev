@@ -16,6 +16,7 @@ import { ToastModule } from 'primeng/toast';
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
+import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trail/audit-trail.component';
 
 @Component({
   selector: 'app-loan-detail',
@@ -29,7 +30,8 @@ import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
     ConfirmModalComponent,
     ToastModule,
     TranslateModule,
-    HasPermissionDirective
+    HasPermissionDirective,
+    AuditTrailComponent
   ],
   templateUrl: './loan-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

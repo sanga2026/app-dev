@@ -47,48 +47,48 @@
            class="grid grid-cols-2 md:grid-cols-3 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 animate-fade-in-up">
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.PRODUCT_NAME' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.PRODUCT_NAME' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ loan?.productName || '—' }}</p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.SYSTEM_CATEGORY' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.SYSTEM_CATEGORY' | translate }}</p>
           <p class="text-sm font-mono font-bold text-primary-600 dark:text-primary-400 uppercase">{{ getCategoryLabel(loan?.productCode) | translate }}</p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.INTEREST_RATE' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.INTEREST_RATE' | translate }}</p>
           <p class="text-sm font-bold text-emerald-600 dark:text-emerald-400 font-mono">
             {{ loan?.interestRate | number:'1.2-2' }}% {{ 'BANK_DETAIL.PRODUCTS.METRICS.PA' | translate }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_LOAN_AMOUNT' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_LOAN_AMOUNT' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">₹{{ loan?.minLoanAmount | number }}</p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_LOAN_AMOUNT' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_LOAN_AMOUNT' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">{{ loan?.maxLoanAmount != null ? ('₹' + (loan.maxLoanAmount | number)) : '—' }}</p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_TENURE' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.MIN_TENURE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">
             {{ loan?.minTenureMonths }} {{ 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS' | translate }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_TENURE' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_TENURE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">
             {{ loan?.maxTenureMonths }} {{ 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS' | translate }}
           </p>
         </div>
 
         <div class="md:col-span-3 pt-4 mt-2 border-t border-slate-200 dark:border-slate-700">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_DETAIL.GENERAL.LABELS.DESCRIPTION_VIEW' | translate }}</p>
+          <p class="field-label">{{ 'LOAN_DETAIL.GENERAL.LABELS.DESCRIPTION_VIEW' | translate }}</p>
           <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
             {{ loan?.description || ('LOAN_DETAIL.GENERAL.MISC.NO_DESC' | translate) }}
           </p>
@@ -172,25 +172,25 @@
       <div *ngIf="!isEditing"
            class="grid grid-cols-2 md:grid-cols-3 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 animate-fade-in-up">
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.INTEREST_ACCRUAL_FREQUENCY' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.INTEREST_ACCRUAL_FREQUENCY' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">
             {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.' + (loan?.interestAccrualFrequency || 'MONTHLY') | translate }}
           </p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">
             {{ loan?.processingFeeType ? (loan.processingFeeType === 'FLAT' ? '₹' + loan.processingFeeValue : loan.processingFeeValue + '%') : '—' }}
           </p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">
             {{ loan?.shareCreditType ? (loan.shareCreditType === 'FLAT' ? '₹' + loan.shareCreditValue : loan.shareCreditValue + '%') : '—' }}
           </p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE' | translate }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE' | translate }}</p>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">
             {{ loan?.penalInterestRate != null ? (loan.penalInterestRate + '% p.a. extra') : '—' }}
           </p>
@@ -247,6 +247,12 @@
         </div>
 
       </div>
+    </div>
+
+    <!-- Metadata row: created / updated -->
+    <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+      <app-audit-trail label="COMMON.CREATED_BY" [actor]="loan?.creator" [date]="loan?.createdAt"></app-audit-trail>
+      <app-audit-trail label="COMMON.UPDATED_BY" [actor]="loan?.updater" [date]="loan?.updatedAt"></app-audit-trail>
     </div>
 
   </form>

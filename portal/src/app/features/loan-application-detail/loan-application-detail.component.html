@@ -91,11 +91,11 @@
         <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">{{ 'LOAN_APP_DETAIL.LOAN_DETAILS' | translate }}</p>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'MY_TASKS.INTEREST_RATE_LABEL' | translate }}</p>
+            <p class="field-label">{{ 'MY_TASKS.INTEREST_RATE_LABEL' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.interestRate ? (loan.interestRate + '% p.a.') : '—' }}</p>
           </div>
           <div *ngIf="loan.product?.interestAccrualFrequency">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'ACCOUNTS.ACCRUAL_FREQUENCY' | translate }}</p>
+            <p class="field-label">{{ 'ACCOUNTS.ACCRUAL_FREQUENCY' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ formatEnumLabel(loan.product.interestAccrualFrequency) }}</p>
           </div>
           <div *ngIf="loan.product?.accrualTimingMode">
@@ -107,22 +107,22 @@
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.product.accrualTimingMode === 'CALENDAR_BOUNDARY' ? 'Calendar Boundary' : 'Full Period (Rolling)' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'MY_TASKS.TENURE_LABEL' | translate }}</p>
+            <p class="field-label">{{ 'MY_TASKS.TENURE_LABEL' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.tenureMonths ? ((loanTenureUnit === 'DAYS' ? 'MY_TASKS.TENURE_DAYS' : loanTenureUnit === 'WEEKS' ? 'MY_TASKS.TENURE_WEEKS' : 'MY_TASKS.TENURE_MONTHS') | translate: { count: loan.tenureMonths }) : '—' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.EMI' | translate }}</p>
+            <p class="field-label">{{ 'LOAN_APP_DETAIL.EMI' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.emiAmount ? ('₹' + (loan.emiAmount | number:'1.2-2')) : '—' }}</p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.APPLIED_ON' | translate }}</p>
+            <p class="field-label">{{ 'LOAN_APP_DETAIL.APPLIED_ON' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.createdAt | date:'dd MMM yyyy, h:mm a' }}</p>
           </div>
 
           <div class="md:col-span-4 border-t border-slate-100 dark:border-slate-800"></div>
 
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.APPLIED_BY_MAKER' | translate }}</p>
+            <p class="field-label">{{ 'LOAN_APP_DETAIL.APPLIED_BY_MAKER' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">
               {{ loan.maker ? (loan.maker.firstName + ' ' + loan.maker.lastName) : '—' }}
               <span *ngIf="loan.isFromDirectReport" class="ml-1.5 text-[10px] font-bold text-indigo-500 dark:text-indigo-400">
@@ -134,24 +134,24 @@
             </p>
           </div>
           <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ (loan.status === 'REJECTED' ? 'LOAN_APP_DETAIL.REJECTED_BY' : 'LOAN_APP_DETAIL.APPROVED_BY_CHECKER') | translate }}</p>
+            <p class="field-label">{{ (loan.status === 'REJECTED' ? 'LOAN_APP_DETAIL.REJECTED_BY' : 'LOAN_APP_DETAIL.APPROVED_BY_CHECKER') | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.checker ? (loan.checker.firstName + ' ' + loan.checker.lastName) : '—' }}</p>
           </div>
           <div *ngIf="loan.status === 'DISBURSED'">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.DISBURSED_AMOUNT' | translate }}</p>
+            <p class="field-label">{{ 'LOAN_APP_DETAIL.DISBURSED_AMOUNT' | translate }}</p>
             <p class="text-sm font-semibold text-emerald-600">₹{{ loan.disbursedAmount | number:'1.2-2' }}</p>
           </div>
           <div *ngIf="loan.status === 'DISBURSED'">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.DISBURSED_ON' | translate }}</p>
+            <p class="field-label">{{ 'LOAN_APP_DETAIL.DISBURSED_ON' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.disbursedAt | date:'dd MMM yyyy, h:mm a' }}</p>
           </div>
           <div *ngIf="loan.status === 'DISBURSED'">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.DISBURSED_BY' | translate }}</p>
+            <p class="field-label">{{ 'LOAN_APP_DETAIL.DISBURSED_BY' | translate }}</p>
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ loan.disburser ? (loan.disburser.firstName + ' ' + loan.disburser.lastName) : '—' }}</p>
           </div>
 
           <div class="md:col-span-4" *ngIf="loan.notes">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'LOAN_APPLICATION.NOTES' | translate }}</p>
+            <p class="field-label">{{ 'LOAN_APPLICATION.NOTES' | translate }}</p>
             <p class="text-sm text-slate-600 dark:text-slate-400">{{ loan.notes }}</p>
           </div>
           <div class="md:col-span-4" *ngIf="loan.status === 'REJECTED' && loan.rejectionReason">
