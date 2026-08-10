@@ -14,6 +14,7 @@ import { SubscriptionPlansService } from '../../../../../../shared/services/subs
 import { PromotionsService } from '../../../../../../shared/services/promotions.service';
 import { BankSubscriptionDetail, SubscriptionPlan, BillingCycle, UsageBreakdownRow, BranchUsageRow, BillingProgress, UsageTrendPoint, Promotion } from '../../../../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../../../../shared/constants/billing-cycle-options.constant';
+import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { UsageTrendChartComponent } from '../../../../../../shared/components/charts/usage-trend-chart/usage-trend-chart.component';
 import { formatCurrencyExact } from '../../../../../../shared/utils/format.util';
 
@@ -39,7 +40,7 @@ import { formatCurrencyExact } from '../../../../../../shared/utils/format.util'
 @Component({
   selector: 'app-bank-subscription',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent, AuditTrailComponent],
   templateUrl: './bank-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

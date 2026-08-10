@@ -1,3 +1,5 @@
+import { AuditActor } from './audit-actor.model';
+
 export type BankDeploymentStatus = 'DRAFT' | 'ACTIVE';
 
 export interface Bank {
@@ -148,6 +150,9 @@ export interface BankSubscription {
   // Reminder-only marker, not a real invoice due date — see
   // BankSubscriptionEntity's class comment on the backend.
   nextBillingDate: string;
+  creator?: AuditActor;
+  updater?: AuditActor;
+  updatedAt?: string;
 }
 
 export type PromotionDiscountType = 'PERCENTAGE' | 'FLAT_AMOUNT';

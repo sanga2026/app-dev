@@ -52,6 +52,7 @@
           <i class="pi pi-bell text-[10px]"></i>
           {{ 'BANK_DETAIL.SUBSCRIPTION.NEXT_REMINDER' | translate }} {{ d.subscription.nextBillingDate | date:'MMM dd, yyyy' }}
         </p>
+        <app-audit-trail *ngIf="d.subscription.updater" class="block mt-2" label="COMMON.UPDATED_BY" [actor]="d.subscription.updater" [date]="d.subscription.updatedAt"></app-audit-trail>
       </div>
 
       <div class="card p-5">

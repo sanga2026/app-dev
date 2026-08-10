@@ -274,7 +274,7 @@ export class BankSubscriptionService {
     try {
       const subscription = await this.subscriptionRepo.findOne({
         where: { bankId },
-        relations: ['plan'],
+        relations: ['plan', 'creator', 'updater'],
       });
       if (!subscription) {
         throw new NotFoundException(
@@ -859,6 +859,7 @@ export class BankSubscriptionService {
       const plan = await this.assertActivePlan(planId);
       const existing = await this.subscriptionRepo.findOne({
         where: { bankId },
+        relations: ['creator', 'updater'],
       });
       const subscription =
         existing ??
@@ -886,6 +887,11 @@ export class BankSubscriptionService {
         lastReminderSentAt: null,
         updatedBy: requesterId,
       });
+      // Same relation-vs-scalar staleness as Banks/Branches (see
+      // banks.service.ts/branches.service.ts) -- a stale `updater` relation
+      // still attached from the findOne() above would otherwise win over
+      // the updatedBy scalar just set.
+      delete (subscription as any).updater;
       const saved = await this.subscriptionRepo.save(subscription);
 
       this.logger.log(
