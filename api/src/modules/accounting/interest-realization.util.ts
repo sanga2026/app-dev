@@ -146,6 +146,11 @@ export async function renewDeposit(
   account.lastInterestAppliedDate = renewalStartDate;
   account.tenureMonths = newTenureMonths;
   if (actorId) account.updatedBy = actorId; // system-triggered renewals leave updatedBy as whoever last actually edited the account, matching realizeLoanAccrual()'s same convention
+  // AccountsService.renew() loads `account` via findOne(), which now includes
+  // the `updater` relation; left attached, save() derives updated_by's FK
+  // from that STALE object instead of the updatedBy scalar just set. No-op
+  // when the caller didn't load that relation (e.g. the scheduled job).
+  delete (account as any).updater;
   await manager.save(account);
 
   return {

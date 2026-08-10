@@ -569,6 +569,12 @@
 
         <!-- end of last section -->
 
+        <!-- Metadata row: created / updated -->
+        <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+          <app-audit-trail label="COMMON.CREATED_BY" [actor]="product.creator" [date]="product.createdAt"></app-audit-trail>
+          <app-audit-trail label="COMMON.UPDATED_BY" [actor]="product.updater" [date]="product.updatedAt"></app-audit-trail>
+        </div>
+
       </form>
     </div>
 

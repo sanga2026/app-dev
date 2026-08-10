@@ -243,6 +243,14 @@
           </ng-container>
         </div>
       </div>
+
+      <!-- Created / updated — not part of overviewGroups since its values are
+           actor objects (name + masking-aware "System" label), not the plain
+           label/value pairs that array feeds the loop above. -->
+      <div class="card p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <app-audit-trail label="COMMON.CREATED_BY" [actor]="account.creator" [date]="account.createdAt"></app-audit-trail>
+        <app-audit-trail label="COMMON.UPDATED_BY" [actor]="account.updater" [date]="account.updatedAt"></app-audit-trail>
+      </div>
     </div>
 
     <!-- Transactions tab -->

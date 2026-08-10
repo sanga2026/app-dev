@@ -12,6 +12,7 @@ import {
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
 import { BranchEntity } from '../../branches/entities/branch.entity';
+import { UserEntity } from '../../users/entities/user.entity';
 
 /**
  * 🛡️ KYC STATUS ENUM
@@ -198,6 +199,10 @@ export class CustomerEntity extends BaseBankingEntity {
 
   @Column({ type: 'uuid', nullable: true })
   kycVerifiedBy: string;
+
+  @ManyToOne(() => UserEntity, { nullable: true })
+  @JoinColumn({ name: 'kycVerifiedBy' })
+  kycVerifier: UserEntity;
 
   @Column({ type: 'text', nullable: true })
   kycRejectionReason: string;

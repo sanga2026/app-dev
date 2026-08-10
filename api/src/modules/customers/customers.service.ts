@@ -340,8 +340,21 @@ export class CustomersService {
           updatedAt: true,
           bank: { id: true, name: true, slug: true },
           branch: { id: true, name: true, ifsc: true },
-          creator: { firstName: true, lastName: true, role: { name: true } },
-          updater: { firstName: true, lastName: true, role: { name: true } },
+          creator: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            roleType: true,
+            role: { name: true },
+          },
+          updater: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            roleType: true,
+            role: { name: true },
+          },
+          kycVerifier: { id: true, firstName: true, lastName: true, roleType: true },
         },
         relations: [
           'bank',
@@ -350,6 +363,7 @@ export class CustomersService {
           'creator.role',
           'updater',
           'updater.role',
+          'kycVerifier',
         ],
       });
 
@@ -495,6 +509,11 @@ export class CustomersService {
       }
 
       const merged = this.customerRepository.merge(customer, updatedData);
+      // merge() keeps the stale `updater` relation findOne() loaded above;
+      // left attached, save() derives updated_by's FK from it instead of
+      // the updatedBy scalar just set (same bug class fixed in updateStatus()
+      // above and in Banks/Branches/Roles).
+      delete (merged as any).updater;
       const saved = await this.customerRepository.save(merged);
 
       // Free the lock immediately on a successful save — the next editor
@@ -666,12 +685,19 @@ export class CustomersService {
 
       customer.updatedBy = user.id;
       customer.updatedAt = new Date();
+      // findOne() above loads the `updater` relation; if left attached,
+      // TypeORM derives updated_by's FK from that STALE object on save()
+      // and silently discards the updatedBy scalar assignment above (same
+      // bug class already fixed in Banks/Branches/Roles).
+      delete (customer as any).updater;
 
       const saved = await this.customerRepository.save(customer);
 
       const updaterInfo = {
+        id: user.id,
         firstName: user.firstName,
         lastName: user.lastName,
+        roleType: user.roleType,
         role: { name: user.role?.name || 'Authorized Systems' },
       };
 

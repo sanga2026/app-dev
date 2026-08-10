@@ -23,6 +23,7 @@ import { timeUntil } from '../../../shared/utils/format.util';
 import { ReportDownloadMenuComponent } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { CopyButtonComponent } from '../../../shared/components/ui/copy-button/copy-button.component';
 import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES } from '../../../shared/constants/account-type-options.constant';
+import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
 
 // Valid, translatable status-change reason codes — stored verbatim in
 // account.statusReasonCode. "OTHER" is a UI-only sentinel: picking it swaps
@@ -45,7 +46,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, LoanRepaymentModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, LoanRepaymentModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -376,6 +377,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         title: t('GROUPS.RISK_COMPLIANCE'), icon: 'pi-shield',
         rows: [
           { label: t('LABELS.RISK_CATEGORY'), value: a.riskCategory, mono: false },
+          { label: t('LABELS.CIBIL_SCORE'), value: a.cibilScore, mono: true },
           { label: t('LABELS.NOMINEE'), value: a.nomineeName ? `${a.nomineeName} (${a.nomineeRelationship || t('LABELS.RELATIONSHIP_NOT_SET')})` : t('LABELS.NOT_REGISTERED'), mono: false },
         ],
       },

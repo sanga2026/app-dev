@@ -2531,7 +2531,9 @@
       "SUSPEND": "ಖಾತೆಯನ್ನು ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ",
       "ACTIVATE": "ಖಾತೆಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ",
       "SAVE_CHANGES": "ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಿ",
-      "CUSTOMER_ENTITY": "ಗ್ರಾಹಕ"
+      "CUSTOMER_ENTITY": "ಗ್ರಾಹಕ",
+      "LOCKED": "ಲಾಕ್ ಆಗಿದೆ",
+      "NRI": "NRI"
     },
     "PROFILE": {
       "TITLE": "ಗ್ರಾಹಕ ಮಾಸ್ಟರ್ ಡೇಟಾ",
@@ -2555,7 +2557,9 @@
       "C_KYC": "C-KYC ಸಂಖ್ಯೆ",
       "E_KYC": "E-KYC ಸಂಖ್ಯೆ",
       "GSTIN": "GSTIN",
-      "REGISTERED": "ನೋಂದಾಯಿಸಿದ ಸ್ಥಳ"
+      "REGISTERED": "ನೋಂದಾಯಿಸಿದ ಸ್ಥಳ",
+      "KYC_VERIFIED_BY": "ಪರಿಶೀಲಿಸಿದವರು",
+      "CUSTOM_FIELDS": "ಹೆಚ್ಚುವರಿ ವಿವರಗಳು"
     },
     "KYC_BANNER": {
       "PENDING_TITLE": "KYC ಪರಿಶೀಲನೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ",
@@ -3119,6 +3123,7 @@
         "MICR_CODE": "MICR ಕೋಡ್",
         "OPENED_ON": "ತೆರೆದ ದಿನಾಂಕ",
         "RISK_CATEGORY": "ಅಪಾಯ ವರ್ಗ",
+        "CIBIL_SCORE": "CIBIL ಸ್ಕೋರ್",
         "NOMINEE": "ನಾಮಿನಿ",
         "RELATIONSHIP_NOT_SET": "ಸಂಬಂಧ ಹೊಂದಿಸಿಲ್ಲ",
         "NOT_REGISTERED": "ನೋಂದಾಯಿಸಿಲ್ಲ"

@@ -2701,7 +2701,9 @@
       "SUSPEND": "Deactivate Account",
       "ACTIVATE": "Activate Account",
       "SAVE_CHANGES": "Save Changes",
-      "CUSTOMER_ENTITY": "Customer"
+      "CUSTOMER_ENTITY": "Customer",
+      "LOCKED": "Locked",
+      "NRI": "NRI"
     },
     "PROFILE": {
       "TITLE": "Customer Master Data",
@@ -2725,7 +2727,9 @@
       "C_KYC": "C-KYC No.",
       "E_KYC": "E-KYC No.",
       "GSTIN": "GSTIN",
-      "REGISTERED": "Registered At"
+      "REGISTERED": "Registered At",
+      "KYC_VERIFIED_BY": "Verified By",
+      "CUSTOM_FIELDS": "Additional Details"
     },
     "KYC_BANNER": {
       "PENDING_TITLE": "Awaiting KYC Verification",
@@ -3289,6 +3293,7 @@
         "MICR_CODE": "MICR Code",
         "OPENED_ON": "Opened On",
         "RISK_CATEGORY": "Risk Category",
+        "CIBIL_SCORE": "CIBIL Score",
         "NOMINEE": "Nominee",
         "RELATIONSHIP_NOT_SET": "Relationship not set",
         "NOT_REGISTERED": "Not registered"

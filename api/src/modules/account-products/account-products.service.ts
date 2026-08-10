@@ -262,7 +262,13 @@ export class AccountProductsService {
     user: UserEntity,
   ): Promise<AccountProductEntity> {
     this.assertScope(user, bankId, 'AccountProductsService.findOneForBank');
-    const product = await this.repo.findOne({ where: { id } });
+    // View-only path — never reused by a save(), so eager-loading these
+    // relations here carries none of the stale-relation risk that findOne()
+    // (the mutation path) would.
+    const product = await this.repo.findOne({
+      where: { id },
+      relations: ['creator', 'updater'],
+    });
     if (!product || (product.bankId !== null && product.bankId !== bankId)) {
       throw new NotFoundException(`Account product '${id}' not found.`);
     }
@@ -282,7 +288,7 @@ export class AccountProductsService {
   ): Promise<AccountProductEntity> {
     const product = await this.repo.findOne({
       where: { id },
-      relations: ['bank'],
+      relations: ['bank', 'creator', 'updater'],
     });
     if (!product)
       throw new NotFoundException(`Account product '${id}' not found.`);
@@ -434,6 +440,11 @@ export class AccountProductsService {
     const { accountType: _type, ...updateFields } = dto as any;
     Object.assign(product, { ...updateFields, updatedBy: user.id });
     this.assertValidInterestRate(product);
+    // findOneGlobal() above now loads the `updater` relation; left attached,
+    // save() derives updated_by's FK from that STALE object instead of the
+    // updatedBy scalar just set (same bug class fixed in Banks/Branches/
+    // Roles/Customers/Accounts).
+    delete (product as any).updater;
     const saved = await this.repo.save(product);
     await this.recordLockService.release('account-products', id, user);
     return saved;
@@ -447,6 +458,7 @@ export class AccountProductsService {
     const product = await this.findOneGlobal(id, user);
     product.isActive = isActive;
     product.updatedBy = user.id;
+    delete (product as any).updater;
     return this.repo.save(product);
   }
 

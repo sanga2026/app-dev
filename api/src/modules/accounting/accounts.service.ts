@@ -693,9 +693,15 @@ export class AccountsService {
     user: UserEntity,
   ): Promise<AccountEntity> {
     this.assertScope(user, bankId, branchId);
+    // No explicit `select` here — TypeORM treats any `select` object as a
+    // whitelist of the WHOLE query, not just these relations, which would
+    // silently drop every other account column (accountNumber, balance,
+    // status, ...). Loading creator/updater's full UserEntity is safe: the
+    // global AuditIdentityInterceptor trims/masks it before it ever reaches
+    // the response.
     const account = await this.repo.findOne({
       where: { id: accountId, bankId, branchId, customerId },
-      relations: ['branch', 'customer'],
+      relations: ['branch', 'customer', 'creator', 'updater'],
     });
     if (!account) throw new NotFoundException('Account not found.');
     return account;
@@ -998,6 +1004,11 @@ export class AccountsService {
         (dto.nomineeName ? true : account.nomineeRegistered),
       updatedBy: user.id,
     });
+    // findOne() above now loads the `updater` relation; left attached,
+    // save() derives updated_by's FK from that STALE object instead of the
+    // updatedBy scalar just set (same bug class fixed in Banks/Branches/
+    // Roles/Customers).
+    delete (account as any).updater;
     const saved = await this.repo.save(account);
     await this.recordLockService.release('accounts', accountId, user);
     return saved;
@@ -1047,6 +1058,8 @@ export class AccountsService {
       account.closedAt = new Date();
     }
 
+    // Same stale-relation fix as update() above.
+    delete (account as any).updater;
     const saved = await this.repo.save(account);
     this.logger.warn(
       `[ACCOUNT_STATUS] ${account.accountNumber} → ${dto.status} by ${user.email}`,

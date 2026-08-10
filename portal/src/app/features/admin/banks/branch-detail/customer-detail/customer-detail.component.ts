@@ -35,6 +35,9 @@ import { getFieldErrorMessage } from '../../../../../shared/utils/validation.uti
 import { RecordLockService } from '../../../../../shared/services/record-lock.service';
 import { CopyButtonComponent } from '../../../../../shared/components/ui/copy-button/copy-button.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../shared/components/ui/search-select/search-select.component';
+import { CustomFieldsService } from '../../../../../shared/services/custom-fields.service';
+import { CustomFieldDefinition } from '../../../../../shared/models/custom-field.model';
+import { AuditTrailComponent } from '../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
 @Component({
   selector: 'app-customer-detail',
@@ -43,7 +46,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../../../shared
     CommonModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
-    DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent,
+    DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
   ],
   templateUrl: './customer-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Default,
@@ -62,6 +65,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   private realtimeService = inject(RealtimeService);
   private recordLockService = inject(RecordLockService);
   private referenceListSvc = inject(ReferenceListService);
+  private customFieldsSvc = inject(CustomFieldsService);
   private destroy$ = new Subject<void>();
 
   public bankId!: string;
@@ -101,6 +105,13 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public maritalStatuses: DropdownOption[] = [];
   public categories: DropdownOption[] = [];
 
+  // ── Custom fields (bank-defined, see custom-fields module) ─────────────────
+  // Definitions only drive VIEW-mode labels/value formatting here — editing
+  // custom fields still requires re-onboarding or a dedicated editor; the
+  // onboard modal is the only place that currently builds the dynamic form.
+  public customFieldDefs: CustomFieldDefinition[] = [];
+  public get hasCustomFields(): boolean { return this.customFieldDefs.length > 0; }
+
   // ── Dynamic from API ─────────────────────────────────────────────────────
   public documentTypes: any[]  = [];
   public countries:  Country[] = [];
@@ -134,6 +145,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     this.referenceListSvc.options('GENDER').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.genders = o; this.cdr.markForCheck(); });
     this.referenceListSvc.options('MARITAL_STATUS').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.maritalStatuses = o; this.cdr.markForCheck(); });
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.categories = o; this.cdr.markForCheck(); });
+    this.customFieldsSvc.getAll('CUSTOMER').pipe(takeUntil(this.destroy$)).subscribe((defs) => { this.customFieldDefs = defs; this.cdr.markForCheck(); });
 
     const viewerProfile = this.authService.getUserProfile();
     this.viewerIsBranchScoped = !!viewerProfile?.branchId;
@@ -612,5 +624,16 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public docTypeLabel(code: string | null | undefined): string {
     if (!code) return '';
     return this.documentTypes.find((d) => d.id === code)?.name ?? code;
+  }
+
+  // Renders a stored metadata value against its own field definition — SELECT
+  // options resolve to their label, BOOLEAN to Yes/No, everything else as-is.
+  public customFieldValue(def: CustomFieldDefinition): string {
+    const raw = this.customer?.metadata?.[def.fieldKey];
+    if (raw === undefined || raw === null || raw === '') return '—';
+    if (def.dataType === 'BOOLEAN') return raw ? 'Yes' : 'No';
+    if (def.dataType === 'SELECT') return def.options?.find((o) => o.value === raw)?.label ?? raw;
+    if (def.dataType === 'DATE') return new Date(raw).toLocaleDateString();
+    return String(raw);
   }
 }

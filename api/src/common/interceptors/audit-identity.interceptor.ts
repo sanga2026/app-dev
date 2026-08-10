@@ -8,12 +8,13 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { AuditIdentity } from '../utils/audit-identity.util';
 
-// Only these two keys are ever touched — deliberately not a generic
-// "anything shaped like a user" heuristic, which would be both slower and
-// riskier (a false match could scrub or leak the wrong field). Every entity
-// that has audit authorship uses these exact relation names (see
-// BaseBankingEntity), so this covers the whole app without per-entity code.
-const ACTOR_KEYS = new Set(['creator', 'updater']);
+// Deliberately not a generic "anything shaped like a user" heuristic, which
+// would be both slower and riskier (a false match could scrub or leak the
+// wrong field). `creator`/`updater` cover every entity's audit authorship
+// (see BaseBankingEntity); `kycVerifier` is the one entity-specific
+// approval-identity relation that carries the same "Super Admin shouldn't
+// leak to bank/branch viewers" concern (CustomerEntity.kycVerifiedBy).
+const ACTOR_KEYS = new Set(['creator', 'updater', 'kycVerifier']);
 
 // Deep enough for the realistic response shapes ({data: entity}, entity
 // lists, and one level of nested child arrays like ticket.comments[] or

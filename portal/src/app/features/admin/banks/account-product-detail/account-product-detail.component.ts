@@ -27,6 +27,7 @@ import {
   LOAN_TYPE_VALUES as LOAN_TYPES,
   DEPOSIT_WITH_TENURE_VALUES as DEPOSIT_WITH_TENURE,
 } from '../../../../shared/constants/account-type-options.constant';
+import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trail/audit-trail.component';
 
 @Component({
   selector: 'app-account-product-detail',
@@ -35,7 +36,7 @@ import {
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     DialogModule, HasPermissionDirective, TooltipModule,
     DecimalPipe, TitleCasePipe, BackButtonComponent,
-    MultiTrendChartComponent, SearchSelectComponent,
+    MultiTrendChartComponent, SearchSelectComponent, AuditTrailComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-product-detail.component.html',
