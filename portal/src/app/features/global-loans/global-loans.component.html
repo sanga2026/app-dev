@@ -14,50 +14,50 @@
     </ng-container>
   </div>
 
-  <!-- Filters + search — status pills left, search/dropdowns right. -->
-  <div class="card p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-    <div class="flex gap-1 flex-wrap">
-      <button *ngFor="let s of statusFilters" type="button" (click)="setStatusFilter(s.value)"
-              class="px-3 py-2 rounded-xl text-xs font-semibold transition-all"
-              [class.bg-primary-600]="activeStatus === s.value" [class.text-white]="activeStatus === s.value"
-              [class.bg-slate-100]="activeStatus !== s.value" [class.dark:bg-slate-800]="activeStatus !== s.value"
-              [class.text-slate-500]="activeStatus !== s.value">
-        {{ s.label | translate }}
-      </button>
-    </div>
+  <!-- Filters + search — one flowing row, hugging its own content (not
+       stretched full-width) instead of two groups pushed to opposite edges
+       with a dead gap between them. Search sits last, so it's always the
+       right-most control in the bar. -->
+  <div class="card p-4 flex flex-wrap items-center gap-2">
+    <button *ngFor="let s of statusFilters" type="button" (click)="setStatusFilter(s.value)"
+            class="px-3 py-2 rounded-xl text-xs font-semibold transition-all"
+            [class.bg-primary-600]="activeStatus === s.value" [class.text-white]="activeStatus === s.value"
+            [class.bg-slate-100]="activeStatus !== s.value" [class.dark:bg-slate-800]="activeStatus !== s.value"
+            [class.text-slate-500]="activeStatus !== s.value">
+      {{ s.label | translate }}
+    </button>
 
-    <div class="flex flex-col sm:flex-row gap-3 items-center">
-      <div class="relative w-full sm:w-56">
-        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-        <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
-               [placeholder]="'GLOBAL_LOANS.SEARCH_PLACEHOLDER' | translate"
-               style="padding-left: 2.5rem !important"
-               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
-                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
-                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
-      </div>
-      <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
-                        (selectedBankIdChange)="onBankFilterChange($event)"
-                        [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
-      <!-- Hidden for a branch-scoped viewer — they're always their own
-           branch, nothing to pick. -->
-      <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                          (selectedBranchIdChange)="onBranchFilterChange($event)"
-                          placeholder="All Branches"></app-branch-filter>
-      <!-- Loan type — this bank's own CONFIGURED loan products, not a
-           hardcoded enum: two banks can offer a completely different lending
-           line-up. Only available once a bank is in scope (a platform viewer
-           with no bank picked has no single product catalog to enumerate). -->
-      <select *ngIf="loanTypeOptions.length > 0" [ngModel]="loanTypeFilter" (ngModelChange)="onLoanTypeFilterChange($event)"
-              class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
-        <option value="">{{ 'GLOBAL_LOANS.ALL_LOAN_TYPES' | translate }}</option>
-        <option *ngFor="let t of loanTypeOptions" [value]="t">{{ formatEnumLabel(t) }}</option>
-      </select>
-      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-              class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
-                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-        <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-      </button>
+    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+                      (selectedBankIdChange)="onBankFilterChange($event)"
+                      [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+    <!-- Hidden for a branch-scoped viewer — they're always their own
+         branch, nothing to pick. -->
+    <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                        (selectedBranchIdChange)="onBranchFilterChange($event)"
+                        placeholder="All Branches"></app-branch-filter>
+    <!-- Loan type — this bank's own CONFIGURED loan products, not a
+         hardcoded enum: two banks can offer a completely different lending
+         line-up. Only available once a bank is in scope (a platform viewer
+         with no bank picked has no single product catalog to enumerate). -->
+    <select *ngIf="loanTypeOptions.length > 0" [ngModel]="loanTypeFilter" (ngModelChange)="onLoanTypeFilterChange($event)"
+            class="text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500">
+      <option value="">{{ 'GLOBAL_LOANS.ALL_LOAN_TYPES' | translate }}</option>
+      <option *ngFor="let t of loanTypeOptions" [value]="t">{{ formatEnumLabel(t) }}</option>
+    </select>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+
+    <div class="relative w-full sm:w-56">
+      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+      <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
+             [placeholder]="'GLOBAL_LOANS.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important"
+             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
     </div>
   </div>
 
