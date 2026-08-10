@@ -1,4 +1,4 @@
-<div class="max-w-[1600px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1600px] mx-auto space-y-3 animate-fade-in-up">
 
   <div class="flex items-center justify-between gap-3 flex-wrap">
     <app-back-button [fallback]="backLink" [fallbackQueryParams]="backQueryParams"></app-back-button>
@@ -168,39 +168,39 @@
           <i class="pi pi-lock text-xs"></i> {{ 'ACCOUNT_DETAIL.CLOSE_ACCOUNT_BTN' | translate }}
         </button>
       </ng-container>
+    </div>
 
-      <!-- Report/print action — kept apart from the operational buttons
-           above (pushed to the row's right edge) since it's the one action
-           meant to be handed to the customer rather than performed on their
-           account. Always visible here (not tucked inside the Transactions
-           tab) since printing a passbook/statement is usually the very
-           first thing a customer asks for at the counter. -->
+    <!-- Tabs + report/print action — the download menu sits on this row now
+         (flush right via ml-auto) instead of floating above on its own,
+         since it's the one action meant to be handed to the customer rather
+         than performed on their account. Always visible here (not tucked
+         inside the Transactions tab) since printing a passbook/statement is
+         usually the very first thing a customer asks for at the counter. -->
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
+        <button type="button" (click)="setTab('OVERVIEW')"
+                class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+                [class.bg-white]="activeTab === 'OVERVIEW'" [class.dark:bg-slate-700]="activeTab === 'OVERVIEW'"
+                [class.shadow-sm]="activeTab === 'OVERVIEW'" [class.text-slate-900]="activeTab === 'OVERVIEW'"
+                [class.dark:text-white]="activeTab === 'OVERVIEW'" [class.text-slate-500]="activeTab !== 'OVERVIEW'">
+          {{ 'ACCOUNT_DETAIL.OVERVIEW_TAB' | translate }}
+        </button>
+        <button type="button" (click)="setTab('TRANSACTIONS')"
+                class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+                [class.bg-white]="activeTab === 'TRANSACTIONS'" [class.dark:bg-slate-700]="activeTab === 'TRANSACTIONS'"
+                [class.shadow-sm]="activeTab === 'TRANSACTIONS'" [class.text-slate-900]="activeTab === 'TRANSACTIONS'"
+                [class.dark:text-white]="activeTab === 'TRANSACTIONS'" [class.text-slate-500]="activeTab !== 'TRANSACTIONS'">
+          {{ 'ACCOUNT_DETAIL.TRANSACTIONS_TAB' | translate }}
+          <span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+                [class.bg-primary-100]="activeTab === 'TRANSACTIONS'" [class.text-primary-700]="activeTab === 'TRANSACTIONS'"
+                [class.bg-slate-200]="activeTab !== 'TRANSACTIONS'" [class.text-slate-500]="activeTab !== 'TRANSACTIONS'">
+            {{ txnTotal }}
+          </span>
+        </button>
+      </div>
       <app-report-download-menu class="ml-auto" [csvUrl]="txnExportUrl" [pdfUrl]="statementUrl"
                                  [passbookEligible]="isPassbookEligible()"
                                  [getParams]="buildExportParams" [filenamePrefix]="account.accountNumber"></app-report-download-menu>
-    </div>
-
-    <!-- Tabs -->
-    <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
-      <button type="button" (click)="setTab('OVERVIEW')"
-              class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
-              [class.bg-white]="activeTab === 'OVERVIEW'" [class.dark:bg-slate-700]="activeTab === 'OVERVIEW'"
-              [class.shadow-sm]="activeTab === 'OVERVIEW'" [class.text-slate-900]="activeTab === 'OVERVIEW'"
-              [class.dark:text-white]="activeTab === 'OVERVIEW'" [class.text-slate-500]="activeTab !== 'OVERVIEW'">
-        {{ 'ACCOUNT_DETAIL.OVERVIEW_TAB' | translate }}
-      </button>
-      <button type="button" (click)="setTab('TRANSACTIONS')"
-              class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
-              [class.bg-white]="activeTab === 'TRANSACTIONS'" [class.dark:bg-slate-700]="activeTab === 'TRANSACTIONS'"
-              [class.shadow-sm]="activeTab === 'TRANSACTIONS'" [class.text-slate-900]="activeTab === 'TRANSACTIONS'"
-              [class.dark:text-white]="activeTab === 'TRANSACTIONS'" [class.text-slate-500]="activeTab !== 'TRANSACTIONS'">
-        {{ 'ACCOUNT_DETAIL.TRANSACTIONS_TAB' | translate }}
-        <span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-              [class.bg-primary-100]="activeTab === 'TRANSACTIONS'" [class.text-primary-700]="activeTab === 'TRANSACTIONS'"
-              [class.bg-slate-200]="activeTab !== 'TRANSACTIONS'" [class.text-slate-500]="activeTab !== 'TRANSACTIONS'">
-          {{ txnTotal }}
-        </span>
-      </button>
     </div>
 
     <!-- Overview tab — grouped into labeled sections (rather than one long
