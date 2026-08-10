@@ -294,7 +294,7 @@ export class TicketsService {
   async findOne(id: string, user: UserEntity): Promise<TicketEntity> {
     const ticket = await this.repo.findOne({
       where: { id },
-      relations: ['bank', 'branch', 'assignedTo', 'creator'],
+      relations: ['bank', 'branch', 'assignedTo', 'creator', 'updater'],
     });
     if (!ticket) throw new NotFoundException(`Ticket '${id}' not found.`);
     this.assertViewAccess(ticket, user);
@@ -332,6 +332,11 @@ export class TicketsService {
     }
     const { branchId: _b, attachments: _a, ...editableFields } = dto as any;
     Object.assign(ticket, editableFields, { updatedBy: user.id });
+    // findOne() above now loads the `updater` relation; left attached,
+    // save() derives updated_by's FK from that STALE object instead of the
+    // updatedBy scalar just set (same bug class fixed across Banks/Branches/
+    // Roles/Customers/Accounts/AccountProducts/BankProducts).
+    delete (ticket as any).updater;
     return await this.repo.save(ticket);
   }
 
@@ -354,6 +359,7 @@ export class TicketsService {
         ? new Date()
         : null;
     ticket.updatedBy = user.id;
+    delete (ticket as any).updater;
     return await this.repo.save(ticket);
   }
 
@@ -399,6 +405,7 @@ export class TicketsService {
       : 'Unassigned';
     ticket.assignedToUserId = assignedToUserId;
     ticket.updatedBy = user.id;
+    delete (ticket as any).updater;
     const saved = await this.repo.save(ticket);
 
     await this.commentRepo.save(

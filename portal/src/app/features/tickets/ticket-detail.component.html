@@ -40,7 +40,7 @@
           {{ (isResolved() ? 'TICKET_DETAIL.RESOLVED' : (isOverdue() ? 'TICKET_DETAIL.SLA_OVERDUE' : 'TICKET_DETAIL.SLA_DUE')) | translate }}
         </p>
         <p class="text-sm font-bold mt-0.5" [class.text-red-600]="isOverdue()" [class.text-slate-700]="!isOverdue()" [class.dark:text-slate-200]="!isOverdue()">
-          {{ ticket.slaDueAt | date: 'MMM d, h:mm a' }}
+          {{ (isResolved() ? ticket.resolvedAt : ticket.slaDueAt) | date: 'MMM d, h:mm a' }}
         </p>
       </div>
     </div>
