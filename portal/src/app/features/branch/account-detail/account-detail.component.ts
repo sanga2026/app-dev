@@ -18,10 +18,10 @@ import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-
 import { BackButtonComponent } from '../../../shared/components/ui/back-button/back-button.component';
 import { LoanSettleModalComponent } from '../../../shared/components/modals/loan-settle-modal/loan-settle-modal.component';
 import { InterestApplyModalComponent } from '../../../shared/components/modals/interest-apply-modal/interest-apply-modal.component';
-import { timeUntil } from '../../../shared/utils/format.util';
+import { timeUntil, frequencyLabel } from '../../../shared/utils/format.util';
 import { ReportDownloadMenuComponent } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { CopyButtonComponent } from '../../../shared/components/ui/copy-button/copy-button.component';
-import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES } from '../../../shared/constants/account-type-options.constant';
+import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES, accountTypeLabel } from '../../../shared/constants/account-type-options.constant';
 import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
 
 // Valid, translatable status-change reason codes — stored verbatim in
@@ -69,6 +69,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     if (mode === 'ROLLING_24H') return this.translate.instant('ACCOUNTS.FULL_PERIOD_ROLLING');
     return null;
   }
+
+  frequencyLabel(value: string | null | undefined): string { return frequencyLabel(value, this.translate); }
 
   bankId = ''; branchId = ''; accountId = '';
   /** Set only when reached from a customer's own Accounts tab — drives the Back link. */
@@ -298,14 +300,14 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       {
         title: t('GROUPS.PRODUCT_TYPE'), icon: 'pi-th-large',
         rows: [
-          { label: t('LABELS.ACCOUNT_TYPE'), value: a.accountType, mono: false },
+          { label: t('LABELS.ACCOUNT_TYPE'), value: accountTypeLabel(a.accountType, this.translate), mono: false },
           { label: t('LABELS.SUB_TYPE'), value: a.accountSubtype, mono: false },
           { label: t('LABELS.OPENED_UNDER_PRODUCT'), value: a.product?.productName ?? null, mono: false },
           { label: t('LABELS.CURRENCY'), value: a.currency, mono: false },
           { label: t('LABELS.INTEREST_RATE'), value: a.interestRate ? a.interestRate + '% p.a.' : null, mono: false },
-          { label: t('LABELS.INTEREST_PAYOUT_FREQUENCY'), value: !isLoan ? (a.product?.interestPayoutFreq ?? null) : null, mono: false },
-          { label: t('LABELS.COMPOUNDING_FREQUENCY'), value: !isLoan ? (a.product?.compoundingFreq ?? null) : null, mono: false },
-          { label: t('LABELS.INTEREST_ACCRUAL_FREQUENCY'), value: isLoan ? (a.interestAccrualFrequency ?? null) : null, mono: false },
+          { label: t('LABELS.INTEREST_PAYOUT_FREQUENCY'), value: !isLoan ? this.frequencyLabel(a.product?.interestPayoutFreq) : null, mono: false },
+          { label: t('LABELS.COMPOUNDING_FREQUENCY'), value: !isLoan ? this.frequencyLabel(a.product?.compoundingFreq) : null, mono: false },
+          { label: t('LABELS.INTEREST_ACCRUAL_FREQUENCY'), value: isLoan ? this.frequencyLabel(a.interestAccrualFrequency) : null, mono: false },
           { label: t('LABELS.INTEREST_POSTING_TIMING'), value: this.accrualTimingModeLabel(a.accrualTimingMode), mono: false },
         ],
       },
@@ -318,8 +320,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         title: t('GROUPS.LOAN_AMOUNTS'), icon: 'pi-wallet',
         rows: [
           { label: t('LABELS.PRINCIPAL_OUTSTANDING'), value: '₹' + (a.principalOutstanding ?? 0), mono: true },
-          { label: t('LABELS.PROCESSING_FEE_CHARGED'), value: a.processingFeeCharged ? '₹' + a.processingFeeCharged : t('LABELS.NONE_CONFIGURED_FEE'), mono: true, color: a.processingFeeCharged ? 'amber' as const : undefined },
-          { label: t('LABELS.SHARE_CREDIT_GIVEN'), value: a.shareCreditAmount ? '₹' + a.shareCreditAmount : (a.shareCreditAmount != null ? t('LABELS.NONE_CONFIGURED_FEE') : null), mono: true, color: a.shareCreditAmount ? 'emerald' as const : undefined },
+          { label: t('LABELS.PROCESSING_FEE_CHARGED'), value: '₹' + (a.processingFeeCharged ?? 0), mono: true, color: a.processingFeeCharged ? 'amber' as const : undefined },
+          { label: t('LABELS.SHARE_CREDIT_GIVEN'), value: a.shareCreditAmount != null ? '₹' + a.shareCreditAmount : null, mono: true, color: a.shareCreditAmount ? 'emerald' as const : undefined },
         ],
       } : {
         title: t('GROUPS.BALANCES'), icon: 'pi-wallet',
@@ -339,8 +341,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         title: t('GROUPS.DUE_DATE_PENALTY'), icon: 'pi-calendar',
         rows: [
           { label: t('LABELS.DUE_DATE'), value: a.dueDate ? dateStr(a.dueDate) + (a.isOverdue ? t('LABELS.OVERDUE_SUFFIX_UPPER') : '') : null, mono: false, color: a.isOverdue ? 'red' as const : undefined },
-          { label: t('LABELS.PENAL_INTEREST_RATE'), value: a.penalInterestRate ? '+' + a.penalInterestRate + '% p.a.' : t('LABELS.NONE_CONFIGURED'), mono: false, color: a.penalInterestRate ? 'red' as const : undefined },
-          { label: t('LABELS.FORECLOSURE_CHARGE'), value: a.foreclosureChargePercent ? t('LABELS.FORECLOSURE_CHARGE_VALUE', { pct: a.foreclosureChargePercent }) : t('LABELS.NONE_CONFIGURED'), mono: false },
+          { label: t('LABELS.PENAL_INTEREST_RATE'), value: (a.penalInterestRate ? '+' + a.penalInterestRate : '0') + '% p.a.', mono: false, color: a.penalInterestRate ? 'red' as const : undefined },
+          { label: t('LABELS.FORECLOSURE_CHARGE'), value: t('LABELS.FORECLOSURE_CHARGE_VALUE', { pct: a.foreclosureChargePercent ?? 0 }), mono: false },
         ],
       } : null,
       !isLoan ? {
@@ -370,7 +372,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         rows: [
           { label: t('LABELS.RISK_CATEGORY'), value: a.riskCategory, mono: false },
           { label: t('LABELS.CIBIL_SCORE'), value: a.cibilScore, mono: true },
-          { label: t('LABELS.NOMINEE'), value: a.nomineeName ? `${a.nomineeName} (${a.nomineeRelationship || t('LABELS.RELATIONSHIP_NOT_SET')})` : t('LABELS.NOT_REGISTERED'), mono: false },
+          { label: t('LABELS.NOMINEE'), value: a.nomineeName ? `${a.nomineeName} (${a.nomineeRelationship || t('LABELS.RELATIONSHIP_NOT_SET')})` : '—', mono: false },
         ],
       },
       {
