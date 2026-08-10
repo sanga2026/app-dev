@@ -1,6 +1,23 @@
 <div class="max-w-[1600px] mx-auto space-y-5 animate-fade-in-up">
 
-  <app-back-button [fallback]="backLink" [fallbackQueryParams]="backQueryParams"></app-back-button>
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <app-back-button [fallback]="backLink" [fallbackQueryParams]="backQueryParams"></app-back-button>
+    <div class="flex items-center gap-2" *ngIf="!loading && account">
+      <ng-container *appHasPermission="['loans', 'repay']">
+        <button type="button" (click)="showSettleModal = true" *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
+                class="btn-secondary px-4 py-2 text-sm gap-2 !text-red-600 !border-red-200 hover:!bg-red-50">
+          <i class="pi pi-wallet text-xs"></i> {{ 'ACCOUNT_DETAIL.SETTLE_LOAN_BTN' | translate }}
+        </button>
+      </ng-container>
+      <ng-container *appHasPermission="['accounting', 'create']">
+        <button *ngIf="account.loanApplicationId ? account.status !== 'CLOSED' : account.status === 'ACTIVE'"
+                type="button" (click)="showInterestApplyModal = true"
+                class="btn-secondary px-4 py-2 text-sm gap-2 !text-emerald-700 !border-emerald-200 hover:!bg-emerald-50 dark:!text-emerald-400 dark:!border-emerald-800">
+          <i class="pi pi-percentage text-xs"></i> {{ 'ACCOUNT_DETAIL.CALC_APPLY_INTEREST_BTN' | translate }}
+        </button>
+      </ng-container>
+    </div>
+  </div>
 
   <app-loading-skeleton *ngIf="loading" [lines]="6"></app-loading-skeleton>
 
@@ -107,9 +124,11 @@
       </p>
     </div>
 
-    <!-- All account-level actions live in one aligned row now — Settle Loan
-         used to sit inside the preview card above, disconnected from Record
-         Repayment/Calculate & Apply Interest below it. -->
+    <!-- Primary/day-to-day actions live in one aligned row here. Settle Loan
+         and Calculate & Apply Interest now sit up on the back-link row
+         instead — they read as page-level actions (close this loan out,
+         true up interest) rather than transactional ones like Record
+         Repayment/Credit/Debit below. -->
     <div class="flex flex-wrap items-center gap-2">
       <!-- Deposit accounts: generic Credit/Debit. A loan account never gets
            these — a payment against a loan is always a repayment (interest
@@ -128,36 +147,9 @@
         </div>
       </ng-container>
       <ng-container *appHasPermission="['loans', 'repay']">
-        <div class="flex gap-2" *ngIf="account.loanApplicationId && account.status === 'ACTIVE'">
-          <button type="button" (click)="showRepaymentModal = true"
-                  class="btn-primary px-4 py-2 text-sm gap-2">
-            <i class="pi pi-arrow-down text-xs"></i> {{ 'LOAN_APP_DETAIL.RECORD_REPAYMENT' | translate }}
-          </button>
-          <button type="button" (click)="showSettleModal = true"
-                  class="btn-secondary px-4 py-2 text-sm gap-2 !text-red-600 !border-red-200 hover:!bg-red-50">
-            <i class="pi pi-wallet text-xs"></i> {{ 'ACCOUNT_DETAIL.SETTLE_LOAN_BTN' | translate }}
-          </button>
-        </div>
-      </ng-container>
-
-      <!-- Manual fallback for whenever no automatic schedule (platform or
-           bank tier — see System Jobs) covers this account. Same permission
-           tier as Credit/Debit, deliberately, so Branch Staff can use it
-           regardless of schedule state — they're the ones handling these
-           accounts for customers day to day.
-           Gate mirrors what the scheduled job itself actually processes
-           (InterestCreditingService.run()), not a blanket ACTIVE check:
-           deposits are only ever auto-credited while ACTIVE, but a
-           disbursed loan keeps accruing (and the job keeps crediting it)
-           regardless of the wrapping account's activity-based status
-           (DORMANT/INOPERATIVE etc. just mean "no recent transaction",
-           not "loan closed") — so the loan case only depends on there
-           being a loan behind this account, not account.status. -->
-      <ng-container *appHasPermission="['accounting', 'create']">
-        <button *ngIf="account.loanApplicationId ? account.status !== 'CLOSED' : account.status === 'ACTIVE'"
-                type="button" (click)="showInterestApplyModal = true"
-                class="btn-secondary px-4 py-2 text-sm gap-2 !text-emerald-700 !border-emerald-200 hover:!bg-emerald-50 dark:!text-emerald-400 dark:!border-emerald-800">
-          <i class="pi pi-percentage text-xs"></i> {{ 'ACCOUNT_DETAIL.CALC_APPLY_INTEREST_BTN' | translate }}
+        <button type="button" (click)="showRepaymentModal = true" *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
+                class="btn-primary px-4 py-2 text-sm gap-2">
+          <i class="pi pi-arrow-down text-xs"></i> {{ 'LOAN_APP_DETAIL.RECORD_REPAYMENT' | translate }}
         </button>
       </ng-container>
 
