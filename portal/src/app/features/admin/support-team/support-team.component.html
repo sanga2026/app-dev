@@ -6,9 +6,7 @@
       <h1 class="page-title">{{ 'SUPPORT_TEAM.TITLE' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">{{ 'SUPPORT_TEAM.SUBTITLE' | translate }}</p>
     </div>
-    <button type="button" (click)="showAddModal = true" class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-      <i class="pi pi-plus text-xs"></i> {{ 'SUPPORT_TEAM.ADD_BUTTON' | translate }}
-    </button>
+    <app-button [label]="'SUPPORT_TEAM.ADD_BUTTON' | translate" icon="pi-plus" variant="primary" customClass="shrink-0" (onClick)="showAddModal = true"></app-button>
   </div>
 
   <!-- Filters + search -->
@@ -89,10 +87,9 @@
             </div>
           </td>
           <td class="text-right">
-            <button (click)="deleteUser(user)"
-                    class="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded transition-colors">
-              <i class="pi pi-trash text-xs"></i>
-            </button>
+            <app-button icon="pi-trash" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.DELETE' | translate"
+                        customClass="!text-slate-400 hover:!text-red-600 hover:!bg-red-50 dark:hover:!bg-red-900/30"
+                        (onClick)="deleteUser(user)"></app-button>
           </td>
         </tr>
 
@@ -101,7 +98,7 @@
             <div class="w-14 h-14 rounded-full bg-slate-50 dark:bg-slate-800/50 flex items-center justify-center mx-auto mb-3">
               <i class="pi pi-headphones text-xl text-slate-400"></i>
             </div>
-            <p class="text-sm font-bold text-slate-700 dark:text-slate-300">{{ 'SUPPORT_TEAM.EMPTY.TITLE' | translate }}</p>
+            <p class="detail-value">{{ 'SUPPORT_TEAM.EMPTY.TITLE' | translate }}</p>
             <p class="text-xs text-slate-400 mt-1">{{ state.searchQuery ? ('SUPPORT_TEAM.EMPTY.NO_MATCH' | translate) : ('SUPPORT_TEAM.EMPTY.NO_AGENTS' | translate) }}</p>
           </td>
         </tr>

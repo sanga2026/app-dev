@@ -24,6 +24,7 @@ import { CountUpDirective } from '../../shared/directives/count-up.directive';
 import { formatCurrencyExact } from '../../shared/utils/format.util';
 import { timeAgo } from '../../shared/utils/format.util';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-dashboard',
@@ -31,7 +32,7 @@ import { readListFilters, writeListFilters } from '../../core/utils/list-filter-
   imports: [
     CommonModule, FormsModule, RouterModule, DatePipe, TranslateModule, TooltipModule,
     TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent,
-    BankFilterComponent, BranchFilterComponent, CountUpDirective,
+    BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.component.html',

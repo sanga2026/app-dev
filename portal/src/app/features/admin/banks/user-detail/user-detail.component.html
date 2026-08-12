@@ -36,6 +36,7 @@
                          bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">
               {{ user.username || 'N/A' }}
             </span>
+            <app-copy-button *ngIf="user.username" [value]="user.username" [label]="'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate"></app-copy-button>
           </div>
         </div>
       </div>

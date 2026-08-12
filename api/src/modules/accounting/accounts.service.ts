@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository, MoreThanOrEqual } from 'typeorm';
-import { AccountEntity, AccountStatus } from './entities/account.entity';
+import { AccountEntity, AccountStatus, AccountType } from './entities/account.entity';
 import {
   TransactionEntity,
   TransactionChannel,
@@ -145,6 +145,12 @@ export class AccountsService {
         compoundingFreq: string | null;
       } | null;
       loanApplicationId?: string;
+      loanNumber?: string | null;
+      loanProductName?: string | null;
+      loanAmount?: number | null;
+      disbursedAmount?: number | null;
+      disbursedAt?: Date | null;
+      emiAmount?: number | null;
       principalOutstanding?: number;
       interestOutstanding?: number;
       totalOutstanding?: number;
@@ -157,6 +163,13 @@ export class AccountsService {
       foreclosureChargePercent?: number | null;
       isOverdue?: boolean;
       accrualTimingMode?: string | null; // loans only — deposits already carry this as a real column on `account` itself
+      // Small { id, accountNumber, status } summaries (never a bare uuid) so
+      // the frontend can render a real, informative link straight away
+      // instead of a mystery "View Account" button — same shape the
+      // loan-detail endpoint's `linkedDeposit` already uses.
+      shareAccount?: { id: string; accountNumber: string; status: string } | null;
+      linkedDepositAccount?: { id: string; accountNumber: string; status: string; currentBalance: number; lienAmount: number } | null;
+      disbursementAccount?: { id: string; accountNumber: string; status: string } | null;
     }
   > {
     let extras: any = {};
@@ -205,6 +218,12 @@ export class AccountsService {
       const accrual = computeAccrual(loan, new Date());
       const principalOutstanding = Number(loan.principalOutstanding);
       extras.loanApplicationId = loan.id;
+      extras.loanNumber = loan.loanNumber ?? null;
+      extras.loanProductName = loanProduct?.productName ?? null;
+      extras.loanAmount = loan.loanAmount != null ? Number(loan.loanAmount) : null;
+      extras.disbursedAmount = loan.disbursedAmount != null ? Number(loan.disbursedAmount) : null;
+      extras.disbursedAt = loan.disbursedAt;
+      extras.emiAmount = loan.emiAmount != null ? Number(loan.emiAmount) : null;
       extras.principalOutstanding = principalOutstanding;
       extras.interestOutstanding = accrual.newInterestOutstanding;
       extras.totalOutstanding = Number(
@@ -225,6 +244,51 @@ export class AccountsService {
       extras.isOverdue =
         !!loan.dueDate &&
         new Date().getTime() > new Date(loan.dueDate).getTime();
+
+      // Small { id, accountNumber, status } summaries for every account this
+      // loan is linked to — lets the frontend render a real "View Account"
+      // link with the actual account number, not just a bare uuid it has to
+      // guess how to label.
+      const accountRepo = this.dataSource.getRepository(AccountEntity);
+      const [shareAcct, disbAcctStored, linkedDep] = await Promise.all([
+        loan.shareAccountId
+          ? accountRepo.findOne({ where: { id: loan.shareAccountId } })
+          : Promise.resolve(null),
+        loan.disbursementAccountId
+          ? accountRepo.findOne({ where: { id: loan.disbursementAccountId } })
+          : Promise.resolve(null),
+        loan.linkedDepositAccountId
+          ? accountRepo.findOne({ where: { id: loan.linkedDepositAccountId } })
+          : Promise.resolve(null),
+      ]);
+      // disbursementAccountId is only ever set going forward (see
+      // maker-checker.service.ts's recordDisbursement()) — a loan disbursed
+      // before that column existed has it stored as null forever, since
+      // there's no reliable way to backdate it. Rather than leave the
+      // Linked Accounts link permanently missing for every pre-existing
+      // loan, best-effort reconstruct it for DISPLAY ONLY using the exact
+      // same "customer's active SAVINGS wallet in this bank" rule the
+      // disbursement flow itself uses — this never writes back to the
+      // loan row, so a customer who's since closed/replaced that wallet
+      // just shows nothing again, same as before.
+      const disbAcct = disbAcctStored ?? (await accountRepo.findOne({
+        where: { customerId: loan.customerId, bankId: loan.bankId, accountType: AccountType.SAVINGS, status: AccountStatus.ACTIVE },
+      }));
+      extras.shareAccount = shareAcct
+        ? { id: shareAcct.id, accountNumber: shareAcct.accountNumber, status: shareAcct.status }
+        : null;
+      extras.disbursementAccount = disbAcct
+        ? { id: disbAcct.id, accountNumber: disbAcct.accountNumber, status: disbAcct.status }
+        : null;
+      extras.linkedDepositAccount = linkedDep
+        ? {
+            id: linkedDep.id,
+            accountNumber: linkedDep.accountNumber,
+            status: linkedDep.status,
+            currentBalance: Number(linkedDep.currentBalance),
+            lienAmount: Number(linkedDep.lienAmount),
+          }
+        : null;
     }
 
     return { ...account, ...extras };
@@ -435,6 +499,7 @@ export class AccountsService {
       offset: number;
       dateFrom?: string;
       dateTo?: string;
+      search?: string;
     },
   ): Promise<{ data: TransactionEntity[]; total: number }> {
     await this.findOneForBranch(bankId, branchId, accountId, user);
@@ -453,6 +518,13 @@ export class AccountsService {
       });
     if (filters.dateTo)
       query.andWhere('txn.createdAt < :dateTo', { dateTo: filters.dateTo });
+    if (filters.search) {
+      const term = `%${filters.search.trim()}%`;
+      query.andWhere(
+        `(txn.transactionNumber ILIKE :term OR txn.note ILIKE :term OR txn.reference ILIKE :term)`,
+        { term },
+      );
+    }
 
     const [data, total] = await query
       .orderBy('txn.createdAt', 'DESC')

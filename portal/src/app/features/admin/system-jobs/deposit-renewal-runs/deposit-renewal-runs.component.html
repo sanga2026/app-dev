@@ -1,16 +1,14 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
-  <div class="mb-6">
-    <button type="button" (click)="goBack()" class="flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-primary-600 dark:hover:text-primary-400 transition-colors mb-3">
-      <i class="pi pi-arrow-left text-xs"></i> {{ 'DEPOSIT_RENEWAL_RUNS.BACK' | translate }}
-    </button>
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
+  <div class="mb-6 animate-fade-in-up">
+    <app-button (onClick)="goBack()" icon="pi-arrow-left" [label]="'DEPOSIT_RENEWAL_RUNS.BACK' | translate" variant="ghost" size="sm" customClass="mb-3"></app-button>
     <h1 class="page-title">{{ 'DEPOSIT_RENEWAL_RUNS.TITLE' | translate }}</h1>
     <p class="text-sm text-slate-400 mt-1">{{ 'DEPOSIT_RENEWAL_RUNS.SUBTITLE' | translate }}</p>
   </div>
 
-  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div>
       <div class="flex items-center justify-between mb-2">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'DEPOSIT_RENEWAL_RUNS.FILTER_RUNS' | translate }}</p>
+        <p class="field-label">{{ 'DEPOSIT_RENEWAL_RUNS.FILTER_RUNS' | translate }}</p>
         <button *ngIf="hasActiveRenewalFilters()" type="button" (click)="clearRenewalFilters()"
                 class="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400
                        hover:text-primary-600 dark:hover:text-primary-400 transition-all">
@@ -40,7 +38,7 @@
 
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
       <div class="flex items-center justify-between mb-2">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'DEPOSIT_RENEWAL_RUNS.RECENT_RUNS' | translate }}</p>
+        <p class="field-label">{{ 'DEPOSIT_RENEWAL_RUNS.RECENT_RUNS' | translate }}</p>
         <app-record-count [loaded]="renewalRuns.length" [total]="renewalRunsTotal"></app-record-count>
       </div>
 
@@ -91,21 +89,18 @@
 </div>
 
 <!-- Renewal run detail — same structural pattern as interest-crediting's. -->
-<div *ngIf="loadingRenewalRunDetail || selectedRenewalRun" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" (click)="closeRenewalRunDetail()">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700
-              w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden" (click)="$event.stopPropagation()">
+<app-modal-shell [visible]="loadingRenewalRunDetail || !!selectedRenewalRun" size="lg" (dismissed)="closeRenewalRunDetail()">
+  <ng-container *ngIf="loadingRenewalRunDetail || selectedRenewalRun">
 
-    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+    <div class="flex items-center justify-between">
       <div class="min-w-0">
         <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.TITLE' | translate }}</p>
         <p class="text-xs text-slate-400" *ngIf="selectedRenewalRun">{{ selectedRenewalRun.runAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
       </div>
-      <button type="button" (click)="closeRenewalRunDetail()" class="text-slate-400 hover:text-red-500 transition-colors">
-        <i class="pi pi-times text-sm"></i>
-      </button>
+      <app-button (onClick)="closeRenewalRunDetail()" icon="pi-times" [iconOnly]="true" [ariaLabel]="'COMMON.CLOSE' | translate" label="" variant="ghost" size="sm"></app-button>
     </div>
 
-    <div class="overflow-y-auto flex-1 p-5 space-y-5">
+    <div class="space-y-5">
       <div *ngIf="loadingRenewalRunDetail" class="flex items-center justify-center gap-2 py-10 text-slate-400 text-sm">
         <i class="pi pi-spin pi-spinner"></i> {{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.LOADING' | translate }}
       </div>
@@ -113,7 +108,7 @@
       <ng-container *ngIf="!loadingRenewalRunDetail && selectedRenewalRun">
         <div class="rounded-xl bg-blue-50 dark:bg-blue-900/20 p-3">
           <p class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.DEPOSITS_RENEWED' | translate }}</p>
-          <p class="text-lg font-bold text-slate-900 dark:text-white mt-1">
+          <p class="stat-value mt-1">
             {{ selectedRenewalRun.accountsRenewed }}<span class="text-xs font-medium text-slate-400">/{{ selectedRenewalRun.maturedAccountsChecked }} {{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.MATURED_CHECKED' | translate }}</span>
           </p>
           <p class="text-xs font-mono text-blue-700 dark:text-blue-400">₹{{ selectedRenewalRun.totalInterestRealized | number:'1.2-2' }} {{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.INTEREST_REALIZED' | translate }}</p>
@@ -125,7 +120,7 @@
 
         <div *ngIf="selectedRenewalRun.details?.length">
           <div class="flex items-center justify-between mb-2">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.DEPOSITS_RENEWED' | translate }}</p>
+            <p class="field-label">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.DEPOSITS_RENEWED' | translate }}</p>
             <p class="text-[10px] text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.TOTAL_COUNT' | translate:{ count: selectedRenewalRun.details.length } }}</p>
           </div>
           <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
@@ -136,7 +131,7 @@
               </div>
               <p class="text-slate-400 truncate mt-0.5">{{ d.customerName || '—' }}</p>
               <div class="flex flex-wrap gap-x-4 gap-y-0.5 mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                <span><span class="text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.TYPE' | translate }}</span> {{ d.accountType }}</span>
+                <span><span class="text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.TYPE' | translate }}</span> {{ accountTypeLabel(d.accountType) }}</span>
                 <span><span class="text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.RATE' | translate }}</span> {{ d.oldInterestRate ?? '—' }}% → {{ d.newInterestRate }}%</span>
                 <span><span class="text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.MATURITY' | translate }}</span> {{ d.oldMaturityDate }} → {{ d.newMaturityDate }}</span>
                 <span><span class="text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.NEW_BALANCE' | translate }}</span> ₹{{ d.balanceAfter | number:'1.2-2' }}</span>
@@ -144,15 +139,11 @@
             </div>
           </div>
           <div *ngIf="renewalDetailsTotalPages > 1" class="flex items-center justify-between mt-2">
-            <button type="button" (click)="prevRenewalDetailsPage()" [disabled]="renewalDetailPage === 0"
-                    class="text-[11px] font-semibold text-primary-600 disabled:text-slate-300 disabled:cursor-not-allowed flex items-center gap-1">
-              <i class="pi pi-chevron-left text-[9px]"></i> {{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.PREV' | translate }}
-            </button>
+            <app-button (onClick)="prevRenewalDetailsPage()" [disabled]="renewalDetailPage === 0"
+                        icon="pi-chevron-left" [label]="'DEPOSIT_RENEWAL_RUNS.DETAIL.PREV' | translate" variant="ghost" size="sm"></app-button>
             <span class="text-[10px] text-slate-400">{{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.PAGE_OF' | translate:{ current: renewalDetailPage + 1, total: renewalDetailsTotalPages } }}</span>
-            <button type="button" (click)="nextRenewalDetailsPage()" [disabled]="renewalDetailPage >= renewalDetailsTotalPages - 1"
-                    class="text-[11px] font-semibold text-primary-600 disabled:text-slate-300 disabled:cursor-not-allowed flex items-center gap-1">
-              {{ 'DEPOSIT_RENEWAL_RUNS.DETAIL.NEXT' | translate }} <i class="pi pi-chevron-right text-[9px]"></i>
-            </button>
+            <app-button (onClick)="nextRenewalDetailsPage()" [disabled]="renewalDetailPage >= renewalDetailsTotalPages - 1"
+                        icon="pi-chevron-right" iconPos="right" [label]="'DEPOSIT_RENEWAL_RUNS.DETAIL.NEXT' | translate" variant="ghost" size="sm"></app-button>
           </div>
         </div>
 
@@ -169,5 +160,5 @@
         </div>
       </ng-container>
     </div>
-  </div>
-</div>
+  </ng-container>
+</app-modal-shell>

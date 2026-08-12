@@ -305,6 +305,20 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   @Column({ type: 'uuid', nullable: true })
   linkedDepositAccountId: string | null;
 
+  // The SAVINGS account the disbursement's net proceeds (disbursedAmount
+  // minus processingFee minus shareCredit) were actually credited into —
+  // set once, at disbursement time, from whichever account
+  // recordDisbursement() resolved as "the customer's active SAVINGS
+  // wallet" (see maker-checker.service.ts). Before this field existed,
+  // that account could only be found again via a live "customer's
+  // currently-active SAVINGS account" lookup, which silently stops
+  // pointing at the original account if the customer later opens a new
+  // one or the original one is closed. Null for a loan disbursed before
+  // this field was added, or one with no positive net-to-wallet amount
+  // (fee + share-credit consumed the entire disbursed amount).
+  @Column({ type: 'uuid', nullable: true })
+  disbursementAccountId: string | null;
+
   // --- 4. WORKFLOW STATUS ---
   // CLOSED is set by MakerCheckerService.settleLoan() (FULL mode only) once
   // principal + interest are both fully paid off and the linked account is

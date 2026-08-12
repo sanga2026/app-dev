@@ -4,7 +4,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div>
       <h2 class="section-title">{{ 'BANK_DETAIL.GENERAL.CORP_IDENTITY' | translate }}</h2>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.GENERAL.CONTACT_INFO' | translate }}</p>
+      <p class="page-subtitle">{{ 'BANK_DETAIL.GENERAL.CONTACT_INFO' | translate }}</p>
     </div>
     <div class="flex items-center gap-2 shrink-0">
       <!-- Delete only ever makes sense for a DRAFT bank with nothing built
@@ -183,7 +183,7 @@
           <p class="field-label">{{ 'BANK_DETAIL.GENERAL.BASE_CURRENCY' | translate }}</p>
           <div class="flex items-center gap-2">
             <i class="pi pi-dollar text-xs text-slate-400 shrink-0"></i>
-            <p class="text-sm font-mono font-bold text-slate-800 dark:text-slate-200">{{ bank.baseCurrency }}</p>
+            <p class="detail-value font-mono">{{ bank.baseCurrency }}</p>
           </div>
         </div>
 

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { BankFilterComponent } from '../../../../shared/components/ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../../../shared/components/ui/branch-filter/branch-filter.component';
@@ -11,6 +11,9 @@ import { InfiniteScrollDirective } from '../../../../shared/directives/infinite-
 import { RecordCountComponent } from '../../../../shared/components/ui/record-count/record-count.component';
 import { AuthService } from '../../../auth/auth.service';
 import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { accountTypeLabel } from '../../../../shared/constants/account-type-options.constant';
 
 /**
  * Recent-runs history + filters + line-item drill-down for the Automatic
@@ -20,7 +23,7 @@ import { GlobalSettingsService } from '../../../../core/services/global-settings
 @Component({
   selector: 'app-deposit-renewal-runs',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, RecordCountComponent, ButtonComponent, ModalShellComponent],
   templateUrl: './deposit-renewal-runs.component.html',
 })
 export class DepositRenewalRunsComponent implements OnInit {
@@ -30,6 +33,12 @@ export class DepositRenewalRunsComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly globalSettings = inject(GlobalSettingsService);
+  private readonly translate = inject(TranslateService);
+
+  /** "FIXED_DEPOSIT" -> "Fixed Deposit" — same translated vocabulary the
+   * account-detail page uses, so a renewal-run line item reads like the rest
+   * of the app rather than showing the raw backend enum. */
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
 
   readonly ownBankId: string | null = this.authService.getUserProfile()?.bankId ?? null;
   readonly isPlatformTier = !this.ownBankId;

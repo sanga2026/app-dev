@@ -10,6 +10,7 @@ import { TicketsService, Ticket, TicketComment, TicketStatus, SupportAgentWorklo
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
 import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 
 // Reuses TICKETS_LIST.STATUSES.* — the exact same status set the list page's
 // filter pills already use (minus 'ALL', not relevant here).
@@ -24,7 +25,7 @@ const STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
 @Component({
   selector: 'app-ticket-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, AttachmentPickerComponent, BackButtonComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, AttachmentPickerComponent, BackButtonComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ticket-detail.component.html',
 })

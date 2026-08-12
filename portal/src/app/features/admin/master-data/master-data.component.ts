@@ -7,7 +7,6 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
@@ -17,6 +16,8 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 const CATEGORIES = ['IDENTITY', 'ADDRESS', 'BUSINESS', 'INCOME'];
 
@@ -25,8 +26,8 @@ const CATEGORIES = ['IDENTITY', 'ADDRESS', 'BUSINESS', 'INCOME'];
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TitleCasePipe, TranslateModule,
-    DialogModule, HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
-    InfiniteScrollDirective, SearchSelectComponent,
+    HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
+    InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -26,7 +26,7 @@
             <i class="pi pi-sitemap text-primary-600 dark:text-primary-400 text-base"></i>
           </div>
           <div>
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white leading-none">
+            <h3 class="modal-title leading-none">
               {{ 'BANK_DETAIL.BRANCH_MODAL.TITLE' | translate }}
             </h3>
             <p class="text-[11px] text-slate-400 mt-0.5">
@@ -34,11 +34,7 @@
             </p>
           </div>
         </div>
-        <button type="button" (click)="closeModal()"
-                class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700
-                       dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-          <i class="pi pi-times text-sm"></i>
-        </button>
+        <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeModal()"></app-button>
       </div>
 
       <!-- API error banner — outside the scrollable body so it's visible
@@ -344,7 +340,7 @@
                       {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
                     </div>
                     <div class="flex-1 min-w-0">
-                      <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <p class="detail-value truncate">
                         {{ u.firstName }} {{ u.middleName ? u.middleName + ' ' : '' }}{{ u.lastName }}
                       </p>
                       <p class="text-[10px] text-slate-400 flex items-center gap-1.5">
@@ -438,10 +434,7 @@
       <!-- Footer -->
       <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800
                   bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between shrink-0">
-        <button type="button" (click)="prevStep()" [disabled]="currentStep === 0"
-                class="btn-secondary px-4 py-2 text-sm gap-1.5 disabled:opacity-40">
-          <i class="pi pi-chevron-left text-xs"></i> {{ 'COMMON.ACTIONS.BACK' | translate }}
-        </button>
+        <app-button [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-chevron-left" variant="secondary" [disabled]="currentStep === 0" (onClick)="prevStep()"></app-button>
 
         <!-- Step dots -->
         <div class="flex items-center gap-1.5">
@@ -455,17 +448,11 @@
         </div>
 
         <ng-container *ngIf="!isLastStep">
-          <button type="button" (click)="nextStep()" class="btn-primary px-5 py-2 text-sm gap-1.5">
-            {{ 'COMMON.ACTIONS.NEXT' | translate }} <i class="pi pi-chevron-right text-xs"></i>
-          </button>
+          <app-button [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" variant="primary" (onClick)="nextStep()"></app-button>
         </ng-container>
         <ng-container *ngIf="isLastStep">
-          <button type="button" (click)="submitBranch()" [disabled]="isSubmitting"
-                  class="btn-primary px-5 py-2 text-sm gap-2">
-            <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
-            <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
-            {{ (isSubmitting ? 'BANK_DETAIL.BRANCH_MODAL.FOOTER.PROVISIONING' : 'BANK_DETAIL.BRANCH_MODAL.FOOTER.FINALIZE') | translate }}
-          </button>
+          <app-button [label]="(isSubmitting ? 'BANK_DETAIL.BRANCH_MODAL.FOOTER.PROVISIONING' : 'BANK_DETAIL.BRANCH_MODAL.FOOTER.FINALIZE') | translate"
+                      icon="pi-check" variant="primary" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitBranch()"></app-button>
         </ng-container>
       </div>
     </div>

@@ -3,7 +3,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div>
       <h2 class="section-title">{{ 'BANK_DETAIL.SUBSCRIPTION.TITLE' | translate }}</h2>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.SUBSCRIPTION.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'BANK_DETAIL.SUBSCRIPTION.SUBTITLE' | translate }}</p>
     </div>
     <!-- Plan changes are platform-only (billing decision, not a tenant
          self-service setting) — see BanksController.updateSubscription().
@@ -29,7 +29,7 @@
     <!-- Plan + calculated charge -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <div class="card p-5">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CURRENT_PLAN' | translate }}</p>
+        <p class="field-label">{{ 'BANK_DETAIL.SUBSCRIPTION.CURRENT_PLAN' | translate }}</p>
         <div class="flex items-center gap-1.5 flex-wrap">
           <span class="badge text-xs"
             [ngClass]="{ 'badge-gray': d.subscription.plan.code === 'SILVER', 'badge-amber': d.subscription.plan.code === 'GOLD', 'badge-purple': d.subscription.plan.code === 'PLATINUM' }">
@@ -56,8 +56,8 @@
       </div>
 
       <div class="card p-5">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.BASE_FEE' | translate }}</p>
-        <p class="text-lg font-bold text-slate-900 dark:text-white">₹{{ d.charge.base | number }}
+        <p class="field-label">{{ 'BANK_DETAIL.SUBSCRIPTION.BASE_FEE' | translate }}</p>
+        <p class="stat-value">₹{{ d.charge.base | number }}
           <span class="text-xs font-medium text-slate-400">/{{ d.charge.cycleMonths }}{{ 'BANK_DETAIL.SUBSCRIPTION.MONTH_ABBR' | translate }}</span>
         </p>
         <p *ngIf="d.charge.discountAmount > 0" class="text-[11px] text-emerald-500 mt-1">
@@ -67,7 +67,7 @@
 
       <div class="card p-5 border-2 border-primary-100 dark:border-primary-900/40">
         <p class="text-[10px] font-bold text-primary-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.TOTAL_CHARGE' | translate }}</p>
-        <p class="text-lg font-bold text-primary-600 dark:text-primary-400">₹{{ d.charge.total | number }}
+        <p class="stat-value text-primary-600 dark:text-primary-400">₹{{ d.charge.total | number }}
           <span class="text-xs font-medium text-slate-400">/{{ d.charge.cycleMonths }}{{ 'BANK_DETAIL.SUBSCRIPTION.MONTH_ABBR' | translate }}</span>
         </p>
         <p *ngIf="d.charge.overage > 0" class="text-[11px] text-amber-500 mt-1">
@@ -109,16 +109,16 @@
       </h3>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.CHARGED_SO_FAR' | translate }}</p>
-          <p class="text-lg font-bold text-slate-900 dark:text-white">{{ formatCurrency(bp.chargedSoFar) }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.SUBSCRIPTION.CHARGED_SO_FAR' | translate }}</p>
+          <p class="stat-value">{{ formatCurrency(bp.chargedSoFar) }}</p>
         </div>
         <div>
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PROJECTED_TOTAL' | translate }}</p>
-          <p class="text-lg font-bold text-slate-700 dark:text-slate-300">{{ formatCurrency(bp.projectedTotal) }}</p>
+          <p class="field-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PROJECTED_TOTAL' | translate }}</p>
+          <p class="stat-value text-slate-700 dark:text-slate-300">{{ formatCurrency(bp.projectedTotal) }}</p>
         </div>
         <div>
           <p class="text-[10px] font-bold text-amber-500 uppercase tracking-widest mb-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PENDING' | translate }}</p>
-          <p class="text-lg font-bold text-amber-500">{{ formatCurrency(bp.pendingAdditional) }}</p>
+          <p class="stat-value text-amber-500">{{ formatCurrency(bp.pendingAdditional) }}</p>
         </div>
       </div>
       <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -346,7 +346,7 @@
       [class.dark:border-slate-700]="selectedPlanId !== p.id">
       <span class="flex items-center gap-2">
         <input type="radio" name="plan" [value]="p.id" [checked]="selectedPlanId === p.id" (change)="selectedPlanId = p.id" />
-        <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ p.name }}</span>
+        <span class="detail-value">{{ p.name }}</span>
         <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
               [ngClass]="{
                 'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': p.billingModel === 'TIERED',

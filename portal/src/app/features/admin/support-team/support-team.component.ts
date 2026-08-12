@@ -17,13 +17,14 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
 import { ActivatedRoute, Router } from '@angular/router';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-support-team',
   standalone: true,
   imports: [
     CommonModule, FormsModule, TranslateModule,
-    AddSupportStaffModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent,
+    AddSupportStaffModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, InfiniteScrollDirective, RecordCountComponent, SearchSelectComponent, ButtonComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

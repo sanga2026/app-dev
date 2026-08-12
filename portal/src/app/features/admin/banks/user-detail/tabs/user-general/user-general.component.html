@@ -9,37 +9,22 @@
 
     <div class="flex items-center gap-2 shrink-0">
       <ng-container *appHasPermission="['users', 'changepassword']">
-        <button *ngIf="!isEditing" type="button" (click)="openResetPasswordModal()"
-                class="btn-secondary px-4 py-2 text-sm gap-1.5">
-          <i class="pi pi-key text-xs"></i>
-          {{ 'USER_DETAIL.GENERAL.RESET_PASSWORD_BTN' | translate }}
-        </button>
+        <app-button *ngIf="!isEditing" variant="secondary" icon="pi-key" size="sm"
+                    [label]="'USER_DETAIL.GENERAL.RESET_PASSWORD_BTN' | translate" (onClick)="openResetPasswordModal()"></app-button>
       </ng-container>
 
       <ng-container *appHasPermission="['users', 'delete']">
-        <button *ngIf="!isEditing" type="button" (click)="confirmDelete()"
-                class="btn-danger px-4 py-2 text-sm gap-1.5">
-          <i class="pi pi-trash text-xs"></i>
-          {{ 'COMMON.ACTIONS.DELETE' | translate }}
-        </button>
+        <app-button *ngIf="!isEditing" variant="danger-light" icon="pi-trash" size="sm"
+                    [label]="'COMMON.ACTIONS.DELETE' | translate" (onClick)="confirmDelete()"></app-button>
       </ng-container>
 
       <ng-container *appHasPermission="['users', 'update']">
-        <button *ngIf="!isEditing" type="button" (click)="toggleEditMode()"
-                class="btn-primary px-4 py-2 text-sm gap-1.5">
-          <i class="pi pi-pencil text-xs"></i>
-          {{ 'COMMON.ACTIONS.EDIT' | translate }}
-        </button>
-        <button *ngIf="isEditing" type="button" (click)="cancelEditMode()"
-                [disabled]="isSaving" class="btn-secondary px-4 py-2 text-sm">
-          {{ 'COMMON.ACTIONS.CANCEL' | translate }}
-        </button>
-        <button *ngIf="isEditing" type="button" (click)="saveDetails()"
-                [disabled]="isSaving" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i *ngIf="isSaving" class="pi pi-spin pi-spinner text-xs"></i>
-          <i *ngIf="!isSaving" class="pi pi-check text-xs"></i>
-          {{ 'COMMON.ACTIONS.SAVE' | translate }}
-        </button>
+        <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil" size="sm"
+                    [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditMode()"></app-button>
+        <app-button *ngIf="isEditing" variant="secondary" size="sm"
+                    [label]="'COMMON.ACTIONS.CANCEL' | translate" [disabled]="isSaving" (onClick)="cancelEditMode()"></app-button>
+        <app-button *ngIf="isEditing" variant="primary" icon="pi-check" size="sm"
+                    [label]="'COMMON.ACTIONS.SAVE' | translate" [loading]="isSaving" [disabled]="isSaving" (onClick)="saveDetails()"></app-button>
       </ng-container>
     </div>
   </div>
@@ -49,7 +34,7 @@
     <div class="card-header">
       <div class="flex items-center gap-2">
         <i class="pi pi-id-card text-primary-500 text-base"></i>
-        <span class="text-sm font-bold text-slate-800 dark:text-slate-100">
+        <span class="detail-value">
           {{ 'USER_DETAIL.GENERAL.SECTION_TITLE' | translate }}
         </span>
       </div>
@@ -61,35 +46,35 @@
       <div *ngIf="!isEditing" class="grid grid-cols-2 md:grid-cols-4 gap-6">
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate }}
           </p>
-          <p class="text-sm font-bold text-slate-900 dark:text-slate-200 font-mono inline-flex items-center gap-1.5">
+          <p class="detail-value font-mono inline-flex items-center gap-1.5">
             {{ user?.username || ('COMMON.NOT_AVAILABLE' | translate) }}
             <app-copy-button *ngIf="user?.username" [value]="user.username" [label]="'USER_DETAIL.GENERAL.USERNAME_LABEL' | translate"></app-copy-button>
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'COMMON.FORM.EMAIL' | translate }}
           </p>
-          <p class="text-sm font-semibold text-slate-900 dark:text-slate-200">
+          <p class="detail-value">
             {{ user?.email || ('COMMON.NOT_AVAILABLE' | translate) }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'COMMON.FORM.PHONE' | translate }}
           </p>
-          <p class="text-sm font-semibold text-slate-900 dark:text-slate-200 font-mono">
+          <p class="detail-value font-mono">
             {{ user?.phoneNumber || user?.phone || ('COMMON.NOT_AVAILABLE' | translate) }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.SECURITY_ROLE' | translate }}
           </p>
           <div class="flex items-center gap-2">
@@ -102,23 +87,23 @@
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.HIERARCHY_LEVEL' | translate }}
           </p>
           <span class="badge badge-blue">{{ hierarchyLevelLabel(user?.hierarchyLevel) }}</span>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.LANGUAGE_LABEL' | translate }}
           </p>
-          <p class="text-sm font-semibold text-slate-900 dark:text-slate-200">
+          <p class="detail-value">
             {{ languageLabel(user?.preferences?.language) }}
           </p>
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.REPORTS_TO' | translate }}
           </p>
           <span *ngIf="user?.reportsToUser" class="badge badge-purple">
@@ -128,7 +113,7 @@
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.LOAN_APPROVER' | translate }}
           </p>
           <span class="badge" [class.badge-green]="user?.isLoanApprover" [class.badge-gray]="!user?.isLoanApprover">
@@ -138,7 +123,7 @@
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.KYC_APPROVER' | translate }}
           </p>
           <span class="badge" [class.badge-green]="user?.isKycApprover" [class.badge-gray]="!user?.isKycApprover">
@@ -148,7 +133,7 @@
         </div>
 
         <div>
-          <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1.5">
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.IS_MANAGER' | translate }}
           </p>
           <span class="badge" [class.badge-green]="user?.isManager" [class.badge-gray]="!user?.isManager">
@@ -275,7 +260,7 @@
                         [class.text-purple-700]="!role.isSystemRole">
                     {{ (role.isSystemRole ? 'USER_DETAIL.GENERAL.ROLE_SYSTEM' : 'USER_DETAIL.GENERAL.ROLE_CUSTOM') | translate }}
                   </span>
-                  <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ role.name }}</span>
+                  <span class="detail-value">{{ role.name }}</span>
                 </div>
               </ng-template>
 
@@ -289,7 +274,7 @@
                        [class.pi-lock-open]="!role.isSystemRole" [class.text-purple-600]="!role.isSystemRole"></i>
                   </div>
                   <div class="flex-1 min-w-0">
-                    <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{{ role.name }}</p>
+                    <p class="detail-value truncate">{{ role.name }}</p>
                   </div>
                   <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
                         [class.bg-blue-100]="role.isSystemRole" [class.text-blue-600]="role.isSystemRole"
@@ -422,7 +407,7 @@
                   {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
                 </div>
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ u.firstName }} {{ u.lastName }}</p>
+                  <p class="detail-value truncate">{{ u.firstName }} {{ u.lastName }}</p>
                   <p class="text-[10px] text-slate-400">{{ u.role?.name || (roleTypeLabel(u.roleType) | translate) }}</p>
                 </div>
               </button>
@@ -444,73 +429,59 @@
 </div>
 
 <!-- ── Reset Password Dialog ─────────────────────────────────── -->
-<p-dialog [(visible)]="showResetPasswordModal" appendTo="body" [modal]="true"
-          [style]="{ width: '480px' }" [showHeader]="false"
-          contentStyleClass="p-0 bg-transparent">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 border border-slate-200 dark:border-slate-700 animate-scale-in">
+<app-modal-shell [visible]="showResetPasswordModal" (visibleChange)="showResetPasswordModal = $event" [dismissible]="!isResettingPassword">
+  <ng-container *ngIf="showResetPasswordModal">
     <div class="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-4">
       <i class="pi pi-key text-3xl text-amber-500"></i>
     </div>
-    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">{{ 'USER_DETAIL.RESET_MODAL.TITLE' | translate }}</h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+    <h3 class="modal-title mb-2 text-center">{{ 'USER_DETAIL.RESET_MODAL.TITLE' | translate }}</h3>
+    <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed text-center">
       {{ 'USER_DETAIL.RESET_MODAL.MESSAGE' | translate }} <span class="font-semibold text-slate-800 dark:text-slate-200">{{ user?.firstName }} {{ user?.lastName }}</span>.
       <span *ngIf="user?.isLocked" class="block mt-2 text-amber-600 dark:text-amber-400 font-medium">
         <i class="pi pi-lock text-xs mr-1"></i>{{ 'USER_DETAIL.RESET_MODAL.WILL_UNLOCK' | translate }}
       </span>
     </p>
 
-    <div *ngIf="generatedTemporaryPassword" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-900/20 p-4 mb-4">
+    <div *ngIf="generatedTemporaryPassword" class="rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-900/20 p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">{{ 'USER_DETAIL.RESET_MODAL.TEMP_PASSWORD_LABEL' | translate }}</p>
       <p class="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300 break-all">{{ generatedTemporaryPassword }}</p>
     </div>
 
-    <div class="flex gap-3">
-      <button type="button" (click)="showResetPasswordModal = false"
-              class="btn-secondary flex-1 py-2.5">
-        {{ (generatedTemporaryPassword ? 'COMMON.CLOSE' : 'COMMON.ACTIONS.CANCEL') | translate }}
-      </button>
-      <button *ngIf="!generatedTemporaryPassword" type="button" (click)="resetPassword()"
-              [disabled]="isResettingPassword" class="btn-primary flex-1 py-2.5 gap-2">
-        <i *ngIf="isResettingPassword" class="pi pi-spin pi-spinner text-xs"></i>
-        <i *ngIf="!isResettingPassword" class="pi pi-key text-xs"></i>
-        {{ 'USER_DETAIL.RESET_MODAL.GENERATE_BTN' | translate }}
-      </button>
+    <div class="flex gap-3 pt-2">
+      <app-button [label]="(generatedTemporaryPassword ? 'COMMON.CLOSE' : 'COMMON.ACTIONS.CANCEL') | translate"
+                  variant="secondary" [fullWidth]="true" (onClick)="showResetPasswordModal = false"></app-button>
+      <app-button *ngIf="!generatedTemporaryPassword" [label]="'USER_DETAIL.RESET_MODAL.GENERATE_BTN' | translate"
+                  icon="pi-key" variant="primary" [fullWidth]="true" [loading]="isResettingPassword" [disabled]="isResettingPassword"
+                  (onClick)="resetPassword()"></app-button>
     </div>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>
 
 <!-- ── Delete Confirmation Dialog ─────────────────────────────── -->
-<p-dialog [(visible)]="showDeleteModal" appendTo="body" [modal]="true"
-          [style]="{ width: '420px' }" [showHeader]="false"
-          contentStyleClass="p-0 bg-transparent">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6
-              border border-slate-200 dark:border-slate-700 text-center animate-scale-in">
-    <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30
-                flex items-center justify-center mx-auto mb-4">
-      <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
+<app-modal-shell [visible]="showDeleteModal" (visibleChange)="showDeleteModal = $event" [dismissible]="!isDeleting">
+  <ng-container *ngIf="showDeleteModal">
+    <div class="text-center">
+      <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30
+                  flex items-center justify-center mx-auto mb-4">
+        <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
+      </div>
+      <h3 class="modal-title mb-2">
+        {{ 'USER_DETAIL.DELETE_MODAL.TITLE' | translate }}
+      </h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+        {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }}
+        <span class="font-bold text-slate-900 dark:text-white">
+          {{ user?.firstName }} {{ user?.lastName }}
+        </span>
+        {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}
+      </p>
     </div>
-    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">
-      {{ 'USER_DETAIL.DELETE_MODAL.TITLE' | translate }}
-    </h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-      {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }}
-      <span class="font-bold text-slate-900 dark:text-white">
-        {{ user?.firstName }} {{ user?.lastName }}
-      </span>
-      {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}
-    </p>
-    <div class="flex gap-3">
-      <button type="button" (click)="showDeleteModal = false"
-              class="btn-secondary flex-1 py-2.5">
-        {{ 'COMMON.ACTIONS.CANCEL' | translate }}
-      </button>
+    <div class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showDeleteModal = false"></app-button>
       <ng-container *appHasPermission="['users', 'delete']">
-        <button type="button" (click)="executeDelete()"
-                [disabled]="isDeleting" class="btn-danger flex-1 py-2.5 gap-2">
-          <i *ngIf="isDeleting" class="pi pi-spin pi-spinner text-xs"></i>
-          {{ 'USER_DETAIL.DELETE_MODAL.BTN_TERMINATE' | translate }}
-        </button>
+        <app-button [label]="'USER_DETAIL.DELETE_MODAL.BTN_TERMINATE' | translate" variant="danger" [fullWidth]="true"
+                    [loading]="isDeleting" [disabled]="isDeleting" (onClick)="executeDelete()"></app-button>
       </ng-container>
     </div>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

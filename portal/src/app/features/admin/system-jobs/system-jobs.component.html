@@ -1,12 +1,12 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
-  <div class="mb-6">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
+  <div class="mb-6 animate-fade-in-up">
     <h1 class="page-title">System Jobs</h1>
     <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">Background automation running across the whole platform — schedules and on-demand runs. View a job's recent-runs history from its card below.</p>
     <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier">Background automation for your bank — schedules and on-demand runs, covering every branch under you. View a job's recent-runs history from its card below.</p>
   </div>
 
   <!-- Feature-excluded: bank tier only, real-time from the login/profile payload -->
-  <div *ngIf="featureExcluded" class="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 shadow-sm p-6 flex items-start gap-3">
+  <div *ngIf="featureExcluded" class="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 shadow-sm p-6 flex items-start gap-3 animate-fade-in-up">
     <i class="pi pi-lock text-amber-500 text-lg mt-0.5"></i>
     <div>
       <p class="text-sm font-bold text-amber-800 dark:text-amber-300">Bank-level job scheduling isn't available for your institution</p>
@@ -18,7 +18,7 @@
   </div>
 
   <!-- ═══════════════════ Interest Crediting job card ═══════════════════ -->
-  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
+  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
       <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30">
         <i class="pi pi-percentage text-white text-lg"></i>
@@ -35,13 +35,9 @@
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <a routerLink="/system-jobs/interest-crediting" class="btn-secondary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-history"></i> View Recent Runs
-        </a>
-        <button (click)="runInterestCreditingNow()" [disabled]="runningInterestJob" class="btn-secondary px-4 py-2 text-sm gap-2 disabled:opacity-50">
-          <i class="pi" [class.pi-spin]="runningInterestJob" [class.pi-spinner]="runningInterestJob" [class.pi-play]="!runningInterestJob"></i>
-          {{ runningInterestJob ? 'Running…' : 'Run Now' }}
-        </button>
+        <app-button routerLink="/system-jobs/interest-crediting" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button (onClick)="runInterestCreditingNow()" [loading]="runningInterestJob" icon="pi-play"
+                    [label]="runningInterestJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
       </div>
     </div>
 
@@ -53,7 +49,7 @@
          admin is done through the modal's Bank parameter and doesn't
          change what this card displays. -->
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Schedule</p>
+      <p class="field-label mb-2">Schedule</p>
 
       <div *ngIf="loadingSchedule" class="text-xs text-slate-400">Loading…</div>
 
@@ -71,19 +67,13 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button (click)="showScheduleModal = true" class="btn-primary px-3 py-2 text-sm gap-1.5">
-            <i class="pi pi-calendar-plus"></i> {{ schedule ? 'Edit Schedule' : 'Schedule Job' }}
-          </button>
+          <app-button (onClick)="showScheduleModal = true" icon="pi-calendar-plus"
+                      [label]="schedule ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="schedule">
-            <button (click)="togglePause()" [disabled]="pausingSchedule" class="btn-secondary px-3 py-2 text-sm gap-1.5 disabled:opacity-50">
-              <i class="pi" [class.pi-spin]="pausingSchedule" [class.pi-spinner]="pausingSchedule"
-                 [class.pi-pause]="!pausingSchedule && !schedule.isPaused" [class.pi-play]="!pausingSchedule && schedule.isPaused"></i>
-              {{ schedule.isPaused ? 'Resume' : 'Pause' }}
-            </button>
-            <button (click)="cancelSchedule()" [disabled]="cancellingSchedule" class="btn-secondary px-3 py-2 text-sm gap-1.5 text-red-500 disabled:opacity-50">
-              <i class="pi" [class.pi-spin]="cancellingSchedule" [class.pi-spinner]="cancellingSchedule" [class.pi-times]="!cancellingSchedule"></i>
-              Cancel
-            </button>
+            <app-button (onClick)="togglePause()" [loading]="pausingSchedule" [icon]="schedule.isPaused ? 'pi-play' : 'pi-pause'"
+                        [label]="schedule.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+            <app-button (onClick)="cancelSchedule()" [loading]="cancellingSchedule" icon="pi-times"
+                        label="Cancel" variant="danger-light" size="sm"></app-button>
           </ng-container>
         </div>
       </div>
@@ -91,7 +81,7 @@
   </div>
 
   <!-- ═══════════════════ Deposit Renewal job card ═══════════════════ -->
-  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5">
+  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
       <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-500 shadow-lg shadow-blue-500/30">
         <i class="pi pi-refresh text-white text-lg"></i>
@@ -108,18 +98,14 @@
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <a routerLink="/system-jobs/deposit-renewal" class="btn-secondary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-history"></i> View Recent Runs
-        </a>
-        <button (click)="runDepositRenewalNow()" [disabled]="runningRenewalJob" class="btn-secondary px-4 py-2 text-sm gap-2 disabled:opacity-50">
-          <i class="pi" [class.pi-spin]="runningRenewalJob" [class.pi-spinner]="runningRenewalJob" [class.pi-play]="!runningRenewalJob"></i>
-          {{ runningRenewalJob ? 'Running…' : 'Run Now' }}
-        </button>
+        <app-button routerLink="/system-jobs/deposit-renewal" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button (onClick)="runDepositRenewalNow()" [loading]="runningRenewalJob" icon="pi-play"
+                    [label]="runningRenewalJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
       </div>
     </div>
 
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Schedule</p>
+      <p class="field-label mb-2">Schedule</p>
 
       <div *ngIf="loadingScheduleRenewal" class="text-xs text-slate-400">Loading…</div>
 
@@ -137,19 +123,13 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button (click)="showRenewalScheduleModal = true" class="btn-primary px-3 py-2 text-sm gap-1.5">
-            <i class="pi pi-calendar-plus"></i> {{ scheduleRenewal ? 'Edit Schedule' : 'Schedule Job' }}
-          </button>
+          <app-button (onClick)="showRenewalScheduleModal = true" icon="pi-calendar-plus"
+                      [label]="scheduleRenewal ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="scheduleRenewal">
-            <button (click)="toggleRenewalPause()" [disabled]="pausingScheduleRenewal" class="btn-secondary px-3 py-2 text-sm gap-1.5 disabled:opacity-50">
-              <i class="pi" [class.pi-spin]="pausingScheduleRenewal" [class.pi-spinner]="pausingScheduleRenewal"
-                 [class.pi-pause]="!pausingScheduleRenewal && !scheduleRenewal.isPaused" [class.pi-play]="!pausingScheduleRenewal && scheduleRenewal.isPaused"></i>
-              {{ scheduleRenewal.isPaused ? 'Resume' : 'Pause' }}
-            </button>
-            <button (click)="cancelRenewalSchedule()" [disabled]="cancellingScheduleRenewal" class="btn-secondary px-3 py-2 text-sm gap-1.5 text-red-500 disabled:opacity-50">
-              <i class="pi" [class.pi-spin]="cancellingScheduleRenewal" [class.pi-spinner]="cancellingScheduleRenewal" [class.pi-times]="!cancellingScheduleRenewal"></i>
-              Cancel
-            </button>
+            <app-button (onClick)="toggleRenewalPause()" [loading]="pausingScheduleRenewal" [icon]="scheduleRenewal.isPaused ? 'pi-play' : 'pi-pause'"
+                        [label]="scheduleRenewal.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+            <app-button (onClick)="cancelRenewalSchedule()" [loading]="cancellingScheduleRenewal" icon="pi-times"
+                        label="Cancel" variant="danger-light" size="sm"></app-button>
           </ng-container>
         </div>
       </div>

@@ -1,22 +1,19 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
 
   <!-- Page header -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'GEOGRAPHY_PAGE.TITLE' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">{{ 'GEOGRAPHY_PAGE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['geography', 'create']">
-      <button type="button" (click)="openDialog()"
-              class="btn-primary px-4 py-2 text-sm gap-2 shrink-0"
-              [disabled]="activeTab !== 'countries' && !canAddCurrent()">
-        <i class="pi pi-plus text-xs"></i> {{ 'GEOGRAPHY_PAGE.ADD_BUTTON' | translate: { tab: tabLabel() } }}
-      </button>
+      <app-button [label]="'GEOGRAPHY_PAGE.ADD_BUTTON' | translate: { tab: tabLabel() }" icon="pi-plus" customClass="shrink-0"
+                  [disabled]="activeTab !== 'countries' && !canAddCurrent()" (onClick)="openDialog()"></app-button>
     </ng-container>
   </div>
 
   <!-- Tab navigation -->
-  <div class="border-b border-slate-200 dark:border-slate-800">
+  <div class="border-b border-slate-200 dark:border-slate-800 animate-fade-in-up">
     <nav class="flex items-center overflow-x-auto no-scrollbar gap-1 px-1">
       <button *ngFor="let t of tabs" type="button" (click)="loadTab(t.key)"
               class="relative whitespace-nowrap font-semibold transition-all duration-200 flex items-center gap-2 border-b-[2px] -mb-[1px] outline-none py-3 px-4 text-sm"
@@ -28,7 +25,7 @@
   </div>
 
   <!-- Hierarchy filters (States→Towns→Villages) -->
-  <div *ngIf="activeTab !== 'countries'" class="card p-4 flex flex-wrap gap-3 items-end">
+  <div *ngIf="activeTab !== 'countries'" class="card p-4 flex flex-wrap gap-3 items-end animate-fade-in-up">
     <div *ngIf="['states','towns','villages'].includes(activeTab)" class="form-group !mb-0 min-w-[200px]">
       <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'GEOGRAPHY_PAGE.COUNTRY_LABEL' | translate }}</label>
       <select [(ngModel)]="selectedCountryCode" (ngModelChange)="onCountryChange()"
@@ -56,7 +53,7 @@
   </div>
 
   <!-- Filters + search — compact search-select left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2">
+  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatus"
                           (ngModelChange)="activeStatus = ($event ?? 'ALL'); applyFilter()"
@@ -80,10 +77,10 @@
   </div>
 
   <!-- Loading -->
-  <app-loading-skeleton *ngIf="loading()" [lines]="6"></app-loading-skeleton>
+  <app-loading-skeleton *ngIf="loading()" [lines]="6" class="animate-fade-in-up"></app-loading-skeleton>
 
   <!-- Data table — shared template for all tabs -->
-  <div *ngIf="!loading()" class="card overflow-hidden">
+  <div *ngIf="!loading()" class="card overflow-hidden animate-fade-in-up">
     <div *ngIf="filtered().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="(filtered() | slice:0:visibleCount).length" [total]="filtered().length"></app-record-count>
     </div>
@@ -160,16 +157,14 @@
           <td class="text-right" (click)="$event.stopPropagation()">
             <div class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <ng-container *appHasPermission="['geography', 'update']">
-                <button type="button" (click)="openDialog(item)"
-                        class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
-                  <i class="pi pi-pencil text-sm"></i>
-                </button>
+                <app-button icon="pi-pencil" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.ACTIONS.EDIT' | translate"
+                            customClass="!text-slate-400 hover:!text-primary-600 hover:!bg-primary-50 dark:hover:!bg-primary-900/20"
+                            (onClick)="openDialog(item)"></app-button>
               </ng-container>
               <ng-container *appHasPermission="['geography', 'delete']">
-                <button type="button" (click)="confirmDelete(item)"
-                        class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
-                  <i class="pi pi-trash text-sm"></i>
-                </button>
+                <app-button icon="pi-trash" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.ACTIONS.DELETE' | translate"
+                            customClass="!text-slate-400 hover:!text-red-500 hover:!bg-red-50 dark:hover:!bg-red-900/20"
+                            (onClick)="confirmDelete(item)"></app-button>
               </ng-container>
             </div>
           </td>
@@ -183,11 +178,9 @@
 </div>
 
 <!-- Unified Create/Edit Modal -->
-<p-dialog [(visible)]="showDialog" [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '480px', maxWidth: '98vw' }"
-          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
+<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="sm" contentClass="!p-0">
   <div *ngIf="showDialog"
-       class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
+       class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
 
     <!-- Modal header -->
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
@@ -202,10 +195,8 @@
           <p *ngIf="editingItem" class="text-xs text-slate-400">{{ editingItem.name }}</p>
         </div>
       </div>
-      <button (click)="showDialog = false"
-              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-        <i class="pi pi-times text-sm"></i>
-      </button>
+      <app-button icon="pi-times" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.ACTIONS.CANCEL' | translate"
+                  (onClick)="showDialog = false"></app-button>
     </div>
 
     <!-- Form -->
@@ -282,22 +273,19 @@
       <div *ngIf="editingItem" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
         <p-inputSwitch formControlName="isActive"></p-inputSwitch>
         <div>
-          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'GEOGRAPHY_PAGE.ACTIVE_LABEL' | translate }}</p>
+          <p class="detail-value">{{ 'GEOGRAPHY_PAGE.ACTIVE_LABEL' | translate }}</p>
           <p class="text-[11px] text-slate-400">{{ 'GEOGRAPHY_PAGE.ACTIVE_HINT' | translate }}</p>
         </div>
       </div>
 
       <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
-        <button type="submit" [disabled]="saving() || getActiveForm().invalid" class="btn-primary px-5 py-2 text-sm gap-2">
-          <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-          <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'GEOGRAPHY_PAGE.SAVE_BUTTON') | translate: { tab: tabLabel() } }}
-        </button>
+        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="showDialog = false"></app-button>
+        <app-button type="submit" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'GEOGRAPHY_PAGE.SAVE_BUTTON') | translate: { tab: tabLabel() }"
+                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || getActiveForm().invalid"></app-button>
       </div>
     </form>
   </div>
-</p-dialog>
+</app-modal-shell>
 
 <!-- Delete Confirmation -->
 <app-confirm-modal

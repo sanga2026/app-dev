@@ -7,6 +7,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { AuthService } from '../../../features/auth/auth.service';
 import { ScheduleJobModalComponent, JobFrequency, JOB_FREQUENCY_OPTIONS } from '../../../shared/components/modals/schedule-job-modal/schedule-job-modal.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 /**
  * Tier-aware — gated by the 'system-jobs' permission resource
@@ -36,7 +37,7 @@ import { ScheduleJobModalComponent, JobFrequency, JOB_FREQUENCY_OPTIONS } from '
 @Component({
   selector: 'app-system-jobs',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, ScheduleJobModalComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, ScheduleJobModalComponent, ButtonComponent],
   templateUrl: './system-jobs.component.html',
 })
 export class SystemJobsComponent implements OnInit {

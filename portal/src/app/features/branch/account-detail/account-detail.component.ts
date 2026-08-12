@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, Params } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
@@ -18,11 +18,13 @@ import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-
 import { BackButtonComponent } from '../../../shared/components/ui/back-button/back-button.component';
 import { LoanSettleModalComponent } from '../../../shared/components/modals/loan-settle-modal/loan-settle-modal.component';
 import { InterestApplyModalComponent } from '../../../shared/components/modals/interest-apply-modal/interest-apply-modal.component';
-import { timeUntil, frequencyLabel } from '../../../shared/utils/format.util';
+import { timeUntil, frequencyLabel, nomineeRelationshipLabel, formatEnumLabel } from '../../../shared/utils/format.util';
 import { ReportDownloadMenuComponent } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { CopyButtonComponent } from '../../../shared/components/ui/copy-button/copy-button.component';
 import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES, accountTypeLabel } from '../../../shared/constants/account-type-options.constant';
 import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 // Valid, translatable status-change reason codes — stored verbatim in
 // account.statusReasonCode. "OTHER" is a UI-only sentinel: picking it swaps
@@ -45,7 +47,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -71,6 +73,31 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   }
 
   frequencyLabel(value: string | null | undefined): string { return frequencyLabel(value, this.translate); }
+  nomineeRelationshipLabel(value: string | null | undefined): string { return nomineeRelationshipLabel(value, this.translate); }
+
+  /** FIXED/FLOATING -> the same short labels the account-product form uses
+   * (ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_SHORT) — falls back to a readable
+   * title-case for anything outside that fixed set. */
+  interestRateTypeLabel(value: string | null | undefined): string | null {
+    if (!value) return null;
+    return value === 'FIXED' || value === 'FLOATING'
+      ? this.translate.instant('ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_SHORT.' + value)
+      : formatEnumLabel(value);
+  }
+
+  /** "Due in 12 days" / "Overdue by 3 days" — day-granularity is the right
+   * resolution for a due date (unlike [[timeUntil]]'s minute/hour precision,
+   * built for a live interest-accrual countdown a few hours out at most).
+   * Whole-day-boundary math (not raw ms/86400000) so a due date that's
+   * "today" reads as 0 days rather than a stray -0/1 off-by-one from the
+   * time-of-day components not lining up. */
+  dueDateStatus(dueDate: string | Date | null | undefined): { overdue: boolean; days: number } | null {
+    if (!dueDate) return null;
+    const due = new Date(dueDate); due.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
+    return { overdue: days < 0, days: Math.abs(days) };
+  }
 
   bankId = ''; branchId = ''; accountId = '';
   /** Set only when reached from a customer's own Accounts tab — drives the Back link. */
@@ -85,6 +112,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   txnOffset = 0;
   readonly txnLimit = this.globalSettings.getPageSize('transactions');
   txnLoading = false;
+  txnSearch = '';
+  private txnSearchTimer: any;
 
   showTxnModal = false;
   activeTxnType: TxnType = 'CREDIT';
@@ -158,27 +187,21 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     const viewerProfile = this.authService.getUserProfile();
     this.viewerIsBranchScoped = !!viewerProfile?.branchId;
 
-    // Same layered resolution CustomerDetailComponent uses: an admin-path
-    // route segment wins, then a query param (how we get here from a
-    // customer's own Accounts tab), then the viewer's own bank/branch as a
-    // safe default for the branch-scoped self-service route (which has
-    // neither — /branch/accounts/:accountId — since a branch-scoped viewer
-    // only ever has one bank/branch to begin with).
-    const params = this.route.snapshot.params;
-    const queryParams = this.route.snapshot.queryParams;
-    this.bankId    = params['bankId']    || queryParams['bankId']    || viewerProfile?.bankId   || '';
-    this.branchId  = params['branchId']  || queryParams['branchId']  || viewerProfile?.branchId || '';
-    this.accountId = params['accountId'] || '';
-    this.customerId = queryParams['customerId'] || null;
-
-    // Restores whichever tab was open before navigating away (e.g. into a
-    // linked loan/transaction detail page and back via Location.back()) —
-    // same URL-query-param persistence pattern list pages use for filters.
-    const savedTab = readListFilters(this.route)['tab'];
-    if (savedTab === 'TRANSACTIONS' || savedTab === 'OVERVIEW') this.activeTab = savedTab;
-
-    this.load();
-    this.loadTransactions();
+    // Subscribed, not a one-time snapshot read — clicking a link to another
+    // account (Customer Detail's Accounts tab, or this same page's own
+    // "linked accounts" rows: disbursement/share/collateral) navigates
+    // between two URLs that resolve to the SAME route/component, so Angular
+    // reuses this component instance instead of destroying and recreating
+    // it. ngOnInit() itself never runs again — only the params Observable
+    // fires — so reading route.snapshot.params once here used to leave
+    // accountId (and everything loaded from it) permanently stuck on
+    // whichever account this page happened to mount with first, silently
+    // showing stale data under a URL that had already moved on, until a
+    // manual full reload forced a fresh ngOnInit(). Every subsequent
+    // "reload for a new account" is now this same handler.
+    this.route.params
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((params) => this.initForRoute(params));
 
     // Live: a transaction posted elsewhere (e.g. this same account, credited
     // from the branch-wide Accounts list in another tab) refreshes both the
@@ -187,7 +210,10 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     // "mine" (a broad "something in accounts/transactions changed somewhere"
     // fallback meant for list pages), which meant unrelated activity
     // elsewhere in the same bank/branch kept resetting this page's
-    // already-scrolled transaction list back to page one mid-scroll.
+    // already-scrolled transaction list back to page one mid-scroll. Set up
+    // once here (not per-account in initForRoute) — it always re-reads
+    // this.accountId at event time, so it stays correct across an
+    // account-to-account navigation without needing to resubscribe.
     this.realtimeService.onResource(['accounts', 'transactions'])
       .pipe(debounceTime(500), takeUntil(this.destroy$))
       .subscribe((event) => {
@@ -197,10 +223,62 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         }
       });
   }
+
+  private initForRoute(params: Params) {
+    const viewerProfile = this.authService.getUserProfile();
+    const queryParams = this.route.snapshot.queryParams;
+
+    // Same layered resolution CustomerDetailComponent uses: an admin-path
+    // route segment wins, then a query param (how we get here from a
+    // customer's own Accounts tab), then the viewer's own bank/branch as a
+    // safe default for the branch-scoped self-service route (which has
+    // neither — /branch/accounts/:accountId — since a branch-scoped viewer
+    // only ever has one bank/branch to begin with).
+    this.bankId    = params['bankId']    || queryParams['bankId']    || viewerProfile?.bankId   || '';
+    this.branchId  = params['branchId']  || queryParams['branchId']  || viewerProfile?.branchId || '';
+    const newAccountId = params['accountId'] || '';
+    this.customerId = queryParams['customerId'] || null;
+
+    // Reset every piece of state that belongs to the PREVIOUS account —
+    // without this, jumping from a loan account to its linked savings
+    // account would briefly (or, for anything the new account never
+    // overwrites, permanently) keep showing the old account's transactions/
+    // closure-preview/tab selection layered underneath the new data.
+    if (newAccountId !== this.accountId) {
+      this.account = null;
+      this.transactions = [];
+      this.txnTotal = 0;
+      this.txnOffset = 0;
+      this.txnSearch = '';
+      this.closurePreview = null;
+      this.loadError = null;
+    }
+    this.accountId = newAccountId;
+
+    // Restores whichever tab was open before navigating away (e.g. into a
+    // linked loan/transaction detail page and back via Location.back()) —
+    // same URL-query-param persistence pattern list pages use for filters.
+    const savedFilters = readListFilters(this.route);
+    const savedTab = savedFilters['tab'];
+    this.activeTab = savedTab === 'TRANSACTIONS' || savedTab === 'OVERVIEW' ? savedTab : 'OVERVIEW';
+    this.txnSearch = savedFilters['search'] || '';
+
+    this.load();
+    this.loadTransactions();
+  }
+
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
+
+  /** Distinguishes WHY the account failed to load, so the empty-state card
+   * can say something the reader can actually act on instead of one generic
+   * "not found" for every failure — a genuinely deleted/wrong-id account, a
+   * permission a viewer doesn't have, a backend error, and a dropped network
+   * connection are different situations with different next steps. */
+  loadError: 'NOT_FOUND' | 'FORBIDDEN' | 'SERVER_ERROR' | 'OFFLINE' | null = null;
 
   load() {
     this.loading = true;
+    this.loadError = null;
     this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loading = false; this.cdr.detectChanges(); }))
       .subscribe({
@@ -209,7 +287,14 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           if (this.account?.loanApplicationId) this.loadClosurePreview();
           this.cdr.detectChanges();
         },
-        error: () => { this.account = null; this.cdr.detectChanges(); },
+        error: (err) => {
+          this.account = null;
+          if (err.status === 0) this.loadError = 'OFFLINE';
+          else if (err.status === 403) this.loadError = 'FORBIDDEN';
+          else if (err.status === 404) this.loadError = 'NOT_FOUND';
+          else this.loadError = 'SERVER_ERROR';
+          this.cdr.detectChanges();
+        },
       });
   }
 
@@ -253,15 +338,29 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   get statementUrl(): string {
     return `/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/statement`;
   }
-  buildExportParams = (): HttpParams => new HttpParams();
+  buildExportParams = (): HttpParams => {
+    let params = new HttpParams();
+    if (this.txnSearch) params = params.set('search', this.txnSearch);
+    return params;
+  };
   isPassbookEligible(): boolean {
     return PASSBOOK_ELIGIBLE_ACCOUNT_TYPES.includes(this.account?.accountType);
+  }
+
+  // Debounced so every keystroke doesn't fire its own request; matches the
+  // 300ms convention used by every other list page's search box.
+  onTxnSearch(value: string) {
+    this.txnSearch = value;
+    writeListFilters(this.router, this.route, { search: value || null });
+    clearTimeout(this.txnSearchTimer);
+    this.txnSearchTimer = setTimeout(() => this.loadTransactions(), 300);
   }
 
   loadTransactions(loadMore = false) {
     this.txnLoading = true;
     const offset = loadMore ? this.txnOffset : 0;
-    const params = new HttpParams().set('limit', this.txnLimit).set('offset', offset);
+    let params = new HttpParams().set('limit', this.txnLimit).set('offset', offset);
+    if (this.txnSearch) params = params.set('search', this.txnSearch);
     this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/transactions`, { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.txnLoading = false; this.cdr.detectChanges(); }))
       .subscribe({
@@ -289,24 +388,60 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   }
   get backQueryParams() { return this.customerId ? { tab: 'accounts' } : {}; }
 
-  get overviewGroups(): { title: string; icon: string; rows: { label: string; value: any; mono: boolean; color?: 'emerald' | 'amber' | 'red' }[] }[] {
+  /** Customer Name -> the Customer Detail page, same branch-scoped-vs-admin
+   * route split every other cross-entity link in this app uses (see
+   * loan-application-detail.component.ts's identical customerLink). */
+  get customerLink(): string[] | null {
+    if (!this.account?.customerId) return null;
+    return this.viewerIsBranchScoped
+      ? ['/branch/customers', this.account.customerId]
+      : ['/banks', this.bankId, 'branches', this.branchId, 'customers', this.account.customerId];
+  }
+
+  /** Where a linked account (savings wallet credited by a loan disbursement,
+   * share account, or FD/RD posted as loan collateral) navigates to — these
+   * are always another account of the SAME customer opened at the SAME
+   * branch as this one, so this account's own bankId/branchId apply. */
+  accountLinkFor(linkedAccountId: string | null | undefined): string[] | null {
+    if (!linkedAccountId) return null;
+    return this.viewerIsBranchScoped
+      ? ['/branch/accounts', linkedAccountId]
+      : ['/banks', this.bankId, 'branches', this.branchId, 'accounts', linkedAccountId];
+  }
+
+  get overviewGroups(): { title: string; icon: string; rows: { label: string; value: any; mono: boolean; color?: 'emerald' | 'amber' | 'red'; link?: string[] | null; hint?: string }[] }[] {
     const a = this.account;
     if (!a) return [];
     const isLoan = !!a.loanApplicationId;
     const dateStr = (d: any) => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
     const t = (key: string, params?: any) => this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.' + key, params);
 
+    // Snapshotted onto the account itself at open time (see AccountEntity's
+    // doc comments) — reading straight from a.product would silently drift
+    // to whatever the product is configured to TODAY if it's edited later,
+    // instead of the terms this account actually opened/was locked under.
+    // Only fall back to the live product value for an account opened before
+    // these snapshot columns existed (product still linked, snapshot null).
+    const payoutFreq = a.interestPayoutFreq ?? a.product?.interestPayoutFreq;
+    const compoundingFreq = a.compoundingFreq ?? a.product?.compoundingFreq;
+
     const groups = [
       {
+        // Interest Rate deliberately excluded here — it's already the first
+        // figure in the prominent Interest Overview / Interest & Due Date
+        // card right above (see the template), so repeating it in this
+        // detail group would just be the same fact shown twice on one page.
+        // Same reasoning for Payout Frequency (deposit) and Maturity Date
+        // (folded into that same card, not this group).
         title: t('GROUPS.PRODUCT_TYPE'), icon: 'pi-th-large',
         rows: [
           { label: t('LABELS.ACCOUNT_TYPE'), value: accountTypeLabel(a.accountType, this.translate), mono: false },
           { label: t('LABELS.SUB_TYPE'), value: a.accountSubtype, mono: false },
           { label: t('LABELS.OPENED_UNDER_PRODUCT'), value: a.product?.productName ?? null, mono: false },
           { label: t('LABELS.CURRENCY'), value: a.currency, mono: false },
-          { label: t('LABELS.INTEREST_RATE'), value: a.interestRate ? a.interestRate + '% p.a.' : null, mono: false },
-          { label: t('LABELS.INTEREST_PAYOUT_FREQUENCY'), value: !isLoan ? this.frequencyLabel(a.product?.interestPayoutFreq) : null, mono: false },
-          { label: t('LABELS.COMPOUNDING_FREQUENCY'), value: !isLoan ? this.frequencyLabel(a.product?.compoundingFreq) : null, mono: false },
+          { label: t('LABELS.INTEREST_RATE_TYPE'), value: !isLoan ? this.interestRateTypeLabel(a.interestRateType) : null, mono: false },
+          { label: t('LABELS.COMPOUNDING_FREQUENCY'), value: !isLoan ? this.frequencyLabel(compoundingFreq) : null, mono: false },
+          { label: t('LABELS.TENURE_MONTHS'), value: !isLoan ? a.tenureMonths : null, mono: true },
           { label: t('LABELS.INTEREST_ACCRUAL_FREQUENCY'), value: isLoan ? this.frequencyLabel(a.interestAccrualFrequency) : null, mono: false },
           { label: t('LABELS.INTEREST_POSTING_TIMING'), value: this.accrualTimingModeLabel(a.accrualTimingMode), mono: false },
         ],
@@ -319,38 +454,69 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       isLoan ? {
         title: t('GROUPS.LOAN_AMOUNTS'), icon: 'pi-wallet',
         rows: [
+          { label: t('LABELS.LOAN_NUMBER'), value: a.loanNumber, mono: true },
+          { label: t('LABELS.SANCTIONED_AMOUNT'), value: a.loanAmount != null ? '₹' + a.loanAmount : null, mono: true },
+          {
+            label: t('LABELS.DISBURSED_AMOUNT'),
+            value: a.disbursedAmount != null ? '₹' + a.disbursedAmount : null,
+            mono: true,
+            // Right in this row instead of a separate "Linked Accounts" card
+            // entry — this IS the account that amount was actually credited
+            // into (the savings "wallet"), same reasoning as Share Credit
+            // Given below.
+            link: a.disbursementAccount ? this.accountLinkFor(a.disbursementAccount.id) : null,
+          },
+          { label: t('LABELS.DISBURSED_DATE'), value: dateStr(a.disbursedAt), mono: false },
+          // "Indicative" — computed once via the standard reducing-balance
+          // formula (see computeIndicativeEmi()'s doc comment) purely as a
+          // reference figure. This loan is actually serviced by daily
+          // interest accrual + ad-hoc repayment (see the Interest & Due
+          // Date card above), never a fixed monthly billing schedule, so
+          // the hint spells that out rather than let the number sit next
+          // to "Interest Accrual Frequency: Daily" looking like it's the
+          // real installment this loan bills.
+          { label: t('LABELS.EMI_AMOUNT'), value: a.emiAmount != null ? '₹' + a.emiAmount : null, mono: true, hint: t('LABELS.EMI_AMOUNT_HINT') },
           { label: t('LABELS.PRINCIPAL_OUTSTANDING'), value: '₹' + (a.principalOutstanding ?? 0), mono: true },
           { label: t('LABELS.PROCESSING_FEE_CHARGED'), value: '₹' + (a.processingFeeCharged ?? 0), mono: true, color: a.processingFeeCharged ? 'amber' as const : undefined },
-          { label: t('LABELS.SHARE_CREDIT_GIVEN'), value: a.shareCreditAmount != null ? '₹' + a.shareCreditAmount : null, mono: true, color: a.shareCreditAmount ? 'emerald' as const : undefined },
+          {
+            label: t('LABELS.SHARE_CREDIT_GIVEN'),
+            value: a.shareCreditAmount != null ? '₹' + a.shareCreditAmount : null,
+            mono: true, color: a.shareCreditAmount ? 'emerald' as const : undefined,
+            // Right in this row instead of a separate "Linked Accounts" card
+            // entry — this IS the account that amount was credited into, so
+            // the link belongs exactly where the amount already is.
+            link: a.shareAccount ? this.accountLinkFor(a.shareAccount.id) : null,
+          },
+          // Loan Against Deposit only — the FD/RD put up as collateral.
+          // Same inline-link treatment; only ever present for that one
+          // product type, so this row is simply absent for every other loan.
+          {
+            label: t('LABELS.LINKED_DEPOSIT_ACCOUNT'),
+            value: a.linkedDepositAccount ? a.linkedDepositAccount.accountNumber : null,
+            mono: true,
+            link: a.linkedDepositAccount ? this.accountLinkFor(a.linkedDepositAccount.id) : null,
+          },
         ],
       } : {
+        // Accrued Interest (Live) and Current Value both live in the
+        // Interest Overview card above — not repeated here.
         title: t('GROUPS.BALANCES'), icon: 'pi-wallet',
         rows: [
           { label: t('LABELS.CURRENT_BALANCE'), value: '₹' + (a.currentBalance ?? 0), mono: true, color: 'emerald' as const },
           { label: t('LABELS.AVAILABLE_BALANCE'), value: '₹' + (a.availableBalance ?? 0), mono: true, color: 'emerald' as const },
           { label: t('LABELS.LIEN_AMOUNT'), value: a.lienAmount ? '₹' + a.lienAmount : null, mono: true, color: a.lienAmount ? 'amber' as const : undefined },
           { label: t('LABELS.MINIMUM_BALANCE'), value: a.minimumBalance ? '₹' + a.minimumBalance : null, mono: true },
-          { label: t('LABELS.ACCRUED_INTEREST_LIVE'), value: a.accruedInterest ? '₹' + a.accruedInterest : null, mono: true, color: a.accruedInterest ? 'emerald' as const : undefined },
-          { label: t('LABELS.CURRENT_VALUE_INCL_INTEREST'), value: a.currentValue ? '₹' + a.currentValue : null, mono: true },
+          { label: t('LABELS.MAXIMUM_BALANCE'), value: a.maximumBalance != null ? '₹' + a.maximumBalance : null, mono: true },
+          { label: t('LABELS.MINIMUM_OPENING_AMOUNT'), value: a.minimumOpeningAmount != null ? '₹' + a.minimumOpeningAmount : null, mono: true },
+          { label: t('LABELS.OVERDRAFT_LIMIT'), value: a.overdraftLimit != null ? '₹' + a.overdraftLimit : null, mono: true },
         ],
       },
-      // Penalty only ever applies once the due date passes — shown as a
-      // configured rate regardless of frequency (a Daily-accrual loan is
-      // just as capable of going overdue as any other frequency).
-      isLoan ? {
-        title: t('GROUPS.DUE_DATE_PENALTY'), icon: 'pi-calendar',
-        rows: [
-          { label: t('LABELS.DUE_DATE'), value: a.dueDate ? dateStr(a.dueDate) + (a.isOverdue ? t('LABELS.OVERDUE_SUFFIX_UPPER') : '') : null, mono: false, color: a.isOverdue ? 'red' as const : undefined },
-          { label: t('LABELS.PENAL_INTEREST_RATE'), value: (a.penalInterestRate ? '+' + a.penalInterestRate : '0') + '% p.a.', mono: false, color: a.penalInterestRate ? 'red' as const : undefined },
-          { label: t('LABELS.FORECLOSURE_CHARGE'), value: t('LABELS.FORECLOSURE_CHARGE_VALUE', { pct: a.foreclosureChargePercent ?? 0 }), mono: false },
-        ],
-      } : null,
-      !isLoan ? {
-        title: t('GROUPS.MATURITY'), icon: 'pi-calendar',
-        rows: [
-          { label: t('LABELS.MATURITY_DATE'), value: dateStr(a.maturityDate), mono: false },
-        ],
-      } : null,
+      // Due Date, Penal Rate, and Foreclosure Charge all now live in the
+      // "Interest & Due Date" card above (with strictly MORE context than
+      // this group ever had — a live days-until/overdue-by count and a
+      // plain-English consequence note) — this whole group would just be
+      // the same three facts shown a second time, so it's dropped rather
+      // than kept as a redundant detail section.
       !isLoan ? {
         title: t('GROUPS.TXN_LIMITS'), icon: 'pi-sliders-h',
         rows: [
@@ -365,6 +531,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           { label: t('LABELS.IFSC_CODE'), value: a.ifscCode, mono: true },
           { label: t('LABELS.MICR_CODE'), value: a.micrCode, mono: true },
           { label: t('LABELS.OPENED_ON'), value: dateStr(a.openedAt), mono: false },
+          { label: t('LABELS.LAST_TRANSACTION_DATE'), value: dateStr(a.lastTransactionDate), mono: false },
+          { label: t('LABELS.LAST_INTEREST_APPLIED_DATE'), value: !isLoan ? dateStr(a.lastInterestAppliedDate) : null, mono: false },
         ],
       },
       {
@@ -372,7 +540,14 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         rows: [
           { label: t('LABELS.RISK_CATEGORY'), value: a.riskCategory, mono: false },
           { label: t('LABELS.CIBIL_SCORE'), value: a.cibilScore, mono: true },
-          { label: t('LABELS.NOMINEE'), value: a.nomineeName ? `${a.nomineeName} (${a.nomineeRelationship || t('LABELS.RELATIONSHIP_NOT_SET')})` : '—', mono: false },
+          { label: t('LABELS.NOMINEE_NAME'), value: a.nomineeName, mono: false },
+          // A known nominee name with no relationship on file is a real gap
+          // worth a branch's attention, not nothing to show — the resolver
+          // returns '' for an unset code, which the row-rendering loop
+          // treats as "no value" and hides entirely, so that case needs its
+          // own explicit fallback text instead of falling through to null.
+          { label: t('LABELS.NOMINEE_RELATIONSHIP'), value: a.nomineeName ? (this.nomineeRelationshipLabel(a.nomineeRelationship) || t('LABELS.RELATIONSHIP_NOT_SET')) : null, mono: false },
+          { label: t('LABELS.NOMINEE_REGISTERED'), value: this.translate.instant(a.nomineeRegistered ? 'COMMON.YES' : 'COMMON.NO'), mono: false },
         ],
       },
       {
@@ -383,11 +558,38 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           { label: this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.CLOSED_ON'), value: dateStr(a.closedAt), mono: false },
         ],
       },
+      // Free-form, type-specific extras (see AccountEntity.metadata's doc
+      // comment) — not backed by a bank-configurable field-definitions table
+      // like Customer's custom fields, so keys are humanized generically
+      // rather than looked up against a definitions dictionary.
+      this.metadataEntries.length ? {
+        title: t('GROUPS.ADDITIONAL_DETAILS'), icon: 'pi-list',
+        rows: this.metadataEntries,
+      } : null,
     ];
 
     // Drop groups where every row is empty (e.g. Status History on an
     // account that's never been touched) so no dead/blank section shows.
     return groups.filter((g): g is NonNullable<typeof g> => !!g && g.rows.some(r => r.value !== null && r.value !== undefined && r.value !== ''));
+  }
+
+  /** Account.metadata's free-form key/values as displayable rows — snake_case
+   * keys humanized via formatEnumLabel, booleans as Yes/No, arrays joined,
+   * nested objects JSON-stringified as a last resort (none of the current
+   * type-specific shapes nest, but a future one might). */
+  get metadataEntries(): { label: string; value: any; mono: boolean }[] {
+    const meta = this.account?.metadata;
+    if (!meta || typeof meta !== 'object') return [];
+    return Object.entries(meta)
+      .filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .map(([key, v]) => ({
+        label: formatEnumLabel(key),
+        value: typeof v === 'boolean' ? this.translate.instant(v ? 'COMMON.YES' : 'COMMON.NO')
+          : Array.isArray(v) ? v.join(', ')
+          : typeof v === 'object' ? JSON.stringify(v)
+          : String(v),
+        mono: false,
+      }));
   }
 
   /** Known codes get their translated label; anything else (a free-text
@@ -449,16 +651,21 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     return new Date(a.maturityDate).getTime() <= Date.now();
   }
 
-  /** Mirrors every *appHasPermission + *ngIf gate inside the Credit/Debit/
-   * Manage Status/Renew/Close Account button row — a viewer who fails all
+  /** Mirrors every *appHasPermission + *ngIf gate inside the single
+   * top-right action row (Credit/Debit, Settle Loan, Calculate & Apply
+   * Interest, Manage Status/Renew/Close Account) — a viewer who fails all
    * of them (e.g. Branch Staff without accounting:update on a loan
    * account) would otherwise still render that row's empty flex container,
    * which still eats a space-y gap on both sides even with nothing visible
    * inside it. Used to *ngIf the whole row away instead. */
   get hasRowActions(): boolean {
     if (!this.account) return false;
-    const isDepositActive = !this.account.loanApplicationId && this.account.status === 'ACTIVE';
-    if (this.authService.hasPermission('accounting', 'create') && isDepositActive) return true;
+    const isLoan = !!this.account.loanApplicationId;
+    const isDepositActive = !isLoan && this.account.status === 'ACTIVE';
+    const canCreate = this.authService.hasPermission('accounting', 'create');
+    if (canCreate && isDepositActive) return true; // Credit / Debit
+    if (canCreate && (isLoan ? this.account.status !== 'CLOSED' : this.account.status === 'ACTIVE')) return true; // Calc & Apply Interest
+    if (this.authService.hasPermission('loans', 'repay') && isLoan && this.account.status === 'ACTIVE') return true; // Settle Loan
     const canUpdate = this.authService.hasPermission('accounting', 'update');
     if (canUpdate && this.account.status !== 'CLOSED') return true;
     if (canUpdate && this.isMaturedDeposit()) return true;

@@ -1,4 +1,4 @@
-    <div class="relative w-full sm:w-64 shrink-0">
+    <div #inputWrap class="relative w-full sm:w-64 shrink-0">
       <div class="input-icon-wrap">
         <i class="pi" [class.pi-building-columns]="!!resolvedBank" [class.pi-globe]="!resolvedBank"></i>
         <input type="text"
@@ -20,8 +20,11 @@
         <i class="pi pi-times-circle text-sm"></i>
       </button>
 
-      <div *ngIf="showDropdown"
-           class="absolute top-full left-0 right-0 mt-1 z-50 bg-white dark:bg-slate-900
+      <!-- Always rendered (never *ngIf) — reparented to document.body while
+           open instead, see the .ts field comment for why. -->
+      <div #dropdownPanel [style.display]="showDropdown ? 'block' : 'none'"
+           [style.top.px]="menuTop" [style.left.px]="menuLeft" [style.width.px]="menuWidth"
+           class="fixed z-50 bg-white dark:bg-slate-900
                   rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl
                   overflow-y-auto max-h-72">
         <button type="button" (mousedown)="selectAll()"
@@ -47,7 +50,7 @@
             {{ b.name?.slice(0,2)?.toUpperCase() }}
           </div>
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ b.name }}</p>
+            <p class="detail-value truncate">{{ b.name }}</p>
             <p class="text-[10px] text-slate-400 font-mono">{{ b.ifscPrefix || '—' }}</p>
           </div>
           <i *ngIf="resolvedBank?.id === b.id" class="pi pi-check text-xs text-primary-600"></i>

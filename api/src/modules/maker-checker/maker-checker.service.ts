@@ -943,6 +943,11 @@ export class MakerCheckerService {
         loan.processingFeeCharged = processingFee;
         loan.shareCreditAmount = shareCredit;
         loan.shareAccountId = shareAccount?.id ?? null;
+        // Recorded regardless of whether netToWallet ended up > 0 — `wallet`
+        // is still the account this disbursement actually resolved against
+        // and validated as ACTIVE, even in the edge case where fee +
+        // share-credit consumed the entire disbursed amount.
+        loan.disbursementAccountId = wallet.id;
         // Locked at disbursement — every real accrual/repayment/settlement
         // from this point on reads these off the loan itself, never the
         // live product (see computeAccrual()'s doc comment for why).

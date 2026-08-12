@@ -19,6 +19,9 @@ import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-
 import { frequencyLabel, getLoanTenureUnit, LoanTenureUnit } from '../../shared/utils/format.util';
 import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
 import { resolveAttachmentUrl } from '../../shared/models/attachment.model';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { CopyButtonComponent } from '../../shared/components/ui/copy-button/copy-button.component';
 
 /**
  * A single loan application's WORKFLOW, end to end: Applied -> Approved/
@@ -33,7 +36,7 @@ import { resolveAttachmentUrl } from '../../shared/models/attachment.model';
 @Component({
   selector: 'app-loan-application-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective, LoadingSkeletonComponent, BackButtonComponent, LoanDisburseModalComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective, LoadingSkeletonComponent, BackButtonComponent, LoanDisburseModalComponent, ButtonComponent, ModalShellComponent, CopyButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './loan-application-detail.component.html',
 })
@@ -136,6 +139,22 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   private incomingFrom: string | null = null;
   private cameFromMyTasks = false;
 
+  /** Mirrors every *appHasPermission gate inside the top-right action row
+   * (Approve/Reject on a PENDING loan, Disburse on an APPROVED one) — a
+   * viewer who fails all of them would otherwise still render the row's
+   * empty flex container. Used to *ngIf the whole row away instead, same
+   * pattern as AccountDetailComponent.hasRowActions. */
+  get hasRowActions(): boolean {
+    if (!this.loan) return false;
+    if (this.loan.status === 'PENDING') {
+      return this.authService.hasPermission('loans', 'approve') || this.authService.hasPermission('loans', 'reject');
+    }
+    if (this.loan.status === 'APPROVED') {
+      return this.authService.hasPermission('loans', 'disburse');
+    }
+    return false;
+  }
+
   loanTypeLabel(): string {
     return this.loan?.product?.productName || this.accountTypeLabel(this.loan?.loanType);
   }
@@ -204,7 +223,6 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   }
 
   openRejectModal() { this.rejectReason = ''; this.rejectError = ''; this.showRejectModal = true; }
-  closeRejectModal() { if (!this.isActing) this.showRejectModal = false; }
   confirmReject() {
     const reason = this.rejectReason.trim();
     if (reason.length < 5) { this.rejectError = this.translate.instant('MY_TASKS.REJECT_MODAL.MIN_LENGTH_ERROR'); this.cdr.detectChanges(); return; }

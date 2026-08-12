@@ -10,13 +10,14 @@ import { ToastModule } from 'primeng/toast';
 import { UserGeneralComponent } from './tabs/user-general/user-general.component';
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
+import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 import { AuthService } from '../../../auth/auth.service';
 import { roleTypeLabel } from '../../../../shared/utils/role-type-label.util';
 
 @Component({
   selector: 'app-user-detail',
   standalone: true,
-  imports: [CommonModule, TranslateModule, UserGeneralComponent, ToastModule, HasPermissionDirective, BackButtonComponent],
+  imports: [CommonModule, TranslateModule, UserGeneralComponent, ToastModule, HasPermissionDirective, BackButtonComponent, CopyButtonComponent],
   templateUrl: './user-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

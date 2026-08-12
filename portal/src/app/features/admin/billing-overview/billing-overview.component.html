@@ -3,7 +3,7 @@
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div>
       <h3 class="section-title">{{ 'BILLING_OVERVIEW.TITLE' | translate }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BILLING_OVERVIEW.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'BILLING_OVERVIEW.SUBTITLE' | translate }}</p>
     </div>
     <div class="flex items-center gap-2">
       <div class="relative hidden sm:block group">
@@ -28,26 +28,26 @@
 
   <div *ngIf="!isLoading && overview as ov" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
     <div class="card p-5">
-      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.TOTAL_BANKS' | translate }}</p>
-      <p class="text-lg font-bold text-slate-900 dark:text-white">{{ ov.totalBanks }}</p>
+      <p class="field-label">{{ 'BILLING_OVERVIEW.TOTAL_BANKS' | translate }}</p>
+      <p class="stat-value">{{ ov.totalBanks }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.WITH_SUBSCRIPTION' | translate:{ count: ov.banksWithSubscription } }}</p>
     </div>
 
     <div class="card p-5">
-      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.CHARGED_SO_FAR' | translate }}</p>
-      <p class="text-lg font-bold text-slate-900 dark:text-white">{{ formatCurrency(ov.totalChargedSoFar) }}</p>
+      <p class="field-label">{{ 'BILLING_OVERVIEW.CHARGED_SO_FAR' | translate }}</p>
+      <p class="stat-value">{{ formatCurrency(ov.totalChargedSoFar) }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.THIS_CYCLE' | translate }}</p>
     </div>
 
     <div class="card p-5 border-2 border-primary-100 dark:border-primary-900/40">
       <p class="text-[10px] font-bold text-primary-500 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.PROJECTED_REVENUE' | translate }}</p>
-      <p class="text-lg font-bold text-primary-600 dark:text-primary-400">{{ formatCurrency(ov.totalProjectedRevenue) }}</p>
+      <p class="stat-value text-primary-600 dark:text-primary-400">{{ formatCurrency(ov.totalProjectedRevenue) }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.ACROSS_ALL_BANKS' | translate }}</p>
     </div>
 
     <div class="card p-5">
-      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION' | translate }}</p>
-      <p class="text-lg font-bold text-amber-500">{{ ov.totalBanks - ov.banksWithSubscription }}</p>
+      <p class="field-label">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION' | translate }}</p>
+      <p class="stat-value text-amber-500">{{ ov.totalBanks - ov.banksWithSubscription }}</p>
       <p class="text-[11px] text-slate-400 mt-1">{{ 'BILLING_OVERVIEW.NO_SUBSCRIPTION_HINT' | translate }}</p>
     </div>
   </div>
@@ -87,14 +87,14 @@
         <tbody>
           <tr *ngFor="let row of banks" (click)="goToBank(row)" class="cursor-pointer">
             <td class="max-w-[220px]">
-              <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{{ row.bankName }}</p>
+              <p class="detail-value truncate">{{ row.bankName }}</p>
             </td>
             <td class="whitespace-nowrap">
               <span *ngIf="row.hasSubscription" class="badge text-[10px]" [class]="planBadgeClass(row.planCode)">{{ row.planName }}</span>
               <span *ngIf="!row.hasSubscription" class="text-xs text-slate-400 italic">{{ 'BILLING_OVERVIEW.NO_PLAN' | translate }}</span>
             </td>
             <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-              {{ row.billingCycle ? (row.billingCycle | titlecase) : '—' }}
+              {{ row.billingCycle ? billingCycleLabel(row.billingCycle) : '—' }}
             </td>
             <td class="whitespace-nowrap font-semibold text-slate-700 dark:text-slate-200">
               {{ row.hasSubscription ? formatCurrency(row.chargedSoFar) : '—' }}

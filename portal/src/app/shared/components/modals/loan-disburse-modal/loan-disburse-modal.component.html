@@ -1,9 +1,6 @@
-<p-dialog [(visible)]="visible" (visibleChange)="onVisibleChange($event)"
-          [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '480px', maxWidth: '96vw' }"
-          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 animate-scale-in">
-    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-1">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving">
+  <ng-container *ngIf="visible">
+    <h3 class="modal-title mb-1">
       {{ (alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' : 'LOAN_APP_DETAIL.DISBURSE_LOAN') | translate }}
     </h3>
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
@@ -50,12 +47,10 @@
       </p>
 
       <div class="flex gap-3 mt-5">
-        <button type="button" (click)="close()" [disabled]="saving" class="btn-secondary flex-1 py-2.5">{{ 'COMMON.CANCEL' | translate }}</button>
-        <button type="button" (click)="submit()" [disabled]="saving" class="btn-primary flex-1 py-2.5 gap-2">
-          <i *ngIf="saving" class="pi pi-spin pi-spinner text-xs"></i>
-          {{ (alsoApprove ? 'LOAN_APP_DETAIL.CONFIRM_APPROVE_AND_DISBURSE' : 'LOAN_APP_DETAIL.CONFIRM_DISBURSEMENT') | translate }}
-        </button>
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="saving" (onClick)="close()"></app-button>
+        <app-button [label]="(alsoApprove ? 'LOAN_APP_DETAIL.CONFIRM_APPROVE_AND_DISBURSE' : 'LOAN_APP_DETAIL.CONFIRM_DISBURSEMENT') | translate"
+                    [fullWidth]="true" [loading]="saving" [disabled]="saving" (onClick)="submit()"></app-button>
       </div>
     </ng-container>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

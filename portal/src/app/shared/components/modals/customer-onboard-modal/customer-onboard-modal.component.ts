@@ -29,6 +29,7 @@ import { AttachmentPickerComponent } from '../../attachment-picker/attachment-pi
 import { UploadedAttachment } from '../../../models/attachment.model';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../../components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../components/ui/button/button.component';
 
 @Component({
   selector: 'app-customer-onboard-modal',
@@ -36,7 +37,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../components/u
   imports: [
     CommonModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, TooltipModule, HasPermissionDirective, AttachmentPickerComponent,
-    DigitsOnlyDirective, SearchSelectComponent,
+    DigitsOnlyDirective, SearchSelectComponent, ButtonComponent,
   ],
   templateUrl: './customer-onboard-modal.component.html',
 })

@@ -8,8 +8,8 @@
 </div>
 
 <div *ngIf="!isLoading && bank"
-     class="mx-auto stagger"
-     [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] p-1 space-y-4' : 'max-w-[1600px] p-1 space-y-6'">
+     class="mx-auto stagger space-y-2"
+     [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] p-1' : 'max-w-[1600px] p-1'">
 
   <app-back-button *ngIf="hasRouteIdParam" [fallback]="['/banks']"></app-back-button>
 
@@ -50,6 +50,7 @@
                            bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">
                 {{ bank.id }}
               </span>
+              <app-copy-button [value]="bank.id" [label]="'BANK_DETAIL.HEADER.TENANT_ID' | translate"></app-copy-button>
             </div>
             <div *ngIf="bank.ifscPrefix" class="flex items-center gap-1.5">
               <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">IFSC</span>
@@ -57,6 +58,7 @@
                            bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
                 {{ bank.ifscPrefix }}XXXX
               </span>
+              <app-copy-button [value]="bank.ifscPrefix" label="IFSC"></app-copy-button>
             </div>
             <div *ngIf="bank.hqEmail" class="flex items-center gap-1">
               <i class="pi pi-envelope text-[10px] text-slate-400"></i>
@@ -69,11 +71,8 @@
       <!-- Right: Undeploy action, only once the bank is live -->
       <ng-container *ngIf="deploymentStatus === 'ACTIVE'">
         <ng-container *appHasPermission="['banks', 'update']">
-          <button type="button" class="btn-secondary text-xs px-3 py-1.5 gap-1.5 shrink-0"
-                  (click)="requestUndeploy()">
-            <i class="pi pi-pause-circle text-xs"></i>
-            {{ 'BANK_DETAIL.DEPLOY.UNDEPLOY_BTN' | translate }}
-          </button>
+          <app-button [label]="'BANK_DETAIL.DEPLOY.UNDEPLOY_BTN' | translate" icon="pi-pause-circle" variant="secondary" size="sm"
+                      customClass="shrink-0" (onClick)="requestUndeploy()"></app-button>
         </ng-container>
       </ng-container>
 
@@ -105,19 +104,15 @@
         </ul>
 
         <div class="flex items-center gap-2 mt-4">
-          <button type="button" class="btn-secondary text-xs px-3 py-1.5 gap-1.5"
-                  [disabled]="isCheckingDeploy" (click)="checkDeployReadiness()">
-            <i class="pi text-xs" [class.pi-refresh]="!isCheckingDeploy" [class.pi-spin]="isCheckingDeploy" [class.pi-spinner]="isCheckingDeploy"></i>
-            {{ 'BANK_DETAIL.DEPLOY.CHECK_BTN' | translate }}
-          </button>
+          <app-button [label]="'BANK_DETAIL.DEPLOY.CHECK_BTN' | translate" icon="pi-refresh" variant="secondary" size="sm"
+                      [loading]="isCheckingDeploy" [disabled]="isCheckingDeploy" (onClick)="checkDeployReadiness()"></app-button>
           <ng-container *appHasPermission="['banks', 'update']">
-            <button type="button" class="btn-primary text-xs px-3 py-1.5 gap-1.5"
-                    [disabled]="isDeploying || (deployChecklist && !deployReady)"
-                    [pTooltip]="deployChecklist && !deployReady ? ('BANK_DETAIL.DEPLOY.NOT_READY' | translate) : ''"
-                    (click)="requestDeploy()">
-              <i class="pi text-xs" [class.pi-spin]="isDeploying" [class.pi-spinner]="isDeploying" [class.pi-rocket]="!isDeploying"></i>
-              {{ (isDeploying ? 'BANK_DETAIL.DEPLOY.DEPLOYING' : 'BANK_DETAIL.DEPLOY.DEPLOY_BTN') | translate }}
-            </button>
+            <span [pTooltip]="deployChecklist && !deployReady ? ('BANK_DETAIL.DEPLOY.NOT_READY' | translate) : ''">
+              <app-button [label]="(isDeploying ? 'BANK_DETAIL.DEPLOY.DEPLOYING' : 'BANK_DETAIL.DEPLOY.DEPLOY_BTN') | translate"
+                          icon="pi-rocket" variant="primary" size="sm"
+                          [loading]="isDeploying" [disabled]="isDeploying || !!(deployChecklist && !deployReady)"
+                          (onClick)="requestDeploy()"></app-button>
+            </span>
           </ng-container>
         </div>
       </div>
@@ -205,9 +200,9 @@
             <i class="pi pi-sync text-2xl text-slate-400"></i>
           </div>
           <div>
-            <p class="font-bold text-slate-700 dark:text-slate-300 text-base">Transaction Ledger</p>
+            <p class="font-bold text-slate-700 dark:text-slate-300 text-base">{{ 'BANK_DETAIL.TXN.PLACEHOLDER_TITLE' | translate }}</p>
             <p class="text-sm text-slate-400 mt-1 max-w-sm">
-              Consolidated transaction history across all accounts and branches at this bank will appear here.
+              {{ 'BANK_DETAIL.TXN.PLACEHOLDER_DESC' | translate }}
             </p>
           </div>
         </div>

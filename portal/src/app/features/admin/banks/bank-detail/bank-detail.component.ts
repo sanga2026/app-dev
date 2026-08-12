@@ -23,6 +23,9 @@ import { BankAccountProductsComponent } from './tabs/bank-account-products/bank-
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { ConfirmModalComponent } from '../../../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
+import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
+import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
 
 @Component({
   selector: 'app-bank-detail',
@@ -32,7 +35,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/modals/conf
     BankGeneralComponent, BankSubscriptionComponent, BankUsersComponent, BankBranchesComponent,
     BankProductsComponent, BankRolesComponent, BankNumberRangesComponent,
     BankAccountProductsComponent, HasPermissionDirective, BackButtonComponent,
-    ConfirmModalComponent,
+    ConfirmModalComponent, ButtonComponent, CopyButtonComponent,
   ],
   templateUrl: './bank-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +47,7 @@ export class BankDetailComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
   private translate = inject(TranslateService);
+  private referenceListSvc = inject(ReferenceListService);
   private destroy$ = new Subject<void>();
 
 public bankId!: string;
@@ -199,12 +203,14 @@ private readonly allBankTabs = [
 
   public visibleTabs: any[] = [];
 
-  private readonly categoryLabels: Record<string, string> = {
-    PUBLIC_SECTOR: 'Public Sector', PRIVATE_SECTOR: 'Private Sector', COOPERATIVE: 'Cooperative',
-    REGIONAL_RURAL: 'Regional Rural', SMALL_FINANCE: 'Small Finance', PAYMENTS_BANK: 'Payments Bank',
-  };
+  // bankCategory is resolved against the live Reference Data list (not a
+  // hardcoded map) — same pattern bank-general.component.ts's categoryLabel()
+  // already uses for the same field, so a renamed/newly-added category never
+  // goes stale on this header badge either.
+  public bankCategories: DropdownOption[] = [];
   public categoryLabel(value: string | null | undefined): string {
-    return value ? (this.categoryLabels[value] ?? value) : '';
+    if (!value) return '';
+    return this.bankCategories.find((c) => c.value === value)?.label ?? value;
   }
 
   // True only when reached via /banks/:id (the multi-tenant management
@@ -218,6 +224,8 @@ private readonly allBankTabs = [
       this.currentLayout = layout || 'standard';
       this.cdr.markForCheck();
     });
+
+    this.referenceListSvc.options('BANK_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.bankCategories = opts; this.cdr.markForCheck(); });
 
     // Own-bank shortcut routes (bank/profile, bank/subscription) restrict
     // the tab strip to a single tab via route data — see app.routes.ts.

@@ -6,14 +6,15 @@ import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
 import { RealtimeService } from '../../../../../../core/services/realtime.service';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 
 @Component({
   selector: 'app-branch-loan-approvals',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, DialogModule, HasPermissionDirective],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, ButtonComponent, ModalShellComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-loan-approvals.component.html',
 })

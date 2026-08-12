@@ -1,34 +1,32 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'NAV.BRANCHES' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">{{ subtitleText() }}</p>
     </div>
     <ng-container *appHasPermission="['branches', 'create']">
-      <button type="button" (click)="onCreateClick()" class="btn-primary px-4 py-2.5 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> {{ 'GLOBAL_BRANCHES.CREATE_BTN' | translate }}
-      </button>
+      <app-button [label]="'GLOBAL_BRANCHES.CREATE_BTN' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="onCreateClick()"></app-button>
     </ng-container>
   </div>
 
   <!-- Bank-picker panel — only shown for a platform viewer who just clicked
        "Create Branch" and hasn't chosen which bank to create it under yet. -->
-  <div *ngIf="showCreateBankPicker" class="card p-4 flex flex-col sm:flex-row items-center gap-3 border-2 border-primary-200 dark:border-primary-800/50">
+  <div *ngIf="showCreateBankPicker" class="card p-4 flex flex-col sm:flex-row items-center gap-3 border-2 border-primary-200 dark:border-primary-800/50 animate-fade-in-up">
     <i class="pi pi-building-columns text-primary-500"></i>
-    <p class="text-sm font-semibold text-slate-700 dark:text-slate-300 shrink-0">{{ 'GLOBAL_BRANCHES.PICK_BANK_PROMPT' | translate }}</p>
+    <p class="detail-value shrink-0">{{ 'GLOBAL_BRANCHES.PICK_BANK_PROMPT' | translate }}</p>
     <select [(ngModel)]="createBankId" class="w-full sm:w-72">
       <option [ngValue]="null">{{ 'GLOBAL_BRANCHES.SELECT_BANK_PLACEHOLDER' | translate }}</option>
       <option *ngFor="let b of banks" [ngValue]="b.id">{{ b.name }}</option>
     </select>
     <div class="flex gap-2 sm:ml-auto shrink-0">
-      <button type="button" (click)="showCreateBankPicker = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
-      <button type="button" (click)="confirmCreateBank()" [disabled]="!createBankId" class="btn-primary px-4 py-2 text-sm disabled:opacity-50">{{ 'COMMON.ACTIONS.NEXT' | translate }}</button>
+      <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showCreateBankPicker = false"></app-button>
+      <app-button [label]="'COMMON.ACTIONS.NEXT' | translate" variant="primary" [disabled]="!createBankId" (onClick)="confirmCreateBank()"></app-button>
     </div>
   </div>
 
   <!-- Filters + search — compact search-select left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2">
+  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
@@ -64,7 +62,7 @@
     <p class="text-sm text-slate-400 mt-1">{{ (state.searchQuery ? 'GLOBAL_CUSTOMERS.EMPTY_SEARCH' : 'GLOBAL_BRANCHES.EMPTY_DEFAULT') | translate }}</p>
   </div>
 
-  <div *ngIf="state.data.length > 0" class="card overflow-hidden">
+  <div *ngIf="state.data.length > 0" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
     </div>

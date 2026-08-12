@@ -20,6 +20,8 @@ import { BackButtonComponent } from '../../shared/components/ui/back-button/back
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { PlatformLanguageService, PlatformLanguage } from '../../core/services/platform-language.service';
 import { DROPDOWN_OPTIONS } from '../../shared/constants/dropdown-options.constant';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 
 /**
  * 🏛️ Production Interface for User Profile
@@ -54,7 +56,7 @@ type ProfileTab = 'profile' | 'security' | 'notifications' | 'logs' | 'sessions'
 @Component({
   selector: 'app-profile', 
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent, RecordCountComponent, ButtonComponent, ModalShellComponent],
   templateUrl: './profile.component.html',
   // 🚀 PERFORMANCE: OnPush prevents UI lag when scrolling through hundreds of access logs
   changeDetection: ChangeDetectionStrategy.OnPush 

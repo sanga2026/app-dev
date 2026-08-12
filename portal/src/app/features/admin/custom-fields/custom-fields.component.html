@@ -1,14 +1,12 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'CUSTOM_FIELDS_MODULE.TITLE' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">{{ 'CUSTOM_FIELDS_MODULE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['custom-fields', 'create']">
-      <button type="button" (click)="openDialog()" class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> {{ 'CUSTOM_FIELDS_MODULE.ADD_BUTTON' | translate }}
-      </button>
+      <app-button [label]="'CUSTOM_FIELDS_MODULE.ADD_BUTTON' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="openDialog()"></app-button>
     </ng-container>
   </div>
 
@@ -105,18 +103,13 @@
           <td class="text-right" (click)="$event.stopPropagation()">
             <div class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <ng-container *appHasPermission="['custom-fields', 'update']">
-                <button type="button" (click)="openDialog(f)" [disabled]="f.bankId === null"
-                        [class.opacity-30]="f.bankId === null" [attr.title]="(f.bankId === null ? 'CUSTOM_FIELDS_MODULE.GLOBAL_READONLY_HINT' : 'COMMON.EDIT') | translate"
-                        class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
-                  <i class="pi pi-pencil text-sm"></i>
-                </button>
+                <app-button icon="pi-pencil" [iconOnly]="true" variant="ghost" size="sm" [disabled]="f.bankId === null"
+                            [ariaLabel]="(f.bankId === null ? 'CUSTOM_FIELDS_MODULE.GLOBAL_READONLY_HINT' : 'COMMON.EDIT') | translate"
+                            label="" (onClick)="openDialog(f)"></app-button>
               </ng-container>
               <ng-container *appHasPermission="['custom-fields', 'delete']">
-                <button type="button" (click)="confirmDelete(f)" [disabled]="f.bankId === null"
-                        [class.opacity-30]="f.bankId === null"
-                        class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
-                  <i class="pi pi-trash text-sm"></i>
-                </button>
+                <app-button icon="pi-trash" [iconOnly]="true" variant="ghost" size="sm" [disabled]="f.bankId === null"
+                            customClass="hover:!text-red-500" [ariaLabel]="'COMMON.DELETE' | translate" label="" (onClick)="confirmDelete(f)"></app-button>
               </ng-container>
             </div>
           </td>
@@ -130,18 +123,14 @@
 </div>
 
 <!-- Create / Edit Modal -->
-<p-dialog [(visible)]="showDialog" [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '560px', maxWidth: '98vw' }"
-          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div *ngIf="showDialog" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
+<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="md" contentClass="!p-0">
+  <div *ngIf="showDialog" class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
       <div>
         <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ (editing ? 'CUSTOM_FIELDS_MODULE.EDIT_TITLE' : 'CUSTOM_FIELDS_MODULE.ADD_TITLE') | translate }}</h3>
         <p class="text-xs text-slate-400">{{ 'CUSTOM_FIELDS_MODULE.APPLIES_TO_CUSTOMER' | translate }}</p>
       </div>
-      <button (click)="showDialog = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-        <i class="pi pi-times text-sm"></i>
-      </button>
+      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="showDialog = false"></app-button>
     </div>
 
     <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
@@ -197,35 +186,29 @@
           <div *ngFor="let opt of optionsArray.controls; let i = index" [formGroupName]="i" class="flex gap-2">
             <input type="text" [formControl]="optCtrl(i,'label')" [placeholder]="'CUSTOM_FIELDS_MODULE.LABEL_FIELD' | translate" class="flex-1" />
             <input type="text" [formControl]="optCtrl(i,'value')" placeholder="value" class="flex-1" />
-            <button type="button" (click)="removeOption(i)" class="btn-ghost btn-icon w-9 h-9 rounded-lg text-slate-400 hover:text-red-500">
-              <i class="pi pi-trash text-xs"></i>
-            </button>
+            <app-button icon="pi-trash" [iconOnly]="true" variant="ghost" size="sm" customClass="hover:!text-red-500"
+                        [label]="'COMMON.DELETE' | translate" (onClick)="removeOption(i)"></app-button>
           </div>
         </div>
-        <button type="button" (click)="addOption()" class="btn-secondary px-3 py-1.5 text-xs gap-1.5">
-          <i class="pi pi-plus text-[10px]"></i> {{ 'CUSTOM_FIELDS_MODULE.ADD_OPTION' | translate }}
-        </button>
+        <app-button [label]="'CUSTOM_FIELDS_MODULE.ADD_OPTION' | translate" icon="pi-plus" variant="secondary" size="sm" (onClick)="addOption()"></app-button>
       </div>
 
       <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
         <p-inputSwitch formControlName="isRequired"></p-inputSwitch>
         <div>
-          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'CUSTOM_FIELDS_MODULE.TABLE.REQUIRED' | translate }}</p>
+          <p class="detail-value">{{ 'CUSTOM_FIELDS_MODULE.TABLE.REQUIRED' | translate }}</p>
           <p class="text-[11px] text-slate-400">{{ 'CUSTOM_FIELDS_MODULE.REQUIRED_HINT' | translate }}</p>
         </div>
       </div>
 
       <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
-        <button type="submit" [disabled]="saving() || form.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
-          <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-          <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'CUSTOM_FIELDS_MODULE.SAVE_FIELD') | translate }}
-        </button>
+        <app-button type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showDialog = false"></app-button>
+        <app-button type="submit" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'CUSTOM_FIELDS_MODULE.SAVE_FIELD') | translate"
+                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || form.invalid"></app-button>
       </div>
     </form>
   </div>
-</p-dialog>
+</app-modal-shell>
 
 <app-confirm-modal
   [(visible)]="showDeleteModal"

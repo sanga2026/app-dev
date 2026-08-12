@@ -6,7 +6,6 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { DropdownModule } from 'primeng/dropdown';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
@@ -19,15 +18,17 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 @Component({
   selector: 'app-custom-fields',
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, InputSwitchModule, DropdownModule,
+    InputSwitchModule, DropdownModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent,
-    InfiniteScrollDirective, SearchSelectComponent,
+    InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

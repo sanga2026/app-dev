@@ -1,4 +1,4 @@
-<div class="max-w-[1600px] mx-auto space-y-6 animate-fade-in-up">
+<div class="max-w-[1600px] mx-auto space-y-4 stagger">
 
   <!-- ── Hero greeting with gradient — same treatment as /dashboard's branch
        hero, brought here so every dashboard-style page in the app shares one
@@ -155,19 +155,12 @@
         <p class="text-[11px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ANALYTICS_SUB' | translate }}</p>
       </div>
       <div class="flex items-center gap-1.5 flex-wrap">
-        <button *ngFor="let p of PERIODS" type="button" (click)="setPeriod(p)"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
-                [class.bg-primary-600]="period() === p && !showCustomRange()" [class.text-white]="period() === p && !showCustomRange()"
-                [class.bg-slate-100]="!(period() === p && !showCustomRange())" [class.dark:bg-slate-800]="!(period() === p && !showCustomRange())"
-                [class.text-slate-500]="!(period() === p && !showCustomRange())">
-          {{ p }}
-        </button>
-        <button type="button" (click)="toggleCustomRange()"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200 flex items-center gap-1"
-                [class.bg-primary-600]="showCustomRange()" [class.text-white]="showCustomRange()"
-                [class.bg-slate-100]="!showCustomRange()" [class.dark:bg-slate-800]="!showCustomRange()" [class.text-slate-500]="!showCustomRange()">
-          <i class="pi pi-calendar text-[10px]"></i> Custom
-        </button>
+        <app-button *ngFor="let p of PERIODS" [label]="p" size="sm"
+                    [variant]="(period() === p && !showCustomRange()) ? 'primary' : 'secondary'"
+                    (onClick)="setPeriod(p)"></app-button>
+        <app-button label="Custom" icon="pi-calendar" size="sm"
+                    [variant]="showCustomRange() ? 'primary' : 'secondary'"
+                    (onClick)="toggleCustomRange()"></app-button>
         <span *ngIf="chartLoading()" class="w-3 h-3 rounded-full border-2 border-primary-400 border-t-transparent animate-spin"></span>
       </div>
     </div>
@@ -178,37 +171,34 @@
       <span class="text-[10px] text-slate-400 font-bold">to</span>
       <input type="date" [(ngModel)]="customTo" [max]="today | date:'yyyy-MM-dd'"
              class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary-500/30" />
-      <button type="button" (click)="applyCustomRange()" [disabled]="!customFrom || !customTo"
-              class="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-primary-600 text-white disabled:opacity-40 disabled:cursor-not-allowed hover:bg-primary-700 transition-colors">
-        Apply
-      </button>
+      <app-button label="Apply" size="sm" [disabled]="!customFrom || !customTo" (onClick)="applyCustomRange()"></app-button>
     </div>
 
     <!-- Balance / cash-flow summary -->
     <div *ngIf="balanceSummary() as b" class="grid grid-cols-2 md:grid-cols-5 gap-3">
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Opening Balance
+        <p class="field-label flex items-center gap-1">Opening Balance
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_OPENING_BALANCE' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-bold text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.openingBalance) }}</p>
+        <p class="stat-value leading-none">{{ formatCurrency(b.openingBalance) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Closing Balance
+        <p class="field-label flex items-center gap-1">Closing Balance
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_CLOSING_BALANCE' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-bold text-slate-900 dark:text-white leading-none">{{ formatCurrency(b.closingBalance) }}</p>
+        <p class="stat-value leading-none">{{ formatCurrency(b.closingBalance) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Deposits
+        <p class="field-label flex items-center gap-1">Total Deposits
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_DEPOSITS' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-bold text-emerald-600 dark:text-emerald-400 leading-none">{{ formatCurrency(b.creditInPeriod) }}</p>
+        <p class="stat-value text-emerald-600 dark:text-emerald-400 leading-none">{{ formatCurrency(b.creditInPeriod) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">Total Withdrawals
+        <p class="field-label flex items-center gap-1">Total Withdrawals
           <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_WITHDRAWALS' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-bold text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
+        <p class="stat-value text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1 border-2"
            [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900\/40]="b.netChange >= 0"
@@ -216,7 +206,7 @@
         <p class="text-[10px] font-bold uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
           <i class="pi pi-info-circle text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_NET_FLOW' | translate" tooltipPosition="top"></i>
         </p>
-        <p class="text-lg font-bold leading-none" [class.text-emerald-600]="b.netChange >= 0" [class.dark:text-emerald-400]="b.netChange >= 0" [class.text-red-600]="b.netChange < 0" [class.dark:text-red-400]="b.netChange < 0">
+        <p class="stat-value leading-none" [class.text-emerald-600]="b.netChange >= 0" [class.dark:text-emerald-400]="b.netChange >= 0" [class.text-red-600]="b.netChange < 0" [class.dark:text-red-400]="b.netChange < 0">
           {{ b.netChange >= 0 ? '+' : '' }}{{ formatCurrency(b.netChange) }}
         </p>
       </div>
@@ -236,10 +226,9 @@
           <p class="text-sm font-semibold text-slate-900 dark:text-white">Customer Growth</p>
           <p class="text-[11px] text-slate-400">New onboarding · {{ period() }}</p>
         </div>
-        <button type="button" (click)="expandChart('customerGrowth', 'Customer Growth')" title="View larger, choose your own period"
-                class="ml-auto w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
-          <i class="pi pi-window-maximize text-xs"></i>
-        </button>
+        <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" customClass="ml-auto" ariaLabel="View larger, choose your own period"
+                    pTooltip="View larger, choose your own period" tooltipPosition="top"
+                    (onClick)="expandChart('customerGrowth', 'Customer Growth')"></app-button>
       </div>
       <app-trend-area-chart [points]="chartData()?.customerGrowth ?? []" color="#10b981"
                             seriesName="New Customers" [loading]="chartLoading()" [height]="220"></app-trend-area-chart>
@@ -259,10 +248,9 @@
         <div class="flex items-center gap-2">
           <a *ngIf="authService.hasPermission('loans','read')" routerLink="/my-tasks"
              class="text-xs font-semibold text-primary-600 hover:underline">View all →</a>
-          <button type="button" (click)="expandChart('loanDisbursed', 'Loans Disbursed')" title="View larger, choose your own period"
-                  class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
-            <i class="pi pi-window-maximize text-xs"></i>
-          </button>
+          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="View larger, choose your own period"
+                      pTooltip="View larger, choose your own period" tooltipPosition="top"
+                      (onClick)="expandChart('loanDisbursed', 'Loans Disbursed')"></app-button>
         </div>
       </div>
       <ng-container *ngIf="loanDisbursedData().length > 0; else noLoanDisbData">
@@ -303,10 +291,9 @@
           <p class="text-sm font-semibold text-slate-900 dark:text-white">Deposits vs Withdrawals</p>
           <p class="text-[11px] text-slate-400">Click a point to see that day's transactions</p>
         </div>
-        <button type="button" (click)="expandChart('txnVolume', 'Deposits vs Withdrawals')" title="View larger, choose your own period"
-                class="ml-auto w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
-          <i class="pi pi-window-maximize text-xs"></i>
-        </button>
+        <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" customClass="ml-auto" ariaLabel="View larger, choose your own period"
+                    pTooltip="View larger, choose your own period" tooltipPosition="top"
+                    (onClick)="expandChart('txnVolume', 'Deposits vs Withdrawals')"></app-button>
       </div>
       <app-txn-flow-chart [points]="chartData()?.txnVolume ?? []" [bucket]="chartData()?.period?.bucket ?? 'day'"
                            [loading]="chartLoading()" [height]="280"
@@ -327,10 +314,9 @@
         <div class="flex items-center gap-2">
           <a *ngIf="authService.hasPermission('loans','read')" routerLink="/my-tasks"
              class="text-xs font-semibold text-primary-600 hover:underline">View →</a>
-          <button type="button" (click)="expandChart('loanPipeline', 'Loan Pipeline')" title="View larger, choose your own period"
-                  class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
-            <i class="pi pi-window-maximize text-xs"></i>
-          </button>
+          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="View larger, choose your own period"
+                      pTooltip="View larger, choose your own period" tooltipPosition="top"
+                      (onClick)="expandChart('loanPipeline', 'Loan Pipeline')"></app-button>
         </div>
       </div>
       <app-donut-chart [slices]="loanChartData()" centerLabel="Loans" emptyLabel="No loan applications in this period"
@@ -358,10 +344,9 @@
         <div class="flex items-center gap-2">
           <a *ngIf="authService.hasPermission('tickets','read')" routerLink="/tickets"
              class="text-xs font-semibold text-primary-600 hover:underline">View →</a>
-          <button type="button" (click)="expandChart('ticketBreakdown', 'Support Tickets')" title="View larger, choose your own period"
-                  class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-primary-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
-            <i class="pi pi-window-maximize text-xs"></i>
-          </button>
+          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="View larger, choose your own period"
+                      pTooltip="View larger, choose your own period" tooltipPosition="top"
+                      (onClick)="expandChart('ticketBreakdown', 'Support Tickets')"></app-button>
         </div>
       </div>
       <app-donut-chart [slices]="ticketChartData()" centerLabel="Tickets" emptyLabel="No tickets in this period"
@@ -457,9 +442,8 @@
         {{ 'BRANCH_DASHBOARD.PENDING_APPROVALS_DESC' | translate }}
       </p>
     </div>
-    <button type="button" class="btn-secondary px-4 py-2 text-sm shrink-0 border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-400">
-      {{ 'BRANCH_DASHBOARD.REVIEW_BTN' | translate }}
-    </button>
+    <app-button [label]="'BRANCH_DASHBOARD.REVIEW_BTN' | translate" [routerLink]="['/my-tasks']"
+                customClass="shrink-0 !border-amber-300 !text-amber-700 dark:!border-amber-700 dark:!text-amber-400" variant="secondary"></app-button>
   </div>
 
 </div>

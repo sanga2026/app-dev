@@ -7,16 +7,16 @@ import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 
-import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { ButtonComponent } from '../../ui/button/button.component';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 
 @Component({
   selector: 'app-bank-product-onboard-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, DialogModule, InputTextModule, ButtonComponent],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, InputTextModule, ButtonComponent, ModalShellComponent],
   templateUrl: './bank-product-onboard-modal.component.html'
 })
 export class BankProductOnboardModalComponent implements OnInit, OnDestroy {
@@ -76,6 +76,12 @@ export class BankProductOnboardModalComponent implements OnInit, OnDestroy {
     this.loanForm.reset({ productType: '' });
     this.visible = false;
     this.visibleChange.emit(false);
+  }
+
+  public onVisibleChange(v: boolean) {
+    if (!v) { this.closeModal(); return; }
+    this.visible = v;
+    this.visibleChange.emit(v);
   }
 
   public submitLoan() {

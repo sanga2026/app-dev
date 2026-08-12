@@ -25,6 +25,7 @@ import { WeeklyScheduleEditorComponent, WeeklySchedule } from '../../weekly-sche
 import { DigitsOnlyDirective } from '../../../directives/digits-only.directive';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
+import { ButtonComponent } from '../../ui/button/button.component';
 
 @Component({
   selector: 'app-branch-onboard-modal',
@@ -32,7 +33,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-selec
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, ToastModule,
-    WeeklyScheduleEditorComponent, DigitsOnlyDirective, SearchSelectComponent,
+    WeeklyScheduleEditorComponent, DigitsOnlyDirective, SearchSelectComponent, ButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Default,
   templateUrl: './branch-onboard-modal.component.html',

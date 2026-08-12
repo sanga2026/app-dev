@@ -41,16 +41,10 @@
 
       <!-- Actions -->
       <div class="px-6 pb-6 flex gap-3">
-        <button type="button" (click)="respond(false)" [disabled]="responding"
-                class="btn-danger-light flex-1 py-2.5 text-sm justify-center gap-2 disabled:opacity-50">
-          <i class="pi pi-times"></i> {{ 'AUTH.LOGIN_APPROVAL.DECLINE' | translate }}
-        </button>
-        <button type="button" (click)="respond(true)" [disabled]="responding"
-                class="btn-primary flex-1 py-2.5 text-sm justify-center gap-2 disabled:opacity-50">
-          <i *ngIf="responding" class="pi pi-spin pi-spinner"></i>
-          <i *ngIf="!responding" class="pi pi-check"></i>
-          {{ 'AUTH.LOGIN_APPROVAL.APPROVE' | translate }}
-        </button>
+        <app-button [label]="'AUTH.LOGIN_APPROVAL.DECLINE' | translate" icon="pi-times" variant="danger-light"
+                    [fullWidth]="true" [disabled]="responding" (onClick)="respond(false)"></app-button>
+        <app-button [label]="'AUTH.LOGIN_APPROVAL.APPROVE' | translate" icon="pi-check" variant="primary"
+                    [fullWidth]="true" [loading]="responding" [disabled]="responding" (onClick)="respond(true)"></app-button>
       </div>
 
       <p class="px-6 pb-5 -mt-2 text-[11px] text-center text-slate-400 dark:text-slate-500">

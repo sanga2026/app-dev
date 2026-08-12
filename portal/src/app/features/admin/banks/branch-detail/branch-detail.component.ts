@@ -18,6 +18,7 @@ import { GlobalAccountingComponent } from '../../../global-accounting/global-acc
 import { GlobalLoansComponent } from '../../../global-loans/global-loans.component';
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
+import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.constant';
 
 @Component({
@@ -26,7 +27,7 @@ import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.
   imports: [
     CommonModule,
     TranslateModule,
-    BackButtonComponent,
+    BackButtonComponent, CopyButtonComponent,
     BranchGeneralComponent, // 👈 The General Tab,
     BranchUsersComponent,
     BranchCustomersComponent,

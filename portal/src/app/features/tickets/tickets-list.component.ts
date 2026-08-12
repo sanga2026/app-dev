@@ -5,7 +5,6 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subject, takeUntil, finalize } from 'rxjs';
 import { MessageService } from 'primeng/api';
-import { DialogModule } from 'primeng/dialog';
 import { AuthService } from '../auth/auth.service';
 import { TicketsService, Ticket, TicketStatus, TicketPriority } from './tickets.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
@@ -19,6 +18,8 @@ import { GlobalSettingsService } from '../../core/services/global-settings.servi
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 
 const PRIORITY_OPTIONS: { value: TicketPriority; label: string; slaHint: string }[] = [
   { value: 'LOW', label: 'TICKETS_LIST.PRIORITIES.LOW', slaHint: 'TICKETS_LIST.PRIORITIES.LOW_SLA' },
@@ -39,7 +40,7 @@ const STATUS_FILTERS: { value: TicketStatus | ''; label: string }[] = [
 @Component({
   selector: 'app-tickets-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, DialogModule, BankFilterComponent, AttachmentPickerComponent, LoadingSkeletonComponent, RecordCountComponent, InfiniteScrollDirective, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, BankFilterComponent, AttachmentPickerComponent, LoadingSkeletonComponent, RecordCountComponent, InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tickets-list.component.html',
 })

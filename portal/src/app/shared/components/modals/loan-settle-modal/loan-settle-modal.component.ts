@@ -9,6 +9,7 @@ import { DialogModule } from 'primeng/dialog';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
+import { ButtonComponent } from '../../ui/button/button.component';
 
 export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
 
@@ -34,7 +35,7 @@ export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
 @Component({
   selector: 'app-loan-settle-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule, TranslateModule],
+  imports: [CommonModule, FormsModule, DialogModule, TranslateModule, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './loan-settle-modal.component.html',
 })

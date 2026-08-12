@@ -9,9 +9,8 @@
       </p>
     </div>
     <ng-container *appHasPermission="['loans', 'update']">
-      <button type="button" (click)="openAddModal()" class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> {{ 'BRANCH_DETAIL.LOAN_APPROVALS.ADD_BTN' | translate }}
-      </button>
+      <app-button variant="primary" icon="pi-plus" customClass="shrink-0"
+                  [label]="'BRANCH_DETAIL.LOAN_APPROVALS.ADD_BTN' | translate" (onClick)="openAddModal()"></app-button>
     </ng-container>
   </div>
 
@@ -53,39 +52,32 @@
 
       <ng-container *appHasPermission="['loans', 'update']">
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" (click)="saveAmount(limit)" [disabled]="limit._saving"
-                  [title]="'BRANCH_DETAIL.LOAN_APPROVALS.SAVE_TITLE' | translate" class="h-8 w-8 rounded-lg flex items-center justify-center text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20">
-            <i class="pi" [class.pi-check]="!limit._saving" [class.pi-spin]="limit._saving" [class.pi-spinner]="limit._saving"></i>
-          </button>
-          <button type="button" (click)="toggleActive(limit)" [disabled]="limit._saving"
-                  [title]="(limit.isActive ? 'BRANCH_DETAIL.LOAN_APPROVALS.DEACTIVATE_TITLE' : 'BRANCH_DETAIL.LOAN_APPROVALS.ACTIVATE_TITLE') | translate"
-                  class="h-8 w-8 rounded-lg flex items-center justify-center text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20">
-            <i class="pi" [class.pi-pause]="limit.isActive" [class.pi-play]="!limit.isActive"></i>
-          </button>
-          <button type="button" (click)="remove(limit)" [disabled]="limit._saving"
-                  [title]="'BRANCH_DETAIL.LOAN_APPROVALS.REMOVE_TITLE' | translate" class="h-8 w-8 rounded-lg flex items-center justify-center text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
-            <i class="pi pi-trash"></i>
-          </button>
+          <app-button icon="pi-check" variant="ghost" size="sm" [iconOnly]="true" [loading]="limit._saving" [disabled]="limit._saving"
+                      [label]="'BRANCH_DETAIL.LOAN_APPROVALS.SAVE_TITLE' | translate" [ariaLabel]="'BRANCH_DETAIL.LOAN_APPROVALS.SAVE_TITLE' | translate"
+                      customClass="!text-emerald-600 hover:!bg-emerald-50 dark:hover:!bg-emerald-900/20" (onClick)="saveAmount(limit)"></app-button>
+          <app-button [icon]="limit.isActive ? 'pi-pause' : 'pi-play'" variant="ghost" size="sm" [iconOnly]="true" [disabled]="limit._saving"
+                      [label]="(limit.isActive ? 'BRANCH_DETAIL.LOAN_APPROVALS.DEACTIVATE_TITLE' : 'BRANCH_DETAIL.LOAN_APPROVALS.ACTIVATE_TITLE') | translate"
+                      [ariaLabel]="(limit.isActive ? 'BRANCH_DETAIL.LOAN_APPROVALS.DEACTIVATE_TITLE' : 'BRANCH_DETAIL.LOAN_APPROVALS.ACTIVATE_TITLE') | translate"
+                      customClass="!text-amber-600 hover:!bg-amber-50 dark:hover:!bg-amber-900/20" (onClick)="toggleActive(limit)"></app-button>
+          <app-button icon="pi-trash" variant="ghost" size="sm" [iconOnly]="true" [disabled]="limit._saving"
+                      [label]="'BRANCH_DETAIL.LOAN_APPROVALS.REMOVE_TITLE' | translate" [ariaLabel]="'BRANCH_DETAIL.LOAN_APPROVALS.REMOVE_TITLE' | translate"
+                      customClass="!text-red-600 hover:!bg-red-50 dark:hover:!bg-red-900/20" (onClick)="remove(limit)"></app-button>
         </div>
       </ng-container>
     </div>
   </div>
 </div>
 
-<!-- Add Approver Modal — p-dialog appendTo="body" rather than a hand-rolled
-     fixed inset-0 div: this component is mounted as a tab INSIDE
-     branch-detail's own animate-fade-in-up root, whose entrance animation's
-     fill-mode "both" leaves a permanent transform on that ancestor after it
-     finishes, which would otherwise break a fixed-position modal's true-
-     viewport centering and backdrop blur. appendTo="body" portals the
-     dialog straight onto <body>, escaping that containing block regardless
-     of how deep this component is nested. -->
-<p-dialog [(visible)]="showAddModal" [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '480px', maxWidth: '95vw' }"
-          [draggable]="false" [resizable]="false" [showHeader]="false" [closable]="false"
-          contentStyleClass="p-0 bg-transparent">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 animate-scale-in">
-    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-1">{{ 'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.TITLE' | translate }}</h3>
+<!-- Add Approver Modal — app-modal-shell teleports itself onto <body> on
+     init (same fix the old p-dialog appendTo="body" was here for): this
+     component is mounted as a tab INSIDE branch-detail's own
+     animate-fade-in-up root, whose entrance animation's fill-mode "both"
+     leaves a permanent transform on that ancestor after it finishes, which
+     would otherwise break a fixed-position modal's true-viewport centering
+     and backdrop blur. -->
+<app-modal-shell [visible]="showAddModal" (visibleChange)="showAddModal = $event" [dismissible]="!isAdding">
+  <ng-container *ngIf="showAddModal">
+    <h3 class="modal-title mb-1">{{ 'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.TITLE' | translate }}</h3>
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
       {{ 'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.SUBTITLE' | translate }}
     </p>
@@ -123,11 +115,10 @@
     </div>
 
     <div class="flex gap-3 mt-6">
-      <button type="button" (click)="closeAddModal()" [disabled]="isAdding" class="btn-secondary flex-1 py-2.5">{{ 'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.CANCEL_BTN' | translate }}</button>
-      <button type="button" (click)="confirmAdd()" [disabled]="isAdding" class="btn-primary flex-1 py-2.5 gap-2">
-        <i *ngIf="isAdding" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ 'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.ADD_BTN' | translate }}
-      </button>
+      <app-button [label]="'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.CANCEL_BTN' | translate" variant="secondary" [fullWidth]="true"
+                  [disabled]="isAdding" (onClick)="closeAddModal()"></app-button>
+      <app-button [label]="'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.ADD_BTN' | translate" variant="primary" [fullWidth]="true"
+                  [loading]="isAdding" [disabled]="isAdding" (onClick)="confirmAdd()"></app-button>
     </div>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

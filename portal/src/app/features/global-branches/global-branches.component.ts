@@ -18,6 +18,7 @@ import { BranchOnboardModalComponent } from '../../shared/components/modals/bran
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 
 /**
  * Cross-bank Branches view — backs the "Branches" sidebar item for platform
@@ -38,6 +39,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../shared/componen
   imports: [
     CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective,
     LoadingSkeletonComponent, BranchOnboardModalComponent, BankFilterComponent, RecordCountComponent, SearchSelectComponent,
+    ButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-branches.component.html',

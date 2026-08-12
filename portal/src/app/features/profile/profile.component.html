@@ -7,12 +7,8 @@
       </h1>
       <p class="page-subtitle">{{ 'PROFILE.SUBTITLE' | translate }}</p>
     </div>
-    <button
-      (click)="onLogout()"
-      class="btn-danger-light px-4 py-2 text-sm gap-2 whitespace-nowrap"
-    >
-      <i class="pi pi-sign-out"></i> {{ 'HEADER.LOGOUT' | translate }}
-    </button>
+    <app-button [label]="'HEADER.LOGOUT' | translate" icon="pi-sign-out" variant="danger-light"
+                customClass="whitespace-nowrap" (onClick)="onLogout()"></app-button>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
@@ -23,7 +19,7 @@
         <div class="relative h-20 w-20 bg-blue-600 rounded-full mx-auto flex items-center justify-center text-2xl text-white font-bold mb-3 shadow-xl border-4 border-white dark:border-slate-700 mt-2">
           {{ userInitials }}
         </div>
-        <h2 class="text-xl font-bold text-slate-900 dark:text-white">
+        <h2 class="page-title">
           {{ user.firstName }} {{ user.lastName }}
         </h2>
         <div class="mt-1 flex items-center justify-center gap-1.5 flex-wrap">
@@ -31,10 +27,8 @@
             {{ user.role }}
           </span>
         </div>
-        <button (click)="openHierarchyModal()"
-                class="btn-secondary mt-3 mx-auto px-3 py-1.5 text-xs gap-1.5">
-          <i class="pi pi-sitemap text-[11px]"></i> {{ 'PROFILE.HIERARCHY.SHOW_BTN' | translate }}
-        </button>
+        <app-button [label]="'PROFILE.HIERARCHY.SHOW_BTN' | translate" icon="pi-sitemap" variant="secondary" size="sm"
+                    customClass="mt-3 mx-auto" (onClick)="openHierarchyModal()"></app-button>
 
         <!-- ── Capabilities — which approval/management authorities this account carries.
              All three always render (not just the ones granted) so "off" reads as a
@@ -226,11 +220,10 @@
             </section>
 
             <div class="pt-4 flex justify-end">
-              <button (click)="onUpdateProfile()" [disabled]="isSaving"
-                class="btn-primary px-8 py-2.5 text-sm gap-2 transition-transform hover:scale-[1.02] active:scale-[0.98]">
-                <i *ngIf="isSaving" class="pi pi-spin pi-spinner"></i>
-                {{ (isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE') | translate }}
-              </button>
+              <app-button variant="primary" customClass="px-8 hover:scale-[1.02] active:scale-[0.98] transition-transform"
+                          [loading]="isSaving" [disabled]="isSaving"
+                          [label]="(isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE') | translate"
+                          (onClick)="onUpdateProfile()"></app-button>
             </div>
           </div>
 
@@ -298,11 +291,10 @@
             </section>
 
             <div class="pt-4 flex justify-end">
-              <button (click)="onUpdateProfile()" [disabled]="isSaving"
-                class="btn-primary px-8 py-2.5 text-sm gap-2 transition-transform hover:scale-[1.02] active:scale-[0.98]">
-                <i *ngIf="isSaving" class="pi pi-spin pi-spinner"></i>
-                {{ (isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE_NOTIFICATIONS') | translate }}
-              </button>
+              <app-button variant="primary" customClass="px-8 hover:scale-[1.02] active:scale-[0.98] transition-transform"
+                          [loading]="isSaving" [disabled]="isSaving"
+                          [label]="(isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE_NOTIFICATIONS') | translate"
+                          (onClick)="onUpdateProfile()"></app-button>
             </div>
           </div>
 
@@ -361,12 +353,10 @@
               </div>
 
               <div class="pt-2 flex justify-end">
-                <button (click)="onUpdatePassword()" [disabled]="isSavingPassword"
-                  class="btn-primary w-full sm:w-auto px-8 py-2.5 text-sm gap-2 justify-center transition-transform hover:scale-[1.02] active:scale-[0.98]">
-                  <i *ngIf="!isSavingPassword" class="pi pi-shield"></i>
-                  <i *ngIf="isSavingPassword" class="pi pi-spin pi-spinner"></i>
-                  {{ (isSavingPassword ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE_PASSWORD') | translate }}
-                </button>
+                <app-button variant="primary" customClass="w-full sm:w-auto px-8 hover:scale-[1.02] active:scale-[0.98] transition-transform"
+                            icon="pi-shield" [loading]="isSavingPassword" [disabled]="isSavingPassword"
+                            [label]="(isSavingPassword ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE_PASSWORD') | translate"
+                            (onClick)="onUpdatePassword()"></app-button>
               </div>
             </section>
           </div>
@@ -409,10 +399,9 @@
                   </div>
                 </div>
 
-                <button *ngIf="!session.isCurrent" (click)="onRevokeSession(session.id)"
-                  class="btn-danger-light px-4 py-2 text-xs uppercase tracking-tight">
-                  <i class="pi pi-sign-out text-[10px]"></i> {{ 'PROFILE.SESSIONS.SIGN_OUT' | translate }}
-                </button>
+                <app-button *ngIf="!session.isCurrent" [label]="'PROFILE.SESSIONS.SIGN_OUT' | translate"
+                            icon="pi-sign-out" variant="danger-light" size="sm" customClass="uppercase tracking-tight"
+                            (onClick)="onRevokeSession(session.id)"></app-button>
 
                 <div *ngIf="session.isCurrent" class="text-slate-400 opacity-50 px-4 py-2">
                   <i class="pi pi-lock text-sm"></i>
@@ -505,27 +494,21 @@
   </div>
 </div>
 
-<!-- ── Show Hierarchy Modal — sibling AFTER the animate-fade-in-up root
-     closes above, not nested inside it: that animation's fill-mode "both"
-     leaves a permanent transform on the root once it finishes, which would
-     otherwise break this modal's true-viewport centering and backdrop blur
-     (same fix as system-logs/system-jobs). ─────────────────────────────── -->
-<div *ngIf="showHierarchyModal"
-     class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-     (click)="closeHierarchyModal()">
-    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-100 dark:border-slate-700 w-full max-w-lg max-h-[85vh] overflow-y-auto animate-scale-in"
-         (click)="$event.stopPropagation()">
-
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-50 dark:border-slate-700 sticky top-0 bg-white dark:bg-slate-800">
-        <h3 class="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <i class="pi pi-sitemap text-blue-600"></i> {{ 'PROFILE.HIERARCHY.MODAL_TITLE' | translate }}
+<!-- ── Show Hierarchy Modal — ModalShellComponent teleports itself to
+     <body> on init, which sidesteps the stacking-context problem the old
+     hand-rolled backdrop needed a "render as a page-root sibling" workaround
+     for (see git history / system-logs/system-jobs for the old pattern). -->
+<app-modal-shell [visible]="showHierarchyModal" (visibleChange)="showHierarchyModal = $event" size="lg">
+  <ng-container *ngIf="showHierarchyModal">
+      <div class="flex items-center justify-between">
+        <h3 class="section-title flex items-center gap-2">
+          <i class="pi pi-sitemap text-primary-600"></i> {{ 'PROFILE.HIERARCHY.MODAL_TITLE' | translate }}
         </h3>
-        <button (click)="closeHierarchyModal()" class="h-8 w-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700">
+        <button type="button" (click)="closeHierarchyModal()" class="h-8 w-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700">
           <i class="pi pi-times"></i>
         </button>
       </div>
 
-      <div class="p-6">
         <div *ngIf="isLoadingHierarchy" class="flex flex-col items-center justify-center py-10 text-slate-400">
           <i class="pi pi-spin pi-spinner text-2xl mb-2"></i>
           <span class="text-xs">{{ 'PROFILE.HIERARCHY.LOADING' | translate }}</span>
@@ -642,6 +625,5 @@
             {{ 'PROFILE.HIERARCHY.EMPTY' | translate }}
           </p>
         </div>
-      </div>
-    </div>
-  </div>
+  </ng-container>
+</app-modal-shell>

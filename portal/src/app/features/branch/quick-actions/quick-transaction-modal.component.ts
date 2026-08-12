@@ -12,13 +12,14 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { accountTypeLabel, accountStatusLabel } from '../../../shared/constants/account-type-options.constant';
 import { txnChannelLabel } from '../../../shared/constants/transaction-channel-options.constant';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 export type TxnType = 'CREDIT' | 'DEBIT';
 
 @Component({
   selector: 'app-quick-transaction-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule, TranslateModule],
+  imports: [CommonModule, FormsModule, DialogModule, TranslateModule, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quick-transaction-modal.component.html',
 })

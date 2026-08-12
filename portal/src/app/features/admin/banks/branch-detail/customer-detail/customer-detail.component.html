@@ -10,9 +10,36 @@
 
 <!-- Page content -->
 <div *ngIf="!isLoading && customer"
-     class="mx-auto stagger space-y-5 max-w-[1600px]">
+     class="mx-auto stagger space-y-2 max-w-[1600px]">
 
-  <app-back-button [fallback]="viewerIsBranchScoped ? ['/branch/customers'] : ['/banks', bankId, 'branches', branchId]"></app-back-button>
+  <!-- Edit/Save/Cancel, Suspend/Activate and Delete merged into ONE row
+       beside Back — see hasRowActions()'s doc comment for why the whole
+       block *ngIf's away together instead of leaving an empty flex
+       container. -->
+  <div class="flex items-center justify-between gap-3 flex-wrap animate-fade-in-up">
+    <app-back-button [fallback]="viewerIsBranchScoped ? ['/branch/customers'] : ['/banks', bankId, 'branches', branchId]"></app-back-button>
+    <div class="flex items-center gap-2 flex-wrap" *ngIf="hasRowActions">
+      <ng-container *appHasPermission="['customers', 'update']">
+        <app-button *ngIf="!isEditing" [label]="'CUSTOMER_DETAIL.PROFILE.EDIT_BTN' | translate" icon="pi-pencil" variant="primary" size="sm"
+                    (onClick)="toggleEditMode()"></app-button>
+        <app-button *ngIf="isEditing" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" size="sm"
+                    [disabled]="isSaving" (onClick)="cancelEdit()"></app-button>
+        <app-button *ngIf="isEditing" [label]="(isSaving ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_DETAIL.HEADER.SAVE_CHANGES') | translate" icon="pi-check" variant="primary" size="sm"
+                    [loading]="isSaving" [disabled]="isSaving" (onClick)="saveDetails()"></app-button>
+      </ng-container>
+
+      <ng-container *appHasPermission="['customers', 'update']">
+        <app-button *ngIf="!isEditing" [label]="(customer.isActive ? 'CUSTOMER_DETAIL.HEADER.SUSPEND' : 'CUSTOMER_DETAIL.HEADER.ACTIVATE') | translate"
+                    [icon]="customer.isActive ? 'pi-lock' : 'pi-unlock'" [variant]="customer.isActive ? 'danger-light' : 'secondary'" size="sm"
+                    [loading]="isUpdatingStatus" [disabled]="isUpdatingStatus" (onClick)="toggleCustomerStatus()"></app-button>
+      </ng-container>
+
+      <ng-container *appHasPermission="['customers', 'delete']">
+        <app-button *ngIf="!isEditing" [label]="'COMMON.ACTIONS.DELETE' | translate" icon="pi-trash" variant="danger" size="sm"
+                    (onClick)="confirmDelete()"></app-button>
+      </ng-container>
+    </div>
+  </div>
 
   <!-- Header card -->
   <div class="card p-5 animate-fade-in-up">
@@ -70,47 +97,6 @@
           </p>
         </div>
       </div>
-
-      <!-- Right: action buttons -->
-      <div class="flex items-center gap-2 flex-wrap">
-        <ng-container *appHasPermission="['customers', 'update']">
-          <button *ngIf="!isEditing" type="button" (click)="toggleEditMode()"
-                  class="btn-primary px-4 py-2 text-sm gap-1.5">
-            <i class="pi pi-pencil text-xs"></i> {{ 'CUSTOMER_DETAIL.PROFILE.EDIT_BTN' | translate }}
-          </button>
-          <button *ngIf="isEditing" type="button" (click)="cancelEdit()"
-                  [disabled]="isSaving" class="btn-secondary px-4 py-2 text-sm">
-            {{ 'COMMON.ACTIONS.CANCEL' | translate }}
-          </button>
-          <button *ngIf="isEditing" type="button" (click)="saveDetails()"
-                  [disabled]="isSaving" class="btn-primary px-4 py-2 text-sm gap-2">
-            <i *ngIf="isSaving" class="pi pi-spin pi-spinner text-xs"></i>
-            <i *ngIf="!isSaving" class="pi pi-check text-xs"></i>
-            {{ (isSaving ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_DETAIL.HEADER.SAVE_CHANGES') | translate }}
-          </button>
-        </ng-container>
-
-        <ng-container *appHasPermission="['customers', 'update']">
-          <button *ngIf="!isEditing" type="button"
-                  (click)="toggleCustomerStatus()" [disabled]="isUpdatingStatus"
-                  class="btn text-sm px-4 py-2 gap-1.5 border"
-                  [class.btn-danger]="customer.isActive"
-                  [class.btn-secondary]="!customer.isActive">
-            <i class="pi text-xs"
-               [class.pi-spinner]="isUpdatingStatus" [class.pi-spin]="isUpdatingStatus"
-               [class.pi-lock]="!isUpdatingStatus && customer.isActive"
-               [class.pi-unlock]="!isUpdatingStatus && !customer.isActive"></i>
-            {{ customer.isActive ? ('CUSTOMER_DETAIL.HEADER.SUSPEND' | translate) : ('CUSTOMER_DETAIL.HEADER.ACTIVATE' | translate) }}
-          </button>
-        </ng-container>
-
-        <ng-container *appHasPermission="['customers', 'delete']">
-          <button *ngIf="!isEditing" type="button" (click)="confirmDelete()"
-                  class="btn-danger px-4 py-2 text-sm gap-1.5">
-            <i class="pi pi-trash text-xs"></i> {{ 'COMMON.ACTIONS.DELETE' | translate }}
-          </button>
-        </ng-container>
-      </div>
     </div>
   </div>
 
@@ -166,35 +152,35 @@
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
               <p class="field-label">Title</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.title || '—' }}</p>
+              <p class="detail-value">{{ customer.title || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'COMMON.FORM.FIRST_NAME' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.firstName }}</p>
+              <p class="detail-value">{{ customer.firstName }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'COMMON.FORM.MIDDLE_NAME' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.middleName || '—' }}</p>
+              <p class="detail-value">{{ customer.middleName || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'COMMON.FORM.LAST_NAME' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.lastName }}</p>
+              <p class="detail-value">{{ customer.lastName }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.GUARDIAN_LABEL' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.guardianName || '—' }}</p>
+              <p class="detail-value">{{ customer.guardianName || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.DOB' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ (customer.dateOfBirth | date:'mediumDate') || '—' }}</p>
+              <p class="detail-value">{{ (customer.dateOfBirth | date:'mediumDate') || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.GENDER' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ genderLabel(customer.gender) }}</p>
+              <p class="detail-value">{{ genderLabel(customer.gender) }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.MARITAL' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ maritalStatusLabel(customer.maritalStatus) }}</p>
+              <p class="detail-value">{{ maritalStatusLabel(customer.maritalStatus) }}</p>
             </div>
           </div>
         </div>
@@ -208,19 +194,19 @@
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.MOBILE' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono">{{ customer.phoneNumber }}</p>
+              <p class="detail-value font-mono">{{ customer.phoneNumber }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.ALT_PHONE' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono">{{ customer.alternatePhoneNumber || '—' }}</p>
+              <p class="detail-value font-mono">{{ customer.alternatePhoneNumber || '—' }}</p>
             </div>
             <div class="md:col-span-2">
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.EMAIL' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.email || '—' }}</p>
+              <p class="detail-value">{{ customer.email || '—' }}</p>
             </div>
             <div class="md:col-span-4">
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.ADDRESS' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 leading-relaxed">
+              <p class="detail-value leading-relaxed">
                 {{ customer.addressLine1 }}
                 <span *ngIf="customer.addressLine2">, {{ customer.addressLine2 }}</span>
                 <span *ngIf="customer.village">, {{ customer.village }}</span>
@@ -242,31 +228,31 @@
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
               <p class="field-label">Document Type</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ docTypeLabel(customer.governmentIdType) || '—' }}</p>
+              <p class="detail-value">{{ docTypeLabel(customer.governmentIdType) || '—' }}</p>
             </div>
             <div>
               <p class="field-label">Document Number</p>
-              <p class="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono uppercase">{{ customer.governmentId || '—' }}</p>
+              <p class="detail-value font-mono uppercase">{{ customer.governmentId || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.C_KYC' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono">{{ customer.cKycNumber || '—' }}</p>
+              <p class="detail-value font-mono">{{ customer.cKycNumber || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.E_KYC' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono">{{ customer.eKycNumber || '—' }}</p>
+              <p class="detail-value font-mono">{{ customer.eKycNumber || '—' }}</p>
             </div>
             <div *ngIf="customer.gstin">
               <p class="field-label">GSTIN</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono uppercase">{{ customer.gstin }}</p>
+              <p class="detail-value font-mono uppercase">{{ customer.gstin }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.PAN_LABEL' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono uppercase">{{ customer.panNumber || '—' }}</p>
+              <p class="detail-value font-mono uppercase">{{ customer.panNumber || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_LABEL' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              <p class="detail-value">
                 {{ ('CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.' + (customer.fatcaCrsStatus || 'PENDING')) | translate }}
               </p>
             </div>
@@ -278,7 +264,7 @@
             </div>
             <div *ngIf="customer.kycVerifiedAt">
               <p class="field-label">Verified At</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customer.kycVerifiedAt | date:'mediumDate' }}</p>
+              <p class="detail-value">{{ customer.kycVerifiedAt | date:'mediumDate' }}</p>
             </div>
             <div *ngIf="customer.kycVerifiedAt" class="md:col-span-2">
               <app-audit-trail label="CUSTOMER_DETAIL.PROFILE.KYC_VERIFIED_BY" [actor]="customer.kycVerifier" [date]="customer.kycVerifiedAt"></app-audit-trail>
@@ -295,7 +281,7 @@
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div *ngFor="let def of customFieldDefs">
               <p class="field-label">{{ def.label }}</p>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ customFieldValue(def) }}</p>
+              <p class="detail-value">{{ customFieldValue(def) }}</p>
             </div>
           </div>
         </div>
@@ -577,58 +563,47 @@
 </div>
 
 <!-- Delete Confirmation -->
-<p-dialog [(visible)]="showDeleteModal" appendTo="body" [modal]="true"
-          [style]="{ width: '420px' }" [showHeader]="false"
-          contentStyleClass="p-0 bg-transparent">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6
-              border border-slate-200 dark:border-slate-700 text-center animate-scale-in">
-    <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
-      <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
+<app-modal-shell [visible]="showDeleteModal" (visibleChange)="showDeleteModal = $event" [dismissible]="!isDeleting" size="sm">
+  <ng-container *ngIf="showDeleteModal">
+    <div class="text-center">
+      <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
+        <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
+      </div>
+      <h3 class="section-title mb-2">{{ 'CUSTOMER_DETAIL.DELETE_MODAL.TITLE' | translate }}</h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+        {{ 'CUSTOMER_DETAIL.DELETE_MODAL.BODY' | translate }}
+        <span class="font-bold text-slate-900 dark:text-white">
+          {{ customer?.firstName }} {{ customer?.lastName }}
+        </span>
+        {{ 'CUSTOMER_DETAIL.DELETE_MODAL.CIF_SUFFIX' | translate: { cif: customer?.customerNumber } }}
+      </p>
+      <div class="flex gap-3 pt-2">
+        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showDeleteModal = false"></app-button>
+        <app-button [label]="'CUSTOMER_DETAIL.DELETE_MODAL.CONFIRM_BTN' | translate" variant="danger" [fullWidth]="true" [loading]="isDeleting" [disabled]="isDeleting" (onClick)="executeDelete()"></app-button>
+      </div>
     </div>
-    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">Delete Customer?</h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-      Are you sure you want to permanently delete
-      <span class="font-bold text-slate-900 dark:text-white">
-        {{ customer?.firstName }} {{ customer?.lastName }}
-      </span>
-      (CIF: {{ customer?.customerNumber }})? This cannot be undone.
-    </p>
-    <div class="flex gap-3">
-      <button type="button" (click)="showDeleteModal = false"
-              class="btn-secondary flex-1 py-2.5 text-sm">Cancel</button>
-      <button type="button" (click)="executeDelete()"
-              [disabled]="isDeleting" class="btn-danger flex-1 py-2.5 text-sm gap-2">
-        <i *ngIf="isDeleting" class="pi pi-spin pi-spinner text-xs"></i>
-        Yes, Delete
-      </button>
-    </div>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>
 
 <!-- Status Toggle Confirmation -->
-<p-dialog [(visible)]="showStatusConfirm" appendTo="body" [modal]="true"
-          [style]="{ width: '420px' }" [showHeader]="false"
-          contentStyleClass="p-0 bg-transparent">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6
-              border border-slate-200 dark:border-slate-700 text-center animate-scale-in">
-    <div class="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-4">
-      <i class="pi pi-exclamation-triangle text-3xl text-amber-500"></i>
+<app-modal-shell [visible]="showStatusConfirm" (visibleChange)="showStatusConfirm = $event" [dismissible]="!isUpdatingStatus" size="sm">
+  <ng-container *ngIf="showStatusConfirm">
+    <div class="text-center">
+      <div class="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-4">
+        <i class="pi pi-exclamation-triangle text-3xl text-amber-500"></i>
+      </div>
+      <h3 class="section-title mb-2">
+        {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('CUSTOMER_DETAIL.HEADER.CUSTOMER_ENTITY' | translate) } }}
+      </h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+        {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }}
+        <span class="font-bold text-slate-900 dark:text-white">{{ customer?.firstName }} {{ customer?.lastName }}</span>?
+      </p>
+      <div class="flex gap-3 pt-2">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showStatusConfirm = false"></app-button>
+        <app-button [label]="(customer?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate" variant="primary" [fullWidth]="true"
+                    [loading]="isUpdatingStatus" [disabled]="isUpdatingStatus" (onClick)="confirmToggleCustomerStatus()"></app-button>
+      </div>
     </div>
-    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">
-      {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('CUSTOMER_DETAIL.HEADER.CUSTOMER_ENTITY' | translate) } }}
-    </h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-      {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }}
-      <span class="font-bold text-slate-900 dark:text-white">{{ customer?.firstName }} {{ customer?.lastName }}</span>?
-    </p>
-    <div class="flex gap-3">
-      <button type="button" (click)="showStatusConfirm = false"
-              class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
-      <button type="button" (click)="confirmToggleCustomerStatus()"
-              [disabled]="isUpdatingStatus" class="btn-primary flex-1 py-2.5 text-sm gap-2">
-        <i *ngIf="isUpdatingStatus" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ (customer?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate }}
-      </button>
-    </div>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

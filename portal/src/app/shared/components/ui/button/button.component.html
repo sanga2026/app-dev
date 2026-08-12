@@ -1,18 +1,37 @@
-<button 
-  [type]="type"
-  [class]="computedClasses"
-  [disabled]="disabled || loading"
-  (click)="handleClick($event)">
-  
+<ng-container *ngIf="!routerLink; else linkTpl">
+  <button
+    [type]="type"
+    [class]="computedClasses"
+    [disabled]="disabled || loading"
+    [attr.aria-label]="iconOnly ? computedAriaLabel : null"
+    (click)="handleClick($event)">
+    <ng-container *ngTemplateOutlet="contentTpl"></ng-container>
+  </button>
+</ng-container>
+
+<ng-template #linkTpl>
+  <a
+    [routerLink]="disabled ? null : routerLink"
+    [queryParams]="queryParams"
+    [class]="computedClasses"
+    [class.disabled-link]="disabled"
+    [attr.aria-disabled]="disabled"
+    [attr.aria-label]="iconOnly ? computedAriaLabel : null"
+    (click)="handleClick($event)">
+    <ng-container *ngTemplateOutlet="contentTpl"></ng-container>
+  </a>
+</ng-template>
+
+<ng-template #contentTpl>
   <ng-container *ngIf="loading">
     <i class="pi pi-spinner pi-spin" [ngClass]="size === 'sm' ? 'text-[10px]' : 'text-xs'"></i>
   </ng-container>
-  
+
   <ng-container *ngIf="!loading && icon && iconPos === 'left'">
     <i class="pi {{ icon }}" [ngClass]="size === 'sm' ? 'text-[10px]' : 'text-xs'"></i>
   </ng-container>
 
-  <span>
+  <span [class.sr-only]="iconOnly">
     {{ label }}
     <ng-content></ng-content>
   </span>
@@ -20,5 +39,4 @@
   <ng-container *ngIf="!loading && icon && iconPos === 'right'">
     <i class="pi {{ icon }}" [ngClass]="size === 'sm' ? 'text-[10px]' : 'text-xs'"></i>
   </ng-container>
-
-</button>
+</ng-template>

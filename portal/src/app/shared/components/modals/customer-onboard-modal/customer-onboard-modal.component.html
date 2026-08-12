@@ -23,7 +23,7 @@
           <i class="pi pi-user-plus text-primary-600 dark:text-primary-400 text-base"></i>
         </div>
         <div>
-          <h3 class="text-lg font-bold text-slate-900 dark:text-white leading-none">
+          <h3 class="modal-title leading-none">
             {{ 'CUSTOMER_ONBOARD_MODAL.TITLE' | translate }}
           </h3>
           <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
@@ -180,7 +180,7 @@
           <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none hover:border-primary-300 transition-colors">
             <input type="checkbox" formControlName="isNRI" class="w-4 h-4 rounded accent-primary-600" />
             <div>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+              <p class="detail-value inline-flex items-center gap-1.5">
                 {{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.NRI_LABEL' | translate }}
                 <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                    [pTooltip]="'CUSTOMER_ONBOARD_MODAL.PERSONAL.NRI_TOOLTIP' | translate" tooltipPosition="top"></i>
@@ -475,10 +475,8 @@
     <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800
                 bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between shrink-0">
 
-      <button type="button" (click)="prevStep()" [disabled]="currentStep === 0"
-              class="btn-secondary px-4 py-2 text-sm gap-1.5 disabled:opacity-40">
-        <i class="pi pi-chevron-left text-xs"></i> {{ 'COMMON.ACTIONS.BACK' | translate }}
-      </button>
+      <app-button [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-chevron-left" variant="secondary" size="sm"
+                  [disabled]="currentStep === 0" (onClick)="prevStep()"></app-button>
 
       <!-- Progress dots -->
       <div class="flex items-center gap-1.5">
@@ -492,19 +490,13 @@
       </div>
 
       <ng-container *ngIf="!isLastStep">
-        <button type="button" (click)="nextStep()" class="btn-primary px-5 py-2 text-sm gap-1.5">
-          {{ 'COMMON.ACTIONS.NEXT' | translate }} <i class="pi pi-chevron-right text-xs"></i>
-        </button>
+        <app-button [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" size="sm" (onClick)="nextStep()"></app-button>
       </ng-container>
 
       <ng-container *ngIf="isLastStep">
         <ng-container *appHasPermission="['customers', 'create']">
-          <button type="button" (click)="submitCustomer()" [disabled]="isSubmitting"
-                  class="btn-primary px-5 py-2 text-sm gap-2">
-            <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
-            <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
-            {{ (isSubmitting ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_ONBOARD_MODAL.BUTTONS.SAVE') | translate }}
-          </button>
+          <app-button [label]="(isSubmitting ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_ONBOARD_MODAL.BUTTONS.SAVE') | translate"
+                      icon="pi-check" size="sm" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitCustomer()"></app-button>
         </ng-container>
       </ng-container>
 

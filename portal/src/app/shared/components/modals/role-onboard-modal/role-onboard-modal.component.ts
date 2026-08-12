@@ -10,11 +10,11 @@ import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { ButtonComponent } from '../../ui/button/button.component';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 import { AuthService } from '../../../../features/auth/auth.service';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import {
@@ -31,7 +31,7 @@ const NAV_RESOURCES: NavResourceDef[] = NAVIGATION_RESOURCES;
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, InputTextModule, TooltipModule,
+    InputTextModule, TooltipModule, ButtonComponent, ModalShellComponent,
   ],
   templateUrl: './role-onboard-modal.component.html',
 })

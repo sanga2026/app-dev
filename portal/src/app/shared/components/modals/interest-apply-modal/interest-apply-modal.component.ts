@@ -5,8 +5,9 @@ import {
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { timeUntil } from '../../../utils/format.util';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
+import { ButtonComponent } from '../../ui/button/button.component';
 
 /**
  * "Calculate & Apply Interest" — the manual fallback for any account whose
@@ -27,7 +28,7 @@ import { timeUntil } from '../../../utils/format.util';
 @Component({
   selector: 'app-interest-apply-modal',
   standalone: true,
-  imports: [CommonModule, TranslateModule, DialogModule],
+  imports: [CommonModule, TranslateModule, ModalShellComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './interest-apply-modal.component.html',
 })

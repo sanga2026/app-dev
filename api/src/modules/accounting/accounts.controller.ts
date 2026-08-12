@@ -121,12 +121,14 @@ export class BranchAccountsController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('search') search?: string,
   ) {
     return this.svc.getAccountTransactions(bankId, branchId, accountId, user, {
       limit,
       offset,
       dateFrom,
       dateTo,
+      search,
     });
   }
 
@@ -143,6 +145,7 @@ export class BranchAccountsController {
     @Res() res: Response,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('search') search?: string,
   ) {
     const account = await this.svc.findOneForBranch(
       bankId,
@@ -155,7 +158,7 @@ export class BranchAccountsController {
       branchId,
       accountId,
       user,
-      { limit: EXPORT_MAX_ROWS, offset: 0, dateFrom, dateTo },
+      { limit: EXPORT_MAX_ROWS, offset: 0, dateFrom, dateTo, search },
     );
     const csv = transactionsToCsv(data);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

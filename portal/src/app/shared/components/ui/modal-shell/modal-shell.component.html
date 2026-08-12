@@ -1,0 +1,10 @@
+<div
+  *ngIf="visible"
+  class="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+  (click)="onBackdropClick()">
+  <div
+    class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full p-6 space-y-4 animate-scale-in max-h-[90vh] overflow-y-auto {{ sizeClass }} {{ contentClass }}"
+    (click)="$event.stopPropagation()">
+    <ng-content></ng-content>
+  </div>
+</div>

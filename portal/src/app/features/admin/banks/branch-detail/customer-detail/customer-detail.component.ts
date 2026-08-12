@@ -38,6 +38,8 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../../../shared
 import { CustomFieldsService } from '../../../../../shared/services/custom-fields.service';
 import { CustomFieldDefinition } from '../../../../../shared/models/custom-field.model';
 import { AuditTrailComponent } from '../../../../../shared/components/ui/audit-trail/audit-trail.component';
+import { ButtonComponent } from '../../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../../shared/components/ui/modal-shell/modal-shell.component';
 
 @Component({
   selector: 'app-customer-detail',
@@ -47,6 +49,7 @@ import { AuditTrailComponent } from '../../../../../shared/components/ui/audit-t
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
     DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
+    ButtonComponent, ModalShellComponent,
   ],
   templateUrl: './customer-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Default,
@@ -79,6 +82,16 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   // A branch-scoped viewer has no business browsing the platform Banks/Bank-Details
   // hierarchy, even though this component is shared with the bank-admin path.
   public viewerIsBranchScoped = false;
+
+  /** Mirrors every *appHasPermission gate inside the top-right action row
+   * (Edit/Cancel/Save, Suspend/Activate, Delete) — a viewer who fails all
+   * of them would otherwise still render the row's empty flex container.
+   * Used to *ngIf the whole row away instead, same pattern as
+   * AccountDetailComponent.hasRowActions. */
+  public get hasRowActions(): boolean {
+    if (!this.customer) return false;
+    return this.authService.hasPermission('customers', 'update') || this.authService.hasPermission('customers', 'delete');
+  }
 
   public branchName    = 'Branch';
   public customer: any = null;

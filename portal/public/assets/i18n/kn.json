@@ -268,7 +268,8 @@
       "DELETE": "ಅಳಿಸಿ",
       "ADD": "ಸೇರಿಸಿ",
       "CHANGE": "ಬದಲಾಯಿಸಿ",
-      "CLEAR_FILTERS": "ಫಿಲ್ಟರ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ"
+      "CLEAR_FILTERS": "ಫಿಲ್ಟರ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ",
+      "VIEW": "ವೀಕ್ಷಿಸಿ"
     },
     "STATUS": {
       "ACTIVE": "ಸಕ್ರಿಯ",
@@ -1071,8 +1072,11 @@
       "DONE": "ಪೂರ್ಣಗೊಂಡಿದೆ",
       "APPROVED": "ಅನುಮೋದಿಸಲಾಗಿದೆ",
       "VERIFIED": "ಪರಿಶೀಲಿಸಲಾಗಿದೆ",
-      "REJECTED": "ತಿರಸ್ಕರಿಸಲಾಗಿದೆ"
+      "REJECTED": "ತಿರಸ್ಕರಿಸಲಾಗಿದೆ",
+      "DISBURSED": "ವಿತರಿಸಲಾಗಿದೆ"
     },
+    "TASK_TYPE_LOAN": "ಸಾಲ",
+    "TASK_TYPE_KYC": "KYC",
     "EMPTY_TITLE": "ಇಲ್ಲಿ ಏನೂ ಇಲ್ಲ",
     "EMPTY_SEARCH_HINT": "ಬೇರೆ ಹುಡುಕಾಟ ಪದವನ್ನು ಪ್ರಯತ್ನಿಸಿ.",
     "EMPTY_PENDING_LOANS": "ಸದ್ಯಕ್ಕೆ ನಿಮ್ಮ ಪರಿಶೀಲನೆಗಾಗಿ ಯಾವುದೇ ಸಾಲಗಳು ಕಾಯುತ್ತಿಲ್ಲ.",
@@ -2580,6 +2584,12 @@
       "PENDING_INLINE_TITLE": "KYC ಪರಿಶೀಲನೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ",
       "PENDING_INLINE_DESC": "ಪರಿಶೀಲಿಸುವವರೆಗೆ ಖಾತೆಗಳು ಮತ್ತು ಸಾಲಗಳನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ.",
       "BLACKLISTED": "ಕಪ್ಪುಪಟ್ಟಿಗೆ ಸೇರಿಸಲಾಗಿದೆ"
+    },
+    "DELETE_MODAL": {
+      "TITLE": "ಗ್ರಾಹಕರನ್ನು ಅಳಿಸುವುದೇ?",
+      "BODY": "ನೀವು ಖಚಿತವಾಗಿ ಶಾಶ್ವತವಾಗಿ ಅಳಿಸಲು ಬಯಸುವಿರಾ",
+      "CIF_SUFFIX": "(CIF: {{cif}})? ಇದನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗುವುದಿಲ್ಲ.",
+      "CONFIRM_BTN": "ಹೌದು, ಅಳಿಸಿ"
     }
   },
   "ACCOUNTS": {
@@ -3098,7 +3108,8 @@
         "TXN_LIMITS": "ವಹಿವಾಟು ಮಿತಿಗಳು",
         "ACCOUNT_IDENTITY": "ಖಾತೆ ಗುರುತು",
         "RISK_COMPLIANCE": "ಅಪಾಯ ಮತ್ತು ಅನುಸರಣೆ",
-        "STATUS_HISTORY": "ಸ್ಥಿತಿ ಇತಿಹಾಸ"
+        "STATUS_HISTORY": "ಸ್ಥಿತಿ ಇತಿಹಾಸ",
+        "ADDITIONAL_DETAILS": "ಹೆಚ್ಚುವರಿ ವಿವರಗಳು"
       },
       "LABELS": {
         "ACCOUNT_TYPE": "ಖಾತೆ ಪ್ರಕಾರ",
@@ -3106,18 +3117,29 @@
         "OPENED_UNDER_PRODUCT": "ಉತ್ಪನ್ನದ ಅಡಿಯಲ್ಲಿ ತೆರೆಯಲಾಗಿದೆ",
         "CURRENCY": "ಕರೆನ್ಸಿ",
         "INTEREST_RATE": "ಬಡ್ಡಿ ದರ",
+        "INTEREST_RATE_TYPE": "ಬಡ್ಡಿ ದರ ಪ್ರಕಾರ",
         "INTEREST_PAYOUT_FREQUENCY": "ಬಡ್ಡಿ ಪಾವತಿ ಆವರ್ತನ",
         "COMPOUNDING_FREQUENCY": "ಸಂಯೋಜನೆ ಆವರ್ತನ",
         "INTEREST_ACCRUAL_FREQUENCY": "ಬಡ್ಡಿ ಸಂಚಯ ಆವರ್ತನ",
         "INTEREST_POSTING_TIMING": "ಬಡ್ಡಿ ಪೋಸ್ಟಿಂಗ್ ಸಮಯ",
+        "LOAN_NUMBER": "ಸಾಲದ ಸಂಖ್ಯೆ",
+        "SANCTIONED_AMOUNT": "ಮಂಜೂರಾದ ಮೊತ್ತ",
+        "DISBURSED_AMOUNT": "ವಿತರಿಸಿದ ಮೊತ್ತ",
+        "DISBURSED_DATE": "ವಿತರಣಾ ದಿನಾಂಕ",
+        "EMI_AMOUNT": "ಅಂದಾಜು EMI",
+        "EMI_AMOUNT_HINT": "ಪ್ರಮಾಣಿತ EMI ಸೂತ್ರದ ಆಧಾರದ ಮೇಲೆ ಅಂದಾಜು ಮಾಸಿಕ ಕಂತು, ಉಲ್ಲೇಖಕ್ಕಾಗಿ ಮಾತ್ರ. ಈ ಸಾಲವನ್ನು ಈ ರೀತಿ ನಿಜವಾಗಿ ಬಿಲ್ ಮಾಡಲಾಗುವುದಿಲ್ಲ — ಇದು ತನ್ನದೇ ಆದ ವೇಳಾಪಟ್ಟಿಯಂತೆ ಬಡ್ಡಿಯನ್ನು ಸಂಚಯಿಸುತ್ತದೆ ಮತ್ತು ಸಾಲ ಇತ್ಯರ್ಥದ ಮೂಲಕ ಯಾವುದೇ ಸಮಯದಲ್ಲಿ ಯಾವುದೇ ಮೊತ್ತವನ್ನು ಮರುಪಾವತಿಸಬಹುದು.",
         "PRINCIPAL_OUTSTANDING": "ಬಾಕಿ ಅಸಲು",
         "PROCESSING_FEE_CHARGED": "ವಿಧಿಸಿದ ಸಂಸ್ಕರಣಾ ಶುಲ್ಕ",
         "NONE_CONFIGURED_FEE": "₹0 (ಯಾವುದೂ ಸಂರಚಿಸಿಲ್ಲ)",
         "SHARE_CREDIT_GIVEN": "ನೀಡಲಾದ ಷೇರು ಖಾತೆ ಕ್ರೆಡಿಟ್",
+        "LINKED_DEPOSIT_ACCOUNT": "ಸಂಪರ್ಕಿತ ಠೇವಣಿ (ಸಂಪಾರ್ಶ್ವಿಕ)",
         "CURRENT_BALANCE": "ಪ್ರಸ್ತುತ ಬಾಕಿ",
         "AVAILABLE_BALANCE": "ಲಭ್ಯವಿರುವ ಬಾಕಿ",
         "LIEN_AMOUNT": "ಲಿಯನ್ ಮೊತ್ತ",
         "MINIMUM_BALANCE": "ಕನಿಷ್ಠ ಬಾಕಿ",
+        "MAXIMUM_BALANCE": "ಗರಿಷ್ಠ ಬಾಕಿ",
+        "MINIMUM_OPENING_AMOUNT": "ಕನಿಷ್ಠ ಆರಂಭಿಕ ಮೊತ್ತ",
+        "OVERDRAFT_LIMIT": "ಓವರ್‌ಡ್ರಾಫ್ಟ್ ಮಿತಿ",
         "ACCRUED_INTEREST_LIVE": "ಸಂಚಿತ ಬಡ್ಡಿ (ಲೈವ್, ಇನ್ನೂ ಜಮಾ ಆಗಿಲ್ಲ)",
         "CURRENT_VALUE_INCL_INTEREST": "ಪ್ರಸ್ತುತ ಮೌಲ್ಯ (ಸಂಚಿತ ಬಡ್ಡಿ ಸೇರಿ)",
         "DUE_DATE": "ಬಾಕಿ ದಿನಾಂಕ",
@@ -3127,15 +3149,21 @@
         "FORECLOSURE_CHARGE": "ಫೋರ್‌ಕ್ಲೋಸರ್ ಶುಲ್ಕ",
         "FORECLOSURE_CHARGE_VALUE": "ಅಸಲಿನ {{pct}}%",
         "MATURITY_DATE": "ಮೆಚ್ಯೂರಿಟಿ ದಿನಾಂಕ",
+        "TENURE_MONTHS": "ಅವಧಿ (ತಿಂಗಳುಗಳು)",
         "DAILY_WITHDRAWAL_LIMIT": "ದೈನಂದಿನ ಹಿಂಪಡೆಯುವಿಕೆ ಮಿತಿ",
         "ATM_DAILY_LIMIT": "ATM ದೈನಂದಿನ ಮಿತಿ",
         "ONLINE_TXN_LIMIT": "ಆನ್‌ಲೈನ್ ವಹಿವಾಟು ಮಿತಿ",
         "IFSC_CODE": "IFSC ಕೋಡ್",
         "MICR_CODE": "MICR ಕೋಡ್",
         "OPENED_ON": "ತೆರೆದ ದಿನಾಂಕ",
+        "LAST_TRANSACTION_DATE": "ಕೊನೆಯ ವಹಿವಾಟು ದಿನಾಂಕ",
+        "LAST_INTEREST_APPLIED_DATE": "ಕೊನೆಯ ಬಡ್ಡಿ ಅನ್ವಯಿಸಿದ ದಿನಾಂಕ",
         "RISK_CATEGORY": "ಅಪಾಯ ವರ್ಗ",
         "CIBIL_SCORE": "CIBIL ಸ್ಕೋರ್",
         "NOMINEE": "ನಾಮಿನಿ",
+        "NOMINEE_NAME": "ನಾಮಿನಿ ಹೆಸರು",
+        "NOMINEE_RELATIONSHIP": "ನಾಮಿನಿ ಸಂಬಂಧ",
+        "NOMINEE_REGISTERED": "ನಾಮಿನಿ ನೋಂದಾಯಿಸಲಾಗಿದೆ",
         "RELATIONSHIP_NOT_SET": "ಸಂಬಂಧ ಹೊಂದಿಸಿಲ್ಲ",
         "NOT_REGISTERED": "ನೋಂದಾಯಿಸಿಲ್ಲ"
       }
@@ -3171,6 +3199,18 @@
       }
     },
     "NOT_FOUND": "ಖಾತೆ ಕಂಡುಬಂದಿಲ್ಲ",
+    "LOAD_ERROR": {
+      "FORBIDDEN": "ಈ ಖಾತೆಯನ್ನು ವೀಕ್ಷಿಸಲು ನಿಮಗೆ ಅನುಮತಿ ಇಲ್ಲ.",
+      "SERVER_ERROR": "ಈ ಖಾತೆಯನ್ನು ಲೋಡ್ ಮಾಡುವಲ್ಲಿ ಏನೋ ತಪ್ಪಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+      "OFFLINE": "ನೀವು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಇರುವಂತೆ ತೋರುತ್ತಿದೆ. ನಿಮ್ಮ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+      "RETRY_BTN": "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
+    },
+    "LINKED_ACCOUNTS": {
+      "TITLE": "ಸಂಪರ್ಕಿತ ಖಾತೆಗಳು",
+      "SAVINGS_CREDITED": "ಜಮಾ ಮಾಡಿದ ಉಳಿತಾಯ ಖಾತೆ",
+      "SHARE_CREDITED": "ಜಮಾ ಮಾಡಿದ ಷೇರು ಖಾತೆ",
+      "LINKED_DEPOSIT": "ಸಂಪರ್ಕಿತ ಠೇವಣಿ ಖಾತೆ (ಸಂಪಾರ್ಶ್ವಿಕ)"
+    },
     "OUTSTANDING_LOAN_AMOUNT": "ಬಾಕಿ ಸಾಲದ ಮೊತ್ತ",
     "AVAILABLE_BALANCE": "ಲಭ್ಯವಿರುವ ಬಾಕಿ",
     "NOT_YET_CREDITED_NOTE": "ಇನ್ನೂ ಬಾಕಿಗೆ ಜಮಾ ಆಗಿಲ್ಲ — ಕೆಳಗಿನ \"ಬಡ್ಡಿ ಲೆಕ್ಕಾಚಾರ ಮಾಡಿ ಮತ್ತು ಅನ್ವಯಿಸಿ\" ಬಳಸಿ, ಅಥವಾ ನಿಗದಿತ ಜಾಬ್‌ಗಾಗಿ ಕಾಯಿರಿ.",
@@ -3184,6 +3224,7 @@
     "CLOSE_ACCOUNT_BTN": "ಖಾತೆ ಮುಚ್ಚಿ",
     "OVERVIEW_TAB": "ಅವಲೋಕನ",
     "TRANSACTIONS_TAB": "ವಹಿವಾಟುಗಳು",
+    "TXN_SEARCH_PLACEHOLDER": "ವಹಿವಾಟು ID, ವಿವರಣೆ, ಉಲ್ಲೇಖ…",
     "LOAN_PREVIEW": {
       "TITLE": "ಮುನ್ನೋಟ: ಇಂದು ಪಾವತಿಸಿ",
       "CALCULATING": "ಲೆಕ್ಕಾಚಾರ ಮಾಡಲಾಗುತ್ತಿದೆ…",
@@ -3199,7 +3240,19 @@
       "INTEREST_RATE": "ಬಡ್ಡಿ ದರ",
       "ACCRUED_LIVE": "ಸಂಚಿತ ಬಡ್ಡಿ (ಲೈವ್)",
       "PAYOUT_FREQUENCY": "ಪಾವತಿ ಆವರ್ತನ",
-      "CURRENT_VALUE": "ಪ್ರಸ್ತುತ ಮೌಲ್ಯ (ಬಡ್ಡಿ ಸೇರಿ)"
+      "CURRENT_VALUE": "ಪ್ರಸ್ತುತ ಮೌಲ್ಯ (ಬಡ್ಡಿ ಸೇರಿ)",
+      "MATURITY_DATE": "ಮೆಚ್ಯೂರಿಟಿ ದಿನಾಂಕ"
+    },
+    "LOAN_OVERVIEW": {
+      "TITLE": "ಬಡ್ಡಿ ಮತ್ತು ಬಾಕಿ ದಿನಾಂಕ",
+      "INTEREST_RATE": "ಬಡ್ಡಿ ದರ",
+      "DUE_DATE": "ಬಾಕಿ ದಿನಾಂಕ",
+      "DUE_IN_DAYS": "{{days}} ದಿನ(ಗಳಲ್ಲಿ) ಬಾಕಿ",
+      "OVERDUE_BY_DAYS": "{{days}} ದಿನ(ಗಳು) ಮೀರಿದೆ",
+      "PENAL_RATE": "ದಂಡ ದರ (ಮೀರಿದ್ದರೆ)",
+      "FORECLOSURE_CHARGE": "ಫೋರ್‌ಕ್ಲೋಸರ್ ಶುಲ್ಕ",
+      "NOT_OVERDUE_NOTE": "ಸಾಮಾನ್ಯ ದರದ ಮೇಲೆ {{rate}}% ಪ್ರತಿ ವರ್ಷದ ದಂಡ ದರವನ್ನು ತಪ್ಪಿಸಲು {{date}} ರೊಳಗೆ ಮರುಪಾವತಿಸಿ.",
+      "OVERDUE_NOTE": "ಈ ಸಾಲವು ಅದರ ಬಾಕಿ ದಿನಾಂಕವನ್ನು ಮೀರಿದೆ — ಸಾಮಾನ್ಯ ಬಡ್ಡಿ ದರದ ಮೇಲೆ ಈಗ {{rate}}% ಪ್ರತಿ ವರ್ಷದ ದಂಡ ದರವನ್ನು ಸೇರಿಸಲಾಗಿದೆ."
     },
     "TXN_TABLE": {
       "EMPTY": "ಇನ್ನೂ ಯಾವುದೇ ವಹಿವಾಟುಗಳಿಲ್ಲ",
@@ -3457,6 +3510,7 @@
   "LOAN_APP_DETAIL": {
     "BACK_TO_MANAGE_LOANS": "ಸಾಲಗಳನ್ನು ನಿರ್ವಹಿಸಿಗೆ ಹಿಂತಿರುಗಿ",
     "NOT_FOUND": "ಸಾಲದ ಅರ್ಜಿ ಕಂಡುಬಂದಿಲ್ಲ",
+    "LOAN_NUMBER": "ಸಾಲ ಸಂಖ್ಯೆ",
     "REQUESTED_AMOUNT": "ವಿನಂತಿಸಿದ ಮೊತ್ತ",
     "STEPS": {
       "PENDING": "ಅರ್ಜಿ ಸಲ್ಲಿಸಲಾಗಿದೆ",
@@ -3891,6 +3945,7 @@
   },
   "MANAGE_USERS_PAGE": {
     "TITLE": "ಬಳಕೆದಾರರನ್ನು ನಿರ್ವಹಿಸಿ",
+    "NEW_USER_BTN": "ಹೊಸ ಬಳಕೆದಾರ",
     "STATUS_LABEL": "ಸ್ಥಿತಿ",
     "NO_USERS_FOUND": "ಯಾವುದೇ ಬಳಕೆದಾರರು ಕಂಡುಬಂದಿಲ್ಲ",
     "COL_USER": "ಬಳಕೆದಾರ",

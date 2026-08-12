@@ -1,15 +1,12 @@
-<p-dialog [(visible)]="visible" (visibleChange)="onVisibleChange($event)"
-          [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '480px', maxWidth: '96vw' }"
-          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 animate-scale-in max-h-[85vh] overflow-y-auto">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving">
+  <ng-container *ngIf="visible">
 
     <div class="flex items-center gap-3 mb-1">
       <div class="w-9 h-9 rounded-xl bg-gradient-to-br {{ jobIconGradient }} flex items-center justify-center text-white shrink-0">
         <i class="pi {{ jobIcon }} text-sm"></i>
       </div>
       <div>
-        <h3 class="text-lg font-bold text-slate-900 dark:text-white">{{ 'SCHEDULE_JOB_MODAL.TITLE' | translate }}</h3>
+        <h3 class="modal-title">{{ 'SCHEDULE_JOB_MODAL.TITLE' | translate }}</h3>
         <p class="text-xs text-slate-400">{{ jobTitle }}</p>
       </div>
     </div>
@@ -82,26 +79,26 @@
         <!-- Interest Crediting's own parameters. -->
         <ng-container *ngIf="jobKey === 'interest-crediting'">
           <div class="pt-1 border-t border-slate-100 dark:border-slate-800">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 mt-3">{{ 'SCHEDULE_JOB_MODAL.FORM.JOB_SPECIFIC_PARAMETERS' | translate }}</p>
+            <p class="field-label mb-3 mt-3">{{ 'SCHEDULE_JOB_MODAL.FORM.JOB_SPECIFIC_PARAMETERS' | translate }}</p>
           </div>
           <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
             <input type="checkbox" [(ngModel)]="includeDeposits" class="w-4 h-4 rounded accent-primary-600" />
             <div>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.INCLUDE_DEPOSITS_LABEL' | translate }}</p>
+              <p class="detail-value">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.INCLUDE_DEPOSITS_LABEL' | translate }}</p>
               <p class="text-[11px] text-slate-400">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.INCLUDE_DEPOSITS_DESC' | translate }}</p>
             </div>
           </label>
           <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
             <input type="checkbox" [(ngModel)]="includeLoans" class="w-4 h-4 rounded accent-primary-600" />
             <div>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.INCLUDE_LOANS_LABEL' | translate }}</p>
+              <p class="detail-value">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.INCLUDE_LOANS_LABEL' | translate }}</p>
               <p class="text-[11px] text-slate-400">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.INCLUDE_LOANS_DESC' | translate }}</p>
             </div>
           </label>
           <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
             <input type="checkbox" [(ngModel)]="notifyOnCredit" class="w-4 h-4 rounded accent-primary-600" />
             <div>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.NOTIFY_CREDIT_LABEL' | translate }}</p>
+              <p class="detail-value">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.NOTIFY_CREDIT_LABEL' | translate }}</p>
               <p class="text-[11px] text-slate-400">{{ 'SCHEDULE_JOB_MODAL.INTEREST_CREDITING.NOTIFY_CREDIT_DESC' | translate }}</p>
             </div>
           </label>
@@ -110,12 +107,12 @@
         <!-- Deposit Renewal's own parameters. -->
         <ng-container *ngIf="jobKey === 'deposit-renewal'">
           <div class="pt-1 border-t border-slate-100 dark:border-slate-800">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 mt-3">{{ 'SCHEDULE_JOB_MODAL.FORM.JOB_SPECIFIC_PARAMETERS' | translate }}</p>
+            <p class="field-label mb-3 mt-3">{{ 'SCHEDULE_JOB_MODAL.FORM.JOB_SPECIFIC_PARAMETERS' | translate }}</p>
           </div>
           <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
             <input type="checkbox" [(ngModel)]="notifyOnRenewal" class="w-4 h-4 rounded accent-primary-600" />
             <div>
-              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'SCHEDULE_JOB_MODAL.DEPOSIT_RENEWAL.NOTIFY_RENEWAL_LABEL' | translate }}</p>
+              <p class="detail-value">{{ 'SCHEDULE_JOB_MODAL.DEPOSIT_RENEWAL.NOTIFY_RENEWAL_LABEL' | translate }}</p>
               <p class="text-[11px] text-slate-400">{{ 'SCHEDULE_JOB_MODAL.DEPOSIT_RENEWAL.NOTIFY_RENEWAL_DESC' | translate }}</p>
             </div>
           </label>
@@ -124,12 +121,11 @@
     </div>
 
     <div class="flex gap-3 mt-6">
-      <button type="button" (click)="close()" [disabled]="saving" class="btn-secondary flex-1 py-2.5">{{ 'SCHEDULE_JOB_MODAL.BUTTONS.CANCEL' | translate }}</button>
-      <button type="button" (click)="confirm()" [disabled]="saving || loadingCurrent" class="btn-primary flex-1 py-2.5 gap-2">
-        <i *ngIf="saving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ (saving ? 'SCHEDULE_JOB_MODAL.BUTTONS.SCHEDULING' : 'SCHEDULE_JOB_MODAL.BUTTONS.CONFIRM') | translate }}
-      </button>
+      <app-button [label]="'SCHEDULE_JOB_MODAL.BUTTONS.CANCEL' | translate" variant="secondary" [fullWidth]="true"
+                  [disabled]="saving" (onClick)="close()"></app-button>
+      <app-button [label]="(saving ? 'SCHEDULE_JOB_MODAL.BUTTONS.SCHEDULING' : 'SCHEDULE_JOB_MODAL.BUTTONS.CONFIRM') | translate"
+                  variant="primary" [fullWidth]="true" [loading]="saving" [disabled]="saving || loadingCurrent" (onClick)="confirm()"></app-button>
     </div>
 
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

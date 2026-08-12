@@ -5,10 +5,11 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BankFilterComponent } from '../../ui/bank-filter/bank-filter.component';
+import { ButtonComponent } from '../../ui/button/button.component';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 
 export type JobFrequency = 'DAILY' | 'EVERY_12_HOURS' | 'EVERY_6_HOURS' | 'HOURLY';
 
@@ -65,7 +66,7 @@ interface ScheduleParams {
 @Component({
   selector: 'app-schedule-job-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule, TooltipModule, TranslateModule, BankFilterComponent],
+  imports: [CommonModule, FormsModule, TooltipModule, TranslateModule, BankFilterComponent, ButtonComponent, ModalShellComponent],
   templateUrl: './schedule-job-modal.component.html',
 })
 export class ScheduleJobModalComponent implements OnChanges {

@@ -96,7 +96,7 @@
 
   .btn {
     @apply inline-flex items-center justify-center gap-2
-           px-4 py-2.5 rounded-xl text-sm font-semibold
+           px-4 py-3.5 rounded-xl text-sm font-semibold leading-none
            transition-all duration-200 active:scale-95
            focus:outline-none focus:ring-2 focus:ring-offset-1
            disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none
@@ -157,9 +157,39 @@
            focus:ring-slate-300;
   }
 
-  .btn-sm  { @apply btn px-3 py-1.5 text-xs; }
+  /* Soft-weight success action (e.g. "Calculate & Apply Interest") — same
+     family as btn-danger-light but emerald, for a positive/informational
+     action that isn't the page's primary CTA and doesn't warrant a filled
+     gradient button. */
+  .btn-success-light {
+    @apply btn text-emerald-700 dark:text-emerald-400
+           bg-emerald-50 dark:bg-emerald-900/20
+           border border-emerald-200 dark:border-emerald-800
+           hover:bg-emerald-100 dark:hover:bg-emerald-900/40
+           focus:ring-emerald-500;
+  }
+
+  .btn-sm  { @apply btn px-3 py-2 text-xs; }
   .btn-lg  { @apply btn px-6 py-3.5 text-base; }
   .btn-icon{ @apply btn p-2 aspect-square; }
+
+  /* ButtonComponent renders <a> instead of <button> when [routerLink] is
+     set (see its class doc comment) — an <a> has no native `disabled`
+     attribute, so [disabled] needs an explicit visual+interaction rule. */
+  .disabled-link { @apply opacity-50 pointer-events-none; }
+
+  /* ButtonComponent's `animation` input — 'default' relies on .btn's own
+     active:scale-95 + each solid variant's hover:-translate-y-px, so these
+     two only ever need to apply for the non-default cases. */
+  .btn-anim-none, .btn-anim-none:active, .btn-anim-none:hover {
+    transition: none !important;
+    transform: none !important;
+  }
+  .btn-anim-pulse  { animation: btnPulse 2.2s ease-in-out infinite; }
+  @keyframes btnPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(37 99 235 / .35); }
+    50%      { box-shadow: 0 0 0 6px rgb(37 99 235 / 0); }
+  }
 
   /* ── STATUS BADGES ──────────────────────────── */
   .badge {
@@ -218,6 +248,15 @@
     @apply text-sm text-slate-500 dark:text-slate-400 mt-0.5;
   }
 
+  /* A modal's own heading — one tier above .section-title (a modal is its
+     own small "page", so its title reads closer to .page-title's weight),
+     was already near-universally `text-lg font-bold text-slate-900
+     dark:text-white` by convention across every modal before this, just
+     copy-pasted rather than shared. */
+  .modal-title {
+    @apply text-lg font-bold text-slate-900 dark:text-white;
+  }
+
   /* Sub-heading inside a card/tab — one tier below .page-title, for section
      headers within a detail page rather than the page itself. font-semibold
      (not bold) — page-title is the one element per page allowed to be truly
@@ -238,6 +277,28 @@
 
   .field-value {
     @apply text-xs font-medium text-slate-600 dark:text-slate-400;
+  }
+
+  /* The primary value under a .field-label on any detail page — was
+     fragmented across ~15 near-identical hand-typed combos app-wide before
+     this (font-semibold vs font-bold, slate-900/800/700 in various
+     light/dark pairings, all meaning the same thing). One shared class now.
+     Semantic color (emerald/amber/red for money-in/fee/overdue, primary for
+     a link-styled value) still layers on top via an explicit text-* utility
+     placed after this class — Tailwind's utilities layer always resolves
+     after @layer components, so the utility wins over this class's own
+     color without needing !important. */
+  .detail-value {
+    @apply text-sm font-semibold text-slate-900 dark:text-white;
+  }
+
+  /* A headline stat figure (dashboard tiles, subscription/billing usage
+     cards, modal confirmation summaries) — one tier above .detail-value,
+     reserved for the single most important number in a card, not a plain
+     field value. Was fragmented between .text-lg/.text-xl and
+     font-bold/font-semibold across dashboards and modals before this. */
+  .stat-value {
+    @apply text-lg font-bold text-slate-900 dark:text-white;
   }
 
   /* Groups several fields under one heading within a card (e.g. "Corporate

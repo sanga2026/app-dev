@@ -163,15 +163,10 @@
           </div>
 
           <!-- Sign in button -->
-          <button type="submit"
-                  [disabled]="isProcessing"
-                  class="btn-primary w-full py-3.5 text-base mt-2">
-            <i *ngIf="isProcessing" class="pi pi-spin pi-spinner text-sm"></i>
-            <i *ngIf="!isProcessing" class="pi pi-sign-in text-sm"></i>
-            {{ isProcessing
-               ? ('AUTH.LOGIN.SIGNING_IN' | translate)
-               : ('AUTH.LOGIN.SIGN_IN_BUTTON' | translate) }}
-          </button>
+          <app-button type="submit" variant="primary" size="lg" [fullWidth]="true" customClass="mt-2"
+                      icon="pi-sign-in" [loading]="isProcessing" [disabled]="isProcessing"
+                      [label]="(isProcessing ? 'AUTH.LOGIN.SIGNING_IN' : 'AUTH.LOGIN.SIGN_IN_BUTTON') | translate">
+          </app-button>
 
         </form>
 
@@ -252,9 +247,8 @@
             <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium max-w-xs">
               {{ (pendingOutcome === 'declined' ? 'AUTH.LOGIN.APPROVAL.DECLINED_DESC' : 'AUTH.LOGIN.APPROVAL.TIMEOUT_DESC') | translate }}
             </p>
-            <button type="button" (click)="backToLoginForm()" class="btn-primary px-6 py-2.5 text-sm mt-8">
-              {{ 'AUTH.LOGIN.APPROVAL.TRY_AGAIN' | translate }}
-            </button>
+            <app-button [label]="'AUTH.LOGIN.APPROVAL.TRY_AGAIN' | translate" variant="primary" customClass="mt-8"
+                        (onClick)="backToLoginForm()"></app-button>
           </ng-template>
 
         </div>

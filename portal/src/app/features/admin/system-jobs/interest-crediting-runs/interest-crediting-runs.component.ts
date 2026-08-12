@@ -11,6 +11,10 @@ import { InfiniteScrollDirective } from '../../../../shared/directives/infinite-
 import { RecordCountComponent } from '../../../../shared/components/ui/record-count/record-count.component';
 import { AuthService } from '../../../auth/auth.service';
 import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { accountTypeLabel } from '../../../../shared/constants/account-type-options.constant';
+import { frequencyLabel } from '../../../../shared/utils/format.util';
 
 /**
  * Recent-runs history + filters + line-item drill-down for the Automatic
@@ -21,7 +25,7 @@ import { GlobalSettingsService } from '../../../../core/services/global-settings
 @Component({
   selector: 'app-interest-crediting-runs',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, RecordCountComponent, ButtonComponent, ModalShellComponent],
   templateUrl: './interest-crediting-runs.component.html',
 })
 export class InterestCreditingRunsComponent implements OnInit {
@@ -32,6 +36,13 @@ export class InterestCreditingRunsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
   private readonly globalSettings = inject(GlobalSettingsService);
+
+  /** "FIXED_DEPOSIT" -> "Fixed Deposit" — same translated vocabulary the
+   * account-detail page uses, so a run line item reads like the rest of the
+   * app rather than showing the raw backend enum. */
+  accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
+  /** "MONTHLY" -> "Monthly" — see format.util.ts's frequencyLabel. */
+  frequencyLabel(value: string | null | undefined): string { return frequencyLabel(value, this.translate); }
 
   readonly ownBankId: string | null = this.authService.getUserProfile()?.bankId ?? null;
   readonly isPlatformTier = !this.ownBankId;

@@ -6,9 +6,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
+import { ButtonComponent } from '../../ui/button/button.component';
 
 /**
  * "Disburse Loan" — extracted out of loan-application-detail.component.ts so
@@ -21,7 +22,7 @@ import { takeUntil, finalize } from 'rxjs/operators';
 @Component({
   selector: 'app-loan-disburse-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, DialogModule],
+  imports: [CommonModule, FormsModule, TranslateModule, ModalShellComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './loan-disburse-modal.component.html',
 })

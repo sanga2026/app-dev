@@ -13,6 +13,8 @@ import { AuthService } from '../../../features/auth/auth.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 const SEVERITIES = ['CRITICAL', 'ERROR', 'WARNING', 'INFO'];
 const CATEGORIES = [
@@ -51,7 +53,7 @@ const SEVERITY_LABEL_KEY: Record<string, string> = {
 @Component({
   selector: 'app-system-logs',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, AuditTrailComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, BankFilterComponent, BranchFilterComponent, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, AuditTrailComponent, SearchSelectComponent, ButtonComponent, ModalShellComponent],
   templateUrl: './system-logs.component.html',
 })
 export class SystemLogsComponent implements OnInit {
@@ -213,6 +215,13 @@ export class SystemLogsComponent implements OnInit {
   closeDetail() {
     this.selectedLog = null;
     this.cdr.detectChanges();
+  }
+
+  /** app-modal-shell's (visibleChange) — fires false on backdrop/Escape/its
+   * own close(); mirrors closeDetail() exactly since there's no separate
+   * "showXxx" boolean here, [visible] is driven off selectedLog itself. */
+  onDetailVisibleChange(visible: boolean) {
+    if (!visible) this.closeDetail();
   }
 
   markResolved() {

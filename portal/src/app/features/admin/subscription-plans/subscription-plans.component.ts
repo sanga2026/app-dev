@@ -6,7 +6,6 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
@@ -15,6 +14,8 @@ import { SubscriptionPlansService } from '../../../shared/services/subscription-
 import { PromotionsService } from '../../../shared/services/promotions.service';
 import { SubscriptionPlan, BillingModel, BillingCycle, Promotion } from '../../../shared/models/bank.model';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 /**
  * PLATFORM SUBSCRIPTION PLAN CATALOG — admin management page.
@@ -38,8 +39,9 @@ import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, InputSwitchModule,
+    InputSwitchModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
+    ButtonComponent, ModalShellComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

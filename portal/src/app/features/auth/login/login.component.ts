@@ -8,13 +8,14 @@ import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { Subject, interval, takeUntil, switchMap, startWith } from 'rxjs';
 import { AuthService, PendingLoginResponse } from '../auth.service';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 const APPROVAL_POLL_INTERVAL_MS = 1500;
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ToastModule],
+  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ToastModule, ButtonComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })

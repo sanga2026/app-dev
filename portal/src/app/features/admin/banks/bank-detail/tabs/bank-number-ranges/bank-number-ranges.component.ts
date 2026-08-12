@@ -7,7 +7,6 @@ import { HttpClient } from '@angular/common/http';
 import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
-import { DialogModule } from 'primeng/dialog';
 
 import { StatusBadgeComponent } from '../../../../../../shared/components/ui/status-badge/status-badge.component';
 import { EmptyStateComponent } from '../../../../../../shared/components/ui/empty-state/empty-state.component';
@@ -17,6 +16,8 @@ import { ConfirmModalComponent } from '../../../../../../shared/components/modal
 import { AuthService } from '../../../../../auth/auth.service';
 import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.util';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 
 // Every type here corresponds to an actual `getNextNumber(bankId, type)` call
 // site in the API — kept in sync manually since number-range "type" is a free
@@ -62,9 +63,8 @@ const SEQUENCE_TYPES = [...CORE_SEQUENCE_TYPES, ...ACCOUNT_TYPE_SEQUENCE_TYPES];
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    DialogModule,
     StatusBadgeComponent, EmptyStateComponent, LoadingSkeletonComponent, HasPermissionDirective,
-    ConfirmModalComponent,
+    ConfirmModalComponent, ButtonComponent, ModalShellComponent,
   ],
   templateUrl: './bank-number-ranges.component.html',
 })

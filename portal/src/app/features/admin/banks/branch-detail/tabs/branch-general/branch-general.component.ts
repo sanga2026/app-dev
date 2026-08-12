@@ -14,7 +14,6 @@ import { DROPDOWN_OPTIONS } from '../../../../../../shared/constants/dropdown-op
 import { GeographyService } from '../../../../../../shared/services/geography.service';
 import { State, Town, Village } from '../../../../../../shared/models/geography.model';
 
-import { DialogModule }      from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
 import { DigitsOnlyDirective } from '../../../../../../shared/directives/digits-only.directive';
@@ -27,14 +26,17 @@ import { GlobalSettingsService } from '../../../../../../core/services/global-se
 import { CopyButtonComponent } from '../../../../../../shared/components/ui/copy-button/copy-button.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 
 @Component({
   selector: 'app-branch-general',
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
-    DialogModule, InputSwitchModule, HasPermissionDirective, WeeklyScheduleEditorComponent,
+    InputSwitchModule, HasPermissionDirective, WeeklyScheduleEditorComponent,
     DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
+    ButtonComponent, ModalShellComponent,
   ],
   templateUrl: './branch-general.component.html'
 })

@@ -4,13 +4,13 @@
   <p class="text-sm text-slate-500 animate-pulse">{{ 'ACCOUNT_PRODUCT_DETAIL.LOADING' | translate }}</p>
 </div>
 
-<div *ngIf="!loading() && product" class="max-w-[1600px] mx-auto p-1 space-y-5 animate-fade-in-up">
+<div *ngIf="!loading() && product" class="max-w-[1600px] mx-auto p-1 stagger space-y-2">
 
   <app-back-button [fallback]="isGlobalMode ? ['/account-products'] : ['/banks', bankId]"
                    [fallbackQueryParams]="isGlobalMode ? undefined : { tab: 'accountproducts' }"></app-back-button>
 
   <!-- Header card -->
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all duration-200"
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all duration-200 animate-fade-in-up"
        [class.border]="!isEditing"
        [class.border-slate-200]="!isEditing"
        [class.dark:border-slate-700]="!isEditing"
@@ -29,15 +29,16 @@
       <div>
         <div class="flex items-center gap-2 flex-wrap">
           <h1 class="page-title">{{ product.productName }}</h1>
-          <span class="font-mono text-xs font-bold text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg">
+          <span class="font-mono text-xs font-bold text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
             {{ product.productCode }}
+            <app-copy-button [value]="product.productCode" [label]="'BANK_ACCOUNT_PRODUCTS.TABLE.PRODUCT' | translate"></app-copy-button>
           </span>
           <span class="text-xs font-bold px-2 py-0.5 rounded-full"
                 [class.bg-emerald-100]="!isLoanType"
                 [class.text-emerald-700]="!isLoanType"
                 [class.bg-red-100]="isLoanType"
                 [class.text-red-700]="isLoanType">
-            {{ product.productCategory }}
+            {{ formatEnumLabel(product.productCategory) }}
           </span>
           <span *ngIf="isGlobalMode && !product.bankId" class="badge badge-gray text-[10px]">
             <i class="pi pi-globe text-[9px] mr-1"></i>{{ 'ACCOUNT_PRODUCT_DETAIL.PLATFORM_LABEL' | translate }}
@@ -46,7 +47,7 @@
             <i class="pi pi-building-columns text-[9px] mr-1"></i>{{ product.bank?.name || '—' }}
           </span>
         </div>
-        <p class="text-sm text-slate-400 mt-0.5">{{ product.accountType }}{{ product.accountSubtype ? ' · ' + product.accountSubtype : '' }}</p>
+        <p class="text-sm text-slate-400 mt-0.5">{{ formatEnumLabel(product.accountType) }}{{ product.accountSubtype ? ' · ' + formatEnumLabel(product.accountSubtype) : '' }}</p>
       </div>
     </div>
     <div class="flex items-center gap-2 shrink-0">
@@ -63,56 +64,38 @@
              table itself can stay to essential columns (see the "Bank Products"
              list). -->
         <ng-container *appHasPermission="['account-products', 'update']">
-          <button *ngIf="!isEditing" type="button" (click)="showStatusConfirm = true" [disabled]="saving()"
-                  class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all border"
-                  [class.bg-emerald-50]="product.isActive" [class.text-emerald-700]="product.isActive"
-                  [class.border-emerald-200]="product.isActive" [class.dark:bg-emerald-900\/20]="product.isActive"
-                  [class.bg-slate-50]="!product.isActive" [class.text-slate-500]="!product.isActive"
-                  [class.border-slate-200]="!product.isActive" [class.dark:bg-slate-800]="!product.isActive">
-            <i class="pi text-xs" [class.pi-spin]="saving()" [class.pi-spinner]="saving()"
-               [class.pi-check-circle]="!saving() && product.isActive" [class.pi-ban]="!saving() && !product.isActive"></i>
-            {{ (product.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
-          </button>
+          <app-button *ngIf="!isEditing" [label]="(product.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate"
+                      [icon]="product.isActive ? 'pi-check-circle' : 'pi-ban'"
+                      [variant]="product.isActive ? 'success-light' : 'secondary'" size="sm"
+                      [loading]="saving()" [disabled]="saving()" (onClick)="showStatusConfirm = true"></app-button>
         </ng-container>
 
         <!-- Delete — view mode only, matches user-general pattern -->
         <ng-container *appHasPermission="['account-products', 'delete']">
-          <button *ngIf="!isEditing" type="button" (click)="showDeleteConfirm = true"
-                  class="btn-danger px-4 py-2 text-sm gap-1.5">
-            <i class="pi pi-trash text-xs"></i> {{ 'COMMON.DELETE' | translate }}
-          </button>
+          <app-button *ngIf="!isEditing" [label]="'COMMON.DELETE' | translate" icon="pi-trash" variant="danger" size="sm"
+                      (onClick)="showDeleteConfirm = true"></app-button>
         </ng-container>
 
         <!-- Cancel — edit mode only -->
-        <button *ngIf="isEditing" type="button" (click)="cancelEdit()" [disabled]="saving()"
-                class="btn-secondary px-4 py-2 text-sm">
-          {{ 'COMMON.CANCEL' | translate }}
-        </button>
+        <app-button *ngIf="isEditing" [label]="'COMMON.CANCEL' | translate" variant="secondary" size="sm"
+                    [disabled]="saving()" (onClick)="cancelEdit()"></app-button>
 
         <!-- Edit / Save Changes — matches user-general -->
         <ng-container *appHasPermission="['account-products', 'update']">
-          <button *ngIf="!isEditing" type="button" (click)="startEdit()"
-                  class="btn-primary px-4 py-2 text-sm gap-1.5">
-            <i class="pi pi-pencil text-xs"></i> {{ 'COMMON.ACTIONS.EDIT' | translate }}
-          </button>
-          <button *ngIf="isEditing" type="button" (click)="save()" [disabled]="saving() || form.invalid"
-                  class="btn-primary px-4 py-2 text-sm gap-2">
-            <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-            <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-            {{ (saving() ? 'COMMON.SAVING' : 'ACCOUNT_PRODUCT_DETAIL.SAVE_CHANGES_BUTTON') | translate }}
-          </button>
+          <app-button *ngIf="!isEditing" [label]="'COMMON.ACTIONS.EDIT' | translate" icon="pi-pencil" variant="primary" size="sm"
+                      (onClick)="startEdit()"></app-button>
+          <app-button *ngIf="isEditing" [label]="(saving() ? 'COMMON.SAVING' : 'ACCOUNT_PRODUCT_DETAIL.SAVE_CHANGES_BUTTON') | translate"
+                      icon="pi-check" variant="primary" size="sm" [loading]="saving()" [disabled]="saving() || form.invalid"
+                      (onClick)="save()"></app-button>
         </ng-container>
       </ng-container>
 
       <!-- Simulate — always visible -->
-      <button *appHasPermission="['account-products', 'update']"
-              type="button" (click)="toggleSim()"
-              class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all"
-              [class.bg-violet-600]="showSimPanel" [class.text-white]="showSimPanel"
-              [class.bg-violet-50]="!showSimPanel" [class.text-violet-700]="!showSimPanel">
-        <i class="pi pi-calculator text-sm"></i>
-        {{ (showSimPanel ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOGGLE_HIDE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOGGLE_SHOW') | translate }}
-      </button>
+      <app-button *appHasPermission="['account-products', 'update']"
+                  [label]="(showSimPanel ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOGGLE_HIDE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOGGLE_SHOW') | translate"
+                  icon="pi-calculator" [variant]="showSimPanel ? 'primary' : 'secondary'" size="sm"
+                  customClass="{{ showSimPanel ? '!bg-violet-600 !text-white' : '!bg-violet-50 !text-violet-700 dark:!bg-violet-900/20 dark:!text-violet-300' }}"
+                  (onClick)="toggleSim()"></app-button>
     </div>
   </div>
 
@@ -123,19 +106,16 @@
     <span [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.EDIT_MODE_BANNER' | translate"></span>
   </div>
 
-  <!-- Status Confirmation — p-dialog, same shape as Delete below -->
-  <p-dialog [(visible)]="showStatusConfirm" appendTo="body" [modal]="true"
-            [style]="{ width: '420px' }" [showHeader]="false"
-            contentStyleClass="p-0 bg-transparent">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6
-                border border-slate-200 dark:border-slate-700 text-center animate-scale-in">
+  <!-- Status Confirmation -->
+  <app-modal-shell [visible]="showStatusConfirm" (visibleChange)="showStatusConfirm = $event" [dismissible]="!saving()" size="sm" contentClass="!p-6 text-center">
+    <ng-container *ngIf="showStatusConfirm">
       <div class="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
            [class.bg-amber-50]="product.isActive" [class.dark:bg-amber-900\/30]="product.isActive"
            [class.bg-emerald-50]="!product.isActive" [class.dark:bg-emerald-900\/30]="!product.isActive">
         <i class="pi text-3xl" [class.pi-ban]="product.isActive" [class.text-amber-500]="product.isActive"
            [class.pi-check-circle]="!product.isActive" [class.text-emerald-500]="!product.isActive"></i>
       </div>
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">
+      <h3 class="modal-title mb-2">
         {{ (product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.DEACTIVATE_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.ACTIVATE_TITLE') | translate }}
       </h3>
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
@@ -143,48 +123,37 @@
         <span class="font-bold text-slate-900 dark:text-white">{{ product.productName }}</span>?
       </p>
       <div class="flex gap-3">
-        <button type="button" (click)="showStatusConfirm = false" [disabled]="saving()"
-                class="btn-secondary flex-1 py-2.5">{{ 'COMMON.CANCEL' | translate }}</button>
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="saving()" (onClick)="showStatusConfirm = false"></app-button>
         <ng-container *appHasPermission="['account-products', 'update']">
-          <button type="button" (click)="toggleProductStatus()" [disabled]="saving()"
-                  class="btn-primary flex-1 py-2.5 gap-2">
-            <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-            {{ (saving() ? 'COMMON.MISC.UPDATING' : (product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_DEACTIVATE' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_ACTIVATE')) | translate }}
-          </button>
+          <app-button [label]="(saving() ? 'COMMON.MISC.UPDATING' : (product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_DEACTIVATE' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_ACTIVATE')) | translate"
+                      variant="primary" [fullWidth]="true" [loading]="saving()" [disabled]="saving()" (onClick)="toggleProductStatus()"></app-button>
         </ng-container>
       </div>
-    </div>
-  </p-dialog>
+    </ng-container>
+  </app-modal-shell>
 
-  <!-- Delete Confirmation — p-dialog, same as user-general -->
-  <p-dialog [(visible)]="showDeleteConfirm" appendTo="body" [modal]="true"
-            [style]="{ width: '420px' }" [showHeader]="false"
-            contentStyleClass="p-0 bg-transparent">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6
-                border border-slate-200 dark:border-slate-700 text-center animate-scale-in">
+  <!-- Delete Confirmation -->
+  <app-modal-shell [visible]="showDeleteConfirm" (visibleChange)="showDeleteConfirm = $event" [dismissible]="!deleting()" size="sm" contentClass="!p-6 text-center">
+    <ng-container *ngIf="showDeleteConfirm">
       <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30
                   flex items-center justify-center mx-auto mb-4">
         <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
       </div>
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">{{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.TITLE' | translate }}</h3>
+      <h3 class="modal-title mb-2">{{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.TITLE' | translate }}</h3>
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
         {{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.MESSAGE' | translate }}
         <span class="font-bold text-slate-900 dark:text-white">{{ product.productName }}</span>
         ({{ product.productCode }}){{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.MESSAGE_SUFFIX' | translate }}
       </p>
       <div class="flex gap-3">
-        <button type="button" (click)="showDeleteConfirm = false"
-                class="btn-secondary flex-1 py-2.5">{{ 'COMMON.CANCEL' | translate }}</button>
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showDeleteConfirm = false"></app-button>
         <ng-container *appHasPermission="['account-products', 'delete']">
-          <button type="button" (click)="deleteProduct()" [disabled]="deleting()"
-                  class="btn-danger flex-1 py-2.5 gap-2">
-            <i *ngIf="deleting()" class="pi pi-spin pi-spinner text-xs"></i>
-            {{ (deleting() ? 'COMMON.MISC.DELETING' : 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.BUTTON') | translate }}
-          </button>
+          <app-button [label]="(deleting() ? 'COMMON.MISC.DELETING' : 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.BUTTON') | translate"
+                      variant="danger" [fullWidth]="true" [loading]="deleting()" [disabled]="deleting()" (onClick)="deleteProduct()"></app-button>
         </ng-container>
       </div>
-    </div>
-  </p-dialog>
+    </ng-container>
+  </app-modal-shell>
 
   <!-- Main layout: form + optional simulator side panel -->
   <div class="flex gap-5 items-start">
@@ -403,7 +372,7 @@
                      (change)="form.get('autoRenewalEnabled')?.setValue($any($event.target).checked)"
                      class="w-4 h-4 rounded accent-primary-600" />
               <div>
-                <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                <p class="detail-value inline-flex items-center gap-1.5">
                   {{ 'ACCOUNT_PRODUCT_FIELDS.AUTO_RENEW_LABEL' | translate }}
                   <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                      [pTooltip]="'ACCOUNT_PRODUCT_FIELDS.AUTO_RENEW_TOOLTIP' | translate" tooltipPosition="top"></i>
@@ -538,7 +507,7 @@
               <input type="checkbox" [checked]="form.get('seniorCitizenOnly')?.value" [disabled]="!isEditing"
                      (change)="form.get('seniorCitizenOnly')?.setValue($any($event.target).checked)"
                      class="w-4 h-4 rounded accent-primary-600" />
-              <div><p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'ACCOUNT_PRODUCT_FIELDS.SENIOR_CITIZENS_ONLY' | translate }}</p>
+              <div><p class="detail-value">{{ 'ACCOUNT_PRODUCT_FIELDS.SENIOR_CITIZENS_ONLY' | translate }}</p>
                 <p class="text-[11px] text-slate-400">{{ 'ACCOUNT_PRODUCT_FIELDS.SENIOR_CITIZENS_ONLY_HINT' | translate }}</p></div>
             </label>
             <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors"
@@ -547,7 +516,7 @@
               <input type="checkbox" [checked]="form.get('nriOnly')?.value" [disabled]="!isEditing"
                      (change)="form.get('nriOnly')?.setValue($any($event.target).checked)"
                      class="w-4 h-4 rounded accent-primary-600" />
-              <div><p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY' | translate }}</p>
+              <div><p class="detail-value">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY' | translate }}</p>
                 <p class="text-[11px] text-slate-400">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY_HINT' | translate }}</p></div>
             </label>
             <div class="col-span-2">
@@ -730,7 +699,7 @@
                already IS the simple-interest figure). -->
           <div *ngIf="simResults.compFreqChosen && simResults.simpleInterestAmount != null" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
-              <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_VS_COMPOUNDING_TITLE' | translate }}</p>
+              <p class="field-label">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_VS_COMPOUNDING_TITLE' | translate }}</p>
             </div>
             <div class="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800">
               <div class="p-3 text-center">
@@ -754,7 +723,7 @@
             <div class="grid grid-cols-3 divide-x divide-teal-100">
               <div class="p-3 text-center">
                 <p class="text-[10px] text-teal-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.REGULAR_LABEL' | translate }}</p>
-                <p class="text-sm font-bold text-slate-700 dark:text-slate-200">{{ form.get('interestRate')?.value }}%</p>
+                <p class="detail-value">{{ form.get('interestRate')?.value }}%</p>
                 <p class="text-[10px] text-slate-500">&#8377;{{ simResults.maturityAmount|number:'1.0-0' }}</p>
               </div>
               <div class="p-3 text-center bg-teal-50">
@@ -771,7 +740,7 @@
           </div>
           <!-- Year growth chart — interactive (hover for exact figures) -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">{{ (simResults.compFreqChosen ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.YEAR_GROWTH_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.GROWTH_SIMPLE_TITLE') | translate }}</p>
+            <p class="field-label mb-3">{{ (simResults.compFreqChosen ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.YEAR_GROWTH_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.GROWTH_SIMPLE_TITLE') | translate }}</p>
             <app-multi-trend-chart [categories]="depositGrowthChartCategories()" [series]="depositGrowthChartSeries()"
                                     [height]="180" emptyLabel="No growth to chart yet"></app-multi-trend-chart>
           </div>
@@ -843,7 +812,7 @@
           </div>
           <!-- Accrual-over-time chart — interactive counterpart to the table below -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAYOFF_GROWS_TITLE' | translate }}</p>
+            <p class="field-label mb-3">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAYOFF_GROWS_TITLE' | translate }}</p>
             <app-multi-trend-chart [categories]="loanAccrualChartCategories()" [series]="loanAccrualChartSeries()"
                                     [height]="180" emptyLabel="No accrual to chart yet"></app-multi-trend-chart>
           </div>

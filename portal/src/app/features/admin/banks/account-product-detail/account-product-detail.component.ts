@@ -16,7 +16,7 @@ import { HasPermissionDirective } from '../../../../shared/directives/has-permis
 import { StatusBadgeComponent } from '../../../../shared/components/ui/status-badge/status-badge.component';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { MultiTrendChartComponent, TrendSeries } from '../../../../shared/components/charts/multi-trend-chart/multi-trend-chart.component';
-import { getLoanTenureUnit, LoanTenureUnit } from '../../../../shared/utils/format.util';
+import { getLoanTenureUnit, LoanTenureUnit, formatEnumLabel } from '../../../../shared/utils/format.util';
 import { RecordLockService } from '../../../../shared/services/record-lock.service';
 import { CurrenciesService } from '../../../../shared/services/currencies.service';
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
@@ -28,15 +28,19 @@ import {
   DEPOSIT_WITH_TENURE_VALUES as DEPOSIT_WITH_TENURE,
 } from '../../../../shared/constants/account-type-options.constant';
 import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trail/audit-trail.component';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 
 @Component({
   selector: 'app-account-product-detail',
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, HasPermissionDirective, TooltipModule,
+    HasPermissionDirective, TooltipModule,
     DecimalPipe, TitleCasePipe, BackButtonComponent,
     MultiTrendChartComponent, SearchSelectComponent, AuditTrailComponent,
+    ButtonComponent, ModalShellComponent, CopyButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-product-detail.component.html',
@@ -244,6 +248,10 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   get currencyOptions(): SearchSelectOption[] {
     return this.currencies.map((c) => ({ value: c.code, label: `${c.code} — ${this.resolveCurrencyLabel(c)}`, sublabel: c.symbol }));
   }
+
+  /** "PERSONAL_LOAN" -> "Personal Loan" / "DEPOSIT" -> "Deposit" — business-
+   * readable header labels instead of the raw stored enum values. */
+  readonly formatEnumLabel = formatEnumLabel;
 
   get isLoanType(): boolean {
     return LOAN_TYPES.includes(this.product?.accountType ?? '');

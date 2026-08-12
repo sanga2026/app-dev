@@ -22,6 +22,8 @@ import { AttachmentPickerComponent } from '../../shared/components/attachment-pi
 import { UploadedAttachment, resolveAttachmentUrl } from '../../shared/models/attachment.model';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 
 /**
  * "Manage Loans" — backs the "Manage Loans" sidebar item for platform (Super
@@ -37,7 +39,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../shared/componen
 @Component({
   selector: 'app-global-loans',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent, ModalShellComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-loans.component.html',
 })

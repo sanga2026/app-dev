@@ -143,7 +143,7 @@
             <button (click)="toggleFavoritesSection()"
                     class="w-full flex items-center gap-1.5 px-4 pt-3 pb-1.5 text-left">
               <i class="pi text-[9px] text-slate-400 transition-transform duration-150" [ngClass]="favoritesExpanded ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'CHAT.FAVORITES' | translate }}</span>
+              <span class="field-label">{{ 'CHAT.FAVORITES' | translate }}</span>
             </button>
             <ng-container *ngIf="favoritesExpanded">
               <p *ngIf="favoriteContacts.length === 0" class="px-4 pb-2 text-[11px] text-slate-400">
@@ -158,7 +158,7 @@
             <button (click)="toggleChatsSection()"
                     class="w-full flex items-center gap-1.5 px-4 pt-3 pb-1.5 text-left">
               <i class="pi text-[9px] text-slate-400 transition-transform duration-150" [ngClass]="chatsExpanded ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'CHAT.CHATS' | translate }}</span>
+              <span class="field-label">{{ 'CHAT.CHATS' | translate }}</span>
             </button>
             <ng-container *ngIf="chatsExpanded">
               <ng-container *ngFor="let contact of otherContacts" [ngTemplateOutlet]="contactRow" [ngTemplateOutletContext]="{ $implicit: contact }"></ng-container>

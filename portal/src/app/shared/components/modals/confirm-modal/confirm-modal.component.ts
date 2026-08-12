@@ -1,14 +1,23 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, ElementRef, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
+import { ButtonComponent } from '../../ui/button/button.component';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 
+/** Thin wrapper around app-modal-shell for the single "are you sure?"
+ * confirm-prompt shape — this used to hand-roll its own backdrop/card/
+ * teleport-to-body boilerplate (the ORIGINAL source modal-shell's own doc
+ * comment credits for that fix), which now all lives in modal-shell
+ * instead. Public API (inputs/outputs) is unchanged from before this
+ * conversion — every existing `<app-confirm-modal>` call site across the
+ * app keeps working with zero changes. */
 @Component({
   selector: 'app-confirm-modal',
   standalone: true,
-  imports: [CommonModule, TranslateModule],
+  imports: [CommonModule, TranslateModule, ButtonComponent, ModalShellComponent],
   templateUrl: './confirm-modal.component.html',
 })
-export class ConfirmModalComponent implements OnInit, OnDestroy {
+export class ConfirmModalComponent {
   // 🎛️ State Controls
   @Input() visible: boolean = false;
   @Input() isProcessing: boolean = false;
@@ -22,21 +31,6 @@ export class ConfirmModalComponent implements OnInit, OnDestroy {
   // 📡 Event Emitters
   @Output() visibleChange = new EventEmitter<boolean>();
   @Output() confirm = new EventEmitter<void>();
-
-  // 🚀 Inject ElementRef to manipulate the DOM
-  private el = inject(ElementRef);
-
-  ngOnInit() {
-    // 🚀 TELEPORTATION: Move this component to the <body> tag to escape CSS inheritance traps
-    document.body.appendChild(this.el.nativeElement);
-  }
-
-  ngOnDestroy() {
-    // 🧹 CLEANUP: Remove the element from the DOM when navigating away to prevent memory leaks
-    if (this.el.nativeElement && this.el.nativeElement.parentNode) {
-      this.el.nativeElement.parentNode.removeChild(this.el.nativeElement);
-    }
-  }
 
   public close() {
     if (this.isProcessing) return; // Lock the modal while API is running

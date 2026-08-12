@@ -19,6 +19,7 @@ import { extractErrorMessage } from '../../shared/utils/error.util';
 import { DATE_RANGE_PRESETS, resolveDateRangePreset } from '../../shared/utils/date-range-presets.util';
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 
 type ReportTab = 'INTEREST' | 'LOAN_INTEREST' | 'NPA' | 'BALANCE_CONFIRMATION';
 
@@ -34,7 +35,7 @@ type ReportTab = 'INTEREST' | 'LOAN_INTEREST' | 'NPA' | 'BALANCE_CONFIRMATION';
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, BankFilterComponent, BranchFilterComponent, LoadingSkeletonComponent, RecordCountComponent, CopyButtonComponent, InfiniteScrollDirective],
+  imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, BankFilterComponent, BranchFilterComponent, LoadingSkeletonComponent, RecordCountComponent, CopyButtonComponent, InfiniteScrollDirective, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reports.component.html',
 })

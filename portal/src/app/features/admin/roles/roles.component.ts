@@ -21,6 +21,7 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
 import { AuthService } from '../../auth/auth.service';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-roles',
@@ -29,6 +30,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../shared/compo
     CommonModule, FormsModule, TranslateModule, TableModule,
     HasPermissionDirective, InfiniteScrollDirective,
     RoleOnboardModalComponent, LoadingSkeletonComponent, ConfirmModalComponent, RecordCountComponent, SearchSelectComponent,
+    ButtonComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

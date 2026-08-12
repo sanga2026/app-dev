@@ -268,7 +268,8 @@
       "DELETE": "Delete",
       "ADD": "Add",
       "CLEAR_FILTERS": "Clear Filters",
-      "CHANGE": "Change"
+      "CHANGE": "Change",
+      "VIEW": "View"
     },
     "STATUS": {
       "ACTIVE": "Active",
@@ -1071,8 +1072,11 @@
       "DONE": "Done",
       "APPROVED": "Approved",
       "VERIFIED": "Verified",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "DISBURSED": "Disbursed"
     },
+    "TASK_TYPE_LOAN": "Loan",
+    "TASK_TYPE_KYC": "KYC",
     "EMPTY_TITLE": "Nothing here",
     "EMPTY_SEARCH_HINT": "Try a different search term.",
     "EMPTY_PENDING_LOANS": "No loans are waiting on your review right now.",
@@ -2750,6 +2754,12 @@
       "PENDING_INLINE_TITLE": "Awaiting KYC verification",
       "PENDING_INLINE_DESC": "accounts and loans are blocked until reviewed.",
       "BLACKLISTED": "Blacklisted"
+    },
+    "DELETE_MODAL": {
+      "TITLE": "Delete Customer?",
+      "BODY": "Are you sure you want to permanently delete",
+      "CIF_SUFFIX": "(CIF: {{cif}})? This cannot be undone.",
+      "CONFIRM_BTN": "Yes, Delete"
     }
   },
   "ACCOUNTS": {
@@ -3268,7 +3278,8 @@
         "TXN_LIMITS": "Transaction Limits",
         "ACCOUNT_IDENTITY": "Account Identity",
         "RISK_COMPLIANCE": "Risk & Compliance",
-        "STATUS_HISTORY": "Status History"
+        "STATUS_HISTORY": "Status History",
+        "ADDITIONAL_DETAILS": "Additional Details"
       },
       "LABELS": {
         "ACCOUNT_TYPE": "Account Type",
@@ -3276,18 +3287,29 @@
         "OPENED_UNDER_PRODUCT": "Opened Under Product",
         "CURRENCY": "Currency",
         "INTEREST_RATE": "Interest Rate",
+        "INTEREST_RATE_TYPE": "Interest Rate Type",
         "INTEREST_PAYOUT_FREQUENCY": "Interest Payout Frequency",
         "COMPOUNDING_FREQUENCY": "Compounding Frequency",
         "INTEREST_ACCRUAL_FREQUENCY": "Interest Accrual Frequency",
         "INTEREST_POSTING_TIMING": "Interest Posting Timing",
+        "LOAN_NUMBER": "Loan Number",
+        "SANCTIONED_AMOUNT": "Sanctioned Amount",
+        "DISBURSED_AMOUNT": "Disbursed Amount",
+        "DISBURSED_DATE": "Disbursed Date",
+        "EMI_AMOUNT": "Indicative EMI",
+        "EMI_AMOUNT_HINT": "Estimated monthly installment for reference only, based on the standard EMI formula. This loan is not actually billed this way — it accrues interest per its own schedule and can be repaid any amount, any time via Settle Loan.",
         "PRINCIPAL_OUTSTANDING": "Principal Outstanding",
         "PROCESSING_FEE_CHARGED": "Processing Fee Charged",
         "NONE_CONFIGURED_FEE": "₹0 (none configured)",
         "SHARE_CREDIT_GIVEN": "Share Account Credit Given",
+        "LINKED_DEPOSIT_ACCOUNT": "Linked Deposit (Collateral)",
         "CURRENT_BALANCE": "Current Balance",
         "AVAILABLE_BALANCE": "Available Balance",
         "LIEN_AMOUNT": "Lien Amount",
         "MINIMUM_BALANCE": "Minimum Balance",
+        "MAXIMUM_BALANCE": "Maximum Balance",
+        "MINIMUM_OPENING_AMOUNT": "Minimum Opening Amount",
+        "OVERDRAFT_LIMIT": "Overdraft Limit",
         "ACCRUED_INTEREST_LIVE": "Accrued Interest (live, not yet credited)",
         "CURRENT_VALUE_INCL_INTEREST": "Current Value (incl. accrued interest)",
         "DUE_DATE": "Due Date",
@@ -3297,15 +3319,21 @@
         "FORECLOSURE_CHARGE": "Foreclosure Charge",
         "FORECLOSURE_CHARGE_VALUE": "{{pct}}% of principal",
         "MATURITY_DATE": "Maturity Date",
+        "TENURE_MONTHS": "Tenure (Months)",
         "DAILY_WITHDRAWAL_LIMIT": "Daily Withdrawal Limit",
         "ATM_DAILY_LIMIT": "ATM Daily Limit",
         "ONLINE_TXN_LIMIT": "Online Txn Limit",
         "IFSC_CODE": "IFSC Code",
         "MICR_CODE": "MICR Code",
         "OPENED_ON": "Opened On",
+        "LAST_TRANSACTION_DATE": "Last Transaction Date",
+        "LAST_INTEREST_APPLIED_DATE": "Last Interest Applied Date",
         "RISK_CATEGORY": "Risk Category",
         "CIBIL_SCORE": "CIBIL Score",
         "NOMINEE": "Nominee",
+        "NOMINEE_NAME": "Nominee Name",
+        "NOMINEE_RELATIONSHIP": "Nominee Relationship",
+        "NOMINEE_REGISTERED": "Nominee Registered",
         "RELATIONSHIP_NOT_SET": "Relationship not set",
         "NOT_REGISTERED": "Not registered"
       }
@@ -3341,6 +3369,18 @@
       }
     },
     "NOT_FOUND": "Account not found",
+    "LOAD_ERROR": {
+      "FORBIDDEN": "You don't have permission to view this account.",
+      "SERVER_ERROR": "Something went wrong loading this account. Please try again.",
+      "OFFLINE": "You appear to be offline. Check your connection and try again.",
+      "RETRY_BTN": "Try Again"
+    },
+    "LINKED_ACCOUNTS": {
+      "TITLE": "Linked Accounts",
+      "SAVINGS_CREDITED": "Savings Account Credited",
+      "SHARE_CREDITED": "Share Account Credited",
+      "LINKED_DEPOSIT": "Linked Deposit Account (Collateral)"
+    },
     "OUTSTANDING_LOAN_AMOUNT": "Outstanding Loan Amount",
     "AVAILABLE_BALANCE": "Available Balance",
     "NOT_YET_CREDITED_NOTE": "Not yet credited to the balance — use \"Calculate & Apply Interest\" below, or wait for the scheduled job.",
@@ -3354,6 +3394,7 @@
     "CLOSE_ACCOUNT_BTN": "Close Account",
     "OVERVIEW_TAB": "Overview",
     "TRANSACTIONS_TAB": "Transactions",
+    "TXN_SEARCH_PLACEHOLDER": "Transaction ID, narration, ref…",
     "LOAN_PREVIEW": {
       "TITLE": "Preview: Pay Off Today",
       "CALCULATING": "Calculating…",
@@ -3369,7 +3410,19 @@
       "INTEREST_RATE": "Interest Rate",
       "ACCRUED_LIVE": "Accrued Interest (Live)",
       "PAYOUT_FREQUENCY": "Payout Frequency",
-      "CURRENT_VALUE": "Current Value (incl. Interest)"
+      "CURRENT_VALUE": "Current Value (incl. Interest)",
+      "MATURITY_DATE": "Maturity Date"
+    },
+    "LOAN_OVERVIEW": {
+      "TITLE": "Interest & Due Date",
+      "INTEREST_RATE": "Interest Rate",
+      "DUE_DATE": "Due Date",
+      "DUE_IN_DAYS": "Due in {{days}} day(s)",
+      "OVERDUE_BY_DAYS": "Overdue by {{days}} day(s)",
+      "PENAL_RATE": "Penal Rate (if overdue)",
+      "FORECLOSURE_CHARGE": "Foreclosure Charge",
+      "NOT_OVERDUE_NOTE": "Repay by {{date}} to avoid the penal rate of {{rate}}% p.a. on top of the regular rate.",
+      "OVERDUE_NOTE": "This loan is past its due date — a penal rate of {{rate}}% p.a. is now added on top of the regular interest rate."
     },
     "TXN_TABLE": {
       "EMPTY": "No transactions yet",
@@ -3627,6 +3680,7 @@
   "LOAN_APP_DETAIL": {
     "BACK_TO_MANAGE_LOANS": "Back to Manage Loans",
     "NOT_FOUND": "Loan application not found",
+    "LOAN_NUMBER": "Loan Number",
     "REQUESTED_AMOUNT": "Requested Amount",
     "STEPS": {
       "PENDING": "Applied",
@@ -4061,6 +4115,7 @@
   },
   "MANAGE_USERS_PAGE": {
     "TITLE": "Manage Users",
+    "NEW_USER_BTN": "New User",
     "STATUS_LABEL": "Status",
     "NO_USERS_FOUND": "No users found",
     "COL_USER": "User",

@@ -1,29 +1,98 @@
-<div class="max-w-[1600px] mx-auto space-y-2 animate-fade-in-up">
+<div class="max-w-[1600px] mx-auto stagger space-y-2">
 
-  <div class="flex items-center justify-between gap-3 flex-wrap">
+  <!-- Every account-level action lives in this ONE row, right of the Back
+       button — Credit/Debit, Settle Loan, Calculate & Apply Interest, and
+       the admin actions (Manage Status/Renew/Close Account) used to be
+       split across two separate rows; now consistently aligned in one
+       place, matching the app-wide "actions sit beside Back, never their
+       own row" convention. See hasRowActions()'s doc comment for why the
+       whole block *ngIf's away together instead of leaving an empty
+       flex container that still eats a space-y gap. -->
+  <div class="flex items-center justify-between gap-3 flex-wrap animate-fade-in-up">
     <app-back-button [fallback]="backLink" [fallbackQueryParams]="backQueryParams"></app-back-button>
-    <div class="flex items-center gap-2" *ngIf="!loading && account">
-      <ng-container *appHasPermission="['loans', 'repay']">
-        <button type="button" (click)="showSettleModal = true" *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
-                class="btn-secondary px-4 py-2 text-sm gap-2 !text-red-600 !border-red-200 hover:!bg-red-50">
-          <i class="pi pi-wallet text-xs"></i> {{ 'ACCOUNT_DETAIL.SETTLE_LOAN_BTN' | translate }}
-        </button>
+    <!-- Was gated on hasRowActions alone — now always renders once an
+         account is loaded, since the transaction search + Download menu
+         (moved up from the tabs row below) belong here regardless of
+         whether this viewer/account combination has any status-changing
+         actions available. -->
+    <div class="flex flex-wrap items-center gap-2" *ngIf="!loading && account">
+      <ng-container *ngIf="hasRowActions">
+        <!-- Deposit accounts: generic Credit/Debit. A loan account never gets
+             these — a payment against a loan is always a repayment (interest
+             first, then principal), never a generic credit/debit, so it gets
+             its own dedicated action instead. -->
+        <ng-container *appHasPermission="['accounting', 'create']">
+          <app-button *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'"
+                      [label]="'ACCOUNT_DETAIL.CREDIT_BTN' | translate" icon="pi-arrow-up" variant="success" size="sm"
+                      (onClick)="quickTxn('CREDIT')"></app-button>
+          <app-button *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'"
+                      [label]="'ACCOUNT_DETAIL.DEBIT_BTN' | translate" icon="pi-arrow-down" variant="danger" size="sm"
+                      (onClick)="quickTxn('DEBIT')"></app-button>
+        </ng-container>
+        <ng-container *appHasPermission="['loans', 'repay']">
+          <app-button *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
+                      [label]="'ACCOUNT_DETAIL.SETTLE_LOAN_BTN' | translate" icon="pi-wallet" variant="danger-light" size="sm"
+                      (onClick)="showSettleModal = true"></app-button>
+        </ng-container>
+        <ng-container *appHasPermission="['accounting', 'create']">
+          <app-button *ngIf="account.loanApplicationId ? account.status !== 'CLOSED' : account.status === 'ACTIVE'"
+                      [label]="'ACCOUNT_DETAIL.CALC_APPLY_INTEREST_BTN' | translate" icon="pi-percentage" variant="success-light" size="sm"
+                      (onClick)="showInterestApplyModal = true"></app-button>
+        </ng-container>
+        <!-- Closing/freezing an account needs Branch Manager+ authority — Staff
+             can open accounts and transact, but not this (see role seed comments). -->
+        <ng-container *appHasPermission="['accounting', 'update']">
+          <app-button *ngIf="account.status !== 'CLOSED'"
+                      [label]="'ACCOUNT_DETAIL.MANAGE_STATUS_BTN' | translate" icon="pi-shield" variant="secondary" size="sm"
+                      (onClick)="openStatusDialog()"></app-button>
+          <app-button *ngIf="isMaturedDeposit()"
+                      [label]="'ACCOUNT_DETAIL.RENEW_BTN' | translate" icon="pi-refresh" variant="primary" size="sm"
+                      (onClick)="openRenewDialog()"></app-button>
+          <!-- Dedicated shortcut for the single most common status change —
+               Manage Status still covers FROZEN/BLOCKED/NPA/etc, but closing a
+               zero-balance deposit account doesn't need that whole generic
+               form, just a direct confirmation (same real banking rule loans'
+               Settle Loan follows: cannot close with money still in it). -->
+          <app-button *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'"
+                      [label]="'ACCOUNT_DETAIL.CLOSE_ACCOUNT_BTN' | translate" icon="pi-lock" variant="danger-light" size="sm"
+                      (onClick)="openCloseAccountModal()"></app-button>
+        </ng-container>
       </ng-container>
-      <ng-container *appHasPermission="['accounting', 'create']">
-        <button *ngIf="account.loanApplicationId ? account.status !== 'CLOSED' : account.status === 'ACTIVE'"
-                type="button" (click)="showInterestApplyModal = true"
-                class="btn-secondary px-4 py-2 text-sm gap-2 !text-emerald-700 !border-emerald-200 hover:!bg-emerald-50 dark:!text-emerald-400 dark:!border-emerald-800">
-          <i class="pi pi-percentage text-xs"></i> {{ 'ACCOUNT_DETAIL.CALC_APPLY_INTEREST_BTN' | translate }}
-        </button>
-      </ng-container>
+
+      <!-- Download — always here regardless of hasRowActions, flush to the
+           right of whatever action buttons (if any) preceded it. The
+           transaction search box lives down on the tabs row instead (see
+           below), not here — it should always sit with the tabs it filters,
+           not up here with unrelated account actions. -->
+      <app-report-download-menu [csvUrl]="txnExportUrl" [pdfUrl]="statementUrl"
+                                 [passbookEligible]="isPassbookEligible()"
+                                 [getParams]="buildExportParams" [filenamePrefix]="account.accountNumber"></app-report-download-menu>
     </div>
   </div>
 
   <app-loading-skeleton *ngIf="loading" [lines]="6"></app-loading-skeleton>
 
-  <div *ngIf="!loading && !account" class="card p-12 text-center">
-    <i class="pi pi-exclamation-circle text-3xl text-slate-300 block mb-3"></i>
-    <p class="font-semibold text-slate-500">{{ 'ACCOUNT_DETAIL.NOT_FOUND' | translate }}</p>
+  <!-- Distinct message + icon per failure reason (see loadError's doc
+       comment) — a wrong/deleted account id, a permission the viewer lacks,
+       a backend error, and a dropped connection each get their own plain-
+       English explanation instead of one generic "not found" for all four,
+       and the two retryable cases (server error / offline) get a Try Again
+       button instead of leaving the reader stuck on a dead-end screen. -->
+  <div *ngIf="!loading && !account" class="card p-12 text-center animate-fade-in-up">
+    <i class="pi text-3xl text-slate-300 block mb-3"
+       [class.pi-exclamation-circle]="loadError === 'NOT_FOUND'"
+       [class.pi-lock]="loadError === 'FORBIDDEN'"
+       [class.pi-wifi]="loadError === 'OFFLINE'"
+       [class.pi-server]="loadError === 'SERVER_ERROR'"></i>
+    <p class="font-semibold text-slate-500">
+      {{ (loadError === 'FORBIDDEN' ? 'ACCOUNT_DETAIL.LOAD_ERROR.FORBIDDEN'
+        : loadError === 'OFFLINE' ? 'ACCOUNT_DETAIL.LOAD_ERROR.OFFLINE'
+        : loadError === 'SERVER_ERROR' ? 'ACCOUNT_DETAIL.LOAD_ERROR.SERVER_ERROR'
+        : 'ACCOUNT_DETAIL.NOT_FOUND') | translate }}
+    </p>
+    <app-button *ngIf="loadError === 'OFFLINE' || loadError === 'SERVER_ERROR'"
+                [label]="'ACCOUNT_DETAIL.LOAD_ERROR.RETRY_BTN' | translate" icon="pi-refresh" variant="secondary"
+                customClass="mt-4 mx-auto" (onClick)="load()"></app-button>
   </div>
 
   <ng-container *ngIf="!loading && account">
@@ -35,7 +104,7 @@
          (Principal/Interest breakdown + any overdue/no-interest-due note) —
          Total Payable to Close is dropped since it's the exact same figure
          already shown as the big balance above. -->
-    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
       <div class="flex items-center gap-4">
         <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
           <i class="pi pi-wallet text-lg"></i>
@@ -46,30 +115,42 @@
             <app-copy-button [value]="account.accountNumber" [label]="'ACCOUNT_DETAIL.STATUS_MODAL.ACCOUNT_LABEL' | translate"></app-copy-button>
           </h1>
           <p class="text-sm text-slate-400">
-            {{ account.customer?.firstName }} {{ account.customer?.lastName }}
+            <!-- Customer Name -> Customer Detail page — same nav pattern the
+                 loan application detail page already uses. -->
+            <a *ngIf="customerLink; else customerNamePlain" [routerLink]="customerLink"
+               class="font-semibold text-primary-600 dark:text-primary-400 hover:underline">
+              {{ account.customer?.firstName }} {{ account.customer?.lastName }}
+            </a>
+            <ng-template #customerNamePlain>{{ account.customer?.firstName }} {{ account.customer?.lastName }}</ng-template>
             <span class="font-mono">· {{ account.customer?.customerNumber }}</span>
           </p>
         </div>
       </div>
-      <div class="flex flex-col items-end gap-1.5">
+      <div class="flex flex-col items-end gap-1 shrink-0">
         <span class="badge" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
           {{ account.status }}
         </span>
         <div class="text-right">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
-          <p class="text-2xl font-bold text-slate-900 dark:text-white">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
+          <p class="field-label">{{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.OUTSTANDING_LOAN_AMOUNT' : 'ACCOUNT_DETAIL.AVAILABLE_BALANCE') | translate }}</p>
+          <p class="text-2xl font-bold text-slate-900 dark:text-white whitespace-nowrap">₹{{ (account.loanApplicationId ? account.totalOutstanding : account.availableBalance) | number:'1.2-2' }}</p>
           <ng-container *ngIf="account.loanApplicationId">
-            <p *ngIf="closurePreviewLoading" class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.CALCULATING' | translate }}</p>
-            <p *ngIf="!closurePreviewLoading && closurePreview" class="text-[11px] text-slate-400 mt-1">
+            <p *ngIf="closurePreviewLoading" class="text-[11px] text-slate-400 mt-0.5">{{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.CALCULATING' | translate }}</p>
+            <!-- whitespace-nowrap keeps Principal/Interest/Foreclosure on one
+                 row no matter how narrow this right-aligned column gets —
+                 previously this could wrap to 2-3 lines and visually
+                 collide with the balance/badge above it, inflating the
+                 header card's height for no reason. -->
+            <p *ngIf="!closurePreviewLoading && closurePreview" class="text-[11px] text-slate-400 mt-0.5 whitespace-nowrap">
               {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.PRINCIPAL' | translate }} ₹{{ closurePreview.principalOutstanding | number:'1.2-2' }}
               <span class="text-amber-600 dark:text-amber-400">· {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.INTEREST' | translate }} ₹{{ closurePreview.interestOutstanding | number:'1.2-2' }}</span>
               <span *ngIf="closurePreview.foreclosureCharge > 0" class="text-red-600 dark:text-red-400">· {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.FORECLOSURE_CHARGE' | translate }} ₹{{ closurePreview.foreclosureCharge | number:'1.2-2' }}</span>
             </p>
-            <p *ngIf="!closurePreviewLoading && closurePreview?.isOverdue" class="text-[11px] text-red-500 mt-1 flex items-center justify-end gap-1.5">
-              <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.OVERDUE_NOTE' | translate }}
-            </p>
+            <!-- The generic "past due date" warning that used to sit here is
+                 gone — the Interest & Due Date card just below now carries
+                 that same message with the actual penal rate attached,
+                 which says strictly more than this one ever did. -->
             <p *ngIf="!closurePreviewLoading && closurePreview?.interestOutstanding === 0 && timeUntil(closurePreview?.nextAccrualAt)"
-               class="text-[11px] text-slate-400 mt-1 flex items-center justify-end gap-1.5">
+               class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-end gap-1.5 whitespace-nowrap">
               <i class="pi pi-clock text-[10px]"></i> {{ 'ACCOUNT_DETAIL.LOAN_PREVIEW.NO_INTEREST_DUE_NOTE' | translate: { time: timeUntil(closurePreview?.nextAccrualAt) } }}
             </p>
           </ng-container>
@@ -85,24 +166,28 @@
          FIXED_DEPOSIT/RECURRING_DEPOSIT) — a Share/Current account never
          earns interest in real banking either, so correctly shows nothing
          here rather than a misleading ₹0. -->
-    <div *ngIf="!account.loanApplicationId && account.accruedInterest != null" class="card p-5">
+    <div *ngIf="!account.loanApplicationId && account.accruedInterest != null" class="card p-5 animate-fade-in-up">
       <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.TITLE' | translate }}</p>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.INTEREST_RATE' | translate }}</p>
-          <p class="text-base font-bold text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
         </div>
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.ACCRUED_LIVE' | translate }}</p>
-          <p class="text-base font-bold text-emerald-600 dark:text-emerald-400">₹{{ account.accruedInterest | number:'1.2-2' }}</p>
+          <p class="text-sm font-semibold text-emerald-600 dark:text-emerald-400">₹{{ account.accruedInterest | number:'1.2-2' }}</p>
         </div>
         <div *ngIf="account.product?.interestPayoutFreq">
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.PAYOUT_FREQUENCY' | translate }}</p>
-          <p class="text-base font-bold text-slate-900 dark:text-white">{{ frequencyLabel(account.product.interestPayoutFreq) }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ frequencyLabel(account.product.interestPayoutFreq) }}</p>
+        </div>
+        <div *ngIf="account.maturityDate">
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.MATURITY_DATE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ account.maturityDate | date:'dd MMM yyyy' }}</p>
         </div>
         <div>
           <p class="field-label">{{ 'ACCOUNT_DETAIL.INTEREST_OVERVIEW.CURRENT_VALUE' | translate }}</p>
-          <p class="text-lg font-bold text-slate-900 dark:text-white">₹{{ account.currentValue | number:'1.2-2' }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">₹{{ account.currentValue | number:'1.2-2' }}</p>
         </div>
       </div>
       <p class="text-[11px] text-slate-400 mt-2 flex items-center gap-1.5">
@@ -113,53 +198,46 @@
       </p>
     </div>
 
-    <!-- Primary/day-to-day actions live in one aligned row here. Settle Loan
-         (which now also covers a plain repayment — see the modal's FULL
-         mode) and Calculate & Apply Interest sit up on the back-link row
-         instead — they read as page-level actions (pay against/close this
-         loan, true up interest) rather than transactional ones like
-         Credit/Debit below, which only ever apply to a deposit account.
-         *ngIf'd on the whole row — see hasRowActions()'s doc comment —
-         so a viewer who fails every permission/state gate inside doesn't
-         still get an empty flex container eating a space-y gap. -->
-    <div *ngIf="hasRowActions" class="flex flex-wrap items-center gap-2">
-      <!-- Deposit accounts: generic Credit/Debit. A loan account never gets
-           these — a payment against a loan is always a repayment (interest
-           first, then principal), never a generic credit/debit, so it gets
-           its own dedicated action below instead. -->
-      <ng-container *appHasPermission="['accounting', 'create']">
-        <div class="flex gap-2" *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'">
-          <button type="button" (click)="quickTxn('CREDIT')"
-                  class="btn-primary px-4 py-2 text-sm gap-2 !bg-emerald-600 hover:!bg-emerald-700">
-            <i class="pi pi-arrow-up text-xs"></i> {{ 'ACCOUNT_DETAIL.CREDIT_BTN' | translate }}
-          </button>
-          <button type="button" (click)="quickTxn('DEBIT')"
-                  class="btn-primary px-4 py-2 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
-            <i class="pi pi-arrow-down text-xs"></i> {{ 'ACCOUNT_DETAIL.DEBIT_BTN' | translate }}
-          </button>
+    <!-- Loan accounts only — same slot the deposit's Interest Overview card
+         occupies (the two are mutually exclusive), surfacing the interest
+         rate, due date, and the exact consequence of missing it (penal rate)
+         right up top instead of only in the Due Date & Penalty group further
+         down the Overview tab. -->
+    <div *ngIf="account.loanApplicationId" class="card p-5 animate-fade-in-up">
+      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_DETAIL.LOAN_OVERVIEW.TITLE' | translate }}</p>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_OVERVIEW.INTEREST_RATE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ account.interestRate ? (account.interestRate + '% p.a.') : '—' }}</p>
         </div>
-      </ng-container>
-      <!-- Closing/freezing an account needs Branch Manager+ authority — Staff
-           can open accounts and transact, but not this (see role seed comments). -->
-      <ng-container *appHasPermission="['accounting', 'update']">
-        <button type="button" (click)="openStatusDialog()" *ngIf="account.status !== 'CLOSED'"
-                class="btn-secondary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-shield text-xs"></i> {{ 'ACCOUNT_DETAIL.MANAGE_STATUS_BTN' | translate }}
-        </button>
-        <button type="button" (click)="openRenewDialog()" *ngIf="isMaturedDeposit()"
-                class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-refresh text-xs"></i> {{ 'ACCOUNT_DETAIL.RENEW_BTN' | translate }}
-        </button>
-        <!-- Dedicated shortcut for the single most common status change —
-             Manage Status still covers FROZEN/BLOCKED/NPA/etc, but closing a
-             zero-balance deposit account doesn't need that whole generic
-             form, just a direct confirmation (same real banking rule loans'
-             Settle Loan follows: cannot close with money still in it). -->
-        <button type="button" (click)="openCloseAccountModal()" *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'"
-                class="btn-secondary px-4 py-2 text-sm gap-2 !text-red-600 !border-red-200 hover:!bg-red-50">
-          <i class="pi pi-lock text-xs"></i> {{ 'ACCOUNT_DETAIL.CLOSE_ACCOUNT_BTN' | translate }}
-        </button>
-      </ng-container>
+        <div *ngIf="account.dueDate">
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_OVERVIEW.DUE_DATE' | translate }}</p>
+          <p class="text-sm font-semibold" [class.text-slate-900]="!dueDateStatus(account.dueDate)?.overdue" [class.dark:text-white]="!dueDateStatus(account.dueDate)?.overdue"
+             [class.text-red-600]="dueDateStatus(account.dueDate)?.overdue" [class.dark:text-red-400]="dueDateStatus(account.dueDate)?.overdue">
+            {{ account.dueDate | date:'dd MMM yyyy' }}
+          </p>
+          <p class="text-[11px] mt-0.5" [class.text-slate-400]="!dueDateStatus(account.dueDate)?.overdue" [class.text-red-500]="dueDateStatus(account.dueDate)?.overdue">
+            {{ (dueDateStatus(account.dueDate)?.overdue ? 'ACCOUNT_DETAIL.LOAN_OVERVIEW.OVERDUE_BY_DAYS' : 'ACCOUNT_DETAIL.LOAN_OVERVIEW.DUE_IN_DAYS') | translate: { days: dueDateStatus(account.dueDate)?.days } }}
+          </p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_OVERVIEW.PENAL_RATE' | translate }}</p>
+          <p class="text-sm font-semibold" [class.text-slate-900]="!account.isOverdue" [class.dark:text-white]="!account.isOverdue"
+             [class.text-red-600]="account.isOverdue" [class.dark:text-red-400]="account.isOverdue">
+            {{ (account.penalInterestRate ? '+' + account.penalInterestRate : '0') + '% p.a.' }}
+          </p>
+        </div>
+        <div *ngIf="account.foreclosureChargePercent">
+          <p class="field-label">{{ 'ACCOUNT_DETAIL.LOAN_OVERVIEW.FORECLOSURE_CHARGE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ account.foreclosureChargePercent }}%</p>
+        </div>
+      </div>
+      <p *ngIf="account.dueDate && account.penalInterestRate" class="text-[11px] mt-2 flex items-center gap-1.5"
+         [class.text-red-500]="account.isOverdue" [class.text-slate-400]="!account.isOverdue">
+        <i class="pi text-[10px]" [class.pi-exclamation-triangle]="account.isOverdue" [class.pi-info-circle]="!account.isOverdue"></i>
+        {{ (account.isOverdue ? 'ACCOUNT_DETAIL.LOAN_OVERVIEW.OVERDUE_NOTE' : 'ACCOUNT_DETAIL.LOAN_OVERVIEW.NOT_OVERDUE_NOTE')
+           | translate: { rate: account.penalInterestRate, date: (account.dueDate | date:'dd MMM yyyy') } }}
+      </p>
     </div>
 
     <!-- Tabs + report/print action — the download menu sits on this row now
@@ -167,8 +245,11 @@
          since it's the one action meant to be handed to the customer rather
          than performed on their account. Always visible here (not tucked
          inside the Transactions tab) since printing a passbook/statement is
-         usually the very first thing a customer asks for at the counter. -->
-    <div class="flex items-center justify-between gap-3 flex-wrap">
+         usually the very first thing a customer asks for at the counter —
+         now moved up to sit beside Back, alongside Credit/Debit/etc. The
+         transaction search box stays down here, always in the same row as
+         the tabs it filters, rather than up with unrelated account actions. -->
+    <div class="flex items-center justify-between gap-3 flex-wrap animate-fade-in-up">
       <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
         <button type="button" (click)="setTab('OVERVIEW')"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
@@ -190,9 +271,15 @@
           </span>
         </button>
       </div>
-      <app-report-download-menu class="ml-auto" [csvUrl]="txnExportUrl" [pdfUrl]="statementUrl"
-                                 [passbookEligible]="isPassbookEligible()"
-                                 [getParams]="buildExportParams" [filenamePrefix]="account.accountNumber"></app-report-download-menu>
+      <div *ngIf="activeTab === 'TRANSACTIONS'" class="relative w-56 sm:w-64">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
+        <input type="text" [ngModel]="txnSearch" (ngModelChange)="onTxnSearch($event)"
+               [placeholder]="'ACCOUNT_DETAIL.TXN_SEARCH_PLACEHOLDER' | translate"
+               style="padding-left: 2.5rem !important"
+               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+      </div>
     </div>
 
     <!-- Overview tab — grouped into labeled sections (rather than one long
@@ -200,7 +287,7 @@
          its own icon + heading, values get semantic color (money-in-hand /
          positive figures in emerald, fees/warnings in amber, overdue/penalty
          in red) instead of every value looking identical. -->
-    <div *ngIf="activeTab === 'OVERVIEW'" class="space-y-4">
+    <div *ngIf="activeTab === 'OVERVIEW'" class="space-y-4 animate-fade-in-up">
       <div *ngFor="let group of overviewGroups" class="card overflow-hidden">
         <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
           <i class="pi text-primary-500 text-sm" [class]="group.icon"></i>
@@ -209,14 +296,26 @@
         <div class="p-5 grid grid-cols-2 sm:grid-cols-3 gap-5">
           <ng-container *ngFor="let row of group.rows">
             <div *ngIf="row.value !== null && row.value !== undefined && row.value !== ''">
-              <p class="field-label">{{ row.label }}</p>
-              <p class="text-sm font-semibold" [class.font-mono]="row.mono"
-                 [class.text-emerald-600]="row.color === 'emerald'" [class.dark:text-emerald-400]="row.color === 'emerald'"
-                 [class.text-amber-600]="row.color === 'amber'" [class.dark:text-amber-400]="row.color === 'amber'"
-                 [class.text-red-600]="row.color === 'red'" [class.dark:text-red-400]="row.color === 'red'"
-                 [class.text-slate-800]="!row.color" [class.dark:text-slate-200]="!row.color">
-                {{ row.value }}
+              <p class="field-label inline-flex items-center gap-1">
+                {{ row.label }}
+                <i *ngIf="row.hint" class="pi pi-info-circle text-[10px] text-slate-400 cursor-help" [title]="row.hint"></i>
               </p>
+              <div class="flex items-center gap-2">
+                <p class="text-sm font-semibold" [class.font-mono]="row.mono"
+                   [class.text-emerald-600]="row.color === 'emerald'" [class.dark:text-emerald-400]="row.color === 'emerald'"
+                   [class.text-amber-600]="row.color === 'amber'" [class.dark:text-amber-400]="row.color === 'amber'"
+                   [class.text-red-600]="row.color === 'red'" [class.dark:text-red-400]="row.color === 'red'"
+                   [class.text-slate-800]="!row.color" [class.dark:text-slate-200]="!row.color">
+                  {{ row.value }}
+                </p>
+                <!-- e.g. Share Account Credit Given -> the Share Account it
+                     was credited into, right next to the amount instead of
+                     a separate "Linked Accounts" card entry. -->
+                <a *ngIf="row.link" [routerLink]="row.link"
+                   class="inline-flex items-center gap-1 text-[11px] font-bold text-primary-600 dark:text-primary-400 hover:underline shrink-0">
+                  <i class="pi pi-arrow-up-right text-[9px]"></i> {{ 'COMMON.ACTIONS.VIEW' | translate }}
+                </a>
+              </div>
             </div>
           </ng-container>
         </div>
@@ -232,7 +331,7 @@
     </div>
 
     <!-- Transactions tab -->
-    <div *ngIf="activeTab === 'TRANSACTIONS'">
+    <div *ngIf="activeTab === 'TRANSACTIONS'" class="animate-fade-in-up">
       <app-loading-skeleton *ngIf="txnLoading && transactions.length === 0" [lines]="5"></app-loading-skeleton>
 
       <div *ngIf="!txnLoading && transactions.length === 0" class="card p-12 text-center">
@@ -322,10 +421,8 @@
 </app-interest-apply-modal>
 
 <!-- ── STATUS DIALOG ── close/freeze/block/reactivate ─────────────────── -->
-<div *ngIf="showStatusDialog" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-     (click)="showStatusDialog = false">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
-       (click)="$event.stopPropagation()">
+<app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!statusSaving">
+  <ng-container *ngIf="showStatusDialog">
     <div>
       <h3 class="section-title">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.TITLE' | translate }}</h3>
       <p class="text-sm text-slate-500 mt-0.5">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.ACCOUNT_LABEL' | translate }}: <span class="font-mono font-bold">{{ account?.accountNumber }}</span></p>
@@ -385,21 +482,16 @@
     </div>
 
     <div class="flex gap-3 pt-2">
-      <button type="button" (click)="showStatusDialog = false" class="btn-secondary flex-1 py-2.5 text-sm">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.CANCEL_BTN' | translate }}</button>
-      <button type="button" (click)="submitStatus()" [disabled]="statusSaving"
-              class="btn-primary flex-1 py-2.5 text-sm gap-2">
-        <i *ngIf="statusSaving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ (statusSaving ? 'ACCOUNT_DETAIL.STATUS_MODAL.SAVING_BTN' : 'ACCOUNT_DETAIL.STATUS_MODAL.UPDATE_BTN') | translate }}
-      </button>
+      <app-button [label]="'ACCOUNT_DETAIL.STATUS_MODAL.CANCEL_BTN' | translate" variant="secondary" [fullWidth]="true" (onClick)="showStatusDialog = false"></app-button>
+      <app-button [label]="(statusSaving ? 'ACCOUNT_DETAIL.STATUS_MODAL.SAVING_BTN' : 'ACCOUNT_DETAIL.STATUS_MODAL.UPDATE_BTN') | translate"
+                  variant="primary" [fullWidth]="true" [loading]="statusSaving" [disabled]="statusSaving" (onClick)="submitStatus()"></app-button>
     </div>
-  </div>
-</div>
+  </ng-container>
+</app-modal-shell>
 
 <!-- ── RENEW DEPOSIT DIALOG ── -->
-<div *ngIf="showRenewDialog" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-     (click)="showRenewDialog = false">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
-       (click)="$event.stopPropagation()">
+<app-modal-shell [visible]="showRenewDialog" (visibleChange)="showRenewDialog = $event" [dismissible]="!renewSaving">
+  <ng-container *ngIf="showRenewDialog">
     <div>
       <h3 class="section-title">{{ 'ACCOUNT_DETAIL.RENEW_MODAL.TITLE' | translate }}</h3>
       <p class="text-sm text-slate-500 mt-0.5">
@@ -431,14 +523,12 @@
     </div>
 
     <div class="flex gap-3 pt-2">
-      <button type="button" (click)="showRenewDialog = false" class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
-      <button type="button" (click)="submitRenew()" [disabled]="renewSaving" class="btn-primary flex-1 py-2.5 text-sm gap-2">
-        <i *ngIf="renewSaving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ (renewSaving ? 'ACCOUNT_DETAIL.RENEW_MODAL.RENEWING_BTN' : 'ACCOUNT_DETAIL.RENEW_MODAL.CONFIRM_BTN') | translate }}
-      </button>
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showRenewDialog = false"></app-button>
+      <app-button [label]="(renewSaving ? 'ACCOUNT_DETAIL.RENEW_MODAL.RENEWING_BTN' : 'ACCOUNT_DETAIL.RENEW_MODAL.CONFIRM_BTN') | translate"
+                  variant="primary" [fullWidth]="true" [loading]="renewSaving" [disabled]="renewSaving" (onClick)="submitRenew()"></app-button>
     </div>
-  </div>
-</div>
+  </ng-container>
+</app-modal-shell>
 
 <!-- ── CLOSE ACCOUNT CONFIRMATION ──────────────────────────────────────
      Real banking rule (enforced server-side too, in updateStatus()): a
@@ -448,10 +538,8 @@
      but the API's own message is still what's shown if a race (a
      transaction posted elsewhere between opening this modal and
      confirming) makes it fail anyway. -->
-<div *ngIf="showCloseAccountModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-     (click)="showCloseAccountModal = false">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6 space-y-4 animate-scale-in"
-       (click)="$event.stopPropagation()">
+<app-modal-shell [visible]="showCloseAccountModal" (visibleChange)="showCloseAccountModal = $event" [dismissible]="!closeAccountSaving">
+  <ng-container *ngIf="showCloseAccountModal">
     <div class="flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white shrink-0">
         <i class="pi pi-lock"></i>
@@ -481,12 +569,10 @@
     </p>
 
     <div class="flex gap-3 pt-2">
-      <button type="button" (click)="showCloseAccountModal = false" class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
-      <button type="button" (click)="confirmCloseAccount()" [disabled]="closeAccountSaving || account?.availableBalance > 0"
-              class="btn-primary flex-1 py-2.5 text-sm gap-2 !bg-red-600 hover:!bg-red-700">
-        <i *ngIf="closeAccountSaving" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ (closeAccountSaving ? 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSING_BTN' : 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSE_BTN') | translate }}
-      </button>
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showCloseAccountModal = false"></app-button>
+      <app-button [label]="(closeAccountSaving ? 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSING_BTN' : 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSE_BTN') | translate"
+                  variant="danger" [fullWidth]="true" [loading]="closeAccountSaving" [disabled]="closeAccountSaving || account?.availableBalance > 0"
+                  (onClick)="confirmCloseAccount()"></app-button>
     </div>
-  </div>
-</div>
+  </ng-container>
+</app-modal-shell>

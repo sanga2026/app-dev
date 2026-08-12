@@ -6,16 +6,15 @@
       <h3 class="section-title">
         {{ 'BANKS.TITLE' | translate }}
       </h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+      <p class="page-subtitle">
         {{ 'BANKS.SUBTITLE' | translate }}
       </p>
     </div>
 
     <div class="flex items-center gap-3">
       <ng-container *appHasPermission="['banks', 'create']">
-        <button (click)="showOnboardModal = true; currentStepIndex = 0; onboardApiError = null" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-plus text-xs"></i> {{ 'BANKS.BUTTON_ONBOARD' | translate }}
-        </button>
+        <app-button [label]="'BANKS.BUTTON_ONBOARD' | translate" icon="pi-plus"
+                    (onClick)="showOnboardModal = true; currentStepIndex = 0; onboardApiError = null"></app-button>
       </ng-container>
     </div>
   </div>
@@ -88,7 +87,7 @@
               <div class="w-7 h-7 rounded-full bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white font-bold text-[10px] uppercase shrink-0">
                 {{ bank.name | slice: 0 : 2 }}
               </div>
-              <span class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ bank.name }}</span>
+              <span class="detail-value">{{ bank.name }}</span>
             </div>
           </td>
 
@@ -199,21 +198,9 @@
   </div>
 </div>
 
-<p-dialog
-  [(visible)]="showOnboardModal"
-  [modal]="true"
-  appendTo="body"
-  position="center"
-  [style]="{ width: '680px', maxWidth: '95vw' }"
-  [draggable]="false"
-  [resizable]="false"
-  [showHeader]="false"
-  [closable]="false"
-  contentStyleClass="p-0 bg-transparent"
->
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl
-              border border-slate-200 dark:border-slate-700
-              flex flex-col overflow-hidden animate-scale-in">
+<app-modal-shell [visible]="showOnboardModal" (visibleChange)="showOnboardModal = $event" size="lg"
+                 [dismissible]="!isSubmitting" contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]">
+  <ng-container *ngIf="showOnboardModal">
 
     <!-- ── Modal Header ──────────────────────────────────────── -->
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800
@@ -225,7 +212,7 @@
           <i class="pi pi-building-columns text-primary-600 dark:text-primary-400 text-base"></i>
         </div>
         <div>
-          <h2 class="text-base font-bold text-slate-900 dark:text-white leading-none">
+          <h2 class="modal-title leading-none">
             {{ 'BANKS.MODAL_TITLE' | translate }}
           </h2>
           <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
@@ -809,12 +796,8 @@
                 flex items-center justify-between">
 
       <!-- Back -->
-      <button (click)="prevStep()"
-              [disabled]="currentStepIndex === 0 || isSubmitting"
-              class="btn-secondary px-4 py-2 text-sm gap-1.5">
-        <i class="pi pi-chevron-left text-xs"></i>
-        {{ 'COMMON.ACTIONS.BACK' | translate }}
-      </button>
+      <app-button [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-chevron-left" variant="secondary"
+                  [disabled]="currentStepIndex === 0 || isSubmitting" (onClick)="prevStep()"></app-button>
 
       <!-- Next / Submit -->
       <div class="flex items-center gap-2">
@@ -828,26 +811,17 @@
                [class.dark:bg-slate-600]="currentStepIndex !== i"></div>
         </div>
 
-        <button *ngIf="currentStepIndex < 3"
-                (click)="nextStep()"
-                class="btn-primary px-5 py-2 text-sm gap-1.5">
-          {{ 'COMMON.ACTIONS.NEXT' | translate }}
-          <i class="pi pi-chevron-right text-xs"></i>
-        </button>
+        <app-button *ngIf="currentStepIndex < 3" [label]="'COMMON.ACTIONS.NEXT' | translate"
+                    icon="pi-chevron-right" iconPos="right" (onClick)="nextStep()"></app-button>
 
-        <button *ngIf="currentStepIndex === 3"
-                (click)="submitBank()"
-                [disabled]="isSubmitting"
-                class="btn-primary px-5 py-2 text-sm gap-2">
-          <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
-          <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
-          {{ (isSubmitting ? 'BANKS.BUTTON_PROVISIONING' : 'BANKS.BUTTON_FINISH') | translate }}
-        </button>
+        <app-button *ngIf="currentStepIndex === 3"
+                    [label]="(isSubmitting ? 'BANKS.BUTTON_PROVISIONING' : 'BANKS.BUTTON_FINISH') | translate"
+                    icon="pi-check" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitBank()"></app-button>
       </div>
     </div>
     </ng-container>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>
 
 <app-confirm-modal
   [visible]="showStatusConfirm"

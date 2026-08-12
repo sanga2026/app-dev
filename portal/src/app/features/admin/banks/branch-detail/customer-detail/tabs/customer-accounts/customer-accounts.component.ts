@@ -7,7 +7,6 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
-import { DialogModule }      from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { HasPermissionDirective } from '../../../../../../../shared/directives/has-permission.directive';
@@ -18,6 +17,8 @@ import { ConfirmModalComponent }  from '../../../../../../../shared/components/m
 import { RealtimeService } from '../../../../../../../core/services/realtime.service';
 import { AuthService } from '../../../../../../auth/auth.service';
 import { frequencyLabel, getLoanTenureUnit, LoanTenureUnit } from '../../../../../../../shared/utils/format.util';
+import { ButtonComponent } from '../../../../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -41,9 +42,9 @@ const LOAN_APP_STATUS_BADGE: Record<string, string> = {
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, TooltipModule, DecimalPipe,
+    TooltipModule, DecimalPipe,
     HasPermissionDirective, StatusBadgeComponent, EmptyStateComponent, LoadingSkeletonComponent,
-    ConfirmModalComponent,
+    ConfirmModalComponent, ButtonComponent, ModalShellComponent,
   ],
   providers: [MessageService],
   templateUrl: './customer-accounts.component.html',

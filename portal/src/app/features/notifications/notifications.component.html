@@ -1,5 +1,5 @@
-<div class="max-w-3xl mx-auto space-y-4 animate-fade-in-up">
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="max-w-3xl mx-auto stagger space-y-2">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'NOTIFICATIONS.TITLE' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-1">{{ (total === 1 ? 'NOTIFICATIONS.COUNT_ONE' : 'NOTIFICATIONS.COUNT_OTHER') | translate: { count: total } }}</p>
@@ -17,7 +17,7 @@
   </div>
 
   <!-- Bulk action bar -->
-  <div *ngIf="items.length > 0" class="flex items-center justify-between bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3">
+  <div *ngIf="items.length > 0" class="flex items-center justify-between bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3 animate-fade-in-up">
     <label class="flex items-center gap-2 cursor-pointer select-none">
       <input type="checkbox" [checked]="isAllSelected()" (change)="toggleSelectAll()"
              class="h-4 w-4 rounded accent-primary-600 cursor-pointer" />
@@ -40,7 +40,7 @@
   </div>
 
   <!-- List -->
-  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden">
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden animate-fade-in-up">
     <div *ngIf="items.length > 0" class="flex items-center justify-end px-4 py-2 border-b border-slate-50 dark:border-slate-800/60">
       <app-record-count [loaded]="items.length" [total]="total"></app-record-count>
     </div>

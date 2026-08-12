@@ -67,8 +67,9 @@ function computeClientHierarchyLevel(
   return role === 'BRANCH_MANAGER' ? 'L3' : 'L4';
 }
 
-import { DialogModule }   from 'primeng/dialog';
 import { DropdownModule } from 'primeng/dropdown';
+import { ButtonComponent } from '../../ui/button/button.component';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 
 interface RoleOption {
   id: string; role: string; name: string;
@@ -80,7 +81,7 @@ interface RoleOption {
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule,
-    TranslateModule, DialogModule, DropdownModule, DigitsOnlyDirective,
+    TranslateModule, DropdownModule, DigitsOnlyDirective, ButtonComponent, ModalShellComponent,
   ],
   templateUrl: './user-onboard-modal.component.html',
 })

@@ -38,6 +38,8 @@ import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scr
 import { DigitsOnlyDirective } from '../../../shared/directives/digits-only.directive';
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 @Component({
   selector: 'app-banks-management',
@@ -58,7 +60,9 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
     ConfirmModalComponent,
     DigitsOnlyDirective,
     RecordCountComponent,
-    SearchSelectComponent
+    SearchSelectComponent,
+    ButtonComponent,
+    ModalShellComponent
   ],
   templateUrl: './banks.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush

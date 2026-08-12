@@ -2,7 +2,7 @@
     <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
       <div>
         <h3 class="section-title">{{ (isGlobalMode ? 'NUMBER_RANGES.TITLE_GLOBAL' : 'NUMBER_RANGES.TITLE_BANK') | translate }}</h3>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+        <p class="page-subtitle">
           {{ isGlobalMode
             ? ('NUMBER_RANGES.SUBTITLE_GLOBAL' | translate)
             : bankScopedSubtitle }}
@@ -10,18 +10,13 @@
       </div>
       <div class="flex items-center gap-2">
         <ng-container *appHasPermission="['number-ranges', 'create']">
-          <button *ngIf="!isGlobalMode" type="button"
-                  (click)="bootstrapDefaults()" [disabled]="bootstrapping()"
-                  [title]="'NUMBER_RANGES.AUTO_GENERATE_HINT' | translate"
-                  class="btn-secondary px-4 py-2 text-sm gap-2">
-            <i class="pi text-xs" [class.pi-bolt]="!bootstrapping()" [class.pi-spinner]="bootstrapping()" [class.pi-spin]="bootstrapping()"></i>
-            {{ (bootstrapping() ? 'NUMBER_RANGES.GENERATING' : 'NUMBER_RANGES.AUTO_GENERATE') | translate }}
-          </button>
+          <app-button *ngIf="!isGlobalMode" variant="secondary" icon="pi-bolt" [loading]="bootstrapping()"
+                      [ariaLabel]="'NUMBER_RANGES.AUTO_GENERATE_HINT' | translate"
+                      [label]="(bootstrapping() ? 'NUMBER_RANGES.GENERATING' : 'NUMBER_RANGES.AUTO_GENERATE') | translate"
+                      (onClick)="bootstrapDefaults()"></app-button>
         </ng-container>
-        <button *appHasPermission="['number-ranges', 'create']"
-                (click)="openDialog()" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-plus text-xs"></i> {{ 'NUMBER_RANGES.ADD_SEQUENCE' | translate }}
-        </button>
+        <app-button *appHasPermission="['number-ranges', 'create']" variant="primary" icon="pi-plus"
+                    [label]="'NUMBER_RANGES.ADD_SEQUENCE' | translate" (onClick)="openDialog()"></app-button>
       </div>
     </div>
 
@@ -86,51 +81,45 @@
         <!-- Format preview -->
         <div class="bg-slate-50 dark:bg-slate-800/50 rounded-xl px-3 py-2.5 flex items-center justify-between">
           <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'NUMBER_RANGES.SAMPLE_OUTPUT' | translate }}</span>
-          <span class="font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
+          <span class="detail-value font-mono">
             {{ getSampleOutput(r) }}
           </span>
         </div>
 
         <!-- Actions -->
         <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-          <button *appHasPermission="['number-ranges', 'update']"
-                  (click)="openDialog(r)"
-                  class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
-            <i class="pi pi-pencil text-sm"></i>
-          </button>
-          <button *appHasPermission="['number-ranges', 'update']"
-                  (click)="toggleStatus(r)"
-                  [title]="(r.isActive ? 'NUMBER_RANGES.SUSPEND_SEQUENCE' : 'NUMBER_RANGES.ACTIVATE_SEQUENCE') | translate"
-                  class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400"
-                  [class.hover:text-red-500]="r.isActive"
-                  [class.hover:text-emerald-500]="!r.isActive">
-            <i class="pi text-sm" [class.pi-pause-circle]="r.isActive" [class.pi-play-circle]="!r.isActive"></i>
-          </button>
+          <app-button *appHasPermission="['number-ranges', 'update']" variant="ghost" size="sm" [iconOnly]="true"
+                      icon="pi-pencil" [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="openDialog(r)"></app-button>
+          <app-button *appHasPermission="['number-ranges', 'update']" variant="ghost" size="sm" [iconOnly]="true"
+                      [icon]="r.isActive ? 'pi-pause-circle' : 'pi-play-circle'"
+                      [ariaLabel]="(r.isActive ? 'NUMBER_RANGES.SUSPEND_SEQUENCE' : 'NUMBER_RANGES.ACTIVATE_SEQUENCE') | translate"
+                      [label]="(r.isActive ? 'NUMBER_RANGES.SUSPEND_SEQUENCE' : 'NUMBER_RANGES.ACTIVATE_SEQUENCE') | translate"
+                      [customClass]="r.isActive ? 'hover:!text-red-500' : 'hover:!text-emerald-500'"
+                      (onClick)="toggleStatus(r)"></app-button>
         </div>
       </div>
     </div>
 
     <!-- Create / Edit Dialog -->
-    <p-dialog [(visible)]="showDialog" [modal]="true" appendTo="body" position="center"
-              [style]="{ width: '520px' }" [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
+    <app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg" [dismissible]="!saving()">
+      <ng-container *ngIf="showDialog">
 
-        <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
+        <div class="flex items-center justify-between">
           <div class="flex items-center gap-3">
             <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
               <i class="pi pi-hashtag text-primary-600 dark:text-primary-400"></i>
             </div>
-            <h3 class="font-semibold text-slate-900 dark:text-white text-base">
+            <h3 class="section-title">
               {{ (editing ? 'NUMBER_RANGES.EDIT_SEQUENCE' : 'NUMBER_RANGES.NEW_SEQUENCE') | translate }}
             </h3>
           </div>
-          <button (click)="showDialog = false"
+          <button type="button" (click)="showDialog = false"
                   class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
             <i class="pi pi-times text-sm"></i>
           </button>
         </div>
 
-        <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-4 max-h-[70vh] overflow-y-auto modal-scrollbar">
+        <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
 
           <!-- Inline error banner -->
           <div *ngIf="saveError" class="flex items-start gap-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl px-3.5 py-2.5 text-sm text-red-700 dark:text-red-400">
@@ -141,7 +130,7 @@
           <!-- Bank scope (global "Manage Number Ranges" mode only) -->
           <div *ngIf="isGlobalMode" class="rounded-2xl border border-slate-200 dark:border-slate-700
                       bg-slate-50 dark:bg-slate-800/40 p-4 space-y-3">
-            <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+            <p class="field-label flex items-center gap-1.5">
               <i class="pi pi-sitemap text-[10px]"></i> {{ 'NUMBER_RANGES.SEQUENCE_SCOPE_BANK' | translate }}
             </p>
 
@@ -207,7 +196,7 @@
                       {{ b.name?.slice(0,2)?.toUpperCase() }}
                     </div>
                     <div class="flex-1 min-w-0">
-                      <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ b.name }}</p>
+                      <p class="detail-value truncate">{{ b.name }}</p>
                       <p class="text-[10px] text-slate-400 font-mono">{{ b.ifscPrefix }}</p>
                     </div>
                     <span *ngIf="b.isActive"  class="badge badge-green text-[9px]">{{ 'COMMON.STATUS.ACTIVE' | translate }}</span>
@@ -286,16 +275,13 @@
           </div>
 
           <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'NUMBER_RANGES.CANCEL' | translate }}</button>
-            <button type="submit" [disabled]="saving()" class="btn-primary px-5 py-2 text-sm gap-2">
-              <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-              <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-              {{ (saving() ? 'NUMBER_RANGES.SAVING' : 'NUMBER_RANGES.SAVE_SEQUENCE') | translate }}
-            </button>
+            <app-button variant="secondary" [label]="'NUMBER_RANGES.CANCEL' | translate" [disabled]="saving()" (onClick)="showDialog = false"></app-button>
+            <app-button type="submit" variant="primary" icon="pi-check" [loading]="saving()" [disabled]="saving()"
+                        [label]="(saving() ? 'NUMBER_RANGES.SAVING' : 'NUMBER_RANGES.SAVE_SEQUENCE') | translate"></app-button>
           </div>
         </form>
-      </div>
-    </p-dialog>
+      </ng-container>
+    </app-modal-shell>
 
     <app-confirm-modal
       [visible]="showStatusConfirm"

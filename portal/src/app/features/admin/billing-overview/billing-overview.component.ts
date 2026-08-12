@@ -9,6 +9,7 @@ import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PlatformBillingOverview, PlatformBankBillingRow } from '../../../shared/models/bank.model';
 import { formatCurrencyExact } from '../../../shared/utils/format.util';
+import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-options.constant';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
@@ -118,5 +119,14 @@ export class BillingOverviewComponent implements OnInit, OnDestroy {
       case 'PLATINUM': return 'badge-purple';
       default: return 'badge-blue';
     }
+  }
+
+  /** Same DROPDOWN_VALUES.BILLING_CYCLES dictionary the onboarding wizard's
+   * cycle picker uses — was a bare `| titlecase` on the raw MONTHLY/
+   * QUARTERLY/ANNUAL enum, which isn't localized. */
+  public billingCycleLabel(code: string | null): string {
+    if (!code) return '';
+    const opt = BILLING_CYCLE_OPTIONS.find((c) => c.value === code);
+    return opt ? this.translate.instant(opt.label) : code;
   }
 }

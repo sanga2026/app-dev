@@ -1,12 +1,12 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div>
+  <div class="animate-fade-in-up">
     <h1 class="page-title">{{ 'NAV.REPORTS' | translate }}</h1>
     <p class="text-sm text-slate-400 mt-0.5">{{ 'REPORTS.PAGE.SUBTITLE' | translate }}</p>
   </div>
 
   <!-- Tabs -->
-  <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit flex-wrap">
+  <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit flex-wrap animate-fade-in-up">
     <button type="button" (click)="setTab('INTEREST')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'INTEREST'" [class.dark:bg-slate-700]="tab === 'INTEREST'"
@@ -62,13 +62,8 @@
       </ng-container>
     </div>
 
-    <button *ngIf="canExport" type="button" (click)="downloadCsv()" [disabled]="isDownloading"
-            class="ml-auto flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700
-                   bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-primary-400 hover:text-primary-600
-                   dark:hover:text-primary-400 transition-all disabled:opacity-60">
-      <i class="pi text-xs" [class.pi-download]="!isDownloading" [class.pi-spin]="isDownloading" [class.pi-spinner]="isDownloading"></i>
-      {{ 'REPORTS.PAGE.DOWNLOAD_CSV' | translate }}
-    </button>
+    <app-button *ngIf="canExport" [label]="'REPORTS.PAGE.DOWNLOAD_CSV' | translate" icon="pi-download" variant="secondary" size="sm"
+                customClass="ml-auto" [loading]="isDownloading" [disabled]="isDownloading" (onClick)="downloadCsv()"></app-button>
   </div>
 
   <app-loading-skeleton *ngIf="isLoading" [lines]="6"></app-loading-skeleton>
@@ -160,10 +155,8 @@
             <td class="text-right font-mono text-sm">₹{{ r.principalPaid | number:'1.2-2' }}</td>
             <td class="text-right font-mono text-sm text-slate-500">₹{{ r.outstandingPrincipal | number:'1.2-2' }}</td>
             <td *ngIf="canExport" class="text-right">
-              <button type="button" (click)="downloadLoanCertificate(r)" [disabled]="isDownloading"
-                      class="text-xs font-bold text-primary-600 hover:text-primary-700 dark:text-primary-400 disabled:opacity-50">
-                <i class="pi pi-file-pdf text-[10px]"></i> {{ 'REPORTS.PAGE.LOAN_INTEREST.CERTIFICATE' | translate }}
-              </button>
+              <app-button [label]="'REPORTS.PAGE.LOAN_INTEREST.CERTIFICATE' | translate" icon="pi-file-pdf" variant="ghost" size="sm"
+                          [disabled]="isDownloading" (onClick)="downloadLoanCertificate(r)"></app-button>
             </td>
           </tr>
         </tbody>
@@ -268,11 +261,9 @@
              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
     </div>
 
-    <button *ngIf="canExport" type="button" (click)="downloadBalanceConfirmation()" [disabled]="!selectedAccount || isDownloading"
-            class="btn-primary w-full py-2.5 text-sm gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-      <i class="pi" [class.pi-download]="!isDownloading" [class.pi-spin]="isDownloading" [class.pi-spinner]="isDownloading"></i>
-      {{ 'REPORTS.PAGE.BALANCE_CONFIRMATION.GENERATE' | translate }}
-    </button>
+    <app-button *ngIf="canExport" [label]="'REPORTS.PAGE.BALANCE_CONFIRMATION.GENERATE' | translate" icon="pi-download"
+                variant="primary" [fullWidth]="true" [loading]="isDownloading" [disabled]="!selectedAccount || isDownloading"
+                (onClick)="downloadBalanceConfirmation()"></app-button>
     <p *ngIf="!canExport" class="text-xs text-slate-400 flex items-center gap-1.5">
       <i class="pi pi-lock text-[10px]"></i> {{ 'REPORTS.PAGE.BALANCE_CONFIRMATION.NO_EXPORT_PERMISSION' | translate }}
     </p>

@@ -1,13 +1,13 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div>
+  <div class="animate-fade-in-up">
     <h1 class="page-title">{{ 'FEATURE_ACCESS.TITLE' | translate }}</h1>
     <p class="text-sm text-slate-400 mt-0.5">{{ 'FEATURE_ACCESS.SUBTITLE' | translate }}</p>
   </div>
 
-  <app-loading-skeleton *ngIf="loading()" [lines]="6"></app-loading-skeleton>
+  <app-loading-skeleton *ngIf="loading()" [lines]="6" class="animate-fade-in-up"></app-loading-skeleton>
 
-  <div *ngIf="!loading()" class="space-y-5">
+  <div *ngIf="!loading()" class="space-y-3 animate-fade-in-up">
     <div *ngFor="let feature of features()" class="card p-5">
       <div class="flex items-start justify-between gap-4 mb-4">
         <div>
@@ -29,11 +29,9 @@
           (selectedBankIdChange)="onPickBank(feature.key, $event)"
           [placeholder]="'FEATURE_ACCESS.PICK_BANK_PLACEHOLDER' | translate">
         </app-bank-filter>
-        <button type="button" class="btn-primary px-3 py-2 text-xs gap-1.5" [disabled]="!pendingBankId[feature.key] || isSaving[feature.key]"
-                (click)="excludeBank(feature)">
-          <i class="pi text-xs" [class.pi-ban]="!isSaving[feature.key]" [class.pi-spin]="isSaving[feature.key]" [class.pi-spinner]="isSaving[feature.key]"></i>
-          {{ 'FEATURE_ACCESS.EXCLUDE_BTN' | translate }}
-        </button>
+        <app-button [label]="'FEATURE_ACCESS.EXCLUDE_BTN' | translate" icon="pi-ban" variant="primary" size="sm"
+                    [disabled]="!pendingBankId[feature.key] || isSaving[feature.key]" [loading]="isSaving[feature.key]"
+                    (onClick)="excludeBank(feature)"></app-button>
       </div>
 
       <div *ngIf="!feature.excludedBanks.length" class="text-xs text-slate-400 italic">

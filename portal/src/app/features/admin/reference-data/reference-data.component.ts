@@ -5,7 +5,6 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
@@ -15,6 +14,8 @@ import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 const LIST_KEYS = [
   'TICKET_CATEGORY',
@@ -41,8 +42,8 @@ interface LanguageTextRow {
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
-    InfiniteScrollDirective, RecordCountComponent,
+    HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
+    InfiniteScrollDirective, RecordCountComponent, ButtonComponent, ModalShellComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,

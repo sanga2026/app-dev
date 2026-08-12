@@ -4,19 +4,15 @@
         <h3 class="section-title">
           {{ filterCategory === 'LOAN' ? 'Loan Facilities' : 'Deposit Accounts' }}
         </h3>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+        <p class="page-subtitle">
           {{ filterCategory === 'LOAN' ? 'All loan accounts and credit facilities for this customer.' : 'All savings, current and deposit accounts linked to this customer.' }}
         </p>
       </div>
       <ng-container *appHasPermission="['accounting', 'create']">
-        <button *ngIf="filterCategory !== 'LOAN'" (click)="openCreateDialog()" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-plus text-xs"></i> Open Account
-        </button>
+        <app-button *ngIf="filterCategory !== 'LOAN'" label="Open Account" icon="pi-plus" variant="primary" size="sm" (onClick)="openCreateDialog()"></app-button>
       </ng-container>
       <ng-container *appHasPermission="['loans', 'create']">
-        <button *ngIf="filterCategory === 'LOAN'" (click)="openApplyLoanDialog()" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-plus text-xs"></i> {{ 'LOAN_APPLICATION.APPLY_BTN' | translate }}
-        </button>
+        <app-button *ngIf="filterCategory === 'LOAN'" [label]="'LOAN_APPLICATION.APPLY_BTN' | translate" icon="pi-plus" variant="primary" size="sm" (onClick)="openApplyLoanDialog()"></app-button>
       </ng-container>
     </div>
 
@@ -133,38 +129,24 @@
         <!-- Actions -->
         <div class="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 dark:border-slate-800">
           <ng-container *appHasPermission="['accounting', 'update']">
-            <button type="button" (click)="openEditDialog(acc); $event.stopPropagation()"
-                    class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400
-                           hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
-              <i class="pi pi-pencil text-sm"></i>
-            </button>
-            <button type="button" (click)="openStatusDialog(acc); $event.stopPropagation()"
-                    class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400
-                           hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20"
-                    title="Change Status">
-              <i class="pi pi-sliders-h text-sm"></i>
-            </button>
+            <app-button icon="pi-pencil" [iconOnly]="true" label="Edit" variant="ghost" size="sm"
+                        (onClick)="openEditDialog(acc); $event.stopPropagation()"></app-button>
+            <app-button icon="pi-sliders-h" [iconOnly]="true" label="Change Status" variant="ghost" size="sm"
+                        (onClick)="openStatusDialog(acc); $event.stopPropagation()"></app-button>
           </ng-container>
           <ng-container *appHasPermission="['accounting', 'delete']">
-            <button *ngIf="acc.status === 'CLOSED' && acc.currentBalance === 0"
-                    type="button" (click)="deleteAccount(acc); $event.stopPropagation()"
-                    class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400
-                           hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
-                    title="Delete (closed zero-balance only)">
-              <i class="pi pi-trash text-sm"></i>
-            </button>
+            <app-button *ngIf="acc.status === 'CLOSED' && acc.currentBalance === 0"
+                        icon="pi-trash" [iconOnly]="true" label="Delete (closed zero-balance only)" variant="ghost" size="sm"
+                        (onClick)="deleteAccount(acc); $event.stopPropagation()"></app-button>
           </ng-container>
         </div>
       </div>
     </div>
 
     <!-- ── CREATE / EDIT DIALOG ──────────────────────────────────────── -->
-    <p-dialog [(visible)]="showFormDialog" [modal]="true" appendTo="body" position="center"
-              [style]="{ width: '600px', maxWidth: '98vw', maxHeight: '92vh' }"
-              [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-      <div *ngIf="showFormDialog"
-           class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 animate-scale-in flex flex-col"
-           style="max-height:90vh">
+    <app-modal-shell [visible]="showFormDialog" (visibleChange)="showFormDialog = $event" size="lg" [dismissible]="!saving()"
+                      contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]">
+      <ng-container *ngIf="showFormDialog">
 
         <!-- Fixed header -->
         <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0 rounded-t-2xl">
@@ -243,7 +225,7 @@
                       <i class="pi text-sm" [class]="getTypeIcon(p.accountType)"></i>
                     </div>
                     <div class="flex-1 min-w-0">
-                      <p class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{{ p.productName }}</p>
+                      <p class="detail-value truncate">{{ p.productName }}</p>
                       <div class="flex items-center gap-2 mt-0.5">
                         <span class="font-mono text-[10px] text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-1.5 py-0.5 rounded">{{ p.productCode }}</span>
                         <span *ngIf="p.interestRate" class="text-[10px] text-slate-400">{{ p.interestRate }}% p.a.</span>
@@ -456,7 +438,7 @@
               <i class="pi pi-th-large text-slate-400 shrink-0"></i>
               <div>
                 <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'ACCOUNTS.ACCOUNT_LABEL' | translate }}</p>
-                <p class="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono">{{ editing.accountNumber }}</p>
+                <p class="detail-value font-mono">{{ editing.accountNumber }}</p>
               </div>
               <span class="ml-auto badge badge-blue">{{ getTypeLabel(editing.accountType) }}</span>
             </div>
@@ -513,23 +495,17 @@
           </ng-container>
 
           <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 bg-white dark:bg-slate-900 -mx-6 px-6 pb-1 mt-2">
-            <button type="button" (click)="showFormDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
-            <button type="submit" [disabled]="saving() || (!editing && !form.get('productId')?.value)"
-                    class="btn-primary px-5 py-2 text-sm gap-2">
-              <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-              <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-              {{ (saving() ? 'COMMON.ACTIONS.SAVING' : (editing ? 'COMMON.ACTIONS.SAVE' : 'ACCOUNTS.OPEN_ACCOUNT_BTN')) | translate }}
-            </button>
+            <app-button type="button" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [disabled]="saving()" (onClick)="showFormDialog = false"></app-button>
+            <app-button type="submit" icon="pi-check" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : (editing ? 'COMMON.ACTIONS.SAVE' : 'ACCOUNTS.OPEN_ACCOUNT_BTN')) | translate"
+                        variant="primary" [loading]="saving()" [disabled]="saving() || (!editing && !form.get('productId')?.value)"></app-button>
           </div>
         </form>
-      </div>
-    </p-dialog>
+      </ng-container>
+    </app-modal-shell>
 
     <!-- ── STATUS DIALOG ──────────────────────────────────────────────── -->
-    <p-dialog [(visible)]="showStatusDialog" [modal]="true" appendTo="body" position="center"
-              [style]="{ width: '420px' }" [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-      <div *ngIf="showStatusDialog"
-           class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in p-6 space-y-4">
+    <app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!saving()">
+      <ng-container *ngIf="showStatusDialog">
         <h3 class="section-title">{{ 'ACCOUNTS.UPDATE_STATUS_TITLE' | translate }}</h3>
         <p class="text-sm text-slate-500">
           {{ 'ACCOUNTS.ACCOUNT_COLON' | translate }} <span class="font-mono font-bold">{{ selectedAccount?.accountNumber }}</span>
@@ -553,23 +529,16 @@
         </div>
 
         <div class="flex gap-3 pt-2">
-          <button type="button" (click)="showStatusDialog = false" class="btn-secondary flex-1 py-2.5 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
-          <button type="button" (click)="updateStatus()" [disabled]="saving()"
-                  class="btn-primary flex-1 py-2.5 text-sm gap-2">
-            <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-            {{ 'ACCOUNTS.UPDATE_STATUS_BTN' | translate }}
-          </button>
+          <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showStatusDialog = false"></app-button>
+          <app-button [label]="'ACCOUNTS.UPDATE_STATUS_BTN' | translate" variant="primary" [fullWidth]="true" [loading]="saving()" [disabled]="saving()" (onClick)="updateStatus()"></app-button>
         </div>
-      </div>
-    </p-dialog>
+      </ng-container>
+    </app-modal-shell>
 
     <!-- ── APPLY FOR LOAN DIALOG ─────────────────────────────────────── -->
-    <p-dialog [(visible)]="showApplyLoanDialog" [modal]="true" appendTo="body" position="center"
-              [style]="{ width: '520px', maxWidth: '98vw', maxHeight: '92vh' }"
-              [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-      <div *ngIf="showApplyLoanDialog"
-           class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 animate-scale-in flex flex-col"
-           style="max-height:90vh">
+    <app-modal-shell [visible]="showApplyLoanDialog" (visibleChange)="showApplyLoanDialog = $event" size="lg" [dismissible]="!isApplyingLoan"
+                      contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]">
+      <ng-container *ngIf="showApplyLoanDialog">
 
         <!-- Fixed header -->
         <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0 rounded-t-2xl">
@@ -619,7 +588,7 @@
                   <i class="pi pi-file text-sm"></i>
                 </div>
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{{ p.productName }}</p>
+                  <p class="detail-value truncate">{{ p.productName }}</p>
                   <div class="flex items-center gap-2 mt-0.5 flex-wrap">
                     <span class="font-mono text-[10px] text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-1.5 py-0.5 rounded">{{ 'DROPDOWN_VALUES.LOAN_TYPES.' + p.accountType | translate }}</span>
                     <span class="text-[10px] text-slate-400">{{ p.interestRate }}% p.a.</span>
@@ -710,7 +679,7 @@
                       [class.border-slate-200]="loanForm.get('linkedDepositAccountId')?.value !== d.id"
                       [class.dark:border-slate-700]="loanForm.get('linkedDepositAccountId')?.value !== d.id">
                 <div>
-                  <p class="text-sm font-bold font-mono text-slate-900 dark:text-slate-100">{{ d.accountNumber }}</p>
+                  <p class="detail-value font-mono">{{ d.accountNumber }}</p>
                   <p class="text-[10px] text-slate-400">{{ d.accountType }} &middot; ₹{{ d.currentBalance | number:'1.2-2' }} &middot; max borrowable ₹{{ (d.currentBalance * 0.9) | number:'1.2-2' }}</p>
                 </div>
                 <i *ngIf="loanForm.get('linkedDepositAccountId')?.value === d.id" class="pi pi-check-circle text-primary-500 text-lg shrink-0"></i>
@@ -748,16 +717,13 @@
           </div>
 
           <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 bg-white dark:bg-slate-900 -mx-6 px-6 pb-1 mt-2">
-            <button type="button" (click)="showApplyLoanDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'LOAN_APPLICATION.CANCEL_BTN' | translate }}</button>
-            <button type="submit" [disabled]="isApplyingLoan" class="btn-primary px-5 py-2 text-sm gap-2">
-              <i *ngIf="isApplyingLoan" class="pi pi-spin pi-spinner text-xs"></i>
-              <i *ngIf="!isApplyingLoan" class="pi pi-check text-xs"></i>
-              {{ (isApplyingLoan ? 'LOAN_APPLICATION.SUBMITTING' : 'LOAN_APPLICATION.SUBMIT_BTN') | translate }}
-            </button>
+            <app-button type="button" [label]="'LOAN_APPLICATION.CANCEL_BTN' | translate" variant="secondary" [disabled]="isApplyingLoan" (onClick)="showApplyLoanDialog = false"></app-button>
+            <app-button type="submit" icon="pi-check" [label]="(isApplyingLoan ? 'LOAN_APPLICATION.SUBMITTING' : 'LOAN_APPLICATION.SUBMIT_BTN') | translate"
+                        variant="primary" [loading]="isApplyingLoan" [disabled]="isApplyingLoan"></app-button>
           </div>
         </form>
-      </div>
-    </p-dialog>
+      </ng-container>
+    </app-modal-shell>
 
     <!-- ── DELETE CONFIRM MODAL ── matches user-general / account-product-detail pattern ── -->
     <app-confirm-modal

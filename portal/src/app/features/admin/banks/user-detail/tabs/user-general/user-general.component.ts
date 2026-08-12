@@ -21,13 +21,14 @@ import { DigitsOnlyDirective } from '../../../../../../shared/directives/digits-
 import { AuthService } from '../../../../../auth/auth.service';
 import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.util';
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
-import { DialogModule } from 'primeng/dialog';
 import { DropdownModule } from 'primeng/dropdown';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { CopyButtonComponent } from '../../../../../../shared/components/ui/copy-button/copy-button.component';
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { PlatformLanguageService, PlatformLanguage } from '../../../../../../core/services/platform-language.service';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 
 interface RoleOption {
   id: string;
@@ -75,8 +76,9 @@ function computeClientHierarchyLevel(
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
-    DialogModule, DropdownModule, InputSwitchModule, HasPermissionDirective,
+    DropdownModule, InputSwitchModule, HasPermissionDirective,
     DigitsOnlyDirective, CopyButtonComponent, AuditTrailComponent,
+    ButtonComponent, ModalShellComponent,
   ],
   templateUrl: './user-general.component.html',
 })

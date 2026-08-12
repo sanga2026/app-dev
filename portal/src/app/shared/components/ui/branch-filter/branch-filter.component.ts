@@ -1,13 +1,13 @@
 import {
-  Component, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, SimpleChanges,
-  inject, ChangeDetectorRef, ChangeDetectionStrategy,
+  Component, ElementRef, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, SimpleChanges,
+  ViewChild, inject, ChangeDetectorRef, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/operators';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { GlobalSettingsService } from '../../../../core/services/global-settings.service';
 
 /**
@@ -36,6 +36,8 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
   private http = inject(HttpClient);
   private cdr  = inject(ChangeDetectorRef);
   private globalSettings = inject(GlobalSettingsService);
+  private elementRef = inject(ElementRef);
+  private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
   private search$  = new Subject<string>();
 
@@ -45,19 +47,64 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
   isSearching  = false;
   showDropdown = false;
 
+  // "All Branches" is a genuine default value once a bank is scoped — shown
+  // as real input text instead of a faded placeholder, same reasoning and
+  // pattern as BankFilterComponent's identical fix. Only applies once
+  // `bankId` is set; with no bank scoped yet, the field stays genuinely
+  // empty/disabled so "Select a bank first" (the real placeholder) shows.
+  private userIsTyping = false;
+
+  // Reparented to document.body while open — see BankFilterComponent's
+  // identical field comment for the full reasoning (ancestor
+  // overflow-hidden clipping + .animate-fade-in-up's lingering transform
+  // trapping the panel's z-index inside the wrong stacking context).
+  @ViewChild('inputWrap') inputWrap?: ElementRef<HTMLElement>;
+  @ViewChild('dropdownPanel', { static: true }) dropdownPanel!: ElementRef<HTMLElement>;
+  menuTop = 0;
+  menuLeft = 0;
+  menuWidth = 0;
+
   ngOnInit() {
     this.search$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe(q => this._search(q));
     if (this.selectedBranchId && this.bankId) this._resolve(this.bankId, this.selectedBranchId);
+    else this.showAllBranchesDefault();
   }
-  ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
+
+  /** No-op (leaves branchQuery empty) until a bank is scoped — the
+   * disabled-state placeholder ("Select a bank first") should still show. */
+  private showAllBranchesDefault() {
+    this.branchQuery = this.bankId ? this.translate.instant(this.placeholder) : '';
+    this.userIsTyping = false;
+  }
+  ngOnDestroy() {
+    this.destroy$.next(); this.destroy$.complete();
+    this.restorePanel();
+  }
+
+  private openDropdown() {
+    this.showDropdown = true;
+    if (this.inputWrap) {
+      const rect = this.inputWrap.nativeElement.getBoundingClientRect();
+      this.menuTop = rect.bottom + 4;
+      this.menuLeft = rect.left;
+      this.menuWidth = rect.width;
+    }
+    document.body.appendChild(this.dropdownPanel.nativeElement);
+  }
+
+  private restorePanel() {
+    if (this.dropdownPanel?.nativeElement.parentElement === document.body) {
+      this.elementRef.nativeElement.appendChild(this.dropdownPanel.nativeElement);
+    }
+  }
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['bankId'] && !changes['bankId'].firstChange) {
       // Bank changed out from under us — any previously-selected branch
       // belonged to the old bank and no longer applies.
       this.resolvedBranch = null;
-      this.branchQuery = '';
+      this.showAllBranchesDefault();
       this.suggestions = [];
       if (this.selectedBranchId) this.selectedBranchIdChange.emit(null);
     }
@@ -65,29 +112,32 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
       if (this.selectedBranchId && this.bankId && this.resolvedBranch?.id !== this.selectedBranchId) {
         this._resolve(this.bankId, this.selectedBranchId);
       }
-      if (!this.selectedBranchId) { this.resolvedBranch = null; this.branchQuery = ''; }
+      if (!this.selectedBranchId) { this.resolvedBranch = null; this.showAllBranchesDefault(); }
     }
   }
 
   onFocus() {
     if (!this.bankId) return;
-    this.showDropdown = true;
-    if (this.suggestions.length === 0 && !this.isSearching) this._search(this.resolvedBranch ? '' : this.branchQuery);
+    this.openDropdown();
+    if (this.suggestions.length === 0 && !this.isSearching) {
+      this._search(this.resolvedBranch || !this.userIsTyping ? '' : this.branchQuery);
+    }
   }
 
   onQueryChange(q: string) {
     if (!this.bankId) return;
+    this.userIsTyping = true;
     if (this.resolvedBranch) {
       this.resolvedBranch = null;
       this.selectedBranchId = null;
       this.selectedBranchIdChange.emit(null);
     }
-    this.showDropdown = true;
+    this.openDropdown();
     this.search$.next(q);
   }
 
   onBlur() {
-    setTimeout(() => { this.showDropdown = false; this.cdr.detectChanges(); }, 200);
+    setTimeout(() => { this.showDropdown = false; this.restorePanel(); this.cdr.detectChanges(); }, 200);
   }
 
   private _search(q: string) {
@@ -108,18 +158,21 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
   select(b: any) {
     this.resolvedBranch = b;
     this.branchQuery = b.name;
+    this.userIsTyping = false;
     this.selectedBranchId = b.id;
     this.selectedBranchIdChange.emit(b.id);
     this.showDropdown = false;
+    this.restorePanel();
     this.suggestions = [];
   }
 
   selectAll() {
     this.resolvedBranch = null;
-    this.branchQuery = '';
+    this.showAllBranchesDefault();
     this.selectedBranchId = null;
     this.selectedBranchIdChange.emit(null);
     this.showDropdown = false;
+    this.restorePanel();
     this.suggestions = [];
   }
 }

@@ -8,6 +8,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { BankFilterComponent } from '../../../shared/components/ui/bank-filter/bank-filter.component';
 import { FeatureAccessService, ControllableFeatureRow } from '../../../shared/services/feature-access.service';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 /**
  * PLATFORM FEATURE ACCESS — admin page.
@@ -25,7 +26,7 @@ import { FeatureAccessService, ControllableFeatureRow } from '../../../shared/se
 @Component({
   selector: 'app-feature-access',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, LoadingSkeletonComponent, BankFilterComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, LoadingSkeletonComponent, BankFilterComponent, ButtonComponent],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './feature-access.component.html',

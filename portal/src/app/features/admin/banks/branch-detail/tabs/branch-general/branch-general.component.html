@@ -8,26 +8,16 @@
     </div>
     <div class="flex items-center gap-2">
       <ng-container *appHasPermission="['branches', 'delete']">
-        <button *ngIf="!isEditing" type="button" (click)="confirmDelete()"
-                class="btn-danger px-4 py-2 text-sm gap-1.5">
-          <i class="pi pi-trash text-xs"></i>{{ 'COMMON.ACTIONS.DELETE' | translate }}
-        </button>
+        <app-button *ngIf="!isEditing" variant="danger-light" icon="pi-trash"
+                    [label]="'COMMON.ACTIONS.DELETE' | translate" (onClick)="confirmDelete()"></app-button>
       </ng-container>
       <ng-container *appHasPermission="['branches', 'update']">
-        <button *ngIf="!isEditing" type="button" (click)="toggleEditMode()"
-                class="btn-primary px-4 py-2 text-sm gap-1.5">
-          <i class="pi pi-pencil text-xs"></i>{{ 'COMMON.ACTIONS.EDIT' | translate }}
-        </button>
-        <button *ngIf="isEditing" type="button" (click)="cancelEditMode()"
-                [disabled]="isSaving" class="btn-secondary px-4 py-2 text-sm">
-          {{ 'COMMON.ACTIONS.CANCEL' | translate }}
-        </button>
-        <button *ngIf="isEditing" type="button" (click)="saveDetails()"
-                [disabled]="isSaving" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i *ngIf="isSaving" class="pi pi-spin pi-spinner text-xs"></i>
-          <i *ngIf="!isSaving" class="pi pi-check text-xs"></i>
-          {{ 'COMMON.ACTIONS.SAVE' | translate }}
-        </button>
+        <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil"
+                    [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditMode()"></app-button>
+        <app-button *ngIf="isEditing" variant="secondary"
+                    [label]="'COMMON.ACTIONS.CANCEL' | translate" [disabled]="isSaving" (onClick)="cancelEditMode()"></app-button>
+        <app-button *ngIf="isEditing" variant="success" icon="pi-check"
+                    [label]="'COMMON.ACTIONS.SAVE' | translate" [loading]="isSaving" (onClick)="saveDetails()"></app-button>
       </ng-container>
     </div>
   </div>
@@ -39,7 +29,7 @@
       <div class="card-header">
         <div class="flex items-center gap-2">
           <i class="pi pi-id-card text-primary-500 text-sm"></i>
-          <span class="text-sm font-bold text-slate-800 dark:text-slate-100">
+          <span class="detail-value">
             {{ 'BRANCH_DETAIL.GENERAL.SECTIONS.IDENTITY' | translate }}
           </span>
         </div>
@@ -161,7 +151,7 @@
       <div class="card-header">
         <div class="flex items-center gap-2">
           <i class="pi pi-map-marker text-primary-500 text-sm"></i>
-          <span class="text-sm font-bold text-slate-800 dark:text-slate-100">
+          <span class="detail-value">
             {{ 'BRANCH_DETAIL.GENERAL.SECTIONS.LOCATION' | translate }}
           </span>
         </div>
@@ -303,7 +293,7 @@
         <div class="card-header">
           <div class="flex items-center gap-2">
             <i class="pi pi-cog text-primary-500 text-sm"></i>
-            <span class="text-sm font-bold text-slate-800 dark:text-slate-100">
+            <span class="detail-value">
               {{ 'BRANCH_DETAIL.GENERAL.SECTIONS.OPERATIONS' | translate }}
             </span>
           </div>
@@ -422,7 +412,7 @@
                       {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
                     </div>
                     <div class="flex-1 min-w-0">
-                      <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <p class="detail-value truncate">
                         {{ u.firstName }} {{ u.middleName ? u.middleName + ' ' : '' }}{{ u.lastName }}
                       </p>
                       <p class="text-[10px] text-slate-400 flex items-center gap-1.5">
@@ -507,32 +497,26 @@
 </div>
 
 <!-- Delete Confirmation -->
-<p-dialog [(visible)]="showDeleteModal" appendTo="body" [modal]="true"
-          [style]="{ width: '420px' }" [showHeader]="false"
-          contentStyleClass="p-0 bg-transparent">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6
-              border border-slate-200 dark:border-slate-700 text-center animate-scale-in">
-    <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
-      <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
+<app-modal-shell [visible]="showDeleteModal" (visibleChange)="showDeleteModal = $event" [dismissible]="!isDeleting" size="sm">
+  <ng-container *ngIf="showDeleteModal">
+    <div class="text-center">
+      <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
+        <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
+      </div>
+      <h3 class="modal-title mb-2">
+        {{ 'BRANCH_DETAIL.DELETE_MODAL.TITLE' | translate }}
+      </h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+        {{ 'BRANCH_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }}
+        <span class="font-bold text-slate-900 dark:text-white">{{ branch?.name }}</span>
+        {{ 'BRANCH_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}
+      </p>
+      <div class="flex gap-3">
+        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true"
+                    [disabled]="isDeleting" (onClick)="showDeleteModal = false"></app-button>
+        <app-button [label]="'BRANCH_DETAIL.DELETE_MODAL.CONFIRM' | translate" variant="danger" [fullWidth]="true"
+                    [loading]="isDeleting" [disabled]="isDeleting" (onClick)="executeDelete()"></app-button>
+      </div>
     </div>
-    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">
-      {{ 'BRANCH_DETAIL.DELETE_MODAL.TITLE' | translate }}
-    </h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-      {{ 'BRANCH_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }}
-      <span class="font-bold text-slate-900 dark:text-white">{{ branch?.name }}</span>
-      {{ 'BRANCH_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}
-    </p>
-    <div class="flex gap-3">
-      <button type="button" (click)="showDeleteModal = false"
-              class="btn-secondary flex-1 py-2.5">
-        {{ 'COMMON.ACTIONS.CANCEL' | translate }}
-      </button>
-      <button type="button" (click)="executeDelete()"
-              [disabled]="isDeleting" class="btn-danger flex-1 py-2.5 gap-2">
-        <i *ngIf="isDeleting" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ 'BRANCH_DETAIL.DELETE_MODAL.CONFIRM' | translate }}
-      </button>
-    </div>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

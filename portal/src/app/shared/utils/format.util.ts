@@ -20,6 +20,17 @@ export function frequencyLabel(value: string | null | undefined, translate: { in
   return known.includes(value) ? translate.instant('ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.' + value) : formatEnumLabel(value);
 }
 
+/** Translated nominee-relationship name for a raw enum value (SPOUSE/SON/
+ * DAUGHTER/FATHER/MOTHER/SIBLING/OTHER) via the same ACCOUNTS.NOMINEE_*
+ * dictionary the onboarding form's dropdown already uses — falls back to
+ * [[formatEnumLabel]] for anything outside that fixed set (e.g. a legacy
+ * free-text value entered before the dropdown existed). */
+export function nomineeRelationshipLabel(value: string | null | undefined, translate: { instant: (key: string) => string }): string {
+  if (!value) return '';
+  const known = ['SPOUSE', 'SON', 'DAUGHTER', 'FATHER', 'MOTHER', 'SIBLING', 'OTHER'];
+  return known.includes(value) ? translate.instant('ACCOUNTS.NOMINEE_' + value) : formatEnumLabel(value);
+}
+
 /** 9385 -> "₹9.4K", 1250000 -> "₹12.5L", 105000000 -> "₹10.5Cr" — compact
  * Indian lakh/crore notation. Deliberately NOT used for any figure a banking
  * user actually reads to make a decision (balances, deposits, withdrawals) —

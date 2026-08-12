@@ -2,7 +2,7 @@
           [modal]="true" appendTo="body" position="center"
           [style]="{ width: '580px', maxWidth: '98vw' }"
           [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col animate-scale-in"
+  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col animate-scale-in"
        style="max-height:88vh">
 
     <!-- Header -->
@@ -80,13 +80,12 @@
           </span>
         </div>
       </div>
-      <button type="button" (click)="closeModal()"
-              class="btn-primary px-8 py-2.5 text-sm mt-2">{{ 'QUICK_TXN_MODAL.DONE_BTN' | translate }}</button>
+      <app-button [label]="'QUICK_TXN_MODAL.DONE_BTN' | translate" customClass="mt-2" (onClick)="closeModal()"></app-button>
     </div>
 
     <!-- Step 1: Search Customer -->
     <div *ngIf="!done() && step === 0" class="p-5 space-y-4 overflow-y-auto flex-1 modal-scrollbar">
-      <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">
+      <p class="detail-value">
         {{ 'QUICK_TXN_MODAL.SEARCH_PROMPT' | translate }}
       </p>
 
@@ -272,35 +271,25 @@
     <!-- Footer actions -->
     <div *ngIf="!done()" class="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900 rounded-b-2xl">
       <!-- No "Back" on Step 2 in preset mode — there's no search step behind it to return to -->
-      <button *ngIf="step > 0 && !(presetAccount && step === 1)" type="button" (click)="prevStep()"
-              class="btn-secondary px-4 py-2 text-sm gap-1.5">
-        <i class="pi pi-arrow-left text-xs"></i> {{ 'COMMON.ACTIONS.BACK' | translate }}
-      </button>
+      <app-button *ngIf="step > 0 && !(presetAccount && step === 1)"
+                  [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-arrow-left" variant="secondary" size="sm"
+                  (onClick)="prevStep()"></app-button>
       <div *ngIf="step === 0 || (presetAccount && step === 1)"></div>
 
       <div class="flex items-center gap-3">
-        <button type="button" (click)="closeModal()" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.CANCEL' | translate }}</button>
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" size="sm" (onClick)="closeModal()"></app-button>
 
-        <button *ngIf="step === 0" type="button" (click)="nextStep()"
-                [disabled]="!selectedAccount"
-                class="btn-primary px-5 py-2 text-sm gap-1.5 disabled:opacity-50">
-          {{ 'COMMON.ACTIONS.NEXT' | translate }} <i class="pi pi-arrow-right text-xs"></i>
-        </button>
+        <app-button *ngIf="step === 0" [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-arrow-right" iconPos="right" size="sm"
+                    [disabled]="!selectedAccount" (onClick)="nextStep()"></app-button>
 
-        <button *ngIf="step === 1" type="button" (click)="nextStep()"
-                [disabled]="!amount || amount <= 0"
-                class="btn-primary px-5 py-2 text-sm gap-1.5 disabled:opacity-50">
-          {{ 'QUICK_TXN_MODAL.REVIEW_BTN' | translate }} <i class="pi pi-arrow-right text-xs"></i>
-        </button>
+        <app-button *ngIf="step === 1" [label]="'QUICK_TXN_MODAL.REVIEW_BTN' | translate" icon="pi-arrow-right" iconPos="right" size="sm"
+                    [disabled]="!amount || amount <= 0" (onClick)="nextStep()"></app-button>
 
-        <button *ngIf="step === 2" type="button" (click)="submit()" [disabled]="saving()"
-                class="px-6 py-2 text-sm font-bold rounded-xl text-white gap-2 flex items-center transition-all disabled:opacity-50"
-                [class.bg-emerald-600]="txnType === 'CREDIT'" [class.hover:bg-emerald-700]="txnType === 'CREDIT'"
-                [class.bg-red-600]="txnType === 'DEBIT'" [class.hover:bg-red-700]="txnType === 'DEBIT'">
-          <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-          <i *ngIf="!saving()" class="pi" [class.pi-arrow-up]="txnType === 'CREDIT'" [class.pi-arrow-down]="txnType === 'DEBIT'"></i>
-          {{ (saving() ? 'QUICK_TXN_MODAL.PROCESSING' : (txnType === 'CREDIT' ? 'QUICK_TXN_MODAL.CONFIRM_CREDIT' : 'QUICK_TXN_MODAL.CONFIRM_DEBIT')) | translate }}
-        </button>
+        <app-button *ngIf="step === 2"
+                    [label]="(saving() ? 'QUICK_TXN_MODAL.PROCESSING' : (txnType === 'CREDIT' ? 'QUICK_TXN_MODAL.CONFIRM_CREDIT' : 'QUICK_TXN_MODAL.CONFIRM_DEBIT')) | translate"
+                    [icon]="txnType === 'CREDIT' ? 'pi-arrow-up' : 'pi-arrow-down'"
+                    [variant]="txnType === 'CREDIT' ? 'success' : 'danger'" size="sm"
+                    [loading]="saving()" [disabled]="saving()" (onClick)="submit()"></app-button>
       </div>
     </div>
 

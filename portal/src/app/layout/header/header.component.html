@@ -28,7 +28,7 @@
                   flex items-center justify-center shadow-sm shadow-blue-300/40 dark:shadow-none">
         <i class="pi pi-building-columns text-white text-xs"></i>
       </div>
-      <span class="hidden sm:block text-sm font-bold text-slate-800 dark:text-slate-100">
+      <span class="detail-value hidden sm:block">
         {{ 'APP.SYSTEM_NAME' | translate }}
       </span>
     </ng-template>
@@ -55,7 +55,7 @@
                   group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
           {{ currentUser?.firstName }} {{ currentUser?.lastName }}
         </p>
-        <p class="text-[10px] text-slate-400 uppercase tracking-widest font-bold leading-tight">
+        <p class="field-label leading-tight">
           {{ currentUser?.roleName || (roleTypeLabel(currentUser?.roleType || currentUser?.role) | translate) }}
         </p>
       </div>

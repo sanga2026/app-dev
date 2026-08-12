@@ -1,19 +1,18 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'NAV.TICKETS' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">
         {{ (isPlatformViewer ? 'TICKETS_LIST.SUBTITLE_PLATFORM' : 'TICKETS_LIST.SUBTITLE_BANK') | translate }}
       </p>
     </div>
-    <button *ngIf="!isPlatformViewer" type="button" (click)="openCreateModal()" class="btn-primary px-4 py-2.5 text-sm gap-2 shrink-0">
-      <i class="pi pi-plus text-xs"></i> {{ 'TICKETS_LIST.RAISE_TICKET' | translate }}
-    </button>
+    <app-button *ngIf="!isPlatformViewer" [label]="'TICKETS_LIST.RAISE_TICKET' | translate" icon="pi-plus"
+                customClass="shrink-0" (onClick)="openCreateModal()"></app-button>
   </div>
 
   <!-- Filters + search — compact search-selects left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2">
+  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-44 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
@@ -41,9 +40,9 @@
     </div>
   </div>
 
-  <app-loading-skeleton *ngIf="isLoading" [lines]="6"></app-loading-skeleton>
+  <app-loading-skeleton *ngIf="isLoading" [lines]="6" class="animate-fade-in-up"></app-loading-skeleton>
 
-  <div *ngIf="!isLoading && tickets.length === 0" class="card p-12 text-center">
+  <div *ngIf="!isLoading && tickets.length === 0" class="card p-12 text-center animate-fade-in-up">
     <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
       <i class="pi pi-ticket text-2xl text-slate-400"></i>
     </div>
@@ -51,7 +50,7 @@
     <p class="text-sm text-slate-400 mt-1">{{ (isPlatformViewer ? 'TICKETS_LIST.NO_TICKETS_HINT_PLATFORM' : 'TICKETS_LIST.NO_TICKETS_HINT_BANK') | translate }}</p>
   </div>
 
-  <div *ngIf="tickets.length > 0" class="card overflow-hidden">
+  <div *ngIf="tickets.length > 0" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="tickets.length" [total]="ticketTotal"></app-record-count>
     </div>
@@ -123,27 +122,21 @@
 </div>
 
 <!-- New Ticket modal -->
-<p-dialog [(visible)]="showCreateModal" [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '580px', maxWidth: '95vw' }" [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 animate-scale-in">
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-          <i class="pi pi-ticket text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <h3 class="section-title">{{ 'TICKETS_LIST.RAISE_A_TICKET' | translate }}</h3>
+<app-modal-shell [visible]="showCreateModal" (visibleChange)="showCreateModal = $event" size="lg" [dismissible]="!isSubmitting">
+  <ng-container *ngIf="showCreateModal">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+        <i class="pi pi-ticket text-primary-600 dark:text-primary-400"></i>
       </div>
-      <button (click)="showCreateModal = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700">
-        <i class="pi pi-times text-sm"></i>
-      </button>
+      <h3 class="section-title">{{ 'TICKETS_LIST.RAISE_A_TICKET' | translate }}</h3>
     </div>
 
-    <div *ngIf="createError" class="mx-6 mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <div *ngIf="createError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
       <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
       <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ createError }}</p>
     </div>
 
-    <form [formGroup]="createForm" (ngSubmit)="submitTicket()" class="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto modal-scrollbar">
+    <form [formGroup]="createForm" (ngSubmit)="submitTicket()" class="space-y-4 max-h-[65vh] overflow-y-auto modal-scrollbar">
       <div class="form-group">
         <label>{{ 'TICKETS_LIST.TITLE_LABEL' | translate }} <span class="text-red-500">*</span></label>
         <input type="text" formControlName="title" [placeholder]="'TICKETS_LIST.TITLE_PLACEHOLDER' | translate" maxlength="150"
@@ -186,12 +179,10 @@
       </div>
     </form>
 
-    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex justify-end gap-2">
-      <button type="button" (click)="showCreateModal = false" class="btn-secondary px-4 py-2 text-sm">{{ 'TICKETS_LIST.CANCEL' | translate }}</button>
-      <button type="button" (click)="submitTicket()" [disabled]="isSubmitting" class="btn-primary px-5 py-2 text-sm gap-2">
-        <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
-        {{ (isSubmitting ? 'TICKETS_LIST.SUBMITTING' : 'TICKETS_LIST.SUBMIT_TICKET') | translate }}
-      </button>
+    <div class="flex gap-3 pt-2">
+      <app-button [label]="'TICKETS_LIST.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showCreateModal = false"></app-button>
+      <app-button [label]="(isSubmitting ? 'TICKETS_LIST.SUBMITTING' : 'TICKETS_LIST.SUBMIT_TICKET') | translate"
+                  variant="primary" [fullWidth]="true" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitTicket()"></app-button>
     </div>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

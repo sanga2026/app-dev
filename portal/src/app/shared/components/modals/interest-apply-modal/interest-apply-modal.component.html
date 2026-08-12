@@ -1,14 +1,11 @@
-<p-dialog [(visible)]="visible" (visibleChange)="onVisibleChange($event)"
-          [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '440px', maxWidth: '96vw' }"
-          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 animate-scale-in">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="sm" [dismissible]="!applying">
+  <ng-container *ngIf="visible">
 
     <div class="flex items-center gap-3 mb-1">
       <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white shrink-0">
         <i class="pi pi-percentage text-sm"></i>
       </div>
-      <h3 class="text-lg font-bold text-slate-900 dark:text-white">{{ 'INTEREST_APPLY_MODAL.TITLE' | translate }}</h3>
+      <h3 class="modal-title">{{ 'INTEREST_APPLY_MODAL.TITLE' | translate }}</h3>
     </div>
 
     <div *ngIf="error" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mt-4">
@@ -42,7 +39,7 @@
           {{ 'INTEREST_APPLY_MODAL.INTEREST_OUTSTANDING_AMOUNT' | translate: { amount: (result.newInterestOutstanding | number:'1.2-2') } }}
         </p>
       </div>
-      <button type="button" (click)="close()" class="btn-primary w-full py-2.5 mt-5">{{ 'INTEREST_APPLY_MODAL.DONE' | translate }}</button>
+      <app-button [label]="'INTEREST_APPLY_MODAL.DONE' | translate" [fullWidth]="true" customClass="mt-5" (onClick)="close()"></app-button>
     </ng-container>
 
     <!-- Preview + confirm state -->
@@ -52,7 +49,7 @@
       </p>
 
       <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+        <p class="field-label">
           {{ (isLoanAccount ? 'INTEREST_APPLY_MODAL.INTEREST_OUTSTANDING_LIVE' : 'INTEREST_APPLY_MODAL.ACCRUED_INTEREST_LIVE') | translate }}
         </p>
         <p class="text-2xl font-bold mt-1"
@@ -72,13 +69,11 @@
       </div>
 
       <div class="flex gap-3 mt-5">
-        <button type="button" (click)="close()" [disabled]="applying" class="btn-secondary flex-1 py-2.5">{{ 'COMMON.CANCEL' | translate }}</button>
-        <button type="button" (click)="apply()" [disabled]="applying" class="btn-primary flex-1 py-2.5 gap-2">
-          <i *ngIf="applying" class="pi pi-spin pi-spinner text-xs"></i>
-          {{ (applying ? 'INTEREST_APPLY_MODAL.APPLYING' : 'INTEREST_APPLY_MODAL.APPLY') | translate }}
-        </button>
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="applying" (onClick)="close()"></app-button>
+        <app-button [label]="(applying ? 'INTEREST_APPLY_MODAL.APPLYING' : 'INTEREST_APPLY_MODAL.APPLY') | translate"
+                    [fullWidth]="true" [loading]="applying" [disabled]="applying" (onClick)="apply()"></app-button>
       </div>
     </ng-container>
 
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

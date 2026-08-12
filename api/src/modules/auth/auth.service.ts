@@ -159,15 +159,32 @@ export class AuthService {
       // already signed in somewhere else right now, don't hand out a fresh
       // session unilaterally — ask whoever's already logged in to approve
       // it first (real-time push to every socket in their `user:id` room).
-      // Only gates on a DIFFERENT still-active session ever existing; a
-      // solo user's normal login always sails straight through.
-      if (await this.sessionService.hasActiveSession(user.id)) {
+      // Gated on BOTH a DB-active session existing AND that user actually
+      // having a live socket connected right now — a session row whose tab
+      // was closed (not explicitly logged out of) stays `isActive: true`
+      // forever under a "Never" SESSION_EXPIRY_HOURS policy, with nobody
+      // left connected who could ever approve the request. Without the
+      // live-socket check, that dead session permanently blocks every
+      // future login attempt from any device. A solo user's normal login
+      // (no other session, or one that's genuinely still connected only to
+      // itself) always sails straight through either way.
+      if (
+        (await this.sessionService.hasActiveSession(user.id)) &&
+        this.realtimeGateway.isUserConnected(user.id)
+      ) {
         return this.beginPendingLogin(user, ipAddress, userAgent);
       }
 
       return await this.completeLogin(user, ipAddress, userAgent);
     } catch (e) {
       if (e instanceof HttpException) throw e;
+      // Was previously swallowed here — the SystemLogEntity this Nest
+      // exception filter creates only ever captured the *new*
+      // InternalServerErrorException's own stack (i.e. "line 181 threw"),
+      // never the original error, making every occurrence of this
+      // undiagnosable from the log alone. Logged explicitly here instead so
+      // the real cause survives.
+      this.logger.error(`[LOGIN_ERROR] ${loginDto.identifier}: ${getErrorMessage(e)}`);
       throw new InternalServerErrorException('An unexpected error occurred.');
     }
   }

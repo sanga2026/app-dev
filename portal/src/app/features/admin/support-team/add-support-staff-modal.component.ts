@@ -5,7 +5,6 @@ import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
-import { DialogModule } from 'primeng/dialog';
 import { DropdownModule } from 'primeng/dropdown';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -15,6 +14,8 @@ import { DROPDOWN_OPTIONS } from '../../../shared/constants/dropdown-options.con
 import { scrollToFirstInvalidField } from '../../../core/utils/form-scroll.util';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { PlatformLanguageService, PlatformLanguage } from '../../../core/services/platform-language.service';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 /**
  * Deliberately its own small modal rather than a variant of the general
@@ -29,7 +30,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../../core/service
 @Component({
   selector: 'app-add-support-staff-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, DialogModule, DropdownModule],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, DropdownModule, ButtonComponent, ModalShellComponent],
   templateUrl: './add-support-staff-modal.component.html',
 })
 export class AddSupportStaffModalComponent implements OnInit, OnChanges {

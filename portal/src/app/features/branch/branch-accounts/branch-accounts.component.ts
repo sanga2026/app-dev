@@ -18,11 +18,12 @@ import { CustomerSearchModalComponent } from '../quick-actions/customer-search-m
 import { accountTypeLabel, accountStatusLabel } from '../../../shared/constants/account-type-options.constant';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-branch-accounts',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerSearchModalComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerSearchModalComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-accounts.component.html',
 })

@@ -22,6 +22,7 @@ import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/
 import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-manage-users',
@@ -30,6 +31,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../shared/componen
     CommonModule, FormsModule, TranslateModule,
     HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, UserOnboardModalComponent,
     ConfirmModalComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent,
+    ButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './manage-users.component.html',

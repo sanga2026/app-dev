@@ -4,6 +4,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../../features/auth/auth.service';
 import { LoginApprovalRequestEvent } from '../../../core/services/realtime.service';
+import { ButtonComponent } from '../ui/button/button.component';
 
 type Outcome = 'approved' | 'declined' | null;
 
@@ -17,7 +18,7 @@ type Outcome = 'approved' | 'declined' | null;
 @Component({
   selector: 'app-login-approval-modal',
   standalone: true,
-  imports: [CommonModule, TranslateModule],
+  imports: [CommonModule, TranslateModule, ButtonComponent],
   templateUrl: './login-approval-modal.component.html',
 })
 export class LoginApprovalModalComponent implements OnInit, OnDestroy {

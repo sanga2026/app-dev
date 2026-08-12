@@ -7,10 +7,8 @@
       <p class="text-sm text-slate-400 mt-0.5">{{ 'BRANCH_CUSTOMERS.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['customers', 'create']">
-      <button type="button" (click)="showCreateModal = true"
-              class="btn-primary px-4 py-2 text-sm gap-2">
-        <i class="pi pi-user-plus text-xs"></i> {{ 'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER' | translate }}
-      </button>
+      <app-button [label]="'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER' | translate" icon="pi-user-plus"
+                  (onClick)="showCreateModal = true"></app-button>
     </ng-container>
   </div>
 

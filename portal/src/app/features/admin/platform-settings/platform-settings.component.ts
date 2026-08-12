@@ -2,11 +2,12 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { MessageService } from 'primeng/api';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { PlatformLanguageService, PlatformLanguage } from '../../../core/services/platform-language.service';
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 interface SlaHours {
   URGENT: number;
@@ -43,7 +44,7 @@ const DEFAULT_SEARCH_SUGGESTIONS_LIMIT_FALLBACK = 10;
 @Component({
   selector: 'app-platform-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, DialogModule, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ConfirmModalComponent, ButtonComponent, ModalShellComponent],
   templateUrl: './platform-settings.component.html',
 })
 export class PlatformSettingsComponent implements OnInit {

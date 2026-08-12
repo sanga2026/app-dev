@@ -1,46 +1,17 @@
-<p-dialog
-  [(visible)]="visible"
-  (onHide)="close()"
-  appendTo="body"
-  [modal]="true"
-  position="center"
-  [style]="{ width: '520px', maxWidth: '95vw' }"
-  [showHeader]="false"
-  [closable]="false"
-  contentStyleClass="p-0 bg-transparent">
+<app-modal-shell [visible]="visible" (visibleChange)="close()" [dismissible]="!isSubmitting" size="lg">
+  <ng-container *ngIf="visible">
 
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl
-              border border-slate-200 dark:border-slate-700
-              overflow-hidden animate-scale-in">
-
-    <!-- Header -->
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800
-                flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30
-                    flex items-center justify-center border border-primary-100 dark:border-primary-800/50">
-          <i class="pi pi-headphones text-primary-600 dark:text-primary-400 text-base"></i>
-        </div>
-        <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white leading-none">
-            {{ 'SUPPORT_TEAM.MODAL.TITLE' | translate }}
-          </h3>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-            {{ 'SUPPORT_TEAM.MODAL.SUBTITLE' | translate }}
-          </p>
-        </div>
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
+        <i class="pi pi-headphones"></i>
       </div>
-      <button (click)="close()"
-              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700
-                     dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-        <i class="pi pi-times text-sm"></i>
-      </button>
+      <div>
+        <h3 class="section-title">{{ 'SUPPORT_TEAM.MODAL.TITLE' | translate }}</h3>
+        <p class="text-sm text-slate-500 mt-0.5">{{ 'SUPPORT_TEAM.MODAL.SUBTITLE' | translate }}</p>
+      </div>
     </div>
 
-    <!-- Body -->
-    <form [formGroup]="form" (ngSubmit)="submit()" autocomplete="off"
-          class="p-6 space-y-4 overflow-y-auto modal-scrollbar"
-          style="max-height: calc(100vh - 200px)">
+    <form [formGroup]="form" (ngSubmit)="submit()" autocomplete="off" class="space-y-4">
 
       <div class="grid grid-cols-2 gap-3">
         <div class="form-group">
@@ -131,20 +102,11 @@
 
     </form>
 
-    <!-- Footer -->
-    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800
-                bg-slate-50/50 dark:bg-slate-800/30 flex justify-end gap-3">
-      <button type="button" (click)="close()" class="btn-secondary px-4 py-2 text-sm">
-        {{ 'COMMON.ACTIONS.CANCEL' | translate }}
-      </button>
-      <button type="button" (click)="submit()"
-              [disabled]="isSubmitting || isResolvingRole"
-              class="btn-primary px-5 py-2 text-sm gap-2">
-        <i *ngIf="isSubmitting" class="pi pi-spin pi-spinner text-xs"></i>
-        <i *ngIf="!isSubmitting" class="pi pi-check text-xs"></i>
-        {{ 'SUPPORT_TEAM.MODAL.SUBMIT' | translate }}
-      </button>
+    <div class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="close()"></app-button>
+      <app-button [label]="'SUPPORT_TEAM.MODAL.SUBMIT' | translate" icon="pi-check" variant="primary" [fullWidth]="true"
+                  [loading]="isSubmitting" [disabled]="isSubmitting || isResolvingRole" (onClick)="submit()"></app-button>
     </div>
 
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>

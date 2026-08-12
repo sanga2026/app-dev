@@ -20,6 +20,7 @@ import { TxnFlowChartComponent } from '../../../shared/components/charts/txn-flo
 import { DonutChartComponent } from '../../../shared/components/charts/donut-chart/donut-chart.component';
 import { TrendAreaChartComponent } from '../../../shared/components/charts/trend-area-chart/trend-area-chart.component';
 import { ChartExpandModalComponent, ExpandableChartKind } from '../../../shared/components/charts/chart-expand-modal/chart-expand-modal.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-branch-dashboard',
@@ -28,7 +29,7 @@ import { ChartExpandModalComponent, ExpandableChartKind } from '../../../shared/
     CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective,
     CustomerSearchModalComponent, QuickTransactionModalComponent,
     CustomerOnboardModalComponent, TxnFlowChartComponent, DonutChartComponent, TrendAreaChartComponent,
-    ChartExpandModalComponent,
+    ChartExpandModalComponent, ButtonComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-dashboard.component.html',

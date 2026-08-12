@@ -19,11 +19,12 @@ import { CustomerOnboardModalComponent } from '../../../shared/components/modals
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../../core/services/reference-list.service';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-branch-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-customers.component.html',
 })

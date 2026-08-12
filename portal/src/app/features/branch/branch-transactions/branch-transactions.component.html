@@ -1,6 +1,6 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'NAV.TRANSACTIONS' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">{{ 'BRANCH_TRANSACTIONS.SUBTITLE' | translate }}</p>
@@ -8,7 +8,7 @@
   </div>
 
   <!-- Filters + search — compact search-select left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2">
+  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-40 shrink-0">
       <app-search-select [options]="typeSelectOptions" [ngModel]="activeFilter"
                           (ngModelChange)="setFilter($event ?? 'ALL')"
@@ -20,14 +20,17 @@
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
       <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
-    <app-report-download-menu [csvUrl]="exportUrl" [getParams]="buildExportParams" filenamePrefix="branch-transactions"></app-report-download-menu>
 
-    <div class="relative w-full sm:w-64 sm:ml-auto">
-      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-      <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
-             [placeholder]="'BRANCH_TRANSACTIONS.SEARCH_PLACEHOLDER' | translate"
-             style="padding-left: 2.5rem !important" class="w-full pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700
-                    bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+    <!-- Download sits right beside search, both flush right as one group. -->
+    <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+      <app-report-download-menu [csvUrl]="exportUrl" [getParams]="buildExportParams" filenamePrefix="branch-transactions"></app-report-download-menu>
+      <div class="relative w-full sm:w-64">
+        <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+        <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
+               [placeholder]="'BRANCH_TRANSACTIONS.SEARCH_PLACEHOLDER' | translate"
+               style="padding-left: 2.5rem !important" class="w-full pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700
+                      bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+      </div>
     </div>
   </div>
 
@@ -38,7 +41,7 @@
     <p class="font-semibold text-slate-500">{{ 'GLOBAL_ACCOUNTING.EMPTY_TRANSACTIONS' | translate }}</p>
   </div>
 
-  <div *ngIf="transactions.length > 0" class="card overflow-hidden">
+  <div *ngIf="transactions.length > 0" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
       <app-record-count [loaded]="transactions.length" [total]="total"></app-record-count>
     </div>
@@ -63,7 +66,7 @@
           <td class="text-sm text-slate-500">{{ t.createdAt | date:'dd MMM yyyy, h:mm a' }}</td>
           <td class="font-mono text-sm text-slate-700 dark:text-slate-300">{{ t.account?.accountNumber }}</td>
           <td>
-            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ t.account?.customer?.firstName }} {{ t.account?.customer?.lastName }}</p>
+            <p class="detail-value">{{ t.account?.customer?.firstName }} {{ t.account?.customer?.lastName }}</p>
             <p class="text-[10px] text-slate-400 font-mono">{{ t.account?.customer?.customerNumber }}</p>
           </td>
           <td>

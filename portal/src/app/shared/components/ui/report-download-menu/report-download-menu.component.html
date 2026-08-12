@@ -1,5 +1,5 @@
 <div class="relative shrink-0">
-  <button type="button" (click)="toggle()" [disabled]="isDownloading"
+  <button #triggerBtn type="button" (click)="toggle()" [disabled]="isDownloading"
           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700
                  bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-primary-400 hover:text-primary-600
                  dark:hover:text-primary-400 transition-all disabled:opacity-60 disabled:cursor-not-allowed">
@@ -8,84 +8,87 @@
     <i class="pi pi-chevron-down text-[10px]"></i>
   </button>
 
-  <!-- Step 1: pick what to download -->
-  <div *ngIf="isOpen && view === 'MENU'" class="absolute right-0 mt-1.5 w-56 z-30 rounded-xl border border-slate-200 dark:border-slate-700
-              bg-white dark:bg-slate-800 shadow-lg py-1.5 animate-fade-in-up">
-    <button type="button" (click)="chooseCsv()"
-            class="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300
-                   hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-left">
-      <i class="pi pi-table text-primary-500 text-sm"></i> {{ 'REPORTS.DOWNLOAD_CSV' | translate }}
-    </button>
-    <ng-container *ngIf="pdfUrl">
-      <button type="button" (click)="chooseStatement()"
+  <!-- Always rendered (never *ngIf) — see the .ts field comment for why this
+       gets manually reparented to document.body while open instead of using
+       CSS positioning alone. -->
+  <div #menuPanel [style.display]="isOpen ? 'block' : 'none'" [style.top.px]="menuTop" [style.right.px]="menuRight"
+       class="fixed z-30 rounded-xl border border-slate-200 dark:border-slate-700
+              bg-white dark:bg-slate-800 shadow-lg animate-fade-in-up">
+    <!-- Step 1: pick what to download -->
+    <div *ngIf="view === 'MENU'" class="w-56 py-1.5">
+      <button type="button" (click)="chooseCsv()"
               class="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300
                      hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-left">
-        <i class="pi pi-file-pdf text-red-500 text-sm"></i> {{ 'REPORTS.DOWNLOAD_STATEMENT' | translate }}
+        <i class="pi pi-table text-primary-500 text-sm"></i> {{ 'REPORTS.DOWNLOAD_CSV' | translate }}
       </button>
-      <button *ngIf="passbookEligible" type="button" (click)="downloadPassbook()"
-              class="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300
-                     hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-left">
-        <i class="pi pi-book text-amber-500 text-sm"></i> {{ 'REPORTS.DOWNLOAD_PASSBOOK' | translate }}
-      </button>
-    </ng-container>
-  </div>
-
-  <!-- Step 2: pick the period (CSV/Statement only — Passbook always covers full history) -->
-  <div *ngIf="isOpen && view === 'PERIOD'" class="absolute right-0 mt-1.5 w-72 z-30 rounded-xl border border-slate-200 dark:border-slate-700
-              bg-white dark:bg-slate-800 shadow-lg p-3 animate-fade-in-up">
-    <div class="flex items-center gap-2 mb-2">
-      <button type="button" (click)="backToMenu()" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
-        <i class="pi pi-arrow-left text-xs"></i>
-      </button>
-      <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'REPORTS.SELECT_PERIOD' | translate }}</p>
+      <ng-container *ngIf="pdfUrl">
+        <button type="button" (click)="chooseStatement()"
+                class="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300
+                       hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-left">
+          <i class="pi pi-file-pdf text-red-500 text-sm"></i> {{ 'REPORTS.DOWNLOAD_STATEMENT' | translate }}
+        </button>
+        <button *ngIf="passbookEligible" type="button" (click)="downloadPassbook()"
+                class="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300
+                       hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-left">
+          <i class="pi pi-book text-amber-500 text-sm"></i> {{ 'REPORTS.DOWNLOAD_PASSBOOK' | translate }}
+        </button>
+      </ng-container>
     </div>
 
-    <!-- Full option list — collapses away the moment one is picked, so the
-         panel doesn't stay tall enough to push the Download button
-         off-screen once the custom-range date fields are also showing. -->
-    <div *ngIf="!periodChosen" class="space-y-1 mb-2">
-      <button *ngFor="let p of presets" type="button" (click)="selectPreset(p.key)"
-              class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors
-                     text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50">
-        <i class="pi pi-circle text-[10px]"></i>
-        {{ p.label | translate }}
-      </button>
-    </div>
+    <!-- Step 2: pick the period (CSV/Statement only — Passbook always covers full history) -->
+    <div *ngIf="view === 'PERIOD'" class="w-72 p-3">
+      <div class="flex items-center gap-2 mb-2">
+        <button type="button" (click)="backToMenu()" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+          <i class="pi pi-arrow-left text-xs"></i>
+        </button>
+        <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'REPORTS.SELECT_PERIOD' | translate }}</p>
+      </div>
 
-    <!-- Collapsed: just the chosen period + a way back to the full list. -->
-    <ng-container *ngIf="periodChosen">
-      <div class="flex items-center justify-between mb-2 px-0.5">
-        <span class="flex items-center gap-2 text-xs font-semibold text-primary-700 dark:text-primary-400">
-          <i class="pi pi-circle-fill text-[10px]"></i> {{ selectedPresetLabel | translate }}
-        </span>
-        <button type="button" (click)="changeSelection()" class="text-[11px] font-bold text-slate-400 hover:text-primary-600 dark:hover:text-primary-400">
-          {{ 'COMMON.ACTIONS.CHANGE' | translate }}
+      <!-- Full option list — collapses away the moment one is picked, so the
+           panel doesn't stay tall enough to push the Download button
+           off-screen once the custom-range date fields are also showing. -->
+      <div *ngIf="!periodChosen" class="space-y-1 mb-2">
+        <button *ngFor="let p of presets" type="button" (click)="selectPreset(p.key)"
+                class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors
+                       text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50">
+          <i class="pi pi-circle text-[10px]"></i>
+          {{ p.label | translate }}
         </button>
       </div>
 
-      <!-- Stacked (not side-by-side) — a native date input has a browser-
-           enforced minimum width to show all its mm/dd/yyyy segments, which
-           doesn't fit two-across inside this dropdown's width without
-           overflowing the panel. -->
-      <div *ngIf="selectedPreset === 'CUSTOM'" class="space-y-2 mb-2">
-        <div>
-          <label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'COMMON.MISC.FROM' | translate }}</label>
-          <input type="date" [(ngModel)]="customFrom" [max]="customTo || undefined"
-                 class="w-full box-border text-[11px] py-1.5 px-2 rounded-lg border border-slate-200 dark:border-slate-700
-                        bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500" />
+      <!-- Collapsed: just the chosen period + a way back to the full list. -->
+      <ng-container *ngIf="periodChosen">
+        <div class="flex items-center justify-between mb-2 px-0.5">
+          <span class="flex items-center gap-2 text-xs font-semibold text-primary-700 dark:text-primary-400">
+            <i class="pi pi-circle-fill text-[10px]"></i> {{ selectedPresetLabel | translate }}
+          </span>
+          <button type="button" (click)="changeSelection()" class="text-[11px] font-bold text-slate-400 hover:text-primary-600 dark:hover:text-primary-400">
+            {{ 'COMMON.ACTIONS.CHANGE' | translate }}
+          </button>
         </div>
-        <div>
-          <label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'COMMON.MISC.TO' | translate }}</label>
-          <input type="date" [(ngModel)]="customTo" [min]="customFrom || undefined"
-                 class="w-full box-border text-[11px] py-1.5 px-2 rounded-lg border border-slate-200 dark:border-slate-700
-                        bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500" />
-        </div>
-      </div>
 
-      <button type="button" (click)="confirmPeriodDownload()" [disabled]="!canConfirm"
-              class="btn-primary w-full py-2 text-xs gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-        <i class="pi pi-download text-xs"></i> {{ 'REPORTS.DOWNLOAD' | translate }}
-      </button>
-    </ng-container>
+        <!-- Stacked (not side-by-side) — a native date input has a browser-
+             enforced minimum width to show all its mm/dd/yyyy segments, which
+             doesn't fit two-across inside this dropdown's width without
+             overflowing the panel. -->
+        <div *ngIf="selectedPreset === 'CUSTOM'" class="space-y-2 mb-2">
+          <div>
+            <label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'COMMON.MISC.FROM' | translate }}</label>
+            <input type="date" [(ngModel)]="customFrom" [max]="customTo || undefined"
+                   class="w-full box-border text-[11px] py-1.5 px-2 rounded-lg border border-slate-200 dark:border-slate-700
+                          bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500" />
+          </div>
+          <div>
+            <label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'COMMON.MISC.TO' | translate }}</label>
+            <input type="date" [(ngModel)]="customTo" [min]="customFrom || undefined"
+                   class="w-full box-border text-[11px] py-1.5 px-2 rounded-lg border border-slate-200 dark:border-slate-700
+                          bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 outline-none focus:border-primary-500" />
+          </div>
+        </div>
+
+        <app-button [label]="'REPORTS.DOWNLOAD' | translate" icon="pi-download" variant="primary" size="sm"
+                    [fullWidth]="true" [disabled]="!canConfirm" (onClick)="confirmPeriodDownload()"></app-button>
+      </ng-container>
+    </div>
   </div>
 </div>

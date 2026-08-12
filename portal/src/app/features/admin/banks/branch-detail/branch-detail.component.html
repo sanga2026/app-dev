@@ -42,6 +42,7 @@
                            bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">
                 {{ branch.ifsc }}
               </span>
+              <app-copy-button [value]="branch.ifsc" label="IFSC"></app-copy-button>
             </div>
             <div *ngIf="branch.branchCode" class="flex items-center gap-1.5">
               <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Code</span>
@@ -49,6 +50,7 @@
                            bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded select-all">
                 {{ branch.branchCode }}
               </span>
+              <app-copy-button [value]="branch.branchCode" label="Code"></app-copy-button>
             </div>
             <div *ngIf="branch.metadata?.managerName" class="flex items-center gap-1.5">
               <i class="pi pi-user text-[10px] text-slate-400"></i>

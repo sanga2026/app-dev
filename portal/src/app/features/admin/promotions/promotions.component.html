@@ -6,9 +6,8 @@
       <p class="text-sm text-slate-400 mt-0.5">{{ 'PROMOTIONS.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['promotions', 'create']">
-      <button type="button" (click)="openDialog()" class="btn-primary px-4 py-2 text-sm gap-2 shrink-0">
-        <i class="pi pi-plus text-xs"></i> {{ 'PROMOTIONS.ADD_BTN' | translate }}
-      </button>
+      <app-button [label]="'PROMOTIONS.ADD_BTN' | translate" icon="pi-plus"
+                  customClass="shrink-0" (onClick)="openDialog()"></app-button>
     </ng-container>
   </div>
 
@@ -52,7 +51,7 @@
       <div class="text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
         <div class="flex justify-between">
           <span class="text-slate-400">{{ 'PROMOTIONS.APPLIES_TO' | translate }}</span>
-          <span class="font-bold">{{ p.applicableBillingCycles?.length ? p.applicableBillingCycles!.join(', ') : ('PROMOTIONS.ALL_CYCLES' | translate) }}</span>
+          <span class="font-bold">{{ p.applicableBillingCycles?.length ? cyclesLabel(p.applicableBillingCycles) : ('PROMOTIONS.ALL_CYCLES' | translate) }}</span>
         </div>
         <div class="flex justify-between" *ngIf="p.validFrom || p.validUntil">
           <span class="text-slate-400">{{ 'PROMOTIONS.VALID_WINDOW' | translate }}</span>
@@ -77,13 +76,11 @@
 
       <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 mt-auto">
         <ng-container *appHasPermission="['promotions', 'update']">
-          <button type="button" (click)="openDialog(p)" class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20">
-            <i class="pi pi-pencil text-sm"></i>
-          </button>
-          <button type="button" (click)="toggleActive(p)" [disabled]="p.isUpdating"
-                  class="btn-ghost btn-icon w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20">
-            <i class="pi text-sm" [class.pi-eye-slash]="p.isActive" [class.pi-eye]="!p.isActive" [class.pi-spin]="p.isUpdating" [class.pi-spinner]="p.isUpdating"></i>
-          </button>
+          <app-button icon="pi-pencil" [iconOnly]="true" size="sm" variant="ghost" [label]="'COMMON.ACTIONS.EDIT' | translate"
+                      (onClick)="openDialog(p)"></app-button>
+          <app-button [icon]="p.isActive ? 'pi-eye-slash' : 'pi-eye'" [iconOnly]="true" size="sm" variant="ghost"
+                      [label]="(p.isActive ? 'PROMOTIONS.DISABLE_TITLE' : 'PROMOTIONS.ENABLE_TITLE') | translate"
+                      [loading]="!!p.isUpdating" [disabled]="!!p.isUpdating" (onClick)="toggleActive(p)"></app-button>
         </ng-container>
       </div>
     </div>
@@ -91,10 +88,9 @@
 </div>
 
 <!-- Create / Edit Modal -->
-<p-dialog [(visible)]="showDialog" [modal]="true" appendTo="body" position="center"
-          [style]="{ width: '620px', maxWidth: '98vw' }"
-          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
-  <div *ngIf="showDialog" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-scale-in">
+<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg"
+                 [dismissible]="!saving()" contentClass="!p-0 !space-y-0 overflow-hidden">
+  <ng-container *ngIf="showDialog">
 
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
       <div class="flex items-center gap-3">
@@ -170,7 +166,7 @@
 
       <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
         <div>
-          <p class="text-sm font-bold text-slate-700 dark:text-slate-300">{{ 'PROMOTIONS.FORM.AUTO_APPLY' | translate }}</p>
+          <p class="detail-value">{{ 'PROMOTIONS.FORM.AUTO_APPLY' | translate }}</p>
           <p class="text-[11px] text-slate-400">{{ 'PROMOTIONS.FORM.AUTO_APPLY_HINT' | translate }}</p>
         </div>
         <label class="relative inline-flex items-center cursor-pointer">
@@ -195,16 +191,13 @@
       <p class="text-[11px] text-slate-400 -mt-3">{{ 'PROMOTIONS.FORM.VALIDITY_HINT' | translate }}</p>
 
       <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <button type="button" (click)="showDialog = false" class="btn-secondary px-4 py-2 text-sm">{{ 'COMMON.ACTIONS.CANCEL' | translate }}</button>
-        <button type="submit" [disabled]="saving() || form.invalid" class="btn-primary px-5 py-2 text-sm gap-2">
-          <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-          <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-          {{ (saving() ? 'COMMON.ACTIONS.SAVING' : 'PROMOTIONS.SAVE_BTN') | translate }}
-        </button>
+        <app-button variant="secondary" [label]="'COMMON.ACTIONS.CANCEL' | translate" (onClick)="showDialog = false"></app-button>
+        <app-button type="submit" icon="pi-check" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'PROMOTIONS.SAVE_BTN') | translate"
+                    [loading]="saving()" [disabled]="saving() || form.invalid"></app-button>
       </div>
     </form>
-  </div>
-</p-dialog>
+  </ng-container>
+</app-modal-shell>
 
 <app-confirm-modal
   [(visible)]="showToggleConfirm"

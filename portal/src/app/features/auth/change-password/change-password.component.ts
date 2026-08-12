@@ -7,11 +7,12 @@ import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { AuthService } from '../auth.service';
 import { AppValidators } from '../../../core/utils/app-validators.util';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-change-password',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ToastModule],
+  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ToastModule, ButtonComponent],
   templateUrl: './change-password.component.html',
 })
 export class ChangePasswordComponent {

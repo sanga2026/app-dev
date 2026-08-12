@@ -2,14 +2,12 @@
     <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
       <div>
         <h3 class="section-title">{{ (isGlobalMode ? 'BANK_ACCOUNT_PRODUCTS.TITLE_GLOBAL' : 'BANK_ACCOUNT_PRODUCTS.TITLE_BANK') | translate }}</h3>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+        <p class="page-subtitle">
           {{ (isGlobalMode ? 'BANK_ACCOUNT_PRODUCTS.SUBTITLE_GLOBAL' : 'BANK_ACCOUNT_PRODUCTS.SUBTITLE_BANK') | translate }}
         </p>
       </div>
       <ng-container *appHasPermission="['account-products', 'create']">
-        <button (click)="openCreateDialog()" class="btn-primary px-4 py-2 text-sm gap-2">
-          <i class="pi pi-plus text-xs"></i> {{ 'BANK_ACCOUNT_PRODUCTS.NEW_PRODUCT_BUTTON' | translate }}
-        </button>
+        <app-button variant="primary" icon="pi-plus" [label]="'BANK_ACCOUNT_PRODUCTS.NEW_PRODUCT_BUTTON' | translate" (onClick)="openCreateDialog()"></app-button>
       </ng-container>
     </div>
 
@@ -93,7 +91,7 @@
                 [routerLink]="productLink(p)"
                 class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
               <td>
-                <p class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ p.productName }}</p>
+                <p class="detail-value">{{ p.productName }}</p>
                 <p class="text-[11px] text-slate-400 font-mono mt-0.5">{{ p.productCode }}</p>
               </td>
               <td *ngIf="isGlobalMode" class="text-sm text-slate-500 dark:text-slate-400">
@@ -151,7 +149,7 @@
               <i class="pi pi-th-large text-primary-600 dark:text-primary-400"></i>
             </div>
             <div>
-              <h3 class="text-base font-bold text-slate-900 dark:text-white leading-none">
+              <h3 class="modal-title leading-none">
                 {{ (editing ? 'BANK_ACCOUNT_PRODUCTS.WIZARD.EDIT_TITLE' : 'BANK_ACCOUNT_PRODUCTS.WIZARD.CREATE_TITLE') | translate }}
               </h3>
               <p class="text-[11px] text-slate-400 mt-0.5">{{ 'COMMON.MISC.STEP' | translate }} {{ currentStep + 1 }} {{ 'COMMON.MISC.OF' | translate }} {{ steps.length }}</p>
@@ -232,7 +230,7 @@
               <!-- Bank scope (global "Manage Bank Products" mode only) -->
               <div *ngIf="isGlobalMode" class="rounded-2xl border border-slate-200 dark:border-slate-700
                           bg-slate-50 dark:bg-slate-800/40 p-4 space-y-3">
-                <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                <p class="field-label flex items-center gap-1.5">
                   <i class="pi pi-sitemap text-[10px]"></i> {{ 'BANK_ACCOUNT_PRODUCTS.WIZARD.PRODUCT_SCOPE_BANK' | translate }}
                 </p>
 
@@ -302,7 +300,7 @@
                           {{ b.name?.slice(0,2)?.toUpperCase() }}
                         </div>
                         <div class="flex-1 min-w-0">
-                          <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ b.name }}</p>
+                          <p class="detail-value truncate">{{ b.name }}</p>
                           <p class="text-[10px] text-slate-400 font-mono">{{ b.ifscPrefix }}</p>
                         </div>
                         <span *ngIf="b.isActive"  class="badge badge-green text-[9px]">{{ 'COMMON.ACTIVE' | translate }}</span>
@@ -491,7 +489,7 @@
               <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
                 <i class="pi pi-tag text-slate-400 shrink-0"></i>
                 <div>
-                  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.WIZARD.SYSTEM_PRODUCT_CODE_LABEL' | translate }}</p>
+                  <p class="field-label">{{ 'BANK_ACCOUNT_PRODUCTS.WIZARD.SYSTEM_PRODUCT_CODE_LABEL' | translate }}</p>
                   <p class="font-mono font-bold text-primary-600 dark:text-primary-400 text-sm mt-0.5">
                     {{ previewProductCode() }}
                   </p>
@@ -762,7 +760,7 @@
                          (change)="form.get('autoRenewalEnabled')?.setValue($any($event.target).checked)"
                          class="w-4 h-4 rounded accent-primary-600" />
                   <div>
-                    <p class="text-sm font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                    <p class="detail-value inline-flex items-center gap-1.5">
                       {{ 'ACCOUNT_PRODUCT_FIELDS.AUTO_RENEW_LABEL' | translate }}
                       <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                          [pTooltip]="'ACCOUNT_PRODUCT_FIELDS.AUTO_RENEW_TOOLTIP' | translate" tooltipPosition="top"></i>
@@ -905,7 +903,7 @@
                            (change)="form.get('seniorCitizenOnly')?.setValue($any($event.target).checked)"
                            class="w-4 h-4 rounded accent-primary-600" />
                     <div>
-                      <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'ACCOUNT_PRODUCT_FIELDS.SENIOR_CITIZENS_ONLY' | translate }}</p>
+                      <p class="detail-value">{{ 'ACCOUNT_PRODUCT_FIELDS.SENIOR_CITIZENS_ONLY' | translate }}</p>
                       <p class="text-[11px] text-slate-400">{{ 'ACCOUNT_PRODUCT_FIELDS.SENIOR_CITIZENS_ONLY_HINT' | translate }}</p>
                     </div>
                   </label>
@@ -914,7 +912,7 @@
                            (change)="form.get('nriOnly')?.setValue($any($event.target).checked)"
                            class="w-4 h-4 rounded accent-primary-600" />
                     <div>
-                      <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY' | translate }}</p>
+                      <p class="detail-value">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY' | translate }}</p>
                       <p class="text-[11px] text-slate-400">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY_HINT' | translate }}</p>
                     </div>
                   </label>
@@ -1085,10 +1083,8 @@
 
         <!-- Dialog Footer -->
         <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-slate-50/50 dark:bg-slate-800/30">
-          <button type="button" (click)="prevStep()" [disabled]="currentStep === 0"
-                  class="btn-secondary px-4 py-2 text-sm gap-1.5 disabled:opacity-40">
-            <i class="pi pi-chevron-left text-xs"></i> {{ 'COMMON.ACTIONS.BACK' | translate }}
-          </button>
+          <app-button variant="secondary" size="sm" icon="pi-chevron-left" [disabled]="currentStep === 0"
+                      [label]="'COMMON.ACTIONS.BACK' | translate" (onClick)="prevStep()"></app-button>
 
           <!-- Progress dots -->
           <div class="flex items-center gap-1.5">
@@ -1101,16 +1097,13 @@
           </div>
 
           <div class="flex items-center gap-2">
-            <button *ngIf="currentStep < steps.length - 1" type="button" (click)="nextStep()"
-                    class="btn-primary px-5 py-2 text-sm gap-1.5">
-              {{ (currentStep === steps.length - 2 ? 'BANK_ACCOUNT_PRODUCTS.WIZARD.STEPS.REVIEW' : 'COMMON.ACTIONS.NEXT') | translate }} <i class="pi pi-chevron-right text-xs"></i>
-            </button>
-            <button *ngIf="currentStep === steps.length - 1" type="button" (click)="save()"
-                    [disabled]="saving()" class="btn-primary px-5 py-2 text-sm gap-2">
-              <i *ngIf="saving()" class="pi pi-spin pi-spinner text-xs"></i>
-              <i *ngIf="!saving()" class="pi pi-check text-xs"></i>
-              {{ (saving() ? 'COMMON.SAVING' : (editing ? 'BANK_ACCOUNT_PRODUCTS.WIZARD.SAVE_CHANGES_BUTTON' : 'BANK_ACCOUNT_PRODUCTS.WIZARD.CREATE_PRODUCT_BUTTON')) | translate }}
-            </button>
+            <app-button *ngIf="currentStep < steps.length - 1" variant="primary" size="sm" icon="pi-chevron-right" iconPos="right"
+                        [label]="(currentStep === steps.length - 2 ? 'BANK_ACCOUNT_PRODUCTS.WIZARD.STEPS.REVIEW' : 'COMMON.ACTIONS.NEXT') | translate"
+                        (onClick)="nextStep()"></app-button>
+            <app-button *ngIf="currentStep === steps.length - 1" variant="primary" size="sm" icon="pi-check"
+                        [loading]="saving()" [disabled]="saving()"
+                        [label]="(saving() ? 'COMMON.SAVING' : (editing ? 'BANK_ACCOUNT_PRODUCTS.WIZARD.SAVE_CHANGES_BUTTON' : 'BANK_ACCOUNT_PRODUCTS.WIZARD.CREATE_PRODUCT_BUTTON')) | translate"
+                        (onClick)="save()"></app-button>
           </div>
         </div>
         </div><!-- end main wizard pane -->
@@ -1300,17 +1293,17 @@
                   </div>
                   <div class="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 border border-t-0 border-slate-200 dark:border-slate-700 rounded-b-2xl">
                     <div class="p-4 text-center">
-                      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.INTEREST_EARNED' | translate }}</p>
-                      <p class="text-lg font-bold text-emerald-600 mt-1">&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
+                      <p class="field-label">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.INTEREST_EARNED' | translate }}</p>
+                      <p class="stat-value text-emerald-600 mt-1">&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
                       <p class="text-[10px] text-slate-400 mt-0.5">{{ simResults.compFreqChosen ? ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.COMPOUNDING_SUFFIX' | translate: { freq: simResults.compFreq }) : ('BANK_ACCOUNT_PRODUCTS.SIMULATOR.SIMPLE_INTEREST_LABEL' | translate) }}</p>
                     </div>
                     <div class="p-4 text-center">
-                      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest inline-flex items-center gap-1">
+                      <p class="field-label inline-flex items-center gap-1">
                         {{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.EFF_ANNUAL_RATE' | translate }}
                         <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help"
                            [pTooltip]="'BANK_ACCOUNT_PRODUCTS.SIMULATOR.EFF_ANNUAL_RATE_TOOLTIP' | translate" tooltipPosition="top"></i>
                       </p>
-                      <p class="text-lg font-bold text-violet-600 mt-1">{{ (simResults.compFreqChosen ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
+                      <p class="stat-value text-violet-600 mt-1">{{ (simResults.compFreqChosen ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
                       <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.VS_NOMINAL' | translate: { rate: form.get('interestRate')?.value } }}</p>
                     </div>
                   </div>
@@ -1346,7 +1339,7 @@
                   </div>
                   <div class="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800">
                     <div class="p-5 text-center">
-                      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.IF_SIMPLE_INTEREST' | translate }}</p>
+                      <p class="field-label">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.IF_SIMPLE_INTEREST' | translate }}</p>
                       <p class="text-xl font-bold text-slate-500 mt-1">&#8377;{{ simResults.simpleInterestAmount | number:'1.0-0' }}</p>
                       <p class="text-[10px] text-slate-400 mt-1">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SIMPLE_INTEREST_NOTE' | translate }}</p>
                     </div>
@@ -1461,15 +1454,15 @@
                   </div>
                   <div class="grid grid-cols-3 divide-x divide-slate-100 bg-white dark:bg-slate-900 border border-t-0 border-slate-200 rounded-b-2xl">
                     <div class="p-4 text-center">
-                      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PRINCIPAL_LABEL' | translate }}</p>
+                      <p class="field-label">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PRINCIPAL_LABEL' | translate }}</p>
                       <p class="text-xl font-bold text-blue-600 mt-1">&#8377;{{ simAmount | number:'1.0-0' }}</p>
                     </div>
                     <div class="p-4 text-center">
-                      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.INTEREST_DAYS_LABEL' | translate: { days: simClosureDays } }}</p>
+                      <p class="field-label">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.INTEREST_DAYS_LABEL' | translate: { days: simClosureDays } }}</p>
                       <p class="text-xl font-bold text-red-600 mt-1">&#8377;{{ simResults.closureInterest | number:'1.2-2' }}</p>
                     </div>
                     <div class="p-4 text-center">
-                      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.FORECLOSURE_CHARGE_LABEL' | translate }}</p>
+                      <p class="field-label">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.FORECLOSURE_CHARGE_LABEL' | translate }}</p>
                       <p class="text-xl font-bold text-amber-600 mt-1">&#8377;{{ simResults.forecloseFee | number:'1.0-0' }}</p>
                     </div>
                   </div>
@@ -1487,14 +1480,14 @@
                         <p class="font-semibold text-amber-800">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PROCESSING_FEE_LABEL' | translate }}</p>
                         <p class="text-xs text-amber-600 mt-0.5">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.PROCESSING_FEE_NOTE' | translate }}</p>
                       </div>
-                      <p class="text-lg font-bold text-amber-700">&#8377;{{ simResults.processingFee | number:'1.0-0' }}</p>
+                      <p class="stat-value text-amber-700">&#8377;{{ simResults.processingFee | number:'1.0-0' }}</p>
                     </div>
                     <div *ngIf="simResults.shareCredit > 0" class="flex items-center justify-between border-t border-amber-200 pt-4">
                       <div>
                         <p class="font-semibold text-amber-800">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SHARE_ACCOUNT_CREDIT_LABEL' | translate }}</p>
                         <p class="text-xs text-amber-600 mt-0.5">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.SHARE_ACCOUNT_CREDIT_NOTE' | translate }}</p>
                       </div>
-                      <p class="text-lg font-bold text-amber-700">&#8377;{{ simResults.shareCredit | number:'1.0-0' }}</p>
+                      <p class="stat-value text-amber-700">&#8377;{{ simResults.shareCredit | number:'1.0-0' }}</p>
                     </div>
                     <div class="flex items-center justify-between border-t border-amber-300 pt-4">
                       <p class="font-bold text-amber-900">{{ 'BANK_ACCOUNT_PRODUCTS.SIMULATOR.NET_TO_WALLET' | translate }}</p>

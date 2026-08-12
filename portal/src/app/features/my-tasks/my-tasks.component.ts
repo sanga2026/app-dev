@@ -20,6 +20,8 @@ import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { MasterDataService } from '../../shared/services/master-data.service';
+import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 
 type TaskType = 'LOAN' | 'CUSTOMER';
 type UnifiedTab = 'PENDING' | 'DONE' | 'REJECTED';
@@ -43,7 +45,7 @@ interface FeedState { offset: number; hasMore: boolean; }
 @Component({
   selector: 'app-my-tasks',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, LoanDisburseModalComponent, RecordCountComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, LoanDisburseModalComponent, RecordCountComponent, ButtonComponent, ModalShellComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './my-tasks.component.html',
 })
@@ -192,6 +194,20 @@ export class MyTasksComponent implements OnInit, OnDestroy {
 
   public statusOf(item: any): string {
     return item.taskType === 'LOAN' ? item.status : item.kycStatus;
+  }
+
+  /** Business-friendly status label — reuses the same MY_TASKS.TABS
+   * dictionary messageBody() already translates through (PENDING/APPROVED/
+   * VERIFIED/REJECTED/DISBURSED), so the subject-list badge, the reading
+   * pane badge, and the narrative sentence all agree on one wording. */
+  public taskStatusLabel(item: any): string {
+    return this.translate.instant('MY_TASKS.TABS.' + this.statusOf(item));
+  }
+
+  /** "Loan" / "KYC" — the subject-list type badge, translated instead of
+   * hardcoded English. */
+  public taskTypeLabel(item: any): string {
+    return this.translate.instant(item.taskType === 'LOAN' ? 'MY_TASKS.TASK_TYPE_LOAN' : 'MY_TASKS.TASK_TYPE_KYC');
   }
 
   public avatarInitials(item: any): string {

@@ -6,7 +6,6 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DialogModule } from 'primeng/dialog';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
@@ -14,6 +13,8 @@ import { PromotionsService } from '../../../shared/services/promotions.service';
 import { Promotion, PromotionDiscountType, BillingCycle } from '../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-options.constant';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
 /**
  * PLATFORM PROMOTIONS CATALOG — admin management page.
@@ -35,7 +36,8 @@ import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
   standalone: true,
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    DialogModule, HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
+    HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
+    ButtonComponent, ModalShellComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -98,6 +100,14 @@ export class PromotionsComponent implements OnInit, OnDestroy {
 
   cycleLabel(c: BillingCycle): string {
     return BILLING_CYCLE_OPTIONS.find((o) => o.value === c)?.label ?? c;
+  }
+
+  /** Translated, comma-joined cycle list for a promotion card's "Applies To"
+   * row — was a raw `.join(', ')` over the MONTHLY/QUARTERLY/ANNUAL enum
+   * values themselves, unlocalized. */
+  cyclesLabel(cycles: BillingCycle[] | null | undefined): string {
+    if (!cycles?.length) return '';
+    return cycles.map((c) => this.translate.instant(this.cycleLabel(c))).join(', ');
   }
 
   isCycleSelected(c: BillingCycle): boolean {

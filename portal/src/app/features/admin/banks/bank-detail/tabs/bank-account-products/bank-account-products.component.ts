@@ -33,6 +33,7 @@ import {
 } from '../../../../../../shared/constants/account-type-options.constant';
 import { InfiniteScrollDirective } from '../../../../../../shared/directives/infinite-scroll.directive';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 
 @Component({
   selector: 'app-bank-account-products',
@@ -41,7 +42,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../../../../sha
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, RouterLink,
     DialogModule, TooltipModule, DecimalPipe, TitleCasePipe,
     HasPermissionDirective, EmptyStateComponent, LoadingSkeletonComponent, BankFilterComponent, RecordCountComponent,
-    MultiTrendChartComponent, InfiniteScrollDirective, SearchSelectComponent,
+    MultiTrendChartComponent, InfiniteScrollDirective, SearchSelectComponent, ButtonComponent,
   ],
   providers: [MessageService],
   templateUrl: './bank-account-products.component.html',
