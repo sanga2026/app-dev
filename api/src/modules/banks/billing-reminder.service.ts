@@ -1,121 +1,342 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
+import { SchedulerRegistry } from '@nestjs/schedule';
+import { CronJob } from 'cron';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { runAsPlatform } from '../../common/tenant/run-as-platform.util';
+import { randomUUID } from 'crypto';
 
 import {
   BankSubscriptionEntity,
   ReminderStage,
 } from './entities/bank-subscription.entity';
 import {
-  addBillingCycleMonths,
-  BankSubscriptionService,
-} from './bank-subscription.service';
+  BillingReminderRunEntity,
+  BillingReminderRunDetailItem,
+} from './entities/billing-reminder-run.entity';
+import { BankEntity } from './entities/bank.entity';
+import { BankSubscriptionService } from './bank-subscription.service';
+import { BranchSubscriptionEntity } from '../branches/entities/branch-subscription.entity';
+import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import { SettingType } from '../global-settings/dto/global-setting.dto';
+import {
+  JobFrequency,
+  buildCronExpression,
+  assertValidFrequency,
+} from '../../common/utils/cron-frequency.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
+
+// Fallback until a Platform Owner configures BILLING_REMINDER_LEAD_DAYS in
+// Platform Settings — matches this service's original hardcoded behavior,
+// so shipping the setting doesn't change anything for a platform that
+// never touches it.
+const DEFAULT_BILLING_REMINDER_LEAD_DAYS = 7;
+
+// Standard "dun before you cut off" grace window — reminders fire daily
+// from day 1 overdue regardless; this only delays the automatic
+// consequence (suspension) so a same-day payment-processing lag never
+// triggers it.
+const DEFAULT_BILLING_GRACE_PERIOD_DAYS = 5;
+
+// Stored as one JSON value (not separate keys) so hour/minute/isPaused/
+// frequency always read/write atomically together — mirrors
+// InterestCreditingService's SCHEDULE_SETTING_KEY convention exactly.
+const SCHEDULE_SETTING_KEY = 'BILLING_REMINDER_SCHEDULE';
+const PLATFORM_CRON_NAME = 'billing-reminder-platform';
+
+export interface BillingReminderScheduleState {
+  hour: number;
+  minute: number;
+  isPaused: boolean;
+  frequency: JobFrequency;
+}
+
+export interface BillingReminderRunResult {
+  subscriptionsChecked: number;
+  remindersSent: number;
+  errors: { id: string; message: string }[];
+}
+
+export interface BillingReminderRunFilters {
+  limit?: number;
+  offset?: number;
+  bankId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+}
 
 /**
  * DUE-DATE PAYMENT REMINDERS
  *
  * This app has no invoicing or payment-collection system — there is no
  * "mark this subscription as paid" step anywhere. What this service does
- * is narrower and honest about that: on a recurring sweep (see
- * BanksModule's setInterval wiring, same pattern as ChatModule/
- * NotificationsModule's retention sweeps), it nudges each bank's own
- * Bank Admins and Branch Managers as `nextBillingDate` approaches, then
+ * is narrower and honest about that: on a schedule, it nudges each bank's
+ * own Bank Admins and Branch Managers as `nextBillingDate` approaches, then
  * rolls the date forward once the DUE_TODAY reminder fires. That's a
  * recurring reminder cadence, not accounts-receivable bookkeeping — if a
  * real payment gateway/invoicing flow is ever built, this is the piece
  * that would need replacing with a genuine "was this paid" check.
+ *
+ * Runs on the same `SchedulerRegistry`/dynamic-`CronJob` infrastructure as
+ * `InterestCreditingService`/`DepositRenewalService` (see those services'
+ * class comments), platform-tier only — there is no bank-tier schedule here
+ * the way those two jobs have one, because this job is inherently a single
+ * platform-wide sweep across every bank's subscription in one pass; a
+ * "bank's own schedule" wouldn't mean anything different from the platform
+ * one. Unlike those two jobs (genuinely new, opt-in-only features), this
+ * job already ran unconditionally before this scheduling infrastructure
+ * existed (a plain hourly `setInterval` in `BanksModule`) — so
+ * `onModuleInit()` self-seeds an hourly default schedule the first time it
+ * finds none configured, instead of defaulting to "not scheduled," so a
+ * platform that never touches the new Schedule UI keeps exactly its old
+ * behavior.
  *
  * DRAFT banks (never deployed — see BankDeploymentStatus) are skipped:
  * they have no real banking activity yet, so a billing reminder for one
  * would be premature.
  */
 @Injectable()
-export class BillingReminderService {
+export class BillingReminderService implements OnModuleInit {
   private readonly logger = new Logger(BillingReminderService.name);
 
   constructor(
     @InjectRepository(BankSubscriptionEntity)
     private readonly subscriptionRepo: Repository<BankSubscriptionEntity>,
+    @InjectRepository(BranchSubscriptionEntity)
+    private readonly branchSubscriptionRepo: Repository<BranchSubscriptionEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
+    @InjectRepository(BillingReminderRunEntity)
+    private readonly runRepo: Repository<BillingReminderRunEntity>,
+    @InjectRepository(BankEntity)
+    private readonly bankRepo: Repository<BankEntity>,
+    @InjectRepository(BranchEntity)
+    private readonly branchRepo: Repository<BranchEntity>,
     private readonly notificationsService: NotificationsService,
     private readonly bankSubscriptionService: BankSubscriptionService,
+    private readonly globalSettings: GlobalSettingsService,
+    private readonly schedulerRegistry: SchedulerRegistry,
+    private readonly dataSource: DataSource,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
-  async sendDueReminders(): Promise<void> {
-    const subscriptions = await this.subscriptionRepo.find({
-      relations: ['bank', 'plan'],
-    });
-    const now = new Date();
-
-    for (const sub of subscriptions) {
-      try {
-        if (!sub.bank || sub.bank.deploymentStatus !== 'ACTIVE') continue;
-
-        const stage = this.determineStage(sub.nextBillingDate, now);
-        if (!stage) continue;
-
-        // Every stage fires once — except OVERDUE, which keeps nudging
-        // once per calendar day until the plan/cycle is changed (the only
-        // way this app has to "resolve" an overdue reminder today, absent
-        // a real payment-tracking flow).
-        const sentToday =
-          sub.lastReminderSentAt &&
-          this.isSameCalendarDay(sub.lastReminderSentAt, now);
-        if (stage !== 'OVERDUE' && sub.lastReminderStage === stage) continue;
-        if (stage === 'OVERDUE' && sentToday) continue;
-
-        await this.notifyManagers(sub, stage);
-
-        sub.lastReminderStage = stage;
-        sub.lastReminderSentAt = now;
-
-        if (stage === 'DUE_TODAY') {
-          sub.nextBillingDate = addBillingCycleMonths(
-            sub.nextBillingDate,
-            sub.billingCycle,
-          );
-          sub.lastReminderStage = null; // let the new cycle's T-7/T-1/DUE_TODAY sequence fire again
-
-          // Re-pick the promotion fresh for the new cycle rather than
-          // carrying the old snapshot forward — a promotion's validity
-          // window may have lapsed since the last cycle started (validity
-          // is now mandatory on every promotion, see PromotionEntity), or
-          // a better-matching one may have started since. Never re-reads
-          // the plan catalog itself here — only the discount is re-picked,
-          // using the subscription's own already-snapshotted base price
-          // (a renewal is not a plan change).
-          const promotionSnapshot =
-            await this.bankSubscriptionService.resolvePromotionSnapshot(
-              sub,
-              sub.billingCycle,
-            );
-          Object.assign(sub, promotionSnapshot);
-        }
-
-        await this.subscriptionRepo.save(sub);
-      } catch (error) {
-        // One bank's failure (e.g. a transient notify() issue) must never
-        // block the sweep from processing every other bank.
-        this.logger.error(
-          `[BILLING_REMINDER_ERROR] bank ${sub.bankId}: ${getErrorMessage(error)}`,
-        );
-      }
+  async onModuleInit() {
+    const platform = await this.getPlatformSchedule();
+    if (!platform) {
+      // System-seeded (adminId null), not a real admin action — preserves
+      // this job's pre-existing always-on hourly behavior for any platform
+      // upgrading into this migration without anyone visiting the new
+      // Schedule UI first. setPlatformSchedule() already registers the
+      // cron as a side effect, so there's nothing further to do here.
+      await this.setPlatformSchedule(0, 0, null, { frequency: 'HOURLY' });
+      return;
     }
+    if (!platform.isPaused) {
+      this.registerCron(
+        PLATFORM_CRON_NAME,
+        platform.frequency,
+        platform.hour,
+        platform.minute,
+        () => {
+          this.executeCron().catch((e: unknown) =>
+            this.logger.error(
+              `[BILLING_REMINDER_CRON_FAILED] ${getErrorMessage(e)}`,
+            ),
+          );
+        },
+      );
+    }
+  }
+
+  private async executeCron() {
+    const result = await this.run('CRON');
+    this.logger.log(
+      `[BILLING_REMINDER] checked ${result.subscriptionsChecked} subscription(s), ` +
+        `sent ${result.remindersSent} reminder(s), errors: ${result.errors.length}`,
+    );
+  }
+
+  private validateTime(hour: number, minute: number) {
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23)
+      throw new CodedBadRequestException('BILLING.HOUR_INVALID', 'hour must be 0-23.');
+    if (!Number.isInteger(minute) || minute < 0 || minute > 59)
+      throw new CodedBadRequestException('BILLING.MINUTE_INVALID', 'minute must be 0-59.');
+  }
+
+  // ───────────────── Platform-tier schedule (Platform Owner only — no bank tier) ─────────────────
+
+  async getPlatformSchedule(): Promise<BillingReminderScheduleState | null> {
+    const settings = await this.globalSettings.getAllSettings();
+    const raw = settings[SCHEDULE_SETTING_KEY];
+    if (!raw || typeof raw !== 'object') return null;
+    const { hour, minute, isPaused, frequency } = raw;
+    if (
+      !Number.isInteger(hour) ||
+      hour < 0 ||
+      hour > 23 ||
+      !Number.isInteger(minute) ||
+      minute < 0 ||
+      minute > 59
+    )
+      return null;
+    const resolvedFrequency: JobFrequency = frequency ?? 'HOURLY';
+    assertValidFrequency(resolvedFrequency);
+    return { hour, minute, isPaused: !!isPaused, frequency: resolvedFrequency };
+  }
+
+  /** `adminId: null` is reserved for the one-time system self-seed in
+   * `onModuleInit()` — every real HTTP-driven call always passes a real
+   * admin id. */
+  async setPlatformSchedule(
+    hour: number,
+    minute: number,
+    adminId: string | null,
+    params?: { frequency?: JobFrequency },
+  ): Promise<BillingReminderScheduleState> {
+    this.validateTime(hour, minute);
+    const frequency: JobFrequency = params?.frequency ?? 'HOURLY';
+    assertValidFrequency(frequency);
+    const value = JSON.stringify({ hour, minute, isPaused: false, frequency });
+    const existing = await this.globalSettings.getAllSettings();
+    if (existing[SCHEDULE_SETTING_KEY] !== undefined) {
+      await this.globalSettings.updateSetting(
+        SCHEDULE_SETTING_KEY,
+        { value, type: SettingType.JSON },
+        adminId,
+      );
+    } else {
+      await this.globalSettings.createSetting(
+        {
+          key: SCHEDULE_SETTING_KEY,
+          value,
+          type: SettingType.JSON,
+          description: 'Platform-wide billing-reminder sweep schedule.',
+        },
+        adminId,
+      );
+    }
+    this.registerCron(PLATFORM_CRON_NAME, frequency, hour, minute, () => {
+      this.executeCron().catch((e: unknown) =>
+        this.logger.error(
+          `[BILLING_REMINDER_CRON_FAILED] ${getErrorMessage(e)}`,
+        ),
+      );
+    });
+    this.logger.log(
+      `[BILLING_REMINDER] platform schedule set to ${hour}:${minute} (${frequency}) by ${adminId ?? 'system'}`,
+    );
+    return { hour, minute, isPaused: false, frequency };
+  }
+
+  async setPlatformPaused(
+    isPaused: boolean,
+    adminId: string,
+  ): Promise<BillingReminderScheduleState> {
+    const current = await this.getPlatformSchedule();
+    if (!current)
+      throw new CodedBadRequestException(
+        'BILLING.NO_SCHEDULE_TO_PAUSE',
+        'No schedule exists to pause/resume — schedule one first.',
+      );
+    const value = JSON.stringify({ ...current, isPaused });
+    await this.globalSettings.updateSetting(
+      SCHEDULE_SETTING_KEY,
+      { value, type: SettingType.JSON },
+      adminId,
+    );
+    if (isPaused) this.unregisterCron(PLATFORM_CRON_NAME);
+    else
+      this.registerCron(
+        PLATFORM_CRON_NAME,
+        current.frequency,
+        current.hour,
+        current.minute,
+        () => {
+          this.executeCron().catch((e: unknown) =>
+            this.logger.error(
+              `[BILLING_REMINDER_CRON_FAILED] ${getErrorMessage(e)}`,
+            ),
+          );
+        },
+      );
+    this.logger.log(
+      `[BILLING_REMINDER] platform schedule ${isPaused ? 'paused' : 'resumed'} by ${adminId}`,
+    );
+    return { ...current, isPaused };
+  }
+
+  async cancelPlatformSchedule(adminId: string): Promise<void> {
+    await this.globalSettings.deleteSetting(SCHEDULE_SETTING_KEY);
+    this.unregisterCron(PLATFORM_CRON_NAME);
+    this.logger.log(`[BILLING_REMINDER] platform schedule cancelled by ${adminId}`);
+  }
+
+  // ───────────────── Cron registry plumbing ─────────────────
+
+  private registerCron(
+    name: string,
+    frequency: JobFrequency,
+    hour: number,
+    minute: number,
+    handler: () => void,
+  ) {
+    this.unregisterCron(name);
+    const cronExpression = buildCronExpression(frequency, hour, minute);
+    const job = new CronJob(cronExpression, handler);
+    this.schedulerRegistry.addCronJob(name, job as any);
+    job.start();
+  }
+
+  private unregisterCron(name: string) {
+    if (this.schedulerRegistry.doesExist('cron', name)) {
+      this.schedulerRegistry.deleteCronJob(name);
+    }
+  }
+
+  /** How many days before `nextBillingDate` the first ("T_MINUS_7" —
+   * a legacy internal name, not a literal 7-day guarantee) reminder
+   * fires — Platform-Owner-configurable via Platform Settings
+   * (BILLING_REMINDER_LEAD_DAYS), falling back to the original hardcoded
+   * 7. T-1/due-today/overdue stay fixed regardless, since those are
+   * meaningful checkpoints no matter how far out the first nudge starts. */
+  private async resolveLeadDays(): Promise<number> {
+    const settings = await this.globalSettings.getAllSettings();
+    const value = Number(settings['BILLING_REMINDER_LEAD_DAYS']);
+    return Number.isFinite(value) && value >= 2
+      ? Math.floor(value)
+      : DEFAULT_BILLING_REMINDER_LEAD_DAYS;
+  }
+
+  /** How many days past `nextBillingDate` an unpaid subscription is allowed
+   * to sit before auto-suspension fires — Platform-Owner-configurable via
+   * Platform Settings (BILLING_GRACE_PERIOD_DAYS), same pattern as
+   * resolveLeadDays() above. OVERDUE reminders keep firing daily from day 1
+   * regardless (unchanged) — this only gates the automatic CONSEQUENCE,
+   * giving a same-day/short processing lag room before anything is
+   * suspended, the standard "dun before you cut off" practice. */
+  private async resolveGracePeriodDays(): Promise<number> {
+    const settings = await this.globalSettings.getAllSettings();
+    const value = Number(settings['BILLING_GRACE_PERIOD_DAYS']);
+    return Number.isFinite(value) && value >= 0
+      ? Math.floor(value)
+      : DEFAULT_BILLING_GRACE_PERIOD_DAYS;
   }
 
   private determineStage(
     nextBillingDate: Date,
     now: Date,
+    leadDays: number,
   ): ReminderStage | null {
     const daysUntilDue = this.calendarDayDiff(nextBillingDate, now);
     if (daysUntilDue < 0) return 'OVERDUE';
     if (daysUntilDue === 0) return 'DUE_TODAY';
     if (daysUntilDue === 1) return 'T_MINUS_1';
-    if (daysUntilDue === 7) return 'T_MINUS_7';
+    if (daysUntilDue === leadDays) return 'T_MINUS_7';
     return null;
   }
 
@@ -135,10 +356,96 @@ export class BillingReminderService {
     return this.calendarDayDiff(a, b) === 0;
   }
 
+  /** Suspends a bank once its subscription has been OVERDUE for longer than
+   * the configured grace period — see BankEntity.suspendedForNonPaymentAt's
+   * own doc comment for exactly what this does/doesn't undo later.
+   * Idempotent by construction (only ever called while sub.bank.isActive is
+   * still true), so a second call on an already-suspended bank is
+   * impossible from this service's own call site, but the write itself is
+   * still safe to repeat. */
+  private async suspendBankForNonPayment(bank: BankEntity, now: Date): Promise<void> {
+    bank.isActive = false;
+    bank.suspendedForNonPaymentAt = now;
+    await this.bankRepo.save(bank);
+
+    this.systemLoggingWarn(
+      `Bank '${bank.name}' automatically suspended — its subscription payment is overdue beyond the configured grace period.`,
+      bank.id,
+      null,
+    );
+
+    const managers = await this.userRepo
+      .createQueryBuilder('user')
+      .where('user.bankId = :bankId', { bankId: bank.id })
+      .andWhere('user.isActive = true')
+      .andWhere('user.branchId IS NULL')
+      .getMany();
+    for (const manager of managers) {
+      await this.notificationsService.notify(manager.id, {
+        type: 'BILLING_REMINDER',
+        title: 'Bank suspended — payment overdue',
+        message: `'${bank.name}' has been automatically suspended because its subscription payment is overdue. Contact the platform team to arrange payment and reactivate.`,
+        link: `/banks/${bank.id}?tab=subscription`,
+      });
+    }
+    this.logger.warn(`[BANK_SUSPENDED_NONPAYMENT]: bank ${bank.id} (${bank.name}) auto-suspended.`);
+  }
+
+  /** Same for a branch's own subscription (BranchBillingMode
+   * .BANK_AND_BRANCH only). */
+  private async suspendBranchForNonPayment(branch: BranchEntity, bankId: string, now: Date): Promise<void> {
+    branch.isActive = false;
+    branch.suspendedForNonPaymentAt = now;
+    await this.branchRepo.save(branch);
+
+    this.systemLoggingWarn(
+      `Branch '${branch.name}' automatically suspended — its subscription payment is overdue beyond the configured grace period.`,
+      bankId,
+      branch.id,
+    );
+
+    const managers = await this.userRepo
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
+      .where('user.isActive = true')
+      .andWhere(
+        `(
+          (user.branchId = :branchId AND (role.permissions->'hierarchy'->>'managerTier') = 'true')
+          OR (user.bankId = :bankId AND user.branchId IS NULL)
+        )`,
+        { branchId: branch.id, bankId },
+      )
+      .getMany();
+    for (const manager of managers) {
+      await this.notificationsService.notify(manager.id, {
+        type: 'BILLING_REMINDER',
+        title: 'Branch suspended — payment overdue',
+        message: `'${branch.name}' has been automatically suspended because its subscription payment is overdue. Contact the platform team to arrange payment and reactivate.`,
+        link: `/banks/${bankId}/branches/${branch.id}?tab=subscription`,
+      });
+    }
+    this.logger.warn(`[BRANCH_SUSPENDED_NONPAYMENT]: branch ${branch.id} (${branch.name}) auto-suspended.`);
+  }
+
+  private systemLoggingWarn(message: string, bankId: string | null, branchId: string | null) {
+    this.systemLogging.logError({
+      message,
+      severity: 'WARNING',
+      category: 'BUSINESS_LOGIC',
+      operation: 'BillingReminderService.suspendForNonPayment',
+      bankId,
+      branchId,
+    }).catch(() => undefined);
+  }
+
+  /** Notifies this subscription's bank's managers, returning how many
+   * actually got notified (0 = no active Bank Admin/Branch Manager to
+   * notify — logged, not an error). */
   private async notifyManagers(
     sub: BankSubscriptionEntity,
     stage: ReminderStage,
-  ): Promise<void> {
+    leadDays: number,
+  ): Promise<number> {
     // "Managers" here means bank-level staff (branchId null — Bank Admin's
     // tier) OR anyone carrying the `hierarchy.managerTier` matrix flag
     // (Branch Manager's seeded default; any bank-custom role can opt in) —
@@ -156,10 +463,10 @@ export class BillingReminderService {
       this.logger.warn(
         `[BILLING_REMINDER] bank ${sub.bankId} has no active Bank Admin/Branch Manager to notify (stage ${stage}).`,
       );
-      return;
+      return 0;
     }
 
-    const { title, message } = this.composeMessage(sub, stage);
+    const { title, message } = this.composeMessage(sub, stage, leadDays);
     for (const manager of managers) {
       await this.notificationsService.notify(manager.id, {
         type: 'BILLING_REMINDER',
@@ -168,11 +475,13 @@ export class BillingReminderService {
         link: `/banks/${sub.bankId}?tab=subscription`,
       });
     }
+    return managers.length;
   }
 
   private composeMessage(
     sub: BankSubscriptionEntity,
     stage: ReminderStage,
+    leadDays: number,
   ): { title: string; message: string } {
     const bankName = sub.bank?.name ?? 'Your institution';
     const planName = sub.plan?.name ?? 'your plan';
@@ -186,7 +495,7 @@ export class BillingReminderService {
       case 'T_MINUS_7':
         return {
           title: 'Upcoming subscription payment',
-          message: `${bankName}'s ${planName} subscription payment is due in 7 days, on ${dueDate}. Please arrange payment with the platform team ahead of the due date.`,
+          message: `${bankName}'s ${planName} subscription payment is due in ${leadDays} days, on ${dueDate}. Please arrange payment with the platform team ahead of the due date.`,
         };
       case 'T_MINUS_1':
         return {
@@ -203,6 +512,375 @@ export class BillingReminderService {
           title: 'Subscription payment overdue',
           message: `${bankName}'s ${planName} subscription payment was due on ${dueDate} and is now overdue. Please arrange payment as soon as possible.`,
         };
+    }
+  }
+
+  /** Branch-level counterpart to notifyManagers() — recipients are the
+   * UNION of this specific branch's own staff carrying the managerTier flag
+   * (e.g. its Branch Manager) AND the bank's own bank-level admins
+   * (branchId null) — "reminder for payment should be sent to both the
+   * branch and the bank admin," not just one or the other. */
+  private async notifyBranchAndBankManagers(
+    sub: BranchSubscriptionEntity,
+    stage: ReminderStage,
+    leadDays: number,
+  ): Promise<number> {
+    const managers = await this.userRepo
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
+      .where('user.isActive = true')
+      .andWhere(
+        `(
+          (user.branchId = :branchId AND (role.permissions->'hierarchy'->>'managerTier') = 'true')
+          OR (user.bankId = :bankId AND user.branchId IS NULL)
+        )`,
+        { branchId: sub.branchId, bankId: sub.bankId },
+      )
+      .getMany();
+    if (managers.length === 0) {
+      this.logger.warn(
+        `[BILLING_REMINDER] branch ${sub.branchId} has no active branch/bank staff to notify (stage ${stage}).`,
+      );
+      return 0;
+    }
+
+    const { title, message } = this.composeBranchMessage(sub, stage, leadDays);
+    for (const manager of managers) {
+      await this.notificationsService.notify(manager.id, {
+        type: 'BILLING_REMINDER',
+        title,
+        message,
+        link: `/banks/${sub.bankId}/branches/${sub.branchId}?tab=subscription`,
+      });
+    }
+    return managers.length;
+  }
+
+  private composeBranchMessage(
+    sub: BranchSubscriptionEntity,
+    stage: ReminderStage,
+    leadDays: number,
+  ): { title: string; message: string } {
+    const branchName = sub.branch?.name ?? 'This branch';
+    const planName = sub.plan?.name ?? 'its plan';
+    const dueDate = sub.nextBillingDate.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    switch (stage) {
+      case 'T_MINUS_7':
+        return {
+          title: 'Upcoming branch subscription payment',
+          message: `${branchName}'s ${planName} subscription payment is due in ${leadDays} days, on ${dueDate}. Please arrange payment ahead of the due date.`,
+        };
+      case 'T_MINUS_1':
+        return {
+          title: 'Branch subscription payment due tomorrow',
+          message: `${branchName}'s ${planName} subscription payment is due tomorrow (${dueDate}).`,
+        };
+      case 'DUE_TODAY':
+        return {
+          title: 'Branch subscription payment due today',
+          message: `${branchName}'s ${planName} subscription payment is due today (${dueDate}).`,
+        };
+      case 'OVERDUE':
+        return {
+          title: 'Branch subscription payment overdue',
+          message: `${branchName}'s ${planName} subscription payment was due on ${dueDate} and is now overdue. Please arrange payment as soon as possible.`,
+        };
+    }
+  }
+
+  /** Recent runs, most recent first, paginated and optionally filtered to a
+   * bank — backs the System Jobs monitoring page. With no bank filter,
+   * returns the platform-total row per run (not every bank's row),
+   * matching InterestCreditingService.listRuns()'s exact convention. */
+  async listRuns(
+    filters: BillingReminderRunFilters = {},
+  ): Promise<{ data: any[]; total: number }> {
+    const qb = this.runRepo
+      .createQueryBuilder('r')
+      .leftJoin(BankEntity, 'bank', 'bank.id = r.bankId')
+      .addSelect(['bank.id', 'bank.name']);
+
+    if (filters.bankId) {
+      qb.andWhere('r.bankId = :bankId', { bankId: filters.bankId });
+    } else {
+      qb.andWhere('r.bankId IS NULL');
+    }
+    if (filters.dateFrom)
+      qb.andWhere('r.runAt >= :dateFrom', { dateFrom: filters.dateFrom });
+    if (filters.dateTo)
+      qb.andWhere('r.runAt <= :dateTo', { dateTo: filters.dateTo });
+
+    qb.orderBy('r.runAt', 'DESC')
+      .limit(filters.limit ?? 20)
+      .offset(filters.offset ?? 0);
+
+    const { entities, raw } = await qb.getRawAndEntities();
+    const total = await qb.getCount();
+    const data = entities.map((e, i) => ({
+      ...e,
+      bank: raw[i]?.bank_id ? { id: raw[i].bank_id, name: raw[i].bank_name } : null,
+    }));
+    return { data, total };
+  }
+
+  /** Single run's full detail — backs the System Jobs "view details"
+   * drill-down. */
+  async getRun(id: string): Promise<BillingReminderRunEntity | null> {
+    return this.runRepo.findOne({ where: { id } });
+  }
+
+  /** Callable directly (manual trigger endpoint) as well as by the cron
+   * handler above — a schedule tick is just one caller of this. Always
+   * platform-wide (see this service's class comment for why there is no
+   * bank-scoped variant). Persists a platform-total row PLUS one row per
+   * bank that has a subscription, all sharing one runBatchId. */
+  async run(
+    triggeredBy: 'CRON' | 'MANUAL' = 'CRON',
+    triggeredByUserId: string | null = null,
+  ): Promise<BillingReminderRunResult> {
+    try {
+      // Tier B — an unscoped CRON-triggered read has no session variables
+      // set at all, so without this it silently sees zero subscriptions
+      // once RLS is enforced.
+      const subscriptions = await runAsPlatform(this.dataSource, () =>
+        this.subscriptionRepo.find({ relations: ['bank', 'plan'] }),
+      );
+      const now = new Date();
+      const leadDays = await this.resolveLeadDays();
+      const gracePeriodDays = await this.resolveGracePeriodDays();
+      const runBatchId = randomUUID();
+
+      let subscriptionsChecked = 0;
+      let remindersSent = 0;
+      const platformErrors: { id: string; message: string }[] = [];
+      const platformDetails: BillingReminderRunDetailItem[] = [];
+      const byBank = new Map<
+        string,
+        { subscriptionsChecked: number; remindersSent: number }
+      >();
+      const bankErrors = new Map<string, { id: string; message: string }[]>();
+      const bankDetails = new Map<string, BillingReminderRunDetailItem[]>();
+
+      for (const sub of subscriptions) {
+        subscriptionsChecked++;
+        if (!byBank.has(sub.bankId))
+          byBank.set(sub.bankId, { subscriptionsChecked: 0, remindersSent: 0 });
+        byBank.get(sub.bankId)!.subscriptionsChecked++;
+
+        try {
+          if (!sub.bank || sub.bank.deploymentStatus !== 'ACTIVE') continue;
+
+          const stage = this.determineStage(sub.nextBillingDate, now, leadDays);
+          if (!stage) continue;
+
+          // 🛡️ Non-payment enforcement — independent of the reminder-dedup
+          // logic below, so it still fires the day the grace threshold is
+          // crossed even if a reminder already went out today. Guarded on
+          // sub.bank.isActive so a bank already suspended (for this reason
+          // or any other) is never redundantly re-saved/re-notified every
+          // day OVERDUE keeps firing.
+          if (stage === 'OVERDUE' && sub.bank.isActive) {
+            const daysOverdue = -this.calendarDayDiff(sub.nextBillingDate, now);
+            if (daysOverdue >= gracePeriodDays) {
+              await runAsPlatform(
+                this.dataSource,
+                () => this.suspendBankForNonPayment(sub.bank, now),
+                sub.bankId,
+              );
+            }
+          }
+
+          // Every stage fires once — except OVERDUE, which keeps nudging
+          // once per calendar day until it's resolved (a real payment, or —
+          // absent one — the automatic suspension above, once past grace).
+          const sentToday =
+            sub.lastReminderSentAt &&
+            this.isSameCalendarDay(sub.lastReminderSentAt, now);
+          if (stage !== 'OVERDUE' && sub.lastReminderStage === stage) continue;
+          if (stage === 'OVERDUE' && sentToday) continue;
+
+          // notifyManagers() queries users (Tier C) — no ambient session
+          // variables under a CRON trigger, so scope it explicitly.
+          const recipientCount = await runAsPlatform(
+            this.dataSource,
+            () => this.notifyManagers(sub, stage, leadDays),
+            sub.bankId,
+          );
+          if (recipientCount > 0) {
+            remindersSent++;
+            byBank.get(sub.bankId)!.remindersSent++;
+            const item: BillingReminderRunDetailItem = {
+              bankId: sub.bankId,
+              bankName: sub.bank.name,
+              stage,
+              recipientCount,
+            };
+            platformDetails.push(item);
+            if (!bankDetails.has(sub.bankId)) bankDetails.set(sub.bankId, []);
+            bankDetails.get(sub.bankId)!.push(item);
+          }
+
+          sub.lastReminderStage = stage;
+          sub.lastReminderSentAt = now;
+
+          // 🛡️ nextBillingDate no longer auto-advances here on DUE_TODAY —
+          // it only advances on a confirmed RECURRING payment now (see
+          // BankSubscriptionService.recordPayment()). An unpaid DUE_TODAY
+          // simply rolls into OVERDUE the next day exactly like any other
+          // unpaid due date, instead of the reminder clock silently
+          // resetting itself regardless of payment.
+
+          // runAsPlatform scopes this write's RLS session variables to
+          // sub.bankId — see its own doc comment (this cron job has no
+          // HTTP request to inherit tenant context from otherwise).
+          await runAsPlatform(this.dataSource, () => this.subscriptionRepo.save(sub), sub.bankId);
+        } catch (error) {
+          // One bank's failure (e.g. a transient notify() issue) must never
+          // block the sweep from processing every other bank.
+          const message = getErrorMessage(error);
+          platformErrors.push({ id: sub.bankId, message });
+          if (!bankErrors.has(sub.bankId)) bankErrors.set(sub.bankId, []);
+          bankErrors.get(sub.bankId)!.push({ id: sub.bankId, message });
+          this.logger.error(`[BILLING_REMINDER_ERROR] bank ${sub.bankId}: ${message}`);
+        }
+      }
+
+      // ── Branch subscriptions — same sweep, folded into the SAME per-bank
+      // rows above (not a third Run-entity tier) rather than duplicated
+      // machinery. Deliberately does NOT skip branches whose parent bank is
+      // still DRAFT (unlike the bank loop's own skip above) — a bank's own
+      // deploy checklist requires at least one ACTIVE branch to exist, and
+      // a branch can only become active by paying its OWN deposit, so
+      // gating branch reminders on the bank already being deployed would
+      // create an unbreakable chicken-and-egg deadlock on every bank's
+      // very first branch. See BranchesService.getDeployChecklist()'s own
+      // comment for the same reasoning on the activation-gate side. ──
+      // Tier B — same unscoped-read gap as the bank-level find() above.
+      const branchSubscriptions = await runAsPlatform(this.dataSource, () =>
+        this.branchSubscriptionRepo.find({
+          relations: ['branch', 'branch.bank', 'plan'],
+        }),
+      );
+      for (const sub of branchSubscriptions) {
+        subscriptionsChecked++;
+        if (!byBank.has(sub.bankId))
+          byBank.set(sub.bankId, { subscriptionsChecked: 0, remindersSent: 0 });
+        byBank.get(sub.bankId)!.subscriptionsChecked++;
+
+        try {
+          if (!sub.branch) continue; // orphaned row (branch hard-deleted) — nothing to notify about
+
+          const stage = this.determineStage(sub.nextBillingDate, now, leadDays);
+          if (!stage) continue;
+
+          // 🛡️ Same non-payment enforcement as the bank loop above —
+          // deliberately unaffected by the parent bank's own deployment
+          // status (same anti-deadlock reasoning as the reminder logic
+          // itself, see this block's own comment above).
+          if (stage === 'OVERDUE' && sub.branch.isActive) {
+            const daysOverdue = -this.calendarDayDiff(sub.nextBillingDate, now);
+            if (daysOverdue >= gracePeriodDays) {
+              await runAsPlatform(
+                this.dataSource,
+                () => this.suspendBranchForNonPayment(sub.branch, sub.bankId, now),
+                sub.bankId,
+              );
+            }
+          }
+
+          const sentToday =
+            sub.lastReminderSentAt &&
+            this.isSameCalendarDay(sub.lastReminderSentAt, now);
+          if (stage !== 'OVERDUE' && sub.lastReminderStage === stage) continue;
+          if (stage === 'OVERDUE' && sentToday) continue;
+
+          // notifyBranchAndBankManagers() queries users (Tier C) — no
+          // ambient session variables under a CRON trigger.
+          const recipientCount = await runAsPlatform(
+            this.dataSource,
+            () => this.notifyBranchAndBankManagers(sub, stage, leadDays),
+            sub.bankId,
+          );
+          if (recipientCount > 0) {
+            remindersSent++;
+            byBank.get(sub.bankId)!.remindersSent++;
+            const item: BillingReminderRunDetailItem = {
+              bankId: sub.bankId,
+              bankName: sub.branch.bank?.name ?? null,
+              branchId: sub.branchId,
+              branchName: sub.branch.name,
+              stage,
+              recipientCount,
+            };
+            platformDetails.push(item);
+            if (!bankDetails.has(sub.bankId)) bankDetails.set(sub.bankId, []);
+            bankDetails.get(sub.bankId)!.push(item);
+          }
+
+          sub.lastReminderStage = stage;
+          sub.lastReminderSentAt = now;
+
+          // 🛡️ Same "advance only on confirmed payment" fix as the bank
+          // loop — see BranchSubscriptionService.recordPayment().
+
+          await runAsPlatform(this.dataSource, () => this.branchSubscriptionRepo.save(sub), sub.bankId);
+        } catch (error) {
+          const message = getErrorMessage(error);
+          platformErrors.push({ id: sub.branchId, message });
+          if (!bankErrors.has(sub.bankId)) bankErrors.set(sub.bankId, []);
+          bankErrors.get(sub.bankId)!.push({ id: sub.branchId, message });
+          this.logger.error(
+            `[BILLING_REMINDER_ERROR] branch ${sub.branchId}: ${message}`,
+          );
+        }
+      }
+
+      const rows: Partial<BillingReminderRunEntity>[] = [
+        {
+          bankId: null,
+          subscriptionsChecked,
+          remindersSent,
+          errors: platformErrors,
+          details: platformDetails,
+        },
+        ...Array.from(byBank.entries()).map(([bankId, totals]) => ({
+          bankId,
+          subscriptionsChecked: totals.subscriptionsChecked,
+          remindersSent: totals.remindersSent,
+          errors: bankErrors.get(bankId) ?? [],
+          details: bankDetails.get(bankId) ?? [],
+        })),
+      ];
+      // Mixed bankId values in one bulk insert (a platform-wide summary row
+      // plus one per bank) — platform_scope='on' alone satisfies Tier C's
+      // WITH CHECK for every row here regardless of its own bankId, so no
+      // single bankId argument is needed.
+      await runAsPlatform(this.dataSource, () =>
+        this.runRepo.save(
+          rows.map((r) =>
+            this.runRepo.create({ ...r, runBatchId, triggeredBy, triggeredByUserId }),
+          ),
+        ),
+      );
+
+      return { subscriptionsChecked, remindersSent, errors: platformErrors };
+    } catch (error) {
+      // A whole-run catastrophic failure (a query/persist step outside the
+      // per-subscription try/catch above threw). The CRON path has no HTTP
+      // request/response cycle to observe it, so it's logged directly here;
+      // the MANUAL ("Run Now") path re-throws so the caller still gets a
+      // real error response.
+      if (triggeredBy === 'CRON') {
+        this.logger.error(
+          `[BILLING_REMINDER_CRON_FAILED] run failed before completing: ${getErrorMessage(error)}`,
+        );
+      }
+      throw error;
     }
   }
 }

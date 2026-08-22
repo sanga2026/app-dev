@@ -28,6 +28,7 @@ export interface TicketAttachment {
 
 export interface Ticket {
   id: string;
+  ticketNumber: number;
   bankId: string;
   bank?: { id: string; name: string };
   branchId: string | null;

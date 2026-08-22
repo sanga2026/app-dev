@@ -216,15 +216,15 @@ export class AuthService {
 
   /* ── Permission Checks ──────────────────────────────────────────────── */
 
-  /** True when the current user's roleType is SUPER_ADMIN — informational only, does NOT bypass PBAC */
-  public isSuperAdmin(): boolean {
+  /** True when the current user's roleType is PLATFORM_OWNER — informational only, does NOT bypass PBAC */
+  public isPlatformOwner(): boolean {
     const profile = this.getUserProfile();
     const role = profile?.roleType || profile?.role || '';
-    return typeof role === 'string' && role.toUpperCase() === 'SUPER_ADMIN';
+    return typeof role === 'string' && role.toUpperCase() === 'PLATFORM_OWNER';
   }
 
   /**
-   * PBAC check — always respects the permissions matrix for ALL users including SUPER_ADMIN.
+   * PBAC check — always respects the permissions matrix for ALL users including PLATFORM_OWNER.
    *
    * Navigation visibility rule:
    *   - If navigation sub-key exists and is explicitly `false` → hidden
@@ -233,7 +233,7 @@ export class AuthService {
    *
    * Data access rule:
    *   - Checked strictly against resource.action in the matrix
-   *   - Empty matrix (no keys at all) → SUPER_ADMIN gets full access as bootstrap fallback
+   *   - Empty matrix (no keys at all) → PLATFORM_OWNER gets full access as bootstrap fallback
    */
   public hasPermission(resource: string, action: string): boolean {
     const userProfile = this.getUserProfile();
@@ -267,8 +267,8 @@ export class AuthService {
       return false;
     }
 
-    // Empty matrix fallback: only SUPER_ADMIN gets access (bootstrap / first-run)
-    return this.isSuperAdmin();
+    // Empty matrix fallback: only PLATFORM_OWNER gets access (bootstrap / first-run)
+    return this.isPlatformOwner();
   }
 
   /**

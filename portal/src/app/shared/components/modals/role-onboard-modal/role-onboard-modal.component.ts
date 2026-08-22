@@ -15,16 +15,15 @@ import { TooltipModule } from 'primeng/tooltip';
 
 import { ButtonComponent } from '../../ui/button/button.component';
 import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
+import { PermissionMatrixComponent } from '../../ui/permission-matrix/permission-matrix.component';
+import { ConfirmModalComponent } from '../confirm-modal/confirm-modal.component';
 import { AuthService } from '../../../../features/auth/auth.service';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
-import {
-  PERMISSION_RESOURCES, NAVIGATION_RESOURCES,
-  PermissionResourceDef as ResourceDef, NavResourceDef,
-} from '../../../models/role.model';
+import { PERMISSION_RESOURCES, NAVIGATION_RESOURCES, getSensitiveGrantLabels } from '../../../models/role.model';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 
 const ALL_RESOURCES = PERMISSION_RESOURCES;
-const NAV_RESOURCES: NavResourceDef[] = NAVIGATION_RESOURCES;
+const NAV_RESOURCES = NAVIGATION_RESOURCES;
 
 @Component({
   selector: 'app-role-onboard-modal',
@@ -32,6 +31,7 @@ const NAV_RESOURCES: NavResourceDef[] = NAVIGATION_RESOURCES;
   imports: [
     CommonModule, ReactiveFormsModule, TranslateModule,
     InputTextModule, TooltipModule, ButtonComponent, ModalShellComponent,
+    PermissionMatrixComponent, ConfirmModalComponent,
   ],
   templateUrl: './role-onboard-modal.component.html',
 })
@@ -59,17 +59,20 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public isSubmitting = false;
   public isEditMode   = false;
   public roleForm!: FormGroup;
+  /** Backend save error (e.g. duplicate name/slug), surfaced inline above
+   * the form in addition to the usual toast — see submitRole()'s error
+   * handler. Cleared on every new submit attempt. */
+  public serverError: string | null = null;
+  /** Set when submitRole() finds the form grants an escalation-tier
+   * permission (PermissionActionDef.sensitive) — routes through a
+   * confirmation prompt (see the modal in the template) instead of saving
+   * immediately, mirroring the backend's own privilege-escalation caution
+   * without duplicating its actual enforcement logic. */
+  public showEscalationConfirm = false;
+  public escalationLabels: string[] = [];
 
-  // Expose to template
-  public readonly allResources = ALL_RESOURCES;
-  public readonly navResources  = NAV_RESOURCES;
-
-  /** Resources grouped for the template */
-  public get resourceGroups(): string[] {
-    return [...new Set(ALL_RESOURCES.map(r => r.group))];
-  }
-  public resourcesInGroup(group: string): ResourceDef[] {
-    return ALL_RESOURCES.filter(r => r.group === group);
+  public get permissionsFormGroup(): FormGroup {
+    return this.roleForm.get('permissions') as FormGroup;
   }
 
   ngOnInit()    { this.initForm(); }
@@ -101,7 +104,7 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     // must be able to configure any resource permission for any role —
     // mirrors the backend's RolesService.canGrantAnyPermission, which
     // bypasses the same escalation check (see role-general.component.ts for
-    // the fuller rationale). Only Super Admin carries this flag by default.
+    // the fuller rationale). Only Platform Owner carries this flag by default.
     const canGrantAnyPermission = this.authService.hasPermission('roles', 'grantAny');
 
     ALL_RESOURCES.forEach(res => {
@@ -150,29 +153,31 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     }
   }
 
-  /** Grant or revoke all actions for a resource row */
-  public toggleAllActions(resourceKey: string, grant: boolean) {
-    const group = this.roleForm.get(['permissions', resourceKey]) as FormGroup;
-    if (!group) return;
-    Object.keys(group.controls).forEach(action => {
-      const ctrl = group.get(action);
-      if (ctrl && !ctrl.disabled) ctrl.setValue(grant);
-    });
-  }
-
   public closeModal() {
     this.visible = false;
     this.visibleChange.emit(false);
     this.roleForm.reset();
+    this.serverError = null;
+    this.showEscalationConfirm = false;
   }
 
   public submitRole() {
+    this.serverError = null;
     if (this.roleForm.invalid) {
       this.roleForm.markAllAsTouched();
       this.cdr.detectChanges();
       scrollToFirstInvalidField(document.body);
       return;
     }
+
+    const labels = getSensitiveGrantLabels(this.permissionsFormGroup.getRawValue(), ALL_RESOURCES);
+    if (labels.length > 0 && !this.showEscalationConfirm) {
+      this.escalationLabels = labels;
+      this.showEscalationConfirm = true;
+      return;
+    }
+
+    this.showEscalationConfirm = false;
     this.isSubmitting = true;
     const payload = this.roleForm.getRawValue(); // includes disabled controls
 
@@ -194,10 +199,11 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
         this.closeModal();
       },
       error: (err) => {
+        this.serverError = err.error?.message || this.translate.instant('PERMISSIONS.TOASTS.SAVE_FAILED');
         this.messageService.add({
           severity: 'error',
           summary: this.translate.instant('COMMON.FAILED'),
-          detail: err.error?.message || this.translate.instant('PERMISSIONS.TOASTS.SAVE_FAILED'),
+          detail: this.serverError!,
         });
       },
     });

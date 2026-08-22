@@ -8,7 +8,7 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 
 // How often to re-check the CHAT_HISTORY_RETENTION_DAYS setting and sweep —
 // a plain setInterval instead of @nestjs/schedule (avoids a new dependency
-// for one periodic job); a Super Admin changing the setting takes effect on
+// for one periodic job); a Platform Owner changing the setting takes effect on
 // the next tick rather than instantly, which is fine for a retention policy.
 const RETENTION_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 

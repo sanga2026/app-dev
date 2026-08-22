@@ -44,7 +44,7 @@ export class UsageLogEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  // Null for platform-level calls (no bank context — e.g. a Super Admin
+  // Null for platform-level calls (no bank context — e.g. a Platform Owner
   // listing all banks) — those aren't billable to any one tenant.
   @Column({ type: 'uuid', nullable: true })
   bankId: string | null;

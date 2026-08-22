@@ -60,8 +60,13 @@ export class CreateUserDto {
    * 2. SECURITY
    * ========================================================================= */
 
+  // Optional — when omitted, UsersService.createUser() generates a random
+  // password nobody ever sees and emails/texts a one-time "set your
+  // password" link instead. Kept accepting a direct value for API
+  // flexibility; no portal UI offers this field anymore.
+  @IsOptional()
   @IsBankPassword() // Enforces 8-25 chars, Upper, Lower, Number, Special
-  password: string;
+  password?: string;
 
   /* =========================================================================
    * 3. TENANCY & ROLE HIERARCHY

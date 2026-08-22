@@ -3,7 +3,7 @@
  * into exactly one pricing tier based on its PermissionAction — not its
  * resource. This is deliberate: maintaining a separate price per
  * (resource × action) combination — 17+ resources times 9 actions — would
- * be unmanageable for a Super Admin to configure and impossible for a
+ * be unmanageable for a Platform Owner to configure and impossible for a
  * tenant to reason about when choosing a plan. Three tiers is few enough
  * to explain in a sales conversation, while still reflecting real
  * backend-cost differences:

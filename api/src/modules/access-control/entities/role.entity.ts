@@ -5,7 +5,7 @@ import { BankEntity } from '../../banks/entities/bank.entity';
 // grantAny/manageSystem are 'roles'-resource-only flags: grantAny lets the holder
 // assign a permission they don't personally have (bypassing validatePrivilegeEscalation);
 // manageSystem lets the holder edit/deactivate/delete a SYSTEM role template. Both
-// replace what used to be a hardcoded Super-Admin-identity check — matrix-driven instead.
+// replace what used to be a hardcoded Platform-Owner-identity check — matrix-driven instead.
 export type PermissionAction =
   | 'read'
   | 'create'
@@ -36,7 +36,7 @@ export type NavigationVisibility = Partial<Record<string, boolean>>;
 //    instead of L4 (see RoleHierarchy.computeLevel()) — previously hardcoded
 //    to `role === 'BRANCH_MANAGER'`.
 //  - platformIdentity: this role represents a platform identity (hidden from
-//    bank-scoped role pickers) — previously a hardcoded [SUPER_ADMIN, SUPPORT]
+//    bank-scoped role pickers) — previously a hardcoded [PLATFORM_OWNER, SUPPORT]
 //    list in RolesService.
 export interface HierarchyTraits {
   managerTier?: boolean;
@@ -46,7 +46,7 @@ export interface HierarchyTraits {
 export interface PermissionMatrix {
   navigation?: NavigationVisibility;
   hierarchy?: HierarchyTraits;
-  platform?: ResourcePermissions; // Platform-owner-only actions (e.g. onboarding another Super Admin)
+  platform?: ResourcePermissions; // Platform-owner-only actions (e.g. onboarding another Platform Owner)
   banks?: ResourcePermissions;
   branches?: ResourcePermissions;
   customers?: ResourcePermissions;
@@ -69,7 +69,7 @@ export interface PermissionMatrix {
   audit?: ResourcePermissions;
   // Onboarding/managing Support-role staff accounts specifically — separate
   // from the general 'users' resource (which a Bank Admin also has, but only
-  // ever reaches their own bank's users; this gates the Super-Admin-only
+  // ever reaches their own bank's users; this gates the Platform-Owner-only
   // platform-wide Support Team screen).
   'support-team'?: ResourcePermissions;
   // agent (tickets-resource-only flag): eligible to be assigned/auto-assigned
@@ -97,7 +97,7 @@ export class RoleEntity extends BaseBankingEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
-  // NULL = Global Template (Super Admin). UUID = Bank Custom Role.
+  // NULL = Global Template (Platform Owner). UUID = Bank Custom Role.
   @Index()
   @Column({ type: 'uuid', nullable: true })
   bankId: string | null;

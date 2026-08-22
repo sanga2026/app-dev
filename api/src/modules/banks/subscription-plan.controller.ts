@@ -9,12 +9,12 @@ import {
   UseGuards,
   UseInterceptors,
   ClassSerializerInterceptor,
-  ForbiddenException,
   ParseUUIDPipe,
   ParseBoolPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -33,7 +33,7 @@ import { UpdateSubscriptionPlanDto } from './dto/update-subscription-plan.dto';
  * under /banks/:bankId) since a plan isn't owned by any one bank, it's a
  * platform-wide price list every bank subscribes AGAINST. Gated by its own
  * `subscription-plans` permission-matrix resource (05-system-roles.seed.ts,
- * SUPER_ADMIN only) rather than reusing `banks`.
+ * PLATFORM_OWNER only) rather than reusing `banks`.
  *
  * Every method ALSO explicitly asserts `TenantScope.isPlatformUser()` as
  * defense-in-depth, deliberately not trusting the permission matrix alone:
@@ -56,7 +56,8 @@ export class SubscriptionPlansController {
 
   private assertPlatform(user: UserEntity): void {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'SUBSCRIPTION_PLANS.PLATFORM_ONLY_ACCESS',
         'Only platform staff can access the subscription plan catalog.',
       );
     }

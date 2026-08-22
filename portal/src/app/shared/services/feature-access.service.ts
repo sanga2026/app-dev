@@ -17,7 +17,7 @@ export interface ControllableFeatureRow {
 
 /**
  * Thin wrapper around FeatureAccessController (api/src/modules/feature-access/)
- * — Super-Admin-only, used by the Feature Access admin page. Mirrors
+ * — Platform-Owner-only, used by the Feature Access admin page. Mirrors
  * PromotionsService/SubscriptionPlansService's exact shape.
  */
 @Injectable({ providedIn: 'root' })

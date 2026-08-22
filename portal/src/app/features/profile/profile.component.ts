@@ -22,6 +22,8 @@ import { PlatformLanguageService, PlatformLanguage } from '../../core/services/p
 import { DROPDOWN_OPTIONS } from '../../shared/constants/dropdown-options.constant';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { enumSelectOptions } from '../../shared/utils/select-options.util';
 
 /**
  * 🏛️ Production Interface for User Profile
@@ -56,7 +58,7 @@ type ProfileTab = 'profile' | 'security' | 'notifications' | 'logs' | 'sessions'
 @Component({
   selector: 'app-profile', 
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent, RecordCountComponent, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent, RecordCountComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent],
   templateUrl: './profile.component.html',
   // 🚀 PERFORMANCE: OnPush prevents UI lag when scrolling through hundreds of access logs
   changeDetection: ChangeDetectionStrategy.OnPush 
@@ -144,6 +146,12 @@ export class ProfileComponent implements OnInit, OnDestroy {
   readonly soundPresets = NOTIFICATION_SOUND_PRESETS;
   public languages: PlatformLanguage[] = [];
   public readonly countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
+  public get languageOptions(): SearchSelectOption[] {
+    return this.languages.map((l) => ({ value: l.code, label: l.nativeName }));
+  }
+  public get dashboardLayoutOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'PROFILE.LAYOUT_OPTIONS', ['standard', 'compact'], (v) => v.toUpperCase());
+  }
 
   /* =========================================================================
    * 3. LIFECYCLE HOOKS
@@ -373,12 +381,17 @@ export class ProfileComponent implements OnInit, OnDestroy {
    * detail" link) jumps straight to that person's own user detail page. */
   public navigateToPerson(u: any, event?: Event): void {
     event?.stopPropagation();
+    // Profile has no sidebar nav item of its own (see LayoutComponent's
+    // "My Profile is deliberately absent" comment), so `from: '/users'`
+    // here isn't preserving an origin — it's picking the most sensible
+    // landing section for "view this person", matching manage-users.
+    // component.ts's identical convention for the same two admin-path routes.
     if (u.branchId && u.bankId) {
-      this.router.navigate(['/banks', u.bankId, 'branches', u.branchId, 'staff', u.id]);
+      this.router.navigate(['/banks', u.bankId, 'branches', u.branchId, 'staff', u.id], { queryParams: { from: '/users' } });
     } else if (u.bankId) {
-      this.router.navigate(['/banks', u.bankId, 'users', u.id]);
+      this.router.navigate(['/banks', u.bankId, 'users', u.id], { queryParams: { from: '/users' } });
     } else {
-      this.router.navigate(['/users', u.id]);
+      this.router.navigate(['/users', u.id], { queryParams: { from: '/users' } });
     }
   }
 

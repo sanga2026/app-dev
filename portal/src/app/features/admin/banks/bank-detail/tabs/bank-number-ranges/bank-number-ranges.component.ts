@@ -18,6 +18,7 @@ import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.
 import { GlobalSettingsService } from '../../../../../../core/services/global-settings.service';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 // Every type here corresponds to an actual `getNextNumber(bankId, type)` call
 // site in the API — kept in sync manually since number-range "type" is a free
@@ -64,7 +65,7 @@ const SEQUENCE_TYPES = [...CORE_SEQUENCE_TYPES, ...ACCOUNT_TYPE_SEQUENCE_TYPES];
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     StatusBadgeComponent, EmptyStateComponent, LoadingSkeletonComponent, HasPermissionDirective,
-    ConfirmModalComponent, ButtonComponent, ModalShellComponent,
+    ConfirmModalComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
   templateUrl: './bank-number-ranges.component.html',
 })
@@ -81,6 +82,18 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
    * optional here, just locked for a bank-scoped viewer vs freely searchable
    * for a platform user creating a brand-new sequence. */
   get bankFieldLocked(): boolean { return !!this.editing || !!this.currentUserBankId; }
+
+  /** Which bank the "Auto Generate" button targets — the bank-detail tab
+   * (@Input bankId always set) or, in global mode, the logged-in Bank
+   * Admin's own bank. Was previously wired to `this.bankId` alone, which
+   * meant the button silently never showed at all for a Bank Admin who
+   * reached this same component via the standalone /number-ranges page
+   * (their most direct path via the sidebar) rather than through a
+   * specific bank's detail tab — null here for a Platform Owner, who has
+   * no single bank in mind on this page. */
+  get bootstrapTargetBankId(): string | null {
+    return this.bankId || (this.isGlobalMode ? this.currentUserBankId : null);
+  }
 
   bankScopedSubtitle = '';
 
@@ -101,7 +114,7 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
   editing: any = null;
   saveError: string | null = null;
 
-  /** The logged-in user's own bank — null for a platform user (Super Admin). */
+  /** The logged-in user's own bank — null for a platform user (Platform Owner). */
   currentUserBankId: string | null = null;
 
   // ── Bank scope picker (global mode only) ────────────────────────────────
@@ -115,6 +128,16 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
   readonly sequenceTypes = SEQUENCE_TYPES;
   readonly coreSequenceTypes = CORE_SEQUENCE_TYPES;
   readonly accountTypeSequenceTypes = ACCOUNT_TYPE_SEQUENCE_TYPES;
+  get sequenceTypeOptions(): SearchSelectOption[] {
+    return [
+      ...this.coreSequenceTypes.map((t) => ({
+        value: t.value, label: this.translate.instant(t.label), sublabel: this.translate.instant('NUMBER_RANGES.CORE_SEQUENCES'),
+      })),
+      ...this.accountTypeSequenceTypes.map((t) => ({
+        value: t.value, label: this.translate.instant(t.label), sublabel: this.translate.instant('NUMBER_RANGES.PER_ACCOUNT_TYPE_SEQUENCES'),
+      })),
+    ];
+  }
 
   form = this.fb.group({
     type:        ['', Validators.required],
@@ -188,9 +211,10 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   bootstrapDefaults() {
-    if (!this.bankId || this.bootstrapping()) return;
+    const bankId = this.bootstrapTargetBankId;
+    if (!bankId || this.bootstrapping()) return;
     this.bootstrapping.set(true);
-    this.http.post<any>('/number-ranges/bootstrap', { bankId: this.bankId })
+    this.http.post<any>('/number-ranges/bootstrap', { bankId })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.bootstrapping.set(false); this.cdr.detectChanges(); }))
       .subscribe({
         next: (res) => {

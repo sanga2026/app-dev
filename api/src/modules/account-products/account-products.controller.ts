@@ -37,7 +37,7 @@ import {
  * Global "Manage Bank Products" surface — no :bankId in the path. Lists
  * across banks (platform view) or this bank + platform templates (bank
  * view), and lets the creator optionally target a bankId in the body —
- * a Super Admin may leave it empty for a platform-level template that every
+ * a Platform Owner may leave it empty for a platform-level template that every
  * bank's branches can then reuse; a bank-scoped user is always forced onto
  * their own bank regardless of what they send (see TenantScope.resolveBankScope).
  */
@@ -160,7 +160,7 @@ export class AccountProductsController {
   @RequirePermissions('account-products', 'create')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Create an account product (Bank Admin / Super Admin)',
+    summary: 'Create an account product (Bank Admin / Platform Owner)',
   })
   create(
     @Param('bankId', ParseUUIDPipe) bankId: string,

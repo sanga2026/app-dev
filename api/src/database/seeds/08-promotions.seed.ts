@@ -11,11 +11,11 @@ import { BillingCycle } from '../../modules/banks/entities/bank-subscription.ent
  * Quarterly/Annual, baked into code). Marking them `autoApply: true` means
  * they behave exactly as before with zero migration needed for existing
  * behavior — a bank subscribing/changing to Quarterly or Annual still gets
- * the discount automatically, no code required — except now a Super Admin
+ * the discount automatically, no code required — except now a Platform Owner
  * can edit the rate, retire it, or add entirely new time-boxed/code-gated
  * campaigns from the Promotions admin screen instead of a code change.
  * Idempotent by `code`, same pattern as every other seed in this directory
- * — never overwrites a promotion a Super Admin has since edited.
+ * — never overwrites a promotion a Platform Owner has since edited.
  *
  * Validity is mandatory on every promotion now (see CreatePromotionDto) —
  * even a "standing" incentive like these two needs an explicit window, not

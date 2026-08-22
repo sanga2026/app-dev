@@ -7,7 +7,7 @@ import {
 // Lifts the values every one of these columns already held as a fixed enum
 // (see the 2026-08 dropdown audit) into the platform-managed reference-list
 // table, unchanged — a pure "day one" snapshot so existing data keeps
-// resolving exactly as before. Going forward, a Super Admin manages these
+// resolving exactly as before. Going forward, a Platform Owner manages these
 // via Reference Data, no code change needed to add/rename/deactivate one.
 // `labels` is keyed by platform-language code (see PlatformLanguageEntity) —
 // adding a 4th language later never needs a seed change, only a new label
@@ -52,6 +52,19 @@ const ENTRIES: {
   { listKey: ReferenceListKey.MARITAL_STATUS, value: 'MARRIED', labels: { en: 'Married', kn: 'ವಿವಾಹಿತ' }, displayOrder: 2 },
   { listKey: ReferenceListKey.MARITAL_STATUS, value: 'DIVORCED', labels: { en: 'Divorced', kn: 'ವಿಚ್ಛೇದಿತ' }, displayOrder: 3 },
   { listKey: ReferenceListKey.MARITAL_STATUS, value: 'WIDOWED', labels: { en: 'Widowed', kn: 'ವಿಧವೆ/ವಿಧುರ' }, displayOrder: 4 },
+
+  // --- OCCUPATION --- standard KYC occupation categories (RBI-style banking
+  // onboarding forms) — a universal attribute, not a per-bank custom field.
+  { listKey: ReferenceListKey.OCCUPATION, value: 'SALARIED', labels: { en: 'Salaried', kn: 'ಸಂಬಳ ಪಡೆಯುವ' }, displayOrder: 1 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'SELF_EMPLOYED', labels: { en: 'Self-Employed', kn: 'ಸ್ವಯಂ ಉದ್ಯೋಗಿ' }, displayOrder: 2 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'BUSINESS_OWNER', labels: { en: 'Business Owner', kn: 'ವ್ಯಾಪಾರ ಮಾಲೀಕ' }, displayOrder: 3 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'PROFESSIONAL', labels: { en: 'Professional (Doctor, CA, Lawyer, etc.)', kn: 'ವೃತ್ತಿಪರ (ವೈದ್ಯ, ಸಿಎ, ವಕೀಲ, ಇತ್ಯಾದಿ)' }, displayOrder: 4 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'FARMER', labels: { en: 'Farmer', kn: 'ರೈತ' }, displayOrder: 5 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'STUDENT', labels: { en: 'Student', kn: 'ವಿದ್ಯಾರ್ಥಿ' }, displayOrder: 6 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'HOMEMAKER', labels: { en: 'Homemaker', kn: 'ಗೃಹಿಣಿ' }, displayOrder: 7 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'RETIRED', labels: { en: 'Retired', kn: 'ನಿವೃತ್ತ' }, displayOrder: 8 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'UNEMPLOYED', labels: { en: 'Unemployed', kn: 'ನಿರುದ್ಯೋಗಿ' }, displayOrder: 9 },
+  { listKey: ReferenceListKey.OCCUPATION, value: 'OTHER', labels: { en: 'Other', kn: 'ಇತರೆ' }, displayOrder: 10, isProtected: true },
 
   // --- BRANCH_TYPE ---
   { listKey: ReferenceListKey.BRANCH_TYPE, value: 'HEAD_OFFICE', labels: { en: 'Head Office', kn: 'ಮುಖ್ಯ ಕಚೇರಿ' }, displayOrder: 1 },

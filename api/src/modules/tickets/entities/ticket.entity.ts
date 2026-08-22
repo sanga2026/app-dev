@@ -10,7 +10,7 @@ import { UserEntity } from '../../users/entities/user.entity';
 // in the 2026-08 dropdown audit), unlike TicketPriority/TicketStatus below.
 // Kept as a plain string on the column; these constants are only the
 // values the platform ships with by default, not an exhaustive set — a
-// Super Admin can add more via Reference Data without a code change.
+// Platform Owner can add more via Reference Data without a code change.
 export const DEFAULT_TICKET_CATEGORIES = [
   'TECHNICAL_ISSUE',
   'ACCOUNT_ACCESS',
@@ -51,8 +51,24 @@ export interface TicketAttachment {
  * Deliberately separate from the retail CUSTOMER-facing world: a bank's own
  * end customers never see or create these.
  */
+/** `ticketNumber` (a plain platform-wide sequence — see the
+ * AddTicketNumber migration's own doc comment) formatted the one way it's
+ * ever shown to a human: `TKT-000123`. Single source of truth so the
+ * picker, the grants table, and the tickets screen itself can never
+ * disagree on the format. */
+export function formatTicketNumber(ticketNumber: number): string {
+  return `TKT-${String(ticketNumber).padStart(6, '0')}`;
+}
+
 @Entity('support_tickets')
 export class TicketEntity extends BaseBankingEntity {
+  // Platform-wide sequence, DB-generated (see the AddTicketNumber
+  // migration) — never set by application code, always present after
+  // insert. Display via formatTicketNumber(), never the raw int.
+  @Index({ unique: true })
+  @Column({ type: 'int' })
+  ticketNumber: number;
+
   @Index()
   @Column({ type: 'uuid' })
   bankId: string;

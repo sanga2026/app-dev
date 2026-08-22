@@ -12,7 +12,7 @@ import { AuditIdentity } from '../utils/audit-identity.util';
 // would be both slower and riskier (a false match could scrub or leak the
 // wrong field). `creator`/`updater` cover every entity's audit authorship
 // (see BaseBankingEntity); the rest are entity-specific actor relations that
-// carry the same "Super Admin shouldn't leak to bank/branch viewers"
+// carry the same "Platform Owner shouldn't leak to bank/branch viewers"
 // concern: `kycVerifier` (CustomerEntity.kycVerifiedBy), `actor`/`resolver`
 // (SystemLogEntity.userId/resolvedBy — a Bank/Branch viewer can see system
 // logs scoped to their own tenant, including ones logged against a Super
@@ -34,7 +34,7 @@ const MAX_DEPTH = 6;
  * Global response transform — replaces every `creator`/`updater` field
  * anywhere in an outgoing response body with a trimmed, viewer-aware
  * AuditActor (see audit-identity.util.ts): never the raw UserEntity, and
- * never a Super Admin's identity at all when the viewer isn't platform-tier.
+ * never a Platform Owner's identity at all when the viewer isn't platform-tier.
  * Registered as APP_INTERCEPTOR in app.module.ts alongside
  * AuditInterceptor/RealtimeInterceptor/UsageMeterInterceptor — this is the
  * one of the four that actually transforms the payload (map, not tap),

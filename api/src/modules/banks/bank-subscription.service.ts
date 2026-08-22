@@ -1,11 +1,9 @@
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  HttpException,
-  InternalServerErrorException,
-  BadRequestException,
-} from '@nestjs/common';
+  CodedNotFoundException,
+  CodedInternalServerErrorException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -14,6 +12,11 @@ import {
   BillingCycle,
 } from './entities/bank-subscription.entity';
 import { SubscriptionPlanEntity } from './entities/subscription-plan.entity';
+import {
+  SubscriptionPaymentEntity,
+  SubscriptionPaymentType,
+} from './entities/subscription-payment.entity';
+import { RecordPaymentDto } from './dto/record-payment.dto';
 import { UsageLogEntity } from './entities/usage-log.entity';
 import { BankEntity } from './entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
@@ -25,10 +28,12 @@ import {
 import { PromotionsService } from './promotion.service';
 import { PromotionDiscountType } from './entities/promotion.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
 
-const BILLING_CYCLE_MONTHS: Record<BillingCycle, number> = {
+export const BILLING_CYCLE_MONTHS: Record<BillingCycle, number> = {
   [BillingCycle.MONTHLY]: 1,
   [BillingCycle.QUARTERLY]: 3,
+  [BillingCycle.HALF_YEARLY]: 6,
   [BillingCycle.ANNUAL]: 12,
 };
 
@@ -96,8 +101,16 @@ export interface PlatformBankBillingRow {
   planName: string | null;
   planCode: string | null;
   billingCycle: BillingCycle | null;
+  // Estimate only — see chargedSoFar's own field comment above (computeChargedSoFar).
   chargedSoFar: number;
+  // Estimate only — this cycle's full projected charge, not an invoice.
   projectedTotal: number;
+  // REAL money: sum of every SubscriptionPaymentEntity ever recorded for
+  // this bank (INITIAL_DEPOSIT + RECURRING, all-time, not cycle-scoped) —
+  // see getPlatformBillingOverview()'s class comment for why this is kept
+  // separate from chargedSoFar/projectedTotal rather than netted against
+  // them into a single "outstanding" figure.
+  collectedToDate: number;
   usage: UsageCounts;
 }
 
@@ -109,6 +122,18 @@ export interface PlatformBillingOverview {
   banksWithSubscription: number;
   totalChargedSoFar: number;
   totalProjectedRevenue: number;
+  // REAL money collected platform-wide, all banks, all-time — see
+  // PlatformBankBillingRow.collectedToDate's field comment.
+  totalCollected: number;
+  // Monthly Recurring Revenue run-rate — sum of every ACTIVE bank's
+  // subscribed base price, normalized to a monthly figure. Unlike
+  // chargedSoFar/projectedTotal this deliberately excludes usage-overage
+  // (which is inherently uneven month to month) — it's "what we're
+  // committed to bill every month at minimum," the standard SaaS MRR
+  // definition, and the only figure on this response that's a genuine
+  // (if forward-looking) business metric rather than either a raw estimate
+  // or a backward-looking cash total.
+  mrr: number;
   // The current page of the (optionally search-filtered) per-bank table.
   banks: PlatformBankBillingRow[];
   // How many banks match the current search (before pagination) — what
@@ -136,6 +161,8 @@ export class BankSubscriptionService {
     private readonly subscriptionRepo: Repository<BankSubscriptionEntity>,
     @InjectRepository(SubscriptionPlanEntity)
     private readonly planRepo: Repository<SubscriptionPlanEntity>,
+    @InjectRepository(SubscriptionPaymentEntity)
+    private readonly paymentRepo: Repository<SubscriptionPaymentEntity>,
     @InjectRepository(UsageLogEntity)
     private readonly usageLogRepo: Repository<UsageLogEntity>,
     @InjectRepository(BranchEntity)
@@ -151,10 +178,12 @@ export class BankSubscriptionService {
     planId: string,
   ): Promise<SubscriptionPlanEntity> {
     const plan = await this.planRepo.findOne({ where: { id: planId } });
-    if (!plan) throw new NotFoundException('Subscription plan not found.');
+    if (!plan) throw new CodedNotFoundException('SUBSCRIPTION_PLANS.NOT_FOUND', 'Subscription plan not found.');
     if (!plan.isActive)
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'BILLING.PLAN_RETIRED',
         `Plan '${plan.name}' has been retired and is no longer available for new subscriptions.`,
+        { name: plan.name },
       );
     return plan;
   }
@@ -209,6 +238,27 @@ export class BankSubscriptionService {
   }
 
   /**
+   * Cheap existence/deposit check — used exclusively by
+   * BanksService.getDeployChecklist() to enforce "a plan is mandatory, and
+   * its initial deposit must be collected, before a bank can deploy."
+   * Deliberately a narrow SELECT (no relations, no usage/charge
+   * computation) since this runs as one of several parallel checklist
+   * checks on every checklist load, not just on deploy itself.
+   */
+  async getDepositStatus(
+    bankId: string,
+  ): Promise<{ hasSubscription: boolean; depositCollected: boolean }> {
+    const subscription = await this.subscriptionRepo.findOne({
+      where: { bankId },
+      select: ['id', 'initialDepositCollectedAt'],
+    });
+    return {
+      hasSubscription: !!subscription,
+      depositCollected: !!subscription?.initialDepositCollectedAt,
+    };
+  }
+
+  /**
    * Called once, from BanksService.onboardTenant(), immediately after the
    * bank row is saved. Snapshots the catalog's current terms for the
    * chosen plan onto a dedicated row — see BankSubscriptionEntity's class
@@ -245,6 +295,18 @@ export class BankSubscriptionService {
     return this.subscriptionRepo.save(subscription);
   }
 
+  /**
+   * Compensating action for BanksService.onboardTenant() — if a LATER
+   * onboarding step (the first admin) fails after this subscription row was
+   * already created, the whole bank gets rolled back and this needs to go
+   * with it. No payments exist to clean up alongside it: createForBank()
+   * never creates one itself (see recordPayment()'s own doc comment —
+   * payment collection is always a separate, later, manual action).
+   */
+  async deleteForBank(bankId: string): Promise<void> {
+    await this.subscriptionRepo.delete({ bankId });
+  }
+
   private snapshotFields(plan: SubscriptionPlanEntity) {
     return {
       billingModel: plan.billingModel,
@@ -264,6 +326,145 @@ export class BankSubscriptionService {
   }
 
   /**
+   * Records that money was actually received from a bank — see
+   * SubscriptionPaymentEntity's class comment for why this is a manual
+   * ledger entry, not a live payment-gateway transaction. Requires a
+   * subscription to already exist (a bank must have a plan before any
+   * payment can be recorded against it — "having a plan is mandatory"
+   * applies here too, not just at deploy time).
+   *
+   * The FIRST INITIAL_DEPOSIT payment ever recorded stamps
+   * `initialDepositCollectedAt` — permanently, see that field's doc
+   * comment — which is what BanksService.getDeployChecklist() checks
+   * before allowing a bank to deploy. A RECURRING payment instead clears
+   * the reminder-stage markers, since a real payment is the obvious
+   * resolution to BillingReminderService's OVERDUE nagging (it previously
+   * had no resolution mechanism at all except changing the plan/cycle).
+   */
+  async recordPayment(
+    bankId: string,
+    dto: RecordPaymentDto,
+    requesterId: string,
+  ) {
+    try {
+      const subscription = await this.subscriptionRepo.findOne({
+        where: { bankId },
+      });
+      if (!subscription) {
+        throw new CodedBadRequestException(
+          'BILLING.NO_SUBSCRIPTION_YET',
+          'This bank has no subscription plan yet — assign a plan before recording a payment.',
+        );
+      }
+
+      const payment = this.paymentRepo.create({
+        bankId,
+        paymentType: dto.paymentType,
+        amount: dto.amount,
+        paymentDate: dto.paymentDate ? new Date(dto.paymentDate) : new Date(),
+        referenceNumber: dto.referenceNumber ?? null,
+        notes: dto.notes ?? null,
+        createdBy: requesterId,
+        updatedBy: requesterId,
+      });
+      const savedPayment = await this.paymentRepo.save(payment);
+
+      if (
+        dto.paymentType === SubscriptionPaymentType.INITIAL_DEPOSIT &&
+        !subscription.initialDepositCollectedAt
+      ) {
+        subscription.initialDepositCollectedAt = savedPayment.paymentDate;
+        subscription.updatedBy = requesterId;
+        await this.subscriptionRepo.save(subscription);
+      } else if (dto.paymentType === SubscriptionPaymentType.RECURRING) {
+        // 🛡️ nextBillingDate now ONLY advances here, on a confirmed
+        // payment — never unconditionally on the calendar date passing
+        // (BillingReminderService's DUE_TODAY reminder used to auto-roll it
+        // regardless of payment, which silently hid a bank that never paid
+        // after one cycle; see the 2026-08 deployment redesign). Advancing
+        // from the CURRENT nextBillingDate (not from today) means a late/
+        // catch-up payment while overdue still lands on the correct next
+        // cycle boundary, not "today + 1 cycle".
+        subscription.nextBillingDate = addBillingCycleMonths(
+          subscription.nextBillingDate,
+          subscription.billingCycle,
+        );
+        subscription.lastReminderStage = null;
+        subscription.lastReminderSentAt = null;
+        const promotionSnapshot = await this.resolvePromotionSnapshot(
+          subscription,
+          subscription.billingCycle,
+        );
+        Object.assign(subscription, promotionSnapshot);
+        subscription.updatedBy = requesterId;
+        await this.subscriptionRepo.save(subscription);
+
+        // 🛡️ Auto-reactivation — only if THIS mechanism caused the
+        // suspension (suspendedForNonPaymentAt set); a platform admin's own
+        // manual for-cause suspension (that column stays null) is never
+        // silently undone by an unrelated payment.
+        const bank = await this.bankRepo.findOne({ where: { id: bankId } });
+        if (bank?.suspendedForNonPaymentAt) {
+          bank.isActive = true;
+          bank.suspendedForNonPaymentAt = null;
+          bank.updatedBy = requesterId;
+          await this.bankRepo.save(bank);
+          this.logger.log(
+            `[BANK_REACTIVATED_ON_PAYMENT]: bank ${bankId} reactivated after a recurring payment resolved its arrears.`,
+          );
+        }
+      }
+
+      this.logger.log(
+        `[SUBSCRIPTION_PAYMENT_RECORDED]: bank ${bankId} — ${dto.paymentType} of ${dto.amount} by ${requesterId}`,
+      );
+
+      return {
+        success: true,
+        ...codedMessage('BILLING.PAYMENT_RECORDED', 'Payment recorded.'),
+        data: savedPayment,
+      };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(
+        `[SUBSCRIPTION_PAYMENT_ERROR]: ${getErrorMessage(error)}`,
+      );
+      throw new CodedInternalServerErrorException('BILLING.PAYMENT_RECORD_FAILED', 'Failed to record payment.');
+    }
+  }
+
+  /** Paginated payment history for a bank, most recent first — what the
+   * Subscription tab's Payment History table renders. `search` matches
+   * against the reference number and notes (the two free-text fields a
+   * platform user would actually search by), case-insensitively. */
+  async listPayments(
+    bankId: string,
+    options: { search?: string; limit?: number; offset?: number } = {},
+  ): Promise<{ payments: SubscriptionPaymentEntity[]; total: number }> {
+    const { search, limit = 10, offset = 0 } = options;
+
+    const query = this.paymentRepo
+      .createQueryBuilder('payment')
+      .leftJoinAndSelect('payment.creator', 'creator')
+      .where('payment.bankId = :bankId', { bankId });
+
+    if (search?.trim()) {
+      query.andWhere(
+        '(payment.referenceNumber ILIKE :search OR payment.notes ILIKE :search)',
+        { search: `%${search.trim()}%` },
+      );
+    }
+
+    const [payments, total] = await query
+      .orderBy('payment.paymentDate', 'DESC')
+      .take(limit)
+      .skip(offset)
+      .getManyAndCount();
+
+    return { payments, total };
+  }
+
+  /**
    * Returns the bank's current subscription terms alongside its LIVE usage
    * — this calendar month's Read/Write/Workflow-action call counts, queried
    * fresh every call straight off usage_logs, never cached — and the
@@ -277,7 +478,8 @@ export class BankSubscriptionService {
         relations: ['plan', 'creator', 'updater'],
       });
       if (!subscription) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'BILLING.NO_SUBSCRIPTION_RECORD',
           'No subscription record found for this bank. It may predate the subscription feature or was onboarded via the raw /banks create path.',
         );
       }
@@ -291,7 +493,8 @@ export class BankSubscriptionService {
       this.logger.error(
         `[SUBSCRIPTION_FETCH_ERROR]: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BILLING.SUBSCRIPTION_FETCH_FAILED',
         'Failed to load subscription details.',
       );
     }
@@ -591,7 +794,8 @@ export class BankSubscriptionService {
       where: { bankId },
     });
     if (!subscription) {
-      throw new NotFoundException(
+      throw new CodedNotFoundException(
+        'BILLING.NO_SUBSCRIPTION_RECORD',
         'No subscription record found for this bank.',
       );
     }
@@ -684,17 +888,33 @@ export class BankSubscriptionService {
   /**
    * PLATFORM-WIDE ROLLUP: every bank's current plan, live usage, and
    * charged-so-far/projected figures in one call — powers the platform
-   * Billing overview page (Super Admin/Support only, see
+   * Billing overview page (Platform Owner/Support only, see
    * BanksController.getPlatformBillingOverview()'s isPlatformUser guard).
    *
    * Deliberately NOT a loop of getForBank()/getBillingProgress() per bank
-   * (which would be N+4 queries for N banks) — instead 4 queries total
+   * (which would be N+5 queries for N banks) — instead 5 queries total
    * (all banks, all subscriptions+plans, branch counts grouped by bank,
-   * user counts grouped by bank, usage-log tier counts grouped by bank)
-   * and the per-bank charge math happens in memory off those maps. Banks
-   * that predate the subscription feature (no row yet) are still listed,
-   * flagged `hasSubscription: false`, so a platform owner can see the gap
-   * rather than have them silently vanish from the report.
+   * user counts grouped by bank, usage-log tier counts grouped by bank,
+   * payment sums grouped by bank) and the per-bank charge math happens in
+   * memory off those maps. Banks that predate the subscription feature (no
+   * row yet) are still listed, flagged `hasSubscription: false`, so a
+   * platform owner can see the gap rather than have them silently vanish
+   * from the report.
+   *
+   * IMPORTANT — chargedSoFar/projectedTotal are ESTIMATES, not real money.
+   * They're computed purely from the plan's price + live usage counts (see
+   * computeChargedSoFar()/calculateCharge()'s own doc comments) — no
+   * SubscriptionPaymentEntity row is read to produce them, so a bank can
+   * show a large "Charged So Far" here despite having never actually paid
+   * anything. `collectedToDate` (added alongside them, all-time sum of real
+   * recorded payments) is the only field on this response backed by actual
+   * money received. The two are deliberately kept side-by-side rather than
+   * netted into one "outstanding" number — chargedSoFar is scoped to the
+   * CURRENT cycle only, while collectedToDate is all-time (a payment could
+   * be last cycle's, or a same-cycle advance), so subtracting them would
+   * produce a number that LOOKS precise but isn't actually apples-to-apples;
+   * showing both real figures lets the reader draw their own conclusion
+   * instead of being handed a fabricated-precision "outstanding" figure.
    */
   async getPlatformBillingOverview(
     limit = 20,
@@ -703,7 +923,7 @@ export class BankSubscriptionService {
   ): Promise<PlatformBillingOverview> {
     const monthStart = this.monthStart();
 
-    const [banks, subscriptions, branchCounts, userCounts, tierCounts] =
+    const [banks, subscriptions, branchCounts, userCounts, tierCounts, paymentSums] =
       await Promise.all([
         this.bankRepo.find({ select: ['id', 'name', 'isActive'] }),
         this.subscriptionRepo.find({ relations: ['plan'] }),
@@ -730,6 +950,18 @@ export class BankSubscriptionService {
           .groupBy('u.bankId')
           .addGroupBy('u.action')
           .getRawMany<{ bankId: string; action: string; count: string }>(),
+        // Real money — every payment ever recorded (Record Payment), summed
+        // per bank, all-time. This is what actually backs `collectedToDate`
+        // below; branch-level payments carry the owning bankId too (see
+        // SubscriptionPaymentEntity.bankId's field comment), so a simple
+        // GROUP BY bankId already captures both bank- and branch-level
+        // collections without a separate branch-payments query.
+        this.paymentRepo
+          .createQueryBuilder('p')
+          .select('p.bankId', 'bankId')
+          .addSelect('SUM(p.amount)', 'total')
+          .groupBy('p.bankId')
+          .getRawMany<{ bankId: string; total: string }>(),
       ]);
 
     const branchCountByBank = new Map(
@@ -759,9 +991,14 @@ export class BankSubscriptionService {
     }
 
     const subscriptionByBank = new Map(subscriptions.map((s) => [s.bankId, s]));
+    const collectedByBank = new Map(
+      paymentSums.map((r) => [r.bankId, Number(r.total)]),
+    );
 
     let totalChargedSoFar = 0;
     let totalProjectedRevenue = 0;
+    let totalCollected = 0;
+    let mrr = 0;
     let banksWithSubscription = 0;
 
     const rows: PlatformBankBillingRow[] = banks.map((bank) => {
@@ -778,6 +1015,10 @@ export class BankSubscriptionService {
         workflowActions: tiers.workflowActions,
       };
 
+      const collectedToDate =
+        Math.round((collectedByBank.get(bank.id) ?? 0) * 100) / 100;
+      totalCollected += collectedToDate;
+
       const subscription = subscriptionByBank.get(bank.id);
       if (!subscription) {
         return {
@@ -790,6 +1031,7 @@ export class BankSubscriptionService {
           billingCycle: null,
           chargedSoFar: 0,
           projectedTotal: 0,
+          collectedToDate,
           usage,
         };
       }
@@ -800,6 +1042,10 @@ export class BankSubscriptionService {
         Math.round(this.computeChargedSoFar(subscription, usage) * 100) / 100;
       totalChargedSoFar += chargedSoFar;
       totalProjectedRevenue += charge.total;
+      // Only currently-active banks count toward the committed run-rate —
+      // a deactivated/draft bank's subscription isn't real recurring
+      // revenue anymore even if the row itself hasn't been deleted.
+      if (bank.isActive) mrr += Number(subscription.basePriceMonthly ?? 0);
 
       return {
         bankId: bank.id,
@@ -811,6 +1057,7 @@ export class BankSubscriptionService {
         billingCycle: subscription.billingCycle,
         chargedSoFar,
         projectedTotal: charge.total,
+        collectedToDate,
         usage,
       };
     });
@@ -834,9 +1081,61 @@ export class BankSubscriptionService {
       banksWithSubscription,
       totalChargedSoFar: Math.round(totalChargedSoFar * 100) / 100,
       totalProjectedRevenue: Math.round(totalProjectedRevenue * 100) / 100,
+      totalCollected: Math.round(totalCollected * 100) / 100,
+      mrr: Math.round(mrr * 100) / 100,
       banks: filteredRows.slice(offset, offset + limit),
       filteredTotal: filteredRows.length,
     };
+  }
+
+  /**
+   * REAL platform revenue trend — daily sum of actual recorded payments
+   * (SubscriptionPaymentEntity, all banks, both INITIAL_DEPOSIT and
+   * RECURRING) over the trailing `days` window. Unlike getPlatformBillingOverview()'s
+   * chargedSoFar/projectedTotal (plan-price estimates, static until a plan/
+   * cycle/promotion changes — see that method's class comment), this is
+   * genuinely live: it moves precisely when — and only when — platform
+   * staff record a real payment. Powers the platform dashboard's revenue
+   * chart, replacing the bank-financial breakdowns removed from that view.
+   */
+  async getPlatformRevenueTrend(
+    days = 30,
+  ): Promise<{ date: string; deposits: number; recurring: number }[]> {
+    const since = new Date();
+    since.setDate(since.getDate() - (days - 1));
+    since.setHours(0, 0, 0, 0);
+
+    const rows = await this.paymentRepo
+      .createQueryBuilder('p')
+      .select(`TO_CHAR(p.paymentDate, 'YYYY-MM-DD')`, 'date')
+      .addSelect('p.paymentType', 'paymentType')
+      .addSelect('SUM(p.amount)', 'total')
+      .where('p.paymentDate >= :since', { since })
+      .groupBy('date')
+      .addGroupBy('p.paymentType')
+      .orderBy('date', 'ASC')
+      .getRawMany<{ date: string; paymentType: string; total: string }>();
+
+    const byDate = new Map<string, { deposits: number; recurring: number }>();
+    for (const row of rows) {
+      if (!byDate.has(row.date)) byDate.set(row.date, { deposits: 0, recurring: 0 });
+      const entry = byDate.get(row.date)!;
+      const amount = Number(row.total);
+      if (row.paymentType === SubscriptionPaymentType.INITIAL_DEPOSIT) entry.deposits += amount;
+      else entry.recurring += amount;
+    }
+
+    // Zero-fill every day in the window (not just days with a payment) so
+    // the chart draws a continuous line instead of skipping gaps.
+    const points: { date: string; deposits: number; recurring: number }[] = [];
+    for (let i = 0; i < days; i++) {
+      const d = new Date(since);
+      d.setDate(d.getDate() + i);
+      const key = d.toISOString().slice(0, 10);
+      const entry = byDate.get(key) ?? { deposits: 0, recurring: 0 };
+      points.push({ date: key, ...entry });
+    }
+    return points;
   }
 
   /**
@@ -900,7 +1199,7 @@ export class BankSubscriptionService {
 
       return {
         success: true,
-        message: `Subscription plan updated to ${plan.name}.`,
+        ...codedMessage('BILLING.PLAN_CHANGED', `Subscription plan updated to ${plan.name}.`, { planName: plan.name }),
         data: saved,
       };
     } catch (error) {
@@ -908,7 +1207,8 @@ export class BankSubscriptionService {
       this.logger.error(
         `[SUBSCRIPTION_CHANGE_ERROR]: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BILLING.PLAN_CHANGE_FAILED',
         'Failed to change subscription plan.',
       );
     }

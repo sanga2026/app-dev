@@ -37,7 +37,7 @@ export interface SystemLogBreadcrumb {
  * the safety net by SystemLogExceptionFilter for anything else that would
  * otherwise just become a bare 500 with nothing recorded. bankId/branchId
  * null means a platform-wide/global event (visible to every tenant, not
- * just Super Admin) — see SystemLogsService's tenant-scoped list query.
+ * just Platform Owner) — see SystemLogsService's tenant-scoped list query.
  */
 @Entity('system_logs')
 export class SystemLogEntity {
@@ -77,7 +77,7 @@ export class SystemLogEntity {
 
   // Who was authenticated when this fired, if anyone (many system logs are
   // unauthenticated/background-job failures with no actor at all). Never
-  // shown to a bank/branch viewer if it was a Super Admin — see
+  // shown to a bank/branch viewer if it was a Platform Owner — see
   // AuditIdentityInterceptor's ACTOR_KEYS.
   @ManyToOne(() => UserEntity, { nullable: true })
   @JoinColumn({ name: 'userId' })

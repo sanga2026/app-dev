@@ -251,6 +251,11 @@ export class CurrenciesComponent implements OnInit, OnDestroy {
     return this.languages().filter((l) => !used.has(l.code));
   }
 
+  get langFormCodeOptions(): SearchSelectOption[] {
+    const source = this.langFormMode === 'edit' ? this.languages() : this.availableLanguagesToAdd();
+    return source.map((l) => ({ value: l.code, label: `${l.name} (${l.nativeName})` }));
+  }
+
   saveBasics() {
     if (!this.managingEntry) return;
     this.savingBasics.set(true);

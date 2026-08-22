@@ -2,6 +2,7 @@ import {
   Component, OnInit, OnDestroy, inject, signal, ChangeDetectorRef, ChangeDetectionStrategy,
 } from '@angular/core';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
+import { AuthService } from '../../../auth/auth.service';
 import { CommonModule, DecimalPipe, TitleCasePipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -21,6 +22,7 @@ import { RecordLockService } from '../../../../shared/services/record-lock.servi
 import { CurrenciesService } from '../../../../shared/services/currencies.service';
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../shared/components/ui/search-select/search-select.component';
+import { enumSelectOptions } from '../../../../shared/utils/select-options.util';
 import {
   ACCOUNT_TYPE_OPTIONS as ACCOUNT_TYPES,
   ACCOUNT_SUBTYPE_MAP as SUBTYPE_MAP,
@@ -55,7 +57,13 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   private currenciesService = inject(CurrenciesService);
   readonly cdr   = inject(ChangeDetectorRef);
   private recordLockService = inject(RecordLockService);
+  private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
+
+  /** Drives the persistent header's title size, matching bank-detail/
+   * branch-detail/user-detail's own compact/standard responsiveness — see
+   * AuthService.dashboardLayout$. */
+  currentLayout: string = 'standard';
 
   bankId    = '';
   productId = '';
@@ -159,6 +167,11 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
+    this.authService.dashboardLayout$?.pipe(takeUntil(this.destroy$)).subscribe((layout) => {
+      this.currentLayout = layout || 'standard';
+      this.cdr.markForCheck();
+    });
+
     // Extract route params
     let cur: any = this.route.root;
     let params: any = {};
@@ -247,6 +260,34 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
    * input, so this field visually reads as platform config. */
   get currencyOptions(): SearchSelectOption[] {
     return this.currencies.map((c) => ({ value: c.code, label: `${c.code} — ${this.resolveCurrencyLabel(c)}`, sublabel: c.symbol }));
+  }
+
+  // ── Fixed-enum options for this form's remaining app-search-select fields ──
+  get penaltyChargeTypeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS', ['NONE', 'FLAT', 'PERCENTAGE'],
+      (v) => (v === 'NONE' ? 'NONE_OPTION' : `PENALTY_TYPE.${v}`));
+  }
+  get interestRateTypeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS', ['FIXED', 'FLOATING']);
+  }
+  get interestPayoutFreqOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'AT_MATURITY']);
+  }
+  get compoundingFreqOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('ACCOUNT_PRODUCT_FIELDS.SELECT_DASH_OPTION') },
+      ...enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']),
+    ];
+  }
+  get accrualTimingModeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_OPTIONS', ['ROLLING_24H', 'CALENDAR_BOUNDARY'],
+      (v) => (v === 'ROLLING_24H' ? 'ROLLING' : 'CALENDAR'));
+  }
+  get feeTypeOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('ACCOUNT_PRODUCT_FIELDS.NONE_OPTION') },
+      ...enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS', ['FLAT', 'PERCENTAGE']),
+    ];
   }
 
   /** "PERSONAL_LOAN" -> "Personal Loan" / "DEPOSIT" -> "Deposit" — business-

@@ -4,7 +4,7 @@
   appendTo="body"
   [modal]="true"
   position="center"
-  [style]="{ width: '740px', maxWidth: '96vw' }"
+  [style]="{ width: '920px', maxWidth: '96vw' }"
   [showHeader]="false"
   [closable]="false"
   contentStyleClass="p-0 bg-transparent">
@@ -95,10 +95,8 @@
           <div class="grid grid-cols-12 gap-3">
             <div class="form-group col-span-2">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.TITLE_LABEL' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="title" [class.border-red-400]="isInvalid('title')">
-                <option value="">—</option>
-                <option *ngFor="let t of titles" [value]="t.value">{{ t.label }}</option>
-              </select>
+              <app-search-select formControlName="title" [options]="titles"
+                      [class.border-red-400]="isInvalid('title')"></app-search-select>
               <p *ngIf="isInvalid('title')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('title', 'Title') }}
               </p>
@@ -163,10 +161,15 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-3 gap-4">
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.MARRIAGE_DATE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="date" formControlName="marriageDate" />
+            </div>
+            <div class="form-group">
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.OCCUPATION_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+              <app-search-select formControlName="occupation" [options]="occupations"
+                      [placeholder]="'CUSTOMER_ONBOARD_MODAL.PERSONAL.OCCUPATION_PLACEHOLDER' | translate"></app-search-select>
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.CATEGORY_LABEL' | translate }} <span class="text-red-500">*</span></label>
@@ -201,12 +204,8 @@
             <div class="form-group">
               <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
               <div class="flex gap-2">
-                <select formControlName="phoneCode"
-                        class="w-24 flex-shrink-0 rounded-xl border border-slate-200 dark:border-slate-700
-                               bg-slate-50 dark:bg-slate-800/60 text-sm px-2 py-2.5 outline-none
-                               focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-800 dark:text-slate-100">
-                  <option *ngFor="let c of countryCodes" [value]="c.value">{{ c.label }}</option>
-                </select>
+                <app-search-select formControlName="phoneCode" [options]="countryCodes"
+                        class="w-32 flex-shrink-0"></app-search-select>
                 <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phoneNumber" placeholder="9876543210" maxlength="10"
                        [class.border-red-400]="isInvalid('phoneNumber')" />
               </div>
@@ -216,7 +215,11 @@
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.ALT_PHONE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
-              <input type="tel" formControlName="alternatePhoneNumber" placeholder="Landline/Other" maxlength="20" />
+              <input type="tel" inputmode="numeric" appDigitsOnly formControlName="alternatePhoneNumber" placeholder="Landline/Other" maxlength="15"
+                     [class.border-red-400]="isInvalid('alternatePhoneNumber')" />
+              <p *ngIf="isInvalid('alternatePhoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('alternatePhoneNumber', 'Alternate Phone') }}
+              </p>
             </div>
             <div class="form-group">
               <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
@@ -325,9 +328,9 @@
                   Format: {{ selectedDocPlaceholder }}
                 </span>
               </label>
-              <input type="text" formControlName="governmentId"
+              <input type="text" formControlName="governmentId" (input)="onGovernmentIdInput($event)"
                      [placeholder]="selectedDocPlaceholder || ('CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_PLACEHOLDER' | translate)"
-                     style="text-transform:uppercase" maxlength="50"
+                     style="text-transform:uppercase" maxlength="64"
                      [class.border-red-400]="isInvalid('governmentId')" />
               <p *ngIf="isInvalid('governmentId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
@@ -375,12 +378,7 @@
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_LABEL' | translate }}</label>
-              <select formControlName="fatcaCrsStatus">
-                <option value="PENDING">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.PENDING' | translate }}</option>
-                <option value="NOT_REPORTABLE">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.NOT_REPORTABLE' | translate }}</option>
-                <option value="REPORTABLE_US">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.REPORTABLE_US' | translate }}</option>
-                <option value="REPORTABLE_OTHER">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.REPORTABLE_OTHER' | translate }}</option>
-              </select>
+              <app-search-select formControlName="fatcaCrsStatus" [options]="fatcaCrsStatusOptions"></app-search-select>
             </div>
           </div>
 
@@ -426,10 +424,8 @@
                      [attr.min]="def.minValue" [attr.max]="def.maxValue" />
               <input *ngIf="def.dataType === 'DATE'" type="date" [formControlName]="def.fieldKey" />
 
-              <select *ngIf="def.dataType === 'SELECT'" [formControlName]="def.fieldKey">
-                <option value="">{{ 'COMMON.MISC.SELECT' | translate }}</option>
-                <option *ngFor="let opt of def.options" [value]="opt.value">{{ opt.label }}</option>
-              </select>
+              <app-search-select *ngIf="def.dataType === 'SELECT'" [formControlName]="def.fieldKey"
+                      [options]="def.options ?? []"></app-search-select>
 
               <label *ngIf="def.dataType === 'BOOLEAN'" class="flex items-center gap-2 mt-1">
                 <input type="checkbox" [formControlName]="def.fieldKey" class="w-4 h-4" />

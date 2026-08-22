@@ -1,12 +1,21 @@
 import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router, NavigationEnd } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { HeaderComponent } from '../../layout/header/header.component';
 import { ChatWidgetComponent } from '../../shared/components/chat-widget/chat-widget.component';
 import { LoginApprovalModalComponent } from '../../shared/components/login-approval-modal/login-approval-modal.component';
 import { AuthService } from '../../features/auth/auth.service';
-import { Subject, takeUntil, filter } from 'rxjs';
+import { RealtimeService } from '../../core/services/realtime.service';
+import { Subject, takeUntil, filter, interval, debounceTime } from 'rxjs';
+
+export interface ActiveSupportGrant {
+  id: string;
+  expiresAt: string;
+  bank?: { id: string; name: string };
+  branch?: { id: string; name: string } | null;
+}
 
 interface NavItem {
   label: string; route: string; icon: string;
@@ -14,7 +23,7 @@ interface NavItem {
   branchOnly?: boolean; noBranch?: boolean;
   // Bank Admin's own-bank convenience shortcuts (reuse BankDetailComponent
   // with an implicit bankId from the logged-in user, no :id route param).
-  // A platform-tier viewer (Super Admin/Support) has no "own bank" — landing
+  // A platform-tier viewer (Platform Owner/Support) has no "own bank" — landing
   // here leaves BankDetailComponent's bankId resolution empty and the page
   // renders completely blank. They already have the correct multi-tenant
   // path (Banks list -> a specific bank -> its own tabs), so hide these.
@@ -42,7 +51,19 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
+  private http = inject(HttpClient);
+  private realtimeService = inject(RealtimeService);
   private destroy$ = new Subject<void>();
+
+  // Support-access break-glass banner — only ever non-empty for a
+  // platform-tier viewer (no bankId/branchId) with a currently active
+  // SupportAccessGrant. Polled (not just fetched once) so the banner
+  // disappears within a minute of the grant expiring/being revoked, without
+  // requiring a page reload — a stale "you're being audited" banner is
+  // confusing, but a stale ABSENCE of one during an active grant would be
+  // worse (the whole point is that this is loud, not quiet).
+  activeSupportGrants: ActiveSupportGrant[] = [];
+  private readonly SUPPORT_GRANT_POLL_MS = 60_000;
 
   isSidebarCollapsed = false;
   // Off-canvas drawer state below the `md` breakpoint — separate from
@@ -101,6 +122,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // (not 'Branch') — this is the only group a branch-scoped user ever
     // sees, so a section-label divider above it would be redundant.
     { label: 'NAV.BRANCH_HOME', route: '/branch/dashboard', icon: 'pi-th-large',  group: '', resource: 'customers',  branchOnly: true },
+    // "Who do I work for" — combined bank + branch profile, one page (see
+    // BranchProfileComponent). Gated on 'branches' since both Branch
+    // Manager and Staff hold at least read on it.
+    { label: 'NAV.BRANCH_PROFILE', route: '/branch/profile', icon: 'pi-building', group: '', resource: 'branches', branchOnly: true },
     { label: 'NAV.MY_TASKS', route: '/my-tasks',         icon: 'pi-briefcase', group: '', resource: 'loans',      branchOnly: true, requiresApprover: true },
     { label: 'NAV.LOANS',    route: '/branch/loans',     icon: 'pi-file',      group: '', resource: 'loans',      branchOnly: true },
     { label: 'NAV.CUSTOMERS',route: '/branch/customers', icon: 'pi-id-card',   group: '', resource: 'customers',  branchOnly: true },
@@ -121,7 +146,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // number-range setup is one-time-or-occasional configuration, so it's
     // pushed down even though it used to lead the list.
     // Same "always empty, no approval authority" reasoning as the branchOnly
-    // My Tasks item above — Super Admin (read-only on loans) and any other
+    // My Tasks item above — Platform Owner (read-only on loans) and any other
     // noBranch-scoped non-approver never has anything routed here either;
     // they still track loans fully via Manage Loans -> loan detail.
     { label: 'NAV.MY_TASKS',   route: '/my-tasks',   icon: 'pi-briefcase',        group: 'Banking', resource: 'loans',      noBranch: true, requiresApprover: true },
@@ -133,7 +158,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.BRANCHES',   route: '/branches',   icon: 'pi-map-marker',      group: 'Banking', resource: 'branches',   noBranch: true },
     { label: 'NAV.MANAGE_BANK_PRODUCTS', route: '/account-products', icon: 'pi-th-large', group: 'Banking', resource: 'banks', noBranch: true },
     // The multi-tenant management list — only makes sense for a viewer who
-    // oversees more than one bank (Super Admin/Auditor). A Bank Admin only
+    // oversees more than one bank (Platform Owner/Auditor). A Bank Admin only
     // ever sees a single row (their own bank) in it, so it's hidden for
     // them via a dedicated `bank-management` nav key (deliberately NOT
     // `banks`, which "Manage Bank Products" above also keys off — reusing
@@ -160,12 +185,34 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.CURRENCIES',  route: '/currencies',  icon: 'pi-dollar', group: 'Admin', resource: 'currencies'  },
     { label: 'NAV.MASTER_DATA', route: '/master-data', icon: 'pi-server', group: 'Admin', resource: 'master-data' },
     { label: 'NAV.REFERENCE_DATA', route: '/reference-data', icon: 'pi-list', group: 'Admin', resource: 'master-data' },
+    { label: 'NAV.SYSTEM_MESSAGES', route: '/system-messages', icon: 'pi-comments', group: 'Admin', resource: 'messages' },
     { label: 'NAV.CUSTOM_FIELDS', route: '/custom-fields', icon: 'pi-sliders-h', group: 'Admin', resource: 'custom-fields' },
     { label: 'NAV.ROLES',       route: '/roles',       icon: 'pi-shield', group: 'Admin', resource: 'roles'       },
     { label: 'NAV.SUPPORT_TEAM', route: '/support-team', icon: 'pi-headphones', group: 'Admin', resource: 'support-team' },
     { label: 'NAV.PLATFORM_SETTINGS', route: '/platform-settings', icon: 'pi-sliders-v', group: 'Admin', resource: 'global-settings' },
     { label: 'NAV.SYSTEM_JOBS', route: '/system-jobs', icon: 'pi-cog', group: 'Admin', resource: 'system-jobs' },
     { label: 'NAV.SYSTEM_LOGS', route: '/system-logs', icon: 'pi-exclamation-triangle', group: 'Admin', resource: 'system-logs' },
+    // Self-service stuck-lock recovery — Platform Owner/Bank Admin/Branch
+    // Manager only (same 3-role visibility as System Logs above; see
+    // 05-system-roles.seed.ts's 'record-locks' matrix entries, mirrored
+    // 1:1 off 'system-logs'). No branchOnly/noBranch flag, same reasoning
+    // as System Logs: one entry, shown to whichever tiers the permission
+    // matrix actually grants it to.
+    { label: 'NAV.RECORD_LOCKS', route: '/record-locks', icon: 'pi-lock-open', group: 'Admin', resource: 'record-locks' },
+    // Support-access break-glass requests — replaces the old bank-detail
+    // "Support Access" tab with dedicated pages on both sides. Requester
+    // side (platform-only, no bankId): "New Request" is a modal launched
+    // from this page, not a separate nav item/route.
+    { label: 'NAV.MY_REQUESTS', route: '/support-access/mine', icon: 'pi-shield', group: 'Admin', resource: 'support-access', platformOnly: true },
+    // Approver side — Bank Admin's own bank-wide queue, Branch Manager's own
+    // branch-only queue. Same shared route both times (see
+    // SupportAccessQueueComponent); the permission matrix (05-system-roles
+    // seed) already gates 'support-access' to bank-/branch-level deciders
+    // only, so no separate resource key is needed the way NAV.BANK_PROFILE/
+    // NAV.BILLING needed one to avoid colliding with a platform-tier nav
+    // entry (there isn't one here to collide with).
+    { label: 'NAV.ACCESS_REQUESTS', route: '/support-access/queue', icon: 'pi-shield', group: 'Banking', resource: 'support-access', noBranch: true, bankOnly: true },
+    { label: 'NAV.ACCESS_REQUESTS', route: '/support-access/queue', icon: 'pi-shield', group: '', resource: 'support-access', branchOnly: true },
     // My Profile is deliberately absent — every role already has a profile
     // link via the header's top-right avatar pill (see header.component's
     // goToProfile()), so a sidebar entry was a redundant second path.
@@ -196,8 +243,36 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.authService.refreshPermissions()
       .pipe(takeUntil(this.destroy$))
       .subscribe({ next: () => { this.buildMenu(); this.cdr.markForCheck(); }, error: () => {} });
+
+    const user = this.authService.getUserProfile();
+    if (!user?.bankId && !user?.branchId) {
+      this.fetchActiveSupportGrants();
+      // The 60s poll stays as a fallback (covers e.g. a grant simply
+      // expiring, which nothing ever "broadcasts"), but a decider
+      // approving/denying/revoking is now pushed live too — see
+      // SupportAccessService.broadcastGrantChange()'s direct emitToUser()
+      // to the requester, which reaches this platform-scoped viewer even
+      // though they're in no bank/branch room to receive the bank-side
+      // broadcast half of that same event.
+      this.realtimeService.onResource('support-access')
+        .pipe(debounceTime(300), takeUntil(this.destroy$))
+        .subscribe(() => this.fetchActiveSupportGrants());
+      interval(this.SUPPORT_GRANT_POLL_MS)
+        .pipe(takeUntil(this.destroy$))
+        .subscribe(() => this.fetchActiveSupportGrants());
+    }
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
+
+  private fetchActiveSupportGrants() {
+    this.http.get<any>('/support-access/mine').subscribe({
+      next: (res) => {
+        this.activeSupportGrants = res.data ?? res ?? [];
+        this.cdr.markForCheck();
+      },
+      error: () => {},
+    });
+  }
 
   private syncUIState() {
     this.authService.sidebarState$.pipe(takeUntil(this.destroy$)).subscribe(s => { this.isSidebarCollapsed = s; this.cdr.markForCheck(); });
@@ -226,7 +301,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       return this.authService.hasPermission(item.resource, item.action || 'read');
     });
 
-    // Platform-tier viewer (Super Admin/Support — no bankId, no branchId):
+    // Platform-tier viewer (Platform Owner/Support — no bankId, no branchId):
     // what's actually important to them day-to-day is platform oversight
     // (system health, billing config, platform settings), not routine
     // banking operations, which they only ever touch via Banks -> a
@@ -273,15 +348,17 @@ export class LayoutComponent implements OnInit, OnDestroy {
     '/system-jobs', '/system-logs', '/billing-overview', '/platform-settings',
     '/feature-access', '/subscription-plans', '/promotions', '/roles',
     '/support-team', '/custom-fields', '/geography', '/currencies',
-    '/master-data', '/reference-data',
+    '/master-data', '/reference-data', '/system-messages',
   ];
   // Banks (the drill-in entry point) and Support Tickets (daily platform<->
-  // bank correspondence) first, then occasional admin-of-banking tasks,
-  // then the now-mostly-superseded-by-Branch-Detail cross-bank list pages.
+  // bank correspondence) first, then occasional admin-of-banking tasks, then
+  // the cross-bank list pages. `/customers`/`/accounting`/`/loans`/`/reports`/
+  // `/my-tasks` deliberately absent — the platform tier has no nav entry (or
+  // default API access) to any of these now, see NAV_PLATFORM in
+  // 05-system-roles.seed.ts.
   private static readonly PLATFORM_BANKING_PRIORITY = [
-    '/banks', '/tickets', '/users', '/account-products', '/reports',
-    '/branches', '/number-ranges', '/customers', '/accounting', '/loans',
-    '/my-tasks',
+    '/banks', '/tickets', '/users', '/account-products',
+    '/branches', '/number-ranges',
   ];
 
   toggleSidebar() { this.authService.setSidebarState(!this.isSidebarCollapsed); }

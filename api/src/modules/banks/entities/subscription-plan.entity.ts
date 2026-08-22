@@ -35,7 +35,7 @@ export enum BillingModel {
 /**
  * THE SUBSCRIPTION PLAN CATALOG
  *
- * A platform-managed (Super-Admin-only) price list — NOT a fixed enum.
+ * A platform-managed (Platform-Owner-only) price list — NOT a fixed enum.
  * Originally this app only had three hardcoded tiers (SILVER/GOLD/
  * PLATINUM); this table replaces that so the platform owner can define,
  * price, and retire as many plans as the business needs without a code

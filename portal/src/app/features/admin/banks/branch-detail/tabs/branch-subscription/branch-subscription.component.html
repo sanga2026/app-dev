@@ -1,0 +1,263 @@
+<div class="animate-fade-in-up space-y-6">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <div>
+      <h2 class="section-title">{{ 'BRANCH_DETAIL.SUBSCRIPTION.TITLE' | translate }}</h2>
+      <p class="page-subtitle">{{ 'BRANCH_DETAIL.SUBSCRIPTION.SUBTITLE' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2" *ngIf="canManage() && !isLoading && !isBankOnlyMode">
+      <app-button *ngIf="detail" variant="secondary" icon="pi-wallet"
+        [label]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT' | translate"
+        (onClick)="openRecordPaymentModal()">
+      </app-button>
+      <app-button variant="primary" icon="pi-arrow-up-right"
+        [label]="(detail ? 'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN' : 'BANK_DETAIL.SUBSCRIPTION.ASSIGN_PLAN') | translate"
+        (onClick)="openChangePlanModal()">
+      </app-button>
+    </div>
+  </div>
+
+  <div *ngIf="isLoading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div *ngFor="let _ of [1,2]" class="h-32 bg-slate-50 dark:bg-slate-800 rounded-2xl animate-pulse"></div>
+  </div>
+
+  <!-- BANK_ONLY mode — this branch will never carry its own subscription,
+       by the bank's own policy choice, not a data gap. See
+       BranchBillingMode on the backend. -->
+  <div *ngIf="!isLoading && !detail && isBankOnlyMode" class="p-8 text-center text-slate-400">
+    <i class="pi pi-info-circle text-2xl mb-2 block text-slate-300"></i>
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ 'BRANCH_DETAIL.SUBSCRIPTION.BILLING_NOT_ENABLED_TITLE' | translate }}</p>
+    <p class="text-xs mt-1 max-w-sm mx-auto">{{ 'BRANCH_DETAIL.SUBSCRIPTION.BILLING_NOT_ENABLED_BODY' | translate }}</p>
+  </div>
+
+  <div *ngIf="!isLoading && !detail && !isBankOnlyMode" class="p-8 text-center text-slate-400">
+    <i class="pi pi-credit-card text-2xl mb-2 block text-slate-300"></i>
+    <p class="text-sm">{{ 'BRANCH_DETAIL.SUBSCRIPTION.NO_SUBSCRIPTION' | translate }}</p>
+  </div>
+
+  <ng-container *ngIf="!isLoading && detail as d">
+
+    <!-- Plan + charge, side by side -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="card p-5">
+        <p class="field-label">{{ 'BANK_DETAIL.SUBSCRIPTION.CURRENT_PLAN' | translate }}</p>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="badge text-xs"
+            [ngClass]="{ 'badge-gray': d.subscription.plan.code === 'SILVER', 'badge-amber': d.subscription.plan.code === 'GOLD', 'badge-purple': d.subscription.plan.code === 'PLATINUM' }">
+            {{ d.subscription.plan.name }}
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">
+          {{ 'BANK_DETAIL.SUBSCRIPTION.SUBSCRIBED_ON' | translate }} {{ d.subscription.subscribedAt | date:'MMM dd, yyyy' }}
+          · {{ d.subscription.billingCycle | titlecase }}
+        </p>
+        <p class="text-[11px] font-semibold text-amber-500 mt-1 flex items-center gap-1">
+          <i class="pi pi-bell text-[10px]"></i>
+          {{ 'BANK_DETAIL.SUBSCRIPTION.NEXT_REMINDER' | translate }} {{ d.subscription.nextBillingDate | date:'MMM dd, yyyy' }}
+        </p>
+        <p *ngIf="depositCollected" class="text-[11px] font-semibold text-emerald-500 mt-1 flex items-center gap-1">
+          <i class="pi pi-check-circle text-[10px]"></i>
+          {{ 'BANK_DETAIL.SUBSCRIPTION.DEPOSIT_COLLECTED' | translate }} {{ d.subscription.initialDepositCollectedAt | date:'MMM dd, yyyy' }}
+        </p>
+        <p *ngIf="!depositCollected" class="text-[11px] font-semibold text-red-500 mt-1 flex items-center gap-1">
+          <i class="pi pi-exclamation-circle text-[10px]"></i>
+          {{ 'BRANCH_DETAIL.SUBSCRIPTION.DEPOSIT_PENDING' | translate }}
+        </p>
+        <p class="text-[10px] text-slate-400 mt-1 italic">
+          <i class="pi pi-info-circle text-[9px] mr-0.5"></i>{{ 'BANK_DETAIL.SUBSCRIPTION.DEPOSIT_POLICY_NOTE' | translate }}
+        </p>
+        <app-audit-trail *ngIf="d.subscription.updater" class="block mt-2" label="COMMON.UPDATED_BY" [actor]="d.subscription.updater" [date]="d.subscription.updatedAt"></app-audit-trail>
+      </div>
+
+      <div class="card p-5 border-2 border-primary-100 dark:border-primary-900/40">
+        <p class="text-[10px] font-bold text-primary-500 uppercase tracking-widest mb-1">{{ 'BRANCH_DETAIL.SUBSCRIPTION.CHARGE_PER_CYCLE' | translate }}</p>
+        <p class="stat-value text-primary-600 dark:text-primary-400">₹{{ d.charge.total | number }}
+          <span class="text-xs font-medium text-slate-400">/{{ d.charge.cycleMonths }}{{ 'BANK_DETAIL.SUBSCRIPTION.MONTH_ABBR' | translate }}</span>
+        </p>
+        <p *ngIf="d.charge.discountAmount > 0" class="text-[11px] text-emerald-500 mt-1">
+          -{{ d.charge.discountAmount | number:'1.2-2' }} · {{ d.charge.promotionName || d.charge.promotionCode }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Payment history — mirrors the bank-level tab's Payment History
+         card exactly (same search+pagination UX). Hidden in BANK_ONLY mode:
+         this branch can never have a branch-level payment by design, so an
+         always-empty table here would just be confusing, not informative. -->
+    <div class="card p-5" *ngIf="!isBankOnlyMode">
+      <div class="flex items-center justify-between gap-3 flex-wrap mb-1">
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+          <i class="pi pi-wallet text-slate-400"></i>
+          {{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_HISTORY_TITLE' | translate }}
+        </h3>
+        <div class="relative w-full sm:w-56 group">
+          <i class="pi pi-search absolute left-3 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-xs group-focus-within:text-primary-500 transition-colors"></i>
+          <input type="text" [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_SEARCH_PLACEHOLDER' | translate" (input)="onPaymentSearch($event)" [value]="paymentSearchQuery"
+                 style="padding-left: 2.25rem !important" class="w-full pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700
+                        bg-slate-50 dark:bg-slate-800 text-xs outline-none focus:border-primary-500 text-slate-900 dark:text-slate-100" />
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400 mb-4">{{ 'BRANCH_DETAIL.SUBSCRIPTION.PAYMENT_HISTORY_SUBTITLE' | translate }}</p>
+
+      <div *ngIf="isLoadingPayments" class="space-y-2">
+        <div *ngFor="let _ of [1,2]" class="h-8 bg-slate-50 dark:bg-slate-800 rounded-lg animate-pulse"></div>
+      </div>
+
+      <div *ngIf="!isLoadingPayments && paymentHistory.length === 0" class="text-center text-slate-400 text-sm py-6">
+        {{ (paymentSearchQuery ? 'BANK_DETAIL.SUBSCRIPTION.NO_PAYMENTS_MATCH' : 'BANK_DETAIL.SUBSCRIPTION.NO_PAYMENTS_YET') | translate }}
+      </div>
+
+      <ng-container *ngIf="!isLoadingPayments && paymentHistory.length > 0">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-separate border-spacing-0">
+            <thead>
+              <tr class="text-left text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_DATE' | translate }}</th>
+                <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE' | translate }}</th>
+                <th class="py-2 pr-4 font-semibold text-right whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_AMOUNT' | translate }}</th>
+                <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_REFERENCE' | translate }}</th>
+                <th class="py-2 pr-4 font-semibold">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NOTES' | translate }}</th>
+                <th class="py-2 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_RECORDED_BY' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let p of paymentHistory" class="border-b border-slate-50 dark:border-slate-800/50" [title]="'ID: ' + p.id">
+                <td class="py-2 pr-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ p.paymentDate | date:'MMM dd, yyyy, h:mm a' }}</td>
+                <td class="py-2 pr-4 whitespace-nowrap">
+                  <span class="badge text-[10px]" [class.badge-purple]="p.paymentType === 'INITIAL_DEPOSIT'" [class.badge-blue]="p.paymentType === 'RECURRING'">
+                    {{ (p.paymentType === 'INITIAL_DEPOSIT' ? 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE_DEPOSIT' : 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE_RECURRING') | translate }}
+                  </span>
+                </td>
+                <td class="py-2 pr-4 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">₹{{ p.amount | number }}</td>
+                <td class="py-2 pr-4 text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap">{{ p.referenceNumber || '—' }}</td>
+                <td class="py-2 pr-4 text-slate-500 dark:text-slate-400 max-w-[200px] truncate" [title]="p.notes || ''">{{ p.notes || '—' }}</td>
+                <td class="py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <ng-container *ngIf="p.creator as c; else noCreator">
+                    {{ c.isSystem ? ('COMMON.SYSTEM' | translate) : (c.firstName + ' ' + c.lastName) }}
+                  </ng-container>
+                  <ng-template #noCreator>&mdash;</ng-template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div *ngIf="paymentTotalPages > 1" class="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <app-button (onClick)="prevPaymentsPage()" [disabled]="paymentCurrentPage === 1"
+                      icon="pi-chevron-left" [label]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_PREV' | translate" variant="ghost" size="sm"></app-button>
+          <span class="text-[10px] text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_PAGE_OF' | translate:{ current: paymentCurrentPage, total: paymentTotalPages } }}</span>
+          <app-button (onClick)="nextPaymentsPage()" [disabled]="paymentCurrentPage >= paymentTotalPages"
+                      icon="pi-chevron-right" iconPos="right" [label]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NEXT' | translate" variant="ghost" size="sm"></app-button>
+        </div>
+      </ng-container>
+    </div>
+
+  </ng-container>
+</div>
+
+<app-confirm-modal
+  [(visible)]="showChangePlanModal"
+  [isProcessing]="isChangingPlan"
+  [title]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN_TITLE' | translate"
+  [confirmText]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN_CONFIRM' | translate"
+  [processingText]="'BANK_DETAIL.SUBSCRIPTION.CHANGING' | translate"
+  (confirm)="confirmChangePlan()">
+  <div class="space-y-3 text-left">
+    <p class="mb-1">{{ 'BRANCH_DETAIL.SUBSCRIPTION.CHANGE_PLAN_BODY' | translate }}</p>
+
+    <div *ngIf="isLoadingPlans" class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</div>
+
+    <label *ngFor="let p of availablePlans" class="flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer"
+      [class.border-primary-400]="selectedPlanId === p.id" [class.bg-primary-50]="selectedPlanId === p.id"
+      [class.dark:bg-primary-900/20]="selectedPlanId === p.id" [class.border-slate-200]="selectedPlanId !== p.id"
+      [class.dark:border-slate-700]="selectedPlanId !== p.id">
+      <span class="flex items-center gap-2">
+        <input type="radio" name="branchPlan" [value]="p.id" [checked]="selectedPlanId === p.id" (change)="selectedPlanId = p.id" />
+        <span class="detail-value">{{ p.name }}</span>
+      </span>
+      <span class="text-xs font-bold text-slate-500">₹{{ p.basePriceMonthly | number }}/mo</span>
+    </label>
+
+    <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'BANKS.FORM.BILLING_CYCLE' | translate }}</p>
+      <div class="flex gap-2">
+        <button type="button" *ngFor="let c of billingCycles" (click)="selectedBillingCycle = c.value"
+                class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border-2 transition-all"
+                [class.border-primary-500]="selectedBillingCycle === c.value" [class.bg-primary-50]="selectedBillingCycle === c.value"
+                [class.dark:bg-primary-900/20]="selectedBillingCycle === c.value" [class.text-primary-700]="selectedBillingCycle === c.value"
+                [class.dark:text-primary-300]="selectedBillingCycle === c.value" [class.border-slate-200]="selectedBillingCycle !== c.value"
+                [class.dark:border-slate-700]="selectedBillingCycle !== c.value" [class.text-slate-500]="selectedBillingCycle !== c.value">
+          {{ c.label | translate }}
+        </button>
+      </div>
+    </div>
+
+    <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'BANK_DETAIL.SUBSCRIPTION.PROMO_CODE' | translate }}</p>
+      <input type="text" [(ngModel)]="promoCodeInput" [ngModelOptions]="{standalone:true}"
+             [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PROMO_CODE_PLACEHOLDER' | translate" style="text-transform:uppercase" />
+      <p class="text-[10px] text-slate-400 mt-1">{{ 'BANK_DETAIL.SUBSCRIPTION.PROMO_CODE_HINT' | translate }}</p>
+    </div>
+  </div>
+</app-confirm-modal>
+
+<app-confirm-modal
+  [(visible)]="showRecordPaymentModal"
+  [isProcessing]="isRecordingPayment"
+  [title]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT_TITLE' | translate"
+  [confirmText]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT_CONFIRM' | translate"
+  [processingText]="'BANK_DETAIL.SUBSCRIPTION.RECORDING' | translate"
+  (confirm)="confirmRecordPayment()">
+  <div class="space-y-3 text-left">
+    <div>
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE' | translate }}</p>
+      <div class="flex gap-2">
+        <button type="button" (click)="recordPaymentType = 'INITIAL_DEPOSIT'"
+                class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border-2 transition-all"
+                [class.border-primary-500]="recordPaymentType === 'INITIAL_DEPOSIT'" [class.bg-primary-50]="recordPaymentType === 'INITIAL_DEPOSIT'"
+                [class.dark:bg-primary-900/20]="recordPaymentType === 'INITIAL_DEPOSIT'" [class.text-primary-700]="recordPaymentType === 'INITIAL_DEPOSIT'"
+                [class.dark:text-primary-300]="recordPaymentType === 'INITIAL_DEPOSIT'" [class.border-slate-200]="recordPaymentType !== 'INITIAL_DEPOSIT'"
+                [class.dark:border-slate-700]="recordPaymentType !== 'INITIAL_DEPOSIT'" [class.text-slate-500]="recordPaymentType !== 'INITIAL_DEPOSIT'">
+          {{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE_DEPOSIT' | translate }}
+        </button>
+        <button type="button" (click)="recordPaymentType = 'RECURRING'"
+                class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border-2 transition-all"
+                [class.border-primary-500]="recordPaymentType === 'RECURRING'" [class.bg-primary-50]="recordPaymentType === 'RECURRING'"
+                [class.dark:bg-primary-900/20]="recordPaymentType === 'RECURRING'" [class.text-primary-700]="recordPaymentType === 'RECURRING'"
+                [class.dark:text-primary-300]="recordPaymentType === 'RECURRING'" [class.border-slate-200]="recordPaymentType !== 'RECURRING'"
+                [class.dark:border-slate-700]="recordPaymentType !== 'RECURRING'" [class.text-slate-500]="recordPaymentType !== 'RECURRING'">
+          {{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE_RECURRING' | translate }}
+        </button>
+      </div>
+      <p *ngIf="recordPaymentType === 'INITIAL_DEPOSIT' && depositCollected" class="text-[10px] text-amber-500 mt-1.5">
+        {{ 'BRANCH_DETAIL.SUBSCRIPTION.DEPOSIT_ALREADY_COLLECTED_HINT' | translate }}
+      </p>
+      <p *ngIf="recordPaymentType === 'INITIAL_DEPOSIT' && !depositCollected" class="text-[10px] text-slate-400 mt-1.5">
+        <i class="pi pi-info-circle text-[9px] mr-0.5"></i>{{ 'BANK_DETAIL.SUBSCRIPTION.DEPOSIT_POLICY_NOTE' | translate }}
+      </p>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_AMOUNT' | translate }}</label>
+      <input type="number" min="0.01" step="0.01" [(ngModel)]="recordPaymentAmount" [ngModelOptions]="{standalone:true}"
+             [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_AMOUNT_PLACEHOLDER' | translate" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_DATE' | translate }}</label>
+      <input type="date" [(ngModel)]="recordPaymentDate" [ngModelOptions]="{standalone:true}" [max]="today" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_REFERENCE' | translate }}</label>
+      <input type="text" [(ngModel)]="recordPaymentReference" [ngModelOptions]="{standalone:true}"
+             [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_REFERENCE_PLACEHOLDER' | translate" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NOTES' | translate }}</label>
+      <textarea rows="2" [(ngModel)]="recordPaymentNotes" [ngModelOptions]="{standalone:true}"
+                [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NOTES_PLACEHOLDER' | translate"></textarea>
+    </div>
+  </div>
+</app-confirm-modal>

@@ -203,13 +203,17 @@ export class BranchUsersComponent implements OnInit, OnDestroy {
   }
 
   public navigateToStaff(staffId: string) {
+    // Same forwarding as branch-customers.component.ts's navigateToCustomer()
+    // — preserves whatever section this branch-detail page is currently
+    // highlighting instead of jumping to "Banks" on click.
+    const from = this.route.snapshot.queryParams['from'] ?? '/banks';
     this.router.navigate([
-      '/banks', 
-      this.bankId, 
-      'branches', 
-      this.branchId, 
-      'staff', 
+      '/banks',
+      this.bankId,
+      'branches',
+      this.branchId,
+      'staff',
       staffId
-    ]);
+    ], { queryParams: { from } });
   }
 }

@@ -1,13 +1,13 @@
-import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { SessionEntity } from './entities/session.entity';
 import { simplifyUserAgent } from './session.util';
+import {
+  CodedNotFoundException,
+  CodedForbiddenException,
+} from '../../../common/utils/coded-exception.util';
 
 @Injectable()
 export class SessionService {
@@ -201,11 +201,11 @@ export class SessionService {
       where: { id: sessionId },
     });
 
-    if (!session) throw new NotFoundException('MESSAGES.SESSION_NOT_FOUND');
+    if (!session) throw new CodedNotFoundException('AUTH.SESSION_NOT_FOUND', 'Session not found.');
 
     // 🛡️ IDOR Protection: User can only kill their own sessions
     if (session.userId !== userId) {
-      throw new ForbiddenException('MESSAGES.UNAUTHORIZED_REVOKE');
+      throw new CodedForbiddenException('AUTH.UNAUTHORIZED_SESSION_REVOKE', 'You are not authorized to revoke this session.');
     }
 
     await this.sessionRepo.delete(sessionId);

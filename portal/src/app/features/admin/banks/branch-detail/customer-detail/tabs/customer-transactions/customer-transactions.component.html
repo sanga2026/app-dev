@@ -1,5 +1,11 @@
 <div class="space-y-4">
 
+  <!-- Header -->
+  <div class="pb-4 border-b border-slate-100 dark:border-slate-800">
+    <h3 class="section-title">{{ 'CUSTOMER_DETAIL.TRANSACTIONS_TAB.TITLE' | translate }}</h3>
+    <p class="page-subtitle">{{ 'CUSTOMER_DETAIL.TRANSACTIONS_TAB.SUBTITLE' | translate }}</p>
+  </div>
+
   <!-- Filters + search — compact search-select left, search flush right. -->
   <div class="flex flex-wrap items-center gap-2">
     <div class="w-40 shrink-0">
@@ -33,7 +39,7 @@
 
   <div *ngIf="transactions.length > 0" class="border border-slate-100 dark:border-slate-800 rounded-2xl overflow-hidden">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="transactions.length" [total]="total"></app-record-count>
+      <app-record-count [loaded]="transactions.length" [total]="total" (refresh)="fetch()" [refreshing]="isLoading"></app-record-count>
     </div>
     <div #customerTxnsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">

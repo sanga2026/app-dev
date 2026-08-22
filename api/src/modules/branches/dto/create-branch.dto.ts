@@ -18,7 +18,64 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AppValidators } from '../../../common/utils/app-validators.util';
-import { IsBankPostalCode } from '../../../common/decorators/is-bank-validated.decorator';
+import {
+  IsBankPostalCode,
+  IsBankName,
+  IsBankMobile,
+  IsBankPassword,
+} from '../../../common/decorators/is-bank-validated.decorator';
+
+/**
+ * A new Branch Manager account, provisioned atomically with the branch —
+ * mirrors OnboardBankAdminDto's shape/reasoning exactly (see that class's
+ * doc comment), one level down the tenant hierarchy.
+ */
+export class OnboardBranchManagerDto {
+  @IsBankName('first')
+  firstName: string;
+
+  @IsOptional()
+  @IsBankName('middle')
+  middleName?: string | null;
+
+  @IsBankName('last')
+  lastName: string;
+
+  @IsEmail({}, { message: 'Invalid email address format' })
+  @MaxLength(100, { message: 'Email cannot exceed 100 characters' })
+  email: string;
+
+  @IsOptional()
+  @IsBankMobile()
+  phoneNumber?: string;
+
+  // Optional — see OnboardBankAdminDto's identical field for why (a random
+  // password + emailed/texted set-your-password link is now the default
+  // when this is omitted).
+  @IsOptional()
+  @IsBankPassword()
+  password?: string;
+
+  // Validated against the live platform language catalog in
+  // UsersService.createUser() (assertValidLanguageCode()) — defaults to
+  // 'en' when omitted.
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  language?: string;
+}
+
+// Mirrors BillingCycle in bank-subscription.entity.ts — kept as a literal
+// list (not an @IsEnum against the real enum) purely so this DTO doesn't
+// need to import a banks-module entity just for validation; the value is
+// still checked against the real enum downstream in
+// BranchSubscriptionService.createForBranch() -> assertActivePlan().
+const BRANCH_BILLING_CYCLES = [
+  'MONTHLY',
+  'QUARTERLY',
+  'HALF_YEARLY',
+  'ANNUAL',
+] as const;
 
 class DayScheduleDto {
   @IsBoolean() isOpen: boolean;
@@ -47,35 +104,6 @@ class WeeklyScheduleDto {
   @ValidateNested() @Type(() => DayScheduleDto) SUNDAY: DayScheduleDto;
 }
 
-class BranchMetadataDto {
-  @IsOptional() @IsString() @MaxLength(100) managerName?: string;
-  @IsOptional() @IsUUID() managerId?: string;
-  @IsOptional()
-  @Matches(AppValidators.TIME_REGEX, {
-    message: 'openingTime must be in HH:mm 24-hour format.',
-  })
-  openingTime?: string;
-  @IsOptional()
-  @Matches(AppValidators.TIME_REGEX, {
-    message: 'closingTime must be in HH:mm 24-hour format.',
-  })
-  closingTime?: string;
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => WeeklyScheduleDto)
-  weeklySchedule?: WeeklyScheduleDto;
-  @IsOptional() @IsBoolean() isAtmAvailable?: boolean;
-  @IsOptional() @IsIn(['METRO', 'URBAN', 'SEMI-URBAN', 'RURAL']) tier?:
-    | 'METRO'
-    | 'URBAN'
-    | 'SEMI-URBAN'
-    | 'RURAL';
-  @IsOptional() @IsString() @MaxLength(15) gstin?: string;
-  @IsOptional()
-  @IsNumber()
-  @Min(0, { message: 'cashRetentionLimit cannot be negative.' })
-  cashRetentionLimit?: number;
-}
 
 export class CreateBranchDto {
   // --- 1. TENANT HIERARCHY ---
@@ -90,6 +118,27 @@ export class CreateBranchDto {
   @IsOptional()
   @IsUUID()
   parentBranchId?: string;
+
+  // --- 1b. SUBSCRIPTION — only mandatory when the parent bank has opted
+  // into BranchBillingMode.BANK_AND_BRANCH (see BankEntity's own doc
+  // comment on that enum); for the default BANK_ONLY mode these are simply
+  // ignored. BranchesService.create() is what actually enforces the
+  // mandatory check when it applies — this DTO can't know the bank's mode
+  // itself, so both fields stay optional here. ---
+  @IsOptional()
+  @IsUUID()
+  planId?: string;
+
+  @IsOptional()
+  @IsIn(BRANCH_BILLING_CYCLES, {
+    message: `billingCycle must be one of: ${BRANCH_BILLING_CYCLES.join(', ')}`,
+  })
+  billingCycle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  promoCode?: string;
 
   // --- 2. CORE IDENTITY ---
 
@@ -208,10 +257,43 @@ export class CreateBranchDto {
   @MaxLength(150)
   email?: string;
 
-  // --- 5. EXTENSIBILITY ---
+  // --- 5. OPERATIONAL DETAILS — real BranchEntity columns as of the 2026-08
+  // metadata-to-real-columns migration; see that entity's own doc comment.
+  // managerId/managerName are accepted here so UpdateBranchDto (a
+  // PartialType of this class) can carry BranchGeneralComponent's own
+  // manager-assignment picker — but BranchesService.create() always
+  // overrides any client-supplied value at creation time (managerUser,
+  // below, is the only way to get a manager onto a brand-new branch),
+  // mirroring how isActive/activatedAt are handled the same way there. ---
+
+  @IsOptional() @IsString() @MaxLength(255) managerName?: string;
+  @IsOptional() @IsUUID() managerId?: string;
+
+  @IsOptional()
+  @IsIn(['METRO', 'URBAN', 'SEMI-URBAN', 'RURAL'])
+  tier?: 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  gstin?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'cashRetentionLimit cannot be negative.' })
+  cashRetentionLimit?: number;
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => BranchMetadataDto)
-  metadata?: BranchMetadataDto;
+  @Type(() => WeeklyScheduleDto)
+  weeklySchedule?: WeeklyScheduleDto;
+
+  @IsOptional()
+  @IsBoolean()
+  isAtmAvailable?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OnboardBranchManagerDto)
+  managerUser?: OnboardBranchManagerDto;
 }

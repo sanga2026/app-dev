@@ -10,7 +10,6 @@ import {
   HttpStatus,
   HttpCode,
   UseGuards,
-  BadRequestException,
   ParseBoolPipe,
   ParseUUIDPipe,
   DefaultValuePipe,
@@ -23,6 +22,7 @@ import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
 import { UserEntity } from '../users/entities/user.entity';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
@@ -66,8 +66,10 @@ export class CustomersController {
       (field) => !dto[field as keyof CreateCustomerDto],
     );
     if (missing.length > 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'CUSTOMERS.KYC_MISSING_FIELDS',
         `KYC Violation: Missing mandatory fields: ${missing.join(', ')}`,
+        { fields: missing.join(', ') },
       );
     }
     return await this.customerService.create(dto, user);
@@ -162,7 +164,7 @@ export class CustomersController {
       'customer records for this branch',
     );
     if (Object.keys(statusDto).length === 0) {
-      throw new BadRequestException('Provide at least one status flag.');
+      throw new CodedBadRequestException('CUSTOMERS.STATUS_FLAG_REQUIRED', 'Provide at least one status flag.');
     }
     return await this.customerService.updateStatus(id, statusDto, user);
   }

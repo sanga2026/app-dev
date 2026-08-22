@@ -1,8 +1,17 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import {
+  CodedConflictException,
+  CodedForbiddenException,
+  CodedNotFoundException,
+} from '../../common/utils/coded-exception.util';
 import { DataSource, Repository } from 'typeorm';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { runInTransaction } from 'typeorm-transactional';
 import { RecordLockEntity } from './entities/record-lock.entity';
 import { UserEntity } from '../users/entities/user.entity';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
+
+const DEFAULT_TTL_MINUTES = 10;
 
 /** "customers" -> "customer", "account-products" -> "account product" — for
  * the friendly "The <label> X is currently locked by Y" message. Falls back
@@ -51,31 +60,47 @@ function resourceLabel(resource: string): string {
  */
 @Injectable()
 export class RecordLockService {
-  private static readonly TTL_MINUTES = 10;
-
   constructor(
     @InjectRepository(RecordLockEntity)
     private readonly lockRepo: Repository<RecordLockEntity>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
+    private readonly globalSettings: GlobalSettingsService,
   ) {}
 
-  private isExpired(lock: RecordLockEntity, now: Date): boolean {
-    return (
-      now.getTime() - lock.lastHeartbeatAt.getTime() >
-      RecordLockService.TTL_MINUTES * 60 * 1000
-    );
+  /** Platform-configurable (Platform Settings → RECORD_LOCK_TIMEOUT_MINUTES)
+   * — was a hardcoded 10-minute constant; a Platform Owner can now tune how
+   * long a stuck/abandoned lock takes to become force-unlockable (and, same
+   * as before, auto-reclaimable by a fresh acquire) without a redeploy.
+   * Same read-the-setting-with-a-safe-fallback pattern AuthService uses for
+   * MAX_LOGIN_ATTEMPTS/SESSION_EXPIRY_HOURS. */
+  async getTtlMinutes(): Promise<number> {
+    const settings = await this.globalSettings.getAllSettings();
+    const value = Number(settings['RECORD_LOCK_TIMEOUT_MINUTES']);
+    return Number.isFinite(value) && value > 0 ? value : DEFAULT_TTL_MINUTES;
+  }
+
+  private async isExpired(
+    lock: RecordLockEntity,
+    now: Date,
+  ): Promise<boolean> {
+    const ttlMinutes = await this.getTtlMinutes();
+    return now.getTime() - lock.lastHeartbeatAt.getTime() > ttlMinutes * 60 * 1000;
   }
 
   private lockedMessage(
     resource: string,
     displayName: string | undefined,
     lockedByName: string,
-  ): string {
+  ): { code: string; fallback: string; params: Record<string, string> } {
     const subject = displayName
       ? `${resourceLabel(resource)} "${displayName}"`
       : resourceLabel(resource);
-    return `The ${subject} is currently locked by ${lockedByName}. Please wait until it's unlocked.`;
+    return {
+      code: displayName ? 'RECORD_LOCKS.LOCKED_BY_OTHER_NAMED' : 'RECORD_LOCKS.LOCKED_BY_OTHER',
+      fallback: `The ${subject} is currently locked by ${lockedByName}. Please wait until it's unlocked.`,
+      params: { subject, lockedByName },
+    };
   }
 
   /** Same person, but a genuinely different edit session (another tab,
@@ -85,11 +110,15 @@ export class RecordLockService {
   private selfLockedMessage(
     resource: string,
     displayName: string | undefined,
-  ): string {
+  ): { code: string; fallback: string; params: Record<string, string> } {
     const subject = displayName
       ? `${resourceLabel(resource)} "${displayName}"`
       : `this ${resourceLabel(resource)}`;
-    return `You already have ${subject} open for editing in another tab or window. Finish or cancel that one first.`;
+    return {
+      code: displayName ? 'RECORD_LOCKS.SELF_LOCKED_NAMED' : 'RECORD_LOCKS.SELF_LOCKED',
+      fallback: `You already have ${subject} open for editing in another tab or window. Finish or cancel that one first.`,
+      params: { subject },
+    };
   }
 
   /** A locked-record conflict is an expected, self-correcting business state
@@ -100,8 +129,8 @@ export class RecordLockService {
    * bucket can skip specifically these while still logging every other
    * genuine conflict (e.g. a duplicate-registration 409 elsewhere is real
    * signal, and stays logged). */
-  private lockConflict(message: string): ConflictException {
-    const ex = new ConflictException(message);
+  private lockConflict(msg: { code: string; fallback: string; params: Record<string, string> }): CodedConflictException {
+    const ex = new CodedConflictException(msg.code, msg.fallback, msg.params);
     (ex as any).isExpectedLockConflict = true;
     return ex;
   }
@@ -123,7 +152,8 @@ export class RecordLockService {
     bankId?: string | null,
     branchId?: string | null,
   ): Promise<RecordLockEntity> {
-    return this.dataSource.transaction(async (manager) => {
+    return runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       const repo = manager.getRepository(RecordLockEntity);
       const now = new Date();
 
@@ -132,7 +162,7 @@ export class RecordLockService {
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (existing && !this.isExpired(existing, now)) {
+      if (existing && !(await this.isExpired(existing, now))) {
         if (existing.lockedByUserId === user.id) {
           throw this.lockConflict(
             this.selfLockedMessage(resource, displayName),
@@ -143,6 +173,21 @@ export class RecordLockService {
         );
       }
 
+      // Never trust the client-supplied bankId/branchId for a bank/branch-
+      // scoped user — always the caller's OWN current scope, both because
+      // a client shouldn't be able to mislabel whose lock this is, and
+      // because record_locks is a Tier C RLS table now: a tenant session's
+      // WITH CHECK can only ever satisfy `bankId matches my own
+      // current_bank_id`, never NULL — a bank-tier caller acquiring with no
+      // bankId (the DTO field is optional, and this used to be genuinely
+      // inert "display only" data before RLS existed) would otherwise have
+      // its INSERT rejected outright. A platform-scoped caller has no
+      // bankId of their own, so the explicit param (if any) is kept as a
+      // best-effort display value — their session's platform_scope='on'
+      // satisfies the WITH CHECK regardless of what this column holds.
+      const effectiveBankId = user.bankId ?? bankId ?? null;
+      const effectiveBranchId = user.branchId ?? branchId ?? null;
+
       if (existing) {
         // Only reachable when the existing row is expired (anyone's) —
         // reclaiming it is a fresh acquisition, so lockedAt resets too.
@@ -150,16 +195,16 @@ export class RecordLockService {
         existing.lockedByName = displayNameOf(user);
         existing.lockedAt = now;
         existing.lastHeartbeatAt = now;
-        if (bankId !== undefined) existing.bankId = bankId;
-        if (branchId !== undefined) existing.branchId = branchId;
+        existing.bankId = effectiveBankId;
+        existing.branchId = effectiveBranchId;
         return repo.save(existing);
       }
 
       const created = repo.create({
         resource,
         entityId,
-        bankId: bankId ?? null,
-        branchId: branchId ?? null,
+        bankId: effectiveBankId,
+        branchId: effectiveBranchId,
         lockedByUserId: user.id,
         lockedByName: displayNameOf(user),
         lockedAt: now,
@@ -174,7 +219,7 @@ export class RecordLockService {
         // UNIQUE(resource, entityId) constraint (Postgres code 23505).
         if (error?.code === '23505') {
           const winner = await repo.findOne({ where: { resource, entityId } });
-          if (winner && !this.isExpired(winner, now)) {
+          if (winner && !(await this.isExpired(winner, now))) {
             if (winner.lockedByUserId === user.id) {
               throw this.lockConflict(
                 this.selfLockedMessage(resource, displayName),
@@ -206,7 +251,8 @@ export class RecordLockService {
     user: UserEntity,
     displayName?: string,
   ): Promise<RecordLockEntity> {
-    return this.dataSource.transaction(async (manager) => {
+    return runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       const repo = manager.getRepository(RecordLockEntity);
       const now = new Date();
 
@@ -218,7 +264,7 @@ export class RecordLockService {
       if (
         existing &&
         existing.lockedByUserId !== user.id &&
-        !this.isExpired(existing, now)
+        !(await this.isExpired(existing, now))
       ) {
         throw this.lockConflict(
           this.lockedMessage(resource, displayName, existing.lockedByName),
@@ -232,9 +278,17 @@ export class RecordLockService {
         return repo.save(existing);
       }
 
+      // Mirrors acquire()'s own derivation — record_locks is Tier C
+      // (bankId nullable, RLS write policy has no NULL-write escape for a
+      // tenant caller), so a lock created here with no bankId would be
+      // rejected once RLS is enforced. Reachable when heartbeat() fires
+      // with no prior successful acquire() in the same session (a race, or
+      // a speculative client call).
       const created = repo.create({
         resource,
         entityId,
+        bankId: user.bankId ?? null,
+        branchId: user.branchId ?? null,
         lockedByUserId: user.id,
         lockedByName: displayNameOf(user),
         lockedAt: now,
@@ -264,7 +318,7 @@ export class RecordLockService {
     });
     if (!existing) return;
     if (existing.lockedByUserId === user.id) return;
-    if (this.isExpired(existing, new Date())) return;
+    if (await this.isExpired(existing, new Date())) return;
     throw this.lockConflict(
       this.lockedMessage(resource, displayName, existing.lockedByName),
     );
@@ -283,5 +337,117 @@ export class RecordLockService {
     user: UserEntity,
   ): Promise<void> {
     await this.lockRepo.delete({ resource, entityId, lockedByUserId: user.id });
+  }
+
+  /**
+   * Every currently-held lock, scoped to a bank/branch and flagged with
+   * whether it's stale (past RECORD_LOCK_TIMEOUT_MINUTES — see
+   * getTtlMinutes()) — powers the Bank Admin/Branch Manager "Record Locks"
+   * self-service page. `bankId`/`branchId` are deliberately NOT read off
+   * the lock row itself (RecordLockEntity.bankId/branchId are optional,
+   * display-only fields several call sites never set — see that entity's
+   * field comments) — instead resolved live via a join to the CURRENT
+   * lock holder's own UserEntity.bankId/branchId, which is always
+   * populated and can never drift from reality the way a denormalized
+   * snapshot could. A platform-tier caller (bankId/branchId both null)
+   * sees every lock, unscoped.
+   */
+  async listLocksForScope(scope: {
+    bankId: string | null;
+    branchId: string | null;
+  }): Promise<{ locks: any[]; ttlMinutes: number }> {
+    const ttlMinutes = await this.getTtlMinutes();
+    const now = Date.now();
+
+    const qb = this.lockRepo
+      .createQueryBuilder('lock')
+      .leftJoin(UserEntity, 'holder', 'holder.id = lock.lockedByUserId')
+      .addSelect('holder.bankId', 'holderBankId')
+      .addSelect('holder.branchId', 'holderBranchId')
+      // Stalest first — what an admin most wants to act on lands at the top,
+      // rather than needing to sort/scan a chronological list themselves.
+      .orderBy('lock.lastHeartbeatAt', 'ASC');
+
+    if (scope.branchId) {
+      qb.andWhere('holder.branchId = :branchId', { branchId: scope.branchId });
+    } else if (scope.bankId) {
+      qb.andWhere('holder.bankId = :bankId', { bankId: scope.bankId });
+    }
+
+    const { entities, raw } = await qb.getRawAndEntities();
+
+    return {
+      ttlMinutes,
+      locks: entities.map((lock, i) => ({
+        id: lock.id,
+        resource: lock.resource,
+        entityId: lock.entityId,
+        lockedByUserId: lock.lockedByUserId,
+        lockedByName: lock.lockedByName,
+        lockedAt: lock.lockedAt,
+        lastHeartbeatAt: lock.lastHeartbeatAt,
+        bankId: raw[i]?.holderBankId ?? null,
+        branchId: raw[i]?.holderBranchId ?? null,
+        isStale:
+          now - new Date(lock.lastHeartbeatAt).getTime() >
+          ttlMinutes * 60 * 1000,
+      })),
+    };
+  }
+
+  /**
+   * Force-unlocks a STALE lock ONLY — never a lock still within its TTL,
+   * regardless of who's asking. This is the self-service escape hatch the
+   * user asked for: a lock stuck for minutes/hours by a crashed tab,
+   * closed browser, or other system glitch shouldn't need platform
+   * intervention to clear, but a Bank Admin/Branch Manager must never be
+   * able to interrupt a colleague's genuinely-in-progress edit just
+   * because they'd rather not wait — that would defeat the entire point
+   * of the lock existing in the first place.
+   */
+  async forceRelease(
+    lockId: string,
+    scope: { bankId: string | null; branchId: string | null },
+  ): Promise<{ resource: string; entityId: string; lockedByName: string }> {
+    const lock = await this.lockRepo.findOne({ where: { id: lockId } });
+    if (!lock) {
+      throw new CodedNotFoundException(
+        'RECORD_LOCKS.NOT_FOUND',
+        'This lock no longer exists — it may have already been released.',
+      );
+    }
+    // Same holder-derived scoping as listLocksForScope() — a Bank Admin/
+    // Branch Manager can only force-unlock a lock actually held by someone
+    // in their own bank/branch, never a lock that just happens to be
+    // visible by ID. Platform tier (both null) bypasses this, same as the
+    // list endpoint.
+    if (scope.bankId || scope.branchId) {
+      const holder = await this.dataSource
+        .getRepository(UserEntity)
+        .findOne({ where: { id: lock.lockedByUserId } });
+      const inScope = scope.branchId
+        ? holder?.branchId === scope.branchId
+        : holder?.bankId === scope.bankId;
+      if (!inScope) {
+        throw new CodedForbiddenException(
+          'RECORD_LOCKS.OUT_OF_SCOPE',
+          'This lock belongs to a different bank/branch — you can only force-unlock records within your own scope.',
+        );
+      }
+    }
+    if (!(await this.isExpired(lock, new Date()))) {
+      const ttlMinutes = await this.getTtlMinutes();
+      throw new CodedForbiddenException(
+        'RECORD_LOCKS.STILL_ACTIVE',
+        `This record is still actively locked by ${lock.lockedByName} (locked within the last ${ttlMinutes} minutes) — only a stale lock past the configured timeout can be force-unlocked.`,
+        { lockedByName: lock.lockedByName, ttlMinutes: String(ttlMinutes) },
+      );
+    }
+    await this.lockRepo.delete({ id: lockId });
+    return {
+      resource: lock.resource,
+      entityId: lock.entityId,
+      lockedByName: lock.lockedByName,
+    };
   }
 }

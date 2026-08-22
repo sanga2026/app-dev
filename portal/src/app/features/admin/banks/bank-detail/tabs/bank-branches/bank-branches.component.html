@@ -1,9 +1,9 @@
 <div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">
 
   <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-100 dark:border-slate-700 pb-4">
-    <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
+    <h2 class="section-title">
       {{ 'BANK_DETAIL.BRANCHES.TITLE' | translate }}
-    </h3>
+    </h2>
     <ng-container *appHasPermission="['branches', 'create']">
       <app-button variant="primary" icon="pi-plus" [label]="'BANK_DETAIL.BRANCHES.ADD_BTN' | translate" (onClick)="openCreateBranchModal()"></app-button>
     </ng-container>
@@ -14,7 +14,7 @@
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
-                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
@@ -35,7 +35,7 @@
   </div>
 
   <div *ngIf="branchState.data.length > 0" class="flex items-center justify-end">
-    <app-record-count [loaded]="branchState.data.length" [total]="branchState.total"></app-record-count>
+    <app-record-count [loaded]="branchState.data.length" [total]="branchState.total" (refresh)="fetchPaginatedBranches()" [refreshing]="branchState.isLoading"></app-record-count>
   </div>
 
   <div #branchesScrollBox class="max-h-[65vh] overflow-y-auto">
@@ -55,9 +55,9 @@
         
         <td class="py-3">
           <div class="font-semibold text-slate-900 dark:text-white text-sm">{{ branch.name }}</div>
-          <div *ngIf="branch.metadata?.tier"
+          <div *ngIf="branch.tier"
                class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-tight mt-0.5">
-            {{ getTierLabel(branch.metadata.tier) | translate }} {{ 'BANK_DETAIL.BRANCHES.TIER_SUFFIX' | translate }}
+            {{ getTierLabel(branch.tier) | translate }} {{ 'BANK_DETAIL.BRANCHES.TIER_SUFFIX' | translate }}
           </div>
         </td>
         
@@ -73,20 +73,35 @@
         
         <td class="py-3">
           <div class="flex items-center gap-2.5">
-            
-            <ng-container *appHasPermission="['branches', 'update']">
-              <button type="button" (click)="toggleBranchStatus(branch, $event)" [disabled]="branch.isUpdatingStatus"
-                class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60"
-                [ngClass]="branch.isActive ? 'bg-green-500 dark:bg-green-600' : 'bg-slate-300 dark:bg-slate-700'">
-                <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow flex items-center justify-center transition-transform duration-200" [ngClass]="branch.isActive ? 'translate-x-4' : 'translate-x-0'">
-                  <i *ngIf="branch.isUpdatingStatus" class="pi pi-spinner pi-spin text-[8px] text-blue-600"></i>
-                </span>
-              </button>
+
+            <!-- Toggle only ever makes sense once a branch has cleared its
+                 own checklist at least once — for a PENDING branch, only
+                 BranchesService.deploy() (via that branch's own detail
+                 page) can flip it, not this reversible suspend/resume
+                 switch, so it's hidden rather than offered and rejected. -->
+            <ng-container *ngIf="canManageStatus() && deployState(branch) !== 'PENDING'">
+              <ng-container *appHasPermission="['branches', 'update']">
+                <button type="button" (click)="toggleBranchStatus(branch, $event)" [disabled]="branch.isUpdatingStatus"
+                  class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60"
+                  [ngClass]="branch.isActive ? 'bg-green-500 dark:bg-green-600' : 'bg-slate-300 dark:bg-slate-700'">
+                  <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow flex items-center justify-center transition-transform duration-200" [ngClass]="branch.isActive ? 'translate-x-4' : 'translate-x-0'">
+                    <i *ngIf="branch.isUpdatingStatus" class="pi pi-spinner pi-spin text-[8px] text-blue-600"></i>
+                  </span>
+                </button>
+              </ng-container>
             </ng-container>
 
-            <span class="text-[10px] font-bold uppercase tracking-widest w-20" [ngClass]="branch.isActive ? 'text-green-600 dark:text-green-400' : 'text-slate-500'">
+            <span class="text-[10px] font-bold uppercase tracking-widest"
+                  [ngClass]="{
+                    'text-green-600 dark:text-green-400': deployState(branch) === 'ACTIVE',
+                    'text-amber-500': deployState(branch) === 'SUSPENDED',
+                    'text-red-500': deployState(branch) === 'PENDING'
+                  }">
               <ng-container *ngIf="branch.isUpdatingStatus">{{ 'COMMON.ACTIONS.SAVING' | translate }}</ng-container>
-              <ng-container *ngIf="!branch.isUpdatingStatus">{{ (branch.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}</ng-container>
+              <ng-container *ngIf="!branch.isUpdatingStatus">{{ ('BRANCH_DETAIL.HEADER.STATE_' + deployState(branch)) | translate }}</ng-container>
+            </span>
+            <span *ngIf="!branch.isUpdatingStatus && deployState(branch) === 'PENDING'" class="text-[11px] font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1 whitespace-nowrap">
+              <i class="pi pi-arrow-right text-[9px]"></i>{{ 'GLOBAL_BRANCHES.ACTIVATE_HINT' | translate }}
             </span>
           </div>
         </td>

@@ -98,12 +98,16 @@ export class SystemLogsComponent implements OnInit {
   loading = false;
   private offset = 0;
   // Platform-configurable (Platform Settings → Default Page Size) instead of
-  // a hardcoded literal — a Super Admin can change how many rows load per
+  // a hardcoded literal — a Platform Owner can change how many rows load per
   // page here without a redeploy, same as every other list in the app.
   readonly limit = this.globalSettings.getDefaultPageSize();
 
-  filterSeverity: string | null = null;
-  filterCategory: string | null = null;
+  // Matches severitySelectOptions'/categorySelectOptions' own sentinel
+  // value ('') — not null, so the search-select's resolved/checkmark/clear-
+  // icon state is consistent from first render, same as every other filter
+  // in the app (see feedback_search_select_default_value_convention).
+  filterSeverity = '';
+  filterCategory = '';
   filterResolved: string = ''; // '' = all, 'true' = resolved, 'false' = unresolved
   filterBankId: string | null = null;
   filterBranchId: string | null = null;
@@ -149,8 +153,8 @@ export class SystemLogsComponent implements OnInit {
 
   clearFilters() {
     this.search = '';
-    this.filterSeverity = null;
-    this.filterCategory = null;
+    this.filterSeverity = '';
+    this.filterCategory = '';
     this.filterResolved = '';
     this.filterBankId = null;
     this.filterBranchId = null;

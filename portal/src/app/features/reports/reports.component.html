@@ -76,7 +76,7 @@
     </div>
     <div *ngIf="interestData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-        <app-record-count [loaded]="(interestData | slice:0:visibleCount).length" [total]="interestData.length"></app-record-count>
+        <app-record-count [loaded]="(interestData | slice:0:visibleCount).length" [total]="interestData.length" (refresh)="fetchCurrentTab()" [refreshing]="isLoading"></app-record-count>
       </div>
       <div #interestScrollBox class="max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">
@@ -126,7 +126,7 @@
     </div>
     <div *ngIf="loanInterestData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-        <app-record-count [loaded]="(loanInterestData | slice:0:visibleCount).length" [total]="loanInterestData.length"></app-record-count>
+        <app-record-count [loaded]="(loanInterestData | slice:0:visibleCount).length" [total]="loanInterestData.length" (refresh)="fetchCurrentTab()" [refreshing]="isLoading"></app-record-count>
       </div>
       <div #loanInterestScrollBox class="max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">
@@ -183,7 +183,7 @@
     </div>
     <div *ngIf="npaData.length > 0" class="card overflow-hidden">
       <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-        <app-record-count [loaded]="(npaData | slice:0:visibleCount).length" [total]="npaData.length"></app-record-count>
+        <app-record-count [loaded]="(npaData | slice:0:visibleCount).length" [total]="npaData.length" (refresh)="fetchCurrentTab()" [refreshing]="isLoading"></app-record-count>
       </div>
       <div #npaScrollBox class="max-h-[65vh] overflow-y-auto">
       <table class="w-full data-table">

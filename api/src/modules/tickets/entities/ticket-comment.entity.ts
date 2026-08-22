@@ -12,6 +12,14 @@ export class TicketCommentEntity extends BaseBankingEntity {
   @JoinColumn({ name: 'ticketId' })
   ticket: TicketEntity;
 
+  // Denormalized from ticket.bankId — Tier E in the RLS design (see
+  // AddBankIdToDerivedTables migration's doc comment): RLS needs bankId
+  // directly on the row to filter without a per-row subquery against the
+  // parent. Always set from ticket.bankId at creation, never independently.
+  @Index()
+  @Column({ type: 'uuid' })
+  bankId: string;
+
   @Column({ type: 'text' })
   message: string;
 

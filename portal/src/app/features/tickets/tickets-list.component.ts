@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { Subject, takeUntil, finalize } from 'rxjs';
+import { Subject, takeUntil, finalize, debounceTime } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeService } from '../../core/services/realtime.service';
 import { TicketsService, Ticket, TicketStatus, TicketPriority } from './tickets.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
@@ -13,6 +14,7 @@ import { AttachmentPickerComponent } from '../../shared/components/attachment-pi
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { getFieldErrorMessage } from '../../shared/utils/validation.util';
+import { formatTicketNumber } from '../../shared/utils/ticket-number.util';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
@@ -53,6 +55,7 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private msg = inject(MessageService);
   private translate = inject(TranslateService);
+  private realtimeService = inject(RealtimeService);
   readonly cdr = inject(ChangeDetectorRef);
   readonly router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -72,6 +75,17 @@ export class TicketsListComponent implements OnInit, OnDestroy {
     return [
       { value: '', label: this.translate.instant('TICKETS_LIST.ALL_PRIORITIES') },
       ...this.priorityOptions.map((p) => ({ value: p.value, label: this.translate.instant(p.label) })),
+    ];
+  }
+  get createPriorityOptions(): SearchSelectOption[] {
+    return this.priorityOptions.map((p) => ({
+      value: p.value, label: this.translate.instant(p.label), sublabel: this.translate.instant(p.slaHint),
+    }));
+  }
+  get branchSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('TICKETS_LIST.BANK_WIDE_ISSUE') },
+      ...this.branches.map((b) => ({ value: b.id, label: b.name })),
     ];
   }
 
@@ -125,6 +139,16 @@ export class TicketsListComponent implements OnInit, OnDestroy {
 
     if (this.myBankId && !this.myBranchId) this.loadBranches();
     this.fetch();
+
+    this.realtimeService.onResource('tickets')
+      .pipe(debounceTime(500), takeUntil(this.destroy$))
+      .subscribe((event) => {
+        if (this.isPlatformViewer) {
+          if (!this.bankFilter || !event.bankId || event.bankId === this.bankFilter) this.fetch();
+        } else if (!event.bankId || event.bankId === this.myBankId) {
+          this.fetch();
+        }
+      });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); clearTimeout(this.searchTimer); }
 
@@ -217,8 +241,12 @@ export class TicketsListComponent implements OnInit, OnDestroy {
     return getFieldErrorMessage(this.createForm.get(field), this.translate.instant(labelKey), this.translate);
   }
 
+  ticketNumberLabel(ticketNumber: number): string {
+    return formatTicketNumber(ticketNumber);
+  }
+
   openCreateModal() {
-    this.createForm.reset({ category: 'TECHNICAL_ISSUE', priority: 'MEDIUM', branchId: this.myBranchId || null });
+    this.createForm.reset({ category: 'TECHNICAL_ISSUE', priority: 'MEDIUM', branchId: this.myBranchId || '' });
     this.attachments = [];
     this.createError = null;
     this.showCreateModal = true;
@@ -238,7 +266,7 @@ export class TicketsListComponent implements OnInit, OnDestroy {
       description: v.description!.trim(),
       category: v.category as any,
       priority: v.priority as any,
-      branchId: v.branchId,
+      branchId: v.branchId || null,
       attachments: this.attachments,
     })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSubmitting = false; this.cdr.markForCheck(); }))

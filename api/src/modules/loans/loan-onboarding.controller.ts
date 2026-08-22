@@ -6,10 +6,13 @@ import {
   Query,
   UseGuards,
   Logger,
-  InternalServerErrorException,
   HttpException,
-  BadRequestException,
 } from '@nestjs/common';
+import {
+  CodedBadRequestException,
+  CodedInternalServerErrorException,
+  CodedNotFoundException,
+} from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -33,6 +36,9 @@ import {
   AccountProductEntity,
   ProductCategory,
 } from '../account-products/entities/account-product.entity';
+import { BankEntity } from '../banks/entities/bank.entity';
+import { BranchEntity } from '../branches/entities/branch.entity';
+import { BankDeployment } from '../../common/utils/bank-deployment.util';
 
 // Max % of a linked deposit's current balance a Loan Against Deposit product
 // can lend against — leaves a buffer so the deposit's value never dips below
@@ -52,6 +58,10 @@ export class LoanOnboardingController {
     private readonly accountRepo: Repository<AccountEntity>,
     @InjectRepository(AccountProductEntity)
     private readonly accountProductRepo: Repository<AccountProductEntity>,
+    @InjectRepository(BankEntity)
+    private readonly bankRepo: Repository<BankEntity>,
+    @InjectRepository(BranchEntity)
+    private readonly branchRepo: Repository<BranchEntity>,
   ) {}
 
   @Post('initiate')
@@ -64,7 +74,7 @@ export class LoanOnboardingController {
     try {
       const bankId = loanApplicationDto.bankId ?? user.bankId;
       if (!bankId) {
-        throw new BadRequestException('Bank Identifier (bankId) is required.');
+        throw new CodedBadRequestException('LOANS.BANK_ID_REQUIRED_LABEL', 'Bank Identifier (bankId) is required.');
       }
       TenantScope.assertBranchAccess(
         user,
@@ -72,6 +82,31 @@ export class LoanOnboardingController {
         loanApplicationDto.branchId,
         'this branch',
       );
+
+      // 🛡️ Bank+branch operational gate — loan applications had NO
+      // enforcement here at all before the 2026-08 deployment redesign
+      // (only tenant-scope authorization via assertBranchAccess() above).
+      const [bank, branch] = await Promise.all([
+        this.bankRepo.findOne({ where: { id: bankId } }),
+        this.branchRepo.findOne({ where: { id: loanApplicationDto.branchId } }),
+      ]);
+      if (!bank) {
+        throw new CodedNotFoundException('LOANS.BANK_NOT_FOUND', 'Parent bank was not found.');
+      }
+      if (!branch) {
+        throw new CodedNotFoundException('LOANS.BRANCH_NOT_FOUND', 'Branch was not found.');
+      }
+      BankDeployment.assertBranchOperational(bank, branch);
+
+      // 🛡️ See BankDeployment.assertBranchStaffed()'s own doc comment — a
+      // branch's activation is permanent even after it loses all its
+      // staff, so this is checked separately from assertBranchOperational()
+      // above.
+      const activeStaffCount = await this.branchRepo.manager.count(UserEntity, {
+        where: { branchId: branch.id, isActive: true },
+      });
+      BankDeployment.assertBranchStaffed(branch, activeStaffCount > 0);
+
       this.logger.log(
         `Initiating loan by ${user.email} at Branch: ${loanApplicationDto.branchId}`,
       );
@@ -100,12 +135,14 @@ export class LoanOnboardingController {
           ],
         });
         if (!product) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.PRODUCT_NOT_FOUND',
             'The selected loan product was not found for this bank.',
           );
         }
         if (!product.isActive) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.PRODUCT_NO_LONGER_ACTIVE',
             'The selected loan product is no longer active.',
           );
         }
@@ -114,8 +151,10 @@ export class LoanOnboardingController {
           Number(loanApplicationDto.requestedAmount) <
             Number(product.minLoanAmount)
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.AMOUNT_BELOW_MINIMUM',
             `Requested amount is below this product's minimum of ${product.minLoanAmount}.`,
+            { min: product.minLoanAmount },
           );
         }
         if (
@@ -123,24 +162,30 @@ export class LoanOnboardingController {
           Number(loanApplicationDto.requestedAmount) >
             Number(product.maxLoanAmount)
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.AMOUNT_ABOVE_MAXIMUM',
             `Requested amount exceeds this product's maximum of ${product.maxLoanAmount}.`,
+            { max: product.maxLoanAmount },
           );
         }
         if (
           product.minTenureMonths != null &&
           loanApplicationDto.termInMonths < product.minTenureMonths
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.TERM_BELOW_MINIMUM_LABEL',
             `Term must be at least ${product.minTenureMonths} months for this product.`,
+            { min: product.minTenureMonths },
           );
         }
         if (
           product.maxTenureMonths != null &&
           loanApplicationDto.termInMonths > product.maxTenureMonths
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.TERM_ABOVE_MAXIMUM_LABEL',
             `Term cannot exceed ${product.maxTenureMonths} months for this product.`,
+            { max: product.maxTenureMonths },
           );
         }
         // The real ledger type (PERSONAL_LOAN/HOME_LOAN/LOAN_AGAINST_DEPOSIT/
@@ -159,7 +204,8 @@ export class LoanOnboardingController {
           where: { id: loanApplicationDto.linkedDepositAccountId, bankId },
         });
         if (!deposit) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.DEPOSIT_NOT_FOUND',
             'The selected deposit account was not found for this bank.',
           );
         }
@@ -167,7 +213,8 @@ export class LoanOnboardingController {
           loanApplicationDto.customerId &&
           deposit.customerId !== loanApplicationDto.customerId
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.DEPOSIT_WRONG_CUSTOMER',
             'The selected deposit account does not belong to this customer.',
           );
         }
@@ -175,20 +222,25 @@ export class LoanOnboardingController {
           deposit.accountType !== AccountType.FIXED_DEPOSIT &&
           deposit.accountType !== AccountType.RECURRING_DEPOSIT
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.REQUIRES_FD_OR_RD',
             'Loan Against Deposit requires a Fixed or Recurring Deposit account.',
           );
         }
         if (deposit.status !== AccountStatus.ACTIVE) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.DEPOSIT_NOT_ACTIVE',
             `The selected deposit account is ${deposit.status}, not ACTIVE.`,
+            { status: deposit.status },
           );
         }
         const maxBorrowable =
           Number(deposit.currentBalance) * LOAN_AGAINST_DEPOSIT_MAX_LTV;
         if (Number(loanApplicationDto.requestedAmount) > maxBorrowable) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.EXCEEDS_DEPOSIT_LTV_LABEL',
             `Requested amount exceeds ${LOAN_AGAINST_DEPOSIT_MAX_LTV * 100}% of the linked deposit's balance (max borrowable: ₹${maxBorrowable.toFixed(2)}).`,
+            { ltvPercent: LOAN_AGAINST_DEPOSIT_MAX_LTV * 100, maxBorrowable: maxBorrowable.toFixed(2) },
           );
         }
       }
@@ -207,7 +259,7 @@ export class LoanOnboardingController {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`Failed to initiate loan: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(getErrorMessage(error));
+      throw new CodedInternalServerErrorException('LOANS.INITIATE_FAILED_GENERIC', getErrorMessage(error));
     }
   }
 
@@ -218,10 +270,20 @@ export class LoanOnboardingController {
     @Query() filters: SearchLoanDto,
     @CurrentUser() user: UserEntity,
   ) {
-    // Scope search to user's bank automatically
+    // 🛡️ Scope to the caller's own bank, and — critically — their own
+    // branch too when they're branch-tier (L3/L4). Without the branchId
+    // force, any branch-tier caller with no branchId query param saw every
+    // OTHER branch's loan applications in the same bank; only an explicit
+    // client-supplied branchId ever narrowed it, which a branch-scoped
+    // caller would never have reason to send. Mirrors getLoanStats() below,
+    // which already does this correctly.
     const scopedFilters = {
       ...filters,
       ...(user.bankId ? { bankId: user.bankId } : {}),
+      ...(() => {
+        const branchId = TenantScope.resolveBranchScope(user, filters.branchId);
+        return branchId ? { branchId } : {};
+      })(),
     };
     return await this.makerCheckerService.searchRequests(
       LoanApplicationEntity,

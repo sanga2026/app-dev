@@ -13,13 +13,14 @@ import { accountTypeLabel, accountStatusLabel } from '../../../shared/constants/
 import { txnChannelLabel } from '../../../shared/constants/transaction-channel-options.constant';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 export type TxnType = 'CREDIT' | 'DEBIT';
 
 @Component({
   selector: 'app-quick-transaction-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule, TranslateModule, ButtonComponent],
+  imports: [CommonModule, FormsModule, DialogModule, TranslateModule, ButtonComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './quick-transaction-modal.component.html',
 })
@@ -76,6 +77,16 @@ export class QuickTransactionModalComponent implements OnChanges {
     'Fund Transfer Out', 'Service Charge',
   ];
   get reasonOptions(): string[] { return this.txnType === 'CREDIT' ? this.creditReasons : this.debitReasons; }
+  get reasonSelectOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('QUICK_TXN_MODAL.SELECT_REASON') },
+      ...this.reasonOptions.map((r) => ({ value: r, label: this.reasonLabel(r) })),
+      { value: 'OTHER', label: this.translate.instant('ACCOUNT_DETAIL.STATUS_MODAL.REASON_OTHER_OPTION') },
+    ];
+  }
+  get channelSelectOptions(): SearchSelectOption[] {
+    return this.channelOptions.map((c) => ({ value: c, label: this.txnChannelLabel(c) }));
+  }
 
   onReasonChange(value: string) {
     this.description = value === 'OTHER' ? '' : value;

@@ -58,7 +58,7 @@
         <div class="w-40 shrink-0">
           <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatusFilter"
                               (ngModelChange)="activeStatusFilter = ($event ?? '')"
-                              [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+                              [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
         </div>
 
         <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
@@ -73,7 +73,7 @@
            page (opened via the row / chevron) instead of cluttering the list. -->
       <div class="card overflow-hidden">
         <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-          <app-record-count [loaded]="(filteredProducts() | slice:0:visibleCount).length" [total]="filteredProducts().length"></app-record-count>
+          <app-record-count [loaded]="(filteredProducts() | slice:0:visibleCount).length" [total]="filteredProducts().length" (refresh)="load()" [refreshing]="loading()"></app-record-count>
         </div>
         <div #accountProductsScrollBox class="max-h-[65vh] overflow-y-auto">
         <table class="w-full data-table">
@@ -576,11 +576,7 @@
                       <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                          [pTooltip]="'TOOLTIPS.NON_MAINTENANCE_PENALTY' | translate" tooltipPosition="top"></i>
                     </label>
-                    <select formControlName="penaltyChargeType">
-                      <option value="NONE">{{ 'ACCOUNT_PRODUCT_FIELDS.NONE_OPTION' | translate }}</option>
-                      <option value="FLAT">{{ 'ACCOUNT_PRODUCT_FIELDS.PENALTY_TYPE.FLAT' | translate }}</option>
-                      <option value="PERCENTAGE">{{ 'ACCOUNT_PRODUCT_FIELDS.PENALTY_TYPE.PERCENTAGE' | translate }}</option>
-                    </select>
+                    <app-search-select formControlName="penaltyChargeType" [options]="penaltyChargeTypeOptions"></app-search-select>
                   </div>
                   <div class="form-group" *ngIf="form.get('penaltyChargeType')?.value !== 'NONE'">
                     <label>{{ (form.get('penaltyChargeType')?.value === 'PERCENTAGE' ? 'ACCOUNT_PRODUCT_FIELDS.PENALTY_PERCENT_LABEL' : 'ACCOUNT_PRODUCT_FIELDS.PENALTY_FLAT_LABEL') | translate }}</label>
@@ -615,10 +611,7 @@
                       <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                          [pTooltip]="'TOOLTIPS.RATE_TYPE' | translate" tooltipPosition="top"></i>
                     </label>
-                    <select formControlName="interestRateType">
-                      <option value="FIXED">{{ 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS.FIXED' | translate }}</option>
-                      <option value="FLOATING">{{ 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS.FLOATING' | translate }}</option>
-                    </select>
+                    <app-search-select formControlName="interestRateType" [options]="interestRateTypeOptions"></app-search-select>
                   </div>
                   <div class="form-group">
                     <label class="inline-flex items-center gap-1.5">
@@ -645,13 +638,7 @@
                         <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                            [pTooltip]="'TOOLTIPS.PAYOUT_FREQUENCY' | translate" tooltipPosition="top"></i>
                       </label>
-                      <select formControlName="interestPayoutFreq">
-                        <option value="MONTHLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.MONTHLY' | translate }}</option>
-                        <option value="QUARTERLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.QUARTERLY' | translate }}</option>
-                        <option value="HALF_YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.HALF_YEARLY' | translate }}</option>
-                        <option value="YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.YEARLY' | translate }}</option>
-                        <option value="AT_MATURITY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.AT_MATURITY' | translate }}</option>
-                      </select>
+                      <app-search-select formControlName="interestPayoutFreq" [options]="interestPayoutFreqOptions"></app-search-select>
                     </div>
                     <div class="form-group">
                       <label class="inline-flex items-center gap-1.5">
@@ -659,15 +646,7 @@
                         <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                            [pTooltip]="'TOOLTIPS.COMPOUNDING_FREQUENCY' | translate" tooltipPosition="top"></i>
                       </label>
-                      <select formControlName="compoundingFreq">
-                        <option value="">{{ 'ACCOUNT_PRODUCT_FIELDS.SELECT_DASH_OPTION' | translate }}</option>
-                        <option value="DAILY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.DAILY' | translate }}</option>
-                        <option value="WEEKLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.WEEKLY' | translate }}</option>
-                        <option value="MONTHLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.MONTHLY' | translate }}</option>
-                        <option value="QUARTERLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.QUARTERLY' | translate }}</option>
-                        <option value="HALF_YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.HALF_YEARLY' | translate }}</option>
-                        <option value="YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.YEARLY' | translate }}</option>
-                      </select>
+                      <app-search-select formControlName="compoundingFreq" [options]="compoundingFreqOptions"></app-search-select>
                     </div>
                   </div>
                   <ng-template #noRateHint>
@@ -690,14 +669,7 @@
                     <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                        [pTooltip]="'ACCOUNT_PRODUCT_FIELDS.ACCRUAL_FREQ_TOOLTIP' | translate" tooltipPosition="top"></i>
                   </label>
-                  <select formControlName="compoundingFreq">
-                    <option value="DAILY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.DAILY' | translate }}</option>
-                    <option value="WEEKLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.WEEKLY' | translate }}</option>
-                    <option value="MONTHLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.MONTHLY' | translate }}</option>
-                    <option value="QUARTERLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.QUARTERLY' | translate }}</option>
-                    <option value="HALF_YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.HALF_YEARLY' | translate }}</option>
-                    <option value="YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.YEARLY' | translate }}</option>
-                  </select>
+                  <app-search-select formControlName="compoundingFreq" [options]="compoundingFreqLoanOptions"></app-search-select>
                 </div>
 
                 <!-- When a period actually completes — shared by deposits
@@ -713,10 +685,7 @@
                     <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                        [pTooltip]="'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_TOOLTIP' | translate" tooltipPosition="top"></i>
                   </label>
-                  <select formControlName="accrualTimingMode">
-                    <option value="ROLLING_24H">{{ 'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_OPTIONS.ROLLING' | translate }}</option>
-                    <option value="CALENDAR_BOUNDARY">{{ 'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_OPTIONS.CALENDAR' | translate }}</option>
-                  </select>
+                  <app-search-select formControlName="accrualTimingMode" [options]="accrualTimingModeOptions"></app-search-select>
                 </div>
               </div>
 
@@ -824,11 +793,7 @@
                   <div class="form-group">
                     <label>{{ 'ACCOUNT_PRODUCT_FIELDS.PROCESSING_FEE' | translate }} <span class="text-slate-400 text-[10px] ml-1">{{ 'ACCOUNT_PRODUCT_FIELDS.OPT_TAG' | translate }}</span></label>
                     <div class="flex w-full gap-2">
-                      <select formControlName="processingFeeType" class="w-28 shrink-0">
-                        <option value="">{{ 'ACCOUNT_PRODUCT_FIELDS.NONE_OPTION' | translate }}</option>
-                        <option value="FLAT">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.FLAT' | translate }}</option>
-                        <option value="PERCENTAGE">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.PERCENTAGE' | translate }}</option>
-                      </select>
+                      <app-search-select formControlName="processingFeeType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
                       <input type="number" formControlName="processingFeeValue" placeholder="0" class="flex-1 font-mono" />
                     </div>
                     <small class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.PROCESSING_FEE_HINT' | translate }}</small>
@@ -836,11 +801,7 @@
                   <div class="form-group">
                     <label>{{ 'ACCOUNT_PRODUCT_FIELDS.SHARE_ACCOUNT_CREDIT' | translate }} <span class="text-slate-400 text-[10px] ml-1">{{ 'ACCOUNT_PRODUCT_FIELDS.OPT_TAG' | translate }}</span></label>
                     <div class="flex w-full gap-2">
-                      <select formControlName="shareCreditType" class="w-28 shrink-0">
-                        <option value="">{{ 'ACCOUNT_PRODUCT_FIELDS.NONE_OPTION' | translate }}</option>
-                        <option value="FLAT">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.FLAT' | translate }}</option>
-                        <option value="PERCENTAGE">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.PERCENTAGE' | translate }}</option>
-                      </select>
+                      <app-search-select formControlName="shareCreditType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
                       <input type="number" formControlName="shareCreditValue" placeholder="0" class="flex-1 font-mono" />
                     </div>
                     <small class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.SHARE_CREDIT_HINT' | translate }}</small>

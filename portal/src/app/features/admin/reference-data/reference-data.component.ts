@@ -16,6 +16,7 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 const LIST_KEYS = [
   'TICKET_CATEGORY',
@@ -43,7 +44,7 @@ interface LanguageTextRow {
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
-    InfiniteScrollDirective, RecordCountComponent, ButtonComponent, ModalShellComponent,
+    InfiniteScrollDirective, RecordCountComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -250,6 +251,11 @@ export class ReferenceDataComponent implements OnInit, OnDestroy {
     if (!this.managingEntry) return [];
     const used = new Set(Object.keys(this.managingEntry.labels));
     return this.languages().filter((l) => !used.has(l.code));
+  }
+
+  get langFormCodeOptions(): SearchSelectOption[] {
+    const source = this.langFormMode === 'edit' ? this.languages() : this.availableLanguagesToAdd();
+    return source.map((l) => ({ value: l.code, label: `${l.name} (${l.nativeName})` }));
   }
 
   saveOrder() {

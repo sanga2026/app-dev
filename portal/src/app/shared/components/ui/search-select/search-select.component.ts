@@ -1,5 +1,6 @@
 import {
   Component, Input, forwardRef, inject, ChangeDetectorRef, ChangeDetectionStrategy, OnChanges, SimpleChanges,
+  AfterViewInit, OnDestroy, ElementRef, ViewChild, HostListener,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
@@ -14,12 +15,12 @@ export interface SearchSelectOption {
 }
 
 /**
- * Search-with-suggestions input for PLATFORM-MANAGED data (Currencies,
- * Reference Data values, Document Types, Geography — anything a Super
- * Admin can add/rename/retire at runtime via its own admin screen) — as
- * opposed to a fixed TypeScript enum, which stays a plain `<select>`. Lets a
- * user tell, just by looking at a form, which fields come from live
- * platform config vs. hardcoded app logic.
+ * Search-with-suggestions input used app-wide as the single dropdown
+ * control — platform-managed data (Currencies, Reference Data values,
+ * Document Types, Geography) AND fixed TypeScript enums alike. The app
+ * deliberately has no native `<select>` left anywhere in a modal or detail
+ * page; this is the one dropdown UX everywhere, so it's never ambiguous to
+ * a user which kind of field they're looking at.
  *
  * Modeled on BankFilterComponent/BranchFilterComponent's proven
  * resolved-state/clear-button UX, generalized into a reusable
@@ -45,7 +46,7 @@ export interface SearchSelectOption {
     { provide: NG_VALIDATORS, useExisting: forwardRef(() => SearchSelectComponent), multi: true },
   ],
 })
-export class SearchSelectComponent implements ControlValueAccessor, Validator, OnChanges {
+export class SearchSelectComponent implements ControlValueAccessor, Validator, OnChanges, AfterViewInit, OnDestroy {
   @Input() options: SearchSelectOption[] = [];
   /** i18n key by default — pass an already-resolved literal to override. */
   @Input() placeholder = 'COMMON.SEARCH_SELECT.PLACEHOLDER';
@@ -54,12 +55,36 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
   @Input() loading = false;
 
   readonly cdr = inject(ChangeDetectorRef);
+  private readonly el = inject(ElementRef<HTMLElement>);
+
+  /** The suggestion panel — teleported to <body> in ngAfterViewInit() and
+   * positioned with `fixed` coordinates computed off the input's own
+   * bounding box (updateDropdownPosition()). Without this, the panel (a
+   * plain CSS `position:absolute` descendant) gets trapped inside whatever
+   * ancestor happens to establish a CSS stacking context — most commonly
+   * the filter row's own `.card.animate-fade-in-up` wrapper, since an
+   * `animation`/`transform`/`opacity` property creates one even with no
+   * explicit z-index — so a later sibling section (the results table, a
+   * card with no special stacking of its own) paints OVER it regardless of
+   * how high the panel's own z-index is set. Same root cause and same fix
+   * ModalShellComponent/ConfirmModalComponent already use for this exact
+   * class of bug. */
+  @ViewChild('dropdownPanel') private dropdownPanelRef?: ElementRef<HTMLElement>;
+  @ViewChild('inputEl') private inputElRef?: ElementRef<HTMLInputElement>;
 
   query = '';
   value: string | null = null;
   suggestions: SearchSelectOption[] = [];
   showDropdown = false;
-  disabled = false;
+  /** Settable two ways: a plain `[disabled]` binding (template-driven forms,
+   * which have no setDisabledState() hook) and reactive forms' own
+   * disable()/enable() via the CVA method below — both just assign this
+   * same field, so either can drive it interchangeably. */
+  @Input() disabled = false;
+
+  dropdownTop = 0;
+  dropdownLeft = 0;
+  dropdownWidth = 0;
 
   private onChange: (v: string | null) => void = () => {};
   private onTouchedFn: () => void = () => {};
@@ -70,6 +95,34 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     // is still loading) — once they land, re-resolve the display text from
     // the bare code/id we had to fall back to.
     if (changes['options'] && this.value) this.resolveQueryFromValue();
+  }
+
+  ngAfterViewInit() {
+    if (this.dropdownPanelRef) document.body.appendChild(this.dropdownPanelRef.nativeElement);
+  }
+
+  ngOnDestroy() {
+    const node = this.dropdownPanelRef?.nativeElement;
+    if (node?.parentNode) node.parentNode.removeChild(node);
+  }
+
+  /** Recomputed on open and on every window scroll/resize while open — a
+   * `fixed`-position panel doesn't move with the page on its own, so a
+   * scroll while the dropdown is open would otherwise leave it visually
+   * detached from the input it belongs to. */
+  private updateDropdownPosition() {
+    const input = this.inputElRef?.nativeElement;
+    if (!input) return;
+    const rect = input.getBoundingClientRect();
+    this.dropdownTop = rect.bottom + 4;
+    this.dropdownLeft = rect.left;
+    this.dropdownWidth = rect.width;
+  }
+
+  @HostListener('window:scroll')
+  @HostListener('window:resize')
+  onWindowScrollOrResize() {
+    if (this.showDropdown) this.updateDropdownPosition();
   }
 
   get resolvedOption(): SearchSelectOption | null {
@@ -101,6 +154,7 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
   onFocus() {
     if (this.disabled) return;
     this.showDropdown = true;
+    this.updateDropdownPosition();
     this.filterSuggestions();
   }
 
@@ -108,6 +162,7 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     this.query = q;
     if (this.value) { this.value = null; this.onChange(null); }
     this.showDropdown = true;
+    this.updateDropdownPosition();
     this.filterSuggestions();
   }
 
@@ -148,6 +203,7 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     // input first. preventDefault() above already stopped the input from
     // losing focus when the clear button was pressed.
     this.showDropdown = true;
+    this.updateDropdownPosition();
     this.filterSuggestions();
     this.cdr.detectChanges();
   }

@@ -10,11 +10,12 @@ import { HasPermissionDirective } from '../../../../../../shared/directives/has-
 import { RealtimeService } from '../../../../../../core/services/realtime.service';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 @Component({
   selector: 'app-branch-loan-approvals',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, ButtonComponent, ModalShellComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-loan-approvals.component.html',
 })
@@ -36,13 +37,16 @@ export class BranchLoanApprovalsComponent implements OnInit, OnDestroy {
 
   public showAddModal = false;
   public isAdding = false;
-  public newApproverId: string | null = null;
+  public newApproverId: string = '';
   public newMaxAmount: number | null = null;
   public addError = '';
 
   get eligibleApprovers() {
     const configuredIds = new Set(this.limits.map(l => l.approverId));
     return this.allBranchStaff.filter(u => u.isLoanApprover && !configuredIds.has(u.id));
+  }
+  get approverOptions(): SearchSelectOption[] {
+    return this.eligibleApprovers.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName} (${u.email})` }));
   }
 
   ngOnInit() {
@@ -88,7 +92,7 @@ export class BranchLoanApprovalsComponent implements OnInit, OnDestroy {
   }
 
   public openAddModal() {
-    this.newApproverId = null;
+    this.newApproverId = '';
     this.newMaxAmount = null;
     this.addError = '';
     this.showAddModal = true;

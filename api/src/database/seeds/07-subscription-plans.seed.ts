@@ -4,10 +4,10 @@ import { SubscriptionPlanEntity } from '../../modules/banks/entities/subscriptio
 /**
  * Seeds the starter catalog rows — these used to be a hardcoded
  * TypeScript enum + constant (SUBSCRIPTION_PLAN_CATALOG); now they're
- * just the initial rows in a platform-managed table. A Super Admin can
+ * just the initial rows in a platform-managed table. A Platform Owner can
  * add, edit, or retire plans from here on via the Subscription Plans
  * admin screen — this seed only needs to run once to bootstrap these
- * starting points; it never overwrites a plan a Super Admin has since
+ * starting points; it never overwrites a plan a Platform Owner has since
  * edited (matched + skipped by `code`, same idempotent pattern as every
  * other seed in this directory).
  *

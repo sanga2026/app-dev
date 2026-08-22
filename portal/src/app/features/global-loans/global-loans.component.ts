@@ -10,6 +10,7 @@ import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/op
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeService } from '../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
@@ -52,12 +53,22 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   @Input() lockedBankId: string | null = null;
   @Input() lockedBranchId: string | null = null;
 
+  /** True when embedded as a tab (see doc comment above) rather than routed
+   * as its own page — drives the heading tier: a real standalone page keeps
+   * .page-title, but embedded as a tab this is a section within someone
+   * else's detail page and must read at .section-title like every other
+   * tab heading in the app. */
+  get isEmbedded(): boolean {
+    return !!(this.lockedBankId || this.lockedBranchId);
+  }
+
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private msg = inject(MessageService);
   private translate = inject(TranslateService);
+  private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
@@ -166,6 +177,16 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
 
     this.loadLoanTypeOptions();
     this.fetch(false);
+
+    this.realtimeService.onResource('loans')
+      .pipe(debounceTime(500), takeUntil(this.destroy$))
+      .subscribe((event) => {
+        if (this.isBranchScoped) {
+          if (!event.branchId || event.branchId === this.myBranchId) this.fetch(false);
+        } else if (!event.bankId || event.bankId === this.selectedBankId || !this.selectedBankId) {
+          this.fetch(false);
+        }
+      });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 

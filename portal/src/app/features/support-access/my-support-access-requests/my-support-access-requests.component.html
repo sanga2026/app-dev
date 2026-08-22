@@ -1,0 +1,110 @@
+<div class="max-w-[1400px] mx-auto space-y-4 stagger">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div>
+      <h1 class="page-title">{{ 'SUPPORT_ACCESS.MINE_TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-1">{{ 'SUPPORT_ACCESS.MINE_SUBTITLE' | translate }}</p>
+    </div>
+    <app-button icon="pi-plus" [label]="'SUPPORT_ACCESS.MINE_NEW' | translate" variant="primary" size="sm" (onClick)="openNewRequestModal()"></app-button>
+  </div>
+
+  <app-loading-skeleton *ngIf="isLoading && grants.length === 0" [lines]="5" class="animate-fade-in-up"></app-loading-skeleton>
+
+  <app-empty-state *ngIf="!isLoading && grants.length === 0"
+                   icon="pi-shield"
+                   [title]="'SUPPORT_ACCESS.MINE_EMPTY' | translate"
+                   class="animate-fade-in-up">
+  </app-empty-state>
+
+  <div *ngIf="!isLoading && grants.length > 0" class="flex flex-wrap items-center gap-2 animate-fade-in-up">
+    <div class="w-40 shrink-0">
+      <app-search-select [options]="statusOptions" [ngModel]="statusFilter"
+                          (ngModelChange)="statusFilter = $event ?? ''"
+                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
+    </div>
+    <button *ngIf="statusFilter" type="button" (click)="statusFilter = ''"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+    <div class="ml-auto">
+      <app-record-count [loaded]="filteredGrants.length" [total]="grants.length" (refresh)="load()" [refreshing]="isLoading"></app-record-count>
+    </div>
+  </div>
+
+  <app-empty-state *ngIf="!isLoading && grants.length > 0 && filteredGrants.length === 0"
+                   icon="pi-filter-slash"
+                   [title]="'SUPPORT_ACCESS.MINE_NO_MATCH' | translate"
+                   class="animate-fade-in-up">
+  </app-empty-state>
+
+  <div *ngIf="!isLoading && filteredGrants.length > 0" class="card overflow-x-auto animate-fade-in-up">
+    <table class="w-full data-table">
+      <thead>
+        <tr>
+          <th>{{ 'SUPPORT_ACCESS.COL_STATUS' | translate }}</th>
+          <th>{{ 'SUPPORT_ACCESS.COL_TARGET' | translate }}</th>
+          <th>{{ 'SUPPORT_ACCESS.COL_RESOURCES' | translate }}</th>
+          <th>{{ 'SUPPORT_ACCESS.COL_TICKET' | translate }}</th>
+          <th>{{ 'SUPPORT_ACCESS.COL_EXPIRES' | translate }}</th>
+          <th class="w-8"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let g of filteredGrants" (click)="openDetailModal(g)"
+            class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+          <td>
+            <span class="badge" [class.badge-amber]="statusLabel(g) === 'PENDING'"
+                  [class.badge-green]="statusLabel(g) === 'ACTIVE'"
+                  [class.badge-gray]="statusLabel(g) === 'EXPIRED'"
+                  [class.badge-red]="statusLabel(g) === 'REVOKED' || statusLabel(g) === 'DENIED'">
+              {{ ('SUPPORT_ACCESS.STATUS_' + statusLabel(g)) | translate }}
+            </span>
+          </td>
+          <td class="text-xs text-slate-500 dark:text-slate-400">
+            <i class="pi pi-building-columns text-[10px] text-slate-400 mr-1"></i>{{ g.bank?.name }}
+            <ng-container *ngIf="g.branch">
+              <i class="pi pi-angle-right text-[9px] text-slate-400 mx-0.5"></i>
+              <i class="pi pi-map-marker text-[10px] text-slate-400 mr-1"></i>{{ g.branch.name }}
+            </ng-container>
+          </td>
+          <td class="text-xs text-slate-500 dark:text-slate-400">{{ g.resources.join(', ') }}</td>
+          <td class="text-xs text-slate-500 dark:text-slate-400 max-w-[10rem] truncate" [title]="g.ticketReference || ''">
+            <span class="inline-flex items-center gap-1" *ngIf="g.ticketReference">
+              <i class="pi pi-ticket text-[10px] text-slate-400"></i>{{ g.ticketReference }}
+            </span>
+            <span *ngIf="!g.ticketReference">—</span>
+          </td>
+          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.expiresAt | date:'medium' }}</td>
+          <td class="text-right text-slate-300 dark:text-slate-600">
+            <i class="pi pi-chevron-right text-[10px]"></i>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<app-request-support-access
+  [(visible)]="showRequestModal"
+  (created)="load()">
+</app-request-support-access>
+
+<app-support-access-detail-modal
+  [(visible)]="showDetailModal"
+  [grant]="selectedGrant"
+  [showScope]="true"
+  [canDecide]="false"
+  [canRevoke]="true"
+  (revokeClick)="openRevokeModal($event)">
+</app-support-access-detail-modal>
+
+<app-confirm-modal
+  [(visible)]="showRevokeModal"
+  [isProcessing]="isRevoking"
+  [title]="'SUPPORT_ACCESS.REVOKE_TITLE' | translate"
+  [confirmText]="'SUPPORT_ACCESS.REVOKE_CONFIRM' | translate"
+  [processingText]="'SUPPORT_ACCESS.REVOKING' | translate"
+  (confirm)="confirmRevoke()">
+  <p>{{ 'SUPPORT_ACCESS.REVOKE_BODY' | translate }}</p>
+</app-confirm-modal>

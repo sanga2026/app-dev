@@ -9,12 +9,12 @@ import {
   UseGuards,
   UseInterceptors,
   ClassSerializerInterceptor,
-  ForbiddenException,
   ParseUUIDPipe,
   ParseBoolPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -31,7 +31,7 @@ import { UpdatePromotionDto } from './dto/update-promotion.dto';
 /**
  * Platform promotions catalog — a top-level resource (not nested under
  * /banks/:bankId), mirrors SubscriptionPlansController exactly: gated by
- * its own `promotions` permission-matrix resource (SUPER_ADMIN only) plus
+ * its own `promotions` permission-matrix resource (PLATFORM_OWNER only) plus
  * an explicit isPlatformUser() defense-in-depth check on every route, since
  * a misconfigured custom role granting `promotions:read` would otherwise
  * leak the platform's entire discount strategy to a tenant.
@@ -46,7 +46,8 @@ export class PromotionsController {
 
   private assertPlatform(user: UserEntity): void {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'PROMOTIONS.PLATFORM_ONLY_ACCESS',
         'Only platform staff can access the promotions catalog.',
       );
     }

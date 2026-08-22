@@ -1,0 +1,58 @@
+<div *ngIf="isLoading" class="min-h-[70vh] flex flex-col items-center justify-center gap-3">
+  <div class="w-12 h-12 rounded-2xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+    <i class="pi pi-spin pi-spinner text-xl text-primary-600"></i>
+  </div>
+  <p class="text-sm text-slate-500 dark:text-slate-400 font-medium animate-pulse tracking-wide">
+    {{ 'COMMON.MISC.LOADING' | translate }}
+  </p>
+</div>
+
+<div *ngIf="!isLoading && bank && branch" class="max-w-[1200px] mx-auto stagger space-y-6">
+
+  <!-- Orientation header — who am I working for, at a glance. Deliberately
+       lighter than BankDetailComponent's own header card (no deploy-status
+       badge, no admin actions): this page is "where do I work", not a
+       tenant-management surface. -->
+  <div class="card p-5 animate-fade-in-up">
+    <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+      <div class="bg-gradient-to-br from-blue-600 to-indigo-600 h-14 w-14 rounded-2xl flex items-center justify-center
+                  text-white font-bold text-xl shadow-md uppercase shrink-0">
+        {{ bank.name | slice:0:2 }}
+      </div>
+      <div class="min-w-0">
+        <h1 class="page-title truncate">{{ 'BRANCH_PROFILE_PAGE.TITLE' | translate }}</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5 flex items-center flex-wrap gap-1.5">
+          <i class="pi pi-building-columns text-[11px] text-slate-400"></i>
+          <span class="font-medium text-slate-700 dark:text-slate-300">{{ bank.name }}</span>
+          <i class="pi pi-angle-right text-[10px] text-slate-400"></i>
+          <i class="pi pi-map-marker text-[11px] text-slate-400"></i>
+          <span class="font-medium text-slate-700 dark:text-slate-300">{{ branch.name }}</span>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bank section — always read-only here (banks:update is READ_ONLY for
+       both Branch Manager and Staff), reusing BankGeneralComponent exactly
+       the way BranchSubscriptionComponent already reuses BankSubscriptionComponent. -->
+  <div>
+    <h2 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2 px-1">
+      {{ 'BRANCH_PROFILE_PAGE.BANK_SECTION' | translate }}
+    </h2>
+    <div class="card p-6 animate-fade-in-up">
+      <app-bank-general class="block" [bank]="bank" (refreshData)="refetchBank()"></app-bank-general>
+    </div>
+  </div>
+
+  <!-- Branch section — editable only for Branch Manager (branches:update),
+       read-only for Staff; BranchGeneralComponent's own Edit button already
+       enforces this split, nothing extra needed here. -->
+  <div>
+    <h2 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2 px-1">
+      {{ 'BRANCH_PROFILE_PAGE.BRANCH_SECTION' | translate }}
+    </h2>
+    <div class="card p-6 animate-fade-in-up">
+      <app-branch-general class="block" [branch]="branch" [bankId]="bankId" [branchId]="branchId" (refreshData)="refetchBranch()"></app-branch-general>
+    </div>
+  </div>
+</div>

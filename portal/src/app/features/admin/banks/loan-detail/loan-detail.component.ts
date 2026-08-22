@@ -17,6 +17,8 @@ import { HasPermissionDirective } from '../../../../shared/directives/has-permis
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
 import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trail/audit-trail.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../shared/components/ui/search-select/search-select.component';
+import { enumSelectOptions } from '../../../../shared/utils/select-options.util';
 
 @Component({
   selector: 'app-loan-detail',
@@ -31,7 +33,8 @@ import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trai
     ToastModule,
     TranslateModule,
     HasPermissionDirective,
-    AuditTrailComponent
+    AuditTrailComponent,
+    SearchSelectComponent,
   ],
   templateUrl: './loan-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,6 +49,17 @@ export class LoanDetailComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
+
+  get interestAccrualFrequencyOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY',
+      ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']);
+  }
+  get feeTypeOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE') },
+      ...enumSelectOptions(this.translate, 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE', ['FLAT', 'PERCENTAGE']),
+    ];
+  }
 
   public bankId!: string;
   public loanId!: string;

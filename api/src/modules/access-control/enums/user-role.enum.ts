@@ -1,5 +1,5 @@
 export enum UserRole {
-  SUPER_ADMIN = 'SUPER_ADMIN', // Platform Owner (Global Scope)
+  PLATFORM_OWNER = 'PLATFORM_OWNER', // Platform Owner (Global Scope)
   SUPPORT = 'SUPPORT', // Platform Support (Global Scope, ticket/global-data only — no bank/user/loan authority)
   BANK_ADMIN = 'BANK_ADMIN', // Tenant Owner (Bank Scope)
   BRANCH_MANAGER = 'BRANCH_MANAGER', // Location Lead (Branch Scope)

@@ -11,8 +11,6 @@ import {
   HttpStatus,
   HttpCode,
   UseGuards,
-  BadRequestException,
-  ForbiddenException,
   Put,
   Req,
   ParseUUIDPipe,
@@ -21,6 +19,10 @@ import {
   ParseIntPipe,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
+import {
+  CodedBadRequestException,
+  CodedForbiddenException,
+} from '../../common/utils/coded-exception.util';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -78,13 +80,13 @@ export class UsersController {
     }
 
     // 🛡️ 2. PRIVILEGE ESCALATION GUARD:
-    // Prevent non-SuperAdmins from onboarding other high-level admins or
+    // Prevent non-PlatformOwners from onboarding other high-level admins or
     // Support staff — both are bankId-null platform identities. Defense in
     // depth: UsersService.createUser() re-checks this against the resolved
     // RoleEntity (not the raw, client-supplied dto.roleType) regardless.
     if (
-      admin.role?.role !== UserRole.SUPER_ADMIN &&
-      (dto.roleType === UserRole.SUPER_ADMIN ||
+      admin.role?.role !== UserRole.PLATFORM_OWNER &&
+      (dto.roleType === UserRole.PLATFORM_OWNER ||
         dto.roleType === UserRole.SUPPORT)
     ) {
       // This is the guard that actually fires for the common case (a literal
@@ -96,7 +98,7 @@ export class UsersController {
         .logError({
           severity: 'WARNING',
           category: 'BUSINESS_LOGIC',
-          message: `Privilege escalation attempt: non-Super-Admin tried to onboard a ${dto.roleType} account.`,
+          message: `Privilege escalation attempt: non-Platform-Owner tried to onboard a ${dto.roleType} account.`,
           operation: 'UsersController.createUser',
           bankId: admin.bankId ?? null,
           userId: admin.id,
@@ -104,21 +106,23 @@ export class UsersController {
           context: { attemptedRoleType: dto.roleType },
         })
         .catch(() => {});
-      throw new ForbiddenException(
-        'Escalation Denied: Insufficient authority to create a Super Admin or Support account.',
+      throw new CodedForbiddenException(
+        'USERS.ESCALATION_DENIED_ONBOARD',
+        'Escalation Denied: Insufficient authority to create a Platform Owner or Support account.',
       );
     }
 
     // 🛡️ 3. DATA INTEGRITY: Ensure bankId exists for institutional users —
-    // Super Admin and Support are the only two roles genuinely allowed to
+    // Platform Owner and Support are the only two roles genuinely allowed to
     // have no bank at all (both are platform-scoped identities).
     if (
       !dto.bankId &&
-      admin.role?.role === UserRole.SUPER_ADMIN &&
-      dto.roleType !== UserRole.SUPER_ADMIN &&
+      admin.role?.role === UserRole.PLATFORM_OWNER &&
+      dto.roleType !== UserRole.PLATFORM_OWNER &&
       dto.roleType !== UserRole.SUPPORT
     ) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.BANK_ID_MANDATORY',
         'A bankId is mandatory for institutional users.',
       );
     }
@@ -151,7 +155,8 @@ export class UsersController {
   ) {
     // 1. Basic Validation
     if (!roleIdentifier) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.ROLE_IDENTIFIER_REQUIRED',
         'roleIdentifier (UUID or Slug) is required in the request body.',
       );
     }
@@ -218,7 +223,8 @@ export class UsersController {
   ) {
     // 🛡️ Pre-validation: Ensure identifier isn't just whitespace
     if (!identifier || identifier.trim().length === 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.INVALID_IDENTIFIER_LABEL',
         'A valid user identifier must be provided.',
       );
     }
@@ -242,7 +248,8 @@ export class UsersController {
     @CurrentUser() requester: UserEntity,
   ) {
     if (!identifier || identifier.trim().length === 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.INVALID_IDENTIFIER_LABEL',
         'A valid user identifier must be provided.',
       );
     }
@@ -287,7 +294,7 @@ export class UsersController {
     @CurrentUser() requester: UserEntity,
   ) {
     if (requester.id !== id) {
-      throw new ForbiddenException('You can only update your own profile.');
+      throw new CodedForbiddenException('USERS.CAN_ONLY_UPDATE_OWN_PROFILE', 'You can only update your own profile.');
     }
     return await this.usersService.update(id, dto, requester);
   }
@@ -315,7 +322,7 @@ export class UsersController {
     // password regardless of role), so it must never act on a different
     // account — the current-password check alone is not an authorization check.
     if (requester.id !== id) {
-      throw new ForbiddenException('You can only change your own password.');
+      throw new CodedForbiddenException('USERS.CAN_ONLY_CHANGE_OWN_PASSWORD', 'You can only change your own password.');
     }
 
     // Extracting IP (handling proxy headers) and User-Agent

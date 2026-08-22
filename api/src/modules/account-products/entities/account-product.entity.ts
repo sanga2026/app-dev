@@ -38,7 +38,7 @@ export enum ProductCategory {
 @Unique('UQ_PRODUCT_CODE', ['bankId', 'productCode'])
 export class AccountProductEntity extends BaseBankingEntity {
   // ── 1. TENANT ────────────────────────────────────────────────────────
-  // NULL = platform-level template (created by a Super Admin, reusable by
+  // NULL = platform-level template (created by a Platform Owner, reusable by
   // every bank's branches). A UUID = that one bank's own product, same
   // "global template vs bank-scoped" split RoleEntity already uses.
   @Index()

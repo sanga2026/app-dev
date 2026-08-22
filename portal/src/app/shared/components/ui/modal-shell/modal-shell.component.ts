@@ -1,7 +1,7 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges, ElementRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
-export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 /** Every hand-rolled modal in the app repeats the same ~8 lines of
  * boilerplate: a fixed inset-0 backdrop that closes on click, a centered
@@ -84,6 +84,7 @@ export class ModalShellComponent implements OnInit, OnChanges, OnDestroy {
       case 'sm': return 'max-w-sm';
       case 'lg': return 'max-w-2xl';
       case 'xl': return 'max-w-4xl';
+      case '2xl': return 'max-w-6xl';
       case 'md':
       default:   return 'max-w-md';
     }

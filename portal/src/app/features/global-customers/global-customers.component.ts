@@ -9,6 +9,7 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeService } from '../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
@@ -29,7 +30,7 @@ const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
 
 /**
  * Cross-bank Customers view — backs the "Customers" sidebar item for
- * platform (Super Admin, sees every bank, filterable down to one) and bank
+ * platform (Platform Owner, sees every bank, filterable down to one) and bank
  * (Bank Admin, always scoped to their own bank across every branch) viewers.
  * Branch-scoped users never reach this: they use /branch/customers instead,
  * and the backend's /customers endpoint outright refuses a branch-scoped caller.
@@ -49,6 +50,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
   private translate = inject(TranslateService);
   private globalSettings = inject(GlobalSettingsService);
   private referenceListSvc = inject(ReferenceListService);
+  private realtimeService = inject(RealtimeService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
@@ -68,6 +70,16 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
 
   get kycStatusSelectOptions(): SearchSelectOption[] {
     return this.kycStatusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+
+  // Customer active/inactive — a separate axis from KYC status.
+  statusFilter = '';
+  readonly statusFilters = [
+    { label: 'COMMON.FILTERS.ALL_STATUS', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' },
+  ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
   }
 
   /** Bank scope the branch filter searches within — a platform viewer must
@@ -97,6 +109,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     if (qp['bankId']) this.selectedBankId = qp['bankId'];
     if (qp['branchId']) this.selectedBranchId = qp['branchId'];
     if (qp['kycStatus']) this.kycStatus = qp['kycStatus'];
+    if (qp['status']) this.statusFilter = qp['status'];
 
     this.searchSubject.pipe(takeUntil(this.destroy$), debounceTime(400), distinctUntilChanged()).subscribe((q) => {
       this.state.searchQuery = q;
@@ -106,6 +119,13 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
 
     this.fetch(false);
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.markForCheck(); });
+
+    this.realtimeService.onResource('customers')
+      .pipe(debounceTime(500), takeUntil(this.destroy$))
+      .subscribe((event) => {
+        const bankId = this.isPlatformViewer ? this.selectedBankId : this.myBankId;
+        if (!bankId || !event.bankId || event.bankId === bankId) this.fetch(false);
+      });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
@@ -115,6 +135,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
       bankId: this.selectedBankId,
       branchId: this.selectedBranchId,
       kycStatus: this.kycStatus,
+      status: this.statusFilter,
     });
   }
 
@@ -127,9 +148,10 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
   }
   onBranchFilterChange(branchId: string | null) { this.selectedBranchId = branchId; this.persistFilters(); this.fetch(false); }
   setKycStatusFilter(v: string) { this.kycStatus = v; this.persistFilters(); this.fetch(false); }
+  setStatusFilter(v: string) { this.statusFilter = v; this.persistFilters(); this.fetch(false); }
 
   hasActiveFilters(): boolean {
-    return !!this.state.searchQuery || !!this.selectedBankId || !!this.selectedBranchId || !!this.kycStatus;
+    return !!this.state.searchQuery || !!this.selectedBankId || !!this.selectedBranchId || !!this.kycStatus || !!this.statusFilter;
   }
 
   clearFilters() {
@@ -137,6 +159,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     this.selectedBankId = null;
     this.selectedBranchId = null;
     this.kycStatus = '';
+    this.statusFilter = '';
     this.persistFilters();
     this.fetch(false);
   }
@@ -158,6 +181,7 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     if (this.selectedBankId) params = params.set('bankId', this.selectedBankId);
     if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
     if (this.kycStatus) params = params.set('kycStatus', this.kycStatus);
+    if (this.statusFilter) params = params.set('isActive', this.statusFilter);
 
     this.http.get<any>('/customers', { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.state.isLoading = false; this.cdr.detectChanges(); }))

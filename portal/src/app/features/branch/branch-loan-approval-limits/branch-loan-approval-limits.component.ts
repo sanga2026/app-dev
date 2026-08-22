@@ -6,7 +6,7 @@ import { BranchLoanApprovalsComponent } from '../../admin/banks/branch-detail/ta
  * Self-service "Loan Approval Limits" page for a branch-scoped user (Branch
  * Manager). Wraps the same approval-table component the Branch Detail page
  * uses, pre-scoped to the logged-in user's own bank/branch — Branch Detail
- * itself is Bank-Admin/Super-Admin-only (notBranchScopedGuard), so this is
+ * itself is Bank-Admin/Platform-Owner-only (notBranchScopedGuard), so this is
  * the only route through which a Branch Manager can reach it.
  */
 @Component({

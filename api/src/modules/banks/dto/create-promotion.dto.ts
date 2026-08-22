@@ -52,7 +52,7 @@ export class CreatePromotionDto {
   @IsEnum(BillingCycle, {
     each: true,
     message:
-      'applicableBillingCycles must each be MONTHLY, QUARTERLY, or ANNUAL.',
+      'applicableBillingCycles must each be MONTHLY, QUARTERLY, HALF_YEARLY, or ANNUAL.',
   })
   applicableBillingCycles?: BillingCycle[] | null;
 

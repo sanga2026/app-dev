@@ -35,9 +35,7 @@
       <div class="form-group">
         <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
         <div class="flex gap-2">
-          <select formControlName="phoneCode" class="w-28 shrink-0">
-            <option *ngFor="let c of countryCodes" [value]="c.value">{{ c.label }}</option>
-          </select>
+          <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 shrink-0"></app-search-select>
           <input type="text" formControlName="phone" maxlength="10" class="flex-1" [class.border-red-400]="isInvalid('phone')" />
         </div>
         <p *ngIf="isInvalid('phone')" class="text-xs text-red-500 mt-1">{{ form.get('phone')?.errors?.['required'] ? errorMsg('phone', 'Phone Number') : ('USER_ONBOARD_MODAL.VALIDATION.PHONE' | translate) }}</p>
@@ -45,10 +43,9 @@
 
       <div class="form-group">
         <label>{{ 'USER_ONBOARD_MODAL.LANGUAGE_LABEL' | translate }} <span class="text-red-500">*</span></label>
-        <select formControlName="language" [class.border-red-400]="isInvalid('language')">
-          <option value="" disabled>{{ 'USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER' | translate }}</option>
-          <option *ngFor="let l of languages" [value]="l.code">{{ l.name }} ({{ l.nativeName }})</option>
-        </select>
+        <app-search-select formControlName="language" [options]="languageOptions"
+                placeholder="USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER"
+                [class.border-red-400]="isInvalid('language')"></app-search-select>
         <p *ngIf="isInvalid('language')" class="text-xs text-red-500 mt-1">{{ errorMsg('language', 'Default Language') }}</p>
       </div>
 

@@ -18,8 +18,10 @@ import {
   Inject,
   forwardRef,
 } from '@nestjs/common';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { BranchesService } from './branches.service';
+import { BranchSubscriptionService } from './branch-subscription.service';
 import { UsersService } from '../users/users.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -30,6 +32,8 @@ import { UserEntity } from '../users/entities/user.entity';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
 import { CreateUserDto } from '../users/dto/create-user.dto';
+import { RecordPaymentDto } from '../banks/dto/record-payment.dto';
+import { UpdateBankSubscriptionDto } from '../banks/dto/update-bank-subscription.dto';
 
 @ApiTags('Branch Management')
 @ApiBearerAuth()
@@ -40,9 +44,38 @@ export class BranchesController {
 
   constructor(
     private readonly branchService: BranchesService,
+    private readonly branchSubscriptionService: BranchSubscriptionService,
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
   ) {}
+
+  /** Bank-tier responsibility for a branch's own lifecycle — subscription/
+   * payments, deploy, and suspend/resume all funnel through this same
+   * shape: platform staff can always act on any branch (oversight); this
+   * bank's own admins (bankId set, branchId NOT set) can act on their own
+   * branches; a branch's OWN staff (branchId set — e.g. its Branch
+   * Manager) can never act on themselves, only view. Mirrors real
+   * back-office separation-of-duties reasoning, not a technical default —
+   * see BranchesService.getDeployChecklist()'s STAFF requirement for why a
+   * branch always has a manager, and why that manager still isn't the
+   * right actor for the branch's own deploy/suspend switch (same reasoning
+   * the platform-only gate on BanksController.deploy()/undeploy() uses one
+   * tier up).
+   *
+   * `code`/`message` default to the original subscription/payment denial
+   * text (unchanged for those 2 call sites); deploy/status pass their own
+   * distinct text so a caller sees an accurate reason instead of a
+   * generic-but-wrong "manage a subscription/payment" message. */
+  private assertBankTierOrPlatform(
+    user: UserEntity,
+    bankId: string,
+    code = 'BRANCHES.SUBSCRIPTION_MANAGE_DENIED',
+    message = 'Only this bank\'s own admins (or platform staff) can manage a branch subscription/payment.',
+  ) {
+    if (TenantScope.isPlatformUser(user)) return;
+    if (!user.branchId && user.bankId === bankId) return;
+    throw new CodedForbiddenException(code, message);
+  }
 
   @Post()
   @RequirePermissions('branches', 'create')
@@ -107,13 +140,27 @@ export class BranchesController {
 
   @Patch(':branchId/status')
   @RequirePermissions('branches', 'update')
-  @ApiOperation({ summary: 'Suspend or activate branch operations' })
+  @ApiOperation({
+    summary:
+      'Suspend or resume branch operations (bank admin or platform staff only)',
+  })
   async toggleStatus(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('branchId', ParseUUIDPipe) branchId: string,
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
   ) {
+    // 🛡️ 'branches:update' is also held by Branch Manager (see
+    // 05-system-roles.seed.ts) — without this, a branch's own manager could
+    // independently suspend/resume their own branch, the same over-grant
+    // this whole change closes one tier up for banks. Deploy/undeploy is a
+    // bank-tier (or platform) responsibility, never the branch's own staff.
+    this.assertBankTierOrPlatform(
+      user,
+      bankId,
+      'BRANCHES.STATUS_MANAGE_DENIED',
+      'Only this bank\'s own admins (or platform staff) can suspend or resume a branch.',
+    );
     return await this.branchService.updateStatus(
       bankId,
       branchId,
@@ -182,10 +229,139 @@ export class BranchesController {
     (dto as any).branchId = branchId;
     return await this.usersService.createUser(dto, requester);
   }
+
+  // ── Branch Subscription (Billing) — see BranchSubscriptionEntity's class
+  // comment for why each branch carries its own independent plan/payment
+  // gate rather than inheriting the bank's. ──
+
+  @Get(':branchId/subscription')
+  @RequirePermissions('branches', 'read')
+  @ApiOperation({ summary: "View a branch's subscription plan and charge" })
+  async getSubscription(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      "this branch's subscription",
+    );
+    return await this.branchSubscriptionService.getForBranch(branchId);
+  }
+
+  @Patch(':branchId/subscription')
+  @RequirePermissions('branches', 'update')
+  @ApiOperation({ summary: "Change a branch's subscription plan/cycle" })
+  async changeSubscription(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() dto: UpdateBankSubscriptionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    this.assertBankTierOrPlatform(user, bankId);
+    return await this.branchSubscriptionService.changePlan(
+      branchId,
+      bankId,
+      dto.planId,
+      dto.billingCycle,
+      user.id,
+      dto.promoCode,
+    );
+  }
+
+  @Post(':branchId/subscription/payments')
+  @RequirePermissions('branches', 'update')
+  @ApiOperation({
+    summary:
+      "Record a payment/deposit received for a branch (bank admin or platform staff only)",
+  })
+  async recordBranchPayment(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() dto: RecordPaymentDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    this.assertBankTierOrPlatform(user, bankId);
+    return await this.branchSubscriptionService.recordPayment(
+      branchId,
+      bankId,
+      dto,
+      user.id,
+    );
+  }
+
+  @Get(':branchId/subscription/payments')
+  @RequirePermissions('branches', 'read')
+  @ApiOperation({ summary: "View a branch's payment history" })
+  async listBranchPayments(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('search') search?: string,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit?: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
+  ) {
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      "this branch's payment history",
+    );
+    const { payments, total } = await this.branchSubscriptionService.listPayments(
+      branchId,
+      { search, limit, offset },
+    );
+    return {
+      success: true,
+      data: payments,
+      meta: { total, limit, offset, hasMore: (offset ?? 0) + payments.length < total },
+    };
+  }
+
+  @Get(':branchId/deploy-checklist')
+  @RequirePermissions('branches', 'read')
+  @ApiOperation({
+    summary: "View a branch's activation checklist (subscription deposit)",
+  })
+  async getBranchDeployChecklist(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      "this branch's activation checklist",
+    );
+    return await this.branchService.getDeployChecklist(bankId, branchId, user);
+  }
+
+  @Post(':branchId/deploy')
+  @RequirePermissions('branches', 'update')
+  @ApiOperation({
+    summary:
+      'Activate a branch once its deploy checklist passes (bank admin or platform staff only)',
+  })
+  async deployBranch(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    this.assertBankTierOrPlatform(
+      user,
+      bankId,
+      'BRANCHES.DEPLOY_MANAGE_DENIED',
+      'Only this bank\'s own admins (or platform staff) can deploy a branch.',
+    );
+    return await this.branchService.deploy(bankId, branchId, user);
+  }
 }
 
 /**
- * Global "all branches" surface — no bankId in the path. A Super Admin sees
+ * Global "all branches" surface — no bankId in the path. A Platform Owner sees
  * every bank's branches (optionally narrowed with ?bankId=), a Bank Admin
  * sees their own bank's branches. A branch-scoped viewer (Branch Manager/
  * Staff) is refused here — they only ever have the one branch they're

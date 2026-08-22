@@ -1,18 +1,18 @@
-import { Component, Input, OnChanges, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
-import { takeUntil, finalize } from 'rxjs/operators';
+import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 
 import { AuthService } from '../../../../../auth/auth.service';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { SubscriptionPlansService } from '../../../../../../shared/services/subscription-plans.service';
 import { PromotionsService } from '../../../../../../shared/services/promotions.service';
-import { BankSubscriptionDetail, SubscriptionPlan, BillingCycle, UsageBreakdownRow, BranchUsageRow, BillingProgress, UsageTrendPoint, Promotion } from '../../../../../../shared/models/bank.model';
+import { BankSubscriptionDetail, SubscriptionPlan, BillingCycle, UsageBreakdownRow, BranchUsageRow, BillingProgress, UsageTrendPoint, Promotion, SubscriptionPayment, SubscriptionPaymentType } from '../../../../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../../../../shared/constants/billing-cycle-options.constant';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { UsageTrendChartComponent } from '../../../../../../shared/components/charts/usage-trend-chart/usage-trend-chart.component';
@@ -44,7 +44,7 @@ import { formatCurrencyExact } from '../../../../../../shared/utils/format.util'
   templateUrl: './bank-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BankSubscriptionComponent implements OnChanges {
+export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
   @Input() bank: any;
 
   private http = inject(HttpClient);
@@ -116,12 +116,92 @@ export class BankSubscriptionComponent implements OnChanges {
   public selectedBillingCycle: BillingCycle = 'MONTHLY';
   public isChangingPlan = false;
 
+  // --- Payment/deposit ledger (SubscriptionPaymentEntity on the backend)
+  // — a manual "platform staff confirms money was received" record, since
+  // this app has no live payment-gateway integration. The INITIAL_DEPOSIT
+  // gate is what BanksService.getDeployChecklist()'s SUBSCRIPTION_DEPOSIT
+  // item enforces before a bank can deploy. ---
+  public isLoadingPayments = false;
+  public paymentHistory: SubscriptionPayment[] = [];
+  public paymentSearchQuery = '';
+  public paymentLimit = 10;
+  public paymentOffset = 0;
+  public paymentTotal = 0;
+  private paymentSearchSubject = new Subject<string>();
+
+  public showRecordPaymentModal = false;
+  public recordPaymentType: SubscriptionPaymentType = 'INITIAL_DEPOSIT';
+  public recordPaymentAmount: number | null = null;
+  public recordPaymentDate: string = new Date().toISOString().slice(0, 10);
+  public recordPaymentReference = '';
+  public recordPaymentNotes = '';
+  public isRecordingPayment = false;
+  public readonly today = new Date().toISOString().slice(0, 10);
+
+  public get depositCollected(): boolean {
+    return !!this.detail?.subscription.initialDepositCollectedAt;
+  }
+
+  // --- Branch billing mode (opt-in) — whether this bank's branches must
+  // each carry their own subscription. Platform-only, changed via
+  // BanksController.setBranchBillingMode(). Never retroactive — switching
+  // never touches branches that already exist, see BanksService.
+  // setBranchBillingMode()'s doc comment on the backend. ---
+  public showBillingModeModal = false;
+  public pendingBillingMode: 'BANK_ONLY' | 'BANK_AND_BRANCH' = 'BANK_ONLY';
+  public isSettingBillingMode = false;
+
+  public openBillingModeModal() {
+    this.pendingBillingMode = this.bank?.branchBillingMode === 'BANK_AND_BRANCH' ? 'BANK_ONLY' : 'BANK_AND_BRANCH';
+    this.showBillingModeModal = true;
+  }
+
+  public cancelBillingMode() {
+    this.showBillingModeModal = false;
+  }
+
+  public confirmSetBillingMode() {
+    if (!this.bank?.id) return;
+    this.isSettingBillingMode = true;
+    this.http.patch<any>(`/banks/${this.bank.id}/branch-billing-mode`, { mode: this.pendingBillingMode })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSettingBillingMode = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail: res.message || this.translate.instant('BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_CHANGED') });
+          this.showBillingModeModal = false;
+          this.bank.branchBillingMode = this.pendingBillingMode;
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_CHANGE_FAILED') }),
+      });
+  }
+
+  ngOnInit() {
+    this.paymentSearchSubject
+      .pipe(takeUntil(this.destroy$), debounceTime(400), distinctUntilChanged())
+      .subscribe((query) => {
+        this.paymentSearchQuery = query;
+        this.paymentOffset = 0;
+        this.fetchPayments();
+      });
+  }
+
+  ngOnDestroy() {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
   ngOnChanges(changes: SimpleChanges) {
     if (changes['bank'] && this.bank?.id) {
       this.fetchSubscription();
       this.fetchUsageBreakdown();
       this.fetchBillingProgress();
       this.fetchUsageTrend();
+      // Reset paging/search — switching banks means a completely different
+      // payment ledger, not a continuation of wherever the last bank's
+      // table was scrolled to.
+      this.paymentOffset = 0;
+      this.paymentSearchQuery = '';
+      this.fetchPayments();
       // GET /promotions is platform-only on the backend (see
       // PromotionsController.assertPlatform()) — a Bank Admin/Branch
       // Manager 403s on it, so the mismatch hint below can only ever work
@@ -319,6 +399,95 @@ export class BankSubscriptionComponent implements OnChanges {
           this.fetchSubscription();
         },
         error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BANK_DETAIL.SUBSCRIPTION.PLAN_CHANGE_FAILED') }),
+      });
+  }
+
+  public fetchPayments() {
+    this.isLoadingPayments = true;
+    let params = `limit=${this.paymentLimit}&offset=${this.paymentOffset}`;
+    if (this.paymentSearchQuery.trim()) params += `&search=${encodeURIComponent(this.paymentSearchQuery.trim())}`;
+    this.http.get<any>(`/banks/${this.bank.id}/subscription/payments?${params}`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingPayments = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => { this.paymentHistory = res.data ?? []; this.paymentTotal = res.meta?.total ?? this.paymentHistory.length; },
+        error: () => { this.paymentHistory = []; this.paymentTotal = 0; },
+      });
+  }
+
+  public onPaymentSearch(event: Event) {
+    this.paymentSearchSubject.next((event.target as HTMLInputElement).value);
+  }
+
+  public get paymentTotalPages(): number {
+    return Math.max(1, Math.ceil(this.paymentTotal / this.paymentLimit));
+  }
+
+  public get paymentCurrentPage(): number {
+    return Math.floor(this.paymentOffset / this.paymentLimit) + 1;
+  }
+
+  public prevPaymentsPage() {
+    if (this.paymentOffset === 0) return;
+    this.paymentOffset = Math.max(0, this.paymentOffset - this.paymentLimit);
+    this.fetchPayments();
+  }
+
+  public nextPaymentsPage() {
+    if (this.paymentOffset + this.paymentLimit >= this.paymentTotal) return;
+    this.paymentOffset += this.paymentLimit;
+    this.fetchPayments();
+  }
+
+  public openRecordPaymentModal() {
+    // Default to whichever payment type is actually still needed — once
+    // the deposit is collected, defaulting back to INITIAL_DEPOSIT every
+    // time would just invite a mis-click; RECURRING is the far more common
+    // action from that point on.
+    this.recordPaymentType = this.depositCollected ? 'RECURRING' : 'INITIAL_DEPOSIT';
+    this.recordPaymentAmount = null;
+    this.recordPaymentDate = new Date().toISOString().slice(0, 10);
+    this.recordPaymentReference = '';
+    this.recordPaymentNotes = '';
+    this.showRecordPaymentModal = true;
+  }
+
+  public cancelRecordPayment() {
+    this.showRecordPaymentModal = false;
+  }
+
+  public confirmRecordPayment() {
+    if (!this.recordPaymentAmount || this.recordPaymentAmount <= 0 || !this.bank?.id) return;
+    this.isRecordingPayment = true;
+    this.http.post<any>(`/banks/${this.bank.id}/subscription/payments`, {
+      paymentType: this.recordPaymentType,
+      amount: this.recordPaymentAmount,
+      // The date picker only captures a date, not a time-of-day, so it
+      // can't tell us the real moment a same-day payment was received. Left
+      // on today's default (the common case — recording a payment as it
+      // happens), send nothing and let the backend default to `new Date()`
+      // (the actual current timestamp). Only when explicitly backdated (a
+      // payment received a few days ago, logged today) do we send a
+      // synthetic midnight timestamp for that date — see
+      // SubscriptionPaymentEntity.paymentDate's own field comment.
+      paymentDate: this.recordPaymentDate && this.recordPaymentDate !== this.today
+        ? `${this.recordPaymentDate}T00:00:00`
+        : undefined,
+      referenceNumber: this.recordPaymentReference.trim() || undefined,
+      notes: this.recordPaymentNotes.trim() || undefined,
+    })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isRecordingPayment = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail: res.message || this.translate.instant('BANK_DETAIL.SUBSCRIPTION.PAYMENT_RECORDED') });
+          this.showRecordPaymentModal = false;
+          // Newly-recorded payment sorts first (DESC by paymentDate) — jump
+          // back to page 1 so it's actually visible, not left on whatever
+          // page the table happened to be on.
+          this.paymentOffset = 0;
+          this.fetchPayments();
+          this.fetchSubscription();
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BANK_DETAIL.SUBSCRIPTION.PAYMENT_RECORD_FAILED') }),
       });
   }
 }

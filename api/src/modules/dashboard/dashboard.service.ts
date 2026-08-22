@@ -1,13 +1,13 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { UserEntity } from '../users/entities/user.entity';
 import { HierarchyLevel } from '../users/enums/hierarchy-level.enum';
 import { BankSubscriptionService } from '../banks/bank-subscription.service';
+import {
+  CodedBadRequestException,
+  CodedForbiddenException,
+} from '../../common/utils/coded-exception.util';
 
 /** Map period code → SQL interval + bucket + label format */
 const PERIOD_CONFIG: Record<
@@ -156,7 +156,7 @@ export class DashboardService {
     if (scope.branchId)
       return this.getBranchStats(scope.bankId!, scope.branchId, user.id);
     if (scope.bankId) return this.getBankAdminStats(scope.bankId);
-    return this.getSuperAdminStats();
+    return this.getPlatformOwnerStats();
   }
 
   /** Time-series chart data with period filter — `from`/`to` (ISO date
@@ -176,22 +176,23 @@ export class DashboardService {
     if (scope.branchId)
       return this.getBranchCharts(scope.bankId!, scope.branchId, cfg);
     if (scope.bankId) return this.getBankAdminCharts(scope.bankId, cfg);
-    return this.getSuperAdminCharts(cfg);
+    return this.getPlatformOwnerCharts(cfg);
   }
 
   /**
    * Platform-owner-only widget data: system health (job runs, error-log
    * volume, backend heartbeat), support-ticket flow, and platform revenue —
    * the three things a platform owner actually monitors day-to-day, as
-   * opposed to per-bank/branch counts (already covered by getSuperAdminStats
+   * opposed to per-bank/branch counts (already covered by getPlatformOwnerStats
    * above). Deliberately a SEPARATE endpoint rather than folded into
-   * getSuperAdminStats(): that one is scope-shared plumbing every drill-down
+   * getPlatformOwnerStats(): that one is scope-shared plumbing every drill-down
    * level's stats() call touches, while this is platform-tier-only and would
    * just be dead weight computed-and-discarded for a Bank Admin/branch view.
    */
   async getPlatformPulse(user: UserEntity): Promise<Record<string, any>> {
     if (user.hierarchyLevel !== HierarchyLevel.L1_PLATFORM_OWNER) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'DASHBOARD.PLATFORM_PULSE_ONLY',
         'Platform Pulse is only available to platform-tier roles.',
       );
     }
@@ -299,17 +300,23 @@ export class DashboardService {
         banksWithSubscription: billingOverview.banksWithSubscription,
         totalChargedSoFar: billingOverview.totalChargedSoFar,
         totalProjectedRevenue: billingOverview.totalProjectedRevenue,
+        // Real money + committed run-rate — see PlatformBillingOverview's
+        // field comments on the backend. Added alongside (not replacing)
+        // the two estimate fields above so the dashboard card can show the
+        // real figure prominently without losing the estimate for context.
+        totalCollected: billingOverview.totalCollected,
+        mrr: billingOverview.mrr,
       },
     };
   }
 
   /**
    * Resolves which bank/branch a caller is actually allowed to view for
-   * dashboard drill-down (Super Admin → any bank, then any branch within
+   * dashboard drill-down (Platform Owner → any bank, then any branch within
    * it; Bank Admin → any branch of their OWN bank only, never another
    * bank's; branch-level → no further drill-down, already the most granular
    * tier, any override is ignored). Returns `{bankId:null, branchId:null}`
-   * only for a Super Admin's own default (platform-wide aggregate) view.
+   * only for a Platform Owner's own default (platform-wide aggregate) view.
    */
   private async resolveViewScope(
     user: UserEntity,
@@ -319,7 +326,8 @@ export class DashboardService {
     if (user.hierarchyLevel === HierarchyLevel.L1_PLATFORM_OWNER) {
       if (viewBranchId) {
         if (!viewBankId)
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'DASHBOARD.BANK_ID_REQUIRED_WITH_BRANCH',
             'bankId is required alongside branchId.',
           );
         await this.assertBranchBelongsToBank(viewBranchId, viewBankId);
@@ -347,7 +355,8 @@ export class DashboardService {
       [branchId, bankId],
     );
     if (rows.length === 0)
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'DASHBOARD.BRANCH_BANK_MISMATCH',
         'That branch does not belong to the specified bank.',
       );
   }
@@ -363,7 +372,7 @@ export class DashboardService {
     return { bucket: cfg.bucket, labelFmt: cfg.labelFmt, points: cfg.points };
   }
 
-  private async getSuperAdminCharts(cfg: RangeCfg) {
+  private async getPlatformOwnerCharts(cfg: RangeCfg) {
     const [
       customerGrowth,
       loanDisbursed,
@@ -734,7 +743,7 @@ export class DashboardService {
 
   // ─── EXISTING STATS (unchanged) ──────────────────────────────────────────
 
-  private async getSuperAdminStats() {
+  private async getPlatformOwnerStats() {
     const [
       banks,
       activeBanks,
@@ -791,7 +800,7 @@ export class DashboardService {
       ),
     ]);
     return {
-      scope: 'SUPER_ADMIN',
+      scope: 'PLATFORM_OWNER',
       totalBanks: +banks[0].count,
       activeBanks: +activeBanks[0].count,
       totalActiveUsers: +users[0].count,

@@ -13,7 +13,7 @@ export interface PlatformLanguage {
 
 /**
  * The platform's supported UI languages (Profile > Language switcher, and
- * which label slots a Reference Data entry offers) — Super Admin manages
+ * which label slots a Reference Data entry offers) — Platform Owner manages
  * these live via Platform Settings > Languages, no code release needed to
  * add a language. Adding one here does NOT by itself translate the app's
  * own static UI strings — that still needs a matching

@@ -22,23 +22,23 @@ function generateRandomSeedPassword(): string {
   return `Bank@${randomPart}`;
 }
 
-export async function seedSuperAdminUser() {
+export async function seedPlatformOwnerUser() {
   const userRepo = AppDataSource.getRepository(UserEntity);
   const roleRepo = AppDataSource.getRepository(RoleEntity);
 
-  const email = process.env.SUPER_ADMIN_EMAIL || 'superadmin@banking-os.com';
+  const email = process.env.PLATFORM_OWNER_EMAIL || 'superadmin@banking-os.com';
 
   const exists = await userRepo.findOne({ where: { email } });
   if (exists) {
-    console.log('✅ Super Admin user already exists — skipping.');
+    console.log('✅ Platform Owner user already exists — skipping.');
     return;
   }
 
-  const superAdminRole = await roleRepo.findOne({
-    where: { role: UserRole.SUPER_ADMIN, bankId: IsNull() as any },
+  const platformOwnerRole = await roleRepo.findOne({
+    where: { role: UserRole.PLATFORM_OWNER, bankId: IsNull() as any },
   });
 
-  if (!superAdminRole) {
+  if (!platformOwnerRole) {
     console.warn('⚠️  System roles not found. Run system roles seed first.');
     return;
   }
@@ -46,12 +46,12 @@ export async function seedSuperAdminUser() {
   // No hardcoded default — a fixed fallback password on the platform's single
   // most powerful (L1, cross-every-bank) account is a real credential-based
   // takeover vector for any environment that runs this seed without setting
-  // SUPER_ADMIN_PASSWORD (a realistic slip, not a hypothetical one). Falls
+  // PLATFORM_OWNER_PASSWORD (a realistic slip, not a hypothetical one). Falls
   // back to a fresh CSPRNG-random password instead, printed once below the
   // same way a temp password reset already works elsewhere in this app.
-  const usingGeneratedPassword = !process.env.SUPER_ADMIN_PASSWORD;
+  const usingGeneratedPassword = !process.env.PLATFORM_OWNER_PASSWORD;
   const password =
-    process.env.SUPER_ADMIN_PASSWORD || generateRandomSeedPassword();
+    process.env.PLATFORM_OWNER_PASSWORD || generateRandomSeedPassword();
   const hashedPassword = await bcrypt.hash(password, 12);
 
   const user = userRepo.create({
@@ -60,12 +60,12 @@ export async function seedSuperAdminUser() {
     email,
     username: 'SA00000001',
     password: hashedPassword,
-    roleType: UserRole.SUPER_ADMIN,
-    roleId: superAdminRole.id,
+    roleType: UserRole.PLATFORM_OWNER,
+    roleId: platformOwnerRole.id,
     bankId: null,
     branchId: null,
     // Top of the org chart — nobody senior to report to — and inherently
-    // manager-eligible: every new Bank Admin must report to a Super Admin
+    // manager-eligible: every new Bank Admin must report to a Platform Owner
     // (see UsersService.validateReportsTo()), so at least one needs to be a
     // valid "Reports To" candidate from day one.
     hierarchyLevel: HierarchyLevel.L1_PLATFORM_OWNER,
@@ -78,10 +78,10 @@ export async function seedSuperAdminUser() {
   (user as any)._skipPasswordHash = true;
   await userRepo.save(user);
 
-  console.log(`✅ Super Admin user seeded`);
+  console.log(`✅ Platform Owner user seeded`);
   console.log(`   Email: ${email}`);
   console.log(
-    `   Password: ${password}${usingGeneratedPassword ? ' (randomly generated — SUPER_ADMIN_PASSWORD was not set)' : ''}`,
+    `   Password: ${password}${usingGeneratedPassword ? ' (randomly generated — PLATFORM_OWNER_PASSWORD was not set)' : ''}`,
   );
   console.log(`   ⚠️  Change this password immediately after first login!`);
 }

@@ -1,12 +1,12 @@
+import { Injectable, Logger } from '@nestjs/common';
 import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  BadRequestException,
-  Logger,
-} from '@nestjs/common';
+  CodedNotFoundException,
+  CodedConflictException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository, MoreThanOrEqual } from 'typeorm';
+import { runInTransaction } from 'typeorm-transactional';
 import { AccountEntity, AccountStatus, AccountType } from './entities/account.entity';
 import {
   TransactionEntity,
@@ -21,6 +21,7 @@ import { NumberRangeService } from '../number-ranges/number-range.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { generateReference } from '../../common/utils/reference-generator.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import {
   computeDepositAccrual,
   INTEREST_BEARING_ACCOUNT_TYPES,
@@ -40,6 +41,9 @@ import {
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { BankEntity } from '../banks/entities/bank.entity';
+import { BranchEntity } from '../branches/entities/branch.entity';
+import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import {
   CreateAccountDto,
   UpdateAccountDto,
@@ -121,7 +125,7 @@ export class AccountsService {
   private assertValidDateString(value: string | undefined, fieldName: string): void {
     if (value === undefined || value === '') return;
     if (Number.isNaN(new Date(value).getTime())) {
-      throw new BadRequestException(`${fieldName} must be a valid date.`);
+      throw new CodedBadRequestException('ACCOUNTS.INVALID_DATE', `${fieldName} must be a valid date.`, { fieldName });
     }
   }
 
@@ -326,7 +330,7 @@ export class AccountsService {
       where: { id: customerId, bankId, branchId },
     });
     if (!customer)
-      throw new NotFoundException(`Customer not found in this branch.`);
+      throw new CodedNotFoundException('ACCOUNTS.CUSTOMER_NOT_FOUND_IN_BRANCH', 'Customer not found in this branch.');
     return customer;
   }
 
@@ -421,7 +425,7 @@ export class AccountsService {
       where: { id: accountId, bankId, branchId },
       relations: ['branch', 'customer'],
     });
-    if (!account) throw new NotFoundException('Account not found.');
+    if (!account) throw new CodedNotFoundException('ACCOUNTS.NOT_FOUND', 'Account not found.');
     return account;
   }
 
@@ -466,7 +470,7 @@ export class AccountsService {
       where: { id: accountId, bankId, branchId },
       relations: ['branch', 'customer', 'bank'],
     });
-    if (!account) throw new NotFoundException('Account not found.');
+    if (!account) throw new CodedNotFoundException('ACCOUNTS.NOT_FOUND', 'Account not found.');
 
     const query = this.txnRepo
       .createQueryBuilder('txn')
@@ -663,11 +667,15 @@ export class AccountsService {
       .leftJoinAndSelect('account.branch', 'branch')
       .leftJoinAndSelect('account.bank', 'bank');
 
-    if (!TenantScope.isPlatformUser(user)) {
-      query.where('account.bankId = :bankId', { bankId: user.bankId });
-    } else if (filters.bankId) {
-      query.where('account.bankId = :bankId', { bankId: filters.bankId });
-    }
+    // `accounting` is a PLATFORM_RESTRICTED_RESOURCE — a platform caller
+    // only reaches this method under an active SupportAccessGrant;
+    // resolveGrantedBankScope requires filters.bankId to be present and
+    // cross-checks it against that grant, so an omitted filter can never
+    // mean "every bank's accounts" here.
+    const scopedBankId = TenantScope.isPlatformUser(user)
+      ? TenantScope.resolveGrantedBankScope(user, filters.bankId)
+      : user.bankId;
+    query.where('account.bankId = :bankId', { bankId: scopedBankId });
 
     if (filters.branchId)
       query.andWhere('account.branchId = :branchId', {
@@ -719,11 +727,12 @@ export class AccountsService {
       .leftJoinAndSelect('account.branch', 'branch')
       .leftJoinAndSelect('account.bank', 'bank');
 
-    if (!TenantScope.isPlatformUser(user)) {
-      query.where('txn.bankId = :bankId', { bankId: user.bankId });
-    } else if (filters.bankId) {
-      query.where('txn.bankId = :bankId', { bankId: filters.bankId });
-    }
+    // `accounting` is a PLATFORM_RESTRICTED_RESOURCE — same reasoning as
+    // findAllGlobal() above.
+    const scopedTxnBankId = TenantScope.isPlatformUser(user)
+      ? TenantScope.resolveGrantedBankScope(user, filters.bankId)
+      : user.bankId;
+    query.where('txn.bankId = :bankId', { bankId: scopedTxnBankId });
 
     if (filters.branchId)
       query.andWhere('account.branchId = :branchId', {
@@ -775,7 +784,7 @@ export class AccountsService {
       where: { id: accountId, bankId, branchId, customerId },
       relations: ['branch', 'customer', 'creator', 'updater'],
     });
-    if (!account) throw new NotFoundException('Account not found.');
+    if (!account) throw new CodedNotFoundException('ACCOUNTS.NOT_FOUND', 'Account not found.');
     return account;
   }
 
@@ -806,6 +815,33 @@ export class AccountsService {
     user: UserEntity,
   ): Promise<AccountEntity> {
     this.assertScope(user, bankId, branchId);
+
+    // 🛡️ Bank+branch operational gate — account creation had NO enforcement
+    // here at all before the 2026-08 deployment redesign (only tenant-scope
+    // authorization via assertScope() above). Reuses the dataSource.manager
+    // pattern already established elsewhere in this file (line ~76) to
+    // reach BankEntity/BranchEntity without this module importing
+    // BanksModule/BranchesModule.
+    const [bank, branch] = await Promise.all([
+      this.dataSource.manager.findOne(BankEntity, { where: { id: bankId } }),
+      this.dataSource.manager.findOne(BranchEntity, { where: { id: branchId } }),
+    ]);
+    if (!bank) {
+      throw new CodedNotFoundException('ACCOUNTS.BANK_NOT_FOUND', 'Parent bank was not found.');
+    }
+    if (!branch) {
+      throw new CodedNotFoundException('ACCOUNTS.BRANCH_NOT_FOUND', 'Branch was not found.');
+    }
+    BankDeployment.assertBranchOperational(bank, branch);
+
+    // 🛡️ See BankDeployment.assertBranchStaffed()'s own doc comment — a
+    // branch's activation is permanent even after it loses all its staff,
+    // so this is checked separately from assertBranchOperational() above.
+    const activeStaffCount = await this.dataSource.manager.count(UserEntity, {
+      where: { branchId: branch.id, isActive: true },
+    });
+    BankDeployment.assertBranchStaffed(branch, activeStaffCount > 0);
+
     const customer = await this.assertCustomerExists(
       bankId,
       branchId,
@@ -813,8 +849,10 @@ export class AccountsService {
     );
 
     if (customer.kycStatus !== KycStatus.VERIFIED) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.KYC_NOT_VERIFIED',
         `Account Opening Blocked: Customer's KYC is ${customer.kycStatus}. An account cannot be opened until KYC is verified.`,
+        { kycStatus: customer.kycStatus },
       );
     }
 
@@ -828,13 +866,16 @@ export class AccountsService {
         ],
       });
       if (!product) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'ACCOUNTS.PRODUCT_NOT_FOUND',
           'Selected account product was not found for this bank.',
         );
       }
       if (!product.isActive) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.PRODUCT_DISABLED',
           `Cannot open an account under a disabled product (${product.productName}).`,
+          { productName: product.productName },
         );
       }
 
@@ -850,8 +891,10 @@ export class AccountsService {
         },
       });
       if (duplicate) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'ACCOUNTS.DUPLICATE_ACTIVE_PRODUCT',
           `This customer already has an active account under this product (${duplicate.accountNumber}). Close or freeze it first if you need to open another one against the same product.`,
+          { accountNumber: duplicate.accountNumber },
         );
       }
 
@@ -863,13 +906,17 @@ export class AccountsService {
       );
       isSeniorCitizen = age >= 60;
       if (product.seniorCitizenOnly && !isSeniorCitizen) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.SENIOR_CITIZEN_ONLY',
           `${product.productName} is restricted to senior citizens (60+). This customer is ${age}.`,
+          { productName: product.productName, age },
         );
       }
       if (product.nriOnly && !customer.isNRI) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.NRI_ONLY',
           `${product.productName} is restricted to NRI customers.`,
+          { productName: product.productName },
         );
       }
     }
@@ -942,13 +989,17 @@ export class AccountsService {
       // previously only enforced by the simulation preview and the
       // frontend's live-clamping, never by the real account-opening path.
       if (product?.minTenureMonths != null && tenureMonths < product.minTenureMonths) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.TENURE_BELOW_MINIMUM',
           `${product.productName} requires a minimum tenure of ${product.minTenureMonths} months. Requested: ${tenureMonths}.`,
+          { productName: product.productName, min: product.minTenureMonths, requested: tenureMonths },
         );
       }
       if (product?.maxTenureMonths != null && tenureMonths > product.maxTenureMonths) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.TENURE_ABOVE_MAXIMUM',
           `${product.productName} allows a maximum tenure of ${product.maxTenureMonths} months. Requested: ${tenureMonths}.`,
+          { productName: product.productName, max: product.maxTenureMonths, requested: tenureMonths },
         );
       }
     }
@@ -962,8 +1013,10 @@ export class AccountsService {
     // as before this field existed.
     const openingDeposit = Number(dto.openingDeposit) || 0;
     if (RENEWABLE_DEPOSIT_TYPES.includes(dto.accountType) && openingDeposit <= 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.OPENING_DEPOSIT_REQUIRED',
         `${product?.productName ?? 'This deposit product'} requires an opening deposit amount to be provided — a Fixed/Recurring Deposit cannot be opened without its principal.`,
+        { productName: product?.productName ?? 'This deposit product' },
       );
     }
     if (openingDeposit > 0) {
@@ -974,16 +1027,20 @@ export class AccountsService {
         productTerms.minimumOpeningAmount != null &&
         openingDeposit < Number(productTerms.minimumOpeningAmount)
       ) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.OPENING_DEPOSIT_BELOW_MINIMUM',
           `This account's product requires a minimum opening deposit of ₹${productTerms.minimumOpeningAmount}. Requested: ₹${openingDeposit}.`,
+          { min: productTerms.minimumOpeningAmount, requested: openingDeposit },
         );
       }
       if (
         productTerms.maximumBalance != null &&
         openingDeposit > Number(productTerms.maximumBalance)
       ) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.OPENING_DEPOSIT_ABOVE_MAXIMUM',
           `This account's product caps the balance at ₹${productTerms.maximumBalance}. Requested opening deposit: ₹${openingDeposit}.`,
+          { max: productTerms.maximumBalance, requested: openingDeposit },
         );
       }
     }
@@ -1012,7 +1069,12 @@ export class AccountsService {
     // a caller (or the DB) should never be able to observe an account that
     // exists but is short its funding, or a "phantom" transaction against an
     // account that doesn't exist.
-    const saved = await this.dataSource.transaction(async (manager) => {
+    // runInTransaction() joins the ambient per-request transaction
+    // TenantTransactionInterceptor already opened (see its doc comment) —
+    // `this.dataSource.manager` inside it resolves to that SAME
+    // transactional manager rather than opening a second connection.
+    const saved = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       const savedAccount = await manager.save(AccountEntity, account);
       if (openingDeposit > 0) {
         const txn = new TransactionEntity();
@@ -1067,7 +1129,7 @@ export class AccountsService {
     );
 
     if (account.status === AccountStatus.CLOSED)
-      throw new BadRequestException('Cannot modify a closed account.');
+      throw new CodedBadRequestException('ACCOUNTS.CANNOT_MODIFY_CLOSED', 'Cannot modify a closed account.');
 
     Object.assign(account, {
       ...dto,
@@ -1107,7 +1169,7 @@ export class AccountsService {
       account.status === AccountStatus.CLOSED &&
       dto.status !== AccountStatus.CLOSED
     )
-      throw new BadRequestException('Cannot reopen a closed account.');
+      throw new CodedBadRequestException('ACCOUNTS.CANNOT_REOPEN_CLOSED', 'Cannot reopen a closed account.');
 
     // Real-world banking rule: an account can only be closed once its balance
     // is paid out — never with money still sitting in it. The teller withdraws
@@ -1116,8 +1178,10 @@ export class AccountsService {
       dto.status === AccountStatus.CLOSED &&
       Number(account.availableBalance) !== 0
     ) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.CANNOT_CLOSE_WITH_BALANCE',
         `Cannot close this account — it still has an available balance of ₹${account.availableBalance}. Debit or transfer out the remaining balance first, then close it.`,
+        { availableBalance: account.availableBalance },
       );
     }
 
@@ -1166,13 +1230,17 @@ export class AccountsService {
     );
 
     if (!RENEWABLE_DEPOSIT_TYPES.includes(account.accountType)) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.NOT_RENEWABLE_TYPE',
         `Only Fixed/Recurring Deposit accounts can be renewed (this is a ${account.accountType} account).`,
+        { accountType: account.accountType },
       );
     }
     if (account.status !== AccountStatus.ACTIVE) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.CANNOT_RENEW_STATUS',
         `Cannot renew an account with status: ${account.status}.`,
+        { status: account.status },
       );
     }
     const now = new Date();
@@ -1180,14 +1248,16 @@ export class AccountsService {
       ? new Date(account.maturityDate)
       : null;
     if (!maturityDate || maturityDate.getTime() > now.getTime()) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.NOT_YET_MATURED',
         `This account has not matured yet (maturity date: ${maturityDate ? toLocalDateString(maturityDate) : 'not set'}). It can only be renewed on or after maturity.`,
+        { maturityDate: maturityDate ? toLocalDateString(maturityDate) : 'not set' },
       );
     }
 
-    const result = await this.dataSource.transaction((manager) =>
+    const result = await runInTransaction(() =>
       renewDeposit(
-        manager,
+        this.dataSource.manager,
         account,
         dto.newInterestRate,
         dto.newTenureMonths,
@@ -1239,11 +1309,12 @@ export class AccountsService {
     );
 
     if (account.currentBalance !== 0)
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.CANNOT_DELETE_NONZERO_BALANCE',
         'Cannot delete an account with non-zero balance. Close it first.',
       );
     if (account.status !== AccountStatus.CLOSED)
-      throw new BadRequestException('Account must be CLOSED before deletion.');
+      throw new CodedBadRequestException('ACCOUNTS.MUST_BE_CLOSED_BEFORE_DELETE', 'Account must be CLOSED before deletion.');
 
     // 🛡️ Transaction history is regulatory retention data — an account that
     // ever posted so much as one transaction must never be hard-deleted (it
@@ -1253,8 +1324,10 @@ export class AccountsService {
     // erroneously-opened CLOSED zero-balance account), not an edge case.
     const txnCount = await this.txnRepo.count({ where: { accountId } });
     if (txnCount > 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.HAS_TRANSACTIONS',
         `Cannot delete this account — it has ${txnCount} transaction(s) on record, which must be retained. Leave it CLOSED instead of deleting it.`,
+        { count: txnCount },
       );
     }
 
@@ -1262,7 +1335,8 @@ export class AccountsService {
       await this.repo.remove(account);
     } catch (error: any) {
       if (error?.code === '23503') {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.REFERENCED_BY_OTHER_RECORDS',
           'Cannot delete this account — other records still reference it.',
         );
       }
@@ -1271,7 +1345,7 @@ export class AccountsService {
     this.logger.warn(
       `[ACCOUNT_DELETED] ${account.accountNumber} deleted by ${user.email}`,
     );
-    return { message: `Account ${account.accountNumber} deleted.` };
+    return codedMessage('ACCOUNTS.DELETED', `Account ${account.accountNumber} deleted.`, { accountNumber: account.accountNumber });
   }
 
   async postTransaction(
@@ -1294,7 +1368,13 @@ export class AccountsService {
     // record are never observed apart (a crash between the two separate
     // .save() calls this used to make would have silently left a changed
     // balance with no corresponding ledger entry).
-    return this.dataSource.transaction(async (manager) => {
+    // Joins the ambient per-request transaction (see the doc comment on the
+    // first conversion in this file) — the pessimistic lock below is now
+    // held for the rest of the request's transaction lifetime rather than
+    // just this brief operation, which is the correct, intended effect of
+    // folding this into one consistent per-request transaction.
+    return runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       // No `relations` here deliberately — Postgres can't combine `FOR
       // UPDATE` with the outer-join/DISTINCT query TypeORM generates once
       // relations are requested (raised a 500 in testing). This method never
@@ -1304,11 +1384,13 @@ export class AccountsService {
         where: { id: accountId, bankId, branchId, customerId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!account) throw new NotFoundException('Account not found.');
+      if (!account) throw new CodedNotFoundException('ACCOUNTS.NOT_FOUND', 'Account not found.');
 
       if (account.status !== AccountStatus.ACTIVE)
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.CANNOT_TRANSACT_STATUS',
           `Cannot transact on an account with status: ${account.status}.`,
+          { status: account.status },
         );
 
       const amount = Number(dto.amount);
@@ -1340,11 +1422,17 @@ export class AccountsService {
         const overdraftLimit = Number(account.overdraftLimit) || 0;
         const drawingPower = Number(account.availableBalance) + overdraftLimit;
         if (amount > drawingPower)
-          throw new BadRequestException(
-            overdraftLimit > 0
-              ? `Insufficient balance. Available: ₹${account.availableBalance} + ₹${overdraftLimit} overdraft = ₹${drawingPower} drawing power, Requested: ₹${amount}.`
-              : `Insufficient balance. Available: ₹${account.availableBalance}, Requested: ₹${amount}.`,
-          );
+          throw overdraftLimit > 0
+            ? new CodedBadRequestException(
+                'ACCOUNTS.INSUFFICIENT_BALANCE_WITH_OVERDRAFT',
+                `Insufficient balance. Available: ₹${account.availableBalance} + ₹${overdraftLimit} overdraft = ₹${drawingPower} drawing power, Requested: ₹${amount}.`,
+                { available: account.availableBalance, overdraftLimit, drawingPower, requested: amount },
+              )
+            : new CodedBadRequestException(
+                'ACCOUNTS.INSUFFICIENT_BALANCE',
+                `Insufficient balance. Available: ₹${account.availableBalance}, Requested: ₹${amount}.`,
+                { available: account.availableBalance, requested: amount },
+              );
 
         // Product-configured limits — snapshotted onto the account at open
         // time (see create()). Summed against TODAY's already-posted DEBITs
@@ -1371,8 +1459,10 @@ export class AccountsService {
             Number(account.dailyWithdrawalLimit) > 0 &&
             todaysTotal + amount > Number(account.dailyWithdrawalLimit)
           ) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'ACCOUNTS.DAILY_WITHDRAWAL_LIMIT_EXCEEDED',
               `Daily withdrawal limit exceeded. Limit: ₹${account.dailyWithdrawalLimit}, already withdrawn today: ₹${todaysTotal.toFixed(2)}, requested: ₹${amount}.`,
+              { limit: account.dailyWithdrawalLimit, withdrawnToday: todaysTotal.toFixed(2), requested: amount },
             );
           }
           const channelLimit =
@@ -1386,8 +1476,10 @@ export class AccountsService {
               .filter((t) => t.channel === channel)
               .reduce((s, t) => s + Number(t.amount), 0);
             if (todaysChannelTotal + amount > channelLimit) {
-              throw new BadRequestException(
+              throw new CodedBadRequestException(
+                'ACCOUNTS.DAILY_CHANNEL_LIMIT_EXCEEDED',
                 `Daily ${channel} limit exceeded. Limit: ₹${channelLimit}, already used today: ₹${todaysChannelTotal.toFixed(2)}, requested: ₹${amount}.`,
+                { channel, limit: channelLimit, usedToday: todaysChannelTotal.toFixed(2), requested: amount },
               );
             }
           }
@@ -1404,8 +1496,10 @@ export class AccountsService {
           account.maximumBalance != null &&
           Number(account.currentBalance) + amount > Number(account.maximumBalance)
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'ACCOUNTS.BALANCE_CAP_EXCEEDED',
             `This account's product caps the balance at ₹${account.maximumBalance}. Current: ₹${account.currentBalance}, deposit would exceed the cap by ₹${(Number(account.currentBalance) + amount - Number(account.maximumBalance)).toFixed(2)}.`,
+            { max: account.maximumBalance, current: account.currentBalance, excessBy: (Number(account.currentBalance) + amount - Number(account.maximumBalance)).toFixed(2) },
           );
         }
         // Only the account's very first-ever funding must clear the product's
@@ -1417,8 +1511,10 @@ export class AccountsService {
           account.minimumOpeningAmount != null &&
           amount < Number(account.minimumOpeningAmount)
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'ACCOUNTS.MINIMUM_OPENING_DEPOSIT_NOT_MET',
             `This account's product requires a minimum opening deposit of ₹${account.minimumOpeningAmount}. Requested: ₹${amount}.`,
+            { min: account.minimumOpeningAmount, requested: amount },
           );
         }
         account.currentBalance = Number(
@@ -1563,8 +1659,10 @@ export class AccountsService {
 
     if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
       if (account.status !== AccountStatus.ACTIVE) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ACCOUNTS.CANNOT_APPLY_INTEREST_STATUS',
           `Cannot apply interest to an account with status: ${account.status}.`,
+          { status: account.status },
         );
       }
       const credited = await this.realizeDepositInterest(

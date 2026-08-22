@@ -16,6 +16,7 @@ import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { readListFilters, writeListFilters } from '../../../../../../core/utils/list-filter-sync.util';
+import { AuthService } from '../../../../../auth/auth.service';
 
 // Shared Components
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component'; // Ensure path is correct
@@ -73,6 +74,7 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
+  private authService = inject(AuthService);
 
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
@@ -80,6 +82,30 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   private readonly tiers = DROPDOWN_OPTIONS.TIERS;
   public getTierLabel(val: string): string {
     return this.tiers.find(t => t.value === val)?.label || val;
+  }
+
+  /** Suspend/resume is bank-tier-or-platform, not this branch's own staff
+   * (mirrors BranchesController.assertBankTierOrPlatform(), now also
+   * enforced on the backend's PATCH .../status route) — a Branch Manager
+   * holds 'branches:update' too but shouldn't independently toggle their
+   * own branch's operational status. */
+  public canManageStatus(): boolean {
+    const level = this.authService.getUserProfile()?.hierarchyLevel;
+    return level === 'L1' || level === 'L2';
+  }
+
+  /** Same 3-state read BranchDetailComponent's own activationState getter
+   * uses. Matters here specifically because the toggle below can only ever
+   * flip an already-activated branch between Active/Suspended — clicking
+   * it on a never-activated (PENDING) branch hits BranchesService.
+   * updateStatus()'s own guard and just fails with a "never activated"
+   * error, so the toggle is hidden entirely for that case (see template)
+   * rather than offering an action that's guaranteed to reject. Named
+   * `deployState`, not `branchState`, to avoid colliding with this
+   * component's existing `branchState` pagination/table-state property. */
+  public deployState(branch: any): 'PENDING' | 'ACTIVE' | 'SUSPENDED' {
+    if (!branch?.activatedAt) return 'PENDING';
+    return branch.isActive ? 'ACTIVE' : 'SUSPENDED';
   }
 
   // 📊 Table State

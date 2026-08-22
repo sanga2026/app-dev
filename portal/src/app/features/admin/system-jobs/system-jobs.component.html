@@ -17,19 +17,18 @@
     </div>
   </div>
 
-  <!-- ═══════════════════ Interest Crediting job card ═══════════════════ -->
-  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
+  <!-- ═══════════════════ Interest Crediting job card — bank-tier only,
+       no platform-wide variant exists anymore (removed — this is
+       exclusively each bank's own concern, never something the platform
+       runs on a tenant's behalf). ═══════════════════ -->
+  <div *ngIf="!featureExcluded && !isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
       <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30">
         <i class="pi pi-percentage text-white text-lg"></i>
       </div>
       <div class="flex-1 min-w-0">
         <p class="text-sm font-semibold text-slate-800 dark:text-white">Automatic Interest Crediting</p>
-        <p class="text-xs text-slate-400 mt-0.5" *ngIf="isPlatformTier">
-          Credits real interest transactions on every deposit account whose configured frequency has come due,
-          and keeps every disbursed loan's accrued interest current — every bank and branch not already covered by their own bank-level schedule.
-        </p>
-        <p class="text-xs text-slate-400 mt-0.5" *ngIf="!isPlatformTier">
+        <p class="text-xs text-slate-400 mt-0.5">
           Credits real interest transactions on every deposit account whose configured frequency has come due,
           and keeps every disbursed loan's accrued interest current — across every branch in your bank.
         </p>
@@ -56,7 +55,7 @@
       <div *ngIf="!loadingSchedule" class="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!schedule">
-            Not scheduled — {{ isPlatformTier ? 'accounts fall back to each bank\'s own schedule or manual crediting.' : 'your accounts fall back to the platform schedule (if any) or manual crediting.' }}
+            Not scheduled — your accounts fall back to manual crediting via each account's own detail page.
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="schedule && !schedule.isPaused">
             Runs {{ frequencyLabel(schedule.frequency).toLowerCase() }}, {{ schedule.hour | number:'2.0-0' }}:{{ schedule.minute | number:'2.0-0' }} (server time)
@@ -80,19 +79,16 @@
     </div>
   </div>
 
-  <!-- ═══════════════════ Deposit Renewal job card ═══════════════════ -->
-  <div *ngIf="!featureExcluded" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
+  <!-- ═══════════════════ Deposit Renewal job card — bank-tier only, same
+       reasoning as Interest Crediting above. ═══════════════════ -->
+  <div *ngIf="!featureExcluded && !isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
       <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-500 shadow-lg shadow-blue-500/30">
         <i class="pi pi-refresh text-white text-lg"></i>
       </div>
       <div class="flex-1 min-w-0">
         <p class="text-sm font-semibold text-slate-800 dark:text-white">Automatic Deposit Renewal</p>
-        <p class="text-xs text-slate-400 mt-0.5" *ngIf="isPlatformTier">
-          Renews matured Fixed/Recurring Deposits whose account product has auto-renewal enabled — realizes interest as of the original maturity date, then starts the new
-          term the day after, at the product's configured rate adjustment. Every bank and branch not already covered by their own bank-level schedule.
-        </p>
-        <p class="text-xs text-slate-400 mt-0.5" *ngIf="!isPlatformTier">
+        <p class="text-xs text-slate-400 mt-0.5">
           Renews matured Fixed/Recurring Deposits whose account product has auto-renewal enabled — across every branch in your bank. Products without auto-renewal, and any
           matured deposit this job skips, are always still renewable manually from account-detail.
         </p>
@@ -112,7 +108,7 @@
       <div *ngIf="!loadingScheduleRenewal" class="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!scheduleRenewal">
-            Not scheduled — {{ isPlatformTier ? 'matured deposits fall back to each bank\'s own schedule or manual renewal.' : 'your matured deposits fall back to the platform schedule (if any) or manual renewal.' }}
+            Not scheduled — your matured deposits fall back to manual renewal via account-detail.
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="scheduleRenewal && !scheduleRenewal.isPaused">
             Runs {{ frequencyLabel(scheduleRenewal.frequency).toLowerCase() }}, {{ scheduleRenewal.hour | number:'2.0-0' }}:{{ scheduleRenewal.minute | number:'2.0-0' }} (server time)
@@ -129,6 +125,60 @@
             <app-button (onClick)="toggleRenewalPause()" [loading]="pausingScheduleRenewal" [icon]="scheduleRenewal.isPaused ? 'pi-play' : 'pi-pause'"
                         [label]="scheduleRenewal.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
             <app-button (onClick)="cancelRenewalSchedule()" [loading]="cancellingScheduleRenewal" icon="pi-times"
+                        label="Cancel" variant="danger-light" size="sm"></app-button>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ Billing Reminders job card — platform-tier only,
+       no bank-scoped variant exists (this job is inherently one
+       platform-wide sweep — see BillingReminderService's class comment). ═══════════════════ -->
+  <div *ngIf="isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30">
+        <i class="pi pi-wallet text-white text-lg"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold text-slate-800 dark:text-white">Billing Reminders</p>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Nudges each bank's own Bank Admins/Branch Managers as their subscription payment due date approaches (configurable lead time in Platform Settings), on the day it's due, and
+          then daily once overdue — always platform-wide, across every deployed bank in one sweep.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <app-button routerLink="/system-jobs/billing-reminders" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button (onClick)="runBillingRemindersNow()" [loading]="runningBillingReminderJob" icon="pi-play"
+                    [label]="runningBillingReminderJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
+      </div>
+    </div>
+
+    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <p class="field-label mb-2">Schedule</p>
+
+      <div *ngIf="loadingSchedule2" class="text-xs text-slate-400">Loading…</div>
+
+      <div *ngIf="!loadingSchedule2" class="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!schedule2">
+            Not scheduled — banks will not be notified of upcoming payments until rescheduled.
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="schedule2 && !schedule2.isPaused">
+            Runs {{ frequencyLabel(schedule2.frequency).toLowerCase() }}, {{ schedule2.hour | number:'2.0-0' }}:{{ schedule2.minute | number:'2.0-0' }} (server time)
+          </p>
+          <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="schedule2 && schedule2.isPaused">
+            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(schedule2.frequency).toLowerCase() }}, {{ schedule2.hour | number:'2.0-0' }}:{{ schedule2.minute | number:'2.0-0' }}, not currently firing
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <app-button (onClick)="showBillingReminderScheduleModal = true" icon="pi-calendar-plus"
+                      [label]="schedule2 ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
+          <ng-container *ngIf="schedule2">
+            <app-button (onClick)="toggleBillingReminderPause()" [loading]="pausingSchedule2" [icon]="schedule2.isPaused ? 'pi-play' : 'pi-pause'"
+                        [label]="schedule2.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+            <app-button (onClick)="cancelBillingReminderSchedule()" [loading]="cancellingSchedule2" icon="pi-times"
                         label="Cancel" variant="danger-light" size="sm"></app-button>
           </ng-container>
         </div>
@@ -157,4 +207,15 @@
   [isPlatformTier]="isPlatformTier"
   [ownBankId]="ownBankId"
   (scheduled)="onRenewalScheduled($event)">
+</app-schedule-job-modal>
+
+<app-schedule-job-modal
+  [(visible)]="showBillingReminderScheduleModal"
+  jobKey="billing-reminder"
+  jobTitle="Billing Reminders"
+  jobIcon="pi-wallet"
+  jobIconGradient="from-amber-500 to-orange-500"
+  [isPlatformTier]="isPlatformTier"
+  [allowBankScope]="false"
+  (scheduled)="onBillingReminderScheduled($event)">
 </app-schedule-job-modal>

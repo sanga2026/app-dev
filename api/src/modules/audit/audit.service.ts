@@ -1,11 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  BadRequestException,
-  ForbiddenException,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AccessLogEntity } from './entities/access-log.entity';
@@ -13,6 +6,11 @@ import { UserEntity } from '../users/entities/user.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import {
+  CodedNotFoundException,
+  CodedBadRequestException,
+  CodedInternalServerErrorException,
+} from '../../common/utils/coded-exception.util';
 
 @Injectable()
 export class AuditService {
@@ -39,7 +37,8 @@ export class AuditService {
   ): Promise<AccessLogEntity> {
     // 1. Basic Input Validation
     if (!userId || !event) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'AUDIT.USER_ID_AND_EVENT_REQUIRED',
         'User ID and Event description are required to create an audit log.',
       );
     }
@@ -53,7 +52,8 @@ export class AuditService {
         this.logger.warn(
           `Security Warning: Attempted to log event '${event}' for non-existent user ID: ${userId}`,
         );
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'AUDIT.LOG_USER_NOT_EXIST',
           'Cannot create access log: User does not exist.',
         );
       }
@@ -69,10 +69,7 @@ export class AuditService {
       return await this.logRepository.save(log);
     } catch (error) {
       // Re-throw our known HTTP exceptions so they reach the controller
-      if (
-        error instanceof NotFoundException ||
-        error instanceof BadRequestException
-      ) {
+      if (error instanceof HttpException) {
         throw error;
       }
 
@@ -81,7 +78,8 @@ export class AuditService {
         `Database error creating log for user ${userId}: ${getErrorMessage(error)}`,
         error instanceof Error ? error.stack : String(error),
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'AUDIT.LOG_SAVE_FAILED',
         'A critical error occurred while saving the audit log.',
       );
     }
@@ -103,7 +101,7 @@ export class AuditService {
   }> {
     // 1. Strict Input Validation
     if (!userId) {
-      throw new BadRequestException('User ID is required to fetch user logs'); // Using keys for translation support
+      throw new CodedBadRequestException('AUDIT.USER_ID_REQUIRED', 'User ID is required to fetch user logs');
     }
 
     // 2. Hacker-Free Bounds Checking
@@ -127,7 +125,8 @@ export class AuditService {
           `⚠️ Unauthorized Log Access: User ID ${userId} does not exist.`,
         );
         // We throw a specific message that the Frontend 'showDirectToast' will display
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'AUDIT.PROFILE_NOT_VERIFIED',
           'User profile could not be verified. Access logs unavailable.',
         );
       }
@@ -188,11 +187,7 @@ export class AuditService {
     } catch (error) {
       // 5. Intelligent Exception Bubbling
       // If it's a known error (400, 403, 404), throw it directly so the message reaches the Frontend
-      if (
-        error instanceof NotFoundException ||
-        error instanceof BadRequestException ||
-        error instanceof ForbiddenException
-      ) {
+      if (error instanceof HttpException) {
         throw error;
       }
 
@@ -203,7 +198,8 @@ export class AuditService {
         error instanceof Error ? error.stack : String(error),
       );
 
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'AUDIT.SYNC_ERROR',
         'System Synchronization Error: Unable to communicate with the audit database.',
       );
     }

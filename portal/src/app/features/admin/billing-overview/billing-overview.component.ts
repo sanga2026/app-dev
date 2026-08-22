@@ -17,7 +17,7 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
 /**
  * PLATFORM BILLING OVERVIEW — platform-wide rollup across every bank.
  *
- * Super-Admin/Support only (both the `banks` permission-matrix resource AND
+ * Platform-Owner/Support only (both the `banks` permission-matrix resource AND
  * an explicit backend isPlatformUser() check — see
  * BanksController.getPlatformBillingOverview()). A tenant's own Bank Admin
  * already sees their own bank's full detail via the Subscription tab
@@ -109,7 +109,10 @@ export class BillingOverviewComponent implements OnInit, OnDestroy {
   }
 
   public goToBank(row: PlatformBankBillingRow) {
-    this.router.navigate(['/banks', row.bankId], { queryParams: { tab: 'subscription' } });
+    // Without `from`, the sidebar jumps to "Banks" — this list lives under
+    // its own "Billing Overview" nav item, so keep that highlighted instead
+    // (see LayoutComponent.isItemActive()'s `from` handling).
+    this.router.navigate(['/banks', row.bankId], { queryParams: { tab: 'subscription', from: '/billing-overview' } });
   }
 
   public planBadgeClass(code: string | null): string {

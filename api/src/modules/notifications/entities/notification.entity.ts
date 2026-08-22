@@ -13,7 +13,11 @@ export type NotificationType =
   | 'KYC_REJECTED'
   | 'BILLING_REMINDER'
   | 'DEPOSIT_RENEWED'
-  | 'INTEREST_CREDITED';
+  | 'INTEREST_CREDITED'
+  | 'SUPPORT_ACCESS_GRANTED'
+  | 'SUPPORT_ACCESS_REQUESTED'
+  | 'SUPPORT_ACCESS_APPROVED'
+  | 'SUPPORT_ACCESS_DENIED';
 
 /**
  * One generic, reusable notification row — every feature that needs to tell a

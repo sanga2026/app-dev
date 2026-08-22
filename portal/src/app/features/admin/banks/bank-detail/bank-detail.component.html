@@ -68,8 +68,10 @@
         </div>
       </div>
 
-      <!-- Right: Undeploy action, only once the bank is live -->
-      <ng-container *ngIf="deploymentStatus === 'ACTIVE'">
+      <!-- Right: Undeploy action, only once the bank is live — platform-only,
+           mirrors the backend's own TenantScope.isPlatformUser() gate on
+           BanksController.undeploy(). -->
+      <ng-container *ngIf="deploymentStatus === 'ACTIVE' && isPlatformOwner()">
         <ng-container *appHasPermission="['banks', 'update']">
           <app-button [label]="'BANK_DETAIL.DEPLOY.UNDEPLOY_BTN' | translate" icon="pi-pause-circle" variant="secondary" size="sm"
                       customClass="shrink-0" (onClick)="requestUndeploy()"></app-button>
@@ -89,31 +91,45 @@
       </div>
       <div class="flex-1 min-w-0">
         <p class="font-semibold text-slate-900 dark:text-white text-sm">{{ 'BANK_DETAIL.DEPLOY.BANNER_TITLE' | translate }}</p>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE' | translate }}</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          {{ (isPlatformOwner() ? 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE_PLATFORM' : 'BANK_DETAIL.DEPLOY.BANNER_SUBTITLE_BANK_ADMIN') | translate }}
+        </p>
 
-        <ul *ngIf="deployChecklist" class="mt-3 space-y-1.5">
-          <li *ngFor="let item of deployChecklist" class="flex items-start gap-2 text-xs">
-            <i class="pi text-[11px] mt-0.5 shrink-0"
-               [class.pi-check-circle]="item.passed" [class.text-emerald-500]="item.passed"
-               [class.pi-times-circle]="!item.passed" [class.text-red-400]="!item.passed"></i>
-            <span>
-              <span class="font-semibold text-slate-700 dark:text-slate-300">{{ checklistLabel(item.key) }}</span>
-              <span class="text-slate-500 dark:text-slate-400"> — {{ checklistDetail(item) }}</span>
-            </span>
-          </li>
-        </ul>
+        <!-- Itemized checklist lives on the Bank Admin's own Dashboard now
+             (their first screen after login, with direct links to fix each
+             one) — this stays a condensed progress readout so it isn't
+             duplicated here too. Platform Owner still gets exactly what
+             they need to act: whether it's ready, and the Deploy button
+             itself. -->
+        <div *ngIf="deployChecklist" class="mt-3 flex items-center gap-2">
+          <div class="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden max-w-[220px]">
+            <div class="h-full bg-emerald-500 transition-all" [style.width.%]="checklistProgress().pct"></div>
+          </div>
+          <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+            {{ 'BANK_DETAIL.DEPLOY.CHECKLIST_PROGRESS' | translate: { done: checklistProgress().done, total: checklistProgress().total } }}
+          </span>
+        </div>
 
         <div class="flex items-center gap-2 mt-4">
           <app-button [label]="'BANK_DETAIL.DEPLOY.CHECK_BTN' | translate" icon="pi-refresh" variant="secondary" size="sm"
                       [loading]="isCheckingDeploy" [disabled]="isCheckingDeploy" (onClick)="checkDeployReadiness()"></app-button>
-          <ng-container *appHasPermission="['banks', 'update']">
-            <span [pTooltip]="deployChecklist && !deployReady ? ('BANK_DETAIL.DEPLOY.NOT_READY' | translate) : ''">
-              <app-button [label]="(isDeploying ? 'BANK_DETAIL.DEPLOY.DEPLOYING' : 'BANK_DETAIL.DEPLOY.DEPLOY_BTN') | translate"
-                          icon="pi-rocket" variant="primary" size="sm"
-                          [loading]="isDeploying" [disabled]="isDeploying || !!(deployChecklist && !deployReady)"
-                          (onClick)="requestDeploy()"></app-button>
-            </span>
+          <!-- Deploy itself is platform-only (mirrors the backend gate on
+               BanksController.deploy()) — a Bank Admin can still check
+               readiness and fix every item above, just not flip the switch. -->
+          <ng-container *ngIf="isPlatformOwner()">
+            <ng-container *appHasPermission="['banks', 'update']">
+              <span [pTooltip]="deployChecklist && !deployReady ? ('BANK_DETAIL.DEPLOY.NOT_READY' | translate) : ''">
+                <app-button [label]="(isDeploying ? 'BANK_DETAIL.DEPLOY.DEPLOYING' : 'BANK_DETAIL.DEPLOY.DEPLOY_BTN') | translate"
+                            icon="pi-rocket" variant="primary" size="sm"
+                            [loading]="isDeploying" [disabled]="isDeploying || !!(deployChecklist && !deployReady)"
+                            (onClick)="requestDeploy()"></app-button>
+              </span>
+            </ng-container>
           </ng-container>
+          <p *ngIf="!isPlatformOwner()" class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <i class="pi pi-info-circle text-[11px]"></i>
+            {{ 'BANK_DETAIL.DEPLOY.PLATFORM_ONLY_NOTE' | translate }}
+          </p>
         </div>
       </div>
     </div>
@@ -156,57 +172,53 @@
       <app-bank-subscription class="block animate-fade-in-up" [bank]="bank"></app-bank-subscription>
     </ng-container>
 
+    <!-- No inner *appHasPermission gate on these (removed) — that directive
+         only ever consults the static role matrix, never
+         user.activeSupportGrants, so it silently re-blocked a platform-
+         scoped viewer's content here even once an active support-access
+         grant had correctly re-admitted the TAB ITSELF (ngOnInit's
+         PLATFORM_GRANT_GATED_TAB_IDS pass). activeTab can only ever equal
+         one of these ids because that same pass already put it in
+         visibleTabs, so re-checking here was always redundant for every
+         OTHER viewer too — just silently harmless until a platform+grant
+         viewer hit the one case where the two checks actually disagreed. -->
     <ng-container *ngIf="activeTab === 'users'">
-      <ng-container *appHasPermission="['users', 'read']">
-        <app-bank-users class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-users>
-      </ng-container>
+      <app-bank-users class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-users>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'branches'">
-      <ng-container *appHasPermission="['branches', 'read']">
-        <app-bank-branches class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-branches>
-      </ng-container>
+      <app-bank-branches class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-branches>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'loansproducts'">
-      <ng-container *appHasPermission="['bank-products', 'read']">
-        <app-bank-products class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-products>
-      </ng-container>
+      <app-bank-products class="block animate-fade-in-up" [bankId]="bank.id" [currentLayout]="currentLayout"></app-bank-products>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'roles'">
-      <ng-container *appHasPermission="['roles', 'read']">
-        <app-bank-roles class="block animate-fade-in-up" [bankId]="bankId" [currentLayout]="currentLayout"></app-bank-roles>
-      </ng-container>
+      <app-bank-roles class="block animate-fade-in-up" [bankId]="bankId" [currentLayout]="currentLayout"></app-bank-roles>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'numberranges'">
-      <ng-container *appHasPermission="['number-ranges', 'read']">
-        <app-bank-number-ranges class="block animate-fade-in-up" [bankId]="bankId"></app-bank-number-ranges>
-      </ng-container>
+      <app-bank-number-ranges class="block animate-fade-in-up" [bankId]="bankId"></app-bank-number-ranges>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'accountproducts'">
-      <ng-container *appHasPermission="['banks', 'read']">
-        <app-bank-account-products class="block animate-fade-in-up" [bankId]="bankId"></app-bank-account-products>
-      </ng-container>
+      <app-bank-account-products class="block animate-fade-in-up" [bankId]="bankId"></app-bank-account-products>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'transactions'">
-      <ng-container *appHasPermission="['accounting', 'read']">
-        <!-- Transactions coming soon placeholder -->
-        <div class="flex flex-col items-center justify-center py-20 gap-4 text-center">
-          <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-            <i class="pi pi-sync text-2xl text-slate-400"></i>
-          </div>
-          <div>
-            <p class="font-bold text-slate-700 dark:text-slate-300 text-base">{{ 'BANK_DETAIL.TXN.PLACEHOLDER_TITLE' | translate }}</p>
-            <p class="text-sm text-slate-400 mt-1 max-w-sm">
-              {{ 'BANK_DETAIL.TXN.PLACEHOLDER_DESC' | translate }}
-            </p>
+      <!-- Transactions coming soon placeholder -->
+      <div class="flex flex-col items-center justify-center py-20 gap-4 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+          <i class="pi pi-sync text-2xl text-slate-400"></i>
+        </div>
+        <div>
+          <p class="font-bold text-slate-700 dark:text-slate-300 text-base">{{ 'BANK_DETAIL.TXN.PLACEHOLDER_TITLE' | translate }}</p>
+          <p class="text-sm text-slate-400 mt-1 max-w-sm">
+            {{ 'BANK_DETAIL.TXN.PLACEHOLDER_DESC' | translate }}
+          </p>
           </div>
         </div>
-      </ng-container>
     </ng-container>
 
   </div>

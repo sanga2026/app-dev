@@ -18,7 +18,7 @@ export class GlobalSettingEntity {
   type: string; // 'text', 'json', 'number', 'boolean'
 
   @Column({ nullable: true })
-  description: string; // To help the Super Admin understand what this setting does
+  description: string; // To help the Platform Owner understand what this setting does
 
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy: string | null;

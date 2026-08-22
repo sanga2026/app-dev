@@ -1,4 +1,16 @@
-    <p *ngIf="total > 0" class="text-[10px] text-slate-400 dark:text-slate-500 font-medium whitespace-nowrap">
-      {{ loaded }} {{ 'COMMON.MISC.OF' | translate }} {{ total }}
-      {{ (total === 1 ? recordLabelSingular : recordLabel) | translate }}
-    </p>
+<div class="flex items-center gap-1.5" *ngIf="total > 0 || showRefresh">
+  <p *ngIf="total > 0" class="text-[10px] text-slate-400 dark:text-slate-500 font-medium whitespace-nowrap">
+    {{ loaded }} {{ 'COMMON.MISC.OF' | translate }} {{ total }}
+    {{ (total === 1 ? recordLabelSingular : recordLabel) | translate }}
+  </p>
+  <button *ngIf="showRefresh" type="button" (click)="!refreshing && refresh.emit()"
+          [disabled]="refreshing"
+          [attr.aria-label]="'COMMON.ACTIONS.REFRESH' | translate"
+          [title]="'COMMON.ACTIONS.REFRESH' | translate"
+          class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 text-slate-400
+                 hover:text-primary-600 hover:bg-primary-50 dark:hover:text-primary-400 dark:hover:bg-primary-900/20
+                 hover:-translate-y-px active:scale-90
+                 transition-all duration-200 disabled:pointer-events-none">
+    <i class="pi pi-refresh text-[10px]" [class.pi-spin]="refreshing"></i>
+  </button>
+</div>

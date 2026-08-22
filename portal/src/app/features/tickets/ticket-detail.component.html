@@ -25,7 +25,9 @@
           </span>
           <span class="text-[11px] text-slate-400">{{ categoryLabel(ticket.category) }}</span>
         </div>
-        <h1 class="page-title">{{ ticket.title }}</h1>
+        <p class="text-[11px] font-mono font-semibold text-primary-600 dark:text-primary-400 tracking-wide mb-0.5">{{ ticketNumberLabel(ticket.ticketNumber) }}</p>
+        <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
+            [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">{{ ticket.title }}</h1>
         <p class="text-xs text-slate-400 mt-1">
           {{ 'TICKET_DETAIL.RAISED_BY' | translate }}
           <strong class="text-slate-600 dark:text-slate-300">{{ ticket.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (ticket.creator?.firstName + ' ' + ticket.creator?.lastName) }}</strong>
@@ -50,18 +52,13 @@
     <!-- Platform-only triage controls -->
     <div *ngIf="isPlatformViewer" class="flex items-center gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex-wrap">
       <label class="text-xs font-bold text-slate-400 uppercase tracking-wider">{{ 'COMMON.FILTERS.STATUS' | translate }}</label>
-      <select [(ngModel)]="statusDraft" (ngModelChange)="changeStatus()" [disabled]="isUpdatingStatus" class="w-52">
-        <option *ngFor="let s of statusOptions" [value]="s.value">{{ s.label | translate }}</option>
-      </select>
+      <app-search-select [(ngModel)]="statusDraft" (ngModelChange)="changeStatus()" [disabled]="isUpdatingStatus"
+              [options]="statusDraftOptions" class="w-52"></app-search-select>
       <i *ngIf="isUpdatingStatus" class="pi pi-spin pi-spinner text-slate-400 text-xs"></i>
 
       <label class="text-xs font-bold text-slate-400 uppercase tracking-wider ml-2">{{ 'TICKETS_LIST.COL_ASSIGNED_TO' | translate }}</label>
-      <select [(ngModel)]="assigneeDraft" (ngModelChange)="changeAssignee()" [disabled]="isReassigning || isLoadingWorkload" class="w-56">
-        <option [ngValue]="null">{{ 'TICKETS_LIST.UNASSIGNED' | translate }}</option>
-        <option *ngFor="let a of workload" [ngValue]="a.id">
-          {{ a.firstName }} {{ a.lastName }} ({{ a.openCount }} {{ 'TICKET_DETAIL.OPEN_COUNT_SUFFIX' | translate }})
-        </option>
-      </select>
+      <app-search-select [(ngModel)]="assigneeDraft" (ngModelChange)="changeAssignee()" [disabled]="isReassigning || isLoadingWorkload"
+              [options]="assigneeSelectOptions" class="w-56"></app-search-select>
       <i *ngIf="isReassigning || isLoadingWorkload" class="pi pi-spin pi-spinner text-slate-400 text-xs"></i>
     </div>
   </div>

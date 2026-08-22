@@ -25,6 +25,7 @@ import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES, accountTypeLabel } from '..
 import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 // Valid, translatable status-change reason codes — stored verbatim in
 // account.statusReasonCode. "OTHER" is a UI-only sentinel: picking it swaps
@@ -47,7 +48,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -102,7 +103,17 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   bankId = ''; branchId = ''; accountId = '';
   /** Set only when reached from a customer's own Accounts tab — drives the Back link. */
   customerId: string | null = null;
+  /** `?from=` this page itself was reached with — forwarded onto the
+   * Customer Name link below (see customerLinkQueryParams) so a multi-hop
+   * drill-down (e.g. Manage Loans -> loan -> its account -> its customer)
+   * keeps the sidebar on the section the reader actually started from,
+   * instead of resetting the highlight at every hop. */
+  private incomingFrom: string | null = null;
   viewerIsBranchScoped = false;
+  /** Drives the persistent header's title size, matching bank-detail/
+   * branch-detail/user-detail's own compact/standard responsiveness — see
+   * AuthService.dashboardLayout$. */
+  currentLayout: string = 'standard';
   account: any = null;
   loading = true;
   activeTab: 'OVERVIEW' | 'TRANSACTIONS' = 'OVERVIEW';
@@ -120,6 +131,16 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   readonly accountStatuses = ACCOUNT_STATUSES;
   readonly statusReasonCodes = STATUS_REASON_CODES;
+  get accountStatusOptions(): SearchSelectOption[] {
+    return this.accountStatuses.map((s) => ({ value: s.value, label: this.translate.instant(s.label) }));
+  }
+  get statusReasonOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('ACCOUNT_DETAIL.STATUS_MODAL.REASON_SELECT_PLACEHOLDER') },
+      ...this.statusReasonCodes.map((code) => ({ value: code, label: this.translate.instant('ACCOUNT_DETAIL.STATUS_MODAL.REASONS.' + code) })),
+      { value: 'OTHER', label: this.translate.instant('ACCOUNT_DETAIL.STATUS_MODAL.REASON_OTHER_OPTION') },
+    ];
+  }
   showStatusDialog = false;
   newStatus    = 'ACTIVE';
   /** Drives the dropdown; 'OTHER' reveals the free-text field below it. */
@@ -184,6 +205,11 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.authService.dashboardLayout$?.pipe(takeUntil(this.destroy$)).subscribe((layout) => {
+      this.currentLayout = layout || 'standard';
+      this.cdr.markForCheck();
+    });
+
     const viewerProfile = this.authService.getUserProfile();
     this.viewerIsBranchScoped = !!viewerProfile?.branchId;
 
@@ -238,6 +264,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     this.branchId  = params['branchId']  || queryParams['branchId']  || viewerProfile?.branchId || '';
     const newAccountId = params['accountId'] || '';
     this.customerId = queryParams['customerId'] || null;
+    this.incomingFrom = queryParams['from'] || null;
 
     // Reset every piece of state that belongs to the PREVIOUS account —
     // without this, jumping from a loan account to its linked savings
@@ -398,6 +425,19 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       : ['/banks', this.bankId, 'branches', this.branchId, 'customers', this.account.customerId];
   }
 
+  /** Without this, clicking Customer Name resets the sidebar highlight to
+   * "Customers"/"Banks" even when this account page was itself reached from
+   * a different section (Manage Loans, My Tasks, a customer's own Accounts
+   * tab, etc.) — see LayoutComponent.isItemActive()'s `from` handling.
+   * Forwards whatever `from` this page was reached with (multi-hop
+   * drill-downs keep the ORIGINAL section highlighted, not just one hop
+   * back), falling back to this account's own Accounts section only when
+   * reached with no `from` at all (e.g. a direct/bookmarked link). */
+  get customerLinkQueryParams(): { from: string } {
+    if (this.incomingFrom) return { from: this.incomingFrom };
+    return { from: this.viewerIsBranchScoped ? '/branch/accounts' : '/accounting' };
+  }
+
   /** Where a linked account (savings wallet credited by a loan disbursement,
    * share account, or FD/RD posted as loan collateral) navigates to — these
    * are always another account of the SAME customer opened at the SAME
@@ -407,6 +447,18 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     return this.viewerIsBranchScoped
       ? ['/branch/accounts', linkedAccountId]
       : ['/banks', this.bankId, 'branches', this.branchId, 'accounts', linkedAccountId];
+  }
+
+  /** Same forwarding as customerLinkQueryParams, for the linked-account
+   * "View" links (disbursement/share/collateral-deposit account) above —
+   * without this, a multi-hop drill-down (e.g. Transactions -> this account
+   * -> a linked account) loses the original section and the sidebar resets
+   * to "Accounts" partway through instead of staying put. One shared value
+   * for every linked-account row on this page, since they all forward the
+   * same incoming `from`. */
+  get accountLinkQueryParams(): { from: string } {
+    if (this.incomingFrom) return { from: this.incomingFrom };
+    return { from: this.viewerIsBranchScoped ? '/branch/accounts' : '/accounting' };
   }
 
   get overviewGroups(): { title: string; icon: string; rows: { label: string; value: any; mono: boolean; color?: 'emerald' | 'amber' | 'red'; link?: string[] | null; hint?: string }[] }[] {

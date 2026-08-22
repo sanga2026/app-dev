@@ -16,6 +16,7 @@ import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { PlatformLanguageService, PlatformLanguage } from '../../../core/services/platform-language.service';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 /**
  * Deliberately its own small modal rather than a variant of the general
@@ -30,7 +31,7 @@ import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/m
 @Component({
   selector: 'app-add-support-staff-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, DropdownModule, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, DropdownModule, ButtonComponent, ModalShellComponent, SearchSelectComponent],
   templateUrl: './add-support-staff-modal.component.html',
 })
 export class AddSupportStaffModalComponent implements OnInit, OnChanges {
@@ -51,6 +52,9 @@ export class AddSupportStaffModalComponent implements OnInit, OnChanges {
   showPassword = false;
   countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
   public languages: PlatformLanguage[] = [];
+  public get languageOptions(): SearchSelectOption[] {
+    return this.languages.map((l) => ({ value: l.code, label: `${l.name} (${l.nativeName})` }));
+  }
 
   // Resolved once per modal session — the "Platform Support" system role's id.
   private supportRoleId: string | null = null;

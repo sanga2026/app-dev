@@ -11,6 +11,7 @@ import { LoanApprovalLimitEntity } from '../loans/entities/loan-approval-limit.e
 import { AuditModule } from '../audit/audit.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
 import { PlatformLanguageModule } from '../platform-languages/platform-language.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 
 @Module({
   // 1. Register the User Entity for TypeORM
@@ -28,6 +29,7 @@ import { PlatformLanguageModule } from '../platform-languages/platform-language.
     AuditModule,
     RecordLockModule,
     PlatformLanguageModule,
+    GlobalSettingsModule,
   ],
 
   // 2. Register the Controller to handle HTTP requests

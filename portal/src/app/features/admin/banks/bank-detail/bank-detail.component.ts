@@ -27,6 +27,17 @@ import { ButtonComponent } from '../../../../shared/components/ui/button/button.
 import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
 
+// Every tab on this page whose data belongs to ONE specific tenant, not the
+// platform — mirrors PLATFORM_RESTRICTED_RESOURCES on the backend (minus
+// 'general'/'subscription'/the accountproducts-by-resource id, which stay on
+// the 'banks' resource and are standing-visible to Platform Owner). For a
+// platform-scoped viewer, none of these show until an active support-access
+// grant for THIS bank names the resource — see ngOnInit's two-pass tab-
+// visibility logic below.
+const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
+  'users', 'branches', 'loansproducts', 'roles', 'numberranges', 'transactions', 'accountproducts',
+]);
+
 @Component({
   selector: 'app-bank-detail',
   standalone: true,
@@ -67,57 +78,26 @@ private router = inject(Router);
     return this.bank?.deploymentStatus === 'DRAFT' ? 'DRAFT' : 'ACTIVE';
   }
 
-  private readonly checklistLabelKeys: Record<string, string> = {
-    BRANCH: 'BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_LABEL',
-    BRANCH_STAFF: 'BANK_DETAIL.DEPLOY.CHECKLIST.STAFF_LABEL',
-    PRODUCTS: 'BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCTS_LABEL',
-    NUMBER_RANGES: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_LABEL',
-  };
-
-  // Maps the raw sequence-type codes the API reports (bank.entity's number-range
-  // `type` values) to the human labels used everywhere else in the app — e.g.
-  // the Number Ranges tab's creatable-type dropdown — so a Draft bank's admin
-  // sees "Customer Number (CIF)" instead of "CUSTOMER" in the deploy checklist.
-  private readonly rangeTypeLabelKeys: Record<string, string> = {
-    BRANCH: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.BRANCH',
-    CUSTOMER: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.CUSTOMER',
-    SAVINGS: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.SAVINGS',
-    LOAN: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.LOAN',
-    LOAN_ACCOUNT: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.LOAN_ACCOUNT',
-  };
-
-  private rangeTypeLabel(type: string): string {
-    const key = this.rangeTypeLabelKeys[type];
-    return key ? this.translate.instant(key) : type;
+  /** Deploy/undeploy is platform-only — mirrors BranchSubscriptionComponent's
+   * canManage() one tier up (L1 only here, not L1-or-L2), and the backend's
+   * own TenantScope.isPlatformUser() gate now enforced on
+   * BanksController.deploy()/undeploy(). A Bank Admin still sees the
+   * checklist and everything they need to fix; they just can't flip the
+   * switch themselves. */
+  public isPlatformOwner(): boolean {
+    return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
   }
 
-  checklistLabel(key: string): string {
-    return this.translate.instant(this.checklistLabelKeys[key] ?? key);
-  }
-
-  checklistDetail(item: { key: string; passed: boolean; meta: any }): string {
-    const m = item.meta || {};
-    switch (item.key) {
-      case 'BRANCH':
-        return item.passed
-          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_PASS', { count: m.activeBranchCount })
-          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_FAIL');
-      case 'BRANCH_STAFF':
-        if (!m.hasBranch) return this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.STAFF_NO_BRANCH');
-        return item.passed
-          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.STAFF_PASS')
-          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.STAFF_FAIL', { names: (m.unstaffedBranchNames || []).join(', ') });
-      case 'PRODUCTS':
-        return item.passed
-          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCTS_PASS', { accountCount: m.accountProductCount, loanCount: m.bankProductCount })
-          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCTS_FAIL');
-      case 'NUMBER_RANGES':
-        return item.passed
-          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_PASS')
-          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_FAIL', { types: (m.missingTypes || []).map((t: string) => this.rangeTypeLabel(t)).join(', ') });
-      default:
-        return '';
-    }
+  /** Condensed replacement for the itemized checklist that used to live here
+   * — that itemized breakdown (with per-item fix links) now lives only on
+   * the Bank Admin's own Dashboard, the first screen they land on. Platform
+   * Owner still needs to know "how close is this" to decide whether to
+   * check back later, without duplicating the full list a second place. */
+  checklistProgress(): { done: number; total: number; pct: number } {
+    const list = this.deployChecklist ?? [];
+    const done = list.filter(i => i.passed).length;
+    const total = list.length;
+    return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
   }
 
   checkDeployReadiness() {
@@ -230,7 +210,21 @@ private readonly allBankTabs = [
     // Own-bank shortcut routes (bank/profile, bank/subscription) restrict
     // the tab strip to a single tab via route data — see app.routes.ts.
     const restrictTabs = this.route.snapshot.data['restrictTabs'] as string[] | undefined;
+    const profileForTabs = this.authService.getUserProfile();
+    const isPlatformScopedForTabs = !!profileForTabs && !profileForTabs.bankId && !profileForTabs.branchId;
+    // A platform-scoped viewer's tab list can't be resolved from the static
+    // permission matrix alone — every genuinely tenant-specific tab here
+    // (branches/products/roles/number-ranges/transactions/users/account-
+    // products) is walled off for them by PLATFORM_RESTRICTED_RESOURCES
+    // regardless of what the matrix itself says (see that constant's own
+    // comment: some of these read FULL_ACCESS there for unrelated
+    // platform-native reasons, e.g. 'users'/'roles' also covering Support
+    // staff accounts/system role templates). Exclude them all here on the
+    // first pass — an active support-access grant for THIS bank is the
+    // only thing that can re-admit any of them, resolved once
+    // /support-access/mine loads below.
     this.visibleTabs = this.allBankTabs.filter(tab =>
+      (!isPlatformScopedForTabs || !PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) &&
       this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete') &&
       (!restrictTabs || restrictTabs.includes(tab.id))
     );
@@ -252,6 +246,38 @@ private readonly allBankTabs = [
 
     this.hasRouteIdParam = !!this.route.snapshot.paramMap.get('id');
     this.bankId = this.route.snapshot.paramMap.get('id') || this.authService.getUserProfile()?.bankId || '';
+
+    // Re-admit whichever PLATFORM_GRANT_GATED_TAB_IDS tabs an active
+    // support-access grant for THIS bank actually covers — recomputed from
+    // allBankTabs (not the already-narrowed visibleTabs above) so a grant
+    // can genuinely ADD a tab back, not just narrow an already-visible one.
+    // 'accountproducts' is keyed on its tab id, not tab.resource — that tab
+    // is declared with resource:'banks' (so it doesn't disappear for every
+    // non-Platform-Owner role that lacks 'account-products' but does have
+    // 'banks'), so its grant check has to name the tab explicitly instead
+    // of reading tab.resource like every other gated tab does.
+    if (isPlatformScopedForTabs && this.bankId) {
+      this.http.get<any>('/support-access/mine').subscribe({
+        next: (res) => {
+          const grants: { bankId: string; resources: string[] }[] = res?.data ?? res ?? [];
+          const covers = (resource: string) =>
+            grants.some((g) => g.bankId === this.bankId && g.resources?.includes(resource));
+          this.visibleTabs = this.allBankTabs.filter((tab) => {
+            if (restrictTabs && !restrictTabs.includes(tab.id)) return false;
+            if (!PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) {
+              return this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete');
+            }
+            return tab.id === 'accountproducts' ? covers('account-products') : covers(tab.resource);
+          });
+          if (!this.visibleTabs.find((t) => t.id === this.activeTab)) {
+            this.activeTab = this.visibleTabs[0]?.id || '';
+          }
+          this.cdr.markForCheck();
+        },
+        error: () => {},
+      });
+    }
+
     if (this.bankId) {
       this.fetchBankDetails();
     } else {

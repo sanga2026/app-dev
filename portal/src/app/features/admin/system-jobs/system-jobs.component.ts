@@ -12,18 +12,20 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 /**
  * Tier-aware — gated by the 'system-jobs' permission resource
  * (05_system_roles.seed.ts), not a hardcoded role check:
- *  - Super Admin (no bankId) sees/manages the PLATFORM-wide schedule by
- *    default, but can also schedule any INDIVIDUAL bank's own job via the
- *    "Bank" parameter in the Schedule Job modal — the bank-scope parameter
- *    is editable at this tier (see ScheduleJobModalComponent).
- *  - Bank Admin (bankId, no branchId) sees/manages their OWN bank's
- *    schedule only — the modal locks the Bank parameter to their own bank —
- *    gated additionally by the 'system-jobs' Feature Access flag (a Super
- *    Admin can exclude a specific bank from scheduling their own job; see
+ *  - Interest Crediting / Deposit Renewal are exclusively Bank Admin's own
+ *    concern — each bank schedules/runs its own job for its own accounts.
+ *    Platform Owner never sees or manages these two (no platform-wide
+ *    fallback exists anymore — removed; every bank runs its own, never
+ *    something the platform does on a tenant's behalf), gated additionally
+ *    by the 'system-jobs' Feature Access flag (a Super Admin can exclude a
+ *    specific bank from scheduling its own job; see
  *    authService.isFeatureExcluded()).
- * Neither tier has a default schedule — genuinely "not scheduled" is a
- * real, valid state, and scheduling IS the opt-in: nothing runs until an
- * admin explicitly confirms parameters in the modal.
+ *  - Billing Reminders is the inverse: platform-tier only (see that card's
+ *    own comment for why — it's the platform billing the bank, never the
+ *    bank's own concern).
+ * No default schedule — genuinely "not scheduled" is a real, valid state,
+ * and scheduling IS the opt-in: nothing runs until an admin explicitly
+ * confirms parameters in the modal.
  *
  * Overview-only page: each card shows just the job description, Run Now,
  * and its own schedule status/actions. Recent-runs history + filters +
@@ -56,7 +58,15 @@ export class SystemJobsComponent implements OnInit {
   readonly featureExcluded = this.ownBankId ? this.authService.isFeatureExcluded('bank-job-scheduling') : false;
 
   ngOnInit() {
-    if (this.featureExcluded) return; // nothing to load — the template shows the disabled-feature message instead
+    // Billing Reminders has no bank tier at all (see the card's own
+    // comment below) — only ever loaded/shown for a platform-tier viewer,
+    // and unaffected by the bank-job-scheduling Feature Access flag (that
+    // flag gates bank-SCOPED jobs specifically).
+    if (this.isPlatformTier) { this.loadBillingReminderSchedule(); return; }
+    // Interest Crediting / Deposit Renewal are bank-tier only now — a
+    // platform-tier viewer never reaches this branch, so there's nothing
+    // else to load for them.
+    if (this.featureExcluded) return; // nothing else to load — the template shows the disabled-feature message instead
     this.loadSchedule();
     this.loadRenewalSchedule();
   }
@@ -71,11 +81,13 @@ export class SystemJobsComponent implements OnInit {
 
   // ═══════════════════ Interest Crediting ═══════════════════
 
+  // Bank-tier only now (see class doc comment) — no platform-wide variant
+  // exists anymore, so this always targets the viewer's own bank.
   private get scheduleUrl(): string {
-    return this.isPlatformTier ? '/accounts/interest-crediting-schedule' : `/accounts/interest-crediting-schedule/bank/${this.ownBankId}`;
+    return `/accounts/interest-crediting-schedule/bank/${this.ownBankId}`;
   }
   private get runNowUrl(): string {
-    return this.isPlatformTier ? '/accounts/run-interest-crediting' : `/accounts/run-interest-crediting/bank/${this.ownBankId}`;
+    return `/accounts/run-interest-crediting/bank/${this.ownBankId}`;
   }
 
   schedule: { hour: number; minute: number; isPaused: boolean; frequency?: JobFrequency; includeDeposits?: boolean; includeLoans?: boolean; notifyOnCredit?: boolean } | null = null;
@@ -108,8 +120,8 @@ export class SystemJobsComponent implements OnInit {
    * modal's bank picker doesn't change what this card shows, just gets a
    * confirmation toast naming that bank. */
   onInterestScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
-    const isOwnScope = this.isPlatformTier ? result.bankId === null : result.bankId === this.ownBankId;
-    const scopeLabel = result.bankId === null ? 'Platform-wide' : (result.bankName ?? 'That bank');
+    const isOwnScope = result.bankId === this.ownBankId;
+    const scopeLabel = result.bankName ?? 'Your bank';
     this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `${scopeLabel} interest crediting now runs ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
     if (isOwnScope) this.loadSchedule();
   }
@@ -178,11 +190,12 @@ export class SystemJobsComponent implements OnInit {
   // so it can evolve independently and adding a third job later is just
   // another copy of this shape. ═══════════════════
 
+  // Bank-tier only now — same reasoning as scheduleUrl/runNowUrl above.
   private get renewalScheduleUrl(): string {
-    return this.isPlatformTier ? '/accounts/deposit-renewal-schedule' : `/accounts/deposit-renewal-schedule/bank/${this.ownBankId}`;
+    return `/accounts/deposit-renewal-schedule/bank/${this.ownBankId}`;
   }
   private get renewalRunNowUrl(): string {
-    return this.isPlatformTier ? '/accounts/run-deposit-renewal' : `/accounts/run-deposit-renewal/bank/${this.ownBankId}`;
+    return `/accounts/run-deposit-renewal/bank/${this.ownBankId}`;
   }
 
   scheduleRenewal: { hour: number; minute: number; isPaused: boolean; frequency?: JobFrequency; notifyOnRenewal?: boolean } | null = null;
@@ -205,8 +218,8 @@ export class SystemJobsComponent implements OnInit {
   }
 
   onRenewalScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
-    const isOwnScope = this.isPlatformTier ? result.bankId === null : result.bankId === this.ownBankId;
-    const scopeLabel = result.bankId === null ? 'Platform-wide' : (result.bankName ?? 'That bank');
+    const isOwnScope = result.bankId === this.ownBankId;
+    const scopeLabel = result.bankName ?? 'Your bank';
     this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `${scopeLabel} deposit renewal now runs ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
     if (isOwnScope) this.loadRenewalSchedule();
   }
@@ -265,6 +278,94 @@ export class SystemJobsComponent implements OnInit {
       error: (err) => {
         this.runningRenewalJob = false;
         this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the deposit-renewal job.' });
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  // ═══════════════════ Billing Reminders — third card, platform-tier
+  // only (no bank-scoped variant exists — see BillingReminderService's
+  // class comment on the backend for why). Self-contained, same shape as
+  // the two blocks above. ═══════════════════
+
+  schedule2: { hour: number; minute: number; isPaused: boolean; frequency?: JobFrequency } | null = null;
+  loadingSchedule2 = false;
+  pausingSchedule2 = false;
+  cancellingSchedule2 = false;
+  runningBillingReminderJob = false;
+  showBillingReminderScheduleModal = false;
+
+  loadBillingReminderSchedule() {
+    this.loadingSchedule2 = true;
+    this.http.get<any>('/banks/billing-reminder-schedule').subscribe({
+      next: (r) => {
+        this.schedule2 = (r && typeof r === 'object' && 'data' in r) ? r.data : r;
+        this.loadingSchedule2 = false;
+        this.cdr.detectChanges();
+      },
+      error: () => { this.loadingSchedule2 = false; this.cdr.detectChanges(); },
+    });
+  }
+
+  onBillingReminderScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
+    this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `Billing reminders now sweep ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
+    this.loadBillingReminderSchedule();
+  }
+
+  toggleBillingReminderPause() {
+    if (this.pausingSchedule2 || !this.schedule2) return;
+    this.pausingSchedule2 = true;
+    const nowPaused = !this.schedule2.isPaused;
+    this.http.patch<any>(`/banks/billing-reminder-schedule/${nowPaused ? 'pause' : 'resume'}`, {}).subscribe({
+      next: (r) => {
+        this.pausingSchedule2 = false;
+        this.schedule2 = r.data ?? r;
+        this.msg.add({ severity: 'success', summary: nowPaused ? 'Paused' : 'Resumed', detail: nowPaused ? 'The sweep will not fire until resumed.' : `The sweep will resume firing ${this.frequencyLabel(this.schedule2!.frequency).toLowerCase()}, ${this.formatTime(this.schedule2!.hour, this.schedule2!.minute)}.` });
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.pausingSchedule2 = false;
+        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to update the schedule.' });
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  cancelBillingReminderSchedule() {
+    if (this.cancellingSchedule2 || !this.schedule2) return;
+    this.cancellingSchedule2 = true;
+    this.http.delete<any>('/banks/billing-reminder-schedule').subscribe({
+      next: () => {
+        this.cancellingSchedule2 = false;
+        this.schedule2 = null;
+        this.msg.add({ severity: 'success', summary: 'Cancelled', detail: 'No billing-reminder sweep is scheduled — banks will not be notified of upcoming payments until rescheduled.' });
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.cancellingSchedule2 = false;
+        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to cancel the schedule.' });
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  runBillingRemindersNow() {
+    if (this.runningBillingReminderJob) return;
+    this.runningBillingReminderJob = true;
+    this.http.post<any>('/banks/run-billing-reminders', {}).subscribe({
+      next: (r) => {
+        this.runningBillingReminderJob = false;
+        const d = r.data ?? r;
+        this.msg.add({
+          severity: 'success',
+          summary: 'Run complete',
+          detail: `Checked ${d.subscriptionsChecked} subscription(s), sent ${d.remindersSent} reminder(s).`,
+        });
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.runningBillingReminderJob = false;
+        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the billing-reminder sweep.' });
         this.cdr.detectChanges();
       },
     });

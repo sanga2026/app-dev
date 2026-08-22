@@ -170,13 +170,20 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   }
 
   public navigateToCustomer(customerId: string) {
+    // Preserves whatever section this branch-detail page itself is
+    // currently highlighting ("Banks", or "Branches" if reached via the
+    // Branches list drill-down) so clicking through to a customer doesn't
+    // jump the sidebar to "Banks" just because that's this route's own
+    // literal URL prefix. See LayoutComponent.isItemActive()'s `from`
+    // handling.
+    const from = this.route.snapshot.queryParams['from'] ?? '/banks';
     this.router.navigate([
-      '/banks', 
-      this.bankId, 
-      'branches', 
-      this.branchId, 
-      'customers', 
+      '/banks',
+      this.bankId,
+      'branches',
+      this.branchId,
+      'customers',
       customerId
-    ]);
+    ], { queryParams: { from } });
   }
 }

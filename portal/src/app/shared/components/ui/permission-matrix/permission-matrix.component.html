@@ -1,0 +1,127 @@
+<div [formGroup]="permissionsGroup" class="space-y-5">
+
+  <!-- Search -->
+  <div class="relative">
+    <i class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+    <input type="text" [(ngModel)]="searchQuery" [ngModelOptions]="{standalone: true}"
+           [placeholder]="'PERMISSIONS.SEARCH_PLACEHOLDER' | translate"
+           class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-primary-400" />
+  </div>
+
+  <!-- Sidebar Navigation Visibility -->
+  <div *ngIf="filteredNavResources.length > 0" class="bg-slate-50 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+    <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-2">
+        <i class="pi pi-bars text-primary-600 text-sm"></i>
+        <span class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">{{ 'PERMISSIONS.SIDEBAR_VISIBILITY' | translate }}</span>
+        <span class="text-[10px] text-slate-400">— {{ 'PERMISSIONS.SIDEBAR_VISIBILITY_HINT' | translate }}</span>
+      </div>
+      <div *ngIf="mode === 'edit'" class="flex items-center gap-2 text-[10px] font-semibold shrink-0">
+        <button type="button" (click)="toggleAllNav(true)" class="text-emerald-600 hover:underline">{{ 'PERMISSIONS.GRANT_ALL' | translate }}</button>
+        <span class="text-slate-300 dark:text-slate-600">|</span>
+        <button type="button" (click)="toggleAllNav(false)" class="text-red-400 hover:underline">{{ 'PERMISSIONS.REVOKE_ALL' | translate }}</button>
+      </div>
+    </div>
+    <div class="p-4" formGroupName="navigation">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+        <label *ngFor="let nav of filteredNavResources"
+               class="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 transition-colors"
+               [class.cursor-pointer]="mode === 'edit'"
+               [class.hover:border-primary-300]="mode === 'edit'"
+               [class.dark:hover:border-primary-700]="mode === 'edit'">
+          <span class="text-xs font-medium text-slate-700 dark:text-slate-300">{{ nav.label }}</span>
+          <ng-container *ngIf="mode === 'edit'; else navViewIcon">
+            <input type="checkbox" [formControlName]="nav.key" class="w-3.5 h-3.5 rounded accent-primary-600 shrink-0" />
+          </ng-container>
+          <ng-template #navViewIcon>
+            <i class="pi shrink-0"
+               [class.pi-check-circle]="navControl(nav.key)?.value"
+               [class.text-emerald-500]="navControl(nav.key)?.value"
+               [class.pi-times-circle]="!navControl(nav.key)?.value"
+               [class.text-slate-300]="!navControl(nav.key)?.value"
+               [class.dark:text-slate-600]="!navControl(nav.key)?.value"></i>
+          </ng-template>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Access Matrix — grouped -->
+  <ng-container *ngFor="let group of resourceGroups">
+    <div *ngIf="groupMatchesSearch(group)" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+
+      <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2">
+          <span class="field-label">{{ group }}</span>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+            {{ groupCount(group).granted }}/{{ groupCount(group).total }}
+          </span>
+        </div>
+        <div *ngIf="mode === 'edit'" class="flex items-center gap-2 text-[10px] font-semibold shrink-0">
+          <button type="button" (click)="toggleAllInGroup(group, true)" class="text-emerald-600 hover:underline">{{ 'PERMISSIONS.GRANT_ALL' | translate }}</button>
+          <span class="text-slate-300 dark:text-slate-600">|</span>
+          <button type="button" (click)="toggleAllInGroup(group, false)" class="text-red-400 hover:underline">{{ 'PERMISSIONS.REVOKE_ALL' | translate }}</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 p-4">
+        <div *ngFor="let res of resourcesInGroup(group)"
+             [formGroupName]="res.key"
+             class="p-3.5 bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-xl">
+
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-primary-500 shrink-0"></span>
+              <p class="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">{{ res.label }}</p>
+            </div>
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 shrink-0">
+              {{ resourceCount(res).granted }}/{{ resourceCount(res).total }}
+            </span>
+          </div>
+
+          <div class="space-y-1">
+            <label *ngFor="let act of res.actions"
+                   [pTooltip]="act.description" tooltipPosition="top" [showDelay]="400"
+                   class="flex items-center justify-between gap-2 py-1 px-1.5 rounded-lg transition-colors"
+                   [class.cursor-pointer]="mode === 'edit' && !isDisabled(res.key, act.key)"
+                   [class.cursor-not-allowed]="mode === 'edit' && isDisabled(res.key, act.key)"
+                   [class.opacity-40]="mode === 'edit' && isDisabled(res.key, act.key)"
+                   [class.hover:bg-white]="mode === 'edit'"
+                   [class.dark:hover:bg-slate-900]="mode === 'edit'">
+              <span class="text-[11px] font-medium flex items-center gap-1.5 min-w-0"
+                    [class.text-amber-700]="act.sensitive"
+                    [class.dark:text-amber-500]="act.sensitive"
+                    [class.text-slate-600]="!act.sensitive"
+                    [class.dark:text-slate-400]="!act.sensitive">
+                <i [class]="'pi ' + act.icon + ' text-[10px] shrink-0'"></i>
+                <span class="truncate">{{ act.label }}</span>
+                <i *ngIf="act.sensitive" class="pi pi-exclamation-triangle text-[9px] text-amber-500 shrink-0"></i>
+              </span>
+              <ng-container *ngIf="mode === 'edit'; else viewIcon">
+                <input type="checkbox" [formControlName]="act.key"
+                       class="w-3.5 h-3.5 rounded shrink-0"
+                       [class.accent-amber-500]="act.sensitive"
+                       [class.accent-red-600]="!act.sensitive && act.key === 'delete'"
+                       [class.accent-primary-600]="!act.sensitive && act.key !== 'delete'" />
+              </ng-container>
+              <ng-template #viewIcon>
+                <i class="pi shrink-0"
+                   [class.pi-check-circle]="isChecked(res.key, act.key)"
+                   [class.text-amber-500]="isChecked(res.key, act.key) && act.sensitive"
+                   [class.text-emerald-500]="isChecked(res.key, act.key) && !act.sensitive"
+                   [class.pi-times-circle]="!isChecked(res.key, act.key)"
+                   [class.text-slate-300]="!isChecked(res.key, act.key)"
+                   [class.dark:text-slate-600]="!isChecked(res.key, act.key)"></i>
+              </ng-template>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <p *ngIf="hasNoMatches" class="text-center text-xs text-slate-400 py-8">
+    {{ 'PERMISSIONS.NO_MATCH' | translate }}
+  </p>
+
+</div>

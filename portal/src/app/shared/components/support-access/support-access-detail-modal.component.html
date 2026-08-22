@@ -1,0 +1,110 @@
+<app-modal-shell [visible]="visible" (visibleChange)="visibleChange.emit($event)" (dismissed)="close()" size="lg">
+  <ng-container *ngIf="visible && grant as g">
+    <div class="flex items-start justify-between gap-3 stagger">
+      <div class="flex items-center gap-3 animate-fade-in-up">
+        <div class="w-10 h-10 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+          <i class="pi pi-shield text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <div>
+          <h3 class="section-title">{{ 'SUPPORT_ACCESS.DETAIL_TITLE' | translate }}</h3>
+          <span class="badge mt-1" [class.badge-amber]="statusLabel(g) === 'PENDING'"
+                [class.badge-green]="statusLabel(g) === 'ACTIVE'"
+                [class.badge-gray]="statusLabel(g) === 'EXPIRED'"
+                [class.badge-red]="statusLabel(g) === 'REVOKED' || statusLabel(g) === 'DENIED'">
+            {{ ('SUPPORT_ACCESS.STATUS_' + statusLabel(g)) | translate }}
+          </span>
+          <span class="badge badge-blue ml-1" *ngIf="g.scope === 'READ_WRITE'">{{ 'SUPPORT_ACCESS.SCOPE_READ_WRITE' | translate }}</span>
+        </div>
+      </div>
+      <button type="button" (click)="close()"
+              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 animate-fade-in-up">
+        <i class="pi pi-times text-sm"></i>
+      </button>
+    </div>
+
+    <div class="space-y-4 stagger mt-4">
+      <div class="animate-fade-in-up" *ngIf="showScope">
+        <label class="form-label">{{ 'SUPPORT_ACCESS.COL_TARGET' | translate }}</label>
+        <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">
+          <i class="pi pi-building-columns text-[10px] text-slate-400 mr-1"></i>{{ g.bank?.name }}
+          <ng-container *ngIf="g.branch">
+            <i class="pi pi-angle-right text-[9px] text-slate-400 mx-1"></i>
+            <i class="pi pi-map-marker text-[10px] text-slate-400 mr-1"></i>{{ g.branch.name }}
+          </ng-container>
+        </p>
+      </div>
+
+      <div class="animate-fade-in-up">
+        <label class="form-label">{{ 'SUPPORT_ACCESS.RESOURCES_LABEL' | translate }}</label>
+        <div class="flex flex-wrap gap-2 mt-1.5">
+          <span class="badge badge-blue" *ngFor="let r of g.resources">{{ r }}</span>
+        </div>
+      </div>
+
+      <div class="animate-fade-in-up">
+        <label class="form-label">{{ 'SUPPORT_ACCESS.TICKET_LABEL' | translate }}</label>
+        <button *ngIf="g.ticketId" type="button" (click)="viewTicket(g.ticketId, $event)"
+                class="mt-1 flex items-center gap-1.5 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:underline">
+          <i class="pi pi-ticket text-xs"></i>{{ g.ticketReference }}
+          <i class="pi pi-arrow-up-right text-[9px]"></i>
+        </button>
+        <p *ngIf="!g.ticketId" class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ g.ticketReference || '—' }}</p>
+      </div>
+
+      <div class="animate-fade-in-up">
+        <label class="form-label">{{ 'SUPPORT_ACCESS.REASON_LABEL' | translate }}</label>
+        <p class="mt-1 text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">{{ g.reason }}</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 p-3.5 animate-fade-in-up">
+        <div>
+          <p class="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">{{ 'SUPPORT_ACCESS.COL_REQUESTED_BY' | translate }}</p>
+          <p class="text-sm text-slate-700 dark:text-slate-300 mt-0.5">{{ actorName(g.requestedBy) }}</p>
+          <p class="text-[11px] text-slate-400">{{ g.createdAt | date:'medium' }}</p>
+        </div>
+        <div>
+          <p class="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+            {{ (statusLabel(g) === 'PENDING' ? 'SUPPORT_ACCESS.APPROVAL_DEADLINE' : 'SUPPORT_ACCESS.EXPIRES') | translate }}
+          </p>
+          <p class="text-sm text-slate-700 dark:text-slate-300 mt-0.5">{{ g.expiresAt | date:'medium' }}</p>
+        </div>
+        <div *ngIf="g.decidedBy">
+          <p class="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+            {{ (g.status === 'DENIED' ? 'SUPPORT_ACCESS.DENY' : 'SUPPORT_ACCESS.APPROVE') | translate }}
+          </p>
+          <p class="text-sm text-slate-700 dark:text-slate-300 mt-0.5">{{ actorName(g.decidedBy) }}</p>
+          <p class="text-[11px] text-slate-400">{{ g.decidedAt | date:'medium' }}</p>
+        </div>
+        <div *ngIf="g.revokedBy">
+          <p class="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">{{ 'SUPPORT_ACCESS.REVOKE' | translate }}</p>
+          <p class="text-sm text-slate-700 dark:text-slate-300 mt-0.5">{{ actorName(g.revokedBy) }}</p>
+          <p class="text-[11px] text-slate-400">{{ g.revokedAt | date:'medium' }}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-3 pt-5 mt-1 border-t border-slate-100 dark:border-slate-800 animate-fade-in-up">
+      <ng-container *ngIf="statusLabel(g) === 'PENDING' && canDecide">
+        <app-button variant="danger" icon="pi-times"
+          [label]="'SUPPORT_ACCESS.DENY' | translate"
+          [disabled]="isDeciding"
+          (onClick)="denyClick.emit(g.id)">
+        </app-button>
+        <app-button variant="primary" icon="pi-check"
+          [label]="'SUPPORT_ACCESS.APPROVE' | translate"
+          [disabled]="isDeciding"
+          (onClick)="approveClick.emit(g.id)">
+        </app-button>
+      </ng-container>
+      <app-button *ngIf="statusLabel(g) === 'ACTIVE' && canRevoke" variant="danger" icon="pi-ban"
+        [label]="'SUPPORT_ACCESS.REVOKE' | translate"
+        (onClick)="revokeClick.emit(g.id)">
+      </app-button>
+      <app-button *ngIf="!(statusLabel(g) === 'PENDING' && canDecide) && !(statusLabel(g) === 'ACTIVE' && canRevoke)"
+        variant="secondary"
+        [label]="'COMMON.CLOSE' | translate"
+        (onClick)="close()">
+      </app-button>
+    </div>
+  </ng-container>
+</app-modal-shell>

@@ -20,7 +20,7 @@ export class CreateTicketCommentDto {
   @Type(() => TicketAttachmentDto)
   attachments?: TicketAttachmentDto[];
 
-  // Only ever honored server-side for a platform (Super Admin) caller — a
+  // Only ever honored server-side for a platform (Platform Owner) caller — a
   // bank/branch reporter can never mark their own comment as an internal note.
   @IsOptional()
   @IsBoolean()

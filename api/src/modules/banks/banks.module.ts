@@ -1,17 +1,14 @@
-import {
-  forwardRef,
-  Module,
-  OnModuleInit,
-  OnModuleDestroy,
-  Logger,
-} from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BankEntity } from './entities/bank.entity';
 import { BankSubscriptionEntity } from './entities/bank-subscription.entity';
+import { SubscriptionPaymentEntity } from './entities/subscription-payment.entity';
 import { SubscriptionPlanEntity } from './entities/subscription-plan.entity';
 import { PromotionEntity } from './entities/promotion.entity';
 import { UsageLogEntity } from './entities/usage-log.entity';
+import { BillingReminderRunEntity } from './entities/billing-reminder-run.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
+import { BranchSubscriptionEntity } from '../branches/entities/branch-subscription.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
 import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
@@ -27,31 +24,39 @@ import { PromotionsController } from './promotion.controller';
 import { UsersModule } from '../users/users.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
+import { GlobalSettingsModule } from '../global-settings/global-settings.module';
+import { NumberRangeModule } from '../number-ranges/number-range.module';
 
-// Reminders are calendar-day-sensitive (T-7/T-1/due-today/overdue), not a
-// fixed retention window, so this runs far more often than the 6h
-// ChatModule/NotificationsModule sweeps — hourly is enough granularity
-// for a due-date check while staying cheap (a handful of bank_subscriptions
-// rows, not a hot-path query).
-const REMINDER_SWEEP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
-
+// BillingReminderService now schedules itself via the same
+// SchedulerRegistry/dynamic-CronJob infrastructure InterestCreditingService/
+// DepositRenewalService use (see that service's own class comment) —
+// ScheduleModule.forRoot() is already global (registered once in
+// app.module.ts), so SchedulerRegistry is available for injection with no
+// further wiring here. The module itself no longer owns any timer directly
+// — it previously ran a plain setInterval sweep here, which this migration
+// replaced.
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       BankEntity,
       BankSubscriptionEntity,
+      SubscriptionPaymentEntity,
       SubscriptionPlanEntity,
       PromotionEntity,
       UsageLogEntity,
+      BillingReminderRunEntity,
       BranchEntity,
+      BranchSubscriptionEntity,
       UserEntity,
       AccountProductEntity,
       BankProductEntity,
       NumberRangeEntity,
     ]),
     forwardRef(() => UsersModule),
+    forwardRef(() => NumberRangeModule),
     NotificationsModule,
     RecordLockModule,
+    GlobalSettingsModule,
   ],
   controllers: [
     BanksController,
@@ -72,31 +77,4 @@ const REMINDER_SWEEP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
     PromotionsService,
   ],
 })
-export class BanksModule implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(BanksModule.name);
-  private sweepTimer: ReturnType<typeof setInterval> | null = null;
-
-  constructor(
-    private readonly billingReminderService: BillingReminderService,
-  ) {}
-
-  onModuleInit() {
-    setTimeout(() => this.runSweep(), 30_000);
-    this.sweepTimer = setInterval(
-      () => this.runSweep(),
-      REMINDER_SWEEP_INTERVAL_MS,
-    );
-  }
-
-  onModuleDestroy() {
-    if (this.sweepTimer) clearInterval(this.sweepTimer);
-  }
-
-  private runSweep() {
-    this.billingReminderService.sendDueReminders().catch((err) => {
-      this.logger.error(
-        `Billing reminder sweep failed: ${err instanceof Error ? err.message : err}`,
-      );
-    });
-  }
-}
+export class BanksModule {}

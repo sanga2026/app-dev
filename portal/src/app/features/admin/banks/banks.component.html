@@ -24,12 +24,12 @@
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
-                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
     </div>
     <div class="w-40 shrink-0">
       <app-search-select [options]="deploySelectOptions" [ngModel]="deployFilter"
                           (ngModelChange)="setDeployFilter($event ?? '')"
-                          [placeholder]="'BANKS.TABLE.DEPLOY_STATUS' | translate"></app-search-select>
+                          [placeholder]="'BANKS.TABLE.DEPLOY_STATUS_ALL' | translate"></app-search-select>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
@@ -50,7 +50,7 @@
   <div class="card overflow-hidden [&_.p-datatable]:!bg-transparent [&_.p-datatable-wrapper]:!bg-transparent [&_table]:!bg-transparent [&_.p-datatable-tbody>tr]:!bg-transparent [&_.p-datatable-thead>tr>th]:!bg-slate-50/80 dark:[&_.p-datatable-thead>tr>th]:!bg-slate-800/60 [&_.p-datatable-tbody>tr:hover]:!bg-blue-50/40 dark:[&_.p-datatable-tbody>tr:hover]:!bg-blue-900/10 [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">
 
     <div *ngIf="banks.length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="banks.length" [total]="total"></app-record-count>
+      <app-record-count [loaded]="banks.length" [total]="total" (refresh)="fetchBanks()" [refreshing]="isLoading"></app-record-count>
     </div>
 
     <!-- Independent scroll region — see system-logs.component.html's
@@ -452,10 +452,8 @@
               <label>{{ 'BANKS.FORM.TIMEZONE' | translate }} <span class="text-red-500">*</span>
                 <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'BANKS.FORM.IMMUTABLE_HINT' | translate }}</span>
               </label>
-              <select formControlName="timezone"
-                      [class.border-red-400]="isFieldInvalid('identity','timezone')">
-                <option *ngFor="let tz of timezones" [value]="tz">{{ tz }}</option>
-              </select>
+              <app-search-select formControlName="timezone" [options]="timezoneOptions"
+                      [class.border-red-400]="isFieldInvalid('identity','timezone')"></app-search-select>
               <p *ngIf="isFieldInvalid('identity','timezone')"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
@@ -498,12 +496,7 @@
           <div class="form-group">
             <label>{{ 'BANKS.FORM.HQ_PHONE' | translate }} <span class="text-red-500">*</span></label>
             <div class="flex gap-2">
-              <select formControlName="phoneCode"
-                      class="w-28 flex-shrink-0 rounded-xl border border-slate-200 dark:border-slate-700
-                             bg-slate-50 dark:bg-slate-800/60 text-sm px-2 py-2.5 outline-none
-                             focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20">
-                <option *ngFor="let code of countryCodes" [value]="code.value">{{ code.label }}</option>
-              </select>
+              <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
               <input type="tel" inputmode="numeric" appDigitsOnly formControlName="hqPhone"
                      placeholder="9999999999" maxlength="10"
                      [class.border-red-400]="isFieldInvalid('contact','hqPhone')" />
@@ -732,8 +725,83 @@
           </div>
         </div>
 
-        <!-- ── STEP 4: Review ── -->
-        <div *ngIf="currentStepIndex === 3"
+        <!-- ── STEP 4: First Bank Admin ── -->
+        <div *ngIf="currentStepIndex === 3" formGroupName="adminUser"
+             class="py-4 space-y-4 stagger"
+             [class.animate-slide-right]="stepDirection === 'forward'"
+             [class.animate-slide-left]="stepDirection === 'backward'">
+
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-1">
+            {{ 'BANKS.FORM.ADMIN_INTRO' | translate }}
+          </p>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="form-group">
+              <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
+              <input type="text" formControlName="firstName" placeholder="Rajesh" autocomplete="off" maxlength="100"
+                     [class.border-red-400]="isFieldInvalid('adminUser', 'firstName')" />
+              <p *ngIf="isFieldInvalid('adminUser', 'firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('adminUser', 'firstName', 'First Name') }}
+              </p>
+            </div>
+            <div class="form-group">
+              <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+              <input type="text" formControlName="middleName" placeholder="Kumar" autocomplete="off" maxlength="100" />
+            </div>
+            <div class="form-group">
+              <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
+              <input type="text" formControlName="lastName" placeholder="Sharma" autocomplete="off" maxlength="100"
+                     [class.border-red-400]="isFieldInvalid('adminUser', 'lastName')" />
+              <p *ngIf="isFieldInvalid('adminUser', 'lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('adminUser', 'lastName', 'Last Name') }}
+              </p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-red-500">*</span></label>
+            <div class="input-icon-wrap">
+              <i class="pi pi-envelope"></i>
+              <input type="email" formControlName="email" placeholder="rajesh.sharma@bank.com" autocomplete="off" maxlength="100"
+                     [class.border-red-400]="isFieldInvalid('adminUser', 'email')" />
+            </div>
+            <p *ngIf="isFieldInvalid('adminUser', 'email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('adminUser', 'email', 'Email') }}
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
+            <div class="flex gap-2">
+              <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
+              <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phoneNumber" placeholder="9876543210" maxlength="10" autocomplete="off"
+                     [class.border-red-400]="isFieldInvalid('adminUser', 'phoneNumber')" />
+            </div>
+            <p *ngIf="isFieldInvalid('adminUser', 'phoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('adminUser', 'phoneNumber', 'Phone Number') }}
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'USER_ONBOARD_MODAL.LANGUAGE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+            <app-search-select formControlName="language" [options]="languageOptions"
+                    placeholder="USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER"
+                    [class.border-red-400]="isFieldInvalid('adminUser', 'language')"></app-search-select>
+            <p *ngIf="isFieldInvalid('adminUser', 'language')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('adminUser', 'language', 'Default Language') }}
+            </p>
+          </div>
+
+          <div class="flex items-start gap-3 p-4 rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40">
+            <i class="pi pi-envelope text-blue-600 dark:text-blue-400 mt-0.5 shrink-0 text-sm"></i>
+            <p class="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
+              {{ 'BANKS.FORM.ADMIN_SETUP_LINK_NOTICE' | translate }}
+            </p>
+          </div>
+        </div>
+
+        <!-- ── STEP 5: Review ── -->
+        <div *ngIf="currentStepIndex === 4"
              class="py-4 space-y-4 stagger"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
@@ -811,10 +879,10 @@
                [class.dark:bg-slate-600]="currentStepIndex !== i"></div>
         </div>
 
-        <app-button *ngIf="currentStepIndex < 3" [label]="'COMMON.ACTIONS.NEXT' | translate"
+        <app-button *ngIf="currentStepIndex < 4" [label]="'COMMON.ACTIONS.NEXT' | translate"
                     icon="pi-chevron-right" iconPos="right" (onClick)="nextStep()"></app-button>
 
-        <app-button *ngIf="currentStepIndex === 3"
+        <app-button *ngIf="currentStepIndex === 4"
                     [label]="(isSubmitting ? 'BANKS.BUTTON_PROVISIONING' : 'BANKS.BUTTON_FINISH') | translate"
                     icon="pi-check" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitBank()"></app-button>
       </div>

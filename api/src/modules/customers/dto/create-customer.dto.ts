@@ -24,7 +24,7 @@ import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 
 export class CreateCustomerDto {
   // 🛡️ The Controller will inject BankId & BranchId, but we allow them here
-  // so SuperAdmins can explicitly pass them in the body if needed.
+  // so PlatformOwners can explicitly pass them in the body if needed.
   @IsOptional() @IsUUID('4', { message: 'Bank ID must be a valid UUID v4' }) bankId?: string;
   @IsOptional() @IsUUID('4', { message: 'Branch ID must be a valid UUID v4' }) branchId?: string;
 
@@ -95,6 +95,12 @@ export class CreateCustomerDto {
   @IsOptional()
   @IsDateString()
   marriageDate?: string;
+
+  // Platform-managed reference list (Reference Data > OCCUPATION).
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  occupation?: string;
 
   // --- Contact Info ---
   @IsString()

@@ -390,12 +390,7 @@
                     <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                        [pTooltip]="'TOOLTIPS.RISK_CATEGORY' | translate" tooltipPosition="top"></i>
                   </label>
-                  <select formControlName="riskCategory">
-                    <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
-                    <option value="LOW">{{ 'ACCOUNTS.RISK_LOW' | translate }}</option>
-                    <option value="MEDIUM">{{ 'ACCOUNTS.RISK_MEDIUM' | translate }}</option>
-                    <option value="HIGH">{{ 'ACCOUNTS.RISK_HIGH' | translate }}</option>
-                  </select>
+                  <app-search-select formControlName="riskCategory" [options]="riskCategoryOptions"></app-search-select>
                 </div>
               </div>
 
@@ -410,16 +405,7 @@
                 </div>
                 <div class="form-group">
                   <label>{{ 'ACCOUNTS.NOMINEE_RELATIONSHIP' | translate }}</label>
-                  <select formControlName="nomineeRelationship">
-                    <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
-                    <option value="SPOUSE">{{ 'ACCOUNTS.NOMINEE_SPOUSE' | translate }}</option>
-                    <option value="SON">{{ 'ACCOUNTS.NOMINEE_SON' | translate }}</option>
-                    <option value="DAUGHTER">{{ 'ACCOUNTS.NOMINEE_DAUGHTER' | translate }}</option>
-                    <option value="FATHER">{{ 'ACCOUNTS.NOMINEE_FATHER' | translate }}</option>
-                    <option value="MOTHER">{{ 'ACCOUNTS.NOMINEE_MOTHER' | translate }}</option>
-                    <option value="SIBLING">{{ 'ACCOUNTS.NOMINEE_SIBLING' | translate }}</option>
-                    <option value="OTHER">{{ 'ACCOUNTS.NOMINEE_OTHER' | translate }}</option>
-                  </select>
+                  <app-search-select formControlName="nomineeRelationship" [options]="nomineeRelationshipOptions"></app-search-select>
                 </div>
               </div>
               <p *ngIf="!form.get('nomineeName')?.value" class="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
@@ -459,12 +445,7 @@
                   <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                      [pTooltip]="'TOOLTIPS.RISK_CATEGORY' | translate" tooltipPosition="top"></i>
                 </label>
-                <select formControlName="riskCategory">
-                  <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
-                  <option value="LOW">{{ 'ACCOUNTS.RISK_LOW' | translate }}</option>
-                  <option value="MEDIUM">{{ 'ACCOUNTS.RISK_MEDIUM' | translate }}</option>
-                  <option value="HIGH">{{ 'ACCOUNTS.RISK_HIGH' | translate }}</option>
-                </select>
+                <app-search-select formControlName="riskCategory" [options]="riskCategoryOptions"></app-search-select>
               </div>
               <div class="form-group" *ngIf="editing.accountType === 'CURRENT'">
                 <label>{{ 'ACCOUNTS.OVERDRAFT_LIMIT_LABEL' | translate }}</label>
@@ -479,16 +460,7 @@
               </div>
               <div class="form-group">
                 <label>{{ 'ACCOUNTS.NOMINEE_RELATIONSHIP' | translate }}</label>
-                <select formControlName="nomineeRelationship">
-                  <option value="">— {{ 'COMMON.FORM.NOT_SET' | translate }} —</option>
-                  <option value="SPOUSE">{{ 'ACCOUNTS.NOMINEE_SPOUSE' | translate }}</option>
-                  <option value="SON">{{ 'ACCOUNTS.NOMINEE_SON' | translate }}</option>
-                  <option value="DAUGHTER">{{ 'ACCOUNTS.NOMINEE_DAUGHTER' | translate }}</option>
-                  <option value="FATHER">{{ 'ACCOUNTS.NOMINEE_FATHER' | translate }}</option>
-                  <option value="MOTHER">{{ 'ACCOUNTS.NOMINEE_MOTHER' | translate }}</option>
-                  <option value="SIBLING">{{ 'ACCOUNTS.NOMINEE_SIBLING' | translate }}</option>
-                  <option value="OTHER">{{ 'ACCOUNTS.NOMINEE_OTHER' | translate }}</option>
-                </select>
+                <app-search-select formControlName="nomineeRelationship" [options]="nomineeRelationshipOptions"></app-search-select>
               </div>
             </div>
 
@@ -513,9 +485,7 @@
 
         <div class="form-group">
           <label>{{ 'ACCOUNTS.NEW_STATUS' | translate }} <span class="text-red-500">*</span></label>
-          <select [(ngModel)]="newStatus">
-            <option *ngFor="let s of accountStatuses" [value]="s.value">{{ s.label | translate }}</option>
-          </select>
+          <app-search-select [(ngModel)]="newStatus" [options]="accountStatusOptions"></app-search-select>
         </div>
 
         <div class="form-group">

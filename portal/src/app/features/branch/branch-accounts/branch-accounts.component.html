@@ -27,7 +27,7 @@
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="setStatusFilter($event ?? '')"
-                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
     </div>
 
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
@@ -54,7 +54,7 @@
 
   <div *ngIf="accounts.length > 0" class="card overflow-hidden">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="accounts.length" [total]="total"></app-record-count>
+      <app-record-count [loaded]="accounts.length" [total]="total" (refresh)="fetch()" [refreshing]="isLoading"></app-record-count>
     </div>
     <div #branchAccountsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">

@@ -15,12 +15,12 @@
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="statusFilter"
                           (ngModelChange)="statusFilter = ($event ?? '')"
-                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
     </div>
     <div class="w-44 shrink-0">
       <app-search-select [options]="typeSelectOptions" [ngModel]="typeFilter"
                           (ngModelChange)="typeFilter = ($event ?? '')"
-                          [placeholder]="'CUSTOM_FIELDS_MODULE.TYPE_LABEL' | translate"></app-search-select>
+                          [placeholder]="'CUSTOM_FIELDS_MODULE.TYPE_ALL' | translate"></app-search-select>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
@@ -43,7 +43,7 @@
 
   <div *ngIf="!loading()" class="card overflow-hidden">
     <div *ngIf="filteredItems().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="(filteredItems() | slice:0:visibleCount).length" [total]="filteredItems().length"></app-record-count>
+      <app-record-count [loaded]="(filteredItems() | slice:0:visibleCount).length" [total]="filteredItems().length" (refresh)="load()" [refreshing]="loading()"></app-record-count>
     </div>
     <div #customFieldsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
@@ -151,13 +151,7 @@
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'CUSTOM_FIELDS_MODULE.TYPE_LABEL' | translate }} <span class="text-red-500">*</span></label>
-          <select formControlName="dataType" [attr.disabled]="!!editing ? true : null" (change)="onTypeChange()">
-            <option value="TEXT">{{ 'CUSTOM_FIELDS_MODULE.TYPES.TEXT' | translate }}</option>
-            <option value="NUMBER">{{ 'CUSTOM_FIELDS_MODULE.TYPES.NUMBER' | translate }}</option>
-            <option value="BOOLEAN">{{ 'CUSTOM_FIELDS_MODULE.TYPES.BOOLEAN' | translate }}</option>
-            <option value="DATE">{{ 'CUSTOM_FIELDS_MODULE.TYPES.DATE' | translate }}</option>
-            <option value="SELECT">{{ 'CUSTOM_FIELDS_MODULE.TYPES.SELECT' | translate }}</option>
-          </select>
+          <app-search-select formControlName="dataType" [options]="dataTypeOptions" [disabled]="!!editing"></app-search-select>
         </div>
       </div>
 

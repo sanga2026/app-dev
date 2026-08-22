@@ -1,6 +1,7 @@
 import {
   Component, OnInit, OnDestroy, OnChanges, SimpleChanges,
-  Input, Output, EventEmitter, inject, ChangeDetectorRef, HostListener
+  Input, Output, EventEmitter, inject, ChangeDetectorRef, HostListener,
+  ViewChild, ElementRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
@@ -11,7 +12,6 @@ import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { AppValidators } from '../../../../core/utils/app-validators.util';
-import { SecurityUtils } from '../../../../core/utils/security.util';
 import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.constant';
 import { AuthService } from '../../../../features/auth/auth.service';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
@@ -29,7 +29,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../../../core/serv
  * (bank-custom) slugs default to the lowest rank, same as the backend.
  */
 const CLIENT_ROLE_RANK: Record<string, number> = {
-  SUPER_ADMIN: 4,
+  PLATFORM_OWNER: 4,
   BANK_ADMIN: 3,
   BRANCH_MANAGER: 2,
   LOAN_OFFICER: 1,
@@ -40,7 +40,7 @@ const CLIENT_ROLE_RANK: Record<string, number> = {
 };
 
 // Mirrors RoleHierarchy.seniorLevelOf() — the exact "who reports to whom"
-// chain: Staff -> Branch Manager -> Bank Admin -> Super Admin. L1 has no
+// chain: Staff -> Branch Manager -> Bank Admin -> Platform Owner. L1 has no
 // entry (top of the chart, nobody to report to), matching the backend's
 // mandatory-unless-L1 rule.
 const SENIOR_LEVEL_OF: Record<string, string> = { L2: 'L1', L3: 'L2', L4: 'L3' };
@@ -66,10 +66,11 @@ function computeClientHierarchyLevel(
   if (bankId && !branchId) return 'L2';
   return role === 'BRANCH_MANAGER' ? 'L3' : 'L4';
 }
-
-import { DropdownModule } from 'primeng/dropdown';
 import { ButtonComponent } from '../../ui/button/button.component';
 import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
+import { BankFilterComponent } from '../../ui/bank-filter/bank-filter.component';
+import { BranchFilterComponent } from '../../ui/branch-filter/branch-filter.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
 
 interface RoleOption {
   id: string; role: string; name: string;
@@ -81,7 +82,8 @@ interface RoleOption {
   standalone: true,
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule,
-    TranslateModule, DropdownModule, DigitsOnlyDirective, ButtonComponent, ModalShellComponent,
+    TranslateModule, DigitsOnlyDirective, ButtonComponent, ModalShellComponent,
+    BankFilterComponent, BranchFilterComponent, SearchSelectComponent,
   ],
   templateUrl: './user-onboard-modal.component.html',
 })
@@ -89,7 +91,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
   // When bankId is passed → bank is pre-selected (user is being created under a bank)
   // When branchId is passed → both bank + branch are pre-selected (branch-level user)
-  // When neither is passed → Super Admin can search and pick any bank/branch
+  // When neither is passed → Platform Owner can search and pick any bank/branch
   @Input() visible = false;
   @Input() bankId?: string;       // optional — auto-fills bank when provided
   @Input() branchId?: string;     // optional — auto-fills branch when provided
@@ -106,23 +108,32 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   private globalSettings = inject(GlobalSettingsService);
   private authService = inject(AuthService);
   private languageSvc = inject(PlatformLanguageService);
+  private elRef = inject(ElementRef);
   private destroy$ = new Subject<void>();
   readonly roleTypeLabel = roleTypeLabel;
 
   public userForm!: FormGroup;
   public isSubmitting   = false;
   public isLoadingRoles = false;
-  public showPassword   = false;
   public availableRoles: RoleOption[] = [];
   public countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
   public languages: PlatformLanguage[] = [];
+  public get languageOptions(): SearchSelectOption[] {
+    return this.languages.map((l) => ({ value: l.code, label: `${l.name} (${l.nativeName})` }));
+  }
 
   // ── Derived hierarchy level (read-only preview — see computeClientHierarchyLevel) ──
   public get effectiveBankId(): string | null {
-    return (this.isBankLocked ? this.bankId : this.resolvedBank?.id) ?? null;
+    return (this.isBankLocked ? this.bankId : this.selectedBankId) ?? null;
   }
   public get effectiveBranchId(): string | null {
-    return (this.isBranchLocked ? this.branchId : this.resolvedBranch?.id) ?? null;
+    return (this.isBranchLocked ? this.branchId : this.selectedBranchId) ?? null;
+  }
+  public get effectiveBankName(): string {
+    return this.isBankLocked ? this.lockedBankName : (this.selectedBankName ?? '');
+  }
+  public get effectiveBranchName(): string {
+    return this.isBranchLocked ? this.lockedBranchName : (this.selectedBranchName ?? '');
   }
   public get selectedRoleSlug(): string | null {
     const roleId = this.userForm?.get('roleId')?.value;
@@ -136,28 +147,28 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     return level ? `${level} — ${HIERARCHY_LEVEL_LABELS[level] ?? ''}` : '';
   }
 
-  // ── Resolved scoping (from search or from @Input) ──────────────────────────
-  public resolvedBank:   any = null;   // { id, name, ifscPrefix }
-  public resolvedBranch: any = null;   // { id, name, branchCode }
-
-  // ── Bank autocomplete ──────────────────────────────────────────────────────
-  public bankQuery             = '';
-  public bankSuggestions:  any[] = [];
-  public showBankDropdown      = false;
-  public isSearchingBank       = false;
-  public isBankLocked          = false;  // true when bankId was passed as @Input
-  private bankSearch$          = new Subject<string>();
-
-  // ── Branch autocomplete ────────────────────────────────────────────────────
-  public branchQuery             = '';
-  public branchSuggestions:  any[] = [];
-  public showBranchDropdown      = false;
-  public isSearchingBranch       = false;
-  public isBranchLocked          = false; // true when branchId was passed as @Input
-
-  private branchSearch$          = new Subject<string>();
+  // ── Bank/branch scoping — BankFilterComponent/BranchFilterComponent own
+  // their own search/dropdown state entirely (including the teleport-to-
+  // body positioning that keeps their suggestion panels from being clipped
+  // by this modal's scrollable body — see BranchFilterComponent's own doc
+  // comment for why that matters specifically inside a modal). This
+  // component only needs the resolved id/name once something is picked.
+  // When bankId/branchId arrive as @Inputs (locked), the picker isn't
+  // rendered at all — a plain read-only badge shows the resolved name
+  // instead (see applyInputScoping()). ─────────────────────────────────────
+  public isBankLocked   = false;  // true when bankId was passed as @Input
+  public isBranchLocked = false;  // true when branchId was passed as @Input
+  public lockedBankName   = '';
+  public lockedBranchName = '';
+  public selectedBankId:     string | null = null;
+  public selectedBankName:   string | null = null;
+  public selectedBranchId:   string | null = null;
+  public selectedBranchName: string | null = null;
 
   // ── Reports-To autocomplete (optional — who this new user's manager is) ────
+  // Kept hand-rolled (no shared component covers "search users") but
+  // teleported to document.body the same way BankFilterComponent's own
+  // dropdown is, for the identical reason — see openReportsToDropdown().
   public resolvedReportsTo:      any = null;  // { id, firstName, lastName, username, role }
   public reportsToQuery           = '';
   public reportsToSuggestions: any[] = [];
@@ -165,13 +176,121 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public isSearchingReportsTo     = false;
   private reportsToSearch$        = new Subject<string>();
 
-  // Close dropdowns on outside click
+  @ViewChild('reportsToInputWrap') reportsToInputWrap?: ElementRef<HTMLElement>;
+  // 🛡️ Must NOT be { static: true } — this panel lives inside
+  // *ngIf="visible", which is false on first render (visible defaults to
+  // false and this modal instance is never destroyed, just toggled). A
+  // static query resolves once, before ngOnInit, so it would permanently
+  // bind to undefined the very first time the modal opens. Non-static lets
+  // Angular re-resolve it once the *ngIf block actually renders — same bug
+  // class, and same fix, as roleDropdownPanel below.
+  @ViewChild('reportsToDropdownPanel') reportsToDropdownPanel!: ElementRef<HTMLElement>;
+  public reportsToMenuTop = 0;
+  public reportsToMenuLeft = 0;
+  public reportsToMenuWidth = 0;
+
+  private openReportsToDropdown() {
+    this.showReportsToDropdown = true;
+    if (this.reportsToInputWrap) {
+      const rect = this.reportsToInputWrap.nativeElement.getBoundingClientRect();
+      this.reportsToMenuTop = rect.bottom + 4;
+      this.reportsToMenuLeft = rect.left;
+      this.reportsToMenuWidth = rect.width;
+    }
+    document.body.appendChild(this.reportsToDropdownPanel.nativeElement);
+  }
+
+  private restoreReportsToPanel() {
+    if (this.reportsToDropdownPanel?.nativeElement.parentElement === document.body) {
+      this.elRef.nativeElement.appendChild(this.reportsToDropdownPanel.nativeElement);
+    }
+  }
+
+  // ── Assigned Role autocomplete ──────────────────────────────────────────
+  // Was a PrimeNG p-dropdown with appendTo="body" — same root cause as the
+  // pre-fix ReportsTo/Bank/Branch pickers: PrimeNG's own overlay z-index
+  // sits below app-modal-shell's z-[1200] backdrop, so the panel opened but
+  // rendered fully invisible behind the modal (reported live: "roles are
+  // not loading... looks like roles are hiding behind"). availableRoles is
+  // already fully loaded client-side (see fetchRoles()), so this filters
+  // in-memory rather than re-querying the server per keystroke.
+  public resolvedRole: RoleOption | null = null;
+  public roleQuery = '';
+  public showRoleDropdown = false;
+
+  @ViewChild('roleInputWrap') roleInputWrap?: ElementRef<HTMLElement>;
+  @ViewChild('roleDropdownPanel', { static: true }) roleDropdownPanel!: ElementRef<HTMLElement>;
+  public roleMenuTop = 0;
+  public roleMenuLeft = 0;
+  public roleMenuWidth = 0;
+
+  public get roleSuggestions(): RoleOption[] {
+    const q = this.roleQuery.trim().toLowerCase();
+    if (!q || (this.resolvedRole && this.roleQuery === this.resolvedRole.name)) return this.availableRoles;
+    return this.availableRoles.filter(r => r.name.toLowerCase().includes(q));
+  }
+
+  private openRoleDropdown() {
+    this.showRoleDropdown = true;
+    if (this.roleInputWrap) {
+      const rect = this.roleInputWrap.nativeElement.getBoundingClientRect();
+      this.roleMenuTop = rect.bottom + 4;
+      this.roleMenuLeft = rect.left;
+      this.roleMenuWidth = rect.width;
+    }
+    document.body.appendChild(this.roleDropdownPanel.nativeElement);
+  }
+
+  private restoreRolePanel() {
+    if (this.roleDropdownPanel?.nativeElement.parentElement === document.body) {
+      this.elRef.nativeElement.appendChild(this.roleDropdownPanel.nativeElement);
+    }
+  }
+
+  public onRoleFocus() {
+    if (this.isLoadingRoles) return;
+    this.openRoleDropdown();
+  }
+
+  public onRoleQueryChange(q: string) {
+    this.roleQuery = q;
+    if (this.resolvedRole && q !== this.resolvedRole.name) {
+      this.resolvedRole = null;
+      this.userForm.get('roleId')?.setValue('');
+    }
+    this.openRoleDropdown();
+  }
+
+  public selectRole(role: RoleOption) {
+    this.resolvedRole = role;
+    this.roleQuery = role.name;
+    this.userForm.get('roleId')?.setValue(role.id);
+    this.showRoleDropdown = false;
+    this.restoreRolePanel();
+  }
+
+  public clearRole() {
+    this.resolvedRole = null;
+    this.roleQuery = '';
+    this.userForm.get('roleId')?.setValue('');
+  }
+
+  // Close the Reports-To/Role dropdowns on outside click (Bank/Branch's own
+  // dropdowns close themselves via their own onBlur — no longer this
+  // component's concern now that they're BankFilterComponent/
+  // BranchFilterComponent instances).
   @HostListener('document:click', ['$event'])
   onDocumentClick(e: MouseEvent) {
     const t = e.target as HTMLElement;
-    if (!t.closest('.bank-autocomplete'))   { this.showBankDropdown   = false; }
-    if (!t.closest('.branch-autocomplete')) { this.showBranchDropdown = false; }
-    if (!t.closest('.reportsto-autocomplete')) { this.showReportsToDropdown = false; this.reportsToTouched = true; }
+    if (!t.closest('.reportsto-autocomplete')) {
+      this.showReportsToDropdown = false;
+      this.reportsToTouched = true;
+      this.restoreReportsToPanel();
+    }
+    if (!t.closest('.role-autocomplete')) {
+      this.showRoleDropdown = false;
+      this.restoreRolePanel();
+    }
     this.cdr.detectChanges();
   }
 
@@ -202,7 +321,12 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     }
   }
 
-  ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
+  ngOnDestroy() {
+    this.destroy$.next();
+    this.destroy$.complete();
+    this.restoreReportsToPanel();
+    this.restoreRolePanel();
+  }
 
   // ── Init ──────────────────────────────────────────────────────────────────
 
@@ -216,7 +340,6 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       phone:      ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
       language:   ['', Validators.required],
       roleId:     ['', Validators.required],
-      password:   ['', [Validators.required, Validators.pattern(AppValidators.PASSWORD_REGEX), Validators.maxLength(25)]],
       isLoanApprover: [false],
       isKycApprover:  [false],
       isManager:      [false],
@@ -260,12 +383,6 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   private wireSearchStreams() {
-    this.bankSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
-      .subscribe(q => this._searchBanks(q));
-
-    this.branchSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
-      .subscribe(q => this._searchBranches(q));
-
     this.reportsToSearch$.pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe(q => this._searchReportsTo(q));
   }
@@ -279,8 +396,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
         .pipe(takeUntil(this.destroy$))
         .subscribe({
           next: (res) => {
-            this.resolvedBank = res.data ?? res;
-            this.bankQuery    = this.resolvedBank.name;
+            this.lockedBankName = (res.data ?? res).name;
             this.fetchRoles(this.bankId!);
             this.cdr.detectChanges();
           },
@@ -297,8 +413,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
         .pipe(takeUntil(this.destroy$))
         .subscribe({
           next: (res) => {
-            this.resolvedBranch = res.data ?? res;
-            this.branchQuery    = this.resolvedBranch.name;
+            this.lockedBranchName = (res.data ?? res).name;
             this.cdr.detectChanges();
           },
         });
@@ -308,18 +423,13 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   private resetScopingState() {
-    this.resolvedBank     = null;
-    this.resolvedBranch   = null;
-    this.bankQuery        = '';
-    this.branchQuery      = '';
-    this.bankSuggestions  = [];
-    this.branchSuggestions= [];
-    this.showBankDropdown = false;
-    this.showBranchDropdown = false;
+    this.selectedBankId = null; this.selectedBankName = null;
+    this.selectedBranchId = null; this.selectedBranchName = null;
+    this.lockedBankName = ''; this.lockedBranchName = '';
     this.availableRoles   = [];
+    this.resolvedRole = null; this.roleQuery = '';
     const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
     this.userForm?.reset({ phoneCode: '+91', language: defaultLangCode, roleId: '', isLoanApprover: false, isKycApprover: false, isManager: false });
-    this.showPassword = false;
     this.resolvedReportsTo    = null;
     this.reportsToQuery       = '';
     this.reportsToSuggestions = [];
@@ -327,81 +437,28 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.reportsToTouched     = false;
   }
 
-  // ── Bank search ────────────────────────────────────────────────────────────
+  // ── Bank/branch scoping (unlocked, Platform-Owner-picks-freely case) ───────
 
-  public onBankQueryChange(q: string) {
-    this.bankQuery = q;
-    if (this.resolvedBank) { this.resolvedBank = null; this.resolvedBranch = null; this.branchQuery = ''; this.availableRoles = []; }
-    if (!q || q.length < 2) { this.bankSuggestions = []; this.showBankDropdown = false; this.cdr.detectChanges(); return; }
-    this.bankSearch$.next(q);
-  }
-
-  private _searchBanks(q: string) {
-    this.isSearchingBank  = true;
-    this.showBankDropdown = true;
-    const limit = this.globalSettings.getSearchSuggestionsLimit();
-    this.http.get<any>(`/banks?search=${encodeURIComponent(q)}&limit=${limit}&offset=0`)
-      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingBank = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (r) => { this.bankSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
-  }
-
-  public selectBank(bank: any) {
-    this.resolvedBank       = bank;
-    this.bankQuery          = bank.name;
-    this.bankSuggestions    = [];
-    this.showBankDropdown   = false;
-    // Reset branch + reports-to when bank changes — both were scoped to the old bank
-    this.resolvedBranch     = null;
-    this.branchQuery        = '';
-    this.branchSuggestions  = [];
-    this.resolvedReportsTo    = null;
-    this.reportsToQuery       = '';
-    this.reportsToSuggestions = [];
+  /** BankFilterComponent's own (selectedBankIdChange) handler — bankName
+   * comes from the template reading the filter's own resolved object
+   * (`#bankFilterRef` + `bankFilterRef.resolvedBank?.name`), the same
+   * pattern RequestSupportAccessComponent already uses. */
+  public onBankChange(bankId: string | null, bankName?: string) {
+    this.selectedBankId = bankId;
+    this.selectedBankName = bankName ?? null;
+    // Branch + reports-to + role were scoped to the old bank — reset all three.
+    this.selectedBranchId = null; this.selectedBranchName = null;
+    this.resolvedReportsTo = null; this.reportsToQuery = ''; this.reportsToSuggestions = [];
+    this.availableRoles = [];
+    this.resolvedRole = null; this.roleQuery = '';
     this.userForm.patchValue({ roleId: '' });
-    this.fetchRoles(bank.id);
+    if (bankId) this.fetchRoles(bankId);
     this.cdr.detectChanges();
   }
 
-  public clearBank() {
-    this.resolvedBank = null; this.bankQuery = '';
-    this.resolvedBranch = null; this.branchQuery = '';
-    this.resolvedReportsTo = null; this.reportsToQuery = '';
-    this.availableRoles = []; this.userForm.patchValue({ roleId: '' });
-    this.cdr.detectChanges();
-  }
-
-  // ── Branch search ──────────────────────────────────────────────────────────
-
-  public onBranchQueryChange(q: string) {
-    this.branchQuery = q;
-    if (this.resolvedBranch) this.resolvedBranch = null;
-    if (!q || q.length < 2 || !this.resolvedBank) {
-      this.branchSuggestions = []; this.showBranchDropdown = false; this.cdr.detectChanges(); return;
-    }
-    this.branchSearch$.next(q);
-  }
-
-  private _searchBranches(q: string) {
-    if (!this.resolvedBank) return;
-    this.isSearchingBranch  = true;
-    this.showBranchDropdown = true;
-    const limit = this.globalSettings.getSearchSuggestionsLimit();
-    this.http.get<any>(`/banks/${this.resolvedBank.id}/branches?search=${encodeURIComponent(q)}&limit=${limit}&offset=0`)
-      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingBranch = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (r) => { this.branchSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
-  }
-
-  public selectBranch(branch: any) {
-    this.resolvedBranch       = branch;
-    this.branchQuery          = branch.name;
-    this.branchSuggestions    = [];
-    this.showBranchDropdown   = false;
-    this.onScopeOrRoleChanged();
-    this.cdr.detectChanges();
-  }
-
-  public clearBranch() {
-    this.resolvedBranch = null; this.branchQuery = '';
+  public onBranchChange(branchId: string | null, branchName?: string) {
+    this.selectedBranchId = branchId;
+    this.selectedBranchName = branchName ?? null;
     this.onScopeOrRoleChanged();
     this.cdr.detectChanges();
   }
@@ -409,7 +466,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   // ── Reports-To search (mandatory unless L1 — same-bank users only) ─────────
 
   public get reportsToSearchDisabled(): boolean {
-    if (!this.isBankLocked && !this.resolvedBank) return true;
+    if (!this.effectiveBankId) return true;
     // Nothing to search until a role is chosen — the derived hierarchy level
     // (and therefore the required senior tier filter) isn't known yet.
     return !this.computedHierarchyLevel;
@@ -419,18 +476,22 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.reportsToQuery = q;
     if (this.resolvedReportsTo) this.resolvedReportsTo = null;
     if (!q || q.length < 2 || this.reportsToSearchDisabled) {
-      this.reportsToSuggestions = []; this.showReportsToDropdown = false; this.cdr.detectChanges(); return;
+      this.reportsToSuggestions = [];
+      this.showReportsToDropdown = false;
+      this.restoreReportsToPanel();
+      this.cdr.detectChanges();
+      return;
     }
     this.reportsToSearch$.next(q);
   }
 
   private _searchReportsTo(q: string) {
-    const effectiveBankId = this.isBankLocked ? this.bankId : this.resolvedBank?.id;
+    const effectiveBankId = this.effectiveBankId;
     if (!effectiveBankId) return;
     const level = this.reportsToRequiredLevel;
     if (!level) return; // L1 subjects have nobody senior to report to
-    this.isSearchingReportsTo  = true;
-    this.showReportsToDropdown = true;
+    this.isSearchingReportsTo = true;
+    this.openReportsToDropdown();
     const limit = this.globalSettings.getSearchSuggestionsLimit();
     this.http.get<any>(`/banks/${effectiveBankId}/users?search=${encodeURIComponent(q)}&limit=${limit}&offset=0&isManager=true&hierarchyLevel=${level}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingReportsTo = false; this.cdr.detectChanges(); }))
@@ -442,6 +503,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.reportsToQuery       = `${user.firstName} ${user.lastName}`.trim();
     this.reportsToSuggestions = [];
     this.showReportsToDropdown = false;
+    this.restoreReportsToPanel();
     this.cdr.detectChanges();
   }
 
@@ -477,21 +539,6 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       });
   }
 
-  // ── Password ───────────────────────────────────────────────────────────────
-
-  public generatePassword() {
-    this.userForm.patchValue({ password: SecurityUtils.generateSecurePassword(12) });
-    this.showPassword = true;
-    this.cdr.detectChanges();
-  }
-
-  public copyPassword() {
-    const pwd = this.userForm.get('password')?.value;
-    if (pwd) navigator.clipboard.writeText(pwd).then(() =>
-      this.msg.add({ severity: 'success', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.COPIED_TITLE'), detail: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.COPIED') })
-    );
-  }
-
   // ── Submit ─────────────────────────────────────────────────────────────────
 
   public submitUser() {
@@ -516,16 +563,17 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     }
 
     // Resolve effective bankId and branchId
-    const effectiveBankId   = this.isBankLocked   ? this.bankId   : this.resolvedBank?.id;
-    const effectiveBranchId = this.isBranchLocked ? this.branchId : this.resolvedBranch?.id ?? null;
+    const effectiveBankId   = this.effectiveBankId;
+    const effectiveBranchId = this.effectiveBranchId;
+    const effectiveBranchName = this.effectiveBranchName;
 
     const val = this.userForm.getRawValue();
     const selectedRole = this.availableRoles.find(r => r.id === val.roleId);
-    // Super Admin and Support are the only two roles allowed to have no bank
+    // Platform Owner and Support are the only two roles allowed to have no bank
     // at all (both are platform-scoped identities) — matches the backend's
     // own bankId-mandatory check in UsersController.createUser(). Every
     // other role, including any bank-custom one, still needs a bank.
-    const isPlatformLevelUser = selectedRole?.role === 'SUPER_ADMIN' || selectedRole?.role === 'SUPPORT';
+    const isPlatformLevelUser = selectedRole?.role === 'PLATFORM_OWNER' || selectedRole?.role === 'SUPPORT';
 
     if (!effectiveBankId && !isPlatformLevelUser) {
       this.msg.add({ severity: 'warn', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.BANK_REQUIRED_TITLE'),
@@ -541,7 +589,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       lastName:    val.lastName.trim(),
       email:       val.email?.trim() || null,
       phoneNumber: `${val.phoneCode}${val.phone.trim()}`,
-      password:    val.password,
+      // No password field — UsersService.createUser() generates a random
+      // one and emails/texts a one-time "set your password" link (see
+      // deliverNewAccountCredentials()).
       // roleId (val.roleId) is only ever used locally above to resolve
       // selectedRole — the backend's createUser() resolves the role purely
       // from roleType (a slug lookup) and never reads a roleId at creation,
@@ -559,7 +609,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       preferences: { language: val.language },
     };
 
-    // Platform-level (Super Admin) creation has no bank to scope the URL to —
+    // Platform-level (Platform Owner) creation has no bank to scope the URL to —
     // use the generic /users/onboard route instead of the bank-scoped one.
     const submitUrl = effectiveBankId ? `/banks/${effectiveBankId}/users/onboard` : `/users/onboard`;
 
@@ -568,7 +618,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       .subscribe({
         next: (res: any) => {
           this.msg.add({ severity: 'success', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED_TITLE'),
-            detail: this.resolvedBranch ? this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED_WITH_BRANCH', { branch: this.resolvedBranch.name }) : this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED') });
+            detail: effectiveBranchName ? this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED_WITH_BRANCH', { branch: effectiveBranchName }) : this.translate.instant('USER_ONBOARD_MODAL.TOASTS.USER_CREATED') });
           this.onUserCreated.emit(res.data || res);
           this.closeModal();
         },
@@ -596,7 +646,6 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     if (ctrl.errors['pattern']) {
       if (field === 'email')    return 'Enter a valid email address.';
       if (field === 'phone')    return 'Enter a valid 10-digit mobile number.';
-      if (field === 'password') return 'Min 8 chars: uppercase, lowercase, number & special char.';
     }
     return getFieldErrorMessage(ctrl, label, this.translate);
   }

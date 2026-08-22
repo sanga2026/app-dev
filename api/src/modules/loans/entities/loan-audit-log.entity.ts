@@ -13,6 +13,14 @@ export class LoanAuditLogEntity extends BaseBankingEntity {
   @JoinColumn({ name: 'loanId' })
   loan: LoanApplicationEntity;
 
+  // Denormalized from loan.bankId — Tier E in the RLS design (see
+  // AddBankIdToDerivedTables migration's doc comment): RLS needs bankId
+  // directly on the row to filter without a per-row subquery against the
+  // parent. Always set from loan.bankId at creation, never independently.
+  @Index()
+  @Column({ type: 'uuid', nullable: false })
+  bankId: string;
+
   // --- 2. AUDIT TRAIL DATA ---
   @Column({ type: 'varchar', length: 100 })
   action: string; // e.g., 'STATUS_CHANGE', 'REMARK_ADDED', 'DOCUMENT_UPLOADED'

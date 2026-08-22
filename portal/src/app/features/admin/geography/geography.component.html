@@ -28,27 +28,18 @@
   <div *ngIf="activeTab !== 'countries'" class="card p-4 flex flex-wrap gap-3 items-end animate-fade-in-up">
     <div *ngIf="['states','towns','villages'].includes(activeTab)" class="form-group !mb-0 min-w-[200px]">
       <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'GEOGRAPHY_PAGE.COUNTRY_LABEL' | translate }}</label>
-      <select [(ngModel)]="selectedCountryCode" (ngModelChange)="onCountryChange()"
-              class="w-full">
-        <option value="">{{ 'GEOGRAPHY_PAGE.SELECT_COUNTRY' | translate }}</option>
-        <option *ngFor="let c of allCountries()" [value]="c.code">{{ c.flag }} {{ c.name }}</option>
-      </select>
+      <app-search-select [(ngModel)]="selectedCountryCode" (ngModelChange)="onCountryChange()"
+              [options]="countryFilterOptions" placeholder="GEOGRAPHY_PAGE.SELECT_COUNTRY"></app-search-select>
     </div>
     <div *ngIf="['towns','villages'].includes(activeTab)" class="form-group !mb-0 min-w-[200px]">
       <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'GEOGRAPHY_PAGE.STATE_LABEL' | translate }}</label>
-      <select [(ngModel)]="selectedStateId" (ngModelChange)="onStateChange()"
-              [disabled]="!selectedCountryCode" class="w-full">
-        <option value="">{{ 'GEOGRAPHY_PAGE.SELECT_STATE' | translate }}</option>
-        <option *ngFor="let s of states()" [value]="s.id">{{ s.name }}</option>
-      </select>
+      <app-search-select [(ngModel)]="selectedStateId" (ngModelChange)="onStateChange()"
+              [disabled]="!selectedCountryCode" [options]="stateFilterOptions" placeholder="GEOGRAPHY_PAGE.SELECT_STATE"></app-search-select>
     </div>
     <div *ngIf="activeTab === 'villages'" class="form-group !mb-0 min-w-[200px]">
       <label class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'GEOGRAPHY_PAGE.TOWN_LABEL' | translate }}</label>
-      <select [(ngModel)]="selectedTownId" (ngModelChange)="loadVillages()"
-              [disabled]="!selectedStateId" class="w-full">
-        <option value="">{{ 'GEOGRAPHY_PAGE.SELECT_TOWN' | translate }}</option>
-        <option *ngFor="let t of towns()" [value]="t.id">{{ t.name }}</option>
-      </select>
+      <app-search-select [(ngModel)]="selectedTownId" (ngModelChange)="loadVillages()"
+              [disabled]="!selectedStateId" [options]="townFilterOptions" placeholder="GEOGRAPHY_PAGE.SELECT_TOWN"></app-search-select>
     </div>
   </div>
 
@@ -57,7 +48,7 @@
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatus"
                           (ngModelChange)="activeStatus = ($event ?? 'ALL'); applyFilter()"
-                          [placeholder]="'COMMON.FILTERS.STATUS' | translate"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.ALL_STATUS' | translate"></app-search-select>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
@@ -82,7 +73,8 @@
   <!-- Data table — shared template for all tabs -->
   <div *ngIf="!loading()" class="card overflow-hidden animate-fade-in-up">
     <div *ngIf="filtered().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="(filtered() | slice:0:visibleCount).length" [total]="filtered().length"></app-record-count>
+      <app-record-count [loaded]="(filtered() | slice:0:visibleCount).length" [total]="filtered().length"
+                        [refreshing]="loading()" (refresh)="refreshActiveTab()"></app-record-count>
     </div>
     <div #geographyScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">

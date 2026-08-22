@@ -12,7 +12,7 @@ export enum PromotionDiscountType {
  *
  * Replaces what used to be a hardcoded BILLING_CYCLE_DISCOUNTS constant
  * (a flat 5%/15% off for Quarterly/Annual, baked into code) with a
- * Super-Admin-managed table — the business can now run time-boxed
+ * Platform-Owner-managed table — the business can now run time-boxed
  * campaigns, code-gated offers, or adjust/retire the standing cycle
  * incentive without a deploy. See BankSubscriptionService.resolveForSubscribe
  * (via PromotionsService) for how one gets picked at subscribe/change-plan

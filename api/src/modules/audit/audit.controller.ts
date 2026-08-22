@@ -1,7 +1,6 @@
 // src/audit/audit.controller.ts
 import {
   Controller,
-  ForbiddenException,
   Get,
   Param,
   Query,
@@ -10,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { AuditService } from './audit.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 
 // Note: PermissionsGuard is intentionally NOT applied here — this endpoint is
 // self-service (view your own access logs) for every role, with cross-user
@@ -35,7 +35,8 @@ export class AuditController {
     // 🛡️ SECURITY BARRIER (IDOR Protection): self-service always allowed,
     // cross-user access requires the 'audit:read' permission grant.
     if (loggedInUserId !== requestedUserId && !canViewOthersLogs) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'AUDIT.UNAUTHORIZED_LOG_VIEW',
         'Security Violation: You are not authorized to view these access logs.',
       );
     }

@@ -15,11 +15,13 @@ import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-o
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { enumSelectOptions } from '../../../shared/utils/select-options.util';
 
 /**
  * PLATFORM PROMOTIONS CATALOG — admin management page.
  *
- * Super-Admin-only (see PromotionsController). Replaces what used to be a
+ * Platform-Owner-only (see PromotionsController). Replaces what used to be a
  * hardcoded 5%/15% Quarterly/Annual cycle-discount constant on the backend
  * — a promotion is just a row here now, editable/retirable/addable without
  * a deploy. See PromotionEntity's class comment on the backend for the
@@ -37,7 +39,7 @@ import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/m
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
-    ButtonComponent, ModalShellComponent,
+    ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,10 +61,14 @@ export class PromotionsComponent implements OnInit, OnDestroy {
   showDialog = false;
   editing: Promotion | null = null;
 
+  get discountTypeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'PROMOTIONS', ['PERCENTAGE', 'FLAT_AMOUNT']);
+  }
+
   showToggleConfirm = false;
   pendingToggle: (Promotion & { isUpdating?: boolean }) | null = null;
 
-  public readonly billingCycles: BillingCycle[] = ['MONTHLY', 'QUARTERLY', 'ANNUAL'];
+  public readonly billingCycles: BillingCycle[] = ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUAL'];
 
   form = this.fb.group({
     name: ['', Validators.required],

@@ -5,7 +5,7 @@ import { PlatformLanguageEntity } from '../../modules/platform-languages/entitie
 // (public/assets/i18n/{en,kn,hi}.json) and app.component.ts previously
 // hardcoded via translate.addLangs([...]) — lifted here unchanged so this is
 // a pure "day one" migration, not a behavior change. Going forward, adding a
-// language is a Super Admin action (Platform Settings > Languages) plus
+// language is a Platform Owner action (Platform Settings > Languages) plus
 // shipping its i18n JSON file — no code change.
 const LANGUAGES: {
   code: string;

@@ -16,11 +16,13 @@ import { SubscriptionPlan, BillingModel, BillingCycle, Promotion } from '../../.
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { enumSelectOptions } from '../../../shared/utils/select-options.util';
 
 /**
  * PLATFORM SUBSCRIPTION PLAN CATALOG — admin management page.
  *
- * Super-Admin-only (both via the `subscription-plans` permission-matrix
+ * Platform-Owner-only (both via the `subscription-plans` permission-matrix
  * resource AND an explicit backend isPlatformUser() check on every route —
  * see SubscriptionPlansController). Replaces what used to be a hardcoded
  * SILVER/GOLD/PLATINUM enum + TS constant: a plan is just a row here now,
@@ -41,7 +43,7 @@ import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/m
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     InputSwitchModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
-    ButtonComponent, ModalShellComponent,
+    ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -202,7 +204,7 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
   errorMsg(f: string, label: string) { return getFieldErrorMessage(this.form.get(f), label, this.translate); }
 
   // ---- Plan Comparison / Estimator simulator ------------------------
-  // Lets a Super Admin (or whoever's pitching a plan to a prospective
+  // Lets a Platform Owner (or whoever's pitching a plan to a prospective
   // tenant at onboarding) punch in a hypothetical monthly usage profile
   // and see every active plan's cost side-by-side. Mirrors
   // BankSubscriptionService.calculateCharge() on the backend exactly (same
@@ -216,8 +218,11 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
   public simWrites = 10000;
   public simWorkflow = 1000;
   public simCycle: BillingCycle = 'MONTHLY';
+  public get simCycleOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'SUBSCRIPTION_PLANS.ESTIMATOR', ['MONTHLY', 'QUARTERLY', 'ANNUAL'], (v) => `CYCLE_${v}`);
+  }
 
-  private readonly CYCLE_MONTHS: Record<BillingCycle, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL: 12 };
+  private readonly CYCLE_MONTHS: Record<BillingCycle, number> = { MONTHLY: 1, QUARTERLY: 3, HALF_YEARLY: 6, ANNUAL: 12 };
 
   public activePlansForEstimate(): SubscriptionPlan[] {
     return this.plans().filter((p) => p.isActive);

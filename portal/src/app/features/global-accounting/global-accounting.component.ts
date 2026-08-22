@@ -9,6 +9,7 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeService } from '../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
@@ -49,12 +50,22 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   @Input() lockedBranchId: string | null = null;
   isBranchScoped = false;
 
+  /** True when embedded as a tab (see doc comment above) rather than routed
+   * as its own page — drives the heading tier: a real standalone page keeps
+   * .page-title, but embedded as a tab this is a section within someone
+   * else's detail page and must read at .section-title like every other
+   * tab heading in the app. */
+  get isEmbedded(): boolean {
+    return !!(this.lockedBankId || this.lockedBranchId);
+  }
+
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
+  private realtimeService = inject(RealtimeService);
   readonly cdr = inject(ChangeDetectorRef);
   accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
   accountStatusLabel(value: string | null | undefined): string { return accountStatusLabel(value, this.translate); }
@@ -151,6 +162,14 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
 
     this.loadAccountTypeOptions();
     this.fetch(false);
+
+    this.realtimeService.onResource(['accounts', 'transactions'])
+      .pipe(debounceTime(500), takeUntil(this.destroy$))
+      .subscribe((event) => {
+        if ((event.resource === 'accounts' && this.tab !== 'ACCOUNTS') || (event.resource === 'transactions' && this.tab !== 'TRANSACTIONS')) return;
+        const bankId = this.isPlatformViewer ? this.selectedBankId : this.myBankId;
+        if (!bankId || !event.bankId || event.bankId === bankId) this.fetch(false);
+      });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 

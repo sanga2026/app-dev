@@ -46,21 +46,7 @@ export interface DaySchedule {
 
 export type WeeklySchedule = Record<DayOfWeek, DaySchedule>;
 
-/**
- * 🚀 BRANCH METADATA
- * Extracted Interface for clean JSONB typing
- */
-export interface BranchMetadata {
-  managerName?: string;
-  managerId?: string;
-  // Per-day working hours (e.g. Mon-Fri 9-5, Sat 9-1, Sun closed) — this is
-  // what the branch onboarding/edit UI actually writes to going forward.
-  weeklySchedule?: WeeklySchedule;
-  isAtmAvailable?: boolean;
-  tier?: 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL';
-  gstin?: string; // State-wise GSTIN often registered at the regional branch level
-  cashRetentionLimit?: number; // Maximum cash allowed in the branch vault
-}
+export type BranchTier = 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL';
 
 /**
  * THE BRANCH ENTITY
@@ -156,6 +142,38 @@ export class BranchEntity extends BaseBankingEntity {
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
 
+  // One-way marker distinguishing "this branch has never cleared its own
+  // deploy checklist" (null) from "it has, at least once" (timestamped) —
+  // isActive alone can't tell those apart, since a branch that WAS activated
+  // and later manually suspended also reads isActive: false.
+  // BranchesService.updateStatus() uses this to allow a manual isActive:true
+  // toggle only for RE-activating an already-gated branch, never to bypass
+  // the gate on a still-DRAFT one — see BranchesService.deploy(), the only
+  // code path allowed to set this. The checklist itself (see
+  // getDeployChecklist()) requires at least one active staff member on
+  // every branch, plus a cleared subscription deposit for banks that opted
+  // into BranchBillingMode.BANK_AND_BRANCH — BranchesService.create() calls
+  // deploy() automatically right after provisioning, so the common case
+  // (a manager was provisioned alongside the branch) clears it immediately.
+  //
+  // Existing branches (pre-dating this column) are grandfathered — backfilled
+  // to their own createdAt in a one-time migration script, never left null,
+  // so no branch that was already operational before this feature shipped
+  // is retroactively blocked. New branches start null and isActive: false
+  // until their own deploy-checklist passes.
+  @Column({ type: 'timestamptz', nullable: true })
+  activatedAt: Date | null;
+
+  // Same "distinguish how a state was reached" marker as
+  // BankEntity.suspendedForNonPaymentAt — set by BillingReminderService
+  // once this branch's OWN subscription (under BranchBillingMode
+  // .BANK_AND_BRANCH) goes overdue past the grace period, cleared by
+  // BranchSubscriptionService.recordPayment() once a RECURRING payment
+  // resolves it. A manual platform/bank-admin suspension via
+  // BranchesService.updateStatus() leaves this null.
+  @Column({ type: 'timestamptz', nullable: true })
+  suspendedForNonPaymentAt: Date | null;
+
   // ==========================================
   // 4. CONTACT & LOCATION (Optimized for India)
   // ==========================================
@@ -208,9 +226,59 @@ export class BranchEntity extends BaseBankingEntity {
   loans: any[]; // Loan applications processed by this branch
 
   // ==========================================
-  // 6. EXTENSIBILITY
+  // 6. OPERATIONAL DETAILS — real columns, not metadata (see the 2026-08
+  // metadata-to-real-columns migration: every field here used to live in
+  // the generic `metadata` jsonb bag, which is the wrong place for
+  // structured, always-relevant business fields — that bag is reserved for
+  // genuine future custom-field/extension needs, and this app already has a
+  // purpose-built mechanism for genuinely bank-configurable dynamic fields
+  // (CustomFieldDefinitionEntity), so metadata was never the right
+  // extensibility point for data like this to begin with).
+  // ==========================================
+
+  // Denormalized pointer to this branch's manager — set by
+  // BranchesService.create()'s atomic manager-provisioning step, or via
+  // BranchGeneralComponent's manager-assignment picker. Nullable: a branch
+  // can (temporarily) have none. SET NULL on manager deletion rather than
+  // RESTRICT — losing a manager account should never block deleting it.
+  @Column({ type: 'uuid', nullable: true })
+  managerId: string | null;
+
+  @ManyToOne(() => UserEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'managerId' })
+  manager: UserEntity | null;
+
+  // Denormalized display cache of the manager's full name — avoids an
+  // extra join on every branch list/detail render. Kept in sync wherever
+  // managerId changes (BranchesService.create(), BranchGeneralComponent's
+  // save flow).
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  managerName: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  weeklySchedule: WeeklySchedule | null;
+
+  @Column({ type: 'boolean', default: false })
+  isAtmAvailable: boolean;
+
+  @Column({ type: 'varchar', length: 20, default: 'URBAN' })
+  tier: BranchTier;
+
+  // State-wise GSTIN often registered at the regional branch level.
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  gstin: string | null;
+
+  // Maximum cash allowed in the branch vault.
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true })
+  cashRetentionLimit: number | null;
+
+  // ==========================================
+  // 7. EXTENSIBILITY — genuinely dynamic/bank-custom data only. Every
+  // structured business field this used to hold was promoted to a real
+  // column above; nothing in this codebase writes to this column anymore
+  // as of the 2026-08 migration. Reserved for future ad hoc extension needs.
   // ==========================================
 
   @Column({ type: 'jsonb', nullable: true })
-  metadata: BranchMetadata;
+  metadata: Record<string, any> | null;
 }

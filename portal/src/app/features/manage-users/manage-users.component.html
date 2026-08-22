@@ -22,7 +22,7 @@
                           (ngModelChange)="setStatusFilter($event ?? 'ALL')"
                           [placeholder]="'MANAGE_USERS_PAGE.STATUS_LABEL' | translate"></app-search-select>
     </div>
-    <!-- Bank filter — platform viewer only (myBankId empty means Super Admin,
+    <!-- Bank filter — platform viewer only (myBankId empty means Platform Owner,
          who otherwise sees every bank's users mixed together). -->
     <app-bank-filter *ngIf="!myBankId" [selectedBankId]="selectedBankId"
                       (selectedBankIdChange)="onBankFilterChange($event)"></app-bank-filter>
@@ -54,7 +54,7 @@
   <!-- Table -->
   <div *ngIf="users.length > 0 || (!isLoading)" class="card overflow-hidden">
     <div *ngIf="users.length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="users.length" [total]="total"></app-record-count>
+      <app-record-count [loaded]="users.length" [total]="total" (refresh)="fetch()" [refreshing]="isLoading"></app-record-count>
     </div>
     <div #manageUsersScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
@@ -180,7 +180,7 @@
 
 </div>
 
-<!-- New User modal — bank/branch pre-filled from JWT, editable for super admin -->
+<!-- New User modal — bank/branch pre-filled from JWT, editable for platform owner -->
 <ng-container *appHasPermission="['users', 'create']">
   <app-user-onboard-modal
     [(visible)]="showCreateModal"

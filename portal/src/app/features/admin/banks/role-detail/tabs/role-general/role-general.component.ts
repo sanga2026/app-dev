@@ -10,18 +10,22 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { PermissionMatrixComponent } from '../../../../../../shared/components/ui/permission-matrix/permission-matrix.component';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
 import { AuthService } from '../../../../../auth/auth.service'; // 🚀 IMPORT AUTH SERVICE
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
-import { PERMISSION_RESOURCES, NAVIGATION_RESOURCES } from '../../../../../../shared/models/role.model';
+import { PERMISSION_RESOURCES, NAVIGATION_RESOURCES, getSensitiveGrantLabels } from '../../../../../../shared/models/role.model';
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
 @Component({
   selector: 'app-role-general',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, HasPermissionDirective, ToastModule, TooltipModule, AuditTrailComponent],
+  imports: [
+    CommonModule, ReactiveFormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent,
+    HasPermissionDirective, ToastModule, TooltipModule, AuditTrailComponent, PermissionMatrixComponent,
+  ],
   templateUrl: './role-general.component.html'
 })
 export class RoleGeneralComponent implements OnInit, OnChanges, OnDestroy {
@@ -44,6 +48,18 @@ export class RoleGeneralComponent implements OnInit, OnChanges, OnDestroy {
   public isDeleting = false;
   public showDeleteModal = false;
   public roleForm!: FormGroup;
+  /** Backend save error surfaced inline, same reasoning as the Create Role
+   * modal's identical field. */
+  public serverError: string | null = null;
+  /** Same escalation-confirmation gate as the Create Role modal — see
+   * getSensitiveGrantLabels()'s own doc comment for why this is a shared
+   * pure function rather than duplicated per screen. */
+  public showEscalationConfirm = false;
+  public escalationLabels: string[] = [];
+
+  public get permissionsFormGroup(): FormGroup {
+    return this.roleForm.get('permissions') as FormGroup;
+  }
 
   // Single source of truth shared with the Create Role modal
   // (role-onboard-modal.component.ts) — see role.model.ts for the full
@@ -89,16 +105,23 @@ private initForm() {
   // customers/accounting themselves. The backend bypasses the escalation
   // check the same way (RolesService.canGrantAnyPermission) — this mirrors
   // that so the UI doesn't grey out toggles the server would have accepted
-  // anyway. Only Super Admin carries this flag by default (05_system_roles.seed.ts).
+  // anyway. Only Platform Owner carries this flag by default (05_system_roles.seed.ts).
   const canGrantAnyPermission = this.authService.hasPermission('roles', 'grantAny');
 
   // ── Navigation group ─────────────────────────────────────────────────────
+  // A role whose `navigation` block was never configured at all (null/
+  // undefined — distinct from an explicit {} or per-key false) means "not
+  // yet restricted", so every item defaults to visible. Once ANY key has
+  // been explicitly set, an absent key on that same object defaults to
+  // false (deliberately restrictive from that point on). This must match
+  // the previous view-mode-only "null = all visible" default exactly — both
+  // view and edit now render from this same seeded form value.
+  const navValue = this.role?.permissions?.navigation;
   const navControls: Record<string, any> = {};
   this.navigationResources.forEach(nav => {
     // Can this editor change this nav item?
     const canEdit = canGrantAnyPermission || this.authService.hasPermission('navigation', nav.key);
-    // Current value: explicit true/false from role, or false if null/absent
-    const currentVal = this.role?.permissions?.navigation?.[nav.key] ?? false;
+    const currentVal = navValue == null ? true : !!navValue[nav.key];
     navControls[nav.key] = [{ value: currentVal, disabled: !canEdit }];
   });
   const navigationGroup = this.fb.group(navControls);
@@ -128,6 +151,7 @@ private initForm() {
 }
 
   public toggleEdit() {
+    this.serverError = null;
     if (!this.isEditing) {
       this.recordLockService.acquire('roles', this.role.id, this.role?.name, this.bankId)
         .pipe(takeUntil(this.destroy$))
@@ -151,6 +175,16 @@ private initForm() {
   }
 
   public saveChanges() {
+    this.serverError = null;
+
+    const labels = getSensitiveGrantLabels(this.permissionsFormGroup.getRawValue());
+    if (labels.length > 0 && !this.showEscalationConfirm) {
+      this.escalationLabels = labels;
+      this.showEscalationConfirm = true;
+      return;
+    }
+    this.showEscalationConfirm = false;
+
     this.isSaving = true;
     const payload = this.roleForm.getRawValue();
 
@@ -167,7 +201,8 @@ private initForm() {
           this.authService.refreshPermissions().subscribe();
         },
         error: (err) => {
-          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err.error?.message || this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.UPDATE_FAILED') });
+          this.serverError = err.error?.message || this.translate.instant('ROLE_DETAIL.GENERAL.TOASTS.UPDATE_FAILED');
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: this.serverError! });
         }
       });
   }

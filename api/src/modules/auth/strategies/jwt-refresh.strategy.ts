@@ -1,9 +1,10 @@
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { SessionService } from '../session/session.service';
+import { CodedUnauthorizedException } from '../../../common/utils/coded-exception.util';
 
 @Injectable()
 export class JwtRefreshStrategy extends PassportStrategy(
@@ -29,7 +30,7 @@ export class JwtRefreshStrategy extends PassportStrategy(
   async validate(req: Request, payload: any) {
     const refreshToken: string = req.body?.refreshToken;
     if (!refreshToken)
-      throw new UnauthorizedException('Refresh token missing.');
+      throw new CodedUnauthorizedException('AUTH.REFRESH_TOKEN_MISSING', 'Refresh token missing.');
 
     // Validate this is genuinely the current, un-rotated token for this
     // session — not just a validly-signed, unexpired one (see
@@ -40,7 +41,7 @@ export class JwtRefreshStrategy extends PassportStrategy(
       refreshToken,
     );
     if (!isValid)
-      throw new UnauthorizedException('Session expired. Please log in again.');
+      throw new CodedUnauthorizedException('AUTH.SESSION_EXPIRED', 'Session expired. Please log in again.');
 
     return { ...payload, refreshToken };
   }

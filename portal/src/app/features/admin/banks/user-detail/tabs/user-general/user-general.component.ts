@@ -29,6 +29,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../../../../../cor
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 interface RoleOption {
   id: string;
@@ -49,7 +50,7 @@ export const HIERARCHY_LEVEL_OPTIONS = [
 ];
 
 // Mirrors RoleHierarchy.seniorLevelOf() / user-onboard-modal's SENIOR_LEVEL_OF
-// — the "reports to" chain: Staff -> Branch Manager -> Bank Admin -> Super Admin.
+// — the "reports to" chain: Staff -> Branch Manager -> Bank Admin -> Platform Owner.
 const SENIOR_LEVEL_OF: Record<string, string> = { L2: 'L1', L3: 'L2', L4: 'L3' };
 
 /**
@@ -78,7 +79,7 @@ function computeClientHierarchyLevel(
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DropdownModule, InputSwitchModule, HasPermissionDirective,
     DigitsOnlyDirective, CopyButtonComponent, AuditTrailComponent,
-    ButtonComponent, ModalShellComponent,
+    ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
   templateUrl: './user-general.component.html',
 })
@@ -120,6 +121,9 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
   // live list (not a hardcoded map) so a renamed/newly-added language never
   // goes stale on this page, same reasoning as bank-general's categoryLabel().
   public languages: PlatformLanguage[] = [];
+  public get languageOptions(): SearchSelectOption[] {
+    return this.languages.map((l) => ({ value: l.code, label: `${l.name} (${l.nativeName})` }));
+  }
   public languageLabel(code: string | null | undefined): string {
     if (!code) return this.translate.instant('COMMON.NOT_AVAILABLE');
     const l = this.languages.find((x) => x.code === code);
@@ -276,7 +280,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
     // simply can't reassign a role — skip the call rather than surfacing an error.
     if (!this.authService.hasPermission('roles', 'read')) return;
     this.isLoadingRoles = true;
-    // Platform-level users (no bankId — e.g. another Super Admin) fetch the
+    // Platform-level users (no bankId — e.g. another Platform Owner) fetch the
     // global/system role templates instead of a bank-scoped list.
     const url = this.bankId ? `/roles?bankId=${this.bankId}` : `/roles`;
     this.http.get<any>(url)
@@ -430,7 +434,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       preferences: { language: vals.language },
     };
 
-    // Platform-level users (no bankId — e.g. another Super Admin) have no bank
+    // Platform-level users (no bankId — e.g. another Platform Owner) have no bank
     // to scope the URL to; fall back to the global update route, same pattern
     // already used by resetPassword() below.
     const saveUrl = this.bankId

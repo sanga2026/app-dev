@@ -37,7 +37,7 @@ export class DocumentTypeController {
   @Post()
   @RequirePermissions('master-data', 'create')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create a global document type (Super Admin only)' })
+  @ApiOperation({ summary: 'Create a global document type (Platform Owner only)' })
   async create(
     @Body() dto: CreateDocumentTypeDto,
     @CurrentUser() user: UserEntity,

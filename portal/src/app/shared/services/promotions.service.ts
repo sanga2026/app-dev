@@ -6,7 +6,7 @@ import { Promotion } from '../models/bank.model';
 
 /**
  * Thin wrapper around the platform's promotions catalog endpoints
- * (PromotionsController, api/src/modules/banks/) — Super-Admin-only on the
+ * (PromotionsController, api/src/modules/banks/) — Platform-Owner-only on the
  * backend, used by the Promotions admin page and the Change Plan modal
  * (to show which auto-apply promotion, if any, would apply to a chosen
  * billing cycle). Mirrors SubscriptionPlansService's exact shape, including

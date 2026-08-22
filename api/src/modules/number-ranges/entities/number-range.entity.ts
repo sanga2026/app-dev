@@ -71,12 +71,14 @@ export class NumberRangeEntity extends BaseBankingEntity {
 
   // --- 5. EXTENSIBILITY ---
 
+  // 🛡️ `separator` deliberately removed from here — it duplicated the real
+  // top-level `separator` column above (dead field, never actually read;
+  // see the 2026-08 metadata audit that found it).
   @Column({ type: 'jsonb', nullable: true })
   metadata: {
     lastResetDate?: Date;
     resetCycle?: 'ANNUAL' | 'NEVER';
     incrementBy?: number;
-    separator?: string;
     sampleOutput?: string; // e.g., "SBI-CUS-001001"
   };
 }

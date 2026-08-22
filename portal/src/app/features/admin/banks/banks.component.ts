@@ -25,6 +25,7 @@ import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-o
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { ReferenceListService } from '../../../core/services/reference-list.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
+import { PlatformLanguageService, PlatformLanguage } from '../../../core/services/platform-language.service';
 
 // PrimeNG Modules
 import { TableModule } from 'primeng/table';
@@ -84,6 +85,7 @@ export class BanksComponent implements OnInit, OnDestroy {
   private realtimeService = inject(RealtimeService);
   private referenceListSvc = inject(ReferenceListService);
   private globalSettings = inject(GlobalSettingsService);
+  private languageSvc = inject(PlatformLanguageService);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
 
@@ -119,6 +121,10 @@ export class BanksComponent implements OnInit, OnDestroy {
   public currentStepIndex = 0;
   public isSubmitting = false;
   public justProvisioned = false;
+  public languages: PlatformLanguage[] = [];
+  public get languageOptions(): SearchSelectOption[] {
+    return this.languages.map((l) => ({ value: l.code, label: `${l.name} (${l.nativeName})` }));
+  }
   /** Drives which of the two slide keyframes (see styles.scss) the newly-
    * active step's container plays — 'forward' slides in from the right
    * (advancing through the wizard), 'backward' from the left (Back button),
@@ -131,12 +137,13 @@ export class BanksComponent implements OnInit, OnDestroy {
   public onboardApiError: string | null = null;
 
   public onboardForm!: FormGroup;
-  private stepGroups = ['identity', 'contact', 'plan'];
+  private stepGroups = ['identity', 'contact', 'plan', 'adminUser'];
 
   public readonly steps = [
     'BANKS.STEPS.IDENTITY',
     'BANKS.STEPS.CONTACT',
     'BANKS.STEPS.PLAN',
+    'BANKS.STEPS.ADMIN',
     'BANKS.STEPS.REVIEW',
   ];
 
@@ -172,6 +179,9 @@ export class BanksComponent implements OnInit, OnDestroy {
       { label: 'BANKS.REVIEW.EMAIL',    value: v.contact.hqEmail },
       { label: 'BANKS.REVIEW.PHONE',    value: v.contact.hqPhone ? `${v.contact.phoneCode} ${v.contact.hqPhone}` : '' },
       { label: 'BANKS.REVIEW.LOCATION', value: [selectedCity?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') },
+      { label: 'BANKS.REVIEW.ADMIN_NAME', value: [v.adminUser.firstName, v.adminUser.middleName, v.adminUser.lastName].filter(Boolean).join(' ') },
+      { label: 'BANKS.REVIEW.ADMIN_EMAIL', value: v.adminUser.email },
+      { label: 'BANKS.REVIEW.ADMIN_PHONE', value: v.adminUser.phoneNumber ? `${v.adminUser.phoneCode} ${v.adminUser.phoneNumber}` : '' },
     ].filter(row => !!row.value);
   }
 
@@ -204,7 +214,7 @@ export class BanksComponent implements OnInit, OnDestroy {
     return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
   }
 
-  // Loaded from the platform's subscription_plans catalog (Super-Admin
+  // Loaded from the platform's subscription_plans catalog (Platform-Owner
   // managed via the Subscription Plans admin page) — NOT a hardcoded
   // SILVER/GOLD/PLATINUM list. Only active plans are offered here; a
   // retired plan stays valid for whoever's already on it but shouldn't be
@@ -236,12 +246,12 @@ export class BanksComponent implements OnInit, OnDestroy {
   // RBI regulatory classification — platform-managed (Reference Data > BANK_CATEGORY).
   public bankCategories: { value: string; label: string }[] = [];
 
-  // Common IANA zones relevant to an India-first platform that also serves
-  // NRE/NRO accounts — not exhaustive, just the realistic set for onboarding.
-  public timezones = [
-    'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London',
-    'America/New_York', 'Australia/Sydney',
-  ];
+  // India-only as of now (platform is India-first) — re-expand once
+  // genuinely multi-timezone onboarding is needed.
+  public timezones = ['Asia/Kolkata'];
+  public get timezoneOptions(): SearchSelectOption[] {
+    return this.timezones.map((tz) => ({ value: tz, label: tz }));
+  }
 
   // Bounds the "Established Date" date-picker — a bank can't have been
   // established in the future.
@@ -258,7 +268,7 @@ export class BanksComponent implements OnInit, OnDestroy {
    * map now, not a single hardcoded `.name`. */
   public resolveCurrencyLabel = (c: Currency) => this.currenciesService.resolveLabel(c);
   /** Platform-managed data (Currencies come from CurrenciesService, editable
-   * live by a Super Admin) — rendered via app-search-select, not a plain
+   * live by a Platform Owner) — rendered via app-search-select, not a plain
    * <select>, so this field visually reads as platform config rather than a
    * hardcoded list. */
   public get currencyOptions(): SearchSelectOption[] {
@@ -290,6 +300,20 @@ export class BanksComponent implements OnInit, OnDestroy {
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['status']) this.statusFilter = qp['status'];
     if (qp['deploy']) this.deployFilter = qp['deploy'];
+
+    // Default language is mandatory on the Admin step — pre-select the
+    // platform's own default once the list loads, same as user-onboard-modal.
+    this.languageSvc.getAll().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (langs) => {
+        this.languages = langs;
+        const current = this.onboardForm.get('adminUser.language')?.value;
+        if (!current) {
+          const def = langs.find(l => l.isDefault) ?? langs[0];
+          if (def) this.onboardForm.get('adminUser.language')?.setValue(def.code);
+        }
+        this.cdr.markForCheck();
+      },
+    });
 
     this.fetchBanks();
 
@@ -399,7 +423,22 @@ export class BanksComponent implements OnInit, OnDestroy {
       plan: this.fb.group({
         planId: ['', Validators.required],
         billingCycle: ['MONTHLY', Validators.required]
-      })
+      }),
+      // The bank's first Bank Admin, provisioned atomically with the bank
+      // itself — Platform Owner no longer has standing access to a specific
+      // bank's Users tab (see PLATFORM_RESTRICTED_RESOURCES on the
+      // backend), so onboarding is the only moment this account gets
+      // created; everything after (first branch, further staff, roles,
+      // number ranges, the deploy checklist) is this admin's own job.
+      adminUser: this.fb.group({
+        firstName: ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
+        middleName: ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
+        lastName: ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
+        email: ['', [Validators.required, Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(100)]],
+        phoneCode: ['+91', Validators.required],
+        phoneNumber: ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
+        language: ['', Validators.required],
+      }),
     });
   }
 
@@ -552,7 +591,7 @@ export class BanksComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.currentStepIndex < 3) {
+    if (this.currentStepIndex < 4) {
       this.stepDirection = 'forward';
       this.currentStepIndex++;
       this.onboardApiError = null;
@@ -611,6 +650,17 @@ export class BanksComponent implements OnInit, OnDestroy {
       hqPhone:            `${formVals.contact.phoneCode}${formVals.contact.hqPhone.trim()}`,
       planId:             formVals.plan.planId,
       billingCycle:       formVals.plan.billingCycle,
+      adminUser: {
+        firstName:   formVals.adminUser.firstName.trim(),
+        middleName:  formVals.adminUser.middleName?.trim() || null,
+        lastName:    formVals.adminUser.lastName.trim(),
+        email:       formVals.adminUser.email.trim(),
+        phoneNumber: `${formVals.adminUser.phoneCode}${formVals.adminUser.phoneNumber.trim()}`,
+        language:    formVals.adminUser.language,
+        // No password field anymore — UsersService.createUser() generates
+        // a random one and emails/texts a one-time "set your password"
+        // link (see deliverNewAccountCredentials()).
+      },
     };
 
     this.http.post('/banks/onboard', payload)
@@ -654,10 +704,12 @@ export class BanksComponent implements OnInit, OnDestroy {
             // 'category'/'Private Sector' typo which silently failed to
             // reset anything and left the previous bank's category selected
             // when the modal was reopened).
+            const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
             this.onboardForm.reset({
               plan:     { planId: this.availablePlans[0]?.id ?? '', billingCycle: 'MONTHLY' },
               identity: { bankCategory: 'PRIVATE_SECTOR', baseCurrency: 'INR', timezone: 'Asia/Kolkata' },
-              contact:  { phoneCode: '+91' }
+              contact:  { phoneCode: '+91' },
+              adminUser: { phoneCode: '+91', language: defaultLangCode }
             });
             this.states = []; this.filteredCities = []; this.filteredVillages = [];
             this.onboardForm.get('contact.stateId')?.disable();
@@ -680,7 +732,14 @@ export class BanksComponent implements OnInit, OnDestroy {
 
   public errorMsg(groupName: string, fieldName: string, label: string): string {
     const group = this.onboardForm.get(groupName) as FormGroup;
-    return getFieldErrorMessage(group?.get(fieldName), label, this.translate);
+    const control = group?.get(fieldName);
+    // Same pattern-specific wording as user-onboard-modal's errorMsg() for
+    // the fields this step now mirrors from it.
+    if (groupName === 'adminUser' && control?.errors?.['pattern']) {
+      if (fieldName === 'email')       return this.translate.instant('USER_ONBOARD_MODAL.VALIDATION.EMAIL');
+      if (fieldName === 'phoneNumber') return this.translate.instant('USER_ONBOARD_MODAL.VALIDATION.PHONE');
+    }
+    return getFieldErrorMessage(control, label, this.translate);
   }
 
   private showToast(severity: string, summaryKey: string, detailKey: string): void {

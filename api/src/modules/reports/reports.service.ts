@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { AccountEntity } from '../accounting/entities/account.entity';
@@ -10,6 +6,10 @@ import { TransactionEntity } from '../accounting/entities/transaction.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import {
+  CodedNotFoundException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 
 export interface ReportScope {
   bankId?: string;
@@ -46,7 +46,15 @@ export class ReportsService {
         branchId: user.branchId ?? queryBranchId,
       };
     }
-    return { bankId: queryBankId, branchId: queryBranchId };
+    // `reports` is a PLATFORM_RESTRICTED_RESOURCE — a platform caller only
+    // reaches this method at all under an active SupportAccessGrant.
+    // resolveGrantedBankScope() requires queryBankId to be present and
+    // cross-checks it against that grant, so an omitted bankId can never
+    // silently mean "every bank's report data" the way it used to.
+    return {
+      bankId: TenantScope.resolveGrantedBankScope(user, queryBankId),
+      branchId: queryBranchId,
+    };
   }
 
   private fullName(c: { firstName: string; lastName: string }): string {
@@ -67,11 +75,11 @@ export class ReportsService {
     required = false,
   ): void {
     if (value === undefined || value === '') {
-      if (required) throw new BadRequestException(`${fieldName} is required.`);
+      if (required) throw new CodedBadRequestException('REPORTS.FIELD_REQUIRED', `${fieldName} is required.`, { fieldName });
       return;
     }
     if (Number.isNaN(new Date(value).getTime())) {
-      throw new BadRequestException(`${fieldName} must be a valid date.`);
+      throw new CodedBadRequestException('REPORTS.INVALID_DATE', `${fieldName} must be a valid date.`, { fieldName });
     }
   }
 
@@ -239,7 +247,7 @@ export class ReportsService {
       where: { id: loanId },
       relations: ['customer'],
     });
-    if (!loan) throw new NotFoundException('Loan not found.');
+    if (!loan) throw new CodedNotFoundException('REPORTS.LOAN_NOT_FOUND', 'Loan not found.');
     TenantScope.assertBranchAccess(
       user,
       loan.bankId,
@@ -247,13 +255,13 @@ export class ReportsService {
       'this loan',
     );
     if (!loan.loanAccountId)
-      throw new NotFoundException('This loan has no associated loan account.');
+      throw new CodedNotFoundException('REPORTS.LOAN_NO_ACCOUNT', 'This loan has no associated loan account.');
 
     const account = await this.accountRepo.findOne({
       where: { id: loan.loanAccountId },
       relations: ['branch', 'bank'],
     });
-    if (!account) throw new NotFoundException('Loan account not found.');
+    if (!account) throw new CodedNotFoundException('REPORTS.LOAN_ACCOUNT_NOT_FOUND', 'Loan account not found.');
 
     const txnQuery = this.txnRepo
       .createQueryBuilder('t')
@@ -353,7 +361,7 @@ export class ReportsService {
       where: { id: accountId },
       relations: ['branch', 'customer', 'bank'],
     });
-    if (!account) throw new NotFoundException('Account not found.');
+    if (!account) throw new CodedNotFoundException('REPORTS.ACCOUNT_NOT_FOUND', 'Account not found.');
     TenantScope.assertBranchAccess(
       user,
       account.bankId,
@@ -361,9 +369,9 @@ export class ReportsService {
       'this account',
     );
     if (scope.bankId && account.bankId !== scope.bankId)
-      throw new NotFoundException('Account not found.');
+      throw new CodedNotFoundException('REPORTS.ACCOUNT_NOT_FOUND', 'Account not found.');
     if (scope.branchId && account.branchId !== scope.branchId)
-      throw new NotFoundException('Account not found.');
+      throw new CodedNotFoundException('REPORTS.ACCOUNT_NOT_FOUND', 'Account not found.');
 
     const asOf = new Date(`${asOfDate}T23:59:59.999`);
     const lastTxn = await this.txnRepo

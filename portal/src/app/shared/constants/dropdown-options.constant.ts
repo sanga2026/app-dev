@@ -4,17 +4,11 @@
 
 export const DROPDOWN_OPTIONS = {
 
-  // Phone dialing codes — kept here as they rarely change
+  // Phone dialing codes — India-only as of now (platform is India-first;
+  // re-expand this list once genuinely multi-country onboarding is needed —
+  // every phone-code selector app-wide reads from this one list).
   COUNTRY_CODES: [
     { label: '+91 (India)',   value: '+91'  },
-    { label: '+1 (US/CA)',    value: '+1'   },
-    { label: '+44 (UK)',      value: '+44'  },
-    { label: '+971 (UAE)',    value: '+971' },
-    { label: '+65 (SG)',      value: '+65'  },
-    { label: '+61 (AU)',      value: '+61'  },
-    { label: '+81 (JP)',      value: '+81'  },
-    { label: '+86 (CN)',      value: '+86'  },
-    { label: '+27 (ZA)',      value: '+27'  },
   ],
 
   // BRANCH_TYPES — platform-managed now, see ReferenceListService ('BRANCH_TYPE').
@@ -30,7 +24,7 @@ export const DROPDOWN_OPTIONS = {
   // pre-dating the dynamic DB-driven role system), so a technical value like
   // "BRANCH_MANAGER" never leaks straight into the UI as a fallback.
   ROLE_TYPES: [
-    { label: 'DROPDOWN_VALUES.ROLE_TYPES.SUPER_ADMIN',    value: 'SUPER_ADMIN'    },
+    { label: 'DROPDOWN_VALUES.ROLE_TYPES.PLATFORM_OWNER',    value: 'PLATFORM_OWNER'    },
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.BANK_ADMIN',     value: 'BANK_ADMIN'     },
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.BRANCH_MANAGER', value: 'BRANCH_MANAGER' },
     { label: 'DROPDOWN_VALUES.ROLE_TYPES.LOAN_OFFICER',   value: 'LOAN_OFFICER'   },

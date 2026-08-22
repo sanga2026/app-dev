@@ -1,4 +1,5 @@
-    <div #inputWrap class="relative w-full sm:w-56 shrink-0" [class.opacity-50]="!bankId" [class.pointer-events-none]="!bankId">
+    <div #inputWrap class="relative shrink-0" [ngClass]="fullWidth ? 'w-full' : 'w-full sm:w-56'"
+         [class.opacity-50]="!bankId" [class.pointer-events-none]="!bankId">
       <div class="input-icon-wrap">
         <i class="pi" [class.pi-map-marker]="!!resolvedBranch" [class.pi-sitemap]="!resolvedBranch"></i>
         <input type="text"
@@ -22,13 +23,24 @@
       </button>
 
       <!-- Always rendered (never *ngIf) — reparented to document.body while
-           open instead, see the .ts field comment for why. -->
+           open instead, see the .ts field comment for why. z-[1300] (not
+           z-50) — matches SearchSelectComponent's fix for the identical
+           problem: teleporting to document.body escapes an ancestor's
+           overflow/stacking context, but a plain z-50 still renders BEHIND
+           app-modal-shell's z-[1200] backdrop whenever this filter is used
+           inside a modal (e.g. the support-access request modal), making
+           the dropdown invisible even though it's open and correctly
+           positioned. -->
       <div #dropdownPanel [style.display]="showDropdown ? 'block' : 'none'"
            [style.top.px]="menuTop" [style.left.px]="menuLeft" [style.width.px]="menuWidth"
-           class="fixed z-50 bg-white dark:bg-slate-900
+           class="fixed z-[1300] bg-white dark:bg-slate-900
                   rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl
                   overflow-y-auto max-h-72">
-        <button type="button" (mousedown)="selectAll()"
+        <!-- "All Branches" as a pickable row only makes sense in filter
+             mode — a required form field has no valid "select nothing"
+             option (an optional-but-picked-or-not field like this modal's
+             branch picker just leaves the field empty instead). -->
+        <button *ngIf="asFilter" type="button" (mousedown)="selectAll()"
                 class="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold
                        hover:bg-primary-50 dark:hover:bg-primary-900/20
                        border-b border-slate-100 dark:border-slate-800 transition-colors"

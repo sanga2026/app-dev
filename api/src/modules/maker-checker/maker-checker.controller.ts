@@ -9,7 +9,6 @@ import {
   UseGuards,
   ParseUUIDPipe,
   BadRequestException,
-  InternalServerErrorException,
   Logger,
   HttpException,
   DefaultValuePipe,
@@ -26,6 +25,7 @@ import { LoanApplicationEntity } from '../loans/entities/loan-application.entity
 import { RejectRequestDto } from './dto/reject-request.dto';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { CodedInternalServerErrorException } from '../../common/utils/coded-exception.util';
 
 @ApiTags('Maker-Checker Workflow')
 @ApiBearerAuth()
@@ -160,18 +160,24 @@ export class MakerCheckerController {
   })
   async getPendingRequests(@CurrentUser() user: UserEntity) {
     try {
+      // 🛡️ Force branchId for a branch-tier checker (L3/L4) — otherwise
+      // their pending-review queue silently included every OTHER branch's
+      // pending loan applications in the same bank, not just their own.
+      const branchId = TenantScope.resolveBranchScope(user);
       return await this.makerCheckerService.searchRequests(
         LoanApplicationEntity,
         {
           status: 'PENDING',
           bankId: user.bankId ?? '',
+          ...(branchId ? { branchId } : {}),
         },
       );
     } catch (error) {
       this.logger.error(
         `[GET_PENDING_REQUESTS_FAILED]: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'LOANS.PENDING_REQUESTS_FETCH_FAILED',
         'Failed to fetch pending requests.',
       );
     }
@@ -204,7 +210,7 @@ export class MakerCheckerController {
 
 /**
  * Global "all loan applications" surface — no bankId/branchId in the path. A
- * Super Admin sees every bank's loans (optionally narrowed with ?bankId=), a
+ * Platform Owner sees every bank's loans (optionally narrowed with ?bankId=), a
  * Bank Admin sees their own bank's loans across every branch (optionally
  * narrowed with ?branchId=). A branch-scoped viewer is refused — same
  * reasoning as the equivalent global customers/accounts/transactions endpoints.

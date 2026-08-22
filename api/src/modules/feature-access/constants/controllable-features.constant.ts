@@ -1,5 +1,5 @@
 /**
- * The fixed, curated catalog of features a Super Admin can exclude a
+ * The fixed, curated catalog of features a Platform Owner can exclude a
  * specific bank (and, by inheritance, every branch under it — a branch
  * user's requests carry the same bankId, so an exclusion applies uniformly
  * regardless of which branch made the call) from — see
@@ -75,6 +75,31 @@ export const CONTROLLABLE_FEATURES: ControllableFeature[] = [
     key: 'bank-job-scheduling',
     labelKey: 'FEATURE_ACCESS.FEATURES.SYSTEM_JOBS',
     descriptionKey: 'FEATURE_ACCESS.FEATURES.SYSTEM_JOBS_DESC',
+  },
+  // None of these three is a page/route — they're outbound side-effects of
+  // other actions (currently: new-account welcome-message delivery, see
+  // UsersService.deliverNewAccountCredentials()). Same "manually checked at
+  // the point of the action, not PermissionsGuard-blocked" enforcement
+  // shape as 'bank-job-scheduling' above, not the "whole feature vanishes"
+  // shape chat/notifications/custom-fields use. Each also has an
+  // independent platform-wide master switch (Global Settings —
+  // EMAIL_NOTIFICATIONS_ENABLED/SMS_NOTIFICATIONS_ENABLED/
+  // WHATSAPP_NOTIFICATIONS_ENABLED) checked first — these per-bank entries
+  // layer a narrower, single-tenant exclusion on top of that.
+  {
+    key: 'email-notifications',
+    labelKey: 'FEATURE_ACCESS.FEATURES.EMAIL_NOTIFICATIONS',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.EMAIL_NOTIFICATIONS_DESC',
+  },
+  {
+    key: 'sms-notifications',
+    labelKey: 'FEATURE_ACCESS.FEATURES.SMS_NOTIFICATIONS',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.SMS_NOTIFICATIONS_DESC',
+  },
+  {
+    key: 'whatsapp-notifications',
+    labelKey: 'FEATURE_ACCESS.FEATURES.WHATSAPP_NOTIFICATIONS',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.WHATSAPP_NOTIFICATIONS_DESC',
   },
 ];
 

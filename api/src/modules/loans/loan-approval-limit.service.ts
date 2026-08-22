@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LoanApprovalLimitEntity } from './entities/loan-approval-limit.entity';
@@ -14,6 +9,12 @@ import {
   UpdateLoanApprovalLimitDto,
 } from './dto/loan-approval-limit.dto';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedNotFoundException,
+  CodedConflictException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 
 @Injectable()
 export class LoanApprovalLimitsService {
@@ -99,20 +100,25 @@ export class LoanApprovalLimitsService {
       where: { id: dto.approverId },
     });
     if (!approver)
-      throw new NotFoundException('Designated approver not found.');
+      throw new CodedNotFoundException('LOAN_APPROVAL_LIMITS.APPROVER_NOT_FOUND', 'Designated approver not found.');
     if (approver.branchId !== branchId) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'LOAN_APPROVAL_LIMITS.APPROVER_WRONG_BRANCH',
         'The designated approver must belong to this branch.',
       );
     }
     if (!approver.isLoanApprover) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'LOAN_APPROVAL_LIMITS.NOT_FLAGGED_AS_APPROVER',
         `${approver.firstName} ${approver.lastName} is not marked as a loan approver — enable "Loan Approver" on their profile first.`,
+        { firstName: approver.firstName, lastName: approver.lastName },
       );
     }
     if (!approver.isActive) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'LOAN_APPROVAL_LIMITS.APPROVER_INACTIVE',
         `${approver.firstName} ${approver.lastName} is currently inactive and cannot be designated as an approver.`,
+        { firstName: approver.firstName, lastName: approver.lastName },
       );
     }
 
@@ -120,7 +126,8 @@ export class LoanApprovalLimitsService {
       where: { branchId, approverId: dto.approverId },
     });
     if (existing) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'LOAN_APPROVAL_LIMITS.ALREADY_CONFIGURED',
         'This user already has an approval limit configured for this branch. Edit the existing entry instead.',
       );
     }
@@ -143,7 +150,7 @@ export class LoanApprovalLimitsService {
     requester: UserEntity,
   ) {
     const limit = await this.repo.findOne({ where: { id } });
-    if (!limit) throw new NotFoundException('Approval limit entry not found.');
+    if (!limit) throw new CodedNotFoundException('LOAN_APPROVAL_LIMITS.NOT_FOUND', 'Approval limit entry not found.');
     this.assertBranchAccessLogged(
       requester,
       limit.bankId,
@@ -158,7 +165,7 @@ export class LoanApprovalLimitsService {
 
   async remove(id: string, requester: UserEntity) {
     const limit = await this.repo.findOne({ where: { id } });
-    if (!limit) throw new NotFoundException('Approval limit entry not found.');
+    if (!limit) throw new CodedNotFoundException('LOAN_APPROVAL_LIMITS.NOT_FOUND', 'Approval limit entry not found.');
     this.assertBranchAccessLogged(
       requester,
       limit.bankId,
@@ -167,6 +174,6 @@ export class LoanApprovalLimitsService {
     );
 
     await this.repo.remove(limit);
-    return { success: true, message: 'Approval limit entry removed.' };
+    return { success: true, ...codedMessage('LOAN_APPROVAL_LIMITS.REMOVED', 'Approval limit entry removed.') };
   }
 }

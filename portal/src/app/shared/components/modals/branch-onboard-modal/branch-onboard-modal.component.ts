@@ -9,7 +9,7 @@ import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Subject } from 'rxjs';
-import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { takeUntil, finalize } from 'rxjs/operators';
 
 import { AppValidators } from '../../../../core/utils/app-validators.util';
 import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.constant';
@@ -17,6 +17,9 @@ import { GeographyService } from '../../../../shared/services/geography.service'
 import { Country, State, Town, Village } from '../../../../shared/models/geography.model';
 import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../../core/utils/form-scroll.util';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
+import { SubscriptionPlansService } from '../../../../shared/services/subscription-plans.service';
+import { SubscriptionPlan } from '../../../../shared/models/bank.model';
+import { BILLING_CYCLE_OPTIONS } from '../../../../shared/constants/billing-cycle-options.constant';
 
 import { DialogModule }      from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
@@ -26,6 +29,7 @@ import { DigitsOnlyDirective } from '../../../directives/digits-only.directive';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
 import { ButtonComponent } from '../../ui/button/button.component';
+import { PlatformLanguageService, PlatformLanguage } from '../../../../core/services/platform-language.service';
 
 @Component({
   selector: 'app-branch-onboard-modal',
@@ -58,16 +62,87 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   private cdr    = inject(ChangeDetectorRef);
   private geoSvc = inject(GeographyService);
   private referenceListSvc = inject(ReferenceListService);
+  private subscriptionPlansService = inject(SubscriptionPlansService);
+  private languageSvc = inject(PlatformLanguageService);
   private destroy$ = new Subject<void>();
 
   // ── Wizard ──────────────────────────────────────────────────────────────
   currentStep = 0;
-  readonly steps = [
-    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.IDENTITY',   icon: 'pi-id-card'    },
-    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.LOCATION',   icon: 'pi-map-marker' },
-    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.OPERATIONS', icon: 'pi-cog'        },
-    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.REVIEW',     icon: 'pi-eye'        },
+  private readonly allSteps = [
+    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.IDENTITY',     icon: 'pi-id-card'    },
+    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.LOCATION',     icon: 'pi-map-marker' },
+    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.MANAGER',      icon: 'pi-user-plus'  },
+    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.OPERATIONS',   icon: 'pi-cog'        },
+    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.SUBSCRIPTION', icon: 'pi-wallet'     },
+    { label: 'BANK_DETAIL.BRANCH_MODAL.STEPS.REVIEW',       icon: 'pi-eye'        },
   ];
+  // Subscription step only shown when the target bank has opted into
+  // per-branch billing (BranchBillingMode.BANK_AND_BRANCH on the backend) —
+  // see fetchBankBillingMode(). Defaults to hidden (BANK_ONLY, the
+  // platform-wide default) until the bank's actual mode is fetched, to
+  // match this modal's original zero-friction behavior for the common case.
+  public get steps() {
+    return this.branchBillingMode === 'BANK_AND_BRANCH' ? this.allSteps : this.allSteps.filter(s => s.label !== 'BANK_DETAIL.BRANCH_MODAL.STEPS.SUBSCRIPTION');
+  }
+
+  /** -1 (never matches currentStep) when the Subscription step is hidden —
+   * see the template's step-4 *ngIf, which must not fall back to a fixed
+   * literal index or it collides with the Review step's *ngIf="isLastStep"
+   * once Subscription is filtered out and Review shifts into its slot. */
+  public get subscriptionStepIndex(): number {
+    return this.steps.findIndex(s => s.label === 'BANK_DETAIL.BRANCH_MODAL.STEPS.SUBSCRIPTION');
+  }
+
+  // ── Subscription plan — mandatory only when the target bank has opted
+  // into BranchBillingMode.BANK_AND_BRANCH; see fetchBankBillingMode() and
+  // BranchesService.create()'s mirroring mandatory-plan check on the
+  // backend. For the default BANK_ONLY mode this whole step is skipped. ──
+  public branchBillingMode: 'BANK_ONLY' | 'BANK_AND_BRANCH' = 'BANK_ONLY';
+  public availablePlans: SubscriptionPlan[] = [];
+  public isLoadingPlans = false;
+  public readonly billingCycles = BILLING_CYCLE_OPTIONS;
+
+  private fetchBankBillingMode() {
+    if (!this.bankId) return;
+    this.http.get<any>(`/banks/${this.bankId}`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => {
+          const bank = res.data ?? res;
+          this.branchBillingMode = bank?.branchBillingMode === 'BANK_AND_BRANCH' ? 'BANK_AND_BRANCH' : 'BANK_ONLY';
+          const planCtrl = this.branchForm.get('planId');
+          const cycleCtrl = this.branchForm.get('billingCycle');
+          if (this.branchBillingMode === 'BANK_AND_BRANCH') {
+            planCtrl?.setValidators(Validators.required);
+            cycleCtrl?.setValidators(Validators.required);
+          } else {
+            planCtrl?.clearValidators();
+            cycleCtrl?.clearValidators();
+          }
+          planCtrl?.updateValueAndValidity();
+          cycleCtrl?.updateValueAndValidity();
+          this.cdr.detectChanges();
+        },
+        error: () => { this.branchBillingMode = 'BANK_ONLY'; },
+      });
+  }
+  private loadSubscriptionPlans() {
+    this.isLoadingPlans = true;
+    this.subscriptionPlansService.getAll(true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingPlans = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (plans) => {
+          this.availablePlans = plans;
+          if (!this.branchForm.get('planId')?.value && plans.length) {
+            this.branchForm.get('planId')?.setValue(plans[0].id);
+          }
+          this.cdr.detectChanges();
+        },
+      });
+  }
+  public selectPlan(planId: string) {
+    this.branchForm.get('planId')?.setValue(planId);
+  }
   get isLastStep(): boolean { return this.currentStep === this.steps.length - 1; }
 
   // ── Forms ────────────────────────────────────────────────────────────────
@@ -102,11 +177,17 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   public get villageOptions(): SearchSelectOption[] {
     return this.filteredBranchVillages.map((v) => ({ value: v.id, label: v.name }));
   }
+  public get tierOptions(): SearchSelectOption[] {
+    return this.tiers.map((t) => ({ value: t.value, label: this.translate.instant(t.label) }));
+  }
 
   // Other branches of this bank, for the "Reports To" (parentBranchId)
   // picker — same list branch-general.component.ts's Detail edit form uses,
   // just without a "self" to exclude since this branch doesn't exist yet.
   public siblingBranches: any[] = [];
+  public get siblingBranchOptions(): SearchSelectOption[] {
+    return this.siblingBranches.map((b) => ({ value: b.id, label: `${b.name} (${this.getBranchTypeLabel(b.branchType)})` }));
+  }
   private loadSiblingBranches() {
     if (!this.bankId) return;
     this.http.get<any>(`/banks/${this.bankId}/branches?limit=200&offset=0`)
@@ -114,24 +195,41 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       .subscribe({ next: (r) => { this.siblingBranches = r.data ?? r ?? []; this.cdr.detectChanges(); } });
   }
 
-  // Manager autocomplete — bank-level search only (no branchId to scope to
-  // yet, unlike the Detail page's version of this same picker).
-  public managerQuery            = '';
-  public managerSuggestions: any[] = [];
-  public showManagerDropdown     = false;
-  public isSearchingManager      = false;
-  private managerSearch$         = new Subject<string>();
+  // Every branch now gets a brand-new Branch Manager account provisioned
+  // atomically with it — same shape/UX as the bank-onboarding wizard's
+  // mandatory Admin step, no "assign an existing staff member instead"
+  // option (that path never actually staffed the branch — it only recorded
+  // a display-only metadata.managerId/managerName, the person's own
+  // branchId never changed — so it couldn't satisfy BranchesService's
+  // minimum-staffing requirement for activation; see its deploy-checklist
+  // STAFF check). No password field — the new manager gets a one-time "set
+  // your password" link the same way the bank admin does (see
+  // UsersService.deliverNewAccountCredentials()).
+  public languages: PlatformLanguage[] = [];
+  public get languageOptions(): SearchSelectOption[] {
+    return this.languages.map((l) => ({ value: l.code, label: `${l.name} (${l.nativeName})` }));
+  }
 
   ngOnInit() {
     this.initForms();
     this.resetForm();
     this.loadCountries();
     this.loadSiblingBranches();
+    this.loadSubscriptionPlans();
+    this.fetchBankBillingMode();
     this.referenceListSvc.options('BRANCH_TYPE').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.branchTypes = opts; this.cdr.detectChanges(); });
 
-    this.managerSearch$.pipe(
-      debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$)
-    ).subscribe(q => this._searchManagers(q));
+    this.languageSvc.getAll().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (langs) => {
+        this.languages = langs;
+        const current = this.branchForm.get('managerUser.language')?.value;
+        if (!current) {
+          const def = langs.find(l => l.isDefault) ?? langs[0];
+          if (def) this.branchForm.get('managerUser.language')?.setValue(def.code);
+        }
+        this.cdr.detectChanges();
+      },
+    });
 
     // app-search-select has no native (change) event to bind in the template
     // — react to each control's own valueChanges instead.
@@ -146,6 +244,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       this.currentStep  = 0;
       if (this.branchForm) this.resetForm();
       this.loadSiblingBranches();
+      this.fetchBankBillingMode();
     }
   }
 
@@ -179,21 +278,41 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       village:     [{ value: '', disabled: true }],
       postalCode:  ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
 
-      // Step 3
+      // Step 3 — Branch Manager (mandatory, mirrors the bank-onboarding
+      // wizard's Admin step)
+      managerUser: this.fb.group({
+        firstName:   ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
+        middleName:  ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
+        lastName:    ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
+        email:       ['', [Validators.required, Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(100)]],
+        phoneCode:   ['+91', Validators.required],
+        phoneNumber: ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
+        language:    ['', Validators.required],
+      }),
+
+      // Step 4 — Operations & Limits
       parentBranchId:     [''],
-      managerName:        [''],
-      managerId:          [''],
       gstin:              [''],
       cashRetentionLimit: [null, [Validators.min(0)]],
       weeklySchedule:     [null as WeeklySchedule | null],
       isAtmAvailable:     [false],
+
+      // Step 4 — required only when the target bank is BANK_AND_BRANCH; see
+      // fetchBankBillingMode(), which sets/clears these validators once the
+      // bank's actual mode is known, mirroring BranchesService.create()'s
+      // own mode-conditional mandatory-plan check on the backend.
+      planId:       [''],
+      billingCycle: ['MONTHLY'],
     });
   }
 
   private resetForm() {
+    const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
     this.branchForm?.reset({
       branchType: 'RETAIL_BRANCH', tier: 'URBAN',
       phoneCode: '+91', weeklySchedule: null, isAtmAvailable: false,
+      planId: this.availablePlans[0]?.id ?? '', billingCycle: 'MONTHLY',
+      managerUser: { phoneCode: '+91', language: defaultLangCode },
     });
     ['stateId','city','village'].forEach(f => {
       this.branchForm?.get(f)?.disable();
@@ -201,18 +320,20 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     });
     this.branchStates = []; this.filteredBranchCities = []; this.filteredBranchVillages = [];
     this.apiError = null;
-    this.managerQuery = ''; this.managerSuggestions = []; this.showManagerDropdown = false;
   }
 
   // ── Wizard navigation ────────────────────────────────────────────────────
 
   get stepFields(): string[][] {
-    return [
+    const fields = [
       ['name','branchType','openingDate','tier','ifsc','micrCode','swiftCode'],
       ['phoneCode','phone','email','addressLine1','addressLine2','countryCode','stateId','city','postalCode'],
+      ['managerUser.firstName','managerUser.lastName','managerUser.email','managerUser.phoneNumber','managerUser.language'],
       [],
+      ['planId','billingCycle'],
       [],
     ];
+    return this.branchBillingMode === 'BANK_AND_BRANCH' ? fields : fields.filter((_, i) => i !== 4);
   }
 
   /** Label/value summary for the final Review step — mirrors the Customer
@@ -226,7 +347,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     const selectedType    = this.branchTypes.find(t => t.value === val.branchType);
     const selectedParent  = this.siblingBranches.find(b => b.id === val.parentBranchId);
 
-    return [
+    const sections = [
       {
         title: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.STEPS.IDENTITY'),
         rows: [
@@ -251,16 +372,32 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
         ],
       },
       {
+        title: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.STEPS.MANAGER'),
+        rows: [
+          { label: this.translate.instant('COMMON.FORM.FIRST_NAME'), value: [val.managerUser?.firstName, val.managerUser?.middleName, val.managerUser?.lastName].filter(Boolean).join(' ') || '—' },
+          { label: this.translate.instant('COMMON.FORM.EMAIL'), value: val.managerUser?.email || '—' },
+          { label: this.translate.instant('COMMON.FORM.PHONE'), value: val.managerUser?.phoneNumber ? `${val.managerUser.phoneCode} ${val.managerUser.phoneNumber}` : '—' },
+          { label: this.translate.instant('USER_ONBOARD_MODAL.LANGUAGE_LABEL'), value: this.languages.find(l => l.code === val.managerUser?.language)?.name || '—' },
+        ],
+      },
+      {
         title: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.STEPS.OPERATIONS'),
         rows: [
-          { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.OPERATIONS.MANAGER_LABEL'), value: val.managerName || '—' },
           { label: this.translate.instant('BRANCH_DETAIL.GENERAL.LABELS.REPORTS_TO'), value: selectedParent?.name || '—' },
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.OPERATIONS.GSTIN_LABEL'), value: val.gstin || '—' },
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.OPERATIONS.VAULT_LIMIT_LABEL'), value: val.cashRetentionLimit != null && val.cashRetentionLimit !== '' ? `₹${val.cashRetentionLimit}` : '—' },
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.OPERATIONS.ATM_LABEL'), value: val.isAtmAvailable ? 'Yes' : 'No' },
         ],
       },
+      {
+        title: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.STEPS.SUBSCRIPTION'),
+        rows: [
+          { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.PLAN_LABEL'), value: this.availablePlans.find(p => p.id === val.planId)?.name || '—' },
+          { label: this.translate.instant('BANKS.FORM.BILLING_CYCLE'), value: val.billingCycle ? this.translate.instant('DROPDOWN_VALUES.BILLING_CYCLES.' + val.billingCycle) : '—' },
+        ],
+      },
     ];
+    return this.branchBillingMode === 'BANK_AND_BRANCH' ? sections : sections.filter(s => s.title !== this.translate.instant('BANK_DETAIL.BRANCH_MODAL.STEPS.SUBSCRIPTION'));
   }
 
   nextStep() {
@@ -350,44 +487,6 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     }
   }
 
-  // ── Manager autocomplete (bank-level — no branchId exists yet) ──────────
-
-  public onManagerQueryChange(query: string) {
-    this.managerQuery = query;
-    if (this.branchForm.get('managerId')?.value) {
-      this.branchForm.patchValue({ managerId: '' });
-    }
-    if (!query || query.trim().length < 2) {
-      this.managerSuggestions = []; this.showManagerDropdown = false;
-      this.cdr.detectChanges(); return;
-    }
-    this.managerSearch$.next(query.trim());
-  }
-
-  private _searchManagers(query: string) {
-    if (!this.bankId) return;
-    this.isSearchingManager  = true;
-    this.showManagerDropdown = true;
-    this.http.get<any>(`/banks/${this.bankId}/users?search=${encodeURIComponent(query)}&limit=10&offset=0&isManager=true`)
-      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearchingManager = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (r) => { this.managerSuggestions = r.data || r || []; this.cdr.detectChanges(); } });
-  }
-
-  public selectManager(user: any) {
-    const fullName = [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ');
-    this.managerQuery = fullName;
-    this.branchForm.patchValue({ managerName: fullName, managerId: user.id });
-    this.managerSuggestions = []; this.showManagerDropdown = false;
-    this.cdr.detectChanges();
-  }
-
-  public clearManager() {
-    this.managerQuery = '';
-    this.branchForm.patchValue({ managerName: '', managerId: '' });
-    this.managerSuggestions = []; this.showManagerDropdown = false;
-    this.cdr.detectChanges();
-  }
-
   // ── Submit branch ─────────────────────────────────────────────────────────
 
   public submitBranch() {
@@ -424,14 +523,30 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       phone:        `${vals.phoneCode}${vals.phone.trim()}`,
       email:        vals.email?.trim() || null,
       parentBranchId: vals.parentBranchId || null,
-      metadata: {
-        tier:               vals.tier,
-        managerName:        vals.managerName?.trim() || null,
-        managerId:          vals.managerId || null,
-        gstin:              vals.gstin?.toUpperCase().trim() || null,
-        cashRetentionLimit: vals.cashRetentionLimit || null,
-        weeklySchedule:     vals.weeklySchedule,
-        isAtmAvailable:     vals.isAtmAvailable,
+      // Only sent when the bank opted into per-branch billing — for
+      // BANK_ONLY these stay unset, matching CreateBranchDto's optional
+      // fields on the backend (see BranchesService.create()).
+      ...(this.branchBillingMode === 'BANK_AND_BRANCH' ? { planId: vals.planId, billingCycle: vals.billingCycle } : {}),
+      // Real BranchEntity columns as of the 2026-08 metadata-to-columns
+      // migration — no more nested metadata object. managerId/managerName
+      // aren't sent at all: the new manager account doesn't exist until
+      // after this request, and BranchesService.create() fills both in
+      // itself once it's created (see that method's own comment).
+      tier:               vals.tier,
+      gstin:              vals.gstin?.toUpperCase().trim() || null,
+      cashRetentionLimit: vals.cashRetentionLimit || null,
+      weeklySchedule:     vals.weeklySchedule,
+      isAtmAvailable:     vals.isAtmAvailable,
+      managerUser: {
+        firstName:   vals.managerUser.firstName.trim(),
+        middleName:  vals.managerUser.middleName?.trim() || null,
+        lastName:    vals.managerUser.lastName.trim(),
+        email:       vals.managerUser.email.trim(),
+        phoneNumber: `${vals.managerUser.phoneCode}${vals.managerUser.phoneNumber.trim()}`,
+        language:    vals.managerUser.language,
+        // No password field — BranchesService.create() generates a random
+        // one and emails/texts a one-time "set your password" link, same as
+        // the bank-admin creation flow.
       },
     };
 

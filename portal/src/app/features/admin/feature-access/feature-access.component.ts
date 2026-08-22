@@ -13,7 +13,7 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 /**
  * PLATFORM FEATURE ACCESS — admin page.
  *
- * Super-Admin-only (see FeatureAccessController). Lets the platform switch
+ * Platform-Owner-only (see FeatureAccessController). Lets the platform switch
  * a curated set of non-core features (Chat, Notifications, Custom Fields —
  * see CONTROLLABLE_FEATURES on the backend for why only these three, and
  * why loans/accounting/customers/etc. are deliberately never here) off for

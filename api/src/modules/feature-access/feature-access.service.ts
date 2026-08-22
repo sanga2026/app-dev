@@ -1,11 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  BadRequestException,
-  ConflictException,
-  HttpException,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -16,11 +9,17 @@ import {
 } from './constants/controllable-features.constant';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedBadRequestException,
+  CodedConflictException,
+  CodedInternalServerErrorException,
+} from '../../common/utils/coded-exception.util';
 
 /**
  * PLATFORM FEATURE ACCESS SERVICE
  *
- * Super-Admin-only CRUD over which banks are excluded from which
+ * Platform-Owner-only CRUD over which banks are excluded from which
  * (curated, non-core) features — see CONTROLLABLE_FEATURES for the fixed
  * catalog. Enforcement happens in two places that both read
  * getExcludedFeaturesForBank():
@@ -50,8 +49,10 @@ export class FeatureAccessService {
 
   private assertControllable(featureKey: string) {
     if (!CONTROLLABLE_FEATURE_KEYS.has(featureKey)) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'FEATURE_ACCESS.NOT_CONTROLLABLE',
         `'${featureKey}' is not a platform-controllable feature.`,
+        { featureKey },
       );
     }
   }
@@ -88,7 +89,8 @@ export class FeatureAccessService {
         where: { featureKey, bankId },
       });
       if (existing)
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'FEATURE_ACCESS.ALREADY_EXCLUDED',
           'This bank is already excluded from this feature.',
         );
 
@@ -96,7 +98,7 @@ export class FeatureAccessService {
         where: { id: bankId },
         select: ['id', 'name'],
       });
-      if (!bank) throw new BadRequestException('Bank not found.');
+      if (!bank) throw new CodedBadRequestException('FEATURE_ACCESS.BANK_NOT_FOUND', 'Bank not found.');
 
       const row = this.exclusionRepo.create({
         featureKey,
@@ -110,12 +112,13 @@ export class FeatureAccessService {
       );
       return {
         success: true,
-        message: `${bank.name} excluded from this feature.`,
+        ...codedMessage('FEATURE_ACCESS.EXCLUDED', `${bank.name} excluded from this feature.`, { name: bank.name }),
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[FEATURE_EXCLUDE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'FEATURE_ACCESS.EXCLUDE_FAILED',
         'Failed to exclude bank from feature.',
       );
     }
@@ -126,7 +129,7 @@ export class FeatureAccessService {
     await this.exclusionRepo.delete({ featureKey, bankId });
     return {
       success: true,
-      message: 'Bank re-included — this feature is available for them again.',
+      ...codedMessage('FEATURE_ACCESS.INCLUDED', 'Bank re-included — this feature is available for them again.'),
     };
   }
 

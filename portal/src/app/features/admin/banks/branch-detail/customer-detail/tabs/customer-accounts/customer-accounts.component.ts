@@ -2,7 +2,7 @@ import { Component, Input, OnInit, OnDestroy, inject, signal, ChangeDetectorRef 
 import { scrollToFirstInvalidField } from '../../../../../../../core/utils/form-scroll.util';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
@@ -19,6 +19,8 @@ import { AuthService } from '../../../../../../auth/auth.service';
 import { frequencyLabel, getLoanTenureUnit, LoanTenureUnit } from '../../../../../../../shared/utils/format.util';
 import { ButtonComponent } from '../../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../../shared/components/ui/search-select/search-select.component';
+import { enumSelectOptions } from '../../../../../../../shared/utils/select-options.util';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -44,7 +46,7 @@ const LOAN_APP_STATUS_BADGE: Record<string, string> = {
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     TooltipModule, DecimalPipe,
     HasPermissionDirective, StatusBadgeComponent, EmptyStateComponent, LoadingSkeletonComponent,
-    ConfirmModalComponent, ButtonComponent, ModalShellComponent,
+    ConfirmModalComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent,
   ],
   providers: [MessageService],
   templateUrl: './customer-accounts.component.html',
@@ -63,6 +65,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   private translate = inject(TranslateService);
   private realtimeService = inject(RealtimeService);
   private router = inject(Router);
+  private route  = inject(ActivatedRoute);
   private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
 
@@ -91,6 +94,16 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   readonly accountStatuses = ACCOUNT_STATUSES;
   readonly STATUS_BADGE   = STATUS_BADGE;
   readonly LOAN_APP_STATUS_BADGE = LOAN_APP_STATUS_BADGE;
+
+  get accountStatusOptions(): SearchSelectOption[] {
+    return this.accountStatuses.map((s) => ({ value: s.value, label: this.translate.instant(s.label) }));
+  }
+  get riskCategoryOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNTS', ['LOW', 'MEDIUM', 'HIGH'], (v) => `RISK_${v}`);
+  }
+  get nomineeRelationshipOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNTS', ['SPOUSE', 'SON', 'DAUGHTER', 'FATHER', 'MOTHER', 'SIBLING', 'OTHER'], (v) => `NOMINEE_${v}`);
+  }
 
   loanApplications = signal<any[]>([]);
   showApplyLoanDialog = false;
@@ -629,13 +642,18 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
    * openLoanDetail()'s same reasoning below: without it the sidebar jumps to
    * "Accounts" (or "Banks") since neither route is nested under this page,
    * instead of staying on "Customers" where the click actually happened.
+   * Forwards whatever `from` this customer-detail page was itself reached
+   * with (e.g. '/customers' from the global Customers list) before falling
+   * back to the hardcoded default — otherwise a customer opened from that
+   * list would have its `from` silently overwritten here, jumping the
+   * sidebar to "Banks" instead of staying on "Customers".
    */
   openDetail(acc: any) {
     const isBranchScoped = !!this.authService.getUserProfile()?.branchId;
     const path = isBranchScoped
       ? ['/branch/accounts', acc.id]
       : ['/banks', this.bankId, 'branches', this.branchId, 'accounts', acc.id];
-    const from = isBranchScoped ? '/branch/customers' : '/banks';
+    const from = this.route.snapshot.queryParams['from'] ?? (isBranchScoped ? '/branch/customers' : '/banks');
     this.router.navigate(path, { queryParams: { customerId: this.customerId, from } });
   }
 
@@ -647,10 +665,11 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
    * branch-scoped viewer, Banks for the admin drill-down route this
    * component is also mounted under) so clicking through doesn't jump
    * the sidebar to "Loans" — matches the reverse link's convention in
-   * loan-application-detail.component.ts's customerLinkQueryParams. */
+   * loan-application-detail.component.ts's customerLinkQueryParams.
+   * Forwards the incoming `from` first, same reasoning as openDetail() above. */
   openLoanDetail(app: any) {
     const isBranchScoped = !!this.authService.getUserProfile()?.branchId;
-    const from = isBranchScoped ? '/branch/customers' : '/banks';
+    const from = this.route.snapshot.queryParams['from'] ?? (isBranchScoped ? '/branch/customers' : '/banks');
     this.router.navigate(['/loans', app.id], { queryParams: { from } });
   }
 

@@ -6,30 +6,33 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../access-control/guards/permissions.guard';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { DashboardService } from './dashboard.service';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly service: DashboardService) {}
 
   @Get('stats')
+  @RequirePermissions('dashboard', 'read')
   @ApiOperation({ summary: 'Get role-scoped dashboard statistics' })
   @ApiQuery({
     name: 'bankId',
     required: false,
     description:
-      'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate',
+      'Drill-down: Platform Owner only, view a specific bank instead of the platform aggregate',
   })
   @ApiQuery({
     name: 'branchId',
     required: false,
     description:
-      'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)',
+      'Drill-down: view a specific branch (Bank Admin: within their own bank; Platform Owner: requires bankId too)',
   })
   getStats(
     @CurrentUser() user: UserEntity,
@@ -40,6 +43,7 @@ export class DashboardController {
   }
 
   @Get('charts')
+  @RequirePermissions('dashboard', 'read')
   @ApiOperation({
     summary:
       'Get time-series chart data with period filter, or an explicit from/to custom range',
@@ -64,13 +68,13 @@ export class DashboardController {
     name: 'bankId',
     required: false,
     description:
-      'Drill-down: Super Admin only, view a specific bank instead of the platform aggregate',
+      'Drill-down: Platform Owner only, view a specific bank instead of the platform aggregate',
   })
   @ApiQuery({
     name: 'branchId',
     required: false,
     description:
-      'Drill-down: view a specific branch (Bank Admin: within their own bank; Super Admin: requires bankId too)',
+      'Drill-down: view a specific branch (Bank Admin: within their own bank; Platform Owner: requires bankId too)',
   })
   getCharts(
     @CurrentUser() user: UserEntity,
@@ -84,6 +88,7 @@ export class DashboardController {
   }
 
   @Get('platform-pulse')
+  @RequirePermissions('dashboard', 'read')
   @ApiOperation({
     summary:
       'Platform-owner-only: system health, ticket flow, and revenue widgets',

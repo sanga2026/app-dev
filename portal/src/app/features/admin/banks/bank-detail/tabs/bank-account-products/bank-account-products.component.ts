@@ -34,6 +34,7 @@ import {
 import { InfiniteScrollDirective } from '../../../../../../shared/directives/infinite-scroll.directive';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
+import { enumSelectOptions } from '../../../../../../shared/utils/select-options.util';
 
 @Component({
   selector: 'app-bank-account-products',
@@ -75,7 +76,7 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
   private globalSettings = inject(GlobalSettingsService);
   private destroy$ = new Subject<void>();
 
-  /** The logged-in user's own bank — null for a platform user (Super Admin). */
+  /** The logged-in user's own bank — null for a platform user (Platform Owner). */
   currentUserBankId: string | null = null;
 
   loading  = signal(true);
@@ -323,6 +324,37 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
    * input, so this field visually reads as platform config. */
   get currencyOptions(): SearchSelectOption[] {
     return this.currencies.map((c) => ({ value: c.code, label: `${c.code} — ${this.resolveCurrencyLabel(c)}`, sublabel: c.symbol }));
+  }
+
+  // ── Fixed-enum options for the wizard's remaining app-search-select fields ──
+  get penaltyChargeTypeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS', ['NONE', 'FLAT', 'PERCENTAGE'],
+      (v) => (v === 'NONE' ? 'NONE_OPTION' : `PENALTY_TYPE.${v}`));
+  }
+  get interestRateTypeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS', ['FIXED', 'FLOATING']);
+  }
+  get interestPayoutFreqOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'AT_MATURITY']);
+  }
+  get compoundingFreqOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('ACCOUNT_PRODUCT_FIELDS.SELECT_DASH_OPTION') },
+      ...enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']),
+    ];
+  }
+  get compoundingFreqLoanOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']);
+  }
+  get accrualTimingModeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_OPTIONS', ['ROLLING_24H', 'CALENDAR_BOUNDARY'],
+      (v) => (v === 'ROLLING_24H' ? 'ROLLING' : 'CALENDAR'));
+  }
+  get feeTypeOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('ACCOUNT_PRODUCT_FIELDS.NONE_OPTION') },
+      ...enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS', ['FLAT', 'PERCENTAGE']),
+    ];
   }
 
   get availableSubtypes(): string[] {

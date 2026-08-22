@@ -1,19 +1,25 @@
 import {
   Injectable,
-  NotFoundException,
-  BadRequestException,
   Logger,
-  InternalServerErrorException,
   HttpException,
-  ConflictException,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
+import {
+  CodedNotFoundException,
+  CodedBadRequestException,
+  CodedInternalServerErrorException,
+  CodedConflictException,
+} from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
+import { runInTransaction } from 'typeorm-transactional';
 import { NumberRangeEntity } from './entities/number-range.entity';
 import { BanksService } from '../banks/banks.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import { CreateNumberRangeDto } from './dto/create-number-range.dto';
 import { UpdateNumberRangeDto } from './dto/update-number-range.dto';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
@@ -75,6 +81,7 @@ export class NumberRangeService {
     @InjectRepository(NumberRangeEntity)
     private readonly nrRepo: Repository<NumberRangeEntity>,
     private readonly dataSource: DataSource,
+    @Inject(forwardRef(() => BanksService))
     private readonly banksService: BanksService,
     private readonly systemLogging: SystemLoggingService,
   ) {}
@@ -88,7 +95,8 @@ export class NumberRangeService {
       const targetBankId = TenantScope.resolveBankScope(user, dto.bankId);
 
       if (!targetBankId) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.BANK_ID_REQUIRED',
           'Institutional Error: Target Bank ID is required for sequence initialization.',
         );
       }
@@ -97,8 +105,9 @@ export class NumberRangeService {
       const bank = bankResult?.data;
 
       if (!bank || !bank.isActive) {
-        throw new BadRequestException(
-          `Compliance Block: Target Bank is either missing or inactive.`,
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.BANK_MISSING_OR_INACTIVE',
+          'Compliance Block: Target Bank is either missing or inactive.',
         );
       }
 
@@ -109,7 +118,8 @@ export class NumberRangeService {
         dto.endNumber !== undefined &&
         dto.startNumber > dto.endNumber
       ) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.START_AFTER_END',
           'Configuration Error: startNumber cannot be greater than endNumber.',
         );
       }
@@ -118,8 +128,10 @@ export class NumberRangeService {
         where: { bankId: bank.id, type },
       });
       if (existing) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'NUMBER_RANGES.SEQUENCE_ALREADY_EXISTS',
           `Configuration Conflict: Sequence '${type}' already exists for ${bank.name}.`,
+          { type, name: bank.name },
         );
       }
 
@@ -164,7 +176,7 @@ export class NumberRangeService {
       // 4. Return the merged object
       return {
         success: true,
-        message: `Sequence '${dto.type}' initialized successfully.`,
+        ...codedMessage('NUMBER_RANGES.INITIALIZED', `Sequence '${dto.type}' initialized successfully.`, { type: dto.type }),
         data: {
           ...savedRange,
           creator: auditData,
@@ -173,7 +185,8 @@ export class NumberRangeService {
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'NUMBER_RANGES.SETUP_FAILED',
         'Technical Failure: Unable to setup number range.',
       );
     }
@@ -188,13 +201,14 @@ export class NumberRangeService {
   async bootstrapDefaults(bankIdentifier: string, user: UserEntity) {
     const targetBankId = TenantScope.resolveBankScope(user, bankIdentifier);
     if (!targetBankId) {
-      throw new BadRequestException('Target Bank ID is required.');
+      throw new CodedBadRequestException('NUMBER_RANGES.BANK_ID_REQUIRED_BOOTSTRAP', 'Target Bank ID is required.');
     }
 
     const bankResult = await this.banksService.findOne(targetBankId);
     const bank = bankResult?.data;
     if (!bank || !bank.isActive) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'NUMBER_RANGES.BANK_MISSING_OR_INACTIVE',
         'Compliance Block: Target Bank is either missing or inactive.',
       );
     }
@@ -240,10 +254,13 @@ export class NumberRangeService {
 
     return {
       success: true,
-      message:
-        created.length > 0
-          ? `${created.length} default sequence${created.length === 1 ? '' : 's'} created: ${created.join(', ')}.`
-          : 'All core sequences are already configured for this bank.',
+      ...(created.length > 0
+        ? codedMessage(
+            'NUMBER_RANGES.DEFAULTS_CREATED',
+            `${created.length} default sequence${created.length === 1 ? '' : 's'} created: ${created.join(', ')}.`,
+            { count: created.length, types: created.join(', ') },
+          )
+        : codedMessage('NUMBER_RANGES.DEFAULTS_ALREADY_CONFIGURED', 'All core sequences are already configured for this bank.')),
       data: { created },
     };
   }
@@ -256,13 +273,15 @@ export class NumberRangeService {
     try {
       // 🛡️ 1. Validation: Prevent 'null' from entering the flow
       if (!bankIdentifier || bankIdentifier === 'null') {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.BANK_IDENTIFIER_INVALID',
           'Sequence Generation Error: Bank identifier is missing or invalid.',
         );
       }
 
       if (!type) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.TYPE_REQUIRED',
           'Sequence Generation Error: Sequence type is required.',
         );
       }
@@ -271,8 +290,15 @@ export class NumberRangeService {
       const bankResult = await this.banksService.findOne(bankIdentifier);
       const bank = bankResult.data;
 
-      // 3. Start Transaction
-      return await this.dataSource.transaction(async (manager) => {
+      // 3. Start Transaction — joins the ambient per-request transaction
+      // (see TenantTransactionInterceptor's doc comment) rather than
+      // opening a second one. Real correctness fix as a side effect: this
+      // increment now rolls back along with whatever outer operation
+      // (customer/account/loan creation) called into it, instead of
+      // permanently consuming a sequence number even if the outer save
+      // later failed.
+      return await runInTransaction(async () => {
+        const manager = this.dataSource.manager;
         const normalizedType = type.toUpperCase().trim();
 
         // 4. Fetch Range with Pessimistic Lock (Prevents double-counting)
@@ -282,14 +308,18 @@ export class NumberRangeService {
         });
 
         if (!range) {
-          throw new NotFoundException(
+          throw new CodedNotFoundException(
+            'NUMBER_RANGES.NO_ACTIVE_SEQUENCE',
             `No active sequence found for type '${normalizedType}' in ${bank.name}.`,
+            { type: normalizedType, name: bank.name },
           );
         }
 
         if (range.isExhausted) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'NUMBER_RANGES.EXHAUSTED',
             `Sequence '${normalizedType}' has been exhausted.`,
+            { type: normalizedType },
           );
         }
 
@@ -300,8 +330,10 @@ export class NumberRangeService {
           range.isExhausted = true;
           range.isActive = false;
           await manager.save(range);
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'NUMBER_RANGES.LIMIT_REACHED',
             `Limit reached for ${normalizedType}. Please extend the range in settings.`,
+            { type: normalizedType },
           );
         }
 
@@ -335,8 +367,10 @@ export class NumberRangeService {
       );
 
       // Return a clean error to the Banking OS UI
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'NUMBER_RANGES.GENERATION_FAILED',
         `Technical Failure: Could not generate the next sequence number for ${type}.`,
+        { type },
       );
     }
   }
@@ -347,7 +381,8 @@ export class NumberRangeService {
   async findOne(idOrType: string, user: UserEntity) {
     // 1. Guard against empty input
     if (!idOrType) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'NUMBER_RANGES.IDENTIFIER_REQUIRED',
         'Sequence identifier (ID or Type) is required.',
       );
     }
@@ -387,7 +422,7 @@ export class NumberRangeService {
           updatedAt: true,
           // Select specific fields for the updater. id/roleType required by
           // AuditIdentity.resolve() (see audit-identity.util.ts) -- without
-          // roleType the Super-Admin masking check silently never triggers.
+          // roleType the Platform-Owner masking check silently never triggers.
           updater: {
             id: true,
             firstName: true,
@@ -411,8 +446,10 @@ export class NumberRangeService {
 
       // 4. Handle Missing Records
       if (!range) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'NUMBER_RANGES.IDENTIFIER_NOT_FOUND',
           `Sequence identifier '${idOrType}' was not found.`,
+          { idOrType },
         );
       }
 
@@ -443,7 +480,7 @@ export class NumberRangeService {
       this.logger.error(
         `[NUMBER_RANGE_FETCH_ERROR]: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException('An unexpected error occurred.');
+      throw new CodedInternalServerErrorException('NUMBER_RANGES.UNEXPECTED_ERROR', 'An unexpected error occurred.');
     }
   }
 
@@ -458,8 +495,9 @@ export class NumberRangeService {
       dto.currentNumber !== undefined &&
       dto.currentNumber < range.currentNumber
     ) {
-      throw new BadRequestException(
-        `Audit Conflict: Counter cannot move backwards.`,
+      throw new CodedBadRequestException(
+        'NUMBER_RANGES.COUNTER_CANNOT_MOVE_BACKWARDS',
+        'Audit Conflict: Counter cannot move backwards.',
       );
     }
 
@@ -469,7 +507,8 @@ export class NumberRangeService {
       (dto.startNumber !== undefined || dto.endNumber !== undefined) &&
       effectiveStart > effectiveEnd
     ) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'NUMBER_RANGES.START_AFTER_END',
         'Configuration Error: startNumber cannot be greater than endNumber.',
       );
     }
@@ -505,7 +544,7 @@ export class NumberRangeService {
 
     return {
       success: true,
-      message: 'Updated.',
+      ...codedMessage('NUMBER_RANGES.UPDATED', 'Updated.'),
       data: await this.nrRepo.save(updated),
     };
   }
@@ -538,7 +577,11 @@ export class NumberRangeService {
       // 5. Minimalist Success Response
       return {
         success: true,
-        message: `Sequence '${range.type}' is now ${isActive ? 'Active' : 'Inactive'}.`,
+        ...codedMessage(
+          isActive ? 'NUMBER_RANGES.STATUS_ACTIVATED' : 'NUMBER_RANGES.STATUS_DEACTIVATED',
+          `Sequence '${range.type}' is now ${isActive ? 'Active' : 'Inactive'}.`,
+          { type: range.type },
+        ),
         data: {
           id: range.id,
           isActive: range.isActive,
@@ -556,7 +599,8 @@ export class NumberRangeService {
         error instanceof Error ? error.stack : undefined,
       );
 
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'NUMBER_RANGES.STATUS_UPDATE_FAILED',
         'An unexpected error occurred while updating the sequence status.',
       );
     }
@@ -567,7 +611,7 @@ export class NumberRangeService {
    */
   async findAllByBank(user: UserEntity, requestedBankId?: string) {
     try {
-      // 1. Determine Scope: Super Admin sees all (or a specific bank via requestedBankId), others see only their bank
+      // 1. Determine Scope: Platform Owner sees all (or a specific bank via requestedBankId), others see only their bank
       const targetBankId =
         TenantScope.resolveBankScope(user, requestedBankId) ?? undefined;
 
@@ -635,7 +679,8 @@ export class NumberRangeService {
     } catch (error) {
       this.logger.error(`[NUMBER_RANGE_LIST_ERROR]: ${getErrorMessage(error)}`);
 
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'NUMBER_RANGES.LIST_RETRIEVE_FAILED',
         'An unexpected error occurred while retrieving the number ranges.',
       );
     }

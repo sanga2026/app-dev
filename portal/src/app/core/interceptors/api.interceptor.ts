@@ -2,6 +2,7 @@ import { HttpInterceptorFn, HttpErrorResponse, HttpRequest, HttpHandlerFn } from
 import { inject } from '@angular/core';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../features/auth/auth.service';
 import { NetworkService } from '../services/network.service';
@@ -10,6 +11,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
   const router = inject(Router);
   const networkService = inject(NetworkService);
+  const translate = inject(TranslateService);
 
   // Allow local assets through without modification
   if (req.url.includes('/i18n/') || req.url.includes('/assets/')) {
@@ -26,6 +28,13 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith('http://') && !req.url.startsWith('https://')) {
     modifiedReq = req.clone({ url: `${environment.apiUrl}${req.url}` });
   }
+
+  // Lets the API resolve validation/business error messages in the caller's
+  // own language (see SystemMessageService.resolveRequestLanguage()) even
+  // before login, when there's no JWT-carried user.preferences.language yet
+  // (e.g. a login-page validation error) — an authenticated user's own saved
+  // preference still takes priority server-side once one exists.
+  modifiedReq = modifiedReq.clone({ setHeaders: { 'X-Language': translate.currentLang || translate.defaultLang || 'en' } });
 
   // Attach Bearer token
   const token = authService.getToken();

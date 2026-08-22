@@ -38,6 +38,30 @@ export enum BankDeploymentStatus {
 }
 
 /**
+ * Whether this bank's BRANCHES carry their own independent
+ * plan/payment/activation gate (see BranchSubscriptionEntity), or simply
+ * operate under the bank's own single subscription with no gate at all.
+ *
+ * BANK_ONLY (the default, and the only mode that existed before this
+ * feature) is the right fit for the common case — a small or cooperative
+ * bank with a handful of branches has no reason to manage a separate plan
+ * and deposit per branch; a branch there is purely an operational location,
+ * not a distinct billing customer. BANK_AND_BRANCH is opt-in, for larger
+ * multi-branch chains that genuinely want per-branch cost accountability
+ * ("this branch pays its own way") — see BranchesService.create()'s own
+ * comment for exactly how each mode changes branch-onboarding behavior.
+ *
+ * Deliberately NOT retroactive in either direction: switching a bank's mode
+ * only changes how its NEXT new branch is onboarded — existing branches
+ * keep whatever gate state (or lack of one) they already had. See
+ * BanksService.setBranchBillingMode()'s own comment.
+ */
+export enum BranchBillingMode {
+  BANK_ONLY = 'BANK_ONLY',
+  BANK_AND_BRANCH = 'BANK_AND_BRANCH',
+}
+
+/**
  * THE BANK (TENANT) ENTITY
  * Represents the top-level institutional tenant in the S-Market system.
  */
@@ -108,6 +132,18 @@ export class BankEntity extends BaseBankingEntity {
 
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
+
+  // Marks WHY isActive is currently false when it's THIS specific reason —
+  // set by BillingReminderService once a subscription goes overdue past the
+  // configured grace period, cleared automatically by
+  // BankSubscriptionService.recordPayment() once a RECURRING payment
+  // resolves the arrears. A platform admin's own manual suspension (via the
+  // generic updateStatus()) leaves this null, so an unrelated payment can
+  // never silently undo a for-cause suspension — only a suspension this
+  // exact mechanism caused ever gets auto-reversed. Same "distinguish how a
+  // state was reached" idiom BranchEntity.activatedAt already uses.
+  @Column({ type: 'timestamptz', nullable: true })
+  suspendedForNonPaymentAt: Date | null;
 
   // Date the institution was originally established/incorporated (as
   // distinct from `createdAt`, which is when its record was created in
@@ -193,4 +229,14 @@ export class BankEntity extends BaseBankingEntity {
     default: BankDeploymentStatus.ACTIVE,
   })
   deploymentStatus: BankDeploymentStatus;
+
+  // Same "immutable outside its one dedicated action" treatment as
+  // deploymentStatus above — see BanksController.setBranchBillingMode() and
+  // UpdateBankDto's immutableFields.
+  @Column({
+    type: 'enum',
+    enum: BranchBillingMode,
+    default: BranchBillingMode.BANK_ONLY,
+  })
+  branchBillingMode: BranchBillingMode;
 }

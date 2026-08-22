@@ -18,6 +18,7 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { NotificationsService } from './notifications.service';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import { ListNotificationsDto } from './dto/list-notifications.dto';
 import { RemoveManyNotificationsDto } from './dto/remove-many-notifications.dto';
 
@@ -93,6 +94,6 @@ export class NotificationsController {
     @CurrentUser() user: UserEntity,
   ) {
     await this.service.remove(id, user.id);
-    return { success: true, message: 'Notification deleted.' };
+    return { success: true, ...codedMessage('NOTIFICATIONS.DELETED', 'Notification deleted.') };
   }
 }

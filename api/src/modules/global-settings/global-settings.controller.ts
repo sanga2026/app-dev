@@ -18,6 +18,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { codedMessage } from '../../common/utils/coded-message.util';
 
 @Controller('global-settings')
 export class GlobalSettingsController {
@@ -29,12 +30,12 @@ export class GlobalSettingsController {
     const settings = await this.settingsService.getAllSettings();
     return {
       success: true,
-      message: 'Global settings retrieved successfully.',
+      ...codedMessage('GLOBAL_SETTINGS.RETRIEVED', 'Global settings retrieved successfully.'),
       data: settings,
     };
   }
 
-  // 🛡️ 2. SECURE POST (Super Admin Only)
+  // 🛡️ 2. SECURE POST (Platform Owner Only)
   @Post()
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermissions('global-settings', 'create')
@@ -48,12 +49,12 @@ export class GlobalSettingsController {
 
     return {
       success: true,
-      message: `Setting '${newSetting.key}' created successfully.`,
+      ...codedMessage('GLOBAL_SETTINGS.CREATED', `Setting '${newSetting.key}' created successfully.`, { key: newSetting.key }),
       data: newSetting,
     };
   }
 
-  // 🛡️ 3. SECURE PATCH (Super Admin Only)
+  // 🛡️ 3. SECURE PATCH (Platform Owner Only)
   @Patch(':key') // 👈 Changed from ':id' back to ':key' to match the Param
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermissions('global-settings', 'update')
@@ -72,7 +73,7 @@ export class GlobalSettingsController {
 
     return {
       success: true,
-      message: `Setting '${sanitizedKey}' updated successfully.`,
+      ...codedMessage('GLOBAL_SETTINGS.UPDATED', `Setting '${sanitizedKey}' updated successfully.`, { key: sanitizedKey }),
       data: updatedSetting,
     };
   }

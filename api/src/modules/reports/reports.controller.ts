@@ -111,7 +111,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Download the Interest Paid Summary as CSV (Bank Admin/Super Admin/Auditor only)',
+      'Download the Interest Paid Summary as CSV (Bank Admin/Platform Owner/Auditor only)',
   })
   async exportInterestSummary(
     @CurrentUser() user: UserEntity,
@@ -159,7 +159,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Download the Loan Interest Certificate register as CSV (Bank Admin/Super Admin/Auditor only)',
+      'Download the Loan Interest Certificate register as CSV (Bank Admin/Platform Owner/Auditor only)',
   })
   async exportLoanInterestSummary(
     @CurrentUser() user: UserEntity,
@@ -188,7 +188,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Single-loan Interest Certificate PDF (Bank Admin/Super Admin/Auditor only)',
+      'Single-loan Interest Certificate PDF (Bank Admin/Platform Owner/Auditor only)',
   })
   async getLoanCertificate(
     @Param('loanId', ParseUUIDPipe) loanId: string,
@@ -238,7 +238,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Download the NPA/Overdue register as CSV (Bank Admin/Super Admin/Auditor only)',
+      'Download the NPA/Overdue register as CSV (Bank Admin/Platform Owner/Auditor only)',
   })
   async exportNpaReport(
     @CurrentUser() user: UserEntity,
@@ -262,7 +262,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Single-account Balance Confirmation Certificate PDF, as of a given date (Bank Admin/Super Admin/Auditor only)',
+      'Single-account Balance Confirmation Certificate PDF, as of a given date (Bank Admin/Platform Owner/Auditor only)',
   })
   async getBalanceConfirmation(
     @CurrentUser() user: UserEntity,

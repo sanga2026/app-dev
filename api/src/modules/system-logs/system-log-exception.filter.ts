@@ -7,6 +7,11 @@ import {
 } from '@nestjs/common';
 import { SystemLoggingService } from './system-logging.service';
 import { sanitizeSensitiveFields } from '../../common/utils/sanitize.util';
+import {
+  PLATFORM_RESTRICTED_RESOURCES,
+  resolveResourceFromPath,
+} from '../../common/constants/platform-restricted-resources.const';
+import { SystemMessageService } from '../system-messages/system-message.service';
 
 // Routine 4xx that would flood the table with nothing a leader needs to see
 // (bad login, a validation typo, a stale link) — only genuinely noteworthy
@@ -28,7 +33,10 @@ const NOTEWORTHY_4XX = new Set([408, 409, 422, 429]);
  */
 @Catch()
 export class SystemLogExceptionFilter implements ExceptionFilter {
-  constructor(private readonly systemLogging: SystemLoggingService) {}
+  constructor(
+    private readonly systemLogging: SystemLoggingService,
+    private readonly systemMessages: SystemMessageService,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
@@ -39,13 +47,25 @@ export class SystemLogExceptionFilter implements ExceptionFilter {
     const status = isHttpException
       ? exception.getStatus()
       : HttpStatus.INTERNAL_SERVER_ERROR;
-    const body = isHttpException
+    let body: any = isHttpException
       ? exception.getResponse()
       : {
           statusCode: status,
           message: 'Internal server error',
           error: 'Internal Server Error',
         };
+
+    // Resolve the response body's message(s) into the caller's own language
+    // — see SystemMessageService.translateResponseBody()'s doc comment for
+    // the two shapes it recognizes (CodedBadRequestException & friends, and
+    // the ValidationPipe exceptionFactory's flattened field errors). Anything
+    // that ISN'T one of those (the vast majority of not-yet-migrated
+    // hardcoded exceptions) passes through completely unchanged.
+    const lang = this.systemMessages.resolveRequestLanguage(
+      request.user,
+      request.headers?.['x-language'],
+    );
+    body = this.systemMessages.translateResponseBody(body, lang);
 
     // Record-lock conflicts ("You already have X open for editing...") are
     // an expected, self-correcting business state — not an operational
@@ -66,6 +86,38 @@ export class SystemLogExceptionFilter implements ExceptionFilter {
         : ((exception as any)?.message ?? 'Unhandled server error');
       const message = Array.isArray(rawMessage) ? rawMessage[0] : rawMessage;
 
+      // System Logs is readable by a platform-tier viewer with NO covering
+      // support-access grant (it isn't itself in PLATFORM_RESTRICTED_
+      // RESOURCES — deliberately, since most entries are genuine platform
+      // ops signal: DB errors, startup/shutdown, scheduled-job failures).
+      // But context.body/breadcrumbs on a request against one of the
+      // restricted tenant-data resources (customers/accounting/loans/...)
+      // is effectively raw customer PII riding along on the back of an
+      // ordinary validation error (422s especially — the most common
+      // trigger here). Redact those two fields at write time whenever the
+      // failing request targeted a restricted resource, so the data is
+      // never at rest for a standing-access viewer to read — the stack
+      // trace/message/status/operation (needed for real debugging) are
+      // untouched either way.
+      //
+      // Resource resolution prefers `request.meteredResource` —
+      // PermissionsGuard's own already-correct resolution (decorator first,
+      // URL-parse fallback second), stashed on every request that passed
+      // authorization (see its stashMeteringContext()). Re-parsing the URL
+      // here independently is NOT equivalent: many routes nest a resource
+      // under an unrelated path segment (e.g. POST
+      // /banks/:bankId/branches/:branchId/customers — segment[2] is
+      // 'banks', not 'customers'; POST /banks/:bankId/products maps to the
+      // 'bank-products' resource, a name that never appears in the URL at
+      // all), so a naive positional/segment-membership parse both under-
+      // and over-redacts. Only falls back to the URL parse for the rare
+      // route with no PermissionsGuard applied at all (guard never ran, so
+      // nothing was stashed).
+      const resource: string =
+        (request as any).meteredResource ??
+        resolveResourceFromPath(request.route?.path ?? request.path ?? request.originalUrl);
+      const isRestrictedResource = PLATFORM_RESTRICTED_RESOURCES.has(resource);
+
       this.systemLogging
         .logError({
           severity: status >= 500 ? 'CRITICAL' : 'ERROR',
@@ -82,14 +134,20 @@ export class SystemLogExceptionFilter implements ExceptionFilter {
           ipAddress: request.ip ?? request.connection?.remoteAddress ?? null,
           context: {
             query: request.query,
-            body: sanitizeSensitiveFields(request.body),
+            body: isRestrictedResource
+              ? { _redacted: 'tenant-restricted-resource' }
+              : sanitizeSensitiveFields(request.body),
           },
           // Populated by services that thread a SystemLogTrail through a
           // multi-step flow (see maker-checker.service.ts's disburseRequest/
           // settleLoan) — gives the detail view real "what happened, in what
           // order" context instead of just a stack trace, without a second
           // write path (this filter stays the one place that persists).
-          breadcrumbs: (exception as any)?.systemLogBreadcrumbs ?? null,
+          // Same redaction applies — these can carry per-step tenant data
+          // (customer names, loan amounts) for restricted-resource flows.
+          breadcrumbs: isRestrictedResource
+            ? null
+            : ((exception as any)?.systemLogBreadcrumbs ?? null),
         })
         .catch(() => {});
     }

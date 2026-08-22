@@ -61,7 +61,7 @@ export class ReferenceListController {
   @Post()
   @RequirePermissions('master-data', 'create')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Add a new dropdown value (Super Admin/Support only)' })
+  @ApiOperation({ summary: 'Add a new dropdown value (Platform Owner/Support only)' })
   async create(
     @Body() dto: CreateReferenceListEntryDto,
     @CurrentUser() user: UserEntity,

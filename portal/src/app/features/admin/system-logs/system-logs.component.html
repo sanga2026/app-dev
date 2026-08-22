@@ -7,49 +7,51 @@
     <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BRANCH' | translate }}</p>
   </div>
 
-  <!-- Filters + search — compact search-selects left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
-    <div class="w-44 shrink-0">
-      <app-search-select [options]="severitySelectOptions" [ngModel]="filterSeverity"
-                          (ngModelChange)="filterSeverity = $event; onFilterChange()"
-                          [placeholder]="'SYSTEM_LOGS.ALL_SEVERITIES' | translate"></app-search-select>
+  <!-- Filters + search — two rows so search stays reliably flush right
+       regardless of how many filter pills happen to fit on the top row
+       (a single-row layout with ml-auto only pins search right when
+       nothing wraps; here it's pinned right on ITS OWN row every time). -->
+  <div class="card p-4 space-y-3 animate-fade-in-up">
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="w-44 shrink-0">
+        <app-search-select [options]="severitySelectOptions" [ngModel]="filterSeverity"
+                            (ngModelChange)="filterSeverity = ($event ?? ''); onFilterChange()"
+                            [placeholder]="'SYSTEM_LOGS.ALL_SEVERITIES' | translate"></app-search-select>
+      </div>
+      <div class="w-48 shrink-0">
+        <app-search-select [options]="categorySelectOptions" [ngModel]="filterCategory"
+                            (ngModelChange)="filterCategory = ($event ?? ''); onFilterChange()"
+                            [placeholder]="'SYSTEM_LOGS.ALL_CATEGORIES' | translate"></app-search-select>
+      </div>
+      <div class="w-40 shrink-0">
+        <app-search-select [options]="resolvedSelectOptions" [ngModel]="filterResolved"
+                            (ngModelChange)="filterResolved = ($event ?? ''); onFilterChange()"
+                            [placeholder]="'SYSTEM_LOGS.ALL_STATUS' | translate"></app-search-select>
+      </div>
+      <div class="w-36 shrink-0">
+        <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
+               class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      </div>
+      <div class="w-36 shrink-0">
+        <input type="date" [(ngModel)]="filterDateTo" (ngModelChange)="onFilterChange()"
+               class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      </div>
+      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'SYSTEM_LOGS.CLEAR_FILTERS' | translate }}
+      </button>
     </div>
-    <div class="w-48 shrink-0">
-      <app-search-select [options]="categorySelectOptions" [ngModel]="filterCategory"
-                          (ngModelChange)="filterCategory = $event; onFilterChange()"
-                          [placeholder]="'SYSTEM_LOGS.ALL_CATEGORIES' | translate"></app-search-select>
-    </div>
-    <div class="w-40 shrink-0">
-      <app-search-select [options]="resolvedSelectOptions" [ngModel]="filterResolved"
-                          (ngModelChange)="filterResolved = ($event ?? ''); onFilterChange()"
-                          [placeholder]="'SYSTEM_LOGS.ALL_STATUS' | translate"></app-search-select>
-    </div>
-    <div class="w-36 shrink-0">
-      <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
-             class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-    </div>
-    <div class="w-36 shrink-0">
-      <input type="date" [(ngModel)]="filterDateTo" (ngModelChange)="onFilterChange()"
-             class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
-    </div>
-    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-slate-500 dark:text-slate-400
-                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-[10px]"></i> {{ 'SYSTEM_LOGS.CLEAR_FILTERS' | translate }}
-    </button>
 
-    <!-- Bank/branch scope + search always move together as one unit — if
-         they don't fit on the filter row, this whole group wraps to its own
-         row rather than letting the row-wrap point fall in the middle of it
-         (which previously split bank/branch from search). No ml-auto here —
-         when this group is alone on its own wrapped row, ml-auto shoved it
-         flush right and left an empty gap at the start of that row instead. -->
+    <!-- Bank/branch scope on the left, search pinned flush right via
+         ml-auto — on its own row, so it's always the rightmost element
+         regardless of the top row's wrap state. -->
     <div class="flex items-center gap-2 flex-wrap">
       <ng-container *ngIf="isPlatformTier">
         <app-bank-filter [selectedBankId]="filterBankId" (selectedBankIdChange)="onBankFilterChange($event)" [placeholder]="'SYSTEM_LOGS.ALL_BANKS' | translate"></app-bank-filter>
         <app-branch-filter [bankId]="filterBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" [placeholder]="'SYSTEM_LOGS.ALL_BRANCHES' | translate"></app-branch-filter>
       </ng-container>
-      <div class="relative w-full sm:w-64">
+      <div class="relative w-full sm:w-64 ml-auto">
         <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
         <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" [placeholder]="'SYSTEM_LOGS.SEARCH_PLACEHOLDER' | translate"
                style="padding-left: 2.5rem !important"
@@ -71,7 +73,7 @@
   <div *ngIf="logs.length > 0" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 dark:border-slate-800">
       <p class="field-label">{{ 'SYSTEM_LOGS.LOG_ENTRIES' | translate }}</p>
-      <app-record-count [loaded]="logs.length" [total]="total"></app-record-count>
+      <app-record-count [loaded]="logs.length" [total]="total" (refresh)="load()" [refreshing]="loading"></app-record-count>
     </div>
     <!-- Independent scroll region — this table scrolls on its own (sticky
          header) instead of growing the whole page as more pages load in.

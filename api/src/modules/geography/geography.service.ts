@@ -1,14 +1,15 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CountryEntity } from './entities/country.entity';
 import { StateEntity } from './entities/state.entity';
 import { TownEntity } from './entities/town.entity';
 import { VillageEntity } from './entities/village.entity';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedNotFoundException,
+  CodedConflictException,
+} from '../../common/utils/coded-exception.util';
 import {
   CreateCountryDto,
   UpdateCountryDto,
@@ -50,7 +51,7 @@ export class GeographyService {
     const country = await this.countryRepo.findOne({
       where: { code: code.toUpperCase() },
     });
-    if (!country) throw new NotFoundException(`Country '${code}' not found.`);
+    if (!country) throw new CodedNotFoundException('GEOGRAPHY.COUNTRY_NOT_FOUND', `Country '${code}' not found.`, { code });
     return country;
   }
 
@@ -59,7 +60,7 @@ export class GeographyService {
       where: { code: dto.code.toUpperCase() },
     });
     if (exists)
-      throw new ConflictException(`Country '${dto.code}' already exists.`);
+      throw new CodedConflictException('GEOGRAPHY.COUNTRY_ALREADY_EXISTS', `Country '${dto.code}' already exists.`, { code: dto.code });
     return this.countryRepo.save(
       this.countryRepo.create({ ...dto, code: dto.code.toUpperCase() }),
     );
@@ -96,7 +97,7 @@ export class GeographyService {
 
   async findState(id: string): Promise<StateEntity> {
     const state = await this.stateRepo.findOne({ where: { id } });
-    if (!state) throw new NotFoundException(`State '${id}' not found.`);
+    if (!state) throw new CodedNotFoundException('GEOGRAPHY.STATE_NOT_FOUND', `State '${id}' not found.`, { id });
     return state;
   }
 
@@ -132,7 +133,7 @@ export class GeographyService {
 
   async findTown(id: string): Promise<TownEntity> {
     const town = await this.townRepo.findOne({ where: { id } });
-    if (!town) throw new NotFoundException(`Town '${id}' not found.`);
+    if (!town) throw new CodedNotFoundException('GEOGRAPHY.TOWN_NOT_FOUND', `Town '${id}' not found.`, { id });
     return town;
   }
 
@@ -166,7 +167,7 @@ export class GeographyService {
 
   async findVillage(id: string): Promise<VillageEntity> {
     const village = await this.villageRepo.findOne({ where: { id } });
-    if (!village) throw new NotFoundException(`Village '${id}' not found.`);
+    if (!village) throw new CodedNotFoundException('GEOGRAPHY.VILLAGE_NOT_FOUND', `Village '${id}' not found.`, { id });
     return village;
   }
 
@@ -201,12 +202,14 @@ export class GeographyService {
       where: { countryCode: country.code },
     });
     if (stateCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'GEOGRAPHY.COUNTRY_HAS_STATES',
         `Cannot delete '${code}' — ${stateCount} state(s) exist under it. Delete those first.`,
+        { code, count: stateCount },
       );
     }
     await this.countryRepo.remove(country);
-    return { message: `Country '${code}' deleted.` };
+    return codedMessage('GEOGRAPHY.COUNTRY_DELETED', `Country '${code}' deleted.`, { code });
   }
 
   async removeState(id: string) {
@@ -215,12 +218,14 @@ export class GeographyService {
       where: { stateId: state.id },
     });
     if (townCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'GEOGRAPHY.STATE_HAS_TOWNS',
         `Cannot delete this state — ${townCount} town(s) exist under it. Delete those first.`,
+        { count: townCount },
       );
     }
     await this.stateRepo.remove(state);
-    return { message: `State '${id}' deleted.` };
+    return codedMessage('GEOGRAPHY.STATE_DELETED', `State '${id}' deleted.`, { id });
   }
 
   async removeTown(id: string) {
@@ -229,17 +234,19 @@ export class GeographyService {
       where: { townId: town.id },
     });
     if (villageCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'GEOGRAPHY.TOWN_HAS_VILLAGES',
         `Cannot delete this town — ${villageCount} village(s) exist under it. Delete those first.`,
+        { count: villageCount },
       );
     }
     await this.townRepo.remove(town);
-    return { message: `Town '${id}' deleted.` };
+    return codedMessage('GEOGRAPHY.TOWN_DELETED', `Town '${id}' deleted.`, { id });
   }
 
   async removeVillage(id: string) {
     const village = await this.findVillage(id);
     await this.villageRepo.remove(village);
-    return { message: `Village '${id}' deleted.` };
+    return codedMessage('GEOGRAPHY.VILLAGE_DELETED', `Village '${id}' deleted.`, { id });
   }
 }

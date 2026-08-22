@@ -1,19 +1,13 @@
 import {
   Injectable,
-  ConflictException,
-  NotFoundException,
-  BadRequestException,
-  InternalServerErrorException,
   HttpException,
   Logger,
-  ForbiddenException,
-  UnauthorizedException,
   forwardRef,
   Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, IsNull, Repository } from 'typeorm';
-import { randomInt } from 'crypto';
+import { randomInt, randomBytes, createHash } from 'crypto';
 import { UserEntity } from './entities/user.entity';
 import { BanksService } from '../banks/banks.service';
 import { BranchesService } from '../branches/branches.service';
@@ -25,12 +19,26 @@ import { HierarchyLevel } from './enums/hierarchy-level.enum';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { RoleHierarchy } from '../../common/utils/role-hierarchy.util';
+import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import * as bcrypt from 'bcrypt';
 import { UpdatePasswordDto } from './dto/update-password.dto';
 import { AuditService } from '../audit/audit.service';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { PlatformLanguageService } from '../platform-languages/platform-language.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { MailService } from '../../common/mail/mail.service';
+import { SmsWhatsappService } from '../../common/sms-whatsapp/sms-whatsapp.service';
+import { FeatureAccessService } from '../feature-access/feature-access.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedBadRequestException,
+  CodedConflictException,
+  CodedForbiddenException,
+  CodedNotFoundException,
+  CodedInternalServerErrorException,
+  CodedUnauthorizedException,
+} from '../../common/utils/coded-exception.util';
 
 /**
  * Interface for User Search Filters
@@ -62,6 +70,10 @@ export class UsersService {
     private readonly recordLockService: RecordLockService,
     private readonly platformLanguageService: PlatformLanguageService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly mailService: MailService,
+    private readonly smsWhatsappService: SmsWhatsappService,
+    private readonly featureAccessService: FeatureAccessService,
+    private readonly globalSettingsService: GlobalSettingsService,
   ) {}
 
   // 403s/400s from a privilege-escalation or cross-tenant attempt against a
@@ -96,8 +108,10 @@ export class UsersService {
   private async assertValidLanguageCode(code: string): Promise<void> {
     const languages = await this.platformLanguageService.findAll();
     if (!languages.some((l) => l.code === code)) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.INVALID_LANGUAGE_CODE',
         `'${code}' is not a currently active platform language.`,
+        { code },
       );
     }
   }
@@ -105,26 +119,168 @@ export class UsersService {
   /**
    * Invariant: the platform must always retain at least one active Super
    * Admin — there's no self-service signup anymore (removed; the only way a
-   * Super Admin ever enters the system is the one-time database seed), so
+   * Platform Owner ever enters the system is the one-time database seed), so
    * losing the last one would permanently lock everyone out of platform
    * administration. Called before any operation that would remove a Super
    * Admin's ability to act: deleting them, deactivating them, or demoting
    * them to a lesser role. A no-op for anyone who isn't currently an active
-   * Super Admin, since removing/demoting them doesn't change that count.
+   * Platform Owner, since removing/demoting them doesn't change that count.
    */
-  private async assertNotLastActiveSuperAdmin(
+  private async assertNotLastActivePlatformOwner(
     targetUser: UserEntity,
     action: string,
   ): Promise<void> {
-    if (targetUser.roleType !== UserRole.SUPER_ADMIN || !targetUser.isActive)
+    if (targetUser.roleType !== UserRole.PLATFORM_OWNER || !targetUser.isActive)
       return;
-    const activeSuperAdminCount = await this.userRepo.count({
-      where: { roleType: UserRole.SUPER_ADMIN, isActive: true },
+    const activePlatformOwnerCount = await this.userRepo.count({
+      where: { roleType: UserRole.PLATFORM_OWNER, isActive: true },
     });
-    if (activeSuperAdminCount <= 1) {
-      throw new ForbiddenException(
+    if (activePlatformOwnerCount <= 1) {
+      throw new CodedForbiddenException(
+        'USERS.LAST_PLATFORM_OWNER',
         `Cannot ${action} the last remaining active Platform Owner — at least one must always exist to administer the platform.`,
+        { action },
       );
+    }
+  }
+
+  /**
+   * Delivers a freshly-created account's welcome message over every channel
+   * available — email always (already-working MailService), SMS/WhatsApp
+   * when the account has a phone number — gated by two independent
+   * switches: a platform-wide master toggle (Global Settings —
+   * 'EMAIL_NOTIFICATIONS_ENABLED'/'SMS_NOTIFICATIONS_ENABLED'/
+   * 'WHATSAPP_NOTIFICATIONS_ENABLED', default enabled when unset, same
+   * convention as 'NOTIFICATIONS_ENABLED' in NotificationsService.notify())
+   * and a per-bank exclusion (CONTROLLABLE_FEATURES' 'email-notifications'/
+   * 'sms-notifications'/'whatsapp-notifications'). This is a one-time
+   * BOOTSTRAP message for an account that doesn't exist yet from the
+   * recipient's point of view — deliberately NOT gated on the recipient's
+   * own notification_toggles preferences (they can't toggle a preference
+   * before they can log in); ongoing notifications elsewhere respect those
+   * toggles instead.
+   *
+   * The normal case now is `setupToken` being set (createUser()'s
+   * passwordless branch — see its own comment) — every channel gets the
+   * exact same "click here to set your password" link, since there's no
+   * password to split across channels at all. The `plaintextPassword`
+   * branch only fires for the still-supported (but no longer UI-offered)
+   * admin-supplied-password path: there, EMAIL deliberately never includes
+   * the password — email is the easiest of the three channels to forward/
+   * search/leak, so it only ever carries the login ID + platform link;
+   * SMS/WhatsApp — tied to one specific device — do carry it, the same way
+   * many banks deliver a first-login OTP/temp-password by SMS but never by
+   * email.
+   *
+   * Never throws — every failed/skipped channel is logged as a WARNING and
+   * swallowed, exactly like the mail-delivery branch of
+   * resetPasswordForUser() does today.
+   */
+  private async deliverNewAccountCredentials(
+    saved: UserEntity,
+    plaintextPassword: string | null,
+    setupToken: string | null,
+  ): Promise<void> {
+    const loginUrl = process.env.FRONTEND_URL || 'http://localhost:4200';
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const username = escapeHtml(saved.username);
+    const htmlWrap = (bodyHtml: string) =>
+      `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2937;line-height:1.6;">${bodyHtml}</div>`;
+    const linkButton = (href: string, label: string) =>
+      `<a href="${href}" style="color:#2563eb;text-decoration:underline;">${escapeHtml(label)}</a>`;
+
+    let emailMessage: string;
+    let emailHtml: string;
+    let channelMessage: string;
+
+    if (setupToken) {
+      const setupUrl = `${loginUrl}/set-password?token=${setupToken}`;
+      const linkMessage =
+        `Welcome to Banking OS! Your account has been created.\n\n` +
+        `Login ID: ${saved.username}\n\n` +
+        `Set your password to activate your account: ${setupUrl}\n\n` +
+        `This link expires in 72 hours.`;
+      emailMessage = linkMessage;
+      channelMessage = linkMessage;
+      emailHtml = htmlWrap(
+        `<p>Welcome to Banking OS! Your account has been created.</p>` +
+          `<p>Login ID: <strong>${username}</strong></p>` +
+          `<p>${linkButton(setupUrl, 'Set your password to activate your account')}</p>` +
+          `<p>This link expires in 72 hours.</p>`,
+      );
+    } else {
+      emailMessage =
+        `Welcome to Banking OS! Your account has been created.\n\n` +
+        `Login ID: ${saved.username}\n\n` +
+        `Access the platform here: ${loginUrl}\n\n` +
+        `For your security, your password has not been included in this email. ` +
+        `You will be required to set a new password immediately after your first login.`;
+      emailHtml = htmlWrap(
+        `<p>Welcome to Banking OS! Your account has been created.</p>` +
+          `<p>Login ID: <strong>${username}</strong></p>` +
+          `<p>${linkButton(loginUrl, 'Access the platform')}</p>` +
+          `<p>For your security, your password has not been included in this email. ` +
+          `You will be required to set a new password immediately after your first login.</p>`,
+      );
+
+      channelMessage =
+        `Welcome to Banking OS. Login ID: ${saved.username}. Temporary password: ${plaintextPassword}. ` +
+        `You will be required to set a new password on first login. Sign in at ${loginUrl}`;
+    }
+
+    const logSkipped = (channel: string, reason: string) => {
+      this.systemLogging
+        .logError({
+          message: `New-account welcome message for ${saved.username} — ${channel} not delivered: ${reason}.`,
+          severity: 'WARNING',
+          category: 'SYSTEM',
+          operation: 'UsersService.deliverNewAccountCredentials',
+          userId: saved.id,
+          bankId: saved.bankId,
+        })
+        .catch(() => undefined);
+    };
+
+    const settings = await this.globalSettingsService.getAllSettings();
+    const excluded = await this.featureAccessService.getExcludedFeaturesForBank(saved.bankId);
+
+    if (settings['EMAIL_NOTIFICATIONS_ENABLED'] === false) {
+      logSkipped('email', 'disabled platform-wide');
+    } else if (excluded.includes('email-notifications')) {
+      logSkipped('email', 'bank excluded from email-notifications');
+    } else if (saved.email) {
+      const delivered = await this.mailService.send(
+        saved.email,
+        'Welcome to Banking OS — your account is ready',
+        emailMessage,
+        emailHtml,
+      );
+      if (!delivered) logSkipped('email', 'mail not configured or send failed');
+    } else {
+      logSkipped('email', 'no email on file');
+    }
+
+    if (saved.phoneNumber) {
+      if (settings['SMS_NOTIFICATIONS_ENABLED'] === false) {
+        logSkipped('SMS', 'disabled platform-wide');
+      } else if (excluded.includes('sms-notifications')) {
+        logSkipped('SMS', 'bank excluded from sms-notifications');
+      } else {
+        const delivered = await this.smsWhatsappService.sendSms(saved.phoneNumber, channelMessage);
+        if (!delivered) logSkipped('SMS', 'not configured or send failed');
+      }
+
+      if (settings['WHATSAPP_NOTIFICATIONS_ENABLED'] === false) {
+        logSkipped('WhatsApp', 'disabled platform-wide');
+      } else if (excluded.includes('whatsapp-notifications')) {
+        logSkipped('WhatsApp', 'bank excluded from whatsapp-notifications');
+      } else {
+        const delivered = await this.smsWhatsappService.sendWhatsapp(saved.phoneNumber, channelMessage);
+        if (!delivered) logSkipped('WhatsApp', 'not configured or send failed');
+      }
+    } else {
+      logSkipped('SMS/WhatsApp', 'no phone number on file');
     }
   }
 
@@ -132,7 +288,11 @@ export class UsersService {
    * CREATE BANK USER (Onboarding)
    * logic: Enforces Tenant Isolation and Banking ID standards.
    */
-  async createUser(dto: any, adminUser: UserEntity) {
+  async createUser(
+    dto: any,
+    adminUser: UserEntity,
+    options?: { skipPlatformGrantCheck?: boolean; skipReportsToCheck?: boolean },
+  ) {
     try {
       const { email, roleType, bankId, branchId } = dto;
 
@@ -148,11 +308,11 @@ export class UsersService {
           where: { email: normalizedEmail },
         });
         if (existing)
-          throw new ConflictException('A user with this email already exists.');
+          throw new CodedConflictException('USERS.EMAIL_EXISTS', 'A user with this email already exists.');
       }
 
       if (!roleType)
-        throw new BadRequestException('Role identifier (Slug) is required.');
+        throw new CodedBadRequestException('USERS.ROLE_REQUIRED', 'Role identifier (Slug) is required.');
 
       // Default language is mandatory at onboarding (see profile.component.ts
       // / auth.service.ts's setLanguageState() for how it's applied on every
@@ -160,15 +320,24 @@ export class UsersService {
       // user's own Profile page later reads/writes via self-service.
       const languageCode = dto.preferences?.language;
       if (!languageCode) {
-        throw new BadRequestException(
-          "A default language is required (preferences.language).",
+        throw new CodedBadRequestException(
+          'USERS.DEFAULT_LANGUAGE_REQUIRED',
+          'A default language is required (preferences.language).',
         );
       }
       await this.assertValidLanguageCode(languageCode);
 
       // 🚀 2. Tenant Lockdown (Moved UP for secure queries)
-      // If Super Admin, they can assign users to ANY bank. Otherwise, lock to Admin's bank.
+      // If Platform Owner, they can assign users to ANY bank. Otherwise, lock to Admin's bank.
       const targetBankId = TenantScope.resolveBankScope(adminUser, bankId);
+
+      // 🛡️ Dual-use resource gate — see assertPlatformResourceGrant()'s own
+      // doc comment. Skipped only for BanksService's internal first-admin
+      // bootstrap call (no grant can exist yet for a bank that was just
+      // created in this same request).
+      if (!options?.skipPlatformGrantCheck) {
+        TenantScope.assertPlatformResourceGrant(adminUser, targetBankId, 'users');
+      }
 
       // 🛡️ 3. Smart Role Lookup (Global OR Tenant-Specific)
       const sanitizedSlug = roleType.toUpperCase().trim();
@@ -180,19 +349,23 @@ export class UsersService {
             role: sanitizedSlug,
             bankId: targetBankId === null ? IsNull() : targetBankId,
           },
-          // Match 2: Is it a Global Template provided by the Super Admin?
+          // Match 2: Is it a Global Template provided by the Platform Owner?
           { role: sanitizedSlug, bankId: IsNull() },
         ],
       });
 
       if (!targetRole) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'USERS.ROLE_NOT_AVAILABLE',
           `Role '${sanitizedSlug}' is invalid or not available for your institution.`,
+          { role: sanitizedSlug },
         );
       }
       if (!targetRole.isActive) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.ROLE_DISABLED',
           `Role '${targetRole.name}' is disabled and cannot be assigned.`,
+          { role: targetRole.name },
         );
       }
 
@@ -207,19 +380,20 @@ export class UsersService {
         targetRole.permissions?.hierarchy?.managerTier,
       );
 
-      // 4. Security Guard: Prevent non-SuperAdmins from creating SuperAdmins
+      // 4. Security Guard: Prevent non-PlatformOwners from creating PlatformOwners
       if (
-        targetRole.role === UserRole.SUPER_ADMIN &&
-        adminUser.roleType !== UserRole.SUPER_ADMIN
+        targetRole.role === UserRole.PLATFORM_OWNER &&
+        adminUser.roleType !== UserRole.PLATFORM_OWNER
       ) {
         this.logSecurityEvent({
-          message: `Privilege escalation attempt: non-Super-Admin tried to onboard a Super Admin account.`,
+          message: `Privilege escalation attempt: non-Platform-Owner tried to onboard a Platform Owner account.`,
           operation: 'UsersService.createUser',
           requester: adminUser,
           statusCode: 403,
         });
-        throw new ForbiddenException(
-          'Security Policy: Only Platform Owners can onboard Super Admins.',
+        throw new CodedForbiddenException(
+          'USERS.ONLY_PLATFORM_OWNER_CAN_ONBOARD_PLATFORM_OWNER',
+          'Security Policy: Only Platform Owners can onboard Platform Owners.',
         );
       }
 
@@ -229,18 +403,19 @@ export class UsersService {
       // low by design — see role-hierarchy.util.ts — specifically so it can't
       // manage the org chart, but that same low rank means any higher-ranked
       // bank-level user could otherwise "create down" into it). A Support
-      // account is a platform identity — onboard it only via a Super Admin.
+      // account is a platform identity — onboard it only via a Platform Owner.
       if (
         targetRole.role === UserRole.SUPPORT &&
-        adminUser.roleType !== UserRole.SUPER_ADMIN
+        adminUser.roleType !== UserRole.PLATFORM_OWNER
       ) {
         this.logSecurityEvent({
-          message: `Privilege escalation attempt: non-Super-Admin tried to onboard a Support account.`,
+          message: `Privilege escalation attempt: non-Platform-Owner tried to onboard a Support account.`,
           operation: 'UsersService.createUser',
           requester: adminUser,
           statusCode: 403,
         });
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'USERS.ONLY_PLATFORM_OWNER_CAN_ONBOARD_SUPPORT',
           'Security Policy: Only Platform Owners can onboard Support staff.',
         );
       }
@@ -249,7 +424,7 @@ export class UsersService {
       // being assigned — peer creation IS allowed (a Bank Admin may onboard
       // another Bank Admin), but nobody may onboard a role above their own
       // (e.g. a Branch Manager onboarding a Bank Admin). Platform users (Super
-      // Admin) bypass this entirely — the SUPER_ADMIN-specific guard above
+      // Admin) bypass this entirely — the PLATFORM_OWNER-specific guard above
       // already covers the one case that matters for them.
       if (!TenantScope.isPlatformUser(adminUser)) {
         RoleHierarchy.assertCanCreate(
@@ -272,11 +447,16 @@ export class UsersService {
         );
       }
 
-      // 4c. Validate the explicit "reports to" pick — mandatory below L1
-      await this.validateReportsTo(dto.reportsToUserId, {
-        bankId: targetBankId,
-        subjectHierarchyLevel: computedLevel,
-      });
+      // 4c. Validate the explicit "reports to" pick — mandatory below L1,
+      // except the bootstrap call: a bank's first admin has no one at their
+      // own bank to report to yet (skipReportsToCheck, set only by
+      // BanksService.onboardTenant()).
+      if (!options?.skipReportsToCheck) {
+        await this.validateReportsTo(dto.reportsToUserId, {
+          bankId: targetBankId,
+          subjectHierarchyLevel: computedLevel,
+        });
+      }
 
       // 5. Validate UUIDs if provided
       const uuidFields = { bankId: targetBankId, branchId };
@@ -285,8 +465,10 @@ export class UsersService {
 
       for (const [key, value] of Object.entries(uuidFields)) {
         if (value && !uuidRegex.test(value)) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'USERS.INVALID_UUID_FIELD',
             `Validation Failed: The field '${key}' must be a valid UUID.`,
+            { field: key },
           );
         }
       }
@@ -295,7 +477,8 @@ export class UsersService {
       // a branch must be assigned at onboarding, same as Staff/Branch Manager/
       // Loan/KYC Officer already require.
       if (targetRole.role === UserRole.AUDITOR && !branchId) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.AUDITOR_NEEDS_BRANCH',
           'Branch is mandatory for the Auditor role.',
         );
       }
@@ -306,14 +489,39 @@ export class UsersService {
           where: { id: branchId, bankId: targetBankId ?? undefined },
         });
         if (!branch) {
-          throw new NotFoundException(
+          throw new CodedNotFoundException(
+            'USERS.BRANCH_NOT_FOUND',
             'Selected branch was not found for this bank.',
           );
         }
-        if (!branch.isActive) {
-          throw new BadRequestException(
+        // A never-activated branch (activatedAt null) isn't "suspended" —
+        // it's still clearing its own deploy checklist, and staffing it is
+        // usually exactly what gets it there (see
+        // BranchesService.getDeployChecklist()'s STAFF requirement, and
+        // create()'s atomic branch+manager provisioning, which creates the
+        // manager while the branch is still isActive:false by design).
+        // Only a branch that WAS activated and has since been deliberately
+        // paused (activatedAt set, isActive false) blocks new assignments.
+        if (!branch.isActive && branch.activatedAt) {
+          throw new CodedBadRequestException(
+            'USERS.BRANCH_SUSPENDED',
             `Cannot assign a user to suspended branch '${branch.name}'.`,
+            { name: branch.name },
           );
+        }
+        // 🛡️ Once a branch HAS activated at least once, adding further
+        // staff is a genuine operation like customer/account/loan creation
+        // — it now also requires the parent bank to be deployed and active,
+        // not just the branch. Deliberately skipped for a never-activated
+        // branch (activatedAt null, same condition as the check above) —
+        // that's exactly the still-DRAFT-bank, first-branch, first-manager
+        // atomic-provisioning case BranchesService.create() depends on;
+        // gating it here would recreate the deadlock this session already
+        // fixed once (see the comment above).
+        if (branch.activatedAt) {
+          const bankResult = await this.bankService.findOne(targetBankId as string);
+          const bank = bankResult?.data;
+          if (bank) BankDeployment.assertBranchOperational(bank, branch);
         }
       }
 
@@ -340,6 +548,33 @@ export class UsersService {
       const username = await this.generateUniqueUsername(dynamicPrefix);
       const staffId = await this.generateStaffId();
 
+      // 7b. Password — either the caller supplied one directly (kept for
+      // API flexibility; no UI offers this anymore) or none was given, in
+      // which case a random, nobody-ever-sees-it password is generated and
+      // a one-time setup token is issued instead — the new user picks
+      // their own real password via the link
+      // deliverNewAccountCredentials() sends. See UserEntity.
+      // initialPasswordSet's doc comment for why login is blocked (not
+      // lockout-counted) until that link is used.
+      const initialPasswordSet = !!dto.password;
+      let effectivePassword = dto.password;
+      let setupToken: string | null = null;
+      let passwordSetupTokenHash: string | null = null;
+      let passwordSetupTokenExpiresAt: Date | null = null;
+
+      if (!initialPasswordSet) {
+        if (!normalizedEmail && !dto.phoneNumber) {
+          throw new CodedBadRequestException(
+            'USERS.NO_DELIVERY_CHANNEL',
+            'Cannot create an account with no password and no email or phone number — there would be no way to deliver a set-your-password link.',
+          );
+        }
+        effectivePassword = randomBytes(32).toString('hex');
+        setupToken = randomBytes(32).toString('hex');
+        passwordSetupTokenHash = createHash('sha256').update(setupToken).digest('hex');
+        passwordSetupTokenExpiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
+      }
+
       // 8. Create Entity
       const user = this.userRepo.create({
         ...dto,
@@ -352,16 +587,25 @@ export class UsersService {
         roleType: targetRole.role, // String identifier for Guards
         hierarchyLevel: computedLevel,
         isActive: true,
-        // The password on this DTO was set by whoever is creating this
-        // account (an admin), not chosen by the new user themselves — same
-        // "must pick your own password before doing anything else" rule as
-        // an admin-issued reset (see resetPasswordForUser()).
-        mustChangePassword: true,
+        password: effectivePassword,
+        initialPasswordSet,
+        passwordSetupTokenHash,
+        passwordSetupTokenExpiresAt,
+        // Only force the change-password screen when an admin actually
+        // chose this password for them — someone completing the setup-link
+        // flow already chose their own, nothing to force-change.
+        mustChangePassword: initialPasswordSet,
         createdBy: adminUser.id,
         updatedBy: adminUser.id,
       });
 
       const saved = (await this.userRepo.save(user)) as unknown as UserEntity;
+
+      // 8b. Deliver the new account's login ID + password (or set-password
+      // link) over whichever channels are available — see
+      // deliverNewAccountCredentials()'s own comment for why this never
+      // blocks/fails account creation.
+      await this.deliverNewAccountCredentials(saved, initialPasswordSet ? dto.password : null, setupToken);
 
       // 9. Rich Audit Response
       const auditInfo = {
@@ -370,11 +614,17 @@ export class UsersService {
         role: adminUser.roleType || 'Authorized User',
       };
 
+      // 🛡️ save() returns whatever was assigned before persisting, including
+      // select:false columns (that flag only hides them from find/findOne
+      // queries, not from an insert's own return value) — spreading `saved`
+      // directly would leak the bcrypt password hash and the setup-token's
+      // SHA-256 hash in the API response. Strip both explicitly.
+      const { password: _password, passwordSetupTokenHash: _tokenHash, ...safeSaved } = saved;
       return {
         success: true,
-        message: `User ${saved.firstName} successfully onboarded.`,
+        ...codedMessage('USERS.ONBOARDED', `User ${saved.firstName} successfully onboarded.`, { firstName: saved.firstName }),
         data: {
-          ...saved,
+          ...safeSaved,
           role: { name: targetRole.name, slug: targetRole.role },
           creator: auditInfo,
         },
@@ -382,7 +632,7 @@ export class UsersService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[CREATE_USER_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('User onboarding failed.');
+      throw new CodedInternalServerErrorException('USERS.ONBOARD_FAILED', 'User onboarding failed.');
     }
   }
 
@@ -414,28 +664,33 @@ export class UsersService {
     });
 
     if (!newRole) {
-      throw new NotFoundException(
+      throw new CodedNotFoundException(
+        'USERS.ROLE_ASSIGN_INVALID',
         `Role assignment failed: '${roleIdentifier}' is not a valid role.`,
+        { role: roleIdentifier },
       );
     }
     if (!newRole.isActive) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.ROLE_DISABLED',
         `Role '${newRole.name}' is disabled and cannot be assigned.`,
+        { role: newRole.name },
       );
     }
 
     // 4. 🛡️ HIERARCHY GUARD
-    // Prevent Bank Admins from assigning a Super Admin (or Support) role to anyone —
+    // Prevent Bank Admins from assigning a Platform Owner (or Support) role to anyone —
     // both are bankId-null platform identities, not org-chart roles a tenant grants.
     if (
-      (newRole.role === UserRole.SUPER_ADMIN ||
+      (newRole.role === UserRole.PLATFORM_OWNER ||
         newRole.role === UserRole.SUPPORT) &&
-      admin.role?.role !== UserRole.SUPER_ADMIN
+      admin.role?.role !== UserRole.PLATFORM_OWNER
     ) {
       this.logger.error(
         `[SECURITY_VIOLATION]: ${admin.email} attempted to assign ${newRole.role} role.`,
       );
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'USERS.CANNOT_ASSIGN_GLOBAL_ROLE',
         'Escalation Denied: You do not have the authority to assign a Global Role.',
       );
     }
@@ -458,24 +713,26 @@ export class UsersService {
 
     // 5. 🛡️ TENANT ISOLATION
     // Ensure Bank Admins only assign roles that belong to their bank (or Global roles)
-    if (admin.role?.role !== UserRole.SUPER_ADMIN) {
+    if (admin.role?.role !== UserRole.PLATFORM_OWNER) {
       if (newRole.bankId !== null && newRole.bankId !== admin.bankId) {
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'USERS.ROLE_BELONGS_TO_ANOTHER_BANK',
           'Access Denied: This role belongs to another institution.',
         );
       }
     }
 
-    // 5b. 🛡️ Last-Super-Admin invariant — only relevant when moving someone AWAY from Super Admin.
-    if (newRole.role !== UserRole.SUPER_ADMIN) {
-      await this.assertNotLastActiveSuperAdmin(targetUser, 'demote');
+    // 5b. 🛡️ Last-Platform-Owner invariant — only relevant when moving someone AWAY from Platform Owner.
+    if (newRole.role !== UserRole.PLATFORM_OWNER) {
+      await this.assertNotLastActivePlatformOwner(targetUser, 'demote');
     }
 
     // 5c. Auditor is branch-level by design (see RoleHierarchy.computeLevel) —
     // this method never touches branchId, so reassigning someone without one
     // to Auditor would otherwise silently create an invalid branch-less Auditor.
     if (newRole.role === UserRole.AUDITOR && !targetUser.branchId) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.AUDITOR_NEEDS_BRANCH_ASSIGN_FIRST',
         'Branch is mandatory for the Auditor role — assign a branch to this user first.',
       );
     }
@@ -501,7 +758,7 @@ export class UsersService {
 
       return {
         success: true,
-        message: `Role '${newRole.name}' assigned successfully to ${saved.firstName}.`,
+        ...codedMessage('USERS.ROLE_ASSIGNED', `Role '${newRole.name}' assigned successfully to ${saved.firstName}.`, { role: newRole.name, firstName: saved.firstName }),
         data: {
           staffId: saved.staffId,
           role: newRole.name,
@@ -510,7 +767,7 @@ export class UsersService {
       };
     } catch (error) {
       this.logger.error(`[ROLE_ASSIGN_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to update user role.');
+      throw new CodedInternalServerErrorException('USERS.ROLE_ASSIGN_FAILED', 'Failed to update user role.');
     }
   }
   /**
@@ -522,7 +779,8 @@ export class UsersService {
       // 🚀 2. THE FAIL-FAST GUARD
       // If the controller fails to pass a user, stop immediately.
       if (!requester) {
-        throw new UnauthorizedException(
+        throw new CodedUnauthorizedException(
+          'USERS.REQUESTER_CONTEXT_MISSING',
           'Access Denied: Requester context is missing.',
         );
       }
@@ -576,19 +834,37 @@ export class UsersService {
       // Now safe because we guaranteed 'requester' exists above
       if (!TenantScope.isPlatformUser(requester)) {
         if (!requester.bankId) {
-          throw new ForbiddenException(
+          throw new CodedForbiddenException(
+            'USERS.NOT_LINKED_TO_INSTITUTION',
             'Access Denied: Your account is not linked to an institution.',
           );
         }
         query.andWhere('user.bankId = :myBankId', {
           myBankId: requester.bankId,
         });
+      } else if (bankId && uuidRegex.test(bankId)) {
+        // A platform caller explicitly asking for one bank's staff — the
+        // tenant-scoped case, walled off the same as customers/loans/
+        // accounting; only an active support-access grant for THIS bank
+        // gets through.
+        TenantScope.assertPlatformResourceGrant(requester, bankId, 'users');
+      } else {
+        // No bankId requested — the platform-native case (Support Team
+        // screen, platform-owner accounts). Omitting the filter must NEVER
+        // mean "every bank's staff" — that's exactly the leak this closes
+        // (previously no WHERE clause ran here at all for a platform
+        // caller with no bankId param). See resolveGrantedBankScope()'s own
+        // doc comment for the same "omitting bankId ≠ everything" rule
+        // applied elsewhere.
+        query.andWhere('user.bankId IS NULL');
       }
 
       // 🛡️ 5. UUID VALIDATION
       if (branchId && !uuidRegex.test(branchId)) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.INVALID_BRANCH_UUID',
           `Invalid Format: '${branchId}' is not a valid Branch UUID.`,
+          { branchId },
         );
       }
 
@@ -603,14 +879,20 @@ export class UsersService {
         }
       }
 
-      // Platform-user "All Banks" filter narrowing the cross-bank list down to
-      // one institution — a no-op (or a harmless empty result) for a
-      // bank-scoped requester, since they're already locked onto their own
-      // bankId above.
+      // Applies the actual bankId narrowing — the grant check for a
+      // platform caller already ran above; for a bank-scoped requester
+      // this is a no-op (or a harmless empty result) since they're already
+      // locked onto their own bankId above.
       if (bankId && uuidRegex.test(bankId))
         query.andWhere('user.bankId = :bankId', { bankId });
 
-      if (branchId) query.andWhere('user.branchId = :branchId', { branchId });
+      // 🛡️ A branch-tier requester (L3/L4) is always forced onto their own
+      // branchId here, regardless of what the client sent (or omitted) —
+      // without this, a Branch Manager/Staff member calling this endpoint
+      // with no branchId param saw every OTHER branch's staff directory in
+      // the same bank, not just their own.
+      const resolvedBranchId = TenantScope.resolveBranchScope(requester, branchId);
+      if (resolvedBranchId) query.andWhere('user.branchId = :branchId', { branchId: resolvedBranchId });
       if (staffId)
         query.andWhere('user.staffId ILIKE :staffId', {
           staffId: `%${staffId}%`,
@@ -638,7 +920,7 @@ export class UsersService {
 
       return {
         success: true,
-        message: `Successfully retrieved ${total} user(s).`,
+        ...codedMessage('USERS.LIST_RETRIEVED', `Successfully retrieved ${total} user(s).`, { count: total }),
         meta: {
           total,
           limit,
@@ -654,7 +936,8 @@ export class UsersService {
       if (error instanceof HttpException) throw error;
 
       if (error?.code === '22P02') {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.INVALID_IDENTIFIER_FORMAT',
           'Database Error: One of the provided identifiers is in an invalid format.',
         );
       }
@@ -662,7 +945,7 @@ export class UsersService {
       this.logger.error(
         `[USER_FIND_ALL_ERROR]: ${getErrorMessage(error) || error}`,
       );
-      throw new InternalServerErrorException('Failed to retrieve user list.');
+      throw new CodedInternalServerErrorException('USERS.LIST_RETRIEVE_FAILED', 'Failed to retrieve user list.');
     }
   }
 
@@ -766,8 +1049,10 @@ export class UsersService {
       const user = await query.getOne();
 
       if (!user) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'USERS.PROFILE_NOT_FOUND',
           `User profile '${identifier}' could not be located.`,
+          { identifier },
         );
       }
 
@@ -786,6 +1071,12 @@ export class UsersService {
             user.branchId,
             'this user profile',
           );
+          // assertBranchAccess() fully bypasses for platform callers — this
+          // is the finer, dual-use-aware gate for the tenant-scoped case
+          // (see assertPlatformResourceGrant()'s own doc comment). A no-op
+          // for a bankId-null target (Support staff / other platform
+          // identities), which stays reachable exactly as before.
+          TenantScope.assertPlatformResourceGrant(requester, user.bankId, 'users');
         } catch (e) {
           this.logger.warn(
             `[SECURITY_VIOLATION]: ${requester.email} tried accessing out-of-scope user: ${identifier}`,
@@ -803,20 +1094,20 @@ export class UsersService {
 
       return {
         success: true,
-        message: 'User profile retrieved successfully.',
+        ...codedMessage('USERS.PROFILE_RETRIEVED', 'User profile retrieved successfully.'),
         data: user,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[USER_FETCH_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Error retrieving user details.');
+      throw new CodedInternalServerErrorException('USERS.FETCH_FAILED', 'Error retrieving user details.');
     }
   }
 
   /**
    * 🌳 SHOW HIERARCHY: "who reports to whom" for a given user, derived purely from
    * hierarchyLevel + bankId/branchId (no manual per-user manager assignment needed).
-   *  - L4 Branch Staff  -> reports to the branch's manager (BranchEntity.metadata.managerId
+   *  - L4 Branch Staff  -> reports to the branch's manager (BranchEntity.managerId
    *    if set, else any active L3 in that branch) -> that manager's bank's L2(s) -> L1(s).
    *  - L3 Branch Owner  -> reports to their bank's L2(s) -> L1(s). Direct reports: L4 staff in their branch.
    *  - L2 Bank Owner    -> reports to L1(s). Direct reports: L3 managers in their bank.
@@ -845,7 +1136,7 @@ export class UsersService {
         const branch = await this.branchRepo.findOne({
           where: { id: user.branchId },
         });
-        const managerId = (branch?.metadata as any)?.managerId;
+        const managerId = branch?.managerId;
         if (managerId) {
           const explicitBranchManager = await this.userRepo.findOne({
             where: { id: managerId, isActive: true },
@@ -983,7 +1274,7 @@ export class UsersService {
   async findBankUser(bankId: string, userId: string, currentUser: UserEntity) {
     try {
       // 🛡️ 1. IAM SECURITY: Cross-Tenant Validation
-      // Super Admins bypass this, but Bank Admins must match the target bankId
+      // Platform Owners bypass this, but Bank Admins must match the target bankId
       if (
         !TenantScope.isPlatformUser(currentUser) &&
         currentUser.bankId !== bankId
@@ -998,7 +1289,8 @@ export class UsersService {
           statusCode: 403,
           context: { attemptedBankId: bankId, targetUserId: userId },
         });
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'USERS.CANNOT_VIEW_OTHER_INSTITUTION',
           'Access Denied: You do not have permission to view users for this institution.',
         );
       }
@@ -1053,8 +1345,9 @@ export class UsersService {
 
       // 3. EXISTENCE CHECK
       if (!user) {
-        throw new NotFoundException(
-          `Administrator profile not found within this institution.`,
+        throw new CodedNotFoundException(
+          'USERS.ADMIN_PROFILE_NOT_FOUND',
+          'Administrator profile not found within this institution.',
         );
       }
 
@@ -1078,7 +1371,8 @@ export class UsersService {
         `[USER_VIEW_ERROR]: ${error instanceof Error ? error.message : 'Unknown Error'}`,
         error instanceof Error ? error.stack : undefined,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'USERS.PROFILE_FETCH_UNEXPECTED_ERROR',
         'An unexpected error occurred while retrieving the user profile.',
       );
     }
@@ -1145,7 +1439,7 @@ export class UsersService {
           'updater.lastName',
           'updater.roleType',
         ])
-        // L1 (Platform Owner / Super Admin) accounts always have bankId=null —
+        // L1 (Platform Owner / Platform Owner) accounts always have bankId=null —
         // they're never a member of any one tenant. A Bank Admin's mandatory
         // "Reports To" pick must be an L1, so an L1-scoped search deliberately
         // searches platform-wide instead of scoping to this bank; every other
@@ -1209,7 +1503,8 @@ export class UsersService {
       this.logger.error(
         `[FETCH_BANK_USERS_ERROR]: ${getErrorMessage(error) || error}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'USERS.BANK_USERS_FETCH_FAILED',
         'Failed to retrieve bank administrators.',
       );
     }
@@ -1249,7 +1544,8 @@ export class UsersService {
 
     if (reportsToUserId === undefined || reportsToUserId === null) {
       if (!isTopOfChart && context.subjectHierarchyLevel !== undefined) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.REPORTS_TO_REQUIRED',
           'Reports To is mandatory for this hierarchy level — select who this user reports to.',
         );
       }
@@ -1257,26 +1553,30 @@ export class UsersService {
     }
 
     if (context.selfId && reportsToUserId === context.selfId) {
-      throw new BadRequestException('A user cannot report to themself.');
+      throw new CodedBadRequestException('USERS.CANNOT_REPORT_TO_SELF', 'A user cannot report to themself.');
     }
 
     const candidate = await this.userRepo.findOne({
       where: { id: reportsToUserId },
     });
     if (!candidate || !candidate.isActive) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.MANAGER_INVALID_OR_INACTIVE',
         'The selected manager is invalid or inactive.',
       );
     }
 
     if (!candidate.isManager) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.MANAGER_NOT_FLAGGED',
         `${candidate.firstName} ${candidate.lastName} is not flagged as a manager — enable "Manager" on their profile first, or pick someone else.`,
+        { firstName: candidate.firstName, lastName: candidate.lastName },
       );
     }
 
     if (candidate.bankId !== null && candidate.bankId !== context.bankId) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'USERS.MANAGER_DIFFERENT_INSTITUTION',
         'The selected manager must belong to the same institution.',
       );
     }
@@ -1286,8 +1586,10 @@ export class UsersService {
         context.subjectHierarchyLevel,
       );
       if (requiredLevel && candidate.hierarchyLevel !== requiredLevel) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.MANAGER_WRONG_HIERARCHY_LEVEL',
           `The selected manager must be at hierarchy level ${requiredLevel} (one tier senior) — ${candidate.firstName} ${candidate.lastName} is at ${candidate.hierarchyLevel ?? 'an unset level'}.`,
+          { requiredLevel, firstName: candidate.firstName, lastName: candidate.lastName, actualLevel: candidate.hierarchyLevel ?? 'an unset level' },
         );
       }
     }
@@ -1297,7 +1599,8 @@ export class UsersService {
       let hops = 0;
       while (cursor && hops < 10) {
         if (cursor === context.selfId) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'USERS.REPORTING_CHAIN_LOOP',
             'This selection would create a reporting-chain loop.',
           );
         }
@@ -1355,8 +1658,10 @@ export class UsersService {
     );
 
     if (illegalChanges.length > 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.IMMUTABLE_FIELDS',
         `Security Violation: Immutable fields: ${illegalChanges.join(', ')}`,
+        { fields: illegalChanges.join(', ') },
       );
     }
 
@@ -1374,21 +1679,26 @@ export class UsersService {
       });
 
       if (!targetRole) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.ROLE_ID_NOT_AVAILABLE',
           `The role with ID '${dto.roleId}' is invalid or not available for this institution.`,
+          { roleId: dto.roleId },
         );
       }
       if (!targetRole.isActive) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.ROLE_DISABLED',
           `Role '${targetRole.name}' is disabled and cannot be assigned.`,
+          { role: targetRole.name },
         );
       }
       if (
-        (targetRole.role === UserRole.SUPER_ADMIN ||
+        (targetRole.role === UserRole.PLATFORM_OWNER ||
           targetRole.role === UserRole.SUPPORT) &&
-        requester.roleType !== UserRole.SUPER_ADMIN
+        requester.roleType !== UserRole.PLATFORM_OWNER
       ) {
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'USERS.CANNOT_ASSIGN_PLATFORM_ROLE',
           'Security Policy: You do not have clearance to assign Platform Owner or Support roles.',
         );
       }
@@ -1425,23 +1735,28 @@ export class UsersService {
       });
 
       if (!targetRole) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.ROLE_SLUG_NOT_AVAILABLE',
           `The role '${sanitizedSlug}' is invalid or not available for this institution.`,
+          { role: sanitizedSlug },
         );
       }
       if (!targetRole.isActive) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'USERS.ROLE_DISABLED',
           `Role '${targetRole.name}' is disabled and cannot be assigned.`,
+          { role: targetRole.name },
         );
       }
 
-      // Prevent Bank Admins from turning themselves or others into Super Admins
+      // Prevent Bank Admins from turning themselves or others into Platform Owners
       if (
-        (targetRole.role === UserRole.SUPER_ADMIN ||
+        (targetRole.role === UserRole.PLATFORM_OWNER ||
           targetRole.role === UserRole.SUPPORT) &&
-        requester.roleType !== UserRole.SUPER_ADMIN
+        requester.roleType !== UserRole.PLATFORM_OWNER
       ) {
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'USERS.CANNOT_ASSIGN_PLATFORM_ROLE',
           'Security Policy: You do not have clearance to assign Platform Owner or Support roles.',
         );
       }
@@ -1473,14 +1788,24 @@ export class UsersService {
         where: { id: dto.branchId, bankId: user.bankId ?? undefined },
       });
       if (!branch) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'USERS.BRANCH_NOT_FOUND',
           'Selected branch was not found for this bank.',
         );
       }
-      if (!branch.isActive) {
-        throw new BadRequestException(
+      // Same never-activated-vs-suspended distinction as createUser() above.
+      if (!branch.isActive && branch.activatedAt) {
+        throw new CodedBadRequestException(
+          'USERS.ASSIGN_BRANCH_SUSPENDED',
           `Cannot assign this user to suspended branch '${branch.name}'.`,
+          { name: branch.name },
         );
+      }
+      // Same bank-operational extension as createUser() above.
+      if (branch.activatedAt && user.bankId) {
+        const bankResult = await this.bankService.findOne(user.bankId);
+        const bank = bankResult?.data;
+        if (bank) BankDeployment.assertBranchOperational(bank, branch);
       }
     }
 
@@ -1490,7 +1815,8 @@ export class UsersService {
     const finalBranchId =
       dto.branchId !== undefined ? dto.branchId : user.branchId;
     if (finalRoleType === UserRole.AUDITOR && !finalBranchId) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.AUDITOR_NEEDS_BRANCH',
         'Branch is mandatory for the Auditor role.',
       );
     }
@@ -1586,13 +1912,13 @@ export class UsersService {
 
       return {
         success: true,
-        message: 'User profile updated successfully.',
+        ...codedMessage('USERS.PROFILE_UPDATED', 'User profile updated successfully.'),
         data: publicProfile,
       };
     } catch (error) {
       // NOTE: use your getErrorMessage utility if you have it imported!
       this.logger.error(`[UPDATE_ERROR]: ${getErrorMessage(error) || error}`);
-      throw new InternalServerErrorException('Failed to update user profile.');
+      throw new CodedInternalServerErrorException('USERS.PROFILE_UPDATE_FAILED', 'Failed to update user profile.');
     }
   }
 
@@ -1607,7 +1933,7 @@ export class UsersService {
     });
 
     if (!targetUser) {
-      throw new NotFoundException('User not found in the system.');
+      throw new CodedNotFoundException('USERS.NOT_FOUND', 'User not found in the system.');
     }
 
     // 2. 🛡️ Tenant Isolation Security Check
@@ -1620,6 +1946,7 @@ export class UsersService {
         targetUser.branchId,
         'users outside your own scope',
       );
+      TenantScope.assertPlatformResourceGrant(requester, targetUser.bankId, 'users');
     } catch (e) {
       this.logSecurityEvent({
         message: `Tenant bypass attempt: user tried to delete a user outside their own scope.`,
@@ -1633,30 +1960,32 @@ export class UsersService {
 
     // 3. 🛡️ Prevent Self-Deletion
     if (targetUser.id === requester.id) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.CANNOT_DELETE_SELF',
         'You cannot delete your own active session. Ask another administrator to remove your account.',
       );
     }
 
     // 4. 🛡️ Privilege Guard
-    // Prevent Bank Admins from deleting Super Admins or Support staff — both
+    // Prevent Bank Admins from deleting Platform Owners or Support staff — both
     // are bankId-null platform identities that assertBranchAccess above would
     // otherwise let anyone reach (a null targetBankId is treated as
     // unrestricted "global" data by design, which is correct for reference
     // data but not for another platform account).
     if (
-      (targetUser.roleType === UserRole.SUPER_ADMIN ||
+      (targetUser.roleType === UserRole.PLATFORM_OWNER ||
         targetUser.roleType === UserRole.SUPPORT) &&
-      requester.roleType !== UserRole.SUPER_ADMIN
+      requester.roleType !== UserRole.PLATFORM_OWNER
     ) {
       this.logSecurityEvent({
-        message: `Privilege escalation attempt: non-Super-Admin tried to delete a Platform Owner or Support account.`,
+        message: `Privilege escalation attempt: non-Platform-Owner tried to delete a Platform Owner or Support account.`,
         operation: 'UsersService.remove',
         requester,
         statusCode: 403,
         context: { targetUserId: targetUser.id, targetRoleType: targetUser.roleType },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'USERS.CANNOT_DELETE_PLATFORM_ACCOUNT',
         'Security Policy: You do not have clearance to delete Platform Owner or Support accounts.',
       );
     }
@@ -1672,8 +2001,8 @@ export class UsersService {
       );
     }
 
-    // 4a. 🛡️ Last-Super-Admin invariant — never let the platform end up with zero.
-    await this.assertNotLastActiveSuperAdmin(targetUser, 'delete');
+    // 4a. 🛡️ Last-Platform-Owner invariant — never let the platform end up with zero.
+    await this.assertNotLastActivePlatformOwner(targetUser, 'delete');
 
     // 4b. 🛡️ Loan-approver check — LoanApprovalLimitEntity.approverId has no
     // onDelete override (default RESTRICT), so deleting a user configured as
@@ -1682,8 +2011,10 @@ export class UsersService {
       where: { approverId: targetUser.id },
     });
     if (approvalLimitCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'USERS.IS_LOAN_APPROVER',
         `Cannot delete this user — they are configured as a loan approver for ${approvalLimitCount} branch(es). Remove them from Loan Approval Limits first.`,
+        { count: approvalLimitCount },
       );
     }
 
@@ -1706,13 +2037,14 @@ export class UsersService {
 
       return {
         success: true,
-        message: 'User successfully deleted.',
+        ...codedMessage('USERS.DELETED', 'User successfully deleted.'),
       };
     } catch (error) {
       this.logger.error(
         `[DELETE_USER_ERROR]: ${getErrorMessage(error) || error}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'USERS.DELETE_FAILED',
         'Failed to delete user due to a system error.',
       );
     }
@@ -1730,7 +2062,7 @@ export class UsersService {
     });
 
     if (!targetUser) {
-      throw new NotFoundException('User account not found.');
+      throw new CodedNotFoundException('USERS.NOT_FOUND_ACCOUNT', 'User account not found.');
     }
 
     // Branch-level, not just bank-level — see findOne()'s identical fix above
@@ -1741,19 +2073,22 @@ export class UsersService {
       targetUser.branchId,
       'password resets outside your own scope',
     );
+    TenantScope.assertPlatformResourceGrant(requester, targetUser.bankId, 'users');
 
     if (targetUser.id === requester.id) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.CANNOT_RESET_OWN_PASSWORD',
         'You cannot reset your own password using this flow.',
       );
     }
 
     if (
-      (targetUser.roleType === UserRole.SUPER_ADMIN ||
+      (targetUser.roleType === UserRole.PLATFORM_OWNER ||
         targetUser.roleType === UserRole.SUPPORT) &&
-      requester.roleType !== UserRole.SUPER_ADMIN
+      requester.roleType !== UserRole.PLATFORM_OWNER
     ) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'USERS.CANNOT_RESET_PLATFORM_PASSWORD',
         'Security Policy: You do not have clearance to reset Platform Owner or Support passwords.',
       );
     }
@@ -1781,6 +2116,13 @@ export class UsersService {
     targetUser.isLocked = false;
     targetUser.failedLoginAttempts = 0;
     targetUser.mustChangePassword = true;
+    // Doubles as the recovery path for a lost/expired set-your-password
+    // invite link (see UserEntity.initialPasswordSet's doc comment) — an
+    // admin issuing a fresh password unblocks login the same way it always
+    // has, no separate "resend invite" feature needed.
+    targetUser.initialPasswordSet = true;
+    targetUser.passwordSetupTokenHash = null;
+    targetUser.passwordSetupTokenExpiresAt = null;
 
     await this.userRepo.save(targetUser);
     await this.auditService.createLog(
@@ -1792,11 +2134,62 @@ export class UsersService {
       ua,
     );
 
+    // 🛡️ A platform-scoped requester (no bankId/branchId) resetting a
+    // tenant user's password must NEVER receive the plaintext value —
+    // returning it here would let a Platform Owner mint a working credential
+    // for any Bank Admin and log in as them, silently defeating every RBAC
+    // restriction on tenant data regardless of what the permission matrix
+    // says. Mail it to the account owner instead; the caller only learns
+    // that a reset happened, never the value itself. Bank/branch-tier
+    // requesters (handing a temp password to a colleague they already
+    // outrank and share a tenant with) are unaffected and keep the
+    // existing in-response behavior.
+    if (TenantScope.isPlatformUser(requester) && targetUser.bankId) {
+      const delivered = targetUser.email
+        ? await this.mailService.send(
+            targetUser.email,
+            'Your Banking OS password has been reset',
+            `A platform administrator reset your account password.\n\n` +
+              `Temporary password: ${temporaryPassword}\n\n` +
+              `You will be required to change this password on your next login.`,
+          )
+        : false;
+      if (!delivered) {
+        this.systemLogging
+          .logError({
+            message: `Password reset for ${targetUser.email} by platform requester ${requester.email} — could not deliver temporary password by email (mail not configured or send failed). Value was NOT returned to the requester.`,
+            severity: 'WARNING',
+            category: 'SYSTEM',
+            operation: 'UsersService.resetPasswordForUser',
+            userId: targetUser.id,
+            bankId: targetUser.bankId,
+          })
+          .catch(() => undefined);
+      }
+      const [emailedCode, emailedFallback] = wasLocked
+        ? ['USERS.PASSWORD_RESET_UNLOCKED_EMAILED', 'Account unlocked; a new temporary password was generated and emailed to the account owner.']
+        : delivered
+          ? ['USERS.PASSWORD_RESET_EMAILED', 'Temporary password generated and emailed to the account owner.']
+          : ['USERS.PASSWORD_RESET_EMAIL_UNCONFIRMED', 'Temporary password generated, but delivery could not be confirmed — see System Logs.'];
+      return {
+        success: true,
+        ...codedMessage(emailedCode, emailedFallback),
+        data: {
+          userId: targetUser.id,
+          username: targetUser.username,
+          wasLocked,
+          delivered,
+          sentTo: targetUser.email ? this.maskEmail(targetUser.email) : null,
+        },
+      };
+    }
+
+    const [resetCode, resetFallback] = wasLocked
+      ? ['USERS.PASSWORD_RESET_UNLOCKED', 'Account unlocked and a new temporary password was generated.']
+      : ['USERS.PASSWORD_RESET_GENERATED', 'Temporary password generated successfully.'];
     return {
       success: true,
-      message: wasLocked
-        ? 'Account unlocked and a new temporary password was generated.'
-        : 'Temporary password generated successfully.',
+      ...codedMessage(resetCode, resetFallback),
       data: {
         userId: targetUser.id,
         temporaryPassword,
@@ -1804,6 +2197,15 @@ export class UsersService {
         wasLocked,
       },
     };
+  }
+
+  /** user@example.com -> us***@example.com — enough for the requester to
+   * recognize the target account without exposing the full address. */
+  private maskEmail(email: string): string {
+    const [local, domain] = email.split('@');
+    if (!domain) return email;
+    const visible = local.slice(0, Math.min(2, local.length));
+    return `${visible}${'*'.repeat(Math.max(local.length - visible.length, 3))}@${domain}`;
   }
 
   private generateTemporaryPassword(): string {
@@ -1841,7 +2243,7 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User account not found.');
+      throw new CodedNotFoundException('USERS.NOT_FOUND_ACCOUNT', 'User account not found.');
     }
 
     const isPasswordValid = await bcrypt.compare(
@@ -1856,7 +2258,7 @@ export class UsersService {
         ip,
         ua,
       );
-      throw new BadRequestException('Incorrect current password.');
+      throw new CodedBadRequestException('USERS.INCORRECT_CURRENT_PASSWORD', 'Incorrect current password.');
     }
 
     const hashedNewPassword = await bcrypt.hash(newPassword, 10);
@@ -1874,7 +2276,7 @@ export class UsersService {
       ua,
     );
 
-    return { message: 'Password updated successfully.' };
+    return codedMessage('USERS.PASSWORD_UPDATED', 'Password updated successfully.');
   }
 
   /**
@@ -1917,7 +2319,8 @@ export class UsersService {
       );
 
       // In production, we throw a generic error to the controller to avoid leaking DB details
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'AUTH.LOGIN_LOOKUP_FAILED',
         'An error occurred while processing your login. Please try again later.',
       );
     }
@@ -1955,7 +2358,7 @@ export class UsersService {
         error instanceof Error ? getErrorMessage(error) : String(error);
       const errorStack = error instanceof Error ? error.stack : undefined;
       this.logger.error(`[USER_FETCH_ERROR]: ${errorMessage}`, errorStack);
-      throw new InternalServerErrorException('An error occurred during login.');
+      throw new CodedInternalServerErrorException('AUTH.LOGIN_LOOKUP_FAILED', 'An error occurred during login.');
     }
   }
 
@@ -1972,26 +2375,28 @@ export class UsersService {
     // 2. 🛡️ SELF-DEACTIVATION GUARD
     // Prevents an Admin from accidentally disabling their own access.
     if (user.id === requester.id && !isActive) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'USERS.CANNOT_DEACTIVATE_SELF',
         'Security Policy: You cannot deactivate your own account. Please contact another administrator.',
       );
     }
 
-    // 3. 🛡️ SUPER ADMIN / SUPPORT PROTECTION
-    // Prevent Bank Admins from (de)activating a Super Admin or Support account.
+    // 3. 🛡️ PLATFORM OWNER / SUPPORT PROTECTION
+    // Prevent Bank Admins from (de)activating a Platform Owner or Support account.
     if (
-      (user.roleType === UserRole.SUPER_ADMIN ||
+      (user.roleType === UserRole.PLATFORM_OWNER ||
         user.roleType === UserRole.SUPPORT) &&
-      requester.role?.role !== UserRole.SUPER_ADMIN
+      requester.role?.role !== UserRole.PLATFORM_OWNER
     ) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'USERS.CANNOT_SUSPEND_PLATFORM_ACCOUNT',
         'Access Denied: You do not have authority to suspend a Platform Owner or Support account.',
       );
     }
 
-    // 3b. 🛡️ Last-Super-Admin invariant — only relevant when deactivating.
+    // 3b. 🛡️ Last-Platform-Owner invariant — only relevant when deactivating.
     if (!isActive) {
-      await this.assertNotLastActiveSuperAdmin(user, 'deactivate');
+      await this.assertNotLastActivePlatformOwner(user, 'deactivate');
     }
 
     // 3c. 🛡️ RANK GUARD: only change status for strictly lower-ranked users —
@@ -2018,7 +2423,10 @@ export class UsersService {
 
       return {
         success: true,
-        message: `User account has been ${isActive ? 'activated' : 'suspended'} successfully.`,
+        ...codedMessage(
+          isActive ? 'USERS.STATUS_ACTIVATED' : 'USERS.STATUS_SUSPENDED',
+          `User account has been ${isActive ? 'activated' : 'suspended'} successfully.`,
+        ),
         data: {
           id: saved.id,
           staffId: saved.staffId,
@@ -2027,7 +2435,7 @@ export class UsersService {
       };
     } catch (error) {
       this.logger.error(`[STATUS_TOGGLE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to update user status.');
+      throw new CodedInternalServerErrorException('USERS.STATUS_UPDATE_FAILED', 'Failed to update user status.');
     }
   }
   // ==========================================================================
@@ -2100,7 +2508,8 @@ export class UsersService {
       this.logger.error(
         `[FIND_USER_ERROR]: Failed to query user by identifier '${identifier}'. Details: ${errorMessage}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'AUTH.CREDENTIAL_LOOKUP_FAILED',
         'A database error occurred while verifying user credentials.',
       );
     }
@@ -2191,7 +2600,8 @@ export class UsersService {
       this.logger.error(
         `[FETCH_BRANCH_STAFF_ERROR]: ${getErrorMessage(error) || error}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'USERS.BRANCH_STAFF_FETCH_FAILED',
         'Failed to retrieve branch personnel.',
       );
     }

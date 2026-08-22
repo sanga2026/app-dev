@@ -132,6 +132,13 @@ export class CustomerEntity extends BaseBankingEntity {
   })
   marriageDate: Date;
 
+  // Platform-managed reference list (ReferenceListKey.OCCUPATION) — same
+  // shape/reasoning as gender/maritalStatus above, not a bank custom field:
+  // it's a universal KYC attribute every bank needs, not something that
+  // should vary in meaning per institution.
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  occupation: string | null;
+
   @Column({ type: 'varchar', length: 50, default: 'PUBLIC' })
   customerCategory: string;
 

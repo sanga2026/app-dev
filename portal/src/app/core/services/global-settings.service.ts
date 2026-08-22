@@ -42,7 +42,7 @@ export class GlobalSettingsService {
   /**
    * The platform-wide default page size for every paginated list/table in
    * the app. Reading this instead of a hardcoded 10/20/25 literal means a
-   * Super Admin can change it once here and have it apply everywhere a list
+   * Platform Owner can change it once here and have it apply everywhere a list
    * is fetched, without redeploying. Falls back to 20 (the most common prior
    * hardcoded value) if never configured.
    */
@@ -54,7 +54,7 @@ export class GlobalSettingsService {
   /**
    * Per-table override of the platform default above — e.g. a Transactions
    * feed might warrant more rows per scroll than a Roles list. Reads from
-   * the TABLE_PAGE_SIZES setting (a Super-Admin-editable {tableKey: number}
+   * the TABLE_PAGE_SIZES setting (a Platform-Owner-editable {tableKey: number}
    * map), falling back to getDefaultPageSize() for any table that's never
    * been individually overridden. `tableKey` matches Platform Settings'
    * per-table page-size fields (e.g. 'transactions', 'tickets').
@@ -81,7 +81,7 @@ export class GlobalSettingsService {
   }
 
   /**
-   * 🛡️ Force Refresh: Call this after a Super Admin updates a setting.
+   * 🛡️ Force Refresh: Call this after a Platform Owner updates a setting.
    */
   refreshSettings(): void {
     this.loadSettings().subscribe();

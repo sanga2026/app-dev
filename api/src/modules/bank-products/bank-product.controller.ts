@@ -13,8 +13,8 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
-  BadRequestException,
 } from '@nestjs/common';
+import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -109,7 +109,7 @@ export class BankProductController {
       'bank products for this institution',
     );
     if (Object.keys(dto).length === 0)
-      throw new BadRequestException('Request body empty.');
+      throw new CodedBadRequestException('BANK_PRODUCTS.REQUEST_BODY_EMPTY', 'Request body empty.');
     return await this.bankProductService.updateProduct(productId, dto, user);
   }
 

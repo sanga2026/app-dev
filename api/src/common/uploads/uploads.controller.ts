@@ -5,8 +5,8 @@ import {
   UseGuards,
   UseInterceptors,
   UploadedFile,
-  BadRequestException,
 } from '@nestjs/common';
+import { CodedBadRequestException } from '../utils/coded-exception.util';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
@@ -55,7 +55,7 @@ export class UploadsController {
     @UploadedFile() file: Express.Multer.File,
     @CurrentUser() user: UserEntity,
   ) {
-    if (!file) throw new BadRequestException('No file was uploaded.');
+    if (!file) throw new CodedBadRequestException('UPLOADS.NO_FILE_UPLOADED', 'No file was uploaded.');
     assertWithinUploadLimit(
       file,
       await resolveMaxUploadBytes(this.globalSettings),

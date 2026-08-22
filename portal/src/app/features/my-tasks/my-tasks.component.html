@@ -24,7 +24,9 @@
         <i class="pi pi-times-circle text-xs"></i> {{ 'MY_TASKS.TABS.REJECTED' | translate }}
       </button>
     </div>
-    <div class="relative flex-1 w-full">
+    <app-button *ngIf="hasActiveFilters()" [label]="'COMMON.ACTIONS.CLEAR_FILTERS' | translate" icon="pi-filter-slash"
+                variant="ghost" size="sm" customClass="shrink-0" (onClick)="clearFilters()"></app-button>
+    <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" [(ngModel)]="searchInput" (ngModelChange)="onSearch($event)"
              [placeholder]="'MY_TASKS.SEARCH_PLACEHOLDER' | translate"
@@ -33,8 +35,6 @@
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
                     outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
     </div>
-    <app-button *ngIf="hasActiveFilters()" [label]="'COMMON.ACTIONS.CLEAR_FILTERS' | translate" icon="pi-filter-slash"
-                variant="ghost" size="sm" customClass="shrink-0" (onClick)="clearFilters()"></app-button>
   </div>
 
   <!-- Loading -->
@@ -56,7 +56,7 @@
         <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
           {{ 'MY_TASKS.TABS.' + activeTab | translate }}
         </span>
-        <app-record-count [loaded]="merged.length" [total]="combinedTotal"></app-record-count>
+        <app-record-count [loaded]="merged.length" [total]="combinedTotal" (refresh)="fetchTasks(false)" [refreshing]="isLoading"></app-record-count>
       </div>
 
       <ng-container *ngIf="merged.length > 0; else listEmpty">

@@ -1,10 +1,10 @@
+import { Injectable } from '@nestjs/common';
 import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  ForbiddenException,
-  BadRequestException,
-} from '@nestjs/common';
+  CodedNotFoundException,
+  CodedConflictException,
+  CodedForbiddenException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -17,6 +17,7 @@ import { BankEntity } from '../banks/entities/bank.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { PlatformLanguageService } from '../platform-languages/platform-language.service';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import {
   CreateReferenceListEntryDto,
   UpdateReferenceListEntryDto,
@@ -43,6 +44,7 @@ const USAGE_CHECKS: Record<
     column: 'maritalStatus',
   },
   [ReferenceListKey.BRANCH_TYPE]: { repoKey: 'branch', column: 'branchType' },
+  [ReferenceListKey.OCCUPATION]: { repoKey: 'customer', column: 'occupation' },
 };
 
 @Injectable()
@@ -72,8 +74,10 @@ export class ReferenceListService {
     const def = await this.platformLanguageService.getDefault();
     const label = labels?.[def.code]?.trim();
     if (!label) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'REFERENCE_DATA.DEFAULT_LANGUAGE_LABEL_REQUIRED',
         `A label for the platform's default language (${def.name}) is required.`,
+        { name: def.name },
       );
     }
   }
@@ -114,8 +118,10 @@ export class ReferenceListService {
       where: { listKey: dto.listKey, value: dto.value },
     });
     if (existing) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'REFERENCE_DATA.VALUE_ALREADY_EXISTS',
         `'${dto.value}' already exists in ${dto.listKey}.`,
+        { value: dto.value, listKey: dto.listKey },
       );
     }
     await this.assertHasDefaultLanguageLabel(dto.labels);
@@ -139,15 +145,17 @@ export class ReferenceListService {
     user: UserEntity,
   ): Promise<ReferenceListEntryEntity> {
     const entry = await this.repo.findOne({ where: { id } });
-    if (!entry) throw new NotFoundException('Reference list entry not found.');
+    if (!entry) throw new CodedNotFoundException('REFERENCE_DATA.ENTRY_NOT_FOUND', 'Reference list entry not found.');
 
     const lockedFields = (['listKey', 'value'] as const).filter(
       (field) =>
         (dto as any)[field] !== undefined && (dto as any)[field] !== entry[field],
     );
     if (lockedFields.length > 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'REFERENCE_DATA.IMMUTABLE_FIELDS',
         `Security Policy: Permanent operational keys (${lockedFields.join(', ')}) cannot be altered.`,
+        { fields: lockedFields.join(', ') },
       );
     }
 
@@ -178,16 +186,18 @@ export class ReferenceListService {
     user: UserEntity,
   ): Promise<ReferenceListEntryEntity> {
     const entry = await this.repo.findOne({ where: { id } });
-    if (!entry) throw new NotFoundException('Reference list entry not found.');
+    if (!entry) throw new CodedNotFoundException('REFERENCE_DATA.ENTRY_NOT_FOUND', 'Reference list entry not found.');
 
     const def = await this.platformLanguageService.getDefault();
     if (code === def.code) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'REFERENCE_DATA.CANNOT_REMOVE_DEFAULT_LANGUAGE',
         `Cannot remove the platform's default language (${def.name}) — every entry must keep at least this one label.`,
+        { name: def.name },
       );
     }
     if (!(code in entry.labels)) {
-      throw new NotFoundException(`This entry has no label for language '${code}'.`);
+      throw new CodedNotFoundException('REFERENCE_DATA.LABEL_NOT_FOUND_FOR_LANGUAGE', `This entry has no label for language '${code}'.`, { code });
     }
 
     const { [code]: _removed, ...remaining } = entry.labels;
@@ -202,7 +212,7 @@ export class ReferenceListService {
     user: UserEntity,
   ): Promise<ReferenceListEntryEntity> {
     const entry = await this.repo.findOne({ where: { id } });
-    if (!entry) throw new NotFoundException('Reference list entry not found.');
+    if (!entry) throw new CodedNotFoundException('REFERENCE_DATA.ENTRY_NOT_FOUND', 'Reference list entry not found.');
     entry.isActive = isActive;
     entry.updatedBy = user.id;
     return this.repo.save(entry);
@@ -210,22 +220,26 @@ export class ReferenceListService {
 
   async remove(id: string): Promise<{ success: true; message: string }> {
     const entry = await this.repo.findOne({ where: { id } });
-    if (!entry) throw new NotFoundException('Reference list entry not found.');
+    if (!entry) throw new CodedNotFoundException('REFERENCE_DATA.ENTRY_NOT_FOUND', 'Reference list entry not found.');
 
     if (entry.isProtected) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'REFERENCE_DATA.PROTECTED_VALUE_UNDELETABLE',
         `'${this.defaultLabel(entry)}' is a protected value the platform relies on and cannot be deleted. Deactivate it instead if it shouldn't be offered anymore.`,
+        { label: this.defaultLabel(entry) },
       );
     }
 
     const usageCount = await this.countUsage(entry.listKey, entry.value);
     if (usageCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'REFERENCE_DATA.IN_USE',
         `Cannot delete '${this.defaultLabel(entry)}' — ${usageCount} existing record(s) still use it. Deactivate it instead if it shouldn't be offered for NEW records anymore.`,
+        { label: this.defaultLabel(entry), count: usageCount },
       );
     }
 
     await this.repo.remove(entry);
-    return { success: true, message: `'${this.defaultLabel(entry)}' deleted.` };
+    return { success: true, ...codedMessage('REFERENCE_DATA.DELETED', `'${this.defaultLabel(entry)}' deleted.`, { label: this.defaultLabel(entry) }) };
   }
 }

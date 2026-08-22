@@ -16,7 +16,7 @@ import {
 // type character varying(10)" 500 instead of a clean 400.
 export class CreateNumberRangeDto {
   // Resolved server-side from the caller's own bankId when omitted — see
-  // NumberRangeController.create(). Only a Super Admin may set this
+  // NumberRangeController.create(). Only a Platform Owner may set this
   // explicitly to target a different bank.
   @IsOptional()
   @IsUUID('4')

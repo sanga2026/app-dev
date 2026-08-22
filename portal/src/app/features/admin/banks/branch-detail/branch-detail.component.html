@@ -11,11 +11,10 @@
      class="mx-auto stagger"
      [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] space-y-4' : 'max-w-[1600px] space-y-6'">
 
-  <app-back-button [fallback]="['/banks', bankId]"></app-back-button>
-
   <!-- Branch header card -->
   <div class="card animate-fade-in-up"
        [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
+    <app-back-button [fallback]="['/banks', bankId]" class="block mb-3"></app-back-button>
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
 
       <!-- Left: avatar + info -->
@@ -30,9 +29,10 @@
                 [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">
               {{ branch.name }}
             </h1>
-            <span class="badge badge-blue">{{ getTierLabel(branch.metadata?.tier || 'URBAN') | translate }}</span>
-            <span class="badge" [class.badge-green]="branch.isActive" [class.badge-red]="!branch.isActive">
-              {{ (branch.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}
+            <span class="badge badge-blue">{{ getTierLabel(branch.tier || 'URBAN') | translate }}</span>
+            <span class="badge" [class.badge-green]="activationState === 'ACTIVE'"
+                  [class.badge-amber]="activationState === 'SUSPENDED'" [class.badge-red]="activationState === 'PENDING'">
+              {{ ('BRANCH_DETAIL.HEADER.STATE_' + activationState) | translate }}
             </span>
           </div>
           <div class="flex items-center gap-4 mt-1.5 flex-wrap">
@@ -52,14 +52,91 @@
               </span>
               <app-copy-button [value]="branch.branchCode" label="Code"></app-copy-button>
             </div>
-            <div *ngIf="branch.metadata?.managerName" class="flex items-center gap-1.5">
+            <div *ngIf="branch.managerName" class="flex items-center gap-1.5">
               <i class="pi pi-user text-[10px] text-slate-400"></i>
-              <span class="text-xs text-slate-500 dark:text-slate-400">{{ branch.metadata.managerName }}</span>
+              <span class="text-xs text-slate-500 dark:text-slate-400">{{ branch.managerName }}</span>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- Right: Undeploy/Resume action — bank-tier-or-platform, mirrors
+           BankDetailComponent's Undeploy button placement exactly. Activate
+           itself lives on the readiness banner below (only relevant while
+           PENDING); this slot only ever shows once a branch has already
+           been activated at least once. -->
+      <ng-container *ngIf="canManage() && activationState === 'ACTIVE'">
+        <app-button [label]="'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOY_BTN' | translate" icon="pi-pause-circle" variant="secondary" size="sm"
+                    customClass="shrink-0" (onClick)="requestUndeploy()"></app-button>
+      </ng-container>
+      <ng-container *ngIf="canManage() && activationState === 'SUSPENDED'">
+        <app-button [label]="'BRANCH_DETAIL.SUBSCRIPTION.RESUME_BTN' | translate" icon="pi-play-circle" variant="primary" size="sm"
+                    customClass="shrink-0" (onClick)="requestResume()"></app-button>
+      </ng-container>
+
+    </div>
+  </div>
+
+  <!-- Readiness Banner — the branch-level counterpart to BankDetailComponent's
+       own Deploy Gate Banner, placed and behaving identically: always visible
+       above the tab strip (not tucked inside a tab), shown only while the
+       branch hasn't yet cleared its checklist. Once activated, this
+       disappears for good — exactly like the bank's own banner — since the
+       checklist items themselves stop being meaningful after that point;
+       ongoing suspend/resume is a separate reversible concern handled by the
+       header action above. -->
+  <div *ngIf="activationState === 'PENDING'"
+       class="card border border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10"
+       [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+        <i class="pi pi-exclamation-triangle text-amber-600 dark:text-amber-400 text-sm"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="font-semibold text-slate-900 dark:text-white text-sm">{{ 'BRANCH_DETAIL.HEADER.BANNER_TITLE' | translate }}</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'BRANCH_DETAIL.HEADER.BANNER_SUBTITLE' | translate }}</p>
+
+        <ul *ngIf="deployChecklist" class="mt-3 space-y-1.5">
+          <li *ngFor="let item of deployChecklist.checklist" class="flex items-start gap-2 text-xs">
+            <i class="pi text-[11px] mt-0.5 shrink-0"
+               [class.pi-check-circle]="item.passed" [class.text-emerald-500]="item.passed"
+               [class.pi-times-circle]="!item.passed" [class.text-red-400]="!item.passed"></i>
+            <span>
+              <span class="font-semibold text-slate-700 dark:text-slate-300">{{ checklistLabel(item.key) }}</span>
+              <span class="text-slate-500 dark:text-slate-400"> — {{ checklistDetail(item) }}</span>
+              <button *ngIf="item.key === 'SUBSCRIPTION_DEPOSIT' && !item.passed" type="button" (click)="setTab('subscription')"
+                      class="text-primary-600 dark:text-primary-400 font-semibold hover:underline ml-1">
+                {{ 'BRANCH_DETAIL.HEADER.GO_TO_SUBSCRIPTION' | translate }}
+              </button>
+              <button *ngIf="!item.passed && isBankAdminActionable(item.key) && (item.key === 'BANK_PRODUCTS' || item.key === 'BANK_NUMBER_RANGES')"
+                      type="button" (click)="goToChecklistItem(item.key)"
+                      class="text-primary-600 dark:text-primary-400 font-semibold hover:underline ml-1">
+                {{ 'DASHBOARD.SETUP_CHECKLIST.GO_FIX' | translate }} →
+              </button>
+              <span *ngIf="!item.passed && !isBankAdminActionable(item.key)" class="text-slate-400 dark:text-slate-500 italic ml-1">
+                {{ 'DASHBOARD.SETUP_CHECKLIST.PLATFORM_ACTION_NOTE' | translate }}
+              </span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="flex items-center gap-2 mt-4">
+          <app-button [label]="'BANK_DETAIL.DEPLOY.CHECK_BTN' | translate" icon="pi-refresh" variant="secondary" size="sm"
+                      [loading]="isLoadingChecklist" [disabled]="isLoadingChecklist" (onClick)="fetchChecklist()"></app-button>
+          <ng-container *ngIf="canManage()">
+            <span [pTooltip]="deployChecklist && !deployChecklist.ready ? ('BANK_DETAIL.DEPLOY.NOT_READY' | translate) : ''">
+              <app-button [label]="(isDeploying ? 'BANK_DETAIL.DEPLOY.DEPLOYING' : 'BRANCH_DETAIL.SUBSCRIPTION.ACTIVATE_BTN') | translate"
+                          icon="pi-bolt" variant="primary" size="sm"
+                          [loading]="isDeploying" [disabled]="isDeploying || !!(deployChecklist && !deployChecklist.ready)"
+                          (onClick)="activateBranch()"></app-button>
+            </span>
+          </ng-container>
+          <p *ngIf="!canManage()" class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <i class="pi pi-info-circle text-[11px]"></i>
+            {{ 'BRANCH_DETAIL.HEADER.MANAGE_ONLY_NOTE' | translate }}
+          </p>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -90,71 +167,100 @@
   <div class="card animate-fade-in-up"
        [ngClass]="currentLayout === 'compact' ? 'min-h-[500px] p-5' : 'min-h-[600px] p-6'">
 
+    <!-- No inner *appHasPermission gate on any of these (removed) — see
+         BankDetailComponent's identical fix/comment: that directive only
+         ever consults the static role matrix, never an active support-
+         access grant, so it silently re-blocked content here even once
+         ngOnInit's grant-aware pass had correctly re-admitted the tab
+         itself. activeTab can only equal one of these ids because that
+         same pass already put it in visibleTabs. -->
     <ng-container *ngIf="activeTab === 'general'">
-      <ng-container *appHasPermission="['branches', 'read']">
-        <app-branch-general
-          class="block animate-fade-in-up"
-          [branch]="branch"
-          [bankId]="bankId"
-          [branchId]="branchId"
-          [currentLayout]="currentLayout"
-          (refreshData)="fetchBranchDetails()">
-        </app-branch-general>
-      </ng-container>
+      <app-branch-general
+        class="block animate-fade-in-up"
+        [branch]="branch"
+        [bankId]="bankId"
+        [branchId]="branchId"
+        [currentLayout]="currentLayout"
+        (refreshData)="fetchBranchDetails()">
+      </app-branch-general>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'users'">
-      <ng-container *appHasPermission="['users', 'read']">
-        <app-branch-users
-          class="block animate-fade-in-up"
-          [bankId]="bankId"
-          [branchId]="branchId"
-          [currentLayout]="currentLayout">
-        </app-branch-users>
-      </ng-container>
+      <app-branch-users
+        class="block animate-fade-in-up"
+        [bankId]="bankId"
+        [branchId]="branchId"
+        [currentLayout]="currentLayout">
+      </app-branch-users>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'customers'">
-      <ng-container *appHasPermission="['customers', 'read']">
-        <app-branch-customers
-          class="block animate-fade-in-up"
-          [bankId]="bankId"
-          [branchId]="branchId"
-          [currentLayout]="currentLayout">
-        </app-branch-customers>
-      </ng-container>
+      <app-branch-customers
+        class="block animate-fade-in-up"
+        [bankId]="bankId"
+        [branchId]="branchId"
+        [currentLayout]="currentLayout">
+      </app-branch-customers>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'loan-approvals'">
-      <ng-container *appHasPermission="['loans', 'read']">
-        <app-branch-loan-approvals
-          class="block animate-fade-in-up"
-          [bankId]="bankId"
-          [branchId]="branchId"
-          [currentLayout]="currentLayout">
-        </app-branch-loan-approvals>
-      </ng-container>
+      <app-branch-loan-approvals
+        class="block animate-fade-in-up"
+        [bankId]="bankId"
+        [branchId]="branchId"
+        [currentLayout]="currentLayout">
+      </app-branch-loan-approvals>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'accounting'">
-      <ng-container *appHasPermission="['accounting', 'read']">
-        <app-global-accounting
-          class="block animate-fade-in-up"
-          [lockedBankId]="bankId"
-          [lockedBranchId]="branchId">
-        </app-global-accounting>
-      </ng-container>
+      <app-global-accounting
+        class="block animate-fade-in-up"
+        [lockedBankId]="bankId"
+        [lockedBranchId]="branchId">
+      </app-global-accounting>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'loans'">
-      <ng-container *appHasPermission="['loans', 'read']">
-        <app-global-loans
-          class="block animate-fade-in-up"
-          [lockedBankId]="bankId"
-          [lockedBranchId]="branchId">
-        </app-global-loans>
-      </ng-container>
+      <app-global-loans
+        class="block animate-fade-in-up"
+        [lockedBankId]="bankId"
+        [lockedBranchId]="branchId">
+      </app-global-loans>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab === 'subscription'">
+      <app-branch-subscription
+        class="block animate-fade-in-up"
+        [bankId]="bankId"
+        [branchId]="branchId"
+        [branch]="branch"
+        [currentLayout]="currentLayout"
+        [isBankOnlyMode]="deployChecklist?.billingMode === 'BANK_ONLY'"
+        (checklistMayHaveChanged)="fetchChecklist()">
+      </app-branch-subscription>
     </ng-container>
 
   </div>
 </div>
+
+<app-confirm-modal
+  [visible]="showUndeployConfirm"
+  [isProcessing]="isUndeploying"
+  [title]="'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOY_CONFIRM_TITLE' | translate"
+  [confirmText]="'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOY_BTN' | translate"
+  [processingText]="'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOYING' | translate"
+  (confirm)="undeployBranch()"
+  (visibleChange)="cancelUndeployConfirm()">
+  {{ 'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOY_CONFIRM_BODY' | translate: { name: branch?.name } }}
+</app-confirm-modal>
+
+<app-confirm-modal
+  [visible]="showResumeConfirm"
+  [isProcessing]="isResuming"
+  [title]="'BRANCH_DETAIL.SUBSCRIPTION.RESUME_CONFIRM_TITLE' | translate"
+  [confirmText]="'BRANCH_DETAIL.SUBSCRIPTION.RESUME_BTN' | translate"
+  [processingText]="'BRANCH_DETAIL.SUBSCRIPTION.RESUMING' | translate"
+  (confirm)="resumeBranch()"
+  (visibleChange)="cancelResumeConfirm()">
+  {{ 'BRANCH_DETAIL.SUBSCRIPTION.RESUME_CONFIRM_BODY' | translate: { name: branch?.name } }}
+</app-confirm-modal>

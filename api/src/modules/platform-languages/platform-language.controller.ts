@@ -29,7 +29,7 @@ import {
  * The platform's supported UI languages. GET is deliberately PUBLIC (no
  * guard) — same rationale as GlobalSettingsController's GET — the Angular
  * app needs this at bootstrap, before a user has logged in, to register
- * ngx-translate's available languages. Writes are Super Admin only, reusing
+ * ngx-translate's available languages. Writes are Platform Owner only, reusing
  * the 'global-settings' permission (this is platform-wide config, not
  * per-tenant master data).
  */
@@ -51,7 +51,7 @@ export class PlatformLanguageController {
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermissions('global-settings', 'create')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Add a new supported language (Super Admin only)' })
+  @ApiOperation({ summary: 'Add a new supported language (Platform Owner only)' })
   async create(@Body() dto: CreatePlatformLanguageDto, @CurrentUser() user: UserEntity) {
     return { success: true, data: await this.service.create(dto, user) };
   }

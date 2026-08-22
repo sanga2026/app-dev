@@ -1,13 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-  ConflictException,
-  BadRequestException,
-  Logger,
-  InternalServerErrorException,
-  HttpException,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -18,6 +9,14 @@ import { BanksService } from '../banks/banks.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedNotFoundException,
+  CodedForbiddenException,
+  CodedConflictException,
+  CodedBadRequestException,
+  CodedInternalServerErrorException,
+} from '../../common/utils/coded-exception.util';
 
 @Injectable()
 export class BankProductService {
@@ -104,8 +103,10 @@ export class BankProductService {
           });
         }
       }
-      throw new NotFoundException(
+      throw new CodedNotFoundException(
+        'BANK_PRODUCTS.NOT_FOUND',
         `Product '${identifier}' not found or access denied.`,
+        { identifier },
       );
     }
 
@@ -128,12 +129,14 @@ export class BankProductService {
       product.maxLoanAmount != null &&
       Number(product.maxLoanAmount) < Number(product.minLoanAmount)
     ) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'BANK_PRODUCTS.MAX_LESS_THAN_MIN',
         'Maximum loan amount cannot be less than the minimum loan amount.',
       );
     }
     if (Number(product.minTenureMonths) > Number(product.maxTenureMonths)) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'BANK_PRODUCTS.MIN_TENURE_GREATER_THAN_MAX',
         'Minimum tenure cannot be greater than the maximum tenure.',
       );
     }
@@ -152,7 +155,8 @@ export class BankProductService {
       // gain new loan products.
       const bankResult = await this.banksService.findOne(bankId);
       if (!bankResult.data.isActive) {
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'BANK_PRODUCTS.BANK_DISABLED',
           'Cannot create a product for a disabled bank.',
         );
       }
@@ -170,8 +174,10 @@ export class BankProductService {
         `[PRODUCT_CREATED] ${existing ? 'Duplicate found for productCode' : 'No duplicates, proceeding with creation'} for Bank UUID: ${bankId} ${dto.productCode}`,
       );
       if (existing) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'BANK_PRODUCTS.CODE_ALREADY_EXISTS',
           `A product with code '${dto.productCode}' already exists for this bank.`,
+          { productCode: dto.productCode },
         );
       }
 
@@ -194,13 +200,14 @@ export class BankProductService {
 
       return {
         success: true,
-        message: 'Product successfully provisioned.',
+        ...codedMessage('BANK_PRODUCTS.CREATED', 'Product successfully provisioned.'),
         data: savedProduct,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANK_PRODUCTS.CREATE_FAILED',
         'Failed to create the financial product.',
       );
     }
@@ -231,8 +238,10 @@ export class BankProductService {
           statusCode: 400,
           context: { productId: product.id, fields: lockedFields },
         });
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'BANK_PRODUCTS.IMMUTABLE_FIELDS',
           `Security Policy: Permanent operational keys (${lockedFields.join(', ')}) cannot be altered.`,
+          { fields: lockedFields.join(', ') },
         );
       }
 
@@ -252,13 +261,14 @@ export class BankProductService {
 
       return {
         success: true,
-        message: 'Product configurations updated.',
+        ...codedMessage('BANK_PRODUCTS.UPDATED', 'Product configurations updated.'),
         data: updatedProduct,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANK_PRODUCTS.UPDATE_FAILED',
         'Failed to update product details.',
       );
     }
@@ -282,13 +292,17 @@ export class BankProductService {
 
       return {
         success: true,
-        message: `Product is now ${isActive ? 'Operational' : 'Disabled'}.`,
+        ...codedMessage(
+          isActive ? 'BANK_PRODUCTS.STATUS_OPERATIONAL' : 'BANK_PRODUCTS.STATUS_DISABLED',
+          `Product is now ${isActive ? 'Operational' : 'Disabled'}.`,
+        ),
         data: { id: product.id, isActive: product.isActive },
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_STATUS_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANK_PRODUCTS.STATUS_TOGGLE_FAILED',
         'Failed to toggle product status.',
       );
     }
@@ -327,7 +341,8 @@ export class BankProductService {
       };
     } catch (error) {
       this.logger.error(`[PRODUCT_FETCH_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANK_PRODUCTS.DIRECTORY_FETCH_FAILED',
         'Failed to retrieve product directory.',
       );
     }
@@ -347,7 +362,8 @@ export class BankProductService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_GET_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANK_PRODUCTS.FETCH_FAILED',
         'Failed to fetch product details.',
       );
     }
@@ -369,8 +385,10 @@ export class BankProductService {
         where: { productId: product.id },
       });
       if (loanCount > 0) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'BANK_PRODUCTS.IN_USE',
           `Cannot delete this product — ${loanCount} loan(s) were created against it. Deactivate it instead if it shouldn't be offered anymore.`,
+          { count: loanCount },
         );
       }
 
@@ -379,12 +397,12 @@ export class BankProductService {
 
       return {
         success: true,
-        message: 'Financial product permanently deleted.',
+        ...codedMessage('BANK_PRODUCTS.DELETED', 'Financial product permanently deleted.'),
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PRODUCT_DELETE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to delete the product.');
+      throw new CodedInternalServerErrorException('BANK_PRODUCTS.DELETE_FAILED', 'Failed to delete the product.');
     }
   }
 }

@@ -138,6 +138,10 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
 
   private incomingFrom: string | null = null;
   private cameFromMyTasks = false;
+  /** Drives the persistent header's title size, matching bank-detail/
+   * branch-detail/user-detail's own compact/standard responsiveness — see
+   * AuthService.dashboardLayout$. */
+  currentLayout: string = 'standard';
 
   /** Mirrors every *appHasPermission gate inside the top-right action row
    * (Approve/Reject on a PENDING loan, Disburse on an APPROVED one) — a
@@ -166,6 +170,11 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.authService.dashboardLayout$?.pipe(takeUntil(this.destroy$)).subscribe((layout) => {
+      this.currentLayout = layout || 'standard';
+      this.cdr.markForCheck();
+    });
+
     this.loanId = this.route.snapshot.params['loanId'];
     this.incomingFrom = this.route.snapshot.queryParams['from'] ?? null;
     this.cameFromMyTasks = this.incomingFrom === 'my-tasks';

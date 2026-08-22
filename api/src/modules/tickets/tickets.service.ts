@@ -1,10 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  ForbiddenException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -15,6 +9,12 @@ import {
 import { TicketCommentEntity } from './entities/ticket-comment.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedForbiddenException,
+  CodedNotFoundException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
@@ -40,6 +40,14 @@ export interface TicketListFilters {
   status?: TicketStatus;
   priority?: TicketPriority;
   bankId?: string;
+  /** Narrow to one specific branch's tickets — e.g. the support-access
+   * request form's ticket picker once a branch has been chosen there. */
+  branchId?: string;
+  /** Narrow to bank-wide tickets only (branchId IS NULL) — the same
+   * request form's ticket picker when only a bank (no branch) has been
+   * chosen, so the justifying ticket can't be one filed against some
+   * other, unrelated branch of that bank. Ignored if `branchId` is set. */
+  bankLevelOnly?: boolean;
   search?: string;
   assignedToUserId?: string;
   unassigned?: boolean;
@@ -188,7 +196,8 @@ export class TicketsService {
         requester: user,
         context: { ticketId: ticket.id, ticketBranchId: ticket.branchId },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.NOT_YOUR_BRANCH',
         'Access Denied: This ticket was not raised by your branch.',
       );
     }
@@ -196,12 +205,14 @@ export class TicketsService {
 
   async create(dto: CreateTicketDto, user: UserEntity): Promise<TicketEntity> {
     if (TenantScope.canManageTickets(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.PLATFORM_CANNOT_RAISE',
         'The platform team responds to tickets — raise one from a bank or branch account instead.',
       );
     }
     if (!user.bankId) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'TICKETS.NOT_LINKED_TO_INSTITUTION',
         'Your account is not linked to an institution.',
       );
     }
@@ -271,6 +282,14 @@ export class TicketsService {
       });
     if (filters.unassigned) query.andWhere('ticket.assignedToUserId IS NULL');
 
+    if (filters.branchId) {
+      query.andWhere('ticket.branchId = :filterBranchId', {
+        filterBranchId: filters.branchId,
+      });
+    } else if (filters.bankLevelOnly) {
+      query.andWhere('ticket.branchId IS NULL');
+    }
+
     // Branch-tier: further narrow to their own branch or their own filings —
     // pushed into the SQL (not filtered in-memory after the fact) so
     // LIMIT/OFFSET/COUNT stay accurate for a branch-tier viewer's actual
@@ -296,7 +315,7 @@ export class TicketsService {
       where: { id },
       relations: ['bank', 'branch', 'assignedTo', 'creator', 'updater'],
     });
-    if (!ticket) throw new NotFoundException(`Ticket '${id}' not found.`);
+    if (!ticket) throw new CodedNotFoundException('TICKETS.NOT_FOUND', `Ticket '${id}' not found.`, { id });
     this.assertViewAccess(ticket, user);
     return ticket;
   }
@@ -308,13 +327,16 @@ export class TicketsService {
   ): Promise<TicketEntity> {
     const ticket = await this.findOne(id, user);
     if (ticket.createdBy !== user.id) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.NOT_TICKET_OWNER',
         'Only the person who raised this ticket can edit it.',
       );
     }
     if (ticket.status !== TicketStatus.OPEN) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.NOT_EDITABLE',
         `This ticket is already ${ticket.status.toLowerCase().replace('_', ' ')} — add a comment instead of editing it.`,
+        { status: ticket.status.toLowerCase().replace('_', ' ') },
       );
     }
     // branchId is fixed once filed; attachments only ever grow via the
@@ -326,8 +348,10 @@ export class TicketsService {
         JSON.stringify((dto as any)[field]) !== JSON.stringify(ticket[field]),
     );
     if (lockedFields.length > 0) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'TICKETS.IMMUTABLE_FIELDS',
         `Security Policy: ${lockedFields.join(', ')} cannot be changed after the ticket is filed.`,
+        { fields: lockedFields.join(', ') },
       );
     }
     const { branchId: _b, attachments: _a, ...editableFields } = dto as any;
@@ -347,7 +371,8 @@ export class TicketsService {
   ): Promise<TicketEntity> {
     const ticket = await this.findOne(id, user);
     if (!TenantScope.canManageTickets(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.STATUS_CHANGE_PLATFORM_ONLY',
         "Only the platform support team can change a ticket's status or assignment.",
       );
     }
@@ -375,7 +400,8 @@ export class TicketsService {
   ): Promise<TicketEntity> {
     const ticket = await this.findOne(id, user);
     if (!TenantScope.canManageTickets(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.ASSIGN_PLATFORM_ONLY',
         'Only the platform support team can assign or reassign a ticket.',
       );
     }
@@ -390,7 +416,8 @@ export class TicketsService {
         assignee.role?.permissions?.tickets?.agent !== true ||
         !assignee.isActive
       ) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'TICKETS.NOT_ACTIVE_SUPPORT_AGENT',
           'That user is not an active Support agent.',
         );
       }
@@ -411,6 +438,7 @@ export class TicketsService {
     await this.commentRepo.save(
       this.commentRepo.create({
         ticketId: ticket.id,
+        bankId: ticket.bankId,
         message: `Reassigned from ${previousLabel} to ${newLabel} by ${user.firstName} ${user.lastName}.`,
         isInternalNote: true,
         createdBy: user.id,
@@ -432,7 +460,8 @@ export class TicketsService {
     }>
   > {
     if (!TenantScope.canManageTickets(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.WORKLOAD_PLATFORM_ONLY',
         'Only the platform support team can view agent workload.',
       );
     }
@@ -449,12 +478,13 @@ export class TicketsService {
   async remove(id: string, user: UserEntity): Promise<{ message: string }> {
     const ticket = await this.findOne(id, user);
     if (!TenantScope.canManageTickets(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'TICKETS.ONLY_PLATFORM_CAN_DELETE',
         'Only the platform team can delete a ticket.',
       );
     }
     await this.repo.remove(ticket);
-    return { message: `Ticket '${ticket.title}' deleted.` };
+    return codedMessage('TICKETS.DELETED', `Ticket '${ticket.title}' deleted.`, { title: ticket.title });
   }
 
   // ── Comments ──────────────────────────────────────────────────────────
@@ -483,6 +513,7 @@ export class TicketsService {
 
     const comment = this.commentRepo.create({
       ticketId: ticket.id,
+      bankId: ticket.bankId,
       message: dto.message,
       attachments: dto.attachments ?? [],
       isInternalNote: isPlatform ? !!dto.isInternalNote : false,

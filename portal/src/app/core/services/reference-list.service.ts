@@ -26,7 +26,7 @@ export interface DropdownOption {
 /**
  * Platform-managed dropdown values (Ticket Category, Bank Category, Customer
  * Category, Gender, Marital Status, Branch Type — see the 2026-08 dropdown
- * audit for which lists qualify) — Super Admin/Support manage these live via
+ * audit for which lists qualify) — Platform Owner/Support manage these live via
  * Reference Data, no code release needed to add/rename/deactivate one.
  * Deliberately NOT used for workflow/state dropdowns (ticket status/
  * priority, account status/type, loan type/status, ...) where code branches

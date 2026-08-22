@@ -13,6 +13,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { SessionModule } from './session/session.module';
 import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 import { AuditModule } from '../audit/audit.module';
+import { SupportAccessModule } from '../support-access/support-access.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { AuditModule } from '../audit/audit.module';
     SessionModule,
     GlobalSettingsModule,
     AuditModule,
+    SupportAccessModule,
     TypeOrmModule.forFeature([UserEntity]),
     PassportModule.register({ defaultStrategy: 'jwt' }),
 

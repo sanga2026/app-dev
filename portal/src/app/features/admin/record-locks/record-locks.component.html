@@ -1,0 +1,99 @@
+<div class="max-w-[1400px] mx-auto space-y-4 stagger">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div>
+      <h1 class="page-title">{{ 'RECORD_LOCKS.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-1">{{ 'RECORD_LOCKS.SUBTITLE' | translate }}</p>
+    </div>
+    <app-button icon="pi-refresh" [label]="'RECORD_LOCKS.REFRESH' | translate" variant="secondary" size="sm" [loading]="isLoading" (onClick)="load()"></app-button>
+  </div>
+
+  <div class="card p-4 flex items-start gap-3 border border-primary-100 dark:border-primary-900/40 bg-primary-50/40 dark:bg-primary-900/10 animate-fade-in-up">
+    <i class="pi pi-info-circle text-primary-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-xs text-slate-600 dark:text-slate-300">
+      {{ 'RECORD_LOCKS.TTL_NOTE' | translate: { minutes: ttlMinutes } }}
+    </p>
+  </div>
+
+  <app-loading-skeleton *ngIf="isLoading && locks.length === 0" [lines]="5" class="animate-fade-in-up"></app-loading-skeleton>
+
+  <app-empty-state *ngIf="!isLoading && locks.length === 0"
+                   icon="pi-lock-open"
+                   [title]="'RECORD_LOCKS.EMPTY_TITLE' | translate"
+                   [message]="'RECORD_LOCKS.EMPTY_MESSAGE' | translate"
+                   class="animate-fade-in-up">
+  </app-empty-state>
+
+  <div *ngIf="!isLoading && locks.length > 0" class="card overflow-hidden animate-fade-in-up">
+    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+        <i class="pi pi-lock text-slate-400"></i>
+        {{ 'RECORD_LOCKS.TABLE_TITLE' | translate }}
+      </h3>
+      <span *ngIf="staleCount > 0" class="badge badge-amber text-[10px]">{{ 'RECORD_LOCKS.STALE_COUNT' | translate: { count: staleCount } }}</span>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full data-table">
+        <thead>
+          <tr>
+            <th>{{ 'RECORD_LOCKS.TABLE.RESOURCE' | translate }}</th>
+            <th>{{ 'RECORD_LOCKS.TABLE.LOCKED_BY' | translate }}</th>
+            <th>{{ 'RECORD_LOCKS.TABLE.LOCKED_AT' | translate }}</th>
+            <th>{{ 'RECORD_LOCKS.TABLE.LAST_ACTIVITY' | translate }}</th>
+            <th>{{ 'RECORD_LOCKS.TABLE.STATUS' | translate }}</th>
+            <th class="text-right">{{ 'RECORD_LOCKS.TABLE.ACTION' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let lock of locks">
+            <td>
+              <p class="detail-value">{{ resourceLabel(lock.resource) }}</p>
+              <p class="text-[10px] text-slate-400 font-mono truncate max-w-[180px]" [title]="lock.entityId">{{ lock.entityId }}</p>
+            </td>
+            <td>
+              <p class="text-sm text-slate-700 dark:text-slate-300">{{ lock.lockedByName }}</p>
+            </td>
+            <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+              {{ lock.lockedAt | date:'MMM dd, h:mm a' }}
+            </td>
+            <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+              {{ timeAgo(lock.lastHeartbeatAt) }}
+            </td>
+            <td class="whitespace-nowrap">
+              <span class="badge text-[10px]" [class.badge-green]="!lock.isStale" [class.badge-amber]="lock.isStale">
+                {{ (lock.isStale ? 'RECORD_LOCKS.STATUS_STALE' : 'RECORD_LOCKS.STATUS_ACTIVE') | translate }}
+              </span>
+            </td>
+            <td class="text-right">
+              <app-button
+                [label]="'RECORD_LOCKS.UNLOCK_BTN' | translate"
+                icon="pi-lock-open"
+                variant="danger"
+                size="sm"
+                [disabled]="!lock.isStale"
+                [pTooltip]="lock.isStale ? '' : ('RECORD_LOCKS.STILL_ACTIVE_HINT' | translate)"
+                (onClick)="openUnlockConfirm(lock)">
+              </app-button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<app-confirm-modal
+  [(visible)]="showConfirmModal"
+  [isProcessing]="isUnlocking"
+  [title]="'RECORD_LOCKS.CONFIRM_TITLE' | translate"
+  [confirmText]="'RECORD_LOCKS.UNLOCK_BTN' | translate"
+  [processingText]="'RECORD_LOCKS.UNLOCKING' | translate"
+  (confirm)="confirmUnlock()">
+  <div class="space-y-2 text-left" *ngIf="pendingLock as lock">
+    <p>{{ 'RECORD_LOCKS.CONFIRM_BODY' | translate: { resource: resourceLabel(lock.resource), name: lock.lockedByName } }}</p>
+    <p class="text-[11px] text-slate-400 italic">
+      <i class="pi pi-info-circle text-[9px] mr-0.5"></i>{{ 'RECORD_LOCKS.CONFIRM_HINT' | translate }}
+    </p>
+  </div>
+</app-confirm-modal>

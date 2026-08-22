@@ -106,11 +106,7 @@
       </div>
       <div class="form-group !mb-0">
         <label>{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_LABEL' | translate }}</label>
-        <select [(ngModel)]="simCycle" [ngModelOptions]="{standalone:true}">
-          <option value="MONTHLY">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_MONTHLY' | translate }}</option>
-          <option value="QUARTERLY">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_QUARTERLY' | translate }}</option>
-          <option value="ANNUAL">{{ 'SUBSCRIPTION_PLANS.ESTIMATOR.CYCLE_ANNUAL' | translate }}</option>
-        </select>
+        <app-search-select [(ngModel)]="simCycle" [ngModelOptions]="{standalone:true}" [options]="simCycleOptions"></app-search-select>
       </div>
     </div>
 

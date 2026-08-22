@@ -59,12 +59,23 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
 
   kycStatus = '';
   readonly kycStatusFilters = [
-    { label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'DROPDOWN_VALUES.KYC.VERIFIED', value: 'VERIFIED' }, { label: 'DROPDOWN_VALUES.KYC.PENDING', value: 'PENDING' },
+    { label: 'COMMON.FILTERS.ALL_KYC_STATUS', value: '' }, { label: 'DROPDOWN_VALUES.KYC.VERIFIED', value: 'VERIFIED' }, { label: 'DROPDOWN_VALUES.KYC.PENDING', value: 'PENDING' },
     { label: 'DROPDOWN_VALUES.KYC.REJECTED', value: 'REJECTED' }, { label: 'DROPDOWN_VALUES.KYC.EXPIRED', value: 'EXPIRED' },
   ];
 
   get kycStatusSelectOptions(): SearchSelectOption[] {
     return this.kycStatusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+
+  // Customer active/inactive — a separate axis from KYC status (a customer
+  // can be KYC-verified but later deactivated, or KYC-pending and still active).
+  statusFilter = '';
+  readonly statusFilters = [
+    { label: 'COMMON.FILTERS.ALL_STATUS', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' },
+  ];
+
+  get statusSelectOptions(): SearchSelectOption[] {
+    return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
   }
 
   showCreateModal = false;
@@ -80,6 +91,7 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     const qp = readListFilters(this.route);
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['kycStatus']) this.kycStatus = qp['kycStatus'];
+    if (qp['status']) this.statusFilter = qp['status'];
 
     this.fetch();
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categoryOptions = opts; this.cdr.detectChanges(); });
@@ -95,7 +107,7 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); clearTimeout(this.searchTimer); }
 
   private persistFilters() {
-    writeListFilters(this.router, this.route, { search: this.searchQuery, kycStatus: this.kycStatus });
+    writeListFilters(this.router, this.route, { search: this.searchQuery, kycStatus: this.kycStatus, status: this.statusFilter });
   }
 
   setKycStatusFilter(v: string) {
@@ -104,13 +116,20 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
     this.fetch();
   }
 
+  setStatusFilter(v: string) {
+    this.statusFilter = v;
+    this.persistFilters();
+    this.fetch();
+  }
+
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || !!this.kycStatus;
+    return !!this.searchQuery || !!this.kycStatus || !!this.statusFilter;
   }
 
   clearFilters() {
     this.searchQuery = '';
     this.kycStatus = '';
+    this.statusFilter = '';
     this.persistFilters();
     this.fetch();
   }
@@ -125,6 +144,7 @@ export class BranchCustomersComponent implements OnInit, OnDestroy {
       .set('offset', this.offset)
       .set('search', this.searchQuery);
     if (this.kycStatus) params = params.set('kycStatus', this.kycStatus);
+    if (this.statusFilter) params = params.set('isActive', this.statusFilter);
 
     this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers`, { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.detectChanges(); }))

@@ -148,7 +148,7 @@ export class RoleUsersComponent implements OnInit, OnDestroy {
     } else if (user.bankId) {
       this.router.navigate(['/banks', user.bankId, 'users', user.id], { queryParams: { from } });
     } else {
-      this.router.navigate(['/users', user.id]);
+      this.router.navigate(['/users', user.id], { queryParams: { from } });
     }
   }
 }

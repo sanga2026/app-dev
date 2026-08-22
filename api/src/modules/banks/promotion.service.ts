@@ -1,12 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  ConflictException,
-  BadRequestException,
-  HttpException,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -18,6 +10,13 @@ import { BillingCycle } from './entities/bank-subscription.entity';
 import { CreatePromotionDto } from './dto/create-promotion.dto';
 import { UpdatePromotionDto } from './dto/update-promotion.dto';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedNotFoundException,
+  CodedConflictException,
+  CodedBadRequestException,
+  CodedInternalServerErrorException,
+} from '../../common/utils/coded-exception.util';
 
 /**
  * PLATFORM PROMOTIONS CATALOG SERVICE
@@ -25,7 +24,7 @@ import { getErrorMessage } from '../../common/utils/error-handler.util';
  * CRUD for the promotions table (PromotionEntity) plus the resolution
  * logic BankSubscriptionService calls at subscribe/change-plan time to
  * decide what discount (if any) a new subscription snapshot gets — see
- * resolveForSubscribe() below. Every CRUD route is Super-Admin-only (see
+ * resolveForSubscribe() below. Every CRUD route is Platform-Owner-only (see
  * PromotionsController), same reasoning as the subscription plan catalog:
  * discounting policy is a platform business decision, never tenant-level.
  */
@@ -46,7 +45,8 @@ export class PromotionsService {
       discountType === PromotionDiscountType.PERCENTAGE &&
       (discountValue ?? 0) > 100
     ) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'PROMOTIONS.PERCENTAGE_EXCEEDS_100',
         'A percentage discount cannot exceed 100%.',
       );
     }
@@ -61,7 +61,7 @@ export class PromotionsService {
   ) {
     if (!validFrom || !validUntil) return; // update() with neither field touched — nothing to re-check
     if (new Date(validFrom) >= new Date(validUntil)) {
-      throw new BadRequestException('validUntil must be after validFrom.');
+      throw new CodedBadRequestException('PROMOTIONS.VALID_UNTIL_BEFORE_FROM', 'validUntil must be after validFrom.');
     }
   }
 
@@ -76,7 +76,7 @@ export class PromotionsService {
 
   async findOne(id: string) {
     const promo = await this.promoRepo.findOne({ where: { id } });
-    if (!promo) throw new NotFoundException('Promotion not found.');
+    if (!promo) throw new CodedNotFoundException('PROMOTIONS.NOT_FOUND', 'Promotion not found.');
     return { success: true, data: promo };
   }
 
@@ -85,8 +85,10 @@ export class PromotionsService {
       const code = dto.code.toUpperCase();
       const existing = await this.promoRepo.findOne({ where: { code } });
       if (existing)
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'PROMOTIONS.CODE_ALREADY_EXISTS',
           `A promotion with code '${code}' already exists.`,
+          { code },
         );
       this.assertValidDiscount(dto.discountType, dto.discountValue);
       this.assertValidWindow(dto.validFrom, dto.validUntil);
@@ -107,13 +109,13 @@ export class PromotionsService {
       this.logger.log(`[PROMOTION_CREATED]: ${saved.code} by ${requesterId}`);
       return {
         success: true,
-        message: `Promotion '${saved.name}' created.`,
+        ...codedMessage('PROMOTIONS.CREATED', `Promotion '${saved.name}' created.`, { name: saved.name }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PROMOTION_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to create promotion.');
+      throw new CodedInternalServerErrorException('PROMOTIONS.CREATE_FAILED', 'Failed to create promotion.');
     }
   }
 
@@ -126,8 +128,10 @@ export class PromotionsService {
       // doc comment for why. UpdatePromotionDto deliberately never declares
       // it, so this is the actual enforcement point.
       if ((dto as any).code !== undefined && (dto as any).code !== promo.code) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'PROMOTIONS.CODE_IMMUTABLE',
           `Security Policy: A promotion's code ('${promo.code}') cannot be changed after creation.`,
+          { code: promo.code },
         );
       }
 
@@ -154,13 +158,13 @@ export class PromotionsService {
 
       return {
         success: true,
-        message: `Promotion '${saved.name}' updated. Banks already subscribed under it keep their snapshotted discount.`,
+        ...codedMessage('PROMOTIONS.UPDATED', `Promotion '${saved.name}' updated. Banks already subscribed under it keep their snapshotted discount.`, { name: saved.name }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PROMOTION_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to update promotion.');
+      throw new CodedInternalServerErrorException('PROMOTIONS.UPDATE_FAILED', 'Failed to update promotion.');
     }
   }
 
@@ -174,7 +178,11 @@ export class PromotionsService {
 
     return {
       success: true,
-      message: `Promotion '${saved.name}' is now ${isActive ? 'active' : 'disabled'}.`,
+      ...codedMessage(
+        isActive ? 'PROMOTIONS.ACTIVATED' : 'PROMOTIONS.DISABLED',
+        `Promotion '${saved.name}' is now ${isActive ? 'active' : 'disabled'}.`,
+        { name: saved.name },
+      ),
       data: saved,
     };
   }
@@ -212,8 +220,10 @@ export class PromotionsService {
         where: { code: code.toUpperCase() },
       });
       if (!promo || !isEligible(promo)) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'PROMOTIONS.CODE_NOT_VALID',
           `Promotion code '${code}' is not valid for this billing cycle right now.`,
+          { code },
         );
       }
       return promo;

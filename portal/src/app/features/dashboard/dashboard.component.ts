@@ -8,7 +8,7 @@ import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { AuthService } from '../auth/auth.service';
@@ -16,6 +16,7 @@ import { RealtimeService } from '../../core/services/realtime.service';
 import { TxnFlowChartComponent } from '../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
 import { TrendAreaChartComponent } from '../../shared/components/charts/trend-area-chart/trend-area-chart.component';
 import { DonutChartComponent } from '../../shared/components/charts/donut-chart/donut-chart.component';
+import { MultiTrendChartComponent } from '../../shared/components/charts/multi-trend-chart/multi-trend-chart.component';
 import { RadialGaugeChartComponent } from '../../shared/components/charts/radial-gauge-chart/radial-gauge-chart.component';
 import { ChartExpandModalComponent, ExpandableChartKind } from '../../shared/components/charts/chart-expand-modal/chart-expand-modal.component';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
@@ -25,14 +26,15 @@ import { formatCurrencyExact } from '../../shared/utils/format.util';
 import { timeAgo } from '../../shared/utils/format.util';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterModule, DatePipe, TranslateModule, TooltipModule,
-    TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent,
-    BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent,
+    TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent, MultiTrendChartComponent,
+    BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent, ModalShellComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.component.html',
@@ -41,6 +43,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly authService = inject(AuthService);
   private realtimeService = inject(RealtimeService);
   private http         = inject(HttpClient);
+  private translate    = inject(TranslateService);
   readonly router      = inject(Router);
   private route        = inject(ActivatedRoute);
   readonly cdr         = inject(ChangeDetectorRef);
@@ -56,6 +59,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // dashboard never even issues this request. ──────────────────────────────
   platformPulse  = signal<any>(null);
   pulseLoading   = signal(false);
+  // Real, payment-backed revenue trend (see BankSubscriptionService.
+  // getPlatformRevenueTrend()'s doc comment on the backend) — the platform-
+  // level replacement for the bank/branch financial charts this dashboard
+  // used to show a Platform Owner (see isPlatformScoped()'s chart-gating below).
+  platformRevenueTrend = signal<{ date: string; deposits: number; recurring: number }[]>([]);
+  revenueTrendLoading  = signal(false);
+  // Own lightweight day-count period picker (7D/30D/90D) — deliberately NOT
+  // the same period()/PERIODS string-enum the removed bank-financial charts
+  // used, since getPlatformRevenueTrend() takes a plain day count, not a
+  // calendar-period keyword. Same pattern as BankSubscriptionComponent's
+  // usage-trend chips.
+  readonly revenueTrendPeriods: { days: number; label: string }[] = [
+    { days: 7, label: '7D' },
+    { days: 30, label: '30D' },
+    { days: 90, label: '90D' },
+  ];
+  revenueTrendDays = signal(30);
+  // "Maximize" — same affordance the removed charts had via
+  // app-chart-expand-modal, rebuilt here directly since this chart's data
+  // shape (a real payment trend) doesn't fit that modal's dashboard-charts-
+  // specific fetch contract. No independent state needed: the modal just
+  // renders the SAME signal/data bigger, sharing the one period picker.
+  showRevenueExpand = signal(false);
   period         = signal<string>('1M');
   showCustomRange = signal(false);
   activeFrom: string | null = null;
@@ -63,7 +89,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   customFrom = '';
   customTo   = '';
 
-  // Drill-down: Super Admin picks a bank (then optionally a branch within
+  // Drill-down: Platform Owner picks a bank (then optionally a branch within
   // it); Bank Admin picks a branch of their own bank. Both persisted to the
   // URL alongside period/range so they survive a refresh or a back-navigation,
   // same as every list page's filters (see list-filter-sync.util.ts).
@@ -76,11 +102,178 @@ export class DashboardComponent implements OnInit, OnDestroy {
   roleLabel     = '';
   today         = new Date();
 
-  /** Platform scope (hierarchyLevel L1 — Super Admin today, but any future
+  /** Platform scope (hierarchyLevel L1 — Platform Owner today, but any future
    * platform-level custom role too) rather than a hardcoded role-name check;
    * mirrors the backend's TenantScope.getScopeLevel()===PLATFORM. */
   isPlatformScoped(): boolean {
     return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
+  }
+
+  // ── First-time-setup readiness checklist ─────────────────────────────────
+  // The single home for "what does a Bank Admin still need to configure
+  // before this bank can go live" — previously duplicated as an itemized
+  // list on BankDetailComponent's own header (which now shows only a
+  // condensed ready/not-ready state + the actual Deploy action, since only
+  // Platform Owner can act on that button anyway). Bank Admin sees it here,
+  // on the very first screen they land on, with a direct link to wherever
+  // each item is actually fixed — never a duplicate copy of that fix logic
+  // itself (e.g. Number Ranges links to the Number Ranges page's own
+  // already-working "Auto-Generate Defaults" button rather than
+  // reimplementing that action a third time).
+  bankDeployChecklist = signal<{ key: string; passed: boolean; meta: any }[] | null>(null);
+  bankDeploymentStatus = signal<'DRAFT' | 'ACTIVE' | null>(null);
+  loadingBankChecklist = signal(false);
+
+  /** Deliberately reordered from the API's own array — branch creation is
+   * always last: the bank's own checklist requires an active branch, but a
+   * branch that's created before products/ranges/subscription are sorted
+   * out just creates a second, branch-level checklist to also chase before
+   * either one can go live. Doing the bank-level items first, branch last,
+   * is the one-pass order that never doubles back. */
+  private readonly checklistDisplayOrder = ['PRODUCTS', 'NUMBER_RANGES', 'SUBSCRIPTION_DEPOSIT', 'BRANCH'];
+  orderedBankChecklist(): { key: string; passed: boolean; meta: any }[] {
+    const list = this.bankDeployChecklist();
+    if (!list) return [];
+    return [...list].sort((a, b) => this.checklistDisplayOrder.indexOf(a.key) - this.checklistDisplayOrder.indexOf(b.key));
+  }
+
+  private readonly checklistLabelKeys: Record<string, string> = {
+    BRANCH: 'BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_LABEL',
+    PRODUCTS: 'BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCTS_LABEL',
+    NUMBER_RANGES: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_LABEL',
+    SUBSCRIPTION_DEPOSIT: 'BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_LABEL',
+  };
+  checklistLabel(key: string): string {
+    return this.translate.instant(this.checklistLabelKeys[key] ?? key);
+  }
+
+  /** Reuses the exact same reference-list-driven label lookup style as
+   * BankDetailComponent — same source of truth (Reference Data > Number
+   * Range types), just the copy strings, not the full pass/fail detail
+   * sentence (that stays on this bank's own checklist; here we only need
+   * "what is this" + a link, not the full narrative). */
+  private readonly checklistRouteMap: Record<string, string> = {
+    PRODUCTS: '/account-products',
+    NUMBER_RANGES: '/number-ranges',
+    BRANCH: '/branches',
+    // SUBSCRIPTION_DEPOSIT deliberately excluded — see isBankAdminActionable().
+  };
+  checklistRoute(key: string): string {
+    return this.checklistRouteMap[key] ?? '/';
+  }
+
+  /** SUBSCRIPTION_DEPOSIT is the one checklist item a Bank Admin genuinely
+   * cannot act on themselves — recording that a deposit was received is
+   * platform-only (see BankSubscriptionComponent's own class doc comment
+   * and BanksController.recordPayment()'s isPlatformUser() guard); the
+   * "Record Payment"/"Change Plan" buttons on /bank/subscription only ever
+   * render for a platform-scoped viewer, so a Bank Admin sent there would
+   * land on a page with nothing to click. Every other item genuinely is
+   * theirs to fix (see checklistRouteMap). */
+  isBankAdminActionable(key: string): boolean {
+    return key !== 'SUBSCRIPTION_DEPOSIT';
+  }
+
+  private readonly rangeTypeLabelKeys: Record<string, string> = {
+    BRANCH: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.BRANCH',
+    CUSTOMER: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.CUSTOMER',
+    SAVINGS: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.SAVINGS',
+    LOAN: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.LOAN',
+    LOAN_ACCOUNT: 'BANK_DETAIL.DEPLOY.CHECKLIST.RANGE_TYPE.LOAN_ACCOUNT',
+  };
+  private rangeTypeLabel(type: string): string {
+    const key = this.rangeTypeLabelKeys[type];
+    return key ? this.translate.instant(key) : type;
+  }
+
+  private readonly productCategoryLabelKeys: Record<string, string> = {
+    SAVINGS: 'BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCT_CATEGORY.SAVINGS',
+    LOAN: 'BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCT_CATEGORY.LOAN',
+    SHARE: 'BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCT_CATEGORY.SHARE',
+  };
+  private productCategoryLabel(category: string): string {
+    const key = this.productCategoryLabelKeys[category];
+    return key ? this.translate.instant(key) : category;
+  }
+
+  /** Same mapping BankDetailComponent's own checklistDetail() uses — kept
+   * as its own copy (not a shared util) since the two components' checklist
+   * arrays already come from independent fetches; duplicating this small,
+   * static translation switch is cheaper and safer than introducing a
+   * cross-feature shared service just to avoid ~15 lines appearing twice. */
+  checklistDetail(item: { key: string; passed: boolean; meta: any }): string {
+    const m = item.meta || {};
+    switch (item.key) {
+      case 'BRANCH':
+        return item.passed
+          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_PASS', { count: m.activeBranchCount })
+          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.BRANCH_FAIL');
+      case 'PRODUCTS':
+        return item.passed
+          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCTS_PASS')
+          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.PRODUCTS_FAIL', { categories: (m.missingCategories || []).map((c: string) => this.productCategoryLabel(c)).join(', ') });
+      case 'NUMBER_RANGES':
+        return item.passed
+          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_PASS')
+          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.RANGES_FAIL', { types: (m.missingTypes || []).map((t: string) => this.rangeTypeLabel(t)).join(', ') });
+      case 'SUBSCRIPTION_DEPOSIT':
+        if (!m.hasSubscription) return this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_NO_PLAN');
+        return item.passed
+          ? this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_PASS')
+          : this.translate.instant('BANK_DETAIL.DEPLOY.CHECKLIST.DEPOSIT_FAIL');
+      default:
+        return '';
+    }
+  }
+
+  // ── Platform-level counterpart — "which banks need MY action right now",
+  // the same first-screen signal the Bank Admin checklist above gives a
+  // tenant, just for the one thing a Platform Owner actually does mid-setup:
+  // recording a received deposit (see isBankAdminActionable()'s doc comment
+  // for why that specific item is theirs, not the Bank Admin's). The bank
+  // list query already joins the subscription row 1:1 (BanksService.findAll()),
+  // so this is a single request, not one per draft bank. ──────────────────
+  draftBanks = signal<any[]>([]);
+  loadingDraftBanks = signal(false);
+
+  loadDraftBanks() {
+    this.loadingDraftBanks.set(true);
+    this.http.get<any>(`/banks?deploymentStatus=DRAFT&limit=50`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.loadingDraftBanks.set(false); this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => { this.draftBanks.set(res.data ?? []); this.cdr.detectChanges(); },
+        error: () => { this.draftBanks.set([]); this.cdr.detectChanges(); },
+      });
+  }
+
+  /** Deposit not yet recorded — the one item on a Draft bank's checklist
+   * that's actually the Platform Owner's own job to clear. */
+  banksAwaitingDeposit(): any[] {
+    return this.draftBanks().filter(b => b.subscription && !b.subscription.initialDepositCollectedAt);
+  }
+
+  /** Deposit's in — whatever's left (products/ranges/branch) is the Bank
+   * Admin's own setup work; surfaced separately so Platform Owner isn't
+   * left wondering why a bank with its deposit collected still isn't live,
+   * without implying it's something for them to chase. */
+  banksAwaitingBankAdminSetup(): any[] {
+    return this.draftBanks().filter(b => b.subscription?.initialDepositCollectedAt);
+  }
+
+  loadBankChecklist() {
+    const bankId = this.authService.getUserProfile()?.bankId;
+    if (!bankId) return;
+    this.loadingBankChecklist.set(true);
+    this.http.get<any>(`/banks/${bankId}/deploy-checklist`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.loadingBankChecklist.set(false); this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          const data = res.data ?? res;
+          this.bankDeployChecklist.set(data.checklist ?? []);
+          this.bankDeploymentStatus.set(data.deploymentStatus === 'DRAFT' ? 'DRAFT' : 'ACTIVE');
+        },
+        error: () => { this.bankDeployChecklist.set(null); this.bankDeploymentStatus.set(null); },
+      });
   }
 
   branchFilterBankId(): string | null {
@@ -92,13 +285,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * was a bug: a Bank Admin's own scope becomes 'BRANCH' the moment they
    * pick a branch, which made the whole filter bar (Reset included) vanish
    * and left them stuck with no way back to the whole-bank view. This
-   * component only ever loads for Super Admin or Bank Admin (branch-scoped
+   * component only ever loads for Platform Owner or Bank Admin (branch-scoped
    * users are redirected to /branch/dashboard before this route's guard
    * even runs — see branchDashboardRedirectGuard) — hierarchyLevel is set
    * for every staff tier and null for CUSTOMER, so this also can't
-   * accidentally show for a CUSTOMER-scoped response. */
+   * accidentally show for a CUSTOMER-scoped response.
+   *
+   * Platform-scoped viewers are explicitly EXCLUDED here (unlike the
+   * original version of this check) — drilling into one specific bank's
+   * full financial charts is exactly the cross-tenant data exposure this
+   * dashboard no longer allows a Platform Owner/Support viewer; they see
+   * platform-level aggregates and real subscription-revenue figures
+   * instead (see isPlatformScoped()'s chart-gating in the template). A
+   * Bank Admin still drills into their own branches as before. */
   canDrillDown(): boolean {
-    return this.isPlatformScoped() || this.authService.getUserProfile()?.hierarchyLevel != null;
+    return !this.isPlatformScoped() && this.authService.getUserProfile()?.hierarchyLevel != null;
   }
 
   ngOnInit() {
@@ -122,7 +323,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     this.loadStats();
     this.loadCharts();
-    if (this.isPlatformScoped()) this.loadPlatformPulse();
+    if (this.isPlatformScoped()) { this.loadPlatformPulse(); this.loadPlatformRevenueTrend(); this.loadDraftBanks(); }
+    else { this.loadBankChecklist(); }
 
     // Live: pending-approval counts, KPI chips, and every analytics chart
     // stay current without a manual refresh. Debounced so a burst of events
@@ -196,7 +398,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   scopeLabel(): string {
     const s = this.data()?.scope;
-    if (s === 'SUPER_ADMIN') return 'across the platform';
+    if (s === 'PLATFORM_OWNER') return 'across the platform';
     if (s === 'BRANCH') return 'for this branch';
     return 'across your bank';
   }
@@ -205,7 +407,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * into any "view the underlying records" navigation (a chart click-through
    * to /loans, /tickets, /accounting, /customers) so the list you land on is
    * scoped to the same bank/branch you were just looking at, not silently
-   * reset to your own default (all-banks for Super Admin, whole-bank for
+   * reset to your own default (all-banks for Platform Owner, whole-bank for
    * Bank Admin). */
   private drillDownQueryParams(): Record<string, string> {
     const qp: Record<string, string> = {};
@@ -253,6 +455,39 @@ export class DashboardComponent implements OnInit, OnDestroy {
         next: (d) => { this.platformPulse.set(d); this.cdr.detectChanges(); },
         error: () => { this.pulseLoading.set(false); this.cdr.detectChanges(); },
       });
+  }
+
+  loadPlatformRevenueTrend() {
+    this.revenueTrendLoading.set(true);
+    this.http.get<any>(`/banks/platform-revenue-trend`, { params: { days: this.revenueTrendDays() } })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.revenueTrendLoading.set(false); this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => { this.platformRevenueTrend.set(res.data ?? []); this.cdr.detectChanges(); },
+        error: () => { this.platformRevenueTrend.set([]); this.cdr.detectChanges(); },
+      });
+  }
+
+  setRevenueTrendDays(days: number) {
+    if (this.revenueTrendDays() === days) return;
+    this.revenueTrendDays.set(days);
+    this.loadPlatformRevenueTrend();
+  }
+
+  toggleRevenueExpand(show: boolean) { this.showRevenueExpand.set(show); }
+
+  /** apexcharts-friendly {categories, series} shape for
+   * MultiTrendChartComponent, derived from platformRevenueTrend(). Short
+   * 'D MMM' labels (not the full ISO date) to keep 30 x-axis ticks readable. */
+  get revenueTrendCategories(): string[] {
+    return this.platformRevenueTrend().map((p) =>
+      new Date(p.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
+  }
+  get revenueTrendSeries() {
+    const points = this.platformRevenueTrend();
+    return [
+      { name: 'Recurring Payments', color: '#10b981', data: points.map((p) => p.recurring) },
+      { name: 'Initial Deposits', color: '#3b82f6', data: points.map((p) => p.deposits) },
+    ];
   }
 
   readonly timeAgo = timeAgo;
@@ -371,7 +606,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (!d) return [];
     const cards: any[] = [];
     const can = (r: string) => this.authService.hasPermission(r, 'read');
-    if (d.scope === 'SUPER_ADMIN') {
+    if (d.scope === 'PLATFORM_OWNER') {
       if (can('banks'))     cards.push({ label:'Tenants',  value:d.totalBanks,       icon:'pi-building-columns', iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600 dark:text-blue-400',    route:'/banks',     permResource:'banks'     });
       if (can('branches'))  cards.push({ label:'Branches', value:d.totalBranches,    icon:'pi-sitemap',      iconBg:'bg-indigo-50 dark:bg-indigo-900/20', iconColor:'text-indigo-600 dark:text-indigo-400', route:'/banks',     permResource:'branches'  });
       if (can('customers')) cards.push({ label:'Customers',value:d.totalCustomers,   icon:'pi-id-card',      iconBg:'bg-violet-50 dark:bg-violet-900/20', iconColor:'text-violet-600 dark:text-violet-400', route:'/customers', permResource:'customers' });
@@ -382,7 +617,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       if (can('accounting'))cards.push({ label:'Accounts',  value:d.totalAccounts, icon:'pi-wallet',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600', route:'/accounting',   permResource:'accounting' });
       if (can('users'))     cards.push({ label:'Staff',     value:d.totalStaff,    icon:'pi-users',   iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600',   route:'/manage-users', permResource:'users'     });
     } else if (d.scope === 'BRANCH') {
-      // Reached only via a Super Admin / Bank Admin drill-down into a
+      // Reached only via a Platform Owner / Bank Admin drill-down into a
       // specific branch — no route links (the target lists aren't
       // branch-filterable from here), just the branch's own headline figures.
       // getBranchStats() doesn't return a staff count, so no Staff card here.
@@ -469,7 +704,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** A chart point click resolves to the calendar-day range that bucket
    * covers — jump straight to the (already date-filterable) transactions
    * table. No bankId/branchId needed here: /accounting resolves its own
-   * scope server-side from the caller's identity (Super Admin sees every
+   * scope server-side from the caller's identity (Platform Owner sees every
    * bank, Bank Admin is auto-scoped to their own). */
   onChartPointClick(range: { dateFrom: string; dateTo: string }) {
     this.router.navigate(['/accounting'], { queryParams: { tab: 'TRANSACTIONS', ...range } });
@@ -528,7 +763,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   navigateBreakdown(row: any) {
     const d = this.data();
     if (!d) return;
-    if (d.scope === 'SUPER_ADMIN') this.router.navigate(['/banks', row.id]);
+    if (d.scope === 'PLATFORM_OWNER') this.router.navigate(['/banks', row.id]);
     else this.router.navigate(['/banks', this.authService.getUserProfile()?.bankId, 'branches', row.id]);
   }
 

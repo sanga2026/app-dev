@@ -17,6 +17,15 @@ export const routes: Routes = [
     canActivate: [guestGuard],
   },
 
+  // Reached via the one-time link a brand-new account is emailed/texted
+  // (see UsersService.deliverNewAccountCredentials()) — no session exists
+  // yet, same guest-only shape as /login above.
+  {
+    path: 'set-password',
+    loadComponent: () => import('./features/auth/set-password/set-password.component').then(m => m.SetPasswordComponent),
+    canActivate: [guestGuard],
+  },
+
   // Standalone (no app shell) — reachable any time the user is logged in,
   // whether they were forced here (mustChangePassword) or navigated here
   // voluntarily. Deliberately NOT nested under LayoutComponent below: a
@@ -40,7 +49,7 @@ export const routes: Routes = [
       // Dashboard — bank/platform-tier overview. Branch-scoped users are
       // redirected to their own Home (/branch/dashboard) before the
       // permission check even runs, so this route/component only ever
-      // needs to handle the Bank Admin / Super Admin view.
+      // needs to handle the Bank Admin / Platform Owner view.
       {
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
@@ -81,7 +90,7 @@ export const routes: Routes = [
 
       // ─── SUPPORT TICKETS ──────────────────────────────────────────────────
       // Bank/branch-level tenants raise tickets to the platform team here;
-      // Super Admin sees every bank's queue on the exact same route (the
+      // Platform Owner sees every bank's queue on the exact same route (the
       // component branches its own view by isPlatformViewer, same pattern as
       // the other global-* list pages).
       {
@@ -172,6 +181,17 @@ export const routes: Routes = [
         canActivate: [authGuard, permissionGuard],
         data: { resource: 'banks' },
       },
+      // "Who do I work for" — combined bank (always read-only) + branch
+      // (Branch Manager can edit, Staff read-only) profile in one page, same
+      // "reuse the existing tab component" pattern as branch/subscription
+      // above. Gated on 'branches' since both branch-scoped roles hold at
+      // least read on it (Staff READ_ONLY, Branch Manager read+update).
+      {
+        path: 'branch/profile',
+        loadComponent: () => import('./features/branch/branch-profile/branch-profile.component').then(m => m.BranchProfileComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'branches' },
+      },
 
       // ─── BANKS ────────────────────────────────────────────────────────────
       {
@@ -205,7 +225,7 @@ export const routes: Routes = [
         canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'banks', restrictTabs: ['subscription'] },
       },
-      // Platform-wide billing rollup across every bank — Super Admin/Support
+      // Platform-wide billing rollup across every bank — Platform Owner/Support
       // only (platformOnlyGuard), distinct from the Bank Admin "own bank"
       // shortcut above.
       {
@@ -254,7 +274,7 @@ export const routes: Routes = [
         data: { resource: 'customers' },
       },
       // Admin-path twin of /branch/accounts/:accountId — same AccountDetailComponent,
-      // reached by a Bank Admin/Super Admin drilling into a specific branch rather
+      // reached by a Bank Admin/Platform Owner drilling into a specific branch rather
       // than a branch-scoped viewer's own self-service accounts list.
       {
         path: 'banks/:bankId/branches/:branchId/accounts/:accountId',
@@ -270,7 +290,7 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         data: { resource: 'users' },
       },
-      // System user detail (super admin / no bank context)
+      // System user detail (platform owner / no bank context)
       {
         path: 'users/:userId',
         loadComponent: () => import('./features/admin/banks/user-detail/user-detail.component').then(m => m.UserDetailComponent),
@@ -338,7 +358,7 @@ export const routes: Routes = [
         canActivate: [permissionGuard, notBranchScopedGuard],
         data: { resource: 'roles' },
       },
-      // Global roles list (super admin)
+      // Global roles list (platform owner)
       {
         path: 'roles',
         loadComponent: () => import('./features/admin/roles/roles.component').then(m => m.RolesComponent),
@@ -398,6 +418,12 @@ export const routes: Routes = [
         data: { resource: 'master-data' },
       },
       {
+        path: 'system-messages',
+        loadComponent: () => import('./features/admin/system-messages/system-messages.component').then(m => m.SystemMessagesComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'messages' },
+      },
+      {
         path: 'geography',
         loadComponent: () => import('./features/admin/geography/geography.component').then(m => m.GeographyComponent),
         canActivate: [permissionGuard],
@@ -433,7 +459,7 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         data: { resource: 'feature-access' },
       },
-      // ─── SYSTEM JOBS (background automation — L1/Super Admin only) ──────
+      // ─── SYSTEM JOBS (background automation — L1/Platform Owner only) ──────
       {
         path: 'system-jobs',
         loadComponent: () => import('./features/admin/system-jobs/system-jobs.component').then(m => m.SystemJobsComponent),
@@ -452,12 +478,26 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         data: { resource: 'system-jobs' },
       },
+      {
+        path: 'system-jobs/billing-reminders',
+        loadComponent: () => import('./features/admin/system-jobs/billing-reminder-runs/billing-reminder-runs.component').then(m => m.BillingReminderRunsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'system-jobs' },
+      },
       // ─── SYSTEM LOGS (error/incident visibility — L1/L2/L3) ─────────────
       {
         path: 'system-logs',
         loadComponent: () => import('./features/admin/system-logs/system-logs.component').then(m => m.SystemLogsComponent),
         canActivate: [permissionGuard],
         data: { resource: 'system-logs' },
+      },
+
+      // ─── RECORD LOCKS (self-service stuck-lock recovery — L1/L2/L3) ────
+      {
+        path: 'record-locks',
+        loadComponent: () => import('./features/admin/record-locks/record-locks.component').then(m => m.RecordLocksComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'record-locks' },
       },
 
       // ─── CUSTOM FIELDS ────────────────────────────────────────────────────
@@ -469,8 +509,8 @@ export const routes: Routes = [
       },
 
       // ─── PLATFORM SETTINGS ────────────────────────────────────────────────
-      // Super-Admin-only feature toggles (currently: staff chat). Gated on
-      // 'global-settings', a permission only the SUPER_ADMIN system role has.
+      // Platform-Owner-only feature toggles (currently: staff chat). Gated on
+      // 'global-settings', a permission only the PLATFORM_OWNER system role has.
       {
         path: 'platform-settings',
         loadComponent: () => import('./features/admin/platform-settings/platform-settings.component').then(m => m.PlatformSettingsComponent),
@@ -480,13 +520,35 @@ export const routes: Routes = [
 
       // ─── SUPPORT TEAM ─────────────────────────────────────────────────────
       // Onboard/manage platform-wide Support agents. Gated on 'support-team',
-      // a permission only the SUPER_ADMIN system role has — Support itself
+      // a permission only the PLATFORM_OWNER system role has — Support itself
       // never sees this screen (it manages tickets, not its own roster).
       {
         path: 'support-team',
         loadComponent: () => import('./features/admin/support-team/support-team.component').then(m => m.SupportTeamComponent),
         canActivate: [permissionGuard],
         data: { resource: 'support-team' },
+      },
+
+      // ─── SUPPORT ACCESS (break-glass request/approve, replaces the old
+      // bank-detail "Support Access" tab) ─────────────────────────────────
+      // Platform-only: the requester's own history across every bank/branch.
+      // Opening a NEW request is a modal launched from this page
+      // (RequestSupportAccessComponent), not a separate route.
+      {
+        path: 'support-access/mine',
+        loadComponent: () => import('./features/support-access/my-support-access-requests/my-support-access-requests.component').then(m => m.MySupportAccessRequestsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'support-access' },
+      },
+      // Bank Admin's / Branch Manager's own approval queue — one shared
+      // route, scope resolved from the logged-in viewer (see
+      // SupportAccessQueueComponent's doc comment), matching the bank/
+      // branch billing shortcuts' no-route-param convention.
+      {
+        path: 'support-access/queue',
+        loadComponent: () => import('./features/support-access/support-access-queue/support-access-queue.component').then(m => m.SupportAccessQueueComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'support-access' },
       },
     ],
   },

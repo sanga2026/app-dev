@@ -26,7 +26,7 @@ export enum TransactionChannel {
 @Index(['accountId', 'createdAt'])
 // Plain createdAt index — separate from the composite above because the
 // platform-wide "all transactions" view (AccountsService.
-// getAllTransactionsGlobal() with no bankId filter, a Super Admin's default)
+// getAllTransactionsGlobal() with no bankId filter, a Platform Owner's default)
 // orders by createdAt with no accountId/bankId predicate at all; an
 // (accountId, createdAt) or (bankId, createdAt) composite can't serve an
 // ORDER BY that spans every account/bank without still sorting. Confirmed

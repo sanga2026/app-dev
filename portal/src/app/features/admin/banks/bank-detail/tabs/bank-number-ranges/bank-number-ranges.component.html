@@ -10,7 +10,7 @@
       </div>
       <div class="flex items-center gap-2">
         <ng-container *appHasPermission="['number-ranges', 'create']">
-          <app-button *ngIf="!isGlobalMode" variant="secondary" icon="pi-bolt" [loading]="bootstrapping()"
+          <app-button *ngIf="bootstrapTargetBankId" variant="secondary" icon="pi-bolt" [loading]="bootstrapping()"
                       [ariaLabel]="'NUMBER_RANGES.AUTO_GENERATE_HINT' | translate"
                       [label]="(bootstrapping() ? 'NUMBER_RANGES.GENERATING' : 'NUMBER_RANGES.AUTO_GENERATE') | translate"
                       (onClick)="bootstrapDefaults()"></app-button>
@@ -212,16 +212,9 @@
           <!-- Type -->
           <div class="form-group">
             <label>{{ 'NUMBER_RANGES.SEQUENCE_TYPE_LABEL' | translate }} <span class="text-red-500">*</span></label>
-            <select formControlName="type" [class.border-red-400]="isInvalid('type')"
-                    [attr.disabled]="editing ? true : null">
-              <option value="">{{ 'NUMBER_RANGES.SELECT_TYPE' | translate }}</option>
-              <optgroup [label]="'NUMBER_RANGES.CORE_SEQUENCES' | translate">
-                <option *ngFor="let t of coreSequenceTypes" [value]="t.value">{{ t.label | translate }}</option>
-              </optgroup>
-              <optgroup [label]="'NUMBER_RANGES.PER_ACCOUNT_TYPE_SEQUENCES' | translate">
-                <option *ngFor="let t of accountTypeSequenceTypes" [value]="t.value">{{ t.label | translate }}</option>
-              </optgroup>
-            </select>
+            <app-search-select formControlName="type" [options]="sequenceTypeOptions"
+                    placeholder="NUMBER_RANGES.SELECT_TYPE"
+                    [class.border-red-400]="isInvalid('type')" [disabled]="!!editing"></app-search-select>
             <p *ngIf="isInvalid('type')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
               <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('type', 'NUMBER_RANGES.SEQUENCE_TYPE_LABEL') }}
             </p>

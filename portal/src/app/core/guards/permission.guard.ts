@@ -1,9 +1,12 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { map, catchError, of } from 'rxjs';
 import { AuthService } from '../../features/auth/auth.service';
+import { SupportGrantsService } from '../services/support-grants.service';
 
 export const permissionGuard: CanActivateFn = (route) => {
   const authService = inject(AuthService);
+  const grantsService = inject(SupportGrantsService);
   const router      = inject(Router);
 
   const resource = route.data['resource'] as string;
@@ -21,9 +24,28 @@ export const permissionGuard: CanActivateFn = (route) => {
     return true; // ✅ Authorized
   }
 
+  const deny = () => router.createUrlTree(['/unauthorized'], { queryParams: { resource, action } });
+
+  // Fallback: an active support-access grant for the specific bank this
+  // route is scoped to can also authorize a platform-tier viewer here —
+  // mirrors PermissionsGuard's own GUARD_BLOCKED_RESOURCES bypass on the
+  // backend (which would otherwise correctly allow the API call, only for
+  // the frontend guard to have already turned the user away first). Only
+  // ever relevant for a platform-scoped caller (no bankId/branchId of
+  // their own) with a real :bankId (or :id, the Bank Detail route's own
+  // param name) in the URL — anyone else's denial here is a genuine one,
+  // so skip the extra network round-trip entirely for them.
+  const bankId = route.paramMap.get('bankId') ?? route.paramMap.get('id');
+  const profile = authService.getUserProfile();
+  const isPlatformScoped = !!profile && !profile.bankId && !profile.branchId;
+  if (resource && bankId && isPlatformScoped) {
+    return grantsService.refresh().pipe(
+      map(() => (grantsService.covers(bankId, resource) ? true : deny())),
+      catchError(() => of(deny())),
+    );
+  }
+
   // ❌ Not authorized — navigate to the dedicated access-denied page
   // Pass resource + action as query params so the page can show a helpful message
-  return router.createUrlTree(['/unauthorized'], {
-    queryParams: { resource, action },
-  });
+  return deny();
 };

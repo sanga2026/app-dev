@@ -34,10 +34,13 @@ const DEFAULT_MAX_LOGIN_ATTEMPTS_FALLBACK = 3;
 // (or a sane starting point on first-ever load).
 const DEFAULT_SESSION_EXPIRY_HOURS_FALLBACK = 168;
 const DEFAULT_SEARCH_SUGGESTIONS_LIMIT_FALLBACK = 10;
+const DEFAULT_BILLING_REMINDER_LEAD_DAYS_FALLBACK = 7;
+const DEFAULT_BILLING_GRACE_PERIOD_DAYS_FALLBACK = 5;
+const DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK = 10;
 
 /**
- * Super-Admin-only platform switches. Route/nav are gated by the
- * 'global-settings' permission, which only the SUPER_ADMIN system role is
+ * Platform-Owner-only platform switches. Route/nav are gated by the
+ * 'global-settings' permission, which only the PLATFORM_OWNER system role is
  * granted (see 05_system_roles.seed.ts), so reaching this page at all
  * already implies platform authority.
  */
@@ -66,6 +69,14 @@ export class PlatformSettingsComponent implements OnInit {
   chatEnabled = false;
   saving = false;
 
+  // Break-glass support-access grants — off by default (self-service,
+  // matching this app's original Phase-1 shape: a platform account opens
+  // its own grant and the bank is notified). Turning this on makes new
+  // requests land PENDING until a bank-level user of the target bank
+  // approves or denies them — see SupportAccessService.
+  requireBankApprovalForSupportAccess = false;
+  savingSupportAccessApproval = false;
+
   retentionDays: number | null = null;
   savingRetention = false;
 
@@ -78,6 +89,18 @@ export class PlatformSettingsComponent implements OnInit {
 
   notificationRetentionDays: number | null = null;
   savingNotificationRetention = false;
+
+  // Platform-wide master switches for the three outbound message channels
+  // (email/SMS/WhatsApp) — checked first in
+  // UsersService.deliverNewAccountCredentials(), before the per-bank
+  // exclusions on the Feature Access page. Default ENABLED unless explicitly
+  // turned off, same convention as notificationsEnabled above.
+  emailNotificationsEnabled = true;
+  savingEmailNotifications = false;
+  smsNotificationsEnabled = true;
+  savingSmsNotifications = false;
+  whatsappNotificationsEnabled = true;
+  savingWhatsappNotifications = false;
 
   maxUploadSizeMb = DEFAULT_MAX_UPLOAD_MB;
   savingUploadSize = false;
@@ -102,13 +125,42 @@ export class PlatformSettingsComponent implements OnInit {
   sessionExpiryNever = true;
   savingSessionExpiry = false;
 
+  // How many days before a bank's nextBillingDate BillingReminderService's
+  // hourly sweep sends the first payment-due nudge to that bank's Bank
+  // Admins/Branch Managers. T-1/due-today/overdue stay fixed regardless —
+  // this only moves the earliest heads-up. Min 2: 1 and 0 are already
+  // covered by the fixed T-1/due-today stages.
+  billingReminderLeadDays = DEFAULT_BILLING_REMINDER_LEAD_DAYS_FALLBACK;
+  savingBillingReminderLeadDays = false;
+
+  // How many days past nextBillingDate an unpaid bank/branch subscription
+  // is allowed to sit OVERDUE before BillingReminderService automatically
+  // suspends it (isActive:false) — reminders keep firing daily from day 1
+  // overdue regardless; this only delays the automatic consequence. See
+  // BankEntity.suspendedForNonPaymentAt's own doc comment on the backend.
+  billingGracePeriodDays = DEFAULT_BILLING_GRACE_PERIOD_DAYS_FALLBACK;
+  savingBillingGracePeriodDays = false;
+
+  // How long a record edit-lock (RecordLockEntity) can sit with no
+  // heartbeat before it's considered stale — both auto-reclaimable by a
+  // fresh acquire() and force-unlockable by a Bank Admin/Branch Manager
+  // from the Record Locks page. Was a hardcoded 10-minute constant on the
+  // backend; see RecordLockService.getTtlMinutes()'s doc comment.
+  recordLockTimeoutMinutes = DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK;
+  savingRecordLockTimeout = false;
+
   ngOnInit() {
     this.chatEnabled = this.globalSettings.getSetting('CHAT_ENABLED') === true;
+    this.requireBankApprovalForSupportAccess =
+      this.globalSettings.getSetting('REQUIRE_BANK_APPROVAL_FOR_SUPPORT_ACCESS') === true;
 
     const retentionValue = Number(this.globalSettings.getSetting('CHAT_HISTORY_RETENTION_DAYS'));
     this.retentionDays = Number.isFinite(retentionValue) && retentionValue > 0 ? retentionValue : null;
 
     this.notificationsEnabled = this.globalSettings.getSetting('NOTIFICATIONS_ENABLED') !== false;
+    this.emailNotificationsEnabled = this.globalSettings.getSetting('EMAIL_NOTIFICATIONS_ENABLED') !== false;
+    this.smsNotificationsEnabled = this.globalSettings.getSetting('SMS_NOTIFICATIONS_ENABLED') !== false;
+    this.whatsappNotificationsEnabled = this.globalSettings.getSetting('WHATSAPP_NOTIFICATIONS_ENABLED') !== false;
 
     const notifRetentionValue = Number(this.globalSettings.getSetting('NOTIFICATION_RETENTION_DAYS'));
     this.notificationRetentionDays = Number.isFinite(notifRetentionValue) && notifRetentionValue > 0 ? notifRetentionValue : null;
@@ -132,6 +184,15 @@ export class PlatformSettingsComponent implements OnInit {
     const sessionExpiry = Number(this.globalSettings.getSetting('SESSION_EXPIRY_HOURS'));
     this.sessionExpiryNever = !(Number.isFinite(sessionExpiry) && sessionExpiry > 0);
     if (!this.sessionExpiryNever) this.sessionExpiryHours = sessionExpiry;
+
+    const leadDays = Number(this.globalSettings.getSetting('BILLING_REMINDER_LEAD_DAYS'));
+    this.billingReminderLeadDays = Number.isFinite(leadDays) && leadDays >= 2 ? leadDays : DEFAULT_BILLING_REMINDER_LEAD_DAYS_FALLBACK;
+
+    const gracePeriod = Number(this.globalSettings.getSetting('BILLING_GRACE_PERIOD_DAYS'));
+    this.billingGracePeriodDays = Number.isFinite(gracePeriod) && gracePeriod >= 0 ? gracePeriod : DEFAULT_BILLING_GRACE_PERIOD_DAYS_FALLBACK;
+
+    const lockTimeout = Number(this.globalSettings.getSetting('RECORD_LOCK_TIMEOUT_MINUTES'));
+    this.recordLockTimeoutMinutes = Number.isFinite(lockTimeout) && lockTimeout > 0 ? lockTimeout : DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK;
 
     const configuredSla = this.globalSettings.getSetting('TICKET_SLA_HOURS');
     if (configuredSla && typeof configuredSla === 'object') {
@@ -264,6 +325,34 @@ export class PlatformSettingsComponent implements OnInit {
     });
   }
 
+  toggleRequireBankApprovalForSupportAccess() {
+    if (this.savingSupportAccessApproval) return;
+    const nextValue = !this.requireBankApprovalForSupportAccess;
+    this.savingSupportAccessApproval = true;
+
+    this.globalSettings.upsertSetting(
+      'REQUIRE_BANK_APPROVAL_FOR_SUPPORT_ACCESS',
+      String(nextValue),
+      'boolean',
+      'Whether a bank-level user must approve a support-access grant before it activates, instead of the platform account activating it directly (notify-only).',
+    ).subscribe({
+      next: () => {
+        this.requireBankApprovalForSupportAccess = nextValue;
+        this.savingSupportAccessApproval = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant(nextValue ? 'PLATFORM_SETTINGS.TOASTS.SUPPORT_ACCESS_APPROVAL_ON_DETAIL' : 'PLATFORM_SETTINGS.TOASTS.SUPPORT_ACCESS_APPROVAL_OFF_DETAIL'),
+        });
+      },
+      error: (err) => {
+        this.savingSupportAccessApproval = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
   saveRetention() {
     if (this.savingRetention) return;
     // 0/blank = "keep forever" (disabled) — matches purgeOldMessages() treating <=0 as disabled.
@@ -295,6 +384,99 @@ export class PlatformSettingsComponent implements OnInit {
     });
   }
 
+  saveBillingReminderLeadDays() {
+    if (this.savingBillingReminderLeadDays) return;
+    // Floor at 2: 1 and 0 days out are already covered by the fixed T-1/
+    // due-today stages BillingReminderService always fires regardless of
+    // this setting — see determineStage()'s own guard on the backend.
+    const value = this.billingReminderLeadDays && this.billingReminderLeadDays >= 2
+      ? Math.floor(this.billingReminderLeadDays)
+      : DEFAULT_BILLING_REMINDER_LEAD_DAYS_FALLBACK;
+    this.savingBillingReminderLeadDays = true;
+
+    this.globalSettings.upsertSetting(
+      'BILLING_REMINDER_LEAD_DAYS',
+      String(value),
+      'number',
+      "How many days before a bank's subscription payment is due the platform sends the first reminder to that bank's admins. 1-day-before, due-today, and overdue reminders always fire regardless of this setting.",
+    ).subscribe({
+      next: () => {
+        this.billingReminderLeadDays = value;
+        this.savingBillingReminderLeadDays = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant('PLATFORM_SETTINGS.TOASTS.BILLING_REMINDER_SET_DETAIL', { days: value }),
+        });
+      },
+      error: (err) => {
+        this.savingBillingReminderLeadDays = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
+  saveBillingGracePeriodDays() {
+    if (this.savingBillingGracePeriodDays) return;
+    const value = this.billingGracePeriodDays !== null && this.billingGracePeriodDays >= 0
+      ? Math.floor(this.billingGracePeriodDays)
+      : DEFAULT_BILLING_GRACE_PERIOD_DAYS_FALLBACK;
+    this.savingBillingGracePeriodDays = true;
+
+    this.globalSettings.upsertSetting(
+      'BILLING_GRACE_PERIOD_DAYS',
+      String(value),
+      'number',
+      'How many days past the due date an unpaid bank/branch subscription is allowed to sit overdue before it is automatically suspended. Reminders keep firing daily from day 1 overdue regardless of this setting.',
+    ).subscribe({
+      next: () => {
+        this.billingGracePeriodDays = value;
+        this.savingBillingGracePeriodDays = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant('PLATFORM_SETTINGS.TOASTS.BILLING_GRACE_PERIOD_SET_DETAIL', { days: value }),
+        });
+      },
+      error: (err) => {
+        this.savingBillingGracePeriodDays = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
+  saveRecordLockTimeout() {
+    if (this.savingRecordLockTimeout) return;
+    const value = this.recordLockTimeoutMinutes && this.recordLockTimeoutMinutes > 0
+      ? Math.floor(this.recordLockTimeoutMinutes)
+      : DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK;
+    this.savingRecordLockTimeout = true;
+
+    this.globalSettings.upsertSetting(
+      'RECORD_LOCK_TIMEOUT_MINUTES',
+      String(value),
+      'number',
+      'How many minutes a record edit-lock can go without a heartbeat before it is considered stale — auto-reclaimable by a fresh edit session, and force-unlockable by a Bank Admin/Branch Manager from the Record Locks page.',
+    ).subscribe({
+      next: () => {
+        this.recordLockTimeoutMinutes = value;
+        this.savingRecordLockTimeout = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant('PLATFORM_SETTINGS.TOASTS.RECORD_LOCK_TIMEOUT_DETAIL', { minutes: value }),
+        });
+      },
+      error: (err) => {
+        this.savingRecordLockTimeout = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
   toggleNotifications() {
     if (this.savingNotifications) return;
     const nextValue = !this.notificationsEnabled;
@@ -318,6 +500,90 @@ export class PlatformSettingsComponent implements OnInit {
       },
       error: (err) => {
         this.savingNotifications = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
+  toggleEmailNotifications() {
+    if (this.savingEmailNotifications) return;
+    const nextValue = !this.emailNotificationsEnabled;
+    this.savingEmailNotifications = true;
+
+    this.globalSettings.upsertSetting(
+      'EMAIL_NOTIFICATIONS_ENABLED',
+      String(nextValue),
+      'boolean',
+      'Platform-wide toggle for outbound email delivery (e.g. new-account welcome messages). Independent of the per-bank exclusion on the Feature Access page.',
+    ).subscribe({
+      next: () => {
+        this.emailNotificationsEnabled = nextValue;
+        this.savingEmailNotifications = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant(nextValue ? 'PLATFORM_SETTINGS.TOASTS.EMAIL_NOTIFICATIONS_ENABLED_DETAIL' : 'PLATFORM_SETTINGS.TOASTS.EMAIL_NOTIFICATIONS_DISABLED_DETAIL'),
+        });
+      },
+      error: (err) => {
+        this.savingEmailNotifications = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
+  toggleSmsNotifications() {
+    if (this.savingSmsNotifications) return;
+    const nextValue = !this.smsNotificationsEnabled;
+    this.savingSmsNotifications = true;
+
+    this.globalSettings.upsertSetting(
+      'SMS_NOTIFICATIONS_ENABLED',
+      String(nextValue),
+      'boolean',
+      'Platform-wide toggle for outbound SMS delivery (e.g. new-account welcome messages). Independent of the per-bank exclusion on the Feature Access page.',
+    ).subscribe({
+      next: () => {
+        this.smsNotificationsEnabled = nextValue;
+        this.savingSmsNotifications = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant(nextValue ? 'PLATFORM_SETTINGS.TOASTS.SMS_NOTIFICATIONS_ENABLED_DETAIL' : 'PLATFORM_SETTINGS.TOASTS.SMS_NOTIFICATIONS_DISABLED_DETAIL'),
+        });
+      },
+      error: (err) => {
+        this.savingSmsNotifications = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
+  toggleWhatsappNotifications() {
+    if (this.savingWhatsappNotifications) return;
+    const nextValue = !this.whatsappNotificationsEnabled;
+    this.savingWhatsappNotifications = true;
+
+    this.globalSettings.upsertSetting(
+      'WHATSAPP_NOTIFICATIONS_ENABLED',
+      String(nextValue),
+      'boolean',
+      'Platform-wide toggle for outbound WhatsApp delivery (e.g. new-account welcome messages). Independent of the per-bank exclusion on the Feature Access page.',
+    ).subscribe({
+      next: () => {
+        this.whatsappNotificationsEnabled = nextValue;
+        this.savingWhatsappNotifications = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant(nextValue ? 'PLATFORM_SETTINGS.TOASTS.WHATSAPP_NOTIFICATIONS_ENABLED_DETAIL' : 'PLATFORM_SETTINGS.TOASTS.WHATSAPP_NOTIFICATIONS_DISABLED_DETAIL'),
+        });
+      },
+      error: (err) => {
+        this.savingWhatsappNotifications = false;
         this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
       },
     });

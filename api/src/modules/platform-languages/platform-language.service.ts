@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlatformLanguageEntity } from './entities/platform-language.entity';
@@ -12,6 +7,12 @@ import {
   CreatePlatformLanguageDto,
   UpdatePlatformLanguageDto,
 } from './dto/platform-language.dto';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedNotFoundException,
+  CodedConflictException,
+  CodedForbiddenException,
+} from '../../common/utils/coded-exception.util';
 
 @Injectable()
 export class PlatformLanguageService {
@@ -31,7 +32,7 @@ export class PlatformLanguageService {
 
   async getDefault(): Promise<PlatformLanguageEntity> {
     const def = await this.repo.findOne({ where: { isDefault: true } });
-    if (!def) throw new NotFoundException('No default platform language configured.');
+    if (!def) throw new CodedNotFoundException('SYSTEM.NO_DEFAULT_LANGUAGE', 'No default platform language configured.');
     return def;
   }
 
@@ -41,7 +42,7 @@ export class PlatformLanguageService {
   ): Promise<PlatformLanguageEntity> {
     const existing = await this.repo.findOne({ where: { code: dto.code } });
     if (existing) {
-      throw new ConflictException(`Language code '${dto.code}' already exists.`);
+      throw new CodedConflictException('SYSTEM.LANGUAGE_CODE_EXISTS', `Language code '${dto.code}' already exists.`, { code: dto.code });
     }
     const entry = this.repo.create({
       ...dto,
@@ -57,7 +58,7 @@ export class PlatformLanguageService {
     user: UserEntity,
   ): Promise<PlatformLanguageEntity> {
     const entry = await this.repo.findOne({ where: { code } });
-    if (!entry) throw new NotFoundException('Language not found.');
+    if (!entry) throw new CodedNotFoundException('SYSTEM.LANGUAGE_NOT_FOUND', 'Language not found.');
     Object.assign(entry, dto);
     entry.updatedBy = user.id;
     return this.repo.save(entry);
@@ -69,16 +70,19 @@ export class PlatformLanguageService {
     user: UserEntity,
   ): Promise<PlatformLanguageEntity> {
     const entry = await this.repo.findOne({ where: { code } });
-    if (!entry) throw new NotFoundException('Language not found.');
+    if (!entry) throw new CodedNotFoundException('SYSTEM.LANGUAGE_NOT_FOUND', 'Language not found.');
     if (entry.isDefault && !isActive) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'SYSTEM.LANGUAGE_DEFAULT_CANNOT_DEACTIVATE',
         `'${entry.name}' is the platform's default language and cannot be deactivated. Set a different default first.`,
+        { name: entry.name },
       );
     }
     if (!isActive) {
       const activeCount = await this.repo.count({ where: { isActive: true } });
       if (activeCount <= 1) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'SYSTEM.LANGUAGE_CANNOT_DEACTIVATE_LAST',
           'Cannot deactivate the last active language — the platform needs at least one.',
         );
       }
@@ -90,9 +94,9 @@ export class PlatformLanguageService {
 
   async setDefault(code: string, user: UserEntity): Promise<PlatformLanguageEntity> {
     const entry = await this.repo.findOne({ where: { code } });
-    if (!entry) throw new NotFoundException('Language not found.');
+    if (!entry) throw new CodedNotFoundException('SYSTEM.LANGUAGE_NOT_FOUND', 'Language not found.');
     if (!entry.isActive) {
-      throw new ConflictException('Cannot make an inactive language the default. Activate it first.');
+      throw new CodedConflictException('SYSTEM.LANGUAGE_INACTIVE_CANNOT_BE_DEFAULT', 'Cannot make an inactive language the default. Activate it first.');
     }
     const current = await this.repo.findOne({ where: { isDefault: true } });
     if (current && current.code !== code) {
@@ -107,13 +111,15 @@ export class PlatformLanguageService {
 
   async remove(code: string): Promise<{ success: true; message: string }> {
     const entry = await this.repo.findOne({ where: { code } });
-    if (!entry) throw new NotFoundException('Language not found.');
+    if (!entry) throw new CodedNotFoundException('SYSTEM.LANGUAGE_NOT_FOUND', 'Language not found.');
     if (entry.isDefault) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'SYSTEM.LANGUAGE_DEFAULT_UNDELETABLE',
         `'${entry.name}' is the platform's default language and cannot be deleted. Set a different default first.`,
+        { name: entry.name },
       );
     }
     await this.repo.remove(entry);
-    return { success: true, message: `'${entry.name}' removed.` };
+    return { success: true, ...codedMessage('SYSTEM.LANGUAGE_REMOVED', `'${entry.name}' removed.`, { name: entry.name }) };
   }
 }

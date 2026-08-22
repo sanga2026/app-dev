@@ -10,6 +10,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BankFilterComponent } from '../../ui/bank-filter/bank-filter.component';
 import { ButtonComponent } from '../../ui/button/button.component';
 import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
 
 export type JobFrequency = 'DAILY' | 'EVERY_12_HOURS' | 'EVERY_6_HOURS' | 'HOURLY';
 
@@ -48,7 +49,7 @@ interface ScheduleParams {
  * changes behavior for an admin who doesn't know it's there.
  *
  * Bank-scope parameter rule (per product decision):
- *  - Platform tier (Super Admin): editable — defaults to "Platform-wide (all
+ *  - Platform tier (Platform Owner): editable — defaults to "Platform-wide (all
  *    banks)" but can be pointed at any single bank instead, which schedules
  *    THAT bank's own job rather than the platform-wide one. The backend
  *    already allows a platform user to hit any bank's schedule endpoint
@@ -66,19 +67,24 @@ interface ScheduleParams {
 @Component({
   selector: 'app-schedule-job-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, TooltipModule, TranslateModule, BankFilterComponent, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, TooltipModule, TranslateModule, BankFilterComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent],
   templateUrl: './schedule-job-modal.component.html',
 })
 export class ScheduleJobModalComponent implements OnChanges {
   @Input() visible = false;
   @Output() visibleChange = new EventEmitter<boolean>();
 
-  @Input() jobKey!: 'interest-crediting' | 'deposit-renewal';
+  @Input() jobKey!: 'interest-crediting' | 'deposit-renewal' | 'billing-reminder';
   @Input() jobTitle = '';
   @Input() jobIcon = 'pi-clock';
   @Input() jobIconGradient = 'from-slate-500 to-slate-600';
   @Input() isPlatformTier = false;
   @Input() ownBankId: string | null = null;
+  /** False for jobs with no per-bank concept at all (billing-reminder is
+   * always one platform-wide sweep — see BillingReminderService's class
+   * comment) — hides the Bank-scope form-group entirely and pins
+   * effectiveBankId to null regardless of tier. */
+  @Input() allowBankScope = true;
 
   /** Emits after a successful schedule so the parent can refresh its own
    * card if the scope scheduled was its own default (platform-wide for a
@@ -93,6 +99,9 @@ export class ScheduleJobModalComponent implements OnChanges {
   private translate = inject(TranslateService);
 
   readonly frequencyOptions = JOB_FREQUENCY_OPTIONS;
+  get frequencySelectOptions(): SearchSelectOption[] {
+    return this.frequencyOptions.map((opt) => ({ value: opt.value, label: this.translate.instant(this.frequencyLabelKey(opt.value)) }));
+  }
 
   private readonly frequencyLabelKeys: Record<JobFrequency, string> = {
     DAILY: 'SCHEDULE_JOB_MODAL.FREQUENCY.DAILY_LABEL',
@@ -149,8 +158,10 @@ export class ScheduleJobModalComponent implements OnChanges {
   }
 
   /** The bank id this modal is actually about right now — null only ever
-   * means "the platform-wide schedule," never "unset." */
+   * means "the platform-wide schedule," never "unset." Always null for a
+   * job with no bank-scope concept at all (see allowBankScope). */
   get effectiveBankId(): string | null {
+    if (!this.allowBankScope) return null;
     return this.isPlatformTier ? this.selectedBankId : this.ownBankId;
   }
 
@@ -166,7 +177,7 @@ export class ScheduleJobModalComponent implements OnChanges {
       this.error = null;
       this.selectedBankId = null;
       this.bankNameForSelected = null;
-      if (!this.isPlatformTier && this.ownBankId) this.loadOwnBankName();
+      if (this.allowBankScope && !this.isPlatformTier && this.ownBankId) this.loadOwnBankName();
       this.loadCurrentSchedule();
     }
   }
@@ -190,7 +201,12 @@ export class ScheduleJobModalComponent implements OnChanges {
     this.loadCurrentSchedule();
   }
 
+  /** billing-reminder's schedule endpoints live on BanksController
+   * (/banks/...), not AccountsGlobalController (/accounts/...) like the
+   * other two jobs — and never take a /bank/:id suffix, since it has no
+   * bank-scoped variant at all. */
   private get scheduleUrl(): string {
+    if (this.jobKey === 'billing-reminder') return '/banks/billing-reminder-schedule';
     return this.effectiveBankId
       ? `/accounts/${this.jobKey}-schedule/bank/${this.effectiveBankId}`
       : `/accounts/${this.jobKey}-schedule`;
@@ -200,6 +216,7 @@ export class ScheduleJobModalComponent implements OnChanges {
     this.hour = 1; this.minute = 0; this.frequency = 'DAILY';
     this.includeDeposits = true; this.includeLoans = true; this.notifyOnCredit = false;
     this.notifyOnRenewal = true;
+    if (this.jobKey === 'billing-reminder') { this.hour = 0; this.frequency = 'HOURLY'; }
   }
 
   private loadCurrentSchedule() {
@@ -215,7 +232,7 @@ export class ScheduleJobModalComponent implements OnChanges {
             this.includeDeposits = data.includeDeposits ?? true;
             this.includeLoans = data.includeLoans ?? true;
             this.notifyOnCredit = data.notifyOnCredit ?? false;
-          } else {
+          } else if (this.jobKey === 'deposit-renewal') {
             this.notifyOnRenewal = data.notifyOnRenewal ?? true;
           }
         } else {
@@ -234,7 +251,9 @@ export class ScheduleJobModalComponent implements OnChanges {
     this.error = null;
     const body: ScheduleParams = this.jobKey === 'interest-crediting'
       ? { hour: this.hour, minute: this.minute, frequency: this.frequency, includeDeposits: this.includeDeposits, includeLoans: this.includeLoans, notifyOnCredit: this.notifyOnCredit }
-      : { hour: this.hour, minute: this.minute, frequency: this.frequency, notifyOnRenewal: this.notifyOnRenewal };
+      : this.jobKey === 'deposit-renewal'
+        ? { hour: this.hour, minute: this.minute, frequency: this.frequency, notifyOnRenewal: this.notifyOnRenewal }
+        : { hour: this.hour, minute: this.minute, frequency: this.frequency };
     this.http.patch<any>(this.scheduleUrl, body).subscribe({
       next: () => {
         this.saving = false;

@@ -33,6 +33,7 @@ export enum ReferenceListKey {
   GENDER = 'GENDER',
   MARITAL_STATUS = 'MARITAL_STATUS',
   BRANCH_TYPE = 'BRANCH_TYPE',
+  OCCUPATION = 'OCCUPATION',
 }
 
 @Entity('reference_list_entries')

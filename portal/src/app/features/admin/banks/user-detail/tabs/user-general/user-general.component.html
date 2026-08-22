@@ -1,9 +1,9 @@
 <div class="animate-fade-in-up space-y-6">
 
   <!-- ── Page Header ─────────────────────────────────────────── -->
-  <div class="page-header">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div>
-      <h2 class="page-title">{{ 'USER_DETAIL.GENERAL.TITLE' | translate }}</h2>
+      <h2 class="section-title">{{ 'USER_DETAIL.GENERAL.TITLE' | translate }}</h2>
       <p class="page-subtitle">{{ 'USER_DETAIL.GENERAL.SUBTITLE' | translate }}</p>
     </div>
 
@@ -212,13 +212,7 @@
           <div class="form-group">
             <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
             <div class="flex gap-2">
-              <select formControlName="phoneCode"
-                      class="w-28 flex-shrink-0 rounded-xl border border-slate-200 dark:border-slate-700
-                             bg-slate-50 dark:bg-slate-800/60 text-sm px-2 py-2.5 outline-none
-                             focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
-                             text-slate-800 dark:text-slate-100">
-                <option *ngFor="let code of countryCodes" [value]="code.value">{{ code.label }}</option>
-              </select>
+              <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
               <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phone" placeholder="9876543210" maxlength="10" autocomplete="off"
                      [class.border-red-400]="isInvalid('phone')" />
             </div>
@@ -303,10 +297,9 @@
         <!-- Default Language — mandatory, respected on every login (the user can also change it themselves via Profile) -->
         <div class="form-group max-w-md">
           <label>{{ 'USER_DETAIL.GENERAL.LANGUAGE_LABEL' | translate }} <span class="text-red-500">*</span></label>
-          <select formControlName="language" [class.border-red-400]="isInvalid('language')">
-            <option value="" disabled>{{ 'USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER' | translate }}</option>
-            <option *ngFor="let l of languages" [value]="l.code">{{ l.name }} ({{ l.nativeName }})</option>
-          </select>
+          <app-search-select formControlName="language" [options]="languageOptions"
+                  placeholder="USER_ONBOARD_MODAL.LANGUAGE_PLACEHOLDER"
+                  [class.border-red-400]="isInvalid('language')"></app-search-select>
           <p *ngIf="isInvalid('language')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
             <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('language', 'Default Language') }}
           </p>

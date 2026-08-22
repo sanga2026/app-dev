@@ -163,9 +163,7 @@
                 <div class="space-y-1 md:col-span-2">
                   <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.PHONE_NUMBER' | translate }}</label>
                   <div class="flex gap-2">
-                    <select [(ngModel)]="user.countryCode" name="countryCode" class="w-28 shrink-0 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm dark:text-white outline-none cursor-pointer">
-                      <option *ngFor="let code of countryCodes" [value]="code.value">{{ code.label }}</option>
-                    </select>
+                    <app-search-select [(ngModel)]="user.countryCode" name="countryCode" [options]="countryCodes" class="w-32 shrink-0"></app-search-select>
                     <input type="text" inputmode="numeric" appDigitsOnly [(ngModel)]="user.phoneNumber" name="phoneNumber" maxlength="10"
                       class="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm outline-none dark:text-white focus:ring-2 focus:ring-blue-500/20"
                       [ngClass]="{ 'border-red-500 focus:ring-red-500/20': errors['phoneNumber'] }" />
@@ -183,16 +181,11 @@
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div class="space-y-1">
                   <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.LANGUAGE' | translate }}</label>
-                  <select [(ngModel)]="user.language" (ngModelChange)="onLanguageChange($event)" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm outline-none dark:text-white cursor-pointer">
-                    <option *ngFor="let lang of languages" [value]="lang.code">{{ lang.nativeName }}</option>
-                  </select>
+                  <app-search-select [(ngModel)]="user.language" (ngModelChange)="onLanguageChange($event)" name="language" [options]="languageOptions"></app-search-select>
                 </div>
                 <div class="space-y-1">
                   <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.LAYOUT' | translate }}</label>
-                  <select [(ngModel)]="user.dashboardLayout" (ngModelChange)="onLayoutChange($event)" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm outline-none dark:text-white cursor-pointer">
-                    <option value="standard">{{ 'PROFILE.LAYOUT_OPTIONS.STANDARD' | translate }}</option>
-                    <option value="compact">{{ 'PROFILE.LAYOUT_OPTIONS.COMPACT' | translate }}</option>
-                  </select>
+                  <app-search-select [(ngModel)]="user.dashboardLayout" (ngModelChange)="onLayoutChange($event)" name="dashboardLayout" [options]="dashboardLayoutOptions"></app-search-select>
                 </div>
 
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
@@ -368,7 +361,7 @@
                 <p class="text-[11px] text-slate-500">{{ 'PROFILE.SESSIONS.SUB_TITLE' | translate }}</p>
               </div>
               <div class="flex items-center gap-3">
-                <app-record-count [loaded]="sessions.length" [total]="sessionsTotal"></app-record-count>
+                <app-record-count [loaded]="sessions.length" [total]="sessionsTotal" (refresh)="loadInitialSessions()" [refreshing]="isLoadingSessions"></app-record-count>
                 <button (click)="loadInitialSessions()" class="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors">
                   <i class="pi pi-refresh text-xs" [ngClass]="{'pi-spin': isLoadingSessions}"></i>
                 </button>
@@ -431,7 +424,7 @@
                 <button (click)="refreshLogs()" [disabled]="isLoadingLogs" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 transition-all active:rotate-180 duration-500">
                   <i class="pi pi-refresh text-xs" [ngClass]="{ 'pi-spin': isLoadingLogs }"></i>
                 </button>
-                <app-record-count [loaded]="accessLogs.length" [total]="logsTotal"></app-record-count>
+                <app-record-count [loaded]="accessLogs.length" [total]="logsTotal" (refresh)="refreshLogs()" [refreshing]="isLoadingLogs"></app-record-count>
               </div>
               <div class="relative w-full sm:w-64">
                 <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>

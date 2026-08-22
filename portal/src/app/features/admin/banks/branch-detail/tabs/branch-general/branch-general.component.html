@@ -1,9 +1,9 @@
 <div class="animate-fade-in-up" [ngClass]="currentLayout === 'compact' ? 'space-y-5' : 'space-y-6'">
 
   <!-- ── Page Header ─────────────────────────────────────────────────── -->
-  <div class="page-header">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
     <div>
-      <h2 class="page-title">{{ 'BRANCH_DETAIL.GENERAL.TITLE' | translate }}</h2>
+      <h2 class="section-title">{{ 'BRANCH_DETAIL.GENERAL.TITLE' | translate }}</h2>
       <p class="page-subtitle">{{ 'BRANCH_DETAIL.GENERAL.SUBTITLE' | translate }}</p>
     </div>
     <div class="flex items-center gap-2">
@@ -75,7 +75,7 @@
           </div>
           <div>
             <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.CLASSIFICATION' | translate }}</p>
-            <span class="badge badge-blue">{{ getTierLabel(branch?.metadata?.tier || 'URBAN') | translate }}</span>
+            <span class="badge badge-blue">{{ getTierLabel(branch?.tier || 'URBAN') | translate }}</span>
           </div>
         </div>
 
@@ -136,9 +136,7 @@
             </div>
             <div class="form-group">
               <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.CLASSIFICATION' | translate }} <span class="text-red-500">*</span></label>
-              <select formControlName="tier">
-                <option *ngFor="let tier of tiers" [value]="tier.value">{{ tier.label | translate }}</option>
-              </select>
+              <app-search-select formControlName="tier" [options]="tierOptions"></app-search-select>
             </div>
           </div>
 
@@ -189,12 +187,7 @@
             <div class="form-group">
               <label>{{ 'COMMON.FORM.PHONE' | translate }} <span class="text-red-500">*</span></label>
               <div class="flex gap-2">
-                <select formControlName="phoneCode"
-                        class="w-28 flex-shrink-0 rounded-xl border border-slate-200 dark:border-slate-700
-                               bg-slate-50 dark:bg-slate-800/60 text-sm px-2 py-2.5 outline-none
-                               focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-slate-800 dark:text-slate-100">
-                  <option *ngFor="let code of countryCodes" [value]="code.value">{{ code.label }}</option>
-                </select>
+                <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
                 <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phone" maxlength="10"
                        [class.border-red-400]="isFieldInvalid('phone')" />
               </div>
@@ -306,7 +299,7 @@
             <div>
               <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }}</p>
               <p class="text-sm font-semibold text-slate-900 dark:text-white">
-                {{ branch?.metadata?.managerName || ('BRANCH_DETAIL.GENERAL.MISC.UNASSIGNED' | translate) }}
+                {{ branch?.managerName || ('BRANCH_DETAIL.GENERAL.MISC.UNASSIGNED' | translate) }}
               </p>
             </div>
             <div>
@@ -317,26 +310,26 @@
             </div>
             <div>
               <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.GSTIN' | translate }}</p>
-              <p class="text-sm font-mono text-slate-700 dark:text-slate-300">{{ branch?.metadata?.gstin || 'N/A' }}</p>
+              <p class="text-sm font-mono text-slate-700 dark:text-slate-300">{{ branch?.gstin || 'N/A' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.VAULT_LIMIT' | translate }}</p>
               <p class="text-sm font-mono text-slate-700 dark:text-slate-300">
-                <span *ngIf="branch?.metadata?.cashRetentionLimit">₹{{ branch.metadata.cashRetentionLimit | number }}</span>
-                <span *ngIf="!branch?.metadata?.cashRetentionLimit">{{ 'BRANCH_DETAIL.GENERAL.MISC.NO_LIMIT' | translate }}</span>
+                <span *ngIf="branch?.cashRetentionLimit">₹{{ branch.cashRetentionLimit | number }}</span>
+                <span *ngIf="!branch?.cashRetentionLimit">{{ 'BRANCH_DETAIL.GENERAL.MISC.NO_LIMIT' | translate }}</span>
               </p>
             </div>
             <div>
               <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.ATM' | translate }}</p>
-              <span class="badge" [class.badge-green]="branch?.metadata?.isAtmAvailable" [class.badge-gray]="!branch?.metadata?.isAtmAvailable">
-                {{ branch?.metadata?.isAtmAvailable ? 'Available' : 'Not Available' }}
+              <span class="badge" [class.badge-green]="branch?.isAtmAvailable" [class.badge-gray]="!branch?.isAtmAvailable">
+                {{ branch?.isAtmAvailable ? 'Available' : 'Not Available' }}
               </span>
             </div>
             <div class="md:col-span-4 border-t border-slate-100 dark:border-slate-800"></div>
             <div class="md:col-span-4">
               <p class="field-label mb-2">{{ 'BRANCH_DETAIL.GENERAL.LABELS.OPERATING_HOURS' | translate }}</p>
-              <div *ngIf="scheduleRows(branch?.metadata?.weeklySchedule).length; else noSchedule" class="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-1.5">
-                <div *ngFor="let row of scheduleRows(branch?.metadata?.weeklySchedule)" class="flex items-center justify-between text-sm">
+              <div *ngIf="scheduleRows(branch?.weeklySchedule).length; else noSchedule" class="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-1.5">
+                <div *ngFor="let row of scheduleRows(branch?.weeklySchedule)" class="flex items-center justify-between text-sm">
                   <span class="text-slate-500 dark:text-slate-400">{{ row.day }}</span>
                   <span class="font-mono font-semibold" [class.text-slate-700]="row.hours !== 'Closed'" [class.dark:text-slate-300]="row.hours !== 'Closed'" [class.text-slate-400]="row.hours === 'Closed'">{{ row.hours }}</span>
                 </div>
@@ -355,10 +348,7 @@
               <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.REPORTS_TO' | translate }}
                 <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
               </label>
-              <select formControlName="parentBranchId">
-                <option value="">— {{ 'BRANCH_DETAIL.GENERAL.MISC.NONE' | translate }} —</option>
-                <option *ngFor="let b of siblingBranches" [value]="b.id">{{ b.name }} ({{ getBranchTypeLabel(b.branchType) }})</option>
-              </select>
+              <app-search-select formControlName="parentBranchId" [options]="siblingBranchOptions"></app-search-select>
             </div>
 
             <!-- Branch Manager — optional, searchable autocomplete scoped to bank+branch -->

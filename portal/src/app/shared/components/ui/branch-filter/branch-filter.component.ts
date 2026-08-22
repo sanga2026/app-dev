@@ -32,6 +32,25 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
   /** i18n keys by default — pass a literal string to override with already-resolved text. */
   @Input() placeholder = 'BRANCH_FILTER.ALL_BRANCHES';
   @Input() disabledPlaceholder = 'BRANCH_FILTER.SELECT_BANK_FIRST';
+  /** Overrides the default `/banks/:bankId/branches` search endpoint — the
+   * one consumer that needs this is the support-access request form: a
+   * platform caller has no standing access to the real branches endpoint
+   * (see PLATFORM_RESTRICTED_RESOURCES), so it points here at the minimal
+   * {id,name}-only picker endpoint instead
+   * (SupportAccessService.listBranchesForRequest). `{bankId}` is replaced
+   * with the current `[bankId]` input. */
+  @Input() endpointTemplate = '/banks/{bankId}/branches';
+  /** Same meaning/default as BankFilterComponent's identical input — true
+   * preserves this component's original filter behavior ("All Branches" as
+   * a real, resolved default value); set false for a required form field
+   * (e.g. the support-access request modal's branch picker), where the
+   * field should show a genuinely empty input with a real placeholder
+   * until a branch is actually picked, and the "All Branches" row is
+   * hidden from the dropdown entirely. */
+  @Input() asFilter = true;
+  /** Same meaning as BankFilterComponent's identical input — see its own
+   * doc comment. */
+  @Input() fullWidth = false;
 
   private http = inject(HttpClient);
   private cdr  = inject(ChangeDetectorRef);
@@ -74,7 +93,7 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
   /** No-op (leaves branchQuery empty) until a bank is scoped — the
    * disabled-state placeholder ("Select a bank first") should still show. */
   private showAllBranchesDefault() {
-    this.branchQuery = this.bankId ? this.translate.instant(this.placeholder) : '';
+    this.branchQuery = this.bankId && this.asFilter ? this.translate.instant(this.placeholder) : '';
     this.userIsTyping = false;
   }
   ngOnDestroy() {
@@ -140,17 +159,37 @@ export class BranchFilterComponent implements OnInit, OnChanges, OnDestroy {
     setTimeout(() => { this.showDropdown = false; this.restorePanel(); this.cdr.detectChanges(); }, 200);
   }
 
+  private endpointBase(bankId: string): string {
+    return this.endpointTemplate.replace('{bankId}', bankId);
+  }
+
   private _search(q: string) {
     if (!this.bankId) return;
     this.isSearching = true;
     const params = q ? `&search=${encodeURIComponent(q)}` : '';
     const limit = this.globalSettings.getSearchSuggestionsLimit();
-    this.http.get<any>(`/banks/${this.bankId}/branches?limit=${limit}&offset=0${params}`)
+    this.http.get<any>(`${this.endpointBase(this.bankId)}?limit=${limit}&offset=0${params}`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSearching = false; this.cdr.detectChanges(); }))
       .subscribe({ next: (r) => { this.suggestions = r.data ?? r ?? []; this.cdr.detectChanges(); } });
   }
 
   private _resolve(bankId: string, id: string) {
+    // The minimal picker endpoint has no single-record GET — resolve by
+    // searching and matching the id client-side instead (the list is
+    // small enough this is cheap, and this path only runs once on init
+    // when a value is already selected).
+    if (this.endpointTemplate !== '/banks/{bankId}/branches') {
+      this.http.get<any>(`${this.endpointBase(bankId)}?limit=200&offset=0`).pipe(takeUntil(this.destroy$))
+        .subscribe({
+          next: (r) => {
+            const list = r.data ?? r ?? [];
+            this.resolvedBranch = list.find((b: any) => b.id === id) ?? null;
+            this.branchQuery = this.resolvedBranch?.name ?? '';
+            this.cdr.detectChanges();
+          },
+        });
+      return;
+    }
     this.http.get<any>(`/banks/${bankId}/branches/${id}`).pipe(takeUntil(this.destroy$))
       .subscribe({ next: (r) => { this.resolvedBranch = r.data ?? r; this.branchQuery = this.resolvedBranch?.name ?? ''; this.cdr.detectChanges(); } });
   }

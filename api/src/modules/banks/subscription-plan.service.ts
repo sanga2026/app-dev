@@ -1,11 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  ConflictException,
-  HttpException,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -16,6 +9,12 @@ import {
 import { CreateSubscriptionPlanDto } from './dto/create-subscription-plan.dto';
 import { UpdateSubscriptionPlanDto } from './dto/update-subscription-plan.dto';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedNotFoundException,
+  CodedConflictException,
+  CodedInternalServerErrorException,
+} from '../../common/utils/coded-exception.util';
 
 // Stand-in for "no meaningful cap" on a CUSTOM plan — large enough that no
 // realistic tenant ever crosses it (same convention PLATINUM already used
@@ -28,7 +27,7 @@ const UNLIMITED_CAP = 999_999_999;
  *
  * CRUD for the plan catalog itself (SubscriptionPlanEntity) — distinct
  * from BankSubscriptionService, which handles what a specific bank is
- * actually subscribed/billed against. Every route here is Super-Admin-only
+ * actually subscribed/billed against. Every route here is Platform-Owner-only
  * (see SubscriptionPlansController) since plan pricing is a platform
  * business decision, never a tenant-level concern.
  */
@@ -105,7 +104,7 @@ export class SubscriptionPlansService {
 
   async findOne(id: string) {
     const plan = await this.planRepo.findOne({ where: { id } });
-    if (!plan) throw new NotFoundException('Subscription plan not found.');
+    if (!plan) throw new CodedNotFoundException('SUBSCRIPTION_PLANS.NOT_FOUND', 'Subscription plan not found.');
     return { success: true, data: plan };
   }
 
@@ -115,8 +114,10 @@ export class SubscriptionPlansService {
         where: { code: dto.code },
       });
       if (existing) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'SUBSCRIPTION_PLANS.CODE_ALREADY_EXISTS',
           `A plan with code '${dto.code}' already exists.`,
+          { code: dto.code },
         );
       }
 
@@ -132,13 +133,14 @@ export class SubscriptionPlansService {
       this.logger.log(`[PLAN_CREATED]: ${saved.code} by ${requesterId}`);
       return {
         success: true,
-        message: `Plan '${saved.name}' created.`,
+        ...codedMessage('SUBSCRIPTION_PLANS.CREATED', `Plan '${saved.name}' created.`, { name: saved.name }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PLAN_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'SUBSCRIPTION_PLANS.CREATE_FAILED',
         'Failed to create subscription plan.',
       );
     }
@@ -158,8 +160,10 @@ export class SubscriptionPlansService {
       // never declares it (plain PartialType, not OmitType — see its own
       // comment), so this is the actual enforcement point.
       if ((dto as any).code !== undefined && (dto as any).code !== plan.code) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'SUBSCRIPTION_PLANS.CODE_IMMUTABLE',
           `Security Policy: A plan's code ('${plan.code}') cannot be changed after creation.`,
+          { code: plan.code },
         );
       }
 
@@ -179,13 +183,14 @@ export class SubscriptionPlansService {
 
       return {
         success: true,
-        message: `Plan '${saved.name}' updated. Existing subscribers keep their previously-snapshotted terms until moved to this plan again.`,
+        ...codedMessage('SUBSCRIPTION_PLANS.UPDATED', `Plan '${saved.name}' updated. Existing subscribers keep their previously-snapshotted terms until moved to this plan again.`, { name: saved.name }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[PLAN_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'SUBSCRIPTION_PLANS.UPDATE_FAILED',
         'Failed to update subscription plan.',
       );
     }
@@ -201,7 +206,11 @@ export class SubscriptionPlansService {
 
     return {
       success: true,
-      message: `Plan '${saved.name}' is now ${isActive ? 'available for new subscribers' : 'retired'}.`,
+      ...codedMessage(
+        isActive ? 'SUBSCRIPTION_PLANS.ACTIVATED' : 'SUBSCRIPTION_PLANS.RETIRED',
+        `Plan '${saved.name}' is now ${isActive ? 'available for new subscribers' : 'retired'}.`,
+        { name: saved.name },
+      ),
       data: saved,
     };
   }

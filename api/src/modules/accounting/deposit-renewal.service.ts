@@ -1,14 +1,13 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
-  Injectable,
-  Logger,
-  OnModuleInit,
-  ForbiddenException,
-  BadRequestException,
-} from '@nestjs/common';
+  CodedForbiddenException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, LessThanOrEqual, Repository } from 'typeorm';
+import { runAsPlatform } from '../../common/tenant/run-as-platform.util';
 import { randomUUID } from 'crypto';
 import { AccountEntity, AccountStatus } from './entities/account.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
@@ -19,8 +18,6 @@ import {
   DepositRenewalRunDetailItem,
 } from './entities/deposit-renewal-run.entity';
 import { BankDepositRenewalScheduleEntity } from './entities/bank-deposit-renewal-schedule.entity';
-import { GlobalSettingsService } from '../global-settings/global-settings.service';
-import { SettingType } from '../global-settings/dto/global-setting.dto';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
@@ -33,11 +30,6 @@ import {
 } from '../../common/utils/cron-frequency.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 
-// Same key-naming/setting-shape convention as InterestCreditingService — see
-// that file for the full rationale (atomic {hour,minute,isPaused} JSON,
-// absent key = never scheduled, no default).
-const SCHEDULE_SETTING_KEY = 'DEPOSIT_RENEWAL_SCHEDULE';
-const PLATFORM_CRON_NAME = 'deposit-renewal-platform';
 const bankCronName = (bankId: string) => `deposit-renewal-bank-${bankId}`;
 // Reuses the SAME 'bank-job-scheduling' Feature Access key as interest
 // crediting — both are "can this bank run its own scheduled jobs" and a
@@ -95,7 +87,7 @@ export interface DepositRenewalRunFilters {
  * original maturity date, new term starting the day after).
  *
  * Same two-tier opt-in schedule shape as InterestCreditingService (see that
- * file's doc comment for the full rationale): Platform tier (Super Admin,
+ * file's doc comment for the full rationale): Platform tier (Platform Owner,
  * one schedule covering every bank without its own) and Bank tier (Bank
  * Admin, Feature-Access-gated, one schedule per bank). Neither active by
  * default — an admin must explicitly define the schedule's parameters
@@ -121,32 +113,18 @@ export class DepositRenewalService implements OnModuleInit {
     private readonly bankScheduleRepo: Repository<BankDepositRenewalScheduleEntity>,
     private readonly dataSource: DataSource,
     private readonly schedulerRegistry: SchedulerRegistry,
-    private readonly globalSettings: GlobalSettingsService,
     private readonly featureAccess: FeatureAccessService,
     private readonly systemLogging: SystemLoggingService,
     private readonly notifications: NotificationsService,
   ) {}
 
   async onModuleInit() {
-    const platform = await this.getPlatformSchedule();
-    if (platform && !platform.isPaused) {
-      this.registerCron(
-        PLATFORM_CRON_NAME,
-        platform.frequency,
-        platform.hour,
-        platform.minute,
-        () => {
-          this.executeCron().catch((e: unknown) =>
-            this.logger.error(
-              `[DEPOSIT_RENEWAL_CRON_FAILED] ${getErrorMessage(e)}`,
-            ),
-          );
-        },
-      );
-    }
-    const bankSchedules = await this.bankScheduleRepo.find({
-      where: { isPaused: false },
-    });
+    // Tier B table — an unscoped boot-time read has no session variables
+    // set at all, so without this it silently sees zero rows once RLS is
+    // enforced and no bank-tier cron ever gets re-registered on restart.
+    const bankSchedules = await runAsPlatform(this.dataSource, () =>
+      this.bankScheduleRepo.find({ where: { isPaused: false } }),
+    );
     for (const s of bankSchedules) {
       this.registerCron(
         bankCronName(s.bankId),
@@ -175,9 +153,9 @@ export class DepositRenewalService implements OnModuleInit {
 
   private validateTime(hour: number, minute: number) {
     if (!Number.isInteger(hour) || hour < 0 || hour > 23)
-      throw new BadRequestException('hour must be 0-23.');
+      throw new CodedBadRequestException('BILLING.HOUR_INVALID', 'hour must be 0-23.');
     if (!Number.isInteger(minute) || minute < 0 || minute > 59)
-      throw new BadRequestException('minute must be 0-59.');
+      throw new CodedBadRequestException('BILLING.MINUTE_INVALID', 'minute must be 0-59.');
   }
 
   /** See InterestCreditingService.resolveParams() for the "unspecified =
@@ -194,128 +172,17 @@ export class DepositRenewalService implements OnModuleInit {
     const excluded =
       await this.featureAccess.getExcludedFeaturesForBank(bankId);
     if (excluded.includes(FEATURE_KEY)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'SYSTEM_JOBS.BANK_SCHEDULING_DISABLED',
         'Bank-level job scheduling has been disabled for your institution by the platform.',
       );
     }
   }
 
-  // ───────────────── Platform-tier schedule (Super Admin) ─────────────────
-
-  async getPlatformSchedule(): Promise<ScheduleState | null> {
-    const settings = await this.globalSettings.getAllSettings();
-    const raw = settings[SCHEDULE_SETTING_KEY];
-    if (!raw || typeof raw !== 'object') return null;
-    const { hour, minute, isPaused } = raw;
-    if (
-      !Number.isInteger(hour) ||
-      hour < 0 ||
-      hour > 23 ||
-      !Number.isInteger(minute) ||
-      minute < 0 ||
-      minute > 59
-    )
-      return null;
-    return { hour, minute, isPaused: !!isPaused, ...this.resolveParams(raw) };
-  }
-
-  async setPlatformSchedule(
-    hour: number,
-    minute: number,
-    adminId: string,
-    params?: Partial<Pick<ScheduleState, 'frequency' | 'notifyOnRenewal'>>,
-  ): Promise<ScheduleState> {
-    this.validateTime(hour, minute);
-    const resolved = this.resolveParams(params);
-    const value = JSON.stringify({
-      hour,
-      minute,
-      isPaused: false,
-      ...resolved,
-    });
-    const existing = await this.globalSettings.getAllSettings();
-    if (existing[SCHEDULE_SETTING_KEY] !== undefined) {
-      await this.globalSettings.updateSetting(
-        SCHEDULE_SETTING_KEY,
-        { value, type: SettingType.JSON },
-        adminId,
-      );
-    } else {
-      await this.globalSettings.createSetting(
-        {
-          key: SCHEDULE_SETTING_KEY,
-          value,
-          type: SettingType.JSON,
-          description:
-            'Platform-wide deposit-renewal job schedule and parameters.',
-        },
-        adminId,
-      );
-    }
-    this.registerCron(
-      PLATFORM_CRON_NAME,
-      resolved.frequency,
-      hour,
-      minute,
-      () => {
-        this.executeCron().catch((e: unknown) =>
-          this.logger.error(
-            `[DEPOSIT_RENEWAL_CRON_FAILED] ${getErrorMessage(e)}`,
-          ),
-        );
-      },
-    );
-    this.logger.log(
-      `[DEPOSIT_RENEWAL] platform schedule set to ${hour}:${minute} (${resolved.frequency}) by ${adminId}`,
-    );
-    return { hour, minute, isPaused: false, ...resolved };
-  }
-
-  async setPlatformPaused(
-    isPaused: boolean,
-    adminId: string,
-  ): Promise<ScheduleState> {
-    const current = await this.getPlatformSchedule();
-    if (!current)
-      throw new BadRequestException(
-        'No platform schedule exists to pause/resume — schedule one first.',
-      );
-    const value = JSON.stringify({ ...current, isPaused });
-    await this.globalSettings.updateSetting(
-      SCHEDULE_SETTING_KEY,
-      { value, type: SettingType.JSON },
-      adminId,
-    );
-    if (isPaused) this.unregisterCron(PLATFORM_CRON_NAME);
-    else
-      this.registerCron(
-        PLATFORM_CRON_NAME,
-        current.frequency,
-        current.hour,
-        current.minute,
-        () => {
-          this.executeCron().catch((e: unknown) =>
-            this.logger.error(
-              `[DEPOSIT_RENEWAL_CRON_FAILED] ${getErrorMessage(e)}`,
-            ),
-          );
-        },
-      );
-    this.logger.log(
-      `[DEPOSIT_RENEWAL] platform schedule ${isPaused ? 'paused' : 'resumed'} by ${adminId}`,
-    );
-    return { ...current, isPaused };
-  }
-
-  async cancelPlatformSchedule(adminId: string): Promise<void> {
-    await this.globalSettings.deleteSetting(SCHEDULE_SETTING_KEY);
-    this.unregisterCron(PLATFORM_CRON_NAME);
-    this.logger.log(
-      `[DEPOSIT_RENEWAL] platform schedule cancelled by ${adminId}`,
-    );
-  }
-
   // ───────────────── Bank-tier schedule (Bank Admin, Feature-Access-gated) ─────────────────
+  // Platform-wide scheduling was removed — see InterestCreditingService's
+  // identical removal for the full rationale; deposit renewal is exclusively
+  // each bank's own concern now.
 
   async getBankSchedule(bankId: string): Promise<ScheduleState | null> {
     const row = await this.bankScheduleRepo.findOne({ where: { bankId } });
@@ -386,7 +253,8 @@ export class DepositRenewalService implements OnModuleInit {
   ): Promise<ScheduleState> {
     const row = await this.bankScheduleRepo.findOne({ where: { bankId } });
     if (!row)
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'SYSTEM_JOBS.NO_BANK_SCHEDULE_TO_PAUSE',
         'No schedule exists for this bank to pause/resume — schedule one first.',
       );
     if (!isPaused) await this.assertBankFeatureAvailable(bankId);
@@ -512,9 +380,16 @@ export class DepositRenewalService implements OnModuleInit {
 
       // See InterestCreditingService.run() for the same "scope owns its own
       // parameters" rationale.
+      // getBankSchedule() reads a Tier B table — when this run() is
+      // CRON-triggered there's no ambient request transaction, so wrap
+      // explicitly (a no-op join if one's already active).
       const params = scopeBankId
-        ? ((await this.getBankSchedule(scopeBankId)) ?? this.resolveParams())
-        : ((await this.getPlatformSchedule()) ?? this.resolveParams());
+        ? ((await runAsPlatform(
+            this.dataSource,
+            () => this.getBankSchedule(scopeBankId),
+            scopeBankId,
+          )) ?? this.resolveParams())
+        : this.resolveParams();
 
       const platform = zeroTotals();
       const byBank = new Map<string, Totals>();
@@ -578,23 +453,52 @@ export class DepositRenewalService implements OnModuleInit {
       // account below via its product's autoRenewalEnabled flag, not by this
       // query, since an account with no productId (pre-dates the product
       // system) has no way to express that opt-in and must be skipped.
-      const maturedAccounts = await this.accountRepo.find({
-        where: {
-          status: AccountStatus.ACTIVE,
-          accountType: In(RENEWABLE_DEPOSIT_TYPES),
-          maturityDate: LessThanOrEqual(now),
-          ...(scopeBankId ? { bankId: scopeBankId } : {}),
-        },
-        relations: ['customer'],
-      });
+      // Tier A — accounts grants no platform_scope escape under RLS, so a
+      // genuine platform-wide read has to be a loop of per-bank reads with
+      // app.current_bank_id set to each bank in turn. banks is Tier D (no
+      // RLS), so this lookup is always safe.
+      const bankIds = scopeBankId
+        ? [scopeBankId]
+        : (
+            await this.dataSource.getRepository(BankEntity).find({
+              select: ['id'],
+            })
+          ).map((b) => b.id);
+      const maturedAccounts: AccountEntity[] = [];
+      for (const id of bankIds) {
+        maturedAccounts.push(
+          ...(await runAsPlatform(
+            this.dataSource,
+            () =>
+              this.accountRepo.find({
+                where: {
+                  status: AccountStatus.ACTIVE,
+                  accountType: In(RENEWABLE_DEPOSIT_TYPES),
+                  maturityDate: LessThanOrEqual(now),
+                  bankId: id,
+                },
+                relations: ['customer'],
+              }),
+            id,
+          )),
+        );
+      }
 
       for (const account of maturedAccounts) {
         bump(account.bankId, account.branchId, 'maturedAccountsChecked', 1);
         try {
           if (!account.productId) continue;
-          const product = await this.productRepo.findOne({
-            where: { id: account.productId },
-          });
+          const productId = account.productId;
+          // account_products is Tier C — a platform-owned/shared template
+          // row is only visible with app.platform_scope set.
+          const product = await runAsPlatform(
+            this.dataSource,
+            () =>
+              this.productRepo.findOne({
+                where: { id: productId },
+              }),
+            account.bankId,
+          );
           if (!product || !product.autoRenewalEnabled) continue;
 
           const newInterestRate = Number(
@@ -606,7 +510,8 @@ export class DepositRenewalService implements OnModuleInit {
           const newTenureMonths =
             account.tenureMonths ?? product.defaultTenureMonths ?? 12;
 
-          await this.dataSource.transaction(async (manager) => {
+          await runAsPlatform(this.dataSource, async () => {
+            const manager = this.dataSource.manager;
             const fresh = await manager.findOne(AccountEntity, {
               where: { id: account.id },
             });
@@ -665,7 +570,7 @@ export class DepositRenewalService implements OnModuleInit {
                 link: `/branch/accounts/${account.id}`,
               });
             }
-          });
+          }, account.bankId);
         } catch (e: any) {
           recordError(
             account.bankId,
@@ -701,14 +606,19 @@ export class DepositRenewalService implements OnModuleInit {
           }),
         ),
       ];
-      await this.runRepo.save(
-        rows.map((r) =>
-          this.runRepo.create({
-            ...r,
-            runBatchId,
-            triggeredBy,
-            triggeredByUserId,
-          }),
+      // Tier C, and the row set always mixes a bankId:null platform-total
+      // row with per-bank/per-branch rows — needs platform_scope='on' for
+      // the null-bankId row's WITH CHECK to pass.
+      await runAsPlatform(this.dataSource, () =>
+        this.runRepo.save(
+          rows.map((r) =>
+            this.runRepo.create({
+              ...r,
+              runBatchId,
+              triggeredBy,
+              triggeredByUserId,
+            }),
+          ),
         ),
       );
 

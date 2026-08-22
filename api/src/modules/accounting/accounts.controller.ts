@@ -14,10 +14,11 @@ import {
   ParseIntPipe,
   HttpCode,
   HttpStatus,
-  NotFoundException,
-  ForbiddenException,
-  BadRequestException,
 } from '@nestjs/common';
+import {
+  CodedNotFoundException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import type { Response } from 'express';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -29,6 +30,7 @@ import { AccountsService } from './accounts.service';
 import { InterestCreditingService } from './interest-crediting.service';
 import { DepositRenewalService } from './deposit-renewal.service';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import {
   transactionsToCsv,
   renderAccountReportPdf,
@@ -210,7 +212,8 @@ export class BranchAccountsController {
       reportType === 'PASSBOOK' &&
       !PASSBOOK_ELIGIBLE_ACCOUNT_TYPES.includes(account.accountType)
     ) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNTS.PASSBOOK_NOT_AVAILABLE',
         'A passbook is only available for savings, current, RD, CC/OD accounts. Use a Statement for this account type.',
       );
     }
@@ -595,106 +598,13 @@ export class AccountsGlobalController {
     });
   }
 
-  // ── Platform tier (Super Admin only) ──────────────────────────────────────
-  // Hardcoded platform-only regardless of matrix — same defense-in-depth
-  // pattern SubscriptionPlansController/FeatureAccessController already use.
-  // Necessary because BANK_ADMIN now holds real 'system-jobs' matrix
-  // permission too (for the bank-scoped routes below), so the matrix grant
-  // alone is no longer a sufficient gate for these platform-wide ones.
-  private assertPlatform(user: UserEntity) {
-    if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException(
-        'Only platform staff can manage the platform-wide job schedule.',
-      );
-    }
-  }
+  // Platform-wide interest-crediting scheduling/manual-run was removed —
+  // this is exclusively each bank's own concern now (see the bank-tier
+  // routes below); the platform never runs it on a tenant's behalf. Nothing
+  // ever configured the platform-wide schedule in practice (confirmed empty
+  // before removal), so there was nothing live to migrate off of.
 
-  @Post('run-interest-crediting')
-  @RequirePermissions('system-jobs', 'create')
-  @ApiOperation({
-    summary:
-      'Manually run the platform-wide automatic interest-crediting job (L1/Super Admin only)',
-  })
-  async runInterestCrediting(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const result = await this.interestCreditingSvc.run('MANUAL', user.id);
-    return { success: true, data: result };
-  }
-
-  @Get('interest-crediting-schedule')
-  @RequirePermissions('system-jobs', 'read')
-  @ApiOperation({
-    summary:
-      'Current platform-wide interest-crediting schedule, or null if not scheduled (L1/Super Admin only)',
-  })
-  async getInterestCreditingSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const schedule = await this.interestCreditingSvc.getPlatformSchedule();
-    return { success: true, data: schedule };
-  }
-
-  @Patch('interest-crediting-schedule')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      'Schedule (or reschedule) the platform-wide job — no default, opt-in only (L1/Super Admin only)',
-  })
-  async setInterestCreditingSchedule(
-    @Body() body: SetInterestScheduleDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    this.assertPlatform(user);
-    const schedule = await this.interestCreditingSvc.setPlatformSchedule(
-      Number(body.hour),
-      Number(body.minute),
-      user.id,
-      body as any,
-    );
-    return { success: true, data: schedule };
-  }
-
-  @Patch('interest-crediting-schedule/pause')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      'Pause the platform-wide job — keeps the configured time (L1/Super Admin only)',
-  })
-  async pauseInterestCreditingSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const schedule = await this.interestCreditingSvc.setPlatformPaused(
-      true,
-      user.id,
-    );
-    return { success: true, data: schedule };
-  }
-
-  @Patch('interest-crediting-schedule/resume')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      'Resume a previously paused platform-wide job (L1/Super Admin only)',
-  })
-  async resumeInterestCreditingSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const schedule = await this.interestCreditingSvc.setPlatformPaused(
-      false,
-      user.id,
-    );
-    return { success: true, data: schedule };
-  }
-
-  @Delete('interest-crediting-schedule')
-  @RequirePermissions('system-jobs', 'delete')
-  @ApiOperation({
-    summary: 'Cancel the platform-wide schedule entirely (L1/Super Admin only)',
-  })
-  async cancelInterestCreditingSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    await this.interestCreditingSvc.cancelPlatformSchedule(user.id);
-    return { success: true, message: 'Platform-wide schedule cancelled.' };
-  }
-
-  // ── Bank tier (Bank Admin — own bank only; Super Admin — oversight) ───────
+  // ── Bank tier (Bank Admin — own bank only; Platform Owner — oversight) ───────
   // Feature-Access-gated (see InterestCreditingService.assertBankFeatureAvailable) —
   // a bank excluded from 'system-jobs' can still pause/cancel an existing
   // schedule (never blocked), just can't create a new one or resume a paused one.
@@ -703,7 +613,7 @@ export class AccountsGlobalController {
   @RequirePermissions('system-jobs', 'read')
   @ApiOperation({
     summary:
-      "This bank's interest-crediting schedule, or null if not scheduled (Bank Admin/Super Admin)",
+      "This bank's interest-crediting schedule, or null if not scheduled (Bank Admin/Platform Owner)",
   })
   async getBankInterestCreditingSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -718,7 +628,7 @@ export class AccountsGlobalController {
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({
     summary:
-      "Schedule (or reschedule) this bank's own job, covering every branch under it (Bank Admin/Super Admin)",
+      "Schedule (or reschedule) this bank's own job, covering every branch under it (Bank Admin/Platform Owner)",
   })
   async setBankInterestCreditingSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -740,7 +650,7 @@ export class AccountsGlobalController {
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({
     summary:
-      "Pause this bank's job — keeps the configured time (Bank Admin/Super Admin)",
+      "Pause this bank's job — keeps the configured time (Bank Admin/Platform Owner)",
   })
   async pauseBankInterestCreditingSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -759,7 +669,7 @@ export class AccountsGlobalController {
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({
     summary:
-      "Resume this bank's previously paused job (Bank Admin/Super Admin)",
+      "Resume this bank's previously paused job (Bank Admin/Platform Owner)",
   })
   async resumeBankInterestCreditingSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -777,7 +687,7 @@ export class AccountsGlobalController {
   @Delete('interest-crediting-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'delete')
   @ApiOperation({
-    summary: "Cancel this bank's schedule entirely (Bank Admin/Super Admin)",
+    summary: "Cancel this bank's schedule entirely (Bank Admin/Platform Owner)",
   })
   async cancelBankInterestCreditingSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -785,14 +695,14 @@ export class AccountsGlobalController {
   ) {
     TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
     await this.interestCreditingSvc.cancelBankSchedule(bankId, user.id);
-    return { success: true, message: 'Bank schedule cancelled.' };
+    return { success: true, ...codedMessage('SYSTEM_JOBS.BANK_SCHEDULE_CANCELLED', 'Bank schedule cancelled.') };
   }
 
   @Post('run-interest-crediting/bank/:bankId')
   @RequirePermissions('system-jobs', 'create')
   @ApiOperation({
     summary:
-      "Manually run this bank's job right now, scoped to just its own accounts/loans (Bank Admin/Super Admin)",
+      "Manually run this bank's job right now, scoped to just its own accounts/loans (Bank Admin/Platform Owner)",
   })
   async runBankInterestCrediting(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -855,107 +765,24 @@ export class AccountsGlobalController {
     @CurrentUser() user: UserEntity,
   ) {
     const run = await this.interestCreditingSvc.getRun(id);
-    if (!run) throw new NotFoundException('Run not found.');
+    if (!run) throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
     // A platform-total row (bankId null) mixes every bank's data together —
     // never shown to a non-platform caller, not just a different-bank one.
     if (!TenantScope.isPlatformUser(user) && run.bankId !== user.bankId) {
-      throw new NotFoundException('Run not found.');
+      throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
     }
     return { success: true, data: run };
   }
 
   // ═══════════════════ Deposit Renewal job (dedicated, mirrors interest-crediting above) ═══════════════════
-
-  @Post('run-deposit-renewal')
-  @RequirePermissions('system-jobs', 'create')
-  @ApiOperation({
-    summary:
-      'Manually run the platform-wide automatic deposit-renewal job (L1/Super Admin only)',
-  })
-  async runDepositRenewal(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const result = await this.depositRenewalSvc.run('MANUAL', user.id);
-    return { success: true, data: result };
-  }
-
-  @Get('deposit-renewal-schedule')
-  @RequirePermissions('system-jobs', 'read')
-  @ApiOperation({
-    summary:
-      'Current platform-wide deposit-renewal schedule, or null if not scheduled (L1/Super Admin only)',
-  })
-  async getDepositRenewalSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const schedule = await this.depositRenewalSvc.getPlatformSchedule();
-    return { success: true, data: schedule };
-  }
-
-  @Patch('deposit-renewal-schedule')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      'Schedule (or reschedule) the platform-wide job — no default, opt-in only (L1/Super Admin only)',
-  })
-  async setDepositRenewalSchedule(
-    @Body() body: SetRenewalScheduleDto,
-    @CurrentUser() user: UserEntity,
-  ) {
-    this.assertPlatform(user);
-    const schedule = await this.depositRenewalSvc.setPlatformSchedule(
-      Number(body.hour),
-      Number(body.minute),
-      user.id,
-      body as any,
-    );
-    return { success: true, data: schedule };
-  }
-
-  @Patch('deposit-renewal-schedule/pause')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      'Pause the platform-wide job — keeps the configured time (L1/Super Admin only)',
-  })
-  async pauseDepositRenewalSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const schedule = await this.depositRenewalSvc.setPlatformPaused(
-      true,
-      user.id,
-    );
-    return { success: true, data: schedule };
-  }
-
-  @Patch('deposit-renewal-schedule/resume')
-  @RequirePermissions('system-jobs', 'update')
-  @ApiOperation({
-    summary:
-      'Resume a previously paused platform-wide job (L1/Super Admin only)',
-  })
-  async resumeDepositRenewalSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    const schedule = await this.depositRenewalSvc.setPlatformPaused(
-      false,
-      user.id,
-    );
-    return { success: true, data: schedule };
-  }
-
-  @Delete('deposit-renewal-schedule')
-  @RequirePermissions('system-jobs', 'delete')
-  @ApiOperation({
-    summary: 'Cancel the platform-wide schedule entirely (L1/Super Admin only)',
-  })
-  async cancelDepositRenewalSchedule(@CurrentUser() user: UserEntity) {
-    this.assertPlatform(user);
-    await this.depositRenewalSvc.cancelPlatformSchedule(user.id);
-    return { success: true, message: 'Platform-wide schedule cancelled.' };
-  }
+  // Same removal as interest-crediting's platform-wide tier above — deposit
+  // renewal is exclusively each bank's own concern now.
 
   @Get('deposit-renewal-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'read')
   @ApiOperation({
     summary:
-      "This bank's deposit-renewal schedule, or null if not scheduled (Bank Admin/Super Admin)",
+      "This bank's deposit-renewal schedule, or null if not scheduled (Bank Admin/Platform Owner)",
   })
   async getBankDepositRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -970,7 +797,7 @@ export class AccountsGlobalController {
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({
     summary:
-      "Schedule (or reschedule) this bank's own job, covering every branch under it (Bank Admin/Super Admin)",
+      "Schedule (or reschedule) this bank's own job, covering every branch under it (Bank Admin/Platform Owner)",
   })
   async setBankDepositRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -992,7 +819,7 @@ export class AccountsGlobalController {
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({
     summary:
-      "Pause this bank's job — keeps the configured time (Bank Admin/Super Admin)",
+      "Pause this bank's job — keeps the configured time (Bank Admin/Platform Owner)",
   })
   async pauseBankDepositRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -1011,7 +838,7 @@ export class AccountsGlobalController {
   @RequirePermissions('system-jobs', 'update')
   @ApiOperation({
     summary:
-      "Resume this bank's previously paused job (Bank Admin/Super Admin)",
+      "Resume this bank's previously paused job (Bank Admin/Platform Owner)",
   })
   async resumeBankDepositRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -1029,7 +856,7 @@ export class AccountsGlobalController {
   @Delete('deposit-renewal-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'delete')
   @ApiOperation({
-    summary: "Cancel this bank's schedule entirely (Bank Admin/Super Admin)",
+    summary: "Cancel this bank's schedule entirely (Bank Admin/Platform Owner)",
   })
   async cancelBankDepositRenewalSchedule(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -1037,14 +864,14 @@ export class AccountsGlobalController {
   ) {
     TenantScope.assertBankAccess(user, bankId, "this bank's job schedule");
     await this.depositRenewalSvc.cancelBankSchedule(bankId, user.id);
-    return { success: true, message: 'Bank schedule cancelled.' };
+    return { success: true, ...codedMessage('SYSTEM_JOBS.BANK_SCHEDULE_CANCELLED', 'Bank schedule cancelled.') };
   }
 
   @Post('run-deposit-renewal/bank/:bankId')
   @RequirePermissions('system-jobs', 'create')
   @ApiOperation({
     summary:
-      "Manually run this bank's job right now, scoped to just its own accounts (Bank Admin/Super Admin)",
+      "Manually run this bank's job right now, scoped to just its own accounts (Bank Admin/Platform Owner)",
   })
   async runBankDepositRenewal(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -1096,9 +923,9 @@ export class AccountsGlobalController {
     @CurrentUser() user: UserEntity,
   ) {
     const run = await this.depositRenewalSvc.getRun(id);
-    if (!run) throw new NotFoundException('Run not found.');
+    if (!run) throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
     if (!TenantScope.isPlatformUser(user) && run.bankId !== user.bankId) {
-      throw new NotFoundException('Run not found.');
+      throw new CodedNotFoundException('ACCOUNTS.RUN_NOT_FOUND', 'Run not found.');
     }
     return { success: true, data: run };
   }

@@ -53,7 +53,7 @@ export class RolesComponent implements OnInit, OnDestroy {
 
   activeScope  = 'ALL';
   showRoleModal = false;
-  createBankId  = '';  // empty string = super admin creates a system-level role
+  createBankId  = '';  // empty string = platform owner creates a system-level role
 
   readonly scopeFilters = [
     { label: 'COMMON.FILTERS.ALL', value: 'ALL' },

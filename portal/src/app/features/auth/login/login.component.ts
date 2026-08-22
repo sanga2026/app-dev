@@ -53,7 +53,7 @@ export class LoginComponent implements OnDestroy {
 
   // Who can use this portal — shown on left panel and bottom of form
   public roles = [
-    { name: 'Super Admin',     desc: 'Platform management',    icon: 'pi-shield',          iconBg: 'bg-indigo-500/80'  },
+    { name: 'Platform Owner',     desc: 'Platform management',    icon: 'pi-shield',          iconBg: 'bg-indigo-500/80'  },
     { name: 'Bank Admin',      desc: 'Bank-level operations',  icon: 'pi-building-columns', iconBg: 'bg-blue-500/80'    },
     { name: 'Branch Manager',  desc: 'Branch oversight',       icon: 'pi-sitemap',         iconBg: 'bg-sky-500/80'     },
     { name: 'Branch Staff',    desc: 'Daily transactions',     icon: 'pi-users',           iconBg: 'bg-cyan-500/80'    },

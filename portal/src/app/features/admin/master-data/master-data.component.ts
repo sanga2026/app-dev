@@ -87,6 +87,13 @@ export class MasterDataComponent implements OnInit, OnDestroy {
     ];
   }
 
+  get formCategoryOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('COMMON.MISC.SELECT') },
+      ...this.categories.map((c) => ({ value: c, label: this.titleCase(c) })),
+    ];
+  }
+
   form = this.fb.group({
     id:              ['', [Validators.required, Validators.pattern(/^[A-Z_]+$/)]],
     name:            ['', Validators.required],

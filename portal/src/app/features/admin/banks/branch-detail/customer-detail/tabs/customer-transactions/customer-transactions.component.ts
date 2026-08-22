@@ -1,7 +1,7 @@
 import { Component, Input, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
@@ -37,6 +37,7 @@ export class CustomerTransactionsComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
+  private route  = inject(ActivatedRoute);
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
@@ -122,8 +123,11 @@ export class CustomerTransactionsComponent implements OnInit, OnDestroy {
       : ['/banks', this.bankId, 'branches', this.branchId, 'accounts', t.accountId];
     // Same reasoning as customer-accounts.component.ts's openDetail() — without
     // `from`, the sidebar jumps to "Accounts" (or "Banks") instead of staying
-    // on "Customers", since neither route is nested under this page.
-    const from = isBranchScoped ? '/branch/customers' : '/banks';
+    // on "Customers", since neither route is nested under this page. Forwards
+    // the incoming `from` first (e.g. '/customers' when this customer-detail
+    // page was itself reached from the global Customers list) so that origin
+    // isn't silently overwritten by the hardcoded fallback.
+    const from = this.route.snapshot.queryParams['from'] ?? (isBranchScoped ? '/branch/customers' : '/banks');
     this.router.navigate(path, { queryParams: { customerId: this.customerId, from } });
   }
 }

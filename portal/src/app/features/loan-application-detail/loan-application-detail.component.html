@@ -42,7 +42,8 @@
         </div>
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="page-title font-mono inline-flex items-center gap-1.5">
+            <h1 class="font-bold text-slate-900 dark:text-white tracking-tight font-mono inline-flex items-center gap-1.5"
+                [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">
               {{ loan.loanNumber || '—' }}
               <app-copy-button *ngIf="loan.loanNumber" [value]="loan.loanNumber" [label]="'LOAN_APP_DETAIL.LOAN_NUMBER' | translate"></app-copy-button>
             </h1>

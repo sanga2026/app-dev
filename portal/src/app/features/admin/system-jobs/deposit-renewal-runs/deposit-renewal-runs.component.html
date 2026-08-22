@@ -39,7 +39,7 @@
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
       <div class="flex items-center justify-between mb-2">
         <p class="field-label">{{ 'DEPOSIT_RENEWAL_RUNS.RECENT_RUNS' | translate }}</p>
-        <app-record-count [loaded]="renewalRuns.length" [total]="renewalRunsTotal"></app-record-count>
+        <app-record-count [loaded]="renewalRuns.length" [total]="renewalRunsTotal" (refresh)="loadRenewalRuns()" [refreshing]="loadingRenewalRuns"></app-record-count>
       </div>
 
       <div *ngIf="loadingRenewalRuns && renewalRuns.length === 0" class="text-xs text-slate-400 py-3">{{ 'DEPOSIT_RENEWAL_RUNS.LOADING' | translate }}</div>

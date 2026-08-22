@@ -28,7 +28,8 @@
       </div>
       <div>
         <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="page-title">{{ product.productName }}</h1>
+          <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
+              [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">{{ product.productName }}</h1>
           <span class="font-mono text-xs font-bold text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
             {{ product.productCode }}
             <app-copy-button [value]="product.productCode" [label]="'BANK_ACCOUNT_PRODUCTS.TABLE.PRODUCT' | translate"></app-copy-button>
@@ -248,11 +249,7 @@
                 <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                    [pTooltip]="'TOOLTIPS.NON_MAINTENANCE_PENALTY' | translate" tooltipPosition="top"></i>
               </label>
-              <select formControlName="penaltyChargeType">
-                <option value="NONE">{{ 'ACCOUNT_PRODUCT_FIELDS.NONE_OPTION' | translate }}</option>
-                <option value="FLAT">{{ 'ACCOUNT_PRODUCT_FIELDS.PENALTY_TYPE.FLAT' | translate }}</option>
-                <option value="PERCENTAGE">{{ 'ACCOUNT_PRODUCT_FIELDS.PENALTY_TYPE.PERCENTAGE' | translate }}</option>
-              </select>
+              <app-search-select formControlName="penaltyChargeType" [options]="penaltyChargeTypeOptions"></app-search-select>
             </div>
             <div class="form-group !mb-0" *ngIf="form.get('penaltyChargeType')?.value !== 'NONE'">
               <label>{{ (form.get('penaltyChargeType')?.value === 'PERCENTAGE' ? 'ACCOUNT_PRODUCT_FIELDS.PENALTY_PERCENT_LABEL' : 'ACCOUNT_PRODUCT_FIELDS.PENALTY_FLAT_LABEL') | translate }}</label>
@@ -284,32 +281,15 @@
             </div>
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE' | translate }}</label>
-              <select formControlName="interestRateType">
-                <option value="FIXED">{{ 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS.FIXED' | translate }}</option>
-                <option value="FLOATING">{{ 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS.FLOATING' | translate }}</option>
-              </select>
+              <app-search-select formControlName="interestRateType" [options]="interestRateTypeOptions"></app-search-select>
             </div>
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.PAYOUT_FREQUENCY' | translate }}</label>
-              <select formControlName="interestPayoutFreq">
-                <option value="MONTHLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.MONTHLY' | translate }}</option>
-                <option value="QUARTERLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.QUARTERLY' | translate }}</option>
-                <option value="HALF_YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.HALF_YEARLY' | translate }}</option>
-                <option value="YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.YEARLY' | translate }}</option>
-                <option value="AT_MATURITY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.AT_MATURITY' | translate }}</option>
-              </select>
+              <app-search-select formControlName="interestPayoutFreq" [options]="interestPayoutFreqOptions"></app-search-select>
             </div>
             <div class="form-group !mb-0">
               <label>{{ (isLoanType ? 'ACCOUNT_PRODUCT_FIELDS.INTEREST_ACCRUAL_FREQUENCY' : 'ACCOUNT_PRODUCT_FIELDS.COMPOUNDING_FREQUENCY') | translate }}</label>
-              <select formControlName="compoundingFreq">
-                <option value="">{{ 'ACCOUNT_PRODUCT_FIELDS.SELECT_DASH_OPTION' | translate }}</option>
-                <option value="DAILY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.DAILY' | translate }}</option>
-                <option value="WEEKLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.WEEKLY' | translate }}</option>
-                <option value="MONTHLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.MONTHLY' | translate }}</option>
-                <option value="QUARTERLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.QUARTERLY' | translate }}</option>
-                <option value="HALF_YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.HALF_YEARLY' | translate }}</option>
-                <option value="YEARLY">{{ 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS.YEARLY' | translate }}</option>
-              </select>
+              <app-search-select formControlName="compoundingFreq" [options]="compoundingFreqOptions"></app-search-select>
               <small *ngIf="isLoanType" class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.ACCRUAL_FREQ_TOOLTIP' | translate }}</small>
             </div>
             <div class="form-group !mb-0">
@@ -322,10 +302,7 @@
                 <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                    [pTooltip]="'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_TOOLTIP' | translate" tooltipPosition="top"></i>
               </label>
-              <select formControlName="accrualTimingMode">
-                <option value="ROLLING_24H">{{ 'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_OPTIONS.ROLLING' | translate }}</option>
-                <option value="CALENDAR_BOUNDARY">{{ 'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_OPTIONS.CALENDAR' | translate }}</option>
-              </select>
+              <app-search-select formControlName="accrualTimingMode" [options]="accrualTimingModeOptions"></app-search-select>
             </div>
           </div>
         </div>
@@ -428,11 +405,7 @@
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.PROCESSING_FEE' | translate }}</label>
               <div class="flex w-full gap-2">
-                <select formControlName="processingFeeType" class="w-28 shrink-0">
-                  <option value="">{{ 'ACCOUNT_PRODUCT_FIELDS.NONE_OPTION' | translate }}</option>
-                  <option value="FLAT">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.FLAT' | translate }}</option>
-                  <option value="PERCENTAGE">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.PERCENTAGE' | translate }}</option>
-                </select>
+                <app-search-select formControlName="processingFeeType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
                 <input type="number" formControlName="processingFeeValue" placeholder="0" class="flex-1 font-mono" />
               </div>
               <small class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.PROCESSING_FEE_HINT' | translate }}</small>
@@ -440,11 +413,7 @@
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.SHARE_ACCOUNT_CREDIT' | translate }}</label>
               <div class="flex w-full gap-2">
-                <select formControlName="shareCreditType" class="w-28 shrink-0">
-                  <option value="">{{ 'ACCOUNT_PRODUCT_FIELDS.NONE_OPTION' | translate }}</option>
-                  <option value="FLAT">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.FLAT' | translate }}</option>
-                  <option value="PERCENTAGE">{{ 'ACCOUNT_PRODUCT_FIELDS.FEE_TYPE_OPTIONS.PERCENTAGE' | translate }}</option>
-                </select>
+                <app-search-select formControlName="shareCreditType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
                 <input type="number" formControlName="shareCreditValue" placeholder="0" class="flex-1 font-mono" />
               </div>
               <small class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.SHARE_CREDIT_HINT' | translate }}</small>
@@ -565,7 +534,7 @@
           </div>
         </div>
         <button type="button" (click)="showSimPanel=false"
-                class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors">
+                class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:-translate-y-px active:scale-90 transition-all duration-200">
           <i class="pi pi-times text-xs"></i>
         </button>
       </div>

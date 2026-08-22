@@ -2,8 +2,60 @@
      component ever loads (see branchDashboardRedirectGuard) — that page is
      the single canonical Home for them (quick actions, recent activity, KYC
      breakdown, plus the same analytics below), so this component only ever
-     renders the Bank Admin / Super Admin view. -->
+     renders the Bank Admin / Platform Owner view. -->
 <div class="max-w-[1600px] mx-auto space-y-4 stagger">
+
+  <!-- ── First-time setup checklist — the single home for "what does this
+       Bank Admin still need to configure before the bank can go live",
+       shown only while the bank is still in Draft. Deliberately absent for
+       a Platform Owner (this page has no single bank in mind for them) —
+       see BankDetailComponent for the condensed ready/not-ready state +
+       actual Deploy action they use instead. Branch creation is always
+       listed last: the bank's own checklist already requires an active
+       branch, but creating one before products/ranges/subscription are
+       sorted out just adds a second, branch-level checklist to chase too —
+       doing the bank-level items first keeps this a single pass. ── -->
+  <div *ngIf="!isPlatformScoped() && bankDeploymentStatus() === 'DRAFT'"
+       class="card border border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10 p-5">
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+        <i class="pi pi-list-check text-amber-600 dark:text-amber-400 text-sm"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="font-semibold text-slate-900 dark:text-white text-sm">{{ 'DASHBOARD.SETUP_CHECKLIST.TITLE' | translate }}</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'DASHBOARD.SETUP_CHECKLIST.SUBTITLE' | translate }}</p>
+
+        <ol class="mt-3 space-y-2">
+          <li *ngFor="let item of orderedBankChecklist(); let isLast = last" class="flex items-start gap-2 text-xs">
+            <i class="pi text-[11px] mt-0.5 shrink-0"
+               [class.pi-check-circle]="item.passed" [class.text-emerald-500]="item.passed"
+               [class.pi-times-circle]="!item.passed" [class.text-red-400]="!item.passed"></i>
+            <span class="flex-1">
+              <span class="font-semibold text-slate-700 dark:text-slate-300">{{ checklistLabel(item.key) }}</span>
+              <span *ngIf="isLast" class="ml-1.5 text-[9px] font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/40 px-1.5 py-0.5 rounded-full">
+                {{ 'DASHBOARD.SETUP_CHECKLIST.LAST_STEP_BADGE' | translate }}
+              </span>
+              <span class="text-slate-500 dark:text-slate-400"> — {{ checklistDetail(item) }}</span>
+              <a *ngIf="!item.passed && isBankAdminActionable(item.key)" [routerLink]="checklistRoute(item.key)"
+                 class="text-primary-600 dark:text-primary-400 font-semibold hover:underline ml-1 no-underline">
+                {{ 'DASHBOARD.SETUP_CHECKLIST.GO_FIX' | translate }} →
+              </a>
+              <!-- The one item that's genuinely out of their hands — say so
+                   instead of a link to a page with nothing they can click. -->
+              <span *ngIf="!item.passed && !isBankAdminActionable(item.key)" class="text-slate-400 dark:text-slate-500 italic ml-1">
+                {{ 'DASHBOARD.SETUP_CHECKLIST.PLATFORM_ACTION_NOTE' | translate }}
+              </span>
+            </span>
+          </li>
+        </ol>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-3 flex items-center gap-1.5">
+          <i class="pi pi-info-circle text-[10px]"></i>
+          {{ 'DASHBOARD.SETUP_CHECKLIST.DEPLOY_NOTE' | translate }}
+        </p>
+      </div>
+    </div>
+  </div>
 
   <!-- ── Hero greeting with gradient — same treatment as the branch dashboard's
        hero, so every dashboard-style page in the app shares one visual
@@ -57,6 +109,43 @@
       </div>
       <div *ngIf="loading()" class="flex items-center gap-3 flex-wrap lg:justify-end">
         <div *ngFor="let _ of [1,2,3,4]" class="w-24 h-[58px] rounded-2xl bg-white/10 animate-pulse"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Banks awaiting Platform Owner action — the platform-level
+       counterpart to the Bank Admin's own setup checklist above: the one
+       thing on a Draft bank's checklist that's genuinely the platform's own
+       job (recording a received deposit — see DashboardComponent.
+       isBankAdminActionable()'s doc comment for why). Only shown when
+       there's actually something to act on, so it never sits here empty on
+       a quiet day. ── -->
+  <div *ngIf="isPlatformScoped() && !loading() && banksAwaitingDeposit().length > 0"
+       class="card border border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10 p-5">
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+        <i class="pi pi-wallet text-amber-600 dark:text-amber-400 text-sm"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="font-semibold text-slate-900 dark:text-white text-sm">
+          {{ 'DASHBOARD.PLATFORM_ACTION.DEPOSIT_TITLE' | translate: { count: banksAwaitingDeposit().length } }}
+        </p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'DASHBOARD.PLATFORM_ACTION.DEPOSIT_SUBTITLE' | translate }}</p>
+
+        <ul class="mt-3 space-y-1.5">
+          <li *ngFor="let b of banksAwaitingDeposit()" class="flex items-center justify-between gap-3 text-xs">
+            <span class="font-semibold text-slate-700 dark:text-slate-300 truncate">{{ b.name }}</span>
+            <a [routerLink]="['/banks', b.id]" [queryParams]="{ tab: 'subscription' }"
+               class="text-primary-600 dark:text-primary-400 font-semibold hover:underline shrink-0 no-underline">
+              {{ 'DASHBOARD.PLATFORM_ACTION.RECORD_DEPOSIT' | translate }} →
+            </a>
+          </li>
+        </ul>
+
+        <p *ngIf="banksAwaitingBankAdminSetup().length > 0" class="text-[11px] text-slate-500 dark:text-slate-400 mt-3 flex items-center gap-1.5">
+          <i class="pi pi-info-circle text-[10px]"></i>
+          {{ 'DASHBOARD.PLATFORM_ACTION.OTHER_DRAFT_NOTE' | translate: { count: banksAwaitingBankAdminSetup().length } }}
+        </p>
       </div>
     </div>
   </div>
@@ -192,16 +281,20 @@
                                      [loading]="pulseLoading()" [height]="140"></app-radial-gauge-chart>
           </div>
           <div class="flex-1 min-w-0 space-y-3">
+            <!-- Real money first — see BankSubscriptionService.
+                 getPlatformBillingOverview()'s class comment on the backend
+                 for why this is kept visually distinct from the estimate
+                 below it. -->
             <div>
-              <p class="field-label">Charged so far</p>
+              <p class="field-label flex items-center gap-1"><i class="pi pi-check-circle text-[9px] text-emerald-500"></i>Actually collected</p>
               <p class="stat-value text-emerald-600 dark:text-emerald-400 leading-none mt-0.5">
-                ₹<span [appCountUp]="platformPulse()?.revenue?.totalChargedSoFar ?? 0" [appCountUpDecimals]="2">0</span>
+                ₹<span [appCountUp]="platformPulse()?.revenue?.totalCollected ?? 0" [appCountUpDecimals]="2">0</span>
               </p>
             </div>
             <div>
-              <p class="field-label">Projected this month</p>
+              <p class="field-label">MRR run-rate</p>
               <p class="stat-value text-slate-800 dark:text-slate-100 leading-none mt-0.5">
-                ₹<span [appCountUp]="platformPulse()?.revenue?.totalProjectedRevenue ?? 0" [appCountUpDecimals]="2">0</span>
+                ₹<span [appCountUp]="platformPulse()?.revenue?.mrr ?? 0" [appCountUpDecimals]="2">0</span>
               </p>
             </div>
           </div>
@@ -212,10 +305,85 @@
       </div>
 
     </div>
+
+    <!-- ── Platform Revenue Trend — REAL recorded payments over time, the
+         platform-owner's own replacement for the bank/branch operational
+         charts below (customer growth, loan volumes, deposits/withdrawals —
+         those are each bank's own confidential banking data, not the
+         platform's; see BankSubscriptionService.getPlatformRevenueTrend()'s
+         class comment on the backend). Bank Admin/Branch Manager still see
+         their own bank's operational charts via chartsRow1/chartsRow2 below,
+         unaffected by this section. ── -->
+    <div class="card p-5 animate-fade-in-up">
+      <div class="flex items-center justify-between mb-1 flex-wrap gap-2">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
+            <i class="pi pi-chart-line text-emerald-600 dark:text-emerald-400 text-sm"></i>
+          </div>
+          <div>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Platform Revenue</p>
+            <p class="text-[11px] text-slate-400">Real payments received · last {{ revenueTrendDays() }} days</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex gap-1">
+            <button type="button" *ngFor="let p of revenueTrendPeriods" (click)="setRevenueTrendDays(p.days)"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+                    [class.bg-primary-600]="revenueTrendDays() === p.days" [class.text-white]="revenueTrendDays() === p.days"
+                    [class.shadow-sm]="revenueTrendDays() === p.days" [class.bg-slate-100]="revenueTrendDays() !== p.days"
+                    [class.dark:bg-slate-800]="revenueTrendDays() !== p.days" [class.text-slate-500]="revenueTrendDays() !== p.days"
+                    [class.hover:bg-slate-200]="revenueTrendDays() !== p.days">
+              {{ p.label }}
+            </button>
+          </div>
+          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="View larger"
+                      pTooltip="View larger" tooltipPosition="top"
+                      (onClick)="toggleRevenueExpand(true)"></app-button>
+          <a *ngIf="authService.hasPermission('billing-overview','read')" routerLink="/billing-overview" class="text-xs font-semibold text-primary-600 hover:underline">Full billing overview →</a>
+        </div>
+      </div>
+      <app-multi-trend-chart [categories]="revenueTrendCategories" [series]="revenueTrendSeries"
+                              [loading]="revenueTrendLoading()" [height]="260" emptyLabel="No payments recorded in this window yet"></app-multi-trend-chart>
+    </div>
+
+    <!-- "Maximize" — same affordance the removed bank-financial charts had
+         via app-chart-expand-modal, rebuilt directly here since this chart's
+         data (a real payment trend) doesn't fit that modal's dashboard-
+         charts-specific fetch contract. No independent fetch/state: it's
+         the SAME signals/data rendered bigger, sharing the one period
+         picker above (a period change either place updates both). -->
+    <app-modal-shell [visible]="showRevenueExpand()" size="xl" (visibleChange)="toggleRevenueExpand($event)">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900 dark:text-white">Platform Revenue</h3>
+          <p class="text-xs text-slate-400">Real payments received · last {{ revenueTrendDays() }} days</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="flex gap-1">
+            <button type="button" *ngFor="let p of revenueTrendPeriods" (click)="setRevenueTrendDays(p.days)"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
+                    [class.bg-primary-600]="revenueTrendDays() === p.days" [class.text-white]="revenueTrendDays() === p.days"
+                    [class.shadow-sm]="revenueTrendDays() === p.days" [class.bg-slate-100]="revenueTrendDays() !== p.days"
+                    [class.dark:bg-slate-800]="revenueTrendDays() !== p.days" [class.text-slate-500]="revenueTrendDays() !== p.days"
+                    [class.hover:bg-slate-200]="revenueTrendDays() !== p.days">
+              {{ p.label }}
+            </button>
+          </div>
+          <app-button icon="pi-times" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="Close"
+                      (onClick)="toggleRevenueExpand(false)"></app-button>
+        </div>
+      </div>
+      <app-multi-trend-chart [categories]="revenueTrendCategories" [series]="revenueTrendSeries"
+                              [loading]="revenueTrendLoading()" [height]="420" emptyLabel="No payments recorded in this window yet"></app-multi-trend-chart>
+    </app-modal-shell>
   </ng-container>
 
-  <!-- ── Non-branch Charts (same templates reused by branch section above) ── -->
-  <ng-container *ngIf="!loading()">
+  <!-- ── Bank/branch operational charts (customer growth, loans, deposits/
+       withdrawals) — Bank Admin/Branch Manager only. A platform owner sees
+       the Platform Revenue trend above instead; these are each bank's own
+       confidential banking-operations data, not the platform's own
+       business to display at that tier. ── -->
+  <ng-container *ngIf="!loading() && !isPlatformScoped()">
     <ng-container *ngTemplateOutlet="chartsRow1"></ng-container>
     <ng-container *ngTemplateOutlet="chartsRow2"></ng-container>
   </ng-container>
@@ -318,7 +486,7 @@
 
 <!-- Row 1: Customer Growth Sparkline + Loans Disbursed -->
 <ng-template #chartsRow1>
-  <!-- Drill-down: Super Admin can look at one bank (then one branch within
+  <!-- Drill-down: Platform Owner can look at one bank (then one branch within
        it); Bank Admin can look at one branch of their own bank. Omitted
        entirely selects the aggregate (platform-wide / bank-wide) view. -->
   <div *ngIf="canDrillDown()" class="flex items-center justify-between flex-wrap gap-3">
@@ -530,24 +698,26 @@
                         [height]="210" (sliceClick)="onKycSliceClick($event)"></app-donut-chart>
     </div>
 
-    <!-- Bank / Branch Activity — a breakdown ACROSS sub-units, so it only
-         makes sense above the finest drill level (SUPER_ADMIN: across banks,
-         BANK_ADMIN: across that bank's branches). At BRANCH scope you're
-         already looking at one branch — there's nothing further to break
-         down, and getBranchStats() correctly doesn't return this field, so
-         hide the card rather than show a misleading "no data" empty state. -->
-    <div *ngIf="data()?.scope !== 'BRANCH'" class="card p-5 animate-fade-in-up">
+    <!-- Branch Activity — a per-branch breakdown within ONE bank, shown to
+         that bank's own Bank Admin (never Platform Owner — a platform owner
+         seeing a NAMED per-bank breakdown is exactly the cross-tenant
+         financial exposure this dashboard no longer shows; see
+         isPlatformScoped()'s revenue section below for their replacement).
+         At BRANCH scope you're already looking at one branch — nothing
+         further to break down, and getBranchStats() correctly doesn't
+         return this field, so hide the card rather than show a misleading
+         "no data" empty state. -->
+    <div *ngIf="data()?.scope === 'BANK_ADMIN'" class="card p-5 animate-fade-in-up">
       <div class="flex items-center justify-between mb-5">
         <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl" [class]="data()?.scope==='SUPER_ADMIN'?'bg-blue-50 dark:bg-blue-900/30':'bg-indigo-50 dark:bg-indigo-900/30'" style="display:flex;align-items:center;justify-content:center">
-            <i class="pi text-sm" [class]="data()?.scope==='SUPER_ADMIN'?'pi-building-columns text-blue-600':'pi-sitemap text-indigo-600'"></i>
+          <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-900/30" style="display:flex;align-items:center;justify-content:center">
+            <i class="pi pi-sitemap text-indigo-600 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ data()?.scope==='SUPER_ADMIN'?'Bank Activity':'Branch Activity' }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Branch Activity</p>
             <p class="text-[11px] text-slate-400">Customer distribution</p>
           </div>
         </div>
-        <a *ngIf="data()?.scope==='SUPER_ADMIN' && authService.hasPermission('banks','read')" routerLink="/banks" class="text-xs font-semibold text-primary-600 hover:underline">→</a>
       </div>
       <ng-container *ngIf="breakdownRows().length > 0; else noBreakdownData">
         <div class="space-y-2.5">
@@ -570,7 +740,7 @@
       <ng-template #noBreakdownData>
         <div class="flex flex-col items-center justify-center h-24 text-center">
           <i class="pi pi-building-columns text-2xl text-slate-200 dark:text-slate-700 mb-2"></i>
-          <p class="text-xs text-slate-400">{{ data()?.scope==='SUPER_ADMIN'?'No banks yet':'No branch data' }}</p>
+          <p class="text-xs text-slate-400">No branch data</p>
         </div>
       </ng-template>
     </div>

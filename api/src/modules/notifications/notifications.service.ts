@@ -1,4 +1,5 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { CodedNotFoundException } from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, LessThan, Repository } from 'typeorm';
 import {
@@ -136,7 +137,7 @@ export class NotificationsService {
     const notification = await this.repo.findOne({
       where: { id, recipientId: userId },
     });
-    if (!notification) throw new NotFoundException('Notification not found.');
+    if (!notification) throw new CodedNotFoundException('NOTIFICATIONS.NOT_FOUND', 'Notification not found.');
     if (!notification.isRead) {
       notification.isRead = true;
       notification.readAt = new Date();
@@ -157,7 +158,7 @@ export class NotificationsService {
   async remove(id: string, userId: string): Promise<void> {
     const result = await this.repo.delete({ id, recipientId: userId });
     if (!result.affected)
-      throw new NotFoundException('Notification not found.');
+      throw new CodedNotFoundException('NOTIFICATIONS.NOT_FOUND', 'Notification not found.');
   }
 
   async removeMany(ids: string[], userId: string): Promise<number> {

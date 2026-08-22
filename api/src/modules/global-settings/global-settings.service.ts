@@ -1,12 +1,6 @@
 // src/modules/global-settings/global-settings.service.ts
 
-import {
-  Injectable,
-  ConflictException,
-  NotFoundException,
-  BadRequestException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GlobalSettingEntity } from './entities/global-setting.entity';
@@ -16,6 +10,11 @@ import {
   SettingType,
 } from './dto/global-setting.dto';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import {
+  CodedConflictException,
+  CodedNotFoundException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 
 @Injectable()
 export class GlobalSettingsService {
@@ -70,8 +69,10 @@ export class GlobalSettingsService {
       where: { key: dto.key },
     });
     if (existing) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'GLOBAL_SETTINGS.KEY_ALREADY_EXISTS',
         `Setting with key '${dto.key}' already exists.`,
+        { key: dto.key },
       );
     }
 
@@ -105,7 +106,7 @@ export class GlobalSettingsService {
   ): Promise<GlobalSettingEntity> {
     const setting = await this.settingRepo.findOne({ where: { key } });
     if (!setting) {
-      throw new NotFoundException(`Setting with key '${key}' not found.`);
+      throw new CodedNotFoundException('GLOBAL_SETTINGS.KEY_NOT_FOUND', `Setting with key '${key}' not found.`, { key });
     }
 
     // Whichever of type/value actually changes, re-validate the EFFECTIVE
@@ -148,19 +149,22 @@ export class GlobalSettingsService {
   // 🔍 SECURITY GUARD: Prevents corrupting the frontend by saving bad JSON or booleans
   private validateValueFormat(value: string, type: SettingType) {
     if (type === SettingType.BOOLEAN && value !== 'true' && value !== 'false') {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'GLOBAL_SETTINGS.BOOLEAN_VALUE_INVALID',
         'Boolean type values must be exactly "true" or "false".',
       );
     }
     if (type === SettingType.NUMBER && isNaN(Number(value))) {
-      throw new BadRequestException('Number type values must be numeric.');
+      throw new CodedBadRequestException('GLOBAL_SETTINGS.NUMBER_VALUE_INVALID', 'Number type values must be numeric.');
     }
     if (type === SettingType.JSON) {
       try {
         JSON.parse(value);
       } catch (e) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'GLOBAL_SETTINGS.JSON_VALUE_INVALID',
           `Invalid JSON format provided: ${getErrorMessage(e)}`,
+          { error: getErrorMessage(e) },
         );
       }
     }

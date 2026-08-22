@@ -2,7 +2,7 @@
   <div class="input-icon-wrap">
     <i class="pi" [class.pi-check-circle]="!!resolvedOption" [class.pi-search]="!resolvedOption"
        [class.text-emerald-500]="!!resolvedOption"></i>
-    <input type="text"
+    <input #inputEl type="text"
            [(ngModel)]="query"
            (ngModelChange)="onQueryChange($event)"
            (focus)="onFocus()"
@@ -22,10 +22,24 @@
     <i class="pi pi-times-circle text-sm"></i>
   </button>
 
-  <div *ngIf="showDropdown && options.length > 0"
-       class="absolute top-full left-0 right-0 mt-1 z-50 bg-white dark:bg-slate-900
+  <!-- Teleported to <body> in ngAfterViewInit() and positioned `fixed` off
+       the input's own bounding box (see updateDropdownPosition()) — a plain
+       `position:absolute` panel here would get trapped inside whatever
+       ancestor happens to establish a CSS stacking context (most commonly
+       the filter row's own `.card.animate-fade-in-up` wrapper), rendering
+       BEHIND later page content — e.g. a results table below — regardless
+       of z-index. Same fix ModalShellComponent/ConfirmModalComponent use
+       for the identical problem. -->
+  <!-- [hidden], not *ngIf — this element is teleported to <body> exactly
+       ONCE in ngAfterViewInit(); an *ngIf here would destroy/recreate it
+       (and the ViewChild reference) every time the dropdown opens and
+       closes, and the one-time teleport would never re-run for the very
+       first open (the element doesn't exist yet at ngAfterViewInit()). -->
+  <div #dropdownPanel [hidden]="!(showDropdown && options.length > 0)"
+       class="fixed z-[1300] bg-white dark:bg-slate-900
               rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl
-              overflow-y-auto max-h-72">
+              overflow-y-auto max-h-72"
+       [style.top.px]="dropdownTop" [style.left.px]="dropdownLeft" [style.width.px]="dropdownWidth">
     <button *ngFor="let opt of suggestions" type="button" (mousedown)="select(opt)"
             class="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm
                    hover:bg-primary-50 dark:hover:bg-primary-900/20

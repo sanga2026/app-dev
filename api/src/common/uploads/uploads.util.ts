@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { CodedBadRequestException } from '../utils/coded-exception.util';
 import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
@@ -59,7 +59,8 @@ export function buildUploadInterceptorOptions(
     fileFilter: (_req, file, cb) => {
       if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.mimetype)) {
         cb(
-          new BadRequestException(
+          new CodedBadRequestException(
+            'UPLOADS.MIME_TYPE_NOT_ALLOWED',
             'Only PNG, JPEG, WEBP, GIF images or PDF files are allowed.',
           ),
           false,
@@ -89,7 +90,7 @@ export function buildDynamicContextUploadOptions(
         const context = String(req.params?.context ?? '');
         if (!allowedContexts.includes(context)) {
           cb(
-            new BadRequestException(`Unknown upload context '${context}'.`),
+            new CodedBadRequestException('UPLOADS.UNKNOWN_CONTEXT', `Unknown upload context '${context}'.`, { context }),
             '',
           );
           return;
@@ -105,7 +106,8 @@ export function buildDynamicContextUploadOptions(
     fileFilter: (_req, file, cb) => {
       if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.mimetype)) {
         cb(
-          new BadRequestException(
+          new CodedBadRequestException(
+            'UPLOADS.MIME_TYPE_NOT_ALLOWED',
             'Only PNG, JPEG, WEBP, GIF images or PDF files are allowed.',
           ),
           false,
@@ -164,8 +166,10 @@ export function assertWithinUploadLimit(
   if (file.size > maxBytes) {
     if (file.path) unlink(file.path, () => {}); // best-effort cleanup, never blocks the error response on it
     const maxMb = (maxBytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '');
-    throw new BadRequestException(
+    throw new CodedBadRequestException(
+      'UPLOADS.FILE_TOO_LARGE',
       `File exceeds the maximum allowed size of ${maxMb}MB.`,
+      { maxMb },
     );
   }
 }

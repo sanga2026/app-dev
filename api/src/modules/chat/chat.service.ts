@@ -1,10 +1,9 @@
+import { Injectable, Logger } from '@nestjs/common';
 import {
-  Injectable,
-  Logger,
-  ForbiddenException,
-  BadRequestException,
-  NotFoundException,
-} from '@nestjs/common';
+  CodedForbiddenException,
+  CodedBadRequestException,
+  CodedNotFoundException,
+} from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, In, LessThan } from 'typeorm';
 import { ChatMessageEntity } from './entities/chat-message.entity';
@@ -92,7 +91,8 @@ export class ChatService {
   // goes through this helper instead of re-checking `!user.bankId` inline.
   private requireBankId(user: UserEntity): string {
     if (!user.bankId) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'CHAT.STAFF_ONLY',
         'Chat is only available to bank and branch staff accounts.',
       );
     }
@@ -110,7 +110,7 @@ export class ChatService {
     const bankId = this.requireBankId(user);
     const other = await this.userRepo.findOne({ where: { id: otherUserId } });
     if (!other || !other.isActive) {
-      throw new NotFoundException('That colleague could not be found.');
+      throw new CodedNotFoundException('CHAT.COLLEAGUE_NOT_FOUND', 'That colleague could not be found.');
     }
     if (other.bankId !== bankId) {
       this.logSecurityEvent({
@@ -119,7 +119,8 @@ export class ChatService {
         requester: user,
         context: { targetUserId: other.id, targetBankId: other.bankId },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'CHAT.CROSS_BANK_DENIED',
         'Access Denied: You can only chat with colleagues at your own bank.',
       );
     }
@@ -346,10 +347,11 @@ export class ChatService {
     dto: SendChatMessageDto,
   ): Promise<ChatMessageEntity> {
     if (dto.recipientId === user.id) {
-      throw new BadRequestException('You cannot send a message to yourself.');
+      throw new CodedBadRequestException('CHAT.CANNOT_MESSAGE_SELF', 'You cannot send a message to yourself.');
     }
     if (!dto.message?.trim() && !(dto.attachments && dto.attachments.length)) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'CHAT.MESSAGE_OR_ATTACHMENT_REQUIRED',
         'A message or at least one attachment is required.',
       );
     }
@@ -380,9 +382,10 @@ export class ChatService {
     messageId: string,
   ): Promise<ChatMessageEntity> {
     const message = await this.repo.findOne({ where: { id: messageId } });
-    if (!message) throw new NotFoundException('Message not found.');
+    if (!message) throw new CodedNotFoundException('CHAT.MESSAGE_NOT_FOUND', 'Message not found.');
     if (message.senderId !== user.id) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'CHAT.NOT_OWN_MESSAGE',
         'You can only edit or delete your own messages.',
       );
     }
@@ -396,7 +399,8 @@ export class ChatService {
   ): Promise<ChatMessageEntity> {
     const message = await this.findOwnMessage(user, messageId);
     if (message.isDeleted) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'CHAT.CANNOT_EDIT_DELETED',
         'This message was deleted and can no longer be edited.',
       );
     }

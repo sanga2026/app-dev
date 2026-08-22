@@ -181,6 +181,34 @@ export class UserEntity extends BaseBankingEntity {
   @Column({ type: 'boolean', default: false })
   mustChangePassword: boolean;
 
+  /**
+   * False only for a brand-new account created via the passwordless
+   * "email a set-your-password link" flow (UsersService.createUser()'s
+   * no-password branch) — the real password column holds a random,
+   * nobody-ever-sees-it value until AuthService.setInitialPassword()
+   * replaces it. AuthService.doLogin() rejects any login attempt while this
+   * is false, BEFORE the isLocked/bcrypt-compare path, so a pending invite
+   * can never accrue failed-login lockout against a password nobody knows.
+   * Defaults true — every existing account and every account created via
+   * the still-supported admin-supplied-password branch already has a real,
+   * known password from day one. Set back to true by
+   * UsersService.resetPasswordForUser() too, so an admin-issued reset
+   * doubles as the recovery path for a lost/expired invite link.
+   */
+  @Column({ type: 'boolean', default: true })
+  initialPasswordSet: boolean;
+
+  /** SHA-256 hex digest of the one-time raw token emailed/texted to a
+   * pending-invite account — same hashing convention SessionEntity uses for
+   * refresh tokens (bcrypt is reserved for the actual login password).
+   * Null once consumed (single-use) or for any account that never went
+   * through the passwordless flow. */
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  passwordSetupTokenHash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  passwordSetupTokenExpiresAt: Date | null;
+
   // --- 5. AUTOMATION HOOKS ---
 
   @BeforeInsert()

@@ -151,10 +151,19 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
 
   public selectedDocPlaceholder = '';
 
+  /** Drives the persistent header's title size, matching bank-detail/
+   * branch-detail/user-detail's own compact/standard responsiveness — see
+   * AuthService.dashboardLayout$. */
+  public currentLayout: string = 'standard';
+
   // ── Edit form ─────────────────────────────────────────────────────────────
   public editForm!: FormGroup;
 
   ngOnInit() {
+    this.authService.dashboardLayout$?.pipe(takeUntil(this.destroy$)).subscribe((layout) => {
+      this.currentLayout = layout || 'standard';
+      this.cdr.markForCheck();
+    });
     this.referenceListSvc.options('GENDER').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.genders = o; this.cdr.markForCheck(); });
     this.referenceListSvc.options('MARITAL_STATUS').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.maritalStatuses = o; this.cdr.markForCheck(); });
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((o) => { this.categories = o; this.cdr.markForCheck(); });

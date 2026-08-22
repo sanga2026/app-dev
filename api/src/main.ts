@@ -1,19 +1,66 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { initializeTransactionalContext } from 'typeorm-transactional';
 import { AppModule } from './app.module';
 import {
+  BadRequestException,
   ClassSerializerInterceptor,
   Logger,
   ValidationPipe,
 } from '@nestjs/common';
+import type { ValidationError } from 'class-validator';
 import { json } from 'express';
 import helmet from 'helmet';
 import { join } from 'path';
 import { mkdirSync } from 'fs';
 import { SystemLoggingService } from './modules/system-logs/system-logging.service';
 
+/**
+ * Flattens class-validator's ValidationError tree into
+ * SystemLogExceptionFilter's coded-message shape — `constraints` is keyed by
+ * the built-in validator name (isNotEmpty, isEmail, minLength, ...), a
+ * small, stable, finite set shared by every DTO in the app, which is what
+ * makes this ONE generic mapping cover every existing and future DTO's
+ * validation errors without a single per-DTO change: each becomes
+ * `VALIDATION.{constraintKey}` (e.g. 'VALIDATION.isEmail'), a code the
+ * message catalog is seeded with (see the system-messages seed), with the
+ * field name available as the `{field}` interpolation token. A DTO that
+ * still passes its own custom `{ message: '...' }` to a decorator isn't
+ * broken by this — that custom string just becomes the ENGLISH FALLBACK
+ * for its (likely catalog-miss) code, so nothing regresses; it's simply not
+ * yet translated until an admin adds a more specific catalog entry.
+ */
+function flattenValidationErrors(
+  errors: ValidationError[],
+  parentPath = '',
+): { code: string; fallback: string; params: Record<string, string> }[] {
+  const out: { code: string; fallback: string; params: Record<string, string> }[] = [];
+  for (const err of errors) {
+    const path = parentPath ? `${parentPath}.${err.property}` : err.property;
+    if (err.constraints) {
+      for (const [constraintKey, message] of Object.entries(err.constraints)) {
+        out.push({ code: `VALIDATION.${constraintKey}`, fallback: message, params: { field: path } });
+      }
+    }
+    if (err.children?.length) {
+      out.push(...flattenValidationErrors(err.children, path));
+    }
+  }
+  return out;
+}
+
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+
+  // Must happen before any DataSource is created — patches Repository's
+  // manager resolution so it can transparently pick up the ALS-held
+  // transactional EntityManager TenantTransactionInterceptor establishes
+  // per-request (see that interceptor's own doc comment for why this is
+  // the only correct way to make RLS session variables — set via SET
+  // LOCAL/set_config — actually reach every query in a request on the same
+  // physical connection under TypeORM's normal per-statement pooling).
+  initializeTransactionalContext();
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // Ticket attachments (images/PDFs) — served back at the same /uploads path
@@ -64,6 +111,7 @@ async function bootstrap() {
       'Authorization',
       'x-tenant-id',
       'X-Tenant-ID',
+      'X-Language',
     ],
   });
 
@@ -75,6 +123,18 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
       transform: true,
       stopAtFirstError: true,
+      // Produces coded, translatable validation errors — see
+      // flattenValidationErrors()'s doc comment. SystemLogExceptionFilter
+      // resolves these to the caller's language before the response ships;
+      // this factory itself stays language-agnostic (no request context is
+      // available at pipe-construction time), which is exactly why the
+      // translation step lives in the filter instead.
+      exceptionFactory: (errors: ValidationError[]) =>
+        new BadRequestException({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: flattenValidationErrors(errors),
+        }),
     }),
   );
 

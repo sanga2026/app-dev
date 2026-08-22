@@ -2,31 +2,39 @@
 
 import {
   Injectable,
-  ConflictException,
-  NotFoundException,
   Logger,
-  InternalServerErrorException,
-  BadRequestException,
   HttpException,
-  ForbiddenException,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import slugify from 'slugify';
 
 // Entities & Enums
-import { BankEntity, BankDeploymentStatus } from './entities/bank.entity';
+import { BankEntity, BankDeploymentStatus, BranchBillingMode } from './entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
-import { AccountProductEntity } from '../account-products/entities/account-product.entity';
-import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
+import { AccountProductEntity, ProductCategory } from '../account-products/entities/account-product.entity';
+import { AccountType } from '../accounting/entities/account.entity';
 import { NumberRangeEntity } from '../number-ranges/entities/number-range.entity';
+import { NumberRangeService } from '../number-ranges/number-range.service';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedConflictException,
+  CodedNotFoundException,
+  CodedInternalServerErrorException,
+  CodedBadRequestException,
+  CodedForbiddenException,
+} from '../../common/utils/coded-exception.util';
 import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import { BankSubscriptionService } from './bank-subscription.service';
 import { BillingCycle } from './entities/bank-subscription.entity';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { UsersService } from '../users/users.service';
+import { UserRole } from '../access-control/enums/user-role.enum';
 
 // DTOs
 import { OnboardBankDto } from './dto/onboard-bank.dto';
@@ -112,13 +120,15 @@ export class BanksService {
     private readonly userRepo: Repository<UserEntity>,
     @InjectRepository(AccountProductEntity)
     private readonly accountProductRepo: Repository<AccountProductEntity>,
-    @InjectRepository(BankProductEntity)
-    private readonly bankProductRepo: Repository<BankProductEntity>,
     @InjectRepository(NumberRangeEntity)
     private readonly numberRangeRepo: Repository<NumberRangeEntity>,
     private readonly subscriptionService: BankSubscriptionService,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
+    @Inject(forwardRef(() => UsersService))
+    private readonly usersService: UsersService,
+    @Inject(forwardRef(() => NumberRangeService))
+    private readonly numberRangeService: NumberRangeService,
   ) {}
 
   /**
@@ -179,24 +189,45 @@ export class BanksService {
 
       if (existing) {
         // 🕵️ Pinpoint exactly which unique constraint was violated
-        let conflictDetail = `Bank name '${dto.name}' is already registered with a similar profile.`;
-
         if (normalizedTaxId && existing.taxIdentifier === normalizedTaxId) {
-          conflictDetail = `Tax ID (GSTIN) '${normalizedTaxId}' is already linked to another institution.`;
+          throw new CodedConflictException(
+            'BANKS.DUPLICATE_TAX_ID',
+            `Tax ID (GSTIN) '${normalizedTaxId}' is already linked to another institution.`,
+            { value: normalizedTaxId },
+          );
         } else if (normalizedIfsc && existing.ifscPrefix === normalizedIfsc) {
-          conflictDetail = `IFSC Prefix '${normalizedIfsc}' is already in use by another bank.`;
+          throw new CodedConflictException(
+            'BANKS.DUPLICATE_IFSC_PREFIX',
+            `IFSC Prefix '${normalizedIfsc}' is already in use by another bank.`,
+            { value: normalizedIfsc },
+          );
         } else if (
           normalizedRbiLicense &&
           existing.rbiLicenseNumber === normalizedRbiLicense
         ) {
-          conflictDetail = `RBI License Number '${normalizedRbiLicense}' is already linked to another institution.`;
+          throw new CodedConflictException(
+            'BANKS.DUPLICATE_RBI_LICENSE',
+            `RBI License Number '${normalizedRbiLicense}' is already linked to another institution.`,
+            { value: normalizedRbiLicense },
+          );
         } else if (normalizedSwift && existing.swiftCode === normalizedSwift) {
-          conflictDetail = `SWIFT Code '${normalizedSwift}' is already in use by another bank.`;
+          throw new CodedConflictException(
+            'BANKS.DUPLICATE_SWIFT_CODE',
+            `SWIFT Code '${normalizedSwift}' is already in use by another bank.`,
+            { value: normalizedSwift },
+          );
         } else if (normalizedPan && existing.panNumber === normalizedPan) {
-          conflictDetail = `PAN '${normalizedPan}' is already linked to another institution.`;
+          throw new CodedConflictException(
+            'BANKS.DUPLICATE_PAN',
+            `PAN '${normalizedPan}' is already linked to another institution.`,
+            { value: normalizedPan },
+          );
         }
-
-        throw new ConflictException(conflictDetail);
+        throw new CodedConflictException(
+          'BANKS.DUPLICATE_PROFILE',
+          `Bank name '${dto.name}' is already registered with a similar profile.`,
+          { name: dto.name },
+        );
       }
 
       // 3. CREATE ENTITY
@@ -228,28 +259,102 @@ export class BanksService {
 
       const savedBank = await this.bankRepo.save(bank);
 
-      // 4. PROVISION BILLING: snapshot the chosen plan's current catalog
-      // terms onto a dedicated subscription row. See BankSubscriptionEntity
-      // for why this is a snapshot rather than a live reference to the
-      // catalog, and BankSubscriptionService.calculateCharge() for how the
-      // resulting charge is derived from usage.
-      const subscription = await this.subscriptionService.createForBank(
-        savedBank.id,
-        planId,
-        billingCycle ?? BillingCycle.MONTHLY,
-        requester.id,
-        promoCode,
-      );
+      // 3b. AUTO-PROVISION BASELINE NUMBER RANGES — closes the
+      // NUMBER_RANGES deploy-checklist item automatically for every new
+      // bank; NumberRangeService.bootstrapDefaults() already exists,
+      // already idempotent, and was previously only reachable via a manual
+      // admin action (POST /number-ranges/bootstrap) — every prior bank had
+      // to have someone remember to click it. Never-fails-onboarding: a
+      // number-range hiccup here shouldn't block the whole bank from being
+      // created, since the admin can always bootstrap manually afterward
+      // via that same endpoint.
+      try {
+        await this.numberRangeService.bootstrapDefaults(savedBank.id, requester);
+      } catch (rangeError) {
+        this.logger.error(
+          `[NUMBER_RANGE_BOOTSTRAP_FAILED] bank ${savedBank.id}: ${getErrorMessage(rangeError)}`,
+        );
+      }
+
+      // 4 & 5. PROVISION BILLING + THE FIRST BANK ADMIN — both wrapped in
+      // one compensating-rollback block. A bank with no subscription, or a
+      // bank with a subscription but zero users, is not a recoverable
+      // partial state the way an unstaffed branch is (BranchesService.
+      // create()'s own manager-provisioning step): Platform Owner has no
+      // standing access to create MORE users at a bank (see
+      // PLATFORM_RESTRICTED_RESOURCES), so a bank left without its first
+      // admin can never be reached by anyone again short of a raw DB fix.
+      // Failing this whole block therefore hard-deletes the bank (and its
+      // subscription, if that half already succeeded) rather than leaving
+      // a silent orphan — mirrors BranchesService.create()'s own
+      // subscription-step rollback pattern exactly, just covering two
+      // steps instead of one since both are equally unrecoverable here.
+      let subscription: Awaited<ReturnType<BankSubscriptionService['createForBank']>>;
+      let adminResult: Awaited<ReturnType<UsersService['createUser']>>;
+      try {
+        // See BankSubscriptionEntity for why this is a snapshot rather than
+        // a live reference to the catalog, and BankSubscriptionService.
+        // calculateCharge() for how the resulting charge is derived from
+        // usage.
+        subscription = await this.subscriptionService.createForBank(
+          savedBank.id,
+          planId,
+          billingCycle ?? BillingCycle.MONTHLY,
+          requester.id,
+          promoCode,
+        );
+
+        // Branches/users/roles/number-ranges are walled off from Platform
+        // Owner's standing access the same way customers/loans/accounting
+        // already are, so this atomic call — routed through the same
+        // UsersService.createUser() every other onboarding path uses, just
+        // invoked internally rather than through the guarded /users/onboard
+        // route — is the ONE moment Platform Owner ever touches a specific
+        // bank's user record. Everything after (first branch, further
+        // staff, roles, number ranges, the deploy checklist itself) is this
+        // admin's own job once they log in. `skipPlatformGrantCheck` and
+        // `skipReportsToCheck` both exist solely for this bootstrap call:
+        // there is no support-access grant to hold yet (the grant mechanism
+        // itself requires an existing bank to target), and there is no one
+        // at this brand-new bank yet for its first admin to report to.
+        adminResult = await this.usersService.createUser(
+          {
+            firstName: dto.adminUser.firstName,
+            middleName: dto.adminUser.middleName,
+            lastName: dto.adminUser.lastName,
+            email: dto.adminUser.email,
+            phoneNumber: dto.adminUser.phoneNumber,
+            password: dto.adminUser.password,
+            bankId: savedBank.id,
+            branchId: null,
+            roleType: UserRole.BANK_ADMIN,
+            preferences: { language: dto.adminUser.language ?? 'en' },
+          },
+          requester,
+          { skipPlatformGrantCheck: true, skipReportsToCheck: true },
+        );
+      } catch (provisionError) {
+        await this.subscriptionService.deleteForBank(savedBank.id).catch(() => {});
+        await this.bankRepo.delete({ id: savedBank.id });
+        this.logger.error(
+          `[BANK_PROVISION_ROLLED_BACK] bank ${savedBank.id} (${savedBank.name}): ${getErrorMessage(provisionError)}`,
+        );
+        if (provisionError instanceof HttpException) throw provisionError;
+        throw new CodedInternalServerErrorException(
+          'BANKS.PROVISION_ROLLED_BACK',
+          'Failed to fully provision this institution — no partial record was left behind.',
+        );
+      }
 
       this.logger.log(
-        `[TENANT_ONBOARD_SUCCESS]: ${savedBank.name} provisioned with Slug: ${savedBank.slug}`,
+        `[TENANT_ONBOARD_SUCCESS]: ${savedBank.name} provisioned with Slug: ${savedBank.slug}, first admin ${dto.adminUser.email}`,
       );
 
-      // 5. RETURN SUCCESSFUL RICH RESPONSE
+      // 6. RETURN SUCCESSFUL RICH RESPONSE
       return {
         success: true,
-        message: `Institution '${savedBank.name}' has been successfully provisioned.`,
-        data: { ...savedBank, subscription },
+        ...codedMessage('BANKS.PROVISIONED', `Institution '${savedBank.name}' has been successfully provisioned.`, { name: savedBank.name }),
+        data: { ...savedBank, subscription, admin: adminResult?.data ?? adminResult },
       };
     } catch (error) {
       // 🛡️ RE-THROW intentional NestJS exceptions (409 Conflict, 400 Bad Request, etc.)
@@ -257,7 +362,8 @@ export class BanksService {
 
       // Fallback for Database-level constraint naming violations (The UQ_... error)
       if (error.code === '23505') {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'BANKS.DUPLICATE_KEY',
           parseDuplicateKeyMessage(
             error,
             {
@@ -274,14 +380,15 @@ export class BanksService {
       }
 
       this.logger.error(`[BANK_ONBOARD_CRITICAL]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANKS.PROVISION_FAILED',
         'A system error occurred during bank provisioning. Please try again or contact support.',
       );
     }
   }
 
   /**
-   * 📊 FIND ALL: Global list for SUPER_ADMIN
+   * 📊 FIND ALL: Global list for PLATFORM_OWNER
    * 🚀 ADJUSTED: Supports limit/offset for Angular Table performance
    */
   async findAll(
@@ -349,7 +456,8 @@ export class BanksService {
       };
     } catch (error) {
       this.logger.error(`[BANK_FIND_ALL_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANKS.REGISTRY_FETCH_FAILED',
         'Failed to retrieve the bank registry.',
       );
     }
@@ -361,7 +469,7 @@ export class BanksService {
   async findOne(identifier: string, userContext?: UserEntity) {
     try {
       if (!identifier || identifier === 'null') {
-        throw new BadRequestException('Valid Bank Identifier is required.');
+        throw new CodedBadRequestException('BANKS.IDENTIFIER_REQUIRED', 'Valid Bank Identifier is required.');
       }
 
       const isUuid =
@@ -384,7 +492,7 @@ export class BanksService {
       });
 
       if (!bank) {
-        throw new NotFoundException(`Bank '${identifier}' not found.`);
+        throw new CodedNotFoundException('BANKS.NOT_FOUND', `Bank '${identifier}' not found.`, { identifier });
       }
 
       // 🔒 IAM SECURITY: Verify roleType based on DB schema
@@ -414,7 +522,8 @@ export class BanksService {
             context: { attemptedBankId: bank.id, attemptedBankSlug: bank.slug },
           })
           .catch(() => {});
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'BANKS.CROSS_TENANT_ACCESS_DENIED',
           'Access Denied: This institution belongs to another tenant.',
         );
       }
@@ -426,7 +535,7 @@ export class BanksService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[BANK_FETCH_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Error fetching bank details.');
+      throw new CodedInternalServerErrorException('BANKS.FETCH_FAILED', 'Error fetching bank details.');
     }
   }
 
@@ -484,8 +593,10 @@ export class BanksService {
             context: { fields: violations },
           })
           .catch(() => {});
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'BANKS.IMMUTABLE_FIELDS',
           `${IMMUTABLE_FIELD_LABELS(violations)} cannot be changed after the bank is onboarded — these are regulatory identifiers locked in at registration. Contact platform support if one was entered incorrectly.`,
+          { fields: IMMUTABLE_FIELD_LABELS(violations) },
         );
       }
 
@@ -511,13 +622,14 @@ export class BanksService {
 
       return {
         success: true,
-        message: `Institution profile for '${saved.name}' updated successfully.`,
+        ...codedMessage('BANKS.UPDATED', `Institution profile for '${saved.name}' updated successfully.`, { name: saved.name }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[BANK_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANKS.UPDATE_FAILED',
         'System error during profile update.',
       );
     }
@@ -548,13 +660,18 @@ export class BanksService {
 
       return {
         success: true,
-        message: `Bank '${saved.name}' is now ${saved.isActive ? 'Active' : 'Inactive'}.`,
+        ...codedMessage(
+          saved.isActive ? 'BANKS.STATUS_ACTIVATED' : 'BANKS.STATUS_DEACTIVATED',
+          `Bank '${saved.name}' is now ${saved.isActive ? 'Active' : 'Inactive'}.`,
+          { name: saved.name },
+        ),
         data: { id: saved.id, isActive: saved.isActive },
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[BANK_STATUS_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BANKS.STATUS_UPDATE_FAILED',
         'Failed to change bank operational status.',
       );
     }
@@ -570,42 +687,52 @@ export class BanksService {
     const result = await this.findOne(id, user);
     const bank = result.data;
 
+    // Deliberately just a count, not a re-check of each branch's own
+    // staffing — a branch only ever reaches `isActive: true` by first
+    // clearing its OWN deploy checklist (BranchesService.getDeployChecklist()
+    // /deploy()), which already requires at least one active staff member.
+    // "Is this bank's branch network staffed" is therefore structurally
+    // guaranteed by this count alone, not a separate bank-level concern —
+    // per-branch staffing readiness is the branch's own admin's job (see
+    // that checklist's own doc comment), not something the platform owner
+    // needs to re-verify here before deploying the bank itself. A previous
+    // revision duplicated this as its own BRANCH_STAFF item; removed as
+    // redundant.
     const activeBranches = await this.branchRepo.find({
       where: { bankId: bank.id, isActive: true },
       select: ['id', 'name'],
     });
     const hasBranch = activeBranches.length > 0;
 
-    let unstaffedBranches: string[] = [];
-    if (hasBranch) {
-      const staffed = await this.userRepo
-        .createQueryBuilder('u')
-        .select('u.branchId', 'branchId')
-        .where('u.branchId IN (:...ids)', {
-          ids: activeBranches.map((b) => b.id),
-        })
-        .andWhere('u.isActive = true')
-        .groupBy('u.branchId')
-        .getRawMany();
-      const staffedIds = new Set(staffed.map((s) => s.branchId));
-      unstaffedBranches = activeBranches
-        .filter((b) => !staffedIds.has(b.id))
-        .map((b) => b.name);
-    }
-    const allBranchesStaffed = hasBranch && unstaffedBranches.length === 0;
-
     // Deliberately excludes platform-level global templates (bankId: null) —
     // this checks whether THIS bank has configured its own product, not
-    // whether one happens to be reusable from the platform catalog.
-    const [accountProductCount, bankProductCount] = await Promise.all([
+    // whether one happens to be reusable from the platform catalog. A bank
+    // needs a genuine minimum spread across the three account families a
+    // branch actually opens day one — Savings, Loan, Share — not just "any
+    // product at all" (the old check passed on a single product of any
+    // kind, including the legacy loan_products/BankProductEntity catalog
+    // that real loan origination doesn't even read from anymore — see
+    // LoanOnboardingController.initiateLoan()'s own comment: loan products
+    // live in AccountProductEntity under ProductCategory.LOAN).
+    // AccountType.SAVINGS_BASIC (PMJDY/zero-balance) deliberately does NOT
+    // satisfy this — a bank must have configured a genuine SAVINGS product.
+    const [savingsCount, loanCount, shareCount] = await Promise.all([
       this.accountProductRepo.count({
-        where: { bankId: bank.id, isActive: true },
+        where: { bankId: bank.id, isActive: true, accountType: AccountType.SAVINGS },
       }),
-      this.bankProductRepo.count({
-        where: { bankId: bank.id, isActive: true },
+      this.accountProductRepo.count({
+        where: { bankId: bank.id, isActive: true, productCategory: ProductCategory.LOAN },
+      }),
+      this.accountProductRepo.count({
+        where: { bankId: bank.id, isActive: true, accountType: AccountType.SHARE },
       }),
     ]);
-    const hasProducts = accountProductCount > 0 || bankProductCount > 0;
+    const missingProductCategories = [
+      ...(savingsCount === 0 ? ['SAVINGS'] : []),
+      ...(loanCount === 0 ? ['LOAN'] : []),
+      ...(shareCount === 0 ? ['SHARE'] : []),
+    ];
+    const hasProducts = missingProductCategories.length === 0;
 
     const ranges = await this.numberRangeRepo.find({
       where: { bankId: bank.id, isActive: true },
@@ -617,6 +744,20 @@ export class BanksService {
     );
     const hasNumberRanges = missingRangeTypes.length === 0;
 
+    // A plan is mandatory before a bank can deploy, and its initial
+    // deposit must be collected first — see SubscriptionPaymentEntity's
+    // class comment and BankSubscriptionService.getDepositStatus(). Every
+    // bank onboarded through the normal wizard already has a plan
+    // (OnboardBankDto.planId is required), so `hasSubscription: false`
+    // here only happens for a legacy bank that predates the subscription
+    // feature — surfaced as a checklist failure rather than silently
+    // letting it deploy without one.
+    const depositStatus = await this.subscriptionService.getDepositStatus(
+      bank.id,
+    );
+    const hasDeposit =
+      depositStatus.hasSubscription && depositStatus.depositCollected;
+
     // Labels/detail text are composed client-side (translatable) from this
     // structured `meta` — the API only reports counts/facts, never prose.
     const checklist = [
@@ -626,19 +767,22 @@ export class BanksService {
         meta: { activeBranchCount: activeBranches.length },
       },
       {
-        key: 'BRANCH_STAFF',
-        passed: allBranchesStaffed,
-        meta: { hasBranch, unstaffedBranchNames: unstaffedBranches },
-      },
-      {
         key: 'PRODUCTS',
         passed: hasProducts,
-        meta: { accountProductCount, bankProductCount },
+        meta: { savingsCount, loanCount, shareCount, missingCategories: missingProductCategories },
       },
       {
         key: 'NUMBER_RANGES',
         passed: hasNumberRanges,
         meta: { missingTypes: missingRangeTypes },
+      },
+      {
+        key: 'SUBSCRIPTION_DEPOSIT',
+        passed: hasDeposit,
+        meta: {
+          hasSubscription: depositStatus.hasSubscription,
+          depositCollected: depositStatus.depositCollected,
+        },
       },
     ];
 
@@ -687,7 +831,7 @@ export class BanksService {
 
     return {
       success: true,
-      message: `'${saved.name}' has been deployed. Tenants can now start banking activities.`,
+      ...codedMessage('BANKS.DEPLOYED', `'${saved.name}' has been deployed. Tenants can now start banking activities.`, { name: saved.name }),
       data: {
         deploymentStatus: BankDeploymentStatus.ACTIVE,
         ready: true,
@@ -711,7 +855,7 @@ export class BanksService {
     if (BankDeployment.getStatus(bank) === BankDeploymentStatus.DRAFT) {
       return {
         success: true,
-        message: `'${bank.name}' is already in Draft.`,
+        ...codedMessage('BANKS.ALREADY_DRAFT', `'${bank.name}' is already in Draft.`, { name: bank.name }),
         data: { deploymentStatus: BankDeploymentStatus.DRAFT },
       };
     }
@@ -739,8 +883,55 @@ export class BanksService {
 
     return {
       success: true,
-      message: `'${saved.name}' has been moved back to Draft. New customer, account, and loan activity is blocked until it's deployed again.`,
+      ...codedMessage('BANKS.UNDEPLOYED', `'${saved.name}' has been moved back to Draft. New customer, account, and loan activity is blocked until it's deployed again.`, { name: saved.name }),
       data: { deploymentStatus: BankDeploymentStatus.DRAFT },
+    };
+  }
+
+  /**
+   * Switches which billing arrangement this bank's branches operate under
+   * — see BranchBillingMode's own doc comment on the entity for what each
+   * mode means. Platform-only (this is a commercial/contractual decision
+   * about how the bank is billed, not a tenant self-service setting — same
+   * reasoning as plan changes being platform-only), and the ONLY code path
+   * allowed to change this column (mirrors deploy()/undeploy() above —
+   * UpdateBankDto simply never declares this field, so the generic PATCH
+   * can't touch it either).
+   *
+   * Deliberately NOT retroactive: this only changes how the NEXT branch
+   * created under this bank is onboarded. Existing branches keep whatever
+   * gate state they already have — switching a bank from BANK_ONLY to
+   * BANK_AND_BRANCH doesn't suddenly require its existing branches to get a
+   * plan+deposit, and switching back doesn't delete any branch
+   * subscriptions already recorded. This mirrors how changing a bank's own
+   * plan never retroactively touches branch-level state either.
+   */
+  async setBranchBillingMode(
+    id: string,
+    mode: BranchBillingMode,
+    user: UserEntity,
+  ) {
+    const result = await this.findOne(id, user);
+    const bank = result.data;
+
+    bank.branchBillingMode = mode;
+    bank.updatedBy = user.id;
+    const saved = await this.bankRepo.save(bank);
+
+    this.logger.log(
+      `[BANK_BRANCH_BILLING_MODE]: '${saved.name}' set to ${mode} by ${user.email}`,
+    );
+
+    return {
+      success: true,
+      ...codedMessage(
+        mode === BranchBillingMode.BANK_AND_BRANCH ? 'BANKS.BRANCH_BILLING_MODE_BANK_AND_BRANCH' : 'BANKS.BRANCH_BILLING_MODE_BANK_ONLY',
+        mode === BranchBillingMode.BANK_AND_BRANCH
+          ? `'${saved.name}' now requires each new branch to have its own plan and deposit before it can operate.`
+          : `'${saved.name}' now bills at the bank level only — new branches operate freely once staffed, no per-branch plan required.`,
+        { name: saved.name },
+      ),
+      data: { branchBillingMode: saved.branchBillingMode },
     };
   }
 
@@ -764,8 +955,10 @@ export class BanksService {
       const bank = result.data;
 
       if (BankDeployment.getStatus(bank) === BankDeploymentStatus.ACTIVE) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'BANKS.CANNOT_DELETE_DEPLOYED',
           `'${bank.name}' has been deployed and may have real banking activity under it. Deployed institutions cannot be deleted — use Suspend instead to block further activity.`,
+          { name: bank.name },
         );
       }
 
@@ -775,13 +968,17 @@ export class BanksService {
       ]);
 
       if (branchCount > 0) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'BANKS.HAS_BRANCHES',
           `Cannot delete '${bank.name}': ${branchCount} branch${branchCount === 1 ? '' : 'es'} still exist under this institution. Remove them first.`,
+          { name: bank.name, count: branchCount },
         );
       }
       if (userCount > 0) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'BANKS.HAS_USERS',
           `Cannot delete '${bank.name}': ${userCount} user${userCount === 1 ? '' : 's'} ${userCount === 1 ? 'is' : 'are'} still assigned to this institution. Remove them first.`,
+          { name: bank.name, count: userCount },
         );
       }
 
@@ -806,19 +1003,20 @@ export class BanksService {
         })
         .catch(() => {});
 
-      return { success: true, message: `'${bank.name}' has been deleted.` };
+      return { success: true, ...codedMessage('BANKS.DELETED', `'${bank.name}' has been deleted.`, { name: bank.name }) };
     } catch (error) {
       // Defense-in-depth: if a DB-level FK constraint fires despite the
       // pre-checks above (e.g. a child table this method doesn't know
       // about yet), surface it as a clear conflict rather than a raw 500.
       if (error instanceof HttpException) throw error;
       if (error.code === '23503') {
-        throw new ConflictException(
-          `Cannot delete this bank: related records still reference it.`,
+        throw new CodedConflictException(
+          'BANKS.REFERENCED_BY_OTHER_RECORDS',
+          'Cannot delete this bank: related records still reference it.',
         );
       }
       this.logger.error(`[BANK_DELETE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to delete bank.');
+      throw new CodedInternalServerErrorException('BANKS.DELETE_FAILED', 'Failed to delete bank.');
     }
   }
 }

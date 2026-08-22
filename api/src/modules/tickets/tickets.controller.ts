@@ -15,8 +15,8 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
-  BadRequestException,
 } from '@nestjs/common';
+import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
@@ -68,7 +68,7 @@ export class TicketsController {
     @UploadedFile() file: Express.Multer.File,
     @CurrentUser() user: UserEntity,
   ) {
-    if (!file) throw new BadRequestException('No file was uploaded.');
+    if (!file) throw new CodedBadRequestException('TICKETS.NO_FILE_UPLOADED', 'No file was uploaded.');
     assertWithinUploadLimit(
       file,
       await resolveMaxUploadBytes(this.globalSettings),
@@ -97,6 +97,8 @@ export class TicketsController {
     @Query('status') status?: TicketStatus,
     @Query('priority') priority?: TicketPriority,
     @Query('bankId') bankId?: string,
+    @Query('branchId') branchId?: string,
+    @Query('bankLevelOnly') bankLevelOnly?: string,
     @Query('assignedToUserId') assignedToUserId?: string,
     @Query('unassigned') unassigned?: string,
     @Query('search') search?: string,
@@ -105,6 +107,8 @@ export class TicketsController {
       status,
       priority,
       bankId,
+      branchId,
+      bankLevelOnly: bankLevelOnly === 'true',
       assignedToUserId,
       unassigned: unassigned === 'true',
       search,

@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" size="xl" contentClass="!p-0">
+<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" size="2xl" contentClass="!p-0">
   <ng-container *ngIf="visible">
   <div class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden flex flex-col max-h-[85vh]">
 
@@ -14,6 +14,14 @@
     <!-- Body -->
     <div class="overflow-y-auto flex-1 p-6 space-y-5 modal-scrollbar">
       <form [formGroup]="roleForm">
+
+        <!-- Server-side error (e.g. duplicate name/slug) — surfaced inline,
+             not just as a toast, since the field it refers to isn't always
+             obvious from a floating message alone. -->
+        <div *ngIf="serverError" class="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-400">
+          <i class="pi pi-exclamation-circle text-sm shrink-0 mt-0.5"></i>
+          <span>{{ serverError }}</span>
+        </div>
 
         <!-- Role Identity -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -46,82 +54,7 @@
           </div>
         </div>
 
-        <div formGroupName="permissions">
-
-          <!-- Sidebar Navigation Visibility -->
-          <div class="bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-            <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
-              <i class="pi pi-bars text-primary-600 text-sm"></i>
-              <span class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">{{ 'PERMISSIONS.SIDEBAR_VISIBILITY' | translate }}</span>
-              <span class="text-[10px] text-slate-400 ml-1">— {{ 'PERMISSIONS.SIDEBAR_VISIBILITY_HINT' | translate }}</span>
-            </div>
-            <div class="p-4" formGroupName="navigation">
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <label *ngFor="let nav of navResources"
-                       class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-white dark:hover:bg-slate-700 transition-colors">
-                  <input type="checkbox" [formControlName]="nav.key"
-                         class="w-3.5 h-3.5 rounded accent-primary-600" />
-                  <span class="text-xs font-medium text-slate-700 dark:text-slate-300">{{ nav.label }}</span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <!-- Data Access Matrix — grouped -->
-          <ng-container *ngFor="let group of resourceGroups">
-            <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-
-              <div class="px-4 py-2 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800">
-                <span class="field-label">{{ group }}</span>
-              </div>
-
-              <div class="divide-y divide-slate-100 dark:divide-slate-800">
-                <div *ngFor="let res of resourcesInGroup(group)"
-                     class="px-4 py-3 flex items-start gap-4"
-                     [formGroupName]="res.key">
-
-                  <!-- Resource label + grant/revoke all -->
-                  <div class="w-32 shrink-0 pt-0.5">
-                    <p class="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-snug">{{ res.label }}</p>
-                    <div class="flex gap-2 mt-1.5">
-                      <button type="button" (click)="toggleAllActions(res.key, true)"
-                              class="text-[10px] text-emerald-600 hover:underline font-semibold">{{ 'PERMISSIONS.GRANT_ALL' | translate }}</button>
-                      <span class="text-slate-300 dark:text-slate-600 text-[10px]">|</span>
-                      <button type="button" (click)="toggleAllActions(res.key, false)"
-                              class="text-[10px] text-red-400 hover:underline font-semibold">{{ 'PERMISSIONS.REVOKE_ALL' | translate }}</button>
-                    </div>
-                  </div>
-
-                  <!-- Action chips -->
-                  <div class="flex flex-wrap gap-1.5 flex-1">
-                    <label *ngFor="let act of res.actions"
-                           [pTooltip]="act.description" tooltipPosition="top" [showDelay]="300"
-                           class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer select-none transition-all"
-                           [class.opacity-40]="roleForm.get(['permissions', res.key, act.key])?.disabled"
-                           [class.cursor-not-allowed]="roleForm.get(['permissions', res.key, act.key])?.disabled"
-                           [class.border-slate-200]="!roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.dark:border-slate-700]="!roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.bg-slate-50]="!roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.dark:bg-slate-800]="!roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.text-slate-500]="!roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.border-blue-400]="roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.bg-blue-50]="roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.text-blue-700]="roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.dark:bg-blue-900\/20]="roleForm.get(['permissions', res.key, act.key])?.value"
-                           [class.dark:text-blue-400]="roleForm.get(['permissions', res.key, act.key])?.value">
-                      <input type="checkbox" [formControlName]="act.key"
-                             class="w-3 h-3 accent-blue-600 rounded" />
-                      <i [class]="'pi ' + act.icon + ' text-[9px]'"></i>
-                      {{ act.label }}
-                    </label>
-                  </div>
-
-                </div>
-              </div>
-            </div>
-          </ng-container>
-
-        </div><!-- /formGroupName="permissions" -->
+        <app-permission-matrix [permissionsGroup]="permissionsFormGroup" mode="edit"></app-permission-matrix>
 
       </form>
     </div>
@@ -136,3 +69,17 @@
   </div>
   </ng-container>
 </app-modal-shell>
+
+<app-confirm-modal
+  [(visible)]="showEscalationConfirm"
+  [isProcessing]="isSubmitting"
+  [title]="'PERMISSIONS.ESCALATION_CONFIRM_TITLE' | translate"
+  [confirmText]="'PERMISSIONS.ESCALATION_CONFIRM_ACTION' | translate"
+  (confirm)="submitRole()">
+  <p>{{ 'PERMISSIONS.ESCALATION_CONFIRM_BODY' | translate }}</p>
+  <ul class="mt-2 space-y-1">
+    <li *ngFor="let label of escalationLabels" class="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-500">
+      <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ label }}
+    </li>
+  </ul>
+</app-confirm-modal>

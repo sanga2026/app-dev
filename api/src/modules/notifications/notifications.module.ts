@@ -6,7 +6,7 @@ import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 
-// Same cadence as ChatModule's retention sweep — a Super Admin changing
+// Same cadence as ChatModule's retention sweep — a Platform Owner changing
 // NOTIFICATION_RETENTION_DAYS takes effect on the next tick, not instantly.
 const RETENTION_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 

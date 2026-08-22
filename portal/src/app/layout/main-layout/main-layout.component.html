@@ -127,6 +127,23 @@
        [ngClass]="chatWidget.open ? 'md:mr-[400px]' : ''">
     <app-header class="shrink-0 z-20" (menuClick)="toggleMobileMenu()"></app-header>
 
+    <!-- Support-access break-glass banner — only ever rendered for a
+         platform-tier viewer with a currently active SupportAccessGrant
+         (see fetchActiveSupportGrants(), polled every 60s). Deliberately
+         loud (amber, persistent, names the bank + the exact expiry) — this
+         IS the whole point of the grant model over standing access: nobody
+         forgets they're operating under an audited exception. -->
+    <div *ngIf="activeSupportGrants.length > 0" class="shrink-0 z-10 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800/60 px-4 sm:px-6 py-2">
+      <a routerLink="/support-access/mine" class="max-w-[1600px] mx-auto flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300 flex-wrap hover:underline">
+        <i class="pi pi-shield"></i>
+        <span *ngFor="let g of activeSupportGrants; let last = last">
+          <ng-container *ngIf="g.branch">{{ 'COMMON.SUPPORT_ACCESS_BANNER_BRANCH' | translate:{ branch: g.branch.name, bank: g.bank?.name, time: (g.expiresAt | date:'shortTime') } }}</ng-container>
+          <ng-container *ngIf="!g.branch">{{ 'COMMON.SUPPORT_ACCESS_BANNER' | translate:{ bank: g.bank?.name, time: (g.expiresAt | date:'shortTime') } }}</ng-container>
+          <span *ngIf="!last">&nbsp;·&nbsp;</span>
+        </span>
+      </a>
+    </div>
+
     <main class="flex-1 overflow-y-auto bg-slate-50/50 dark:bg-slate-950 scroll-smooth"
           [ngClass]="currentLayout === 'compact' ? 'p-3 sm:p-4 md:p-5' : 'p-4 sm:p-6 md:p-8'">
       <div class="max-w-[1600px] mx-auto">

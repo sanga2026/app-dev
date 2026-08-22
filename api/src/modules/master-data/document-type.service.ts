@@ -1,22 +1,20 @@
 // src/modules/master-data/document-type.service.ts
 
-import {
-  ConflictException,
-  Injectable,
-  InternalServerErrorException,
-  NotFoundException,
-  HttpException,
-  Logger,
-  OnModuleInit,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, HttpException, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { DocumentTypeEntity } from './entities/document-type.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import {
+  CodedConflictException,
+  CodedNotFoundException,
+  CodedInternalServerErrorException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 
 // 🚀 IMPORT DTOs
 import {
@@ -102,8 +100,10 @@ export class DocumentTypeService implements OnModuleInit {
       try {
         new RegExp(dto.validationRegex);
       } catch (e) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'MASTER_DATA.REGEX_INVALID',
           `Pattern Error: The provided regex '${dto.validationRegex}' is not a valid regular expression (${getErrorMessage(e)}).`,
+          { regex: dto.validationRegex, error: getErrorMessage(e) },
         );
       }
     }
@@ -112,8 +112,10 @@ export class DocumentTypeService implements OnModuleInit {
       // 🛡️ 2. DEDUPLICATION
       const existing = await this.docRepo.findOne({ where: { id: docId } });
       if (existing) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'MASTER_DATA.DOCUMENT_TYPE_DUPLICATE',
           `Duplicate Error: Document code '${docId}' is already registered in the master data.`,
+          { docId },
         );
       }
 
@@ -143,7 +145,7 @@ export class DocumentTypeService implements OnModuleInit {
       return {
         success: true,
         statusCode: 201,
-        message: `Global Document '${docId}' established successfully by ${user?.email || 'System'}.`,
+        ...codedMessage('MASTER_DATA.DOCUMENT_TYPE_CREATED', `Global Document '${docId}' established successfully by ${user?.email || 'System'}.`, { docId, email: user?.email || 'System' }),
         data: saved,
         creator: creatorInfo,
       };
@@ -152,7 +154,8 @@ export class DocumentTypeService implements OnModuleInit {
       this.logger.error(
         `[DOC_CREATE_FAIL] ID: ${docId} | Error: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'MASTER_DATA.DOCUMENT_TYPE_CREATE_FAILED',
         'Technical failure during Master Data registration.',
       );
     }
@@ -163,7 +166,8 @@ export class DocumentTypeService implements OnModuleInit {
    */
   async update(id: string, dto: UpdateDocumentTypeDto, user: UserEntity) {
     if (!id)
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'MASTER_DATA.DOCUMENT_ID_REQUIRED_FOR_UPDATE',
         'Identifier Error: Document ID is required for update.',
       );
 
@@ -172,8 +176,10 @@ export class DocumentTypeService implements OnModuleInit {
     try {
       const doc = await this.docRepo.findOne({ where: { id: docId } });
       if (!doc) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'MASTER_DATA.DOCUMENT_TYPE_NOT_FOUND',
           `Lookup Error: Document type '${docId}' does not exist.`,
+          { docId },
         );
       }
 
@@ -183,7 +189,8 @@ export class DocumentTypeService implements OnModuleInit {
       // edit form that resends the full loaded object) stays a valid no-op
       // instead of a rejection, while a genuine attempted change is still caught.
       if ((dto as any).id !== undefined && (dto as any).id.toUpperCase().trim() !== docId) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'MASTER_DATA.DOCUMENT_ID_IMMUTABLE',
           'Security Policy: The document type ID cannot be changed after creation.',
         );
       }
@@ -193,8 +200,10 @@ export class DocumentTypeService implements OnModuleInit {
         try {
           new RegExp(dto.validationRegex);
         } catch (e) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'MASTER_DATA.REGEX_INVALID_UPDATE',
             `Pattern Error: The updated regex '${dto.validationRegex}' is invalid (${getErrorMessage(e)}).`,
+            { regex: dto.validationRegex, error: getErrorMessage(e) },
           );
         }
       }
@@ -220,7 +229,7 @@ export class DocumentTypeService implements OnModuleInit {
       return {
         success: true,
         statusCode: 200,
-        message: `Master Data updated for '${docId}'.`,
+        ...codedMessage('MASTER_DATA.DOCUMENT_TYPE_UPDATED', `Master Data updated for '${docId}'.`, { docId }),
         updater: updaterInfo,
       };
     } catch (error) {
@@ -228,7 +237,8 @@ export class DocumentTypeService implements OnModuleInit {
       this.logger.error(
         `[DOC_UPDATE_FAIL] ID: ${docId} | Error: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'MASTER_DATA.DOCUMENT_TYPE_UPDATE_FAILED',
         'Failed to update Master Data metadata.',
       );
     }
@@ -238,22 +248,28 @@ export class DocumentTypeService implements OnModuleInit {
    * STATUS TOGGLE: Activate/Deactivate platform-wide document support.
    */
   async toggleStatus(id: string, status: boolean, user: UserEntity) {
-    if (!id) throw new BadRequestException('Identifier Error: ID is required.');
+    if (!id) throw new CodedBadRequestException('MASTER_DATA.ID_REQUIRED', 'Identifier Error: ID is required.');
 
     const docId = id.toUpperCase().trim();
 
     try {
       const doc = await this.docRepo.findOne({ where: { id: docId } });
       if (!doc)
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'MASTER_DATA.DOCUMENT_TYPE_LOOKUP_NOT_FOUND',
           `Lookup Error: Document '${docId}' not found.`,
+          { docId },
         );
 
       // 🛡️ NO-OP CHECK
       if (doc.isActive === status) {
         return {
           success: true,
-          message: `Document '${docId}' is already ${status ? 'ENABLED' : 'DISABLED'}.`,
+          ...codedMessage(
+            status ? 'MASTER_DATA.DOCUMENT_TYPE_ALREADY_ENABLED' : 'MASTER_DATA.DOCUMENT_TYPE_ALREADY_DISABLED',
+            `Document '${docId}' is already ${status ? 'ENABLED' : 'DISABLED'}.`,
+            { docId },
+          ),
           data: doc,
         };
       }
@@ -272,12 +288,17 @@ export class DocumentTypeService implements OnModuleInit {
       return {
         success: true,
         statusCode: 200,
-        message: `Support for '${docId}' has been ${status ? 'ENABLED' : 'DISABLED'}.`,
+        ...codedMessage(
+          status ? 'MASTER_DATA.DOCUMENT_TYPE_ENABLED' : 'MASTER_DATA.DOCUMENT_TYPE_DISABLED',
+          `Support for '${docId}' has been ${status ? 'ENABLED' : 'DISABLED'}.`,
+          { docId },
+        ),
         data: { id: docId, isActive: saved.isActive },
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'MASTER_DATA.STATUS_TRANSITION_FAILED',
         'Critical error during status transition.',
       );
     }
@@ -385,7 +406,7 @@ export class DocumentTypeService implements OnModuleInit {
       return {
         success: true,
         statusCode: 200,
-        message: `Successfully retrieved ${docs.length} document types.`,
+        ...codedMessage('MASTER_DATA.DOCUMENT_TYPES_RETRIEVED', `Successfully retrieved ${docs.length} document types.`, { count: docs.length }),
         total: docs.length,
         data: docs,
       };
@@ -393,7 +414,8 @@ export class DocumentTypeService implements OnModuleInit {
       this.logger.error(
         `[DOCUMENT_TYPE_FETCH_ERROR]: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'MASTER_DATA.DOCUMENT_TYPES_LOAD_FAILED',
         'Unable to load document requirements.',
       );
     }
@@ -405,7 +427,8 @@ export class DocumentTypeService implements OnModuleInit {
   async findOne(id: string) {
     try {
       if (!id)
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'MASTER_DATA.DOCUMENT_ID_REQUIRED',
           'Identifier Error: Document ID is required.',
         );
 
@@ -443,8 +466,10 @@ export class DocumentTypeService implements OnModuleInit {
       });
 
       if (!doc) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'MASTER_DATA.DOCUMENT_TYPE_LOOKUP_NOT_FOUND',
           `Lookup Error: Document Type '${docId}' not found.`,
+          { docId },
         );
       }
 
@@ -458,8 +483,10 @@ export class DocumentTypeService implements OnModuleInit {
       this.logger.error(
         `[DOCUMENT_TYPE_FETCH_ERROR]: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'MASTER_DATA.DOCUMENT_TYPE_FETCH_FAILED',
         `Could not retrieve details for '${id}'.`,
+        { id },
       );
     }
   }
@@ -468,7 +495,7 @@ export class DocumentTypeService implements OnModuleInit {
     const docId = id.toUpperCase().trim();
     const doc = await this.docRepo.findOne({ where: { id: docId } });
     if (!doc)
-      throw new NotFoundException(`Document Type '${docId}' not found.`);
+      throw new CodedNotFoundException('MASTER_DATA.DOCUMENT_TYPE_NOT_FOUND', `Document Type '${docId}' not found.`, { docId });
     // No DB-level FK — CustomerEntity.governmentIdType is a bare string
     // holding this code, never a real relation (avoids a circular import
     // between master-data and customers). Without this check, deleting an
@@ -479,11 +506,13 @@ export class DocumentTypeService implements OnModuleInit {
       .getRepository(CustomerEntity)
       .count({ where: { governmentIdType: docId } });
     if (inUseCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'MASTER_DATA.DOCUMENT_TYPE_IN_USE',
         `Cannot delete document type '${docId}' — ${inUseCount} customer(s) are KYC'd against it. Deactivate it instead if it shouldn't be accepted for new customers.`,
+        { docId, count: inUseCount },
       );
     }
     await this.docRepo.remove(doc);
-    return { success: true, message: `Document Type '${docId}' deleted.` };
+    return { success: true, ...codedMessage('MASTER_DATA.DOCUMENT_TYPE_DELETED', `Document Type '${docId}' deleted.`, { docId }) };
   }
 }

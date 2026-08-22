@@ -1,27 +1,30 @@
-import {
-  Injectable,
-  ConflictException,
-  NotFoundException,
-  Logger,
-  InternalServerErrorException,
-  BadRequestException,
-  HttpException,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
 import { BranchEntity } from './entities/branch.entity';
 import { BanksService } from '../banks/banks.service';
+import { UsersService } from '../users/users.service';
+import { UserRole } from '../access-control/enums/user-role.enum';
 import { UserEntity } from '../users/entities/user.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { AccountEntity } from '../accounting/entities/account.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { BranchSubscriptionService } from './branch-subscription.service';
+import { BranchBillingMode } from '../banks/entities/bank.entity';
 import {
   getErrorMessage,
   parseDuplicateKeyMessage,
 } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedBadRequestException,
+  CodedInternalServerErrorException,
+  CodedNotFoundException,
+  CodedConflictException,
+} from '../../common/utils/coded-exception.util';
 import { RecordLockService } from '../record-locks/record-lock.service';
 
 @Injectable()
@@ -40,9 +43,12 @@ export class BranchesService {
     @InjectRepository(LoanApplicationEntity)
     private readonly loanApplicationRepo: Repository<LoanApplicationEntity>,
     private readonly bankService: BanksService,
+    @Inject(forwardRef(() => UsersService))
+    private readonly usersService: UsersService,
     private readonly nrService: NumberRangeService,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly branchSubscriptionService: BranchSubscriptionService,
   ) {}
 
   // 403s aren't in the global exception filter's NOTEWORTHY_4XX set
@@ -94,13 +100,41 @@ export class BranchesService {
       // 🛡️ 2. PARENT BANK VALIDATION
       const bankResult = await this.bankService.findOne(bankId);
       if (!bankResult?.data) {
-        throw new NotFoundException(`Parent Bank not found.`);
+        throw new CodedNotFoundException('BRANCHES.PARENT_BANK_NOT_FOUND', 'Parent Bank not found.');
       }
 
       const bank = bankResult.data;
       if (!bank.isActive) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'BRANCHES.PARENT_BANK_INACTIVE',
           `Operational Block: Parent Bank '${bank.name}' is currently inactive.`,
+          { name: bank.name },
+        );
+      }
+
+      // 🛡️ 1b. PLAN IS MANDATORY — but only when this bank has opted into
+      // BranchBillingMode.BANK_AND_BRANCH (see BankEntity's doc comment on
+      // that enum). The default BANK_ONLY mode never requires a per-branch
+      // plan — matches how the vast majority of banks (small/cooperative,
+      // few branches) operate: one subscription for the whole bank, a
+      // branch is just an operational location, not a separate billing
+      // customer. Checked here (not just DTO validation) so the error is
+      // specific rather than a generic "planId should not be empty", and so
+      // it can reference the bank's own chosen mode in the message.
+      const requiresBranchPlan =
+        bank.branchBillingMode === BranchBillingMode.BANK_AND_BRANCH;
+      if (requiresBranchPlan && !dto.planId) {
+        throw new CodedBadRequestException(
+          'BRANCHES.PLAN_REQUIRED',
+          `A subscription plan is mandatory — '${bank.name}' requires each new branch to have its own plan before onboarding.`,
+          { name: bank.name },
+        );
+      }
+      if (requiresBranchPlan && !dto.billingCycle) {
+        throw new CodedBadRequestException(
+          'BRANCHES.BILLING_CYCLE_REQUIRED',
+          `A billing cycle is mandatory — '${bank.name}' requires each new branch to have its own billing cycle before onboarding.`,
+          { name: bank.name },
         );
       }
 
@@ -113,8 +147,10 @@ export class BranchesService {
         const inputPrefix = rawIfsc.substring(0, 4);
         const bankPrefix = bank.ifscPrefix.toUpperCase();
         if (inputPrefix !== bankPrefix) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'BRANCHES.IFSC_PREFIX_MISMATCH',
             `IFSC Prefix Mismatch: Must start with ${bankPrefix}.`,
+            { bankPrefix },
           );
         }
       }
@@ -127,18 +163,22 @@ export class BranchesService {
           where: { id: dto.parentBranchId },
         });
         if (!parent) {
-          throw new NotFoundException(
+          throw new CodedNotFoundException(
+            'BRANCHES.PARENT_BRANCH_NOT_FOUND',
             'The selected parent branch was not found.',
           );
         }
         if (parent.bankId !== bank.id) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'BRANCHES.PARENT_BRANCH_DIFFERENT_BANK',
             'Parent branch must belong to the same bank.',
           );
         }
         if (!parent.isActive) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'BRANCHES.PARENT_BRANCH_SUSPENDED',
             `Parent branch '${parent.name}' is suspended and cannot be used in the reporting hierarchy.`,
+            { name: parent.name },
           );
         }
       }
@@ -186,7 +226,21 @@ export class BranchesService {
         ? String(dto.swiftCode).toUpperCase().trim()
         : null;
 
-      // 🛡️ 6. PERSISTENCE
+      // 🛡️ 6. PERSISTENCE — every branch now starts isActive: false,
+      // activatedAt: null, regardless of billing mode: it cannot be
+      // operational until it clears its own deploy checklist (minimum
+      // staffing, plus a subscription deposit under BANK_AND_BRANCH — see
+      // getDeployChecklist()) via BranchesService.deploy(). The common case
+      // (a manager is provisioned in step 7b below) clears that checklist
+      // immediately and auto-deploys right after this method's own
+      // persistence, so onboarding through the normal wizard still feels
+      // instantaneous — this only changes behavior for a branch created
+      // with no manager and BANK_ONLY billing, which previously activated
+      // unconditionally with zero staff. Client-supplied
+      // dto.isActive/dto.activatedAt are always ignored here (the spread
+      // happens first, these explicit assignments always win), exactly
+      // mirroring how a bank's deploymentStatus can never be client-set
+      // through the generic create/update path.
       const branch = this.branchRepo.create({
         ...dto,
         bankId: bank.id,
@@ -196,7 +250,14 @@ export class BranchesService {
         branchCode: generatedBranchCode, // 🚀 Inject the auto-generated code
         micrCode: normalizedMicr,
         swiftCode: normalizedSwift,
-        isActive: true,
+        isActive: false,
+        activatedAt: null,
+        // managerId/managerName can only ever be set by the atomic
+        // manager-provisioning step below (7b) at creation time — a client
+        // can't hand-pick an existing manager for a brand-new branch this
+        // way, only via UpdateBranchDto once the branch already exists.
+        managerId: null,
+        managerName: null,
         createdBy: user.id,
         updatedBy: user.id,
       });
@@ -204,20 +265,127 @@ export class BranchesService {
       const saved = (await this.branchRepo.save(
         branch,
       )) as unknown as BranchEntity;
+
+      // 🛡️ 7. SUBSCRIPTION CREATION — only under BANK_AND_BRANCH mode; a
+      // BANK_ONLY bank's branches never get a BranchSubscriptionEntity row
+      // at all (see getDepositStatus()'s hasSubscription: false — that's
+      // the correct, expected state, not a gap). Not wrapped in a DB
+      // transaction with the branch insert above (this service doesn't
+      // otherwise use DataSource.transaction() anywhere, and introducing
+      // one just for this single call site was more structural change than
+      // the guarantee is worth); instead, a failure here is treated as a
+      // COMPENSATING action: hard-delete the just-created branch row (not
+      // soft-delete — from the caller's perspective this onboarding attempt
+      // never actually succeeded) so the system never ends up with a branch
+      // that exists but can never be activated because its one shot at
+      // getting a subscription blew up.
+      if (requiresBranchPlan) try {
+        await this.branchSubscriptionService.createForBranch(
+          saved.id,
+          bank.id,
+          dto.planId,
+          dto.billingCycle,
+          user.id,
+          dto.promoCode ?? null,
+        );
+      } catch (subError) {
+        await this.branchRepo.delete({ id: saved.id });
+        this.logger.error(
+          `[BRANCH_SUBSCRIPTION_CREATE_FAILED] rolled back branch ${saved.id}: ${getErrorMessage(subError)}`,
+        );
+        if (subError instanceof HttpException) throw subError;
+        throw new CodedInternalServerErrorException(
+          'BRANCHES.SUBSCRIPTION_ASSIGN_FAILED',
+          'Failed to assign a subscription plan to this branch — onboarding was not completed.',
+        );
+      }
+
+      // 🚀 7b. PROVISION THE BRANCH MANAGER — optional, mirrors
+      // BanksService.onboardTenant()'s first-admin step exactly one level
+      // down the tenant hierarchy: same createUser() call, same
+      // skipReportsToCheck (this brand-new manager has no one at this
+      // brand-new branch to report to yet). Runs through UsersService.
+      // createUser() -> the shared deliverNewAccountCredentials() choke
+      // point, so this manager gets the same welcome email/SMS/WhatsApp as
+      // every other new account — no extra wiring needed here for that
+      // part. On failure this is a genuine COMPENSATING rollback, not a
+      // "let it throw and leave the rest behind" — same reasoning as step
+      // 7's own subscription-creation catch just above: without it, a
+      // manager-email collision would silently leave a real branch (and
+      // its already-assigned subscription) behind while the caller sees
+      // only an error and, on a same-name retry, hits a confusing
+      // duplicate-branch conflict never knowing the first attempt actually
+      // half-succeeded.
+      if (dto.managerUser) {
+        try {
+          const managerResult = await this.usersService.createUser(
+            {
+              firstName: dto.managerUser.firstName,
+              middleName: dto.managerUser.middleName,
+              lastName: dto.managerUser.lastName,
+              email: dto.managerUser.email,
+              phoneNumber: dto.managerUser.phoneNumber,
+              password: dto.managerUser.password,
+              bankId: bank.id,
+              branchId: saved.id,
+              roleType: UserRole.BRANCH_MANAGER,
+              isManager: true,
+              preferences: { language: dto.managerUser.language ?? 'en' },
+            },
+            user,
+            { skipReportsToCheck: true },
+          );
+          const newManager = managerResult?.data ?? managerResult;
+          saved.managerId = newManager.id;
+          saved.managerName = [newManager.firstName, newManager.middleName, newManager.lastName].filter(Boolean).join(' ');
+          await this.branchRepo.save(saved);
+        } catch (managerError) {
+          await this.branchSubscriptionService.deleteForBranch(saved.id).catch(() => {});
+          await this.branchRepo.delete({ id: saved.id });
+          this.logger.error(
+            `[BRANCH_PROVISION_ROLLED_BACK] branch ${saved.id} (${saved.name}): ${getErrorMessage(managerError)}`,
+          );
+          if (managerError instanceof HttpException) throw managerError;
+          throw new CodedInternalServerErrorException(
+            'BRANCHES.MANAGER_PROVISION_FAILED',
+            'Failed to fully onboard this branch — no partial record was left behind.',
+          );
+        }
+      }
+
+      // 🚀 7c. AUTO-ACTIVATE — re-validates and, if clear, applies this
+      // branch's own deploy checklist right away (see getDeployChecklist()/
+      // deploy()) so the common case — a manager was just provisioned above,
+      // and BANK_ONLY billing needs nothing else — goes live immediately,
+      // preserving onboarding's original zero-friction feel. A branch
+      // created without a manager (or still owing its BANK_AND_BRANCH
+      // deposit) simply stays in this not-yet-activated state until an
+      // admin completes its checklist and deploys it explicitly.
+      const deployResult = await this.deploy(bank.id, saved.id, user);
+      const activated = !!deployResult.data.activated;
+      const finalBranch = (await this.findOne(bank.id, saved.id, user)).data;
+
       this.logger.log(
         `[BRANCH_CREATED] Auto-Generated Code ${saved.branchCode} linked to Bank: ${bank.name}`,
       );
 
       return {
         success: true,
-        message: `Branch '${saved.name}' onboarded successfully with code ${saved.branchCode}.`,
-        data: saved,
+        ...codedMessage(
+          activated ? 'BRANCHES.ONBOARDED' : 'BRANCHES.ONBOARDED_ACTIVATION_PENDING',
+          activated
+            ? `Branch '${saved.name}' onboarded successfully with code ${saved.branchCode}.`
+            : `Branch '${saved.name}' onboarded successfully with code ${saved.branchCode}. It will become operational once its deploy checklist (staffing${requiresBranchPlan ? '/subscription deposit' : ''}) is complete and it is deployed.`,
+          { name: saved.name, branchCode: saved.branchCode },
+        ),
+        data: finalBranch,
       };
     } catch (error: any) {
       if (error instanceof HttpException) throw error;
 
       if (error.code === '23505') {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'BRANCHES.DUPLICATE_KEY',
           parseDuplicateKeyMessage(
             error,
             {
@@ -231,7 +399,8 @@ export class BranchesService {
       }
 
       this.logger.error(`[BRANCH_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BRANCHES.CREATE_FAILED',
         'Critical technical error during branch creation.',
       );
     }
@@ -270,16 +439,15 @@ export class BranchesService {
       });
 
       if (!branch) {
-        throw new NotFoundException(
-          `Branch lookup failed or access restricted.`,
-        );
+        throw new CodedNotFoundException('BRANCHES.LOOKUP_FAILED', 'Branch lookup failed or access restricted.');
       }
 
       return { success: true, data: branch };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[BRANCH_VIEW_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'BRANCHES.FETCH_FAILED',
         'An error occurred while retrieving branch details.',
       );
     }
@@ -306,24 +474,31 @@ export class BranchesService {
         'BranchesService.findAllByBank',
       );
 
+      // 🛡️ 1b. A branch-tier caller (L3/L4) never sees "every branch in the
+      // bank" — only their own. Without this, a Branch Manager/Staff member
+      // could browse the full branch directory (names, IFSC/MICR/SWIFT
+      // codes, addresses) of every other branch in the same bank.
+      const branchScopeId = TenantScope.resolveBranchScope(user);
+      const branchFilter = branchScopeId ? { id: branchScopeId } : {};
+
       // 2. 🚀 BUILD SEARCH CRITERIA
       const activeFilter =
         query.isActive !== undefined ? { isActive: query.isActive } : {};
-      let whereClause: any = { bankId: bankId, ...activeFilter }; // Default: just get all branches for this bank
+      let whereClause: any = { bankId: bankId, ...branchFilter, ...activeFilter }; // Default: just get all branches for this bank
 
       if (query.search) {
         const searchTerm = `%${query.search.trim()}%`;
 
         // 🚀 UPDATED: Added village, micrCode, and swiftCode to the global search
         whereClause = [
-          { bankId: bankId, name: ILike(searchTerm), ...activeFilter },
-          { bankId: bankId, branchCode: ILike(searchTerm), ...activeFilter },
-          { bankId: bankId, ifsc: ILike(searchTerm), ...activeFilter },
-          { bankId: bankId, micrCode: ILike(searchTerm), ...activeFilter }, // 👈 NEW
-          { bankId: bankId, swiftCode: ILike(searchTerm), ...activeFilter }, // 👈 NEW
-          { bankId: bankId, city: ILike(searchTerm), ...activeFilter },
-          { bankId: bankId, state: ILike(searchTerm), ...activeFilter },
-          { bankId: bankId, village: ILike(searchTerm), ...activeFilter }, // 👈 NEW
+          { bankId: bankId, ...branchFilter, name: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, ...branchFilter, branchCode: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, ...branchFilter, ifsc: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, ...branchFilter, micrCode: ILike(searchTerm), ...activeFilter }, // 👈 NEW
+          { bankId: bankId, ...branchFilter, swiftCode: ILike(searchTerm), ...activeFilter }, // 👈 NEW
+          { bankId: bankId, ...branchFilter, city: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, ...branchFilter, state: ILike(searchTerm), ...activeFilter },
+          { bankId: bankId, ...branchFilter, village: ILike(searchTerm), ...activeFilter }, // 👈 NEW
         ];
       }
 
@@ -341,14 +516,14 @@ export class BranchesService {
 
       return {
         success: true,
-        message: `Successfully retrieved branches.`,
+        ...codedMessage('BRANCHES.LIST_RETRIEVED', 'Successfully retrieved branches.'),
         total,
         data: branches,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[BRANCH_LIST_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(`Could not load branches.`);
+      throw new CodedInternalServerErrorException('BRANCHES.LIST_LOAD_FAILED', 'Could not load branches.');
     }
   }
 
@@ -408,7 +583,7 @@ export class BranchesService {
       this.logger.error(
         `[BRANCH_GLOBAL_LIST_ERROR]: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException('Could not load branches.');
+      throw new CodedInternalServerErrorException('BRANCHES.LIST_LOAD_FAILED', 'Could not load branches.');
     }
   }
 
@@ -463,8 +638,10 @@ export class BranchesService {
           context: { branchId, fields: illegal },
         })
         .catch(() => {});
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'BRANCHES.IMMUTABLE_FIELDS',
         `Security Violation: Core identifiers (${illegal.join(', ')}) are immutable.`,
+        { fields: illegal.join(', ') },
       );
     }
 
@@ -477,24 +654,28 @@ export class BranchesService {
     ) {
       if (dto.parentBranchId) {
         if (dto.parentBranchId === branchId) {
-          throw new BadRequestException('A branch cannot report to itself.');
+          throw new CodedBadRequestException('BRANCHES.CANNOT_REPORT_TO_SELF', 'A branch cannot report to itself.');
         }
         const parent = await this.branchRepo.findOne({
           where: { id: dto.parentBranchId },
         });
         if (!parent) {
-          throw new NotFoundException(
+          throw new CodedNotFoundException(
+            'BRANCHES.PARENT_BRANCH_NOT_FOUND',
             'The selected parent branch was not found.',
           );
         }
         if (parent.bankId !== bankId) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'BRANCHES.PARENT_BRANCH_DIFFERENT_BANK',
             'Parent branch must belong to the same bank.',
           );
         }
         if (!parent.isActive) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'BRANCHES.PARENT_BRANCH_SUSPENDED',
             `Parent branch '${parent.name}' is suspended and cannot be used in the reporting hierarchy.`,
+            { name: parent.name },
           );
         }
         // Walk the proposed parent's own chain upward — if this branch
@@ -506,7 +687,8 @@ export class BranchesService {
         const seen = new Set<string>();
         while (cursor) {
           if (cursor === branchId) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'BRANCHES.CIRCULAR_REPORTING_CHAIN',
               'This would create a circular reporting chain.',
             );
           }
@@ -526,6 +708,16 @@ export class BranchesService {
       createdAt: _createdAt,
       updatedBy: _updatedBy,
       updatedAt: _updatedAt,
+      // isActive/activatedAt are walled off from the generic profile-update
+      // endpoint — the ONLY legitimate paths to change them are
+      // updateStatus() (guarded against bypassing an un-cleared activation
+      // gate) and deploy() (the sole path allowed to set activatedAt at
+      // all). Without stripping these here, CreateBranchDto's optional
+      // `isActive` field (inherited onto UpdateBranchDto via PartialType)
+      // would let this same PATCH silently flip a still-DRAFT branch
+      // active, skipping the subscription-deposit gate entirely.
+      isActive: _isActive,
+      activatedAt: _activatedAt,
       ...safeDto
     } = dto;
 
@@ -559,17 +751,25 @@ export class BranchesService {
 
       return {
         success: true,
-        message: `Branch updated successfully.`,
+        ...codedMessage('BRANCHES.UPDATED', `Branch updated successfully.`),
         data: saved,
       };
     } catch (error) {
       this.logger.error(`[BRANCH_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to save branch updates.');
+      throw new CodedInternalServerErrorException('BRANCHES.UPDATE_FAILED', 'Failed to save branch updates.');
     }
   }
 
   /**
-   * 🛑 UPDATE STATUS: Boolean Toggle
+   * 🛑 UPDATE STATUS: Boolean Toggle — a general suspend/resume switch,
+   * always available for TURNING OFF (isActive: false) regardless of
+   * activation history. Turning ON is only allowed here for a branch that
+   * has ALREADY cleared its own deploy checklist at least once
+   * (branch.activatedAt is set) — this is the manual resume-after-suspend
+   * path, not a way to skip the gate on a still-DRAFT branch. A branch's
+   * FIRST-ever activation only happens through deploy() below, which
+   * re-validates the checklist and is the sole path allowed to set
+   * activatedAt.
    */
   async updateStatus(
     bankId: string,
@@ -579,6 +779,14 @@ export class BranchesService {
   ) {
     const result = await this.findOne(bankId, branchId, user);
     const branch = result.data;
+
+    if (isActive && !branch.activatedAt) {
+      throw new CodedBadRequestException(
+        'BRANCHES.NOT_YET_ACTIVATED',
+        `'${branch.name}' has never been activated — complete its deploy checklist (staffing, plus a subscription deposit if this bank bills per-branch) and deploy it first, rather than toggling status directly.`,
+        { name: branch.name },
+      );
+    }
 
     branch.isActive = isActive;
     branch.updatedBy = user.id;
@@ -592,8 +800,161 @@ export class BranchesService {
 
     return {
       success: true,
-      message: `Branch status updated.`,
+      ...codedMessage('BRANCHES.STATUS_UPDATED', `Branch status updated.`),
       data: { id: saved.id, isActive: saved.isActive },
+    };
+  }
+
+  /**
+   * DEPLOY CHECKLIST — the branch-level counterpart to
+   * BanksService.getDeployChecklist(). Every branch (regardless of billing
+   * mode) needs at least one active staff member — the practical minimum
+   * for a branch to be genuinely operational. This is deliberately the
+   * ONLY place staffing readiness is checked — the bank's own checklist
+   * only counts `isActive: true` branches (its BRANCH item) and does not
+   * re-verify staffing itself, since a branch can only ever reach
+   * `isActive: true` by clearing this exact check first; that's what makes
+   * "a branch only counts once it's genuinely active" hold structurally
+   * instead of by convention. Staffing readiness is this branch's own
+   * admin's responsibility, resolved once here — not something the
+   * platform owner needs to separately re-verify at the bank level.
+   * Under BranchBillingMode.BANK_AND_BRANCH the parent bank opted into,
+   * this also gates on the branch's own subscription deposit; BANK_ONLY
+   * branches only need staffing. Deliberately does NOT require the parent
+   * bank to already be deployed (BankDeploymentStatus.ACTIVE): a bank's OWN
+   * checklist requires at least one ACTIVE branch to exist, so requiring
+   * the bank to be deployed before any branch could activate would create
+   * an unbreakable chicken-and-egg deadlock on every bank's very first
+   * branch.
+   *
+   * It DOES, however, require the bank's own non-branch-dependent baseline
+   * (PRODUCTS, NUMBER_RANGES, SUBSCRIPTION_DEPOSIT — everything on
+   * BanksService.getDeployChecklist() except BRANCH itself) to already be
+   * in place, reusing that exact computation rather than re-deriving it.
+   * None of those three depend on any branch existing, so this direction
+   * of the dependency can never deadlock the way requiring full bank
+   * deployment would. This is what makes onboarding a genuine one-way
+   * pipeline — configure the bank, THEN staff and deploy its first branch,
+   * THEN the bank itself becomes deployable — matching the order the
+   * Bank Admin dashboard's setup checklist already walks them through.
+   */
+  async getDeployChecklist(bankId: string, branchId: string, user: UserEntity) {
+    const result = await this.findOne(bankId, branchId, user);
+    const branch = result.data;
+
+    const bankResult = await this.bankService.findOne(bankId);
+    const billingMode =
+      bankResult?.data?.branchBillingMode ?? BranchBillingMode.BANK_ONLY;
+
+    // An already-active branch has nothing left to gate — its activation is
+    // permanent (see BranchEntity.activatedAt's own doc comment), so later
+    // losing its staff or the bank opting into BANK_AND_BRANCH afterward
+    // must never retroactively report it as not-ready.
+    if (branch.isActive) {
+      return {
+        success: true,
+        data: {
+          billingMode,
+          activated: true,
+          isActive: true,
+          ready: true,
+          checklist: [],
+        },
+      };
+    }
+
+    const staffCount = await this.userRepo.count({
+      where: { branchId: branch.id, isActive: true },
+    });
+    const hasStaff = staffCount > 0;
+
+    // Bank-level baseline — reuses BanksService.getDeployChecklist() rather
+    // than re-deriving product/range/deposit status here, so the two never
+    // drift apart. BRANCH is dropped since it's the bank checking for THIS
+    // branch's own eventual activation — including it here would be circular.
+    const bankChecklistResult = await this.bankService.getDeployChecklist(bankId, user);
+    const bankBaselineItems = (bankChecklistResult?.data?.checklist ?? []).filter(
+      (item: { key: string }) => item.key !== 'BRANCH',
+    );
+
+    const checklist: { key: string; passed: boolean; meta: Record<string, unknown> }[] = [
+      ...bankBaselineItems.map((item: { key: string; passed: boolean; meta: Record<string, unknown> }) => ({
+        key: `BANK_${item.key}`,
+        passed: item.passed,
+        meta: item.meta,
+      })),
+      { key: 'STAFF', passed: hasStaff, meta: { staffCount } },
+    ];
+
+    if (billingMode === BranchBillingMode.BANK_AND_BRANCH) {
+      const depositStatus = await this.branchSubscriptionService.getDepositStatus(
+        branch.id,
+      );
+      const hasDeposit =
+        depositStatus.hasSubscription && depositStatus.depositCollected;
+      checklist.push({
+        key: 'SUBSCRIPTION_DEPOSIT',
+        passed: hasDeposit,
+        meta: {
+          hasSubscription: depositStatus.hasSubscription,
+          depositCollected: depositStatus.depositCollected,
+        },
+      });
+    }
+
+    return {
+      success: true,
+      data: {
+        billingMode,
+        activated: !!branch.activatedAt,
+        isActive: branch.isActive,
+        ready: checklist.every((c) => c.passed),
+        checklist,
+      },
+    };
+  }
+
+  /**
+   * DEPLOY — the ONLY code path allowed to set activatedAt, mirroring
+   * BanksService.deploy()'s exact same "only this method may flip the
+   * gate" contract. Re-validates the checklist rather than trusting
+   * whatever the caller last saw, sets isActive: true (branch is now
+   * genuinely operational) and stamps activatedAt (permanent, one-way —
+   * see BranchEntity.activatedAt's own doc comment).
+   */
+  async deploy(bankId: string, branchId: string, user: UserEntity) {
+    const checklistResult = await this.getDeployChecklist(
+      bankId,
+      branchId,
+      user,
+    );
+    const { ready, checklist } = checklistResult.data;
+
+    if (!ready) {
+      return {
+        success: false,
+        ...codedMessage('BRANCHES.NOT_READY_TO_ACTIVATE', 'This branch is not ready to activate yet — resolve the items below first.'),
+        data: { activated: false, ready: false, checklist },
+      };
+    }
+
+    const result = await this.findOne(bankId, branchId, user);
+    const branch = result.data;
+    branch.isActive = true;
+    branch.activatedAt = new Date();
+    branch.updatedBy = user.id;
+    branch.updatedAt = new Date();
+    branch.updater = user;
+    const saved = await this.branchRepo.save(branch);
+
+    this.logger.log(
+      `[BRANCH_DEPLOYED] '${saved.name}' activated by ${user.email}`,
+    );
+
+    return {
+      success: true,
+      ...codedMessage('BRANCHES.ACTIVATED', `'${saved.name}' is now active.`, { name: saved.name }),
+      data: { activated: true, ready: true, checklist },
     };
   }
 
@@ -624,28 +985,38 @@ export class BranchesService {
       ]);
 
     if (customerCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'BRANCHES.HAS_CUSTOMERS',
         `Cannot delete this branch — ${customerCount} customer(s) are registered here. Transfer or close them first.`,
+        { count: customerCount },
       );
     }
     if (accountCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'BRANCHES.HAS_ACCOUNTS',
         `Cannot delete this branch — ${accountCount} account(s) are held here. Transfer or close them first.`,
+        { count: accountCount },
       );
     }
     if (staffCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'BRANCHES.HAS_STAFF',
         `Cannot delete this branch — ${staffCount} staff member(s) are assigned here. Reassign or deactivate them first.`,
+        { count: staffCount },
       );
     }
     if (childBranchCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'BRANCHES.HAS_CHILD_BRANCHES',
         `Cannot delete this branch — ${childBranchCount} branch(es) report to it as their parent. Reassign them first.`,
+        { count: childBranchCount },
       );
     }
     if (loanCount > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'BRANCHES.HAS_LOANS',
         `Cannot delete this branch — ${loanCount} loan application(s) are on record here. Transfer or close them first.`,
+        { count: loanCount },
       );
     }
 
@@ -657,10 +1028,10 @@ export class BranchesService {
       this.logger.log(
         `[BRANCH_DELETED] Branch ${branchId} soft-deleted by ${user.email}`,
       );
-      return { success: true, message: 'Branch deleted successfully.' };
+      return { success: true, ...codedMessage('BRANCHES.DELETED', 'Branch deleted successfully.') };
     } catch (error: any) {
       this.logger.error(`[BRANCH_DELETE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to delete branch.');
+      throw new CodedInternalServerErrorException('BRANCHES.DELETE_FAILED', 'Failed to delete branch.');
     }
   }
 }

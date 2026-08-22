@@ -29,6 +29,23 @@ export class BankFilterComponent implements OnInit, OnChanges, OnDestroy {
   @Output() selectedBankIdChange = new EventEmitter<string | null>();
   /** An i18n key by default — pass a literal string to override with already-resolved text. */
   @Input() placeholder = 'BANK_FILTER.ALL_BANKS';
+  /** true (default) preserves every existing call site's behavior — this
+   * component started life as a list FILTER, where "All Banks" is itself a
+   * genuine, resolved, always-valid selection (shown as real dark input
+   * text, not a faded placeholder — see the `userIsTyping` field comment).
+   * Set false when this is used as a REQUIRED form field instead (e.g. a
+   * "who is this request for" picker) — there, no-selection isn't a valid
+   * value the way "All Banks" is, so the field should render a genuinely
+   * empty input with a real (lighter) HTML placeholder until something is
+   * actually picked, and the dropdown's "select all" row (which has no
+   * meaning outside filtering) is hidden. */
+  @Input() asFilter = true;
+  /** false (default) keeps the original filter-toolbar width cap
+   * (`sm:w-64`) — fine for a compact filter row, but leaves dead space
+   * when this is dropped into a wide form-field grid cell instead (e.g.
+   * user-onboard-modal's 2-column scope section). Set true there so it
+   * fills the cell like every other field in the grid. */
+  @Input() fullWidth = false;
 
   private http = inject(HttpClient);
   private cdr  = inject(ChangeDetectorRef);
@@ -76,7 +93,7 @@ export class BankFilterComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private showAllBanksDefault() {
-    this.bankQuery = this.translate.instant(this.placeholder);
+    this.bankQuery = this.asFilter ? this.translate.instant(this.placeholder) : '';
     this.userIsTyping = false;
   }
   ngOnDestroy() {

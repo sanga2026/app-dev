@@ -1,17 +1,17 @@
 // src/modules/access-control/role.service.ts
 
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  ForbiddenException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
 import { RoleEntity } from './entities/role.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedForbiddenException,
+  CodedNotFoundException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RecordLockService } from '../record-locks/record-lock.service';
@@ -23,7 +23,7 @@ import { SystemLoggingService } from '../system-logs/system-logging.service';
 // visible on the platform-wide Roles admin screen (no bankId filter). Matrix-
 // driven (any bank-custom role can never set this on itself anyway, since it's
 // only meaningful for bankId-null global templates) rather than a hardcoded
-// [SUPER_ADMIN, SUPPORT] slug list.
+// [PLATFORM_OWNER, SUPPORT] slug list.
 const NOT_PLATFORM_IDENTITY_SQL = `(role.permissions->'hierarchy'->>'platformIdentity') IS DISTINCT FROM 'true'`;
 
 @Injectable()
@@ -85,7 +85,7 @@ export class RolesService {
 
   // 📝 1. CREATE ROLE
   async create(dto: CreateRoleDto, user: UserEntity) {
-    const isSuperAdmin = TenantScope.isPlatformUser(user);
+    const isPlatformOwner = TenantScope.isPlatformUser(user);
 
     // Privilege-escalation check — high-value to log: this is someone trying
     // to grant a permission they don't personally hold.
@@ -108,18 +108,24 @@ export class RolesService {
     });
 
     if (existingRole) {
-      throw new BadRequestException(
-        isSuperAdmin
-          ? `A Global Template role with the identifier '${sanitizedSlug}' already exists.`
-          : `Your institution already has a role identified by '${sanitizedSlug}'. Please choose a unique identifier.`,
-      );
+      throw isPlatformOwner
+        ? new CodedBadRequestException(
+            'ROLES.GLOBAL_TEMPLATE_EXISTS',
+            `A Global Template role with the identifier '${sanitizedSlug}' already exists.`,
+            { slug: sanitizedSlug },
+          )
+        : new CodedBadRequestException(
+            'ROLES.SLUG_ALREADY_EXISTS',
+            `Your institution already has a role identified by '${sanitizedSlug}'. Please choose a unique identifier.`,
+            { slug: sanitizedSlug },
+          );
     }
 
     const role = this.roleRepo.create({
       ...dto,
       role: sanitizedSlug,
       bankId: targetBankId,
-      isSystemRole: isSuperAdmin ? dto.isSystemRole || false : false,
+      isSystemRole: isPlatformOwner ? dto.isSystemRole || false : false,
       createdBy: user.id,
     });
 
@@ -128,9 +134,11 @@ export class RolesService {
 
   // 📊 2. READ ALL (Context Aware) — paginated; a specific bank's Roles tab
   // passes `bankId` to see that bank's own roles + global templates, while
-  // the platform-wide Roles page (super admin, no bankId) sees everything.
-  // A non-platform caller's bankId is never trusted from the query string —
-  // always their own, to prevent probing another bank's role list.
+  // the platform-wide Roles page (Platform Owner, no bankId) sees only
+  // platform-owned system templates — not every bank's roles too (see
+  // assertPlatformResourceGrant()). A non-platform caller's bankId is
+  // never trusted from the query string — always their own, to prevent
+  // probing another bank's role list.
   async findAll(
     user: UserEntity,
     filters: {
@@ -142,7 +150,7 @@ export class RolesService {
     },
   ) {
     const { limit, offset, search, bankId, isActive } = filters;
-    const isSuperAdmin = TenantScope.isPlatformUser(user);
+    const isPlatformOwner = TenantScope.isPlatformUser(user);
 
     const query = this.roleRepo
       .createQueryBuilder('role')
@@ -150,16 +158,22 @@ export class RolesService {
 
     // A bankId-scoped query means "what can this bank assign to its own
     // users" — global templates are included, but platform-only identities
-    // (Super Admin, Support) never are, regardless of who's asking including
-    // a Super Admin browsing a specific bank's assignable roles. Omitting
-    // bankId entirely (Super Admin's own platform-wide Roles admin screen)
-    // still returns everything, so those templates remain manageable there.
-    if (isSuperAdmin) {
+    // (Platform Owner, Support) never are, regardless of who's asking. A
+    // SPECIFIC bank's custom roles are now walled off the same as
+    // customers/loans/accounting — a Platform Owner browsing them needs an
+    // active support-access grant. Omitting bankId entirely stays the
+    // platform-native case (system role templates only) — it must NEVER
+    // mean "every bank's roles too" (that was the previous unscoped-leak
+    // behavior here).
+    if (isPlatformOwner) {
       if (bankId) {
+        TenantScope.assertPlatformResourceGrant(user, bankId, 'roles');
         query.where(
           `(role.bankId = :bankId OR (role.bankId IS NULL AND ${NOT_PLATFORM_IDENTITY_SQL}))`,
           { bankId },
         );
+      } else {
+        query.where('role.bankId IS NULL');
       }
     } else {
       query.where(
@@ -195,11 +209,11 @@ export class RolesService {
 
   // 🔍 2.5 READ ONE (Context Aware) - 🚀 NEW!
   async findOne(id: string, user: UserEntity) {
-    const isSuperAdmin = TenantScope.isPlatformUser(user);
+    const isPlatformOwner = TenantScope.isPlatformUser(user);
 
     const whereClause:
       | FindOptionsWhere<RoleEntity>
-      | FindOptionsWhere<RoleEntity>[] = isSuperAdmin
+      | FindOptionsWhere<RoleEntity>[] = isPlatformOwner
       ? { id }
       : [
           { id, bankId: IsNull() } as FindOptionsWhere<RoleEntity>,
@@ -212,8 +226,14 @@ export class RolesService {
     });
 
     if (!role) {
-      throw new NotFoundException('Role not found or access denied.');
+      throw new CodedNotFoundException('ROLES.NOT_FOUND_OR_ACCESS_DENIED', 'Role not found or access denied.');
     }
+
+    // Dual-use gate — bankId-null system templates stay reachable for
+    // platform-native management (no-ops below); a SPECIFIC bank's custom
+    // role now needs an active support-access grant. See
+    // assertPlatformResourceGrant()'s own doc comment.
+    TenantScope.assertPlatformResourceGrant(user, role.bankId, 'roles');
 
     return role;
   }
@@ -224,12 +244,12 @@ export class RolesService {
       where: { id },
       relations: ['creator', 'updater'],
     });
-    if (!role) throw new NotFoundException('Role not found.');
+    if (!role) throw new CodedNotFoundException('ROLES.NOT_FOUND', 'Role not found.');
 
     // 🛡️ EDIT-LOCK GUARD: someone else has this role open for editing right now.
     await this.recordLockService.checkLock('roles', id, user, role.name);
 
-    const isSuperAdmin = TenantScope.isPlatformUser(user);
+    const isPlatformOwner = TenantScope.isPlatformUser(user);
 
     // 🛡️ BOLA Guard
     this.assertBankAccessLogged(
@@ -238,6 +258,7 @@ export class RolesService {
       'a role belonging to another institution',
       'RolesService.update',
     );
+    TenantScope.assertPlatformResourceGrant(user, role.bankId, 'roles');
 
     // 🛡️ System Role Guard
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
@@ -247,7 +268,8 @@ export class RolesService {
         requester: user,
         context: { roleId: id, roleSlug: role.role },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.SYSTEM_ROLE_IMMUTABLE',
         'System roles cannot be directly modified. Please duplicate this role instead.',
       );
     }
@@ -261,7 +283,7 @@ export class RolesService {
     const targetBankId = TenantScope.resolveBankScope(user, null);
 
     // 🚀 THE MAGIC: Bank Admin is editing a Global Template
-    if (role.bankId === null && !isSuperAdmin) {
+    if (role.bankId === null && !isPlatformOwner) {
       const existingCustom = await this.roleRepo.findOne({
         where: {
           role: finalSlug,
@@ -270,8 +292,10 @@ export class RolesService {
       });
 
       if (existingCustom) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ROLES.CUSTOM_VERSION_ALREADY_EXISTS',
           `You already have a customized role identified by '${finalSlug}'. Please edit your custom version instead of the Global Template.`,
+          { slug: finalSlug },
         );
       }
 
@@ -314,8 +338,10 @@ export class RolesService {
       });
 
       if (collisionRole && collisionRole.id !== id) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'ROLES.RENAME_COLLISION',
           `Cannot rename. A role identified by '${finalSlug}' already exists in your institution.`,
+          { slug: finalSlug },
         );
       }
       dto.slug = finalSlug;
@@ -350,9 +376,9 @@ export class RolesService {
   // 🛑 4. DELETE ROLE
   async remove(id: string, user: UserEntity) {
     const role = await this.roleRepo.findOne({ where: { id } });
-    if (!role) throw new NotFoundException('Role not found.');
+    if (!role) throw new CodedNotFoundException('ROLES.NOT_FOUND', 'Role not found.');
 
-    const isSuperAdmin = TenantScope.isPlatformUser(user);
+    const isPlatformOwner = TenantScope.isPlatformUser(user);
 
     this.assertBankAccessLogged(
       user,
@@ -360,6 +386,7 @@ export class RolesService {
       'a role belonging to another institution',
       'RolesService.remove',
     );
+    TenantScope.assertPlatformResourceGrant(user, role.bankId, 'roles');
 
     if (role.isSystemRole && !this.canManageSystemRoles(user)) {
       this.logSecurityEvent({
@@ -368,31 +395,35 @@ export class RolesService {
         requester: user,
         context: { roleId: id, roleSlug: role.role },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.GLOBAL_TEMPLATE_UNDELETABLE',
         'Global and System templates cannot be deleted.',
       );
     }
-    if (role.bankId === null && !isSuperAdmin) {
+    if (role.bankId === null && !isPlatformOwner) {
       this.logSecurityEvent({
         message: `${user.email} attempted to delete a platform-level global template role '${role.role}'.`,
         operation: 'RolesService.remove',
         requester: user,
         context: { roleId: id, roleSlug: role.role },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.SYSTEM_TEMPLATE_UNDELETABLE',
         'Global and System templates cannot be deleted.',
       );
     }
 
     const activeUsers = await this.userRepo.count({ where: { roleId: id } });
     if (activeUsers > 0) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.IN_USE',
         `Cannot delete role. ${activeUsers} users are currently assigned to it.`,
+        { count: activeUsers },
       );
     }
 
     await this.roleRepo.remove(role);
-    return { success: true, message: 'Role deleted successfully.' };
+    return { success: true, ...codedMessage('ROLES.DELETED', 'Role deleted successfully.') };
   }
 
   /**
@@ -416,10 +447,10 @@ export class RolesService {
 
   /**
    * True for whoever is allowed to grant a permission they don't personally
-   * hold — a `roles.grantAny` matrix flag rather than a hardcoded Super Admin
+   * hold — a `roles.grantAny` matrix flag rather than a hardcoded Platform Owner
    * check, so this authority can be reassigned via the permission matrix
    * itself (e.g. to a dedicated "Role Administrator" template) without a code
-   * change. Only the Super Admin system role carries it by default (seeded in
+   * change. Only the Platform Owner system role carries it by default (seeded in
    * 05-system-roles.seed.ts) — same effective behavior as before, just
    * matrix-driven instead of identity-driven.
    */
@@ -430,7 +461,7 @@ export class RolesService {
   /**
    * True for whoever is allowed to edit/deactivate/delete a SYSTEM role
    * template (`roles.manageSystem`) — matrix-driven for the same reason as
-   * canGrantAnyPermission above. Only Super Admin holds it by default.
+   * canGrantAnyPermission above. Only Platform Owner holds it by default.
    */
   private canManageSystemRoles(user: UserEntity): boolean {
     return user.role?.permissions?.roles?.manageSystem === true;
@@ -462,8 +493,10 @@ export class RolesService {
             requester: creator,
             context: { resource, action },
           });
-          throw new ForbiddenException(
+          throw new CodedForbiddenException(
+            'ROLES.PRIVILEGE_ESCALATION_DETECTED',
             `Privilege Escalation Detected: You cannot grant '${action}' access to '${resource}'.`,
+            { action, resource },
           );
         }
       }
@@ -487,7 +520,7 @@ export class RolesService {
     await this.findOne(roleId, requester);
 
     const { limit, offset, search, isActive } = filters;
-    const isSuperAdmin = TenantScope.isPlatformUser(requester);
+    const isPlatformOwner = TenantScope.isPlatformUser(requester);
 
     const query = this.userRepo
       .createQueryBuilder('user')
@@ -515,7 +548,7 @@ export class RolesService {
 
     // 🛡️ Defense in depth: a system role's id can be shared across many banks'
     // users, so a bank-scoped viewer must never see another bank's membership.
-    if (!isSuperAdmin) {
+    if (!isPlatformOwner) {
       query.andWhere('user.bankId = :bankId', { bankId: requester.bankId });
     }
 
@@ -547,7 +580,7 @@ export class RolesService {
 
   async updateStatus(id: string, dto: { isActive: boolean }, user: UserEntity) {
     const role = await this.roleRepo.findOne({ where: { id } });
-    if (!role) throw new NotFoundException('Role not found.');
+    if (!role) throw new CodedNotFoundException('ROLES.NOT_FOUND', 'Role not found.');
 
     this.assertBankAccessLogged(
       user,
@@ -562,7 +595,8 @@ export class RolesService {
         requester: user,
         context: { roleId: id, roleSlug: role.role },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.SYSTEM_ROLE_CANNOT_DEACTIVATE',
         'System roles cannot be deactivated. Please duplicate this role and modify the custom version instead.',
       );
     }

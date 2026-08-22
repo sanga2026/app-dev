@@ -1,12 +1,12 @@
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import {
-  Injectable,
-  Logger,
-  InternalServerErrorException,
-  NotFoundException,
-  BadRequestException,
-  ForbiddenException,
-} from '@nestjs/common';
+  CodedBadRequestException,
+  CodedForbiddenException,
+  CodedInternalServerErrorException,
+  CodedNotFoundException,
+} from '../../common/utils/coded-exception.util';
 import { DataSource, EntityManager, Brackets, In } from 'typeorm';
+import { runInTransaction } from 'typeorm-transactional';
 import {
   CustomerEntity,
   KycStatus,
@@ -31,6 +31,7 @@ import { SearchLoanDto } from '../loans/dto/search-loan.dto';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import { generateReference } from '../../common/utils/reference-generator.util';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -132,11 +133,15 @@ export class MakerCheckerService {
     let notifyLoanNumber: string | null = null;
     let notifyAmount = 0;
 
-    const result = await this.dataSource.transaction(async (manager) => {
+    // Joins the ambient per-request transaction TenantTransactionInterceptor
+    // opened (see its doc comment) rather than opening a second connection.
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       try {
         // 1. Multi-Tenancy Validation
         if (!dto.bankId || !dto.branchId) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.BANK_BRANCH_REQUIRED',
             'Bank ID and Branch ID are mandatory for initiation.',
           );
         }
@@ -151,7 +156,7 @@ export class MakerCheckerService {
             where: { id: dto.customerId, bankId: dto.bankId },
           });
           if (!customer) {
-            throw new NotFoundException('Customer not found for this bank.');
+            throw new CodedNotFoundException('LOANS.CUSTOMER_NOT_FOUND', 'Customer not found for this bank.');
           }
         } else {
           // Legacy onboard-and-apply-in-one-step path — requires enough to
@@ -159,7 +164,8 @@ export class MakerCheckerService {
           // it's looked up/deduped below; firstName/lastName/phoneNumber are
           // all NOT NULL columns on CustomerEntity itself).
           if (!dto.governmentId || !dto.customerName || !dto.phoneNumber) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.INLINE_CUSTOMER_FIELDS_REQUIRED',
               'customerId is required, or provide customerName, governmentId, and phoneNumber to onboard a new customer inline.',
             );
           }
@@ -234,8 +240,10 @@ export class MakerCheckerService {
 
         // 2b. KYC GATE: no loan without a verified customer.
         if (customer.kycStatus !== KycStatus.VERIFIED) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.KYC_NOT_VERIFIED',
             `Loan Blocked: Customer's KYC is ${customer.kycStatus}. A loan cannot be initiated until KYC is verified.`,
+            { kycStatus: customer.kycStatus },
           );
         }
 
@@ -262,13 +270,16 @@ export class MakerCheckerService {
               where: { id: dto.productId, bankId: dto.bankId },
             }));
           if (!product) {
-            throw new NotFoundException(
+            throw new CodedNotFoundException(
+              'LOANS.PRODUCT_NOT_FOUND',
               'Selected loan product was not found for this bank.',
             );
           }
           if (!product.isActive) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.PRODUCT_DISABLED',
               `Cannot initiate a loan under a disabled product (${product.productName}).`,
+              { productName: product.productName },
             );
           }
           resolvedLoanProduct = product;
@@ -285,16 +296,20 @@ export class MakerCheckerService {
             product.minLoanAmount != null &&
             requestedAmountForGate < Number(product.minLoanAmount)
           ) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.AMOUNT_BELOW_MINIMUM',
               `Requested amount is below this product's minimum of ₹${product.minLoanAmount}.`,
+              { min: product.minLoanAmount },
             );
           }
           if (
             product.maxLoanAmount != null &&
             requestedAmountForGate > Number(product.maxLoanAmount)
           ) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.AMOUNT_ABOVE_MAXIMUM',
               `Requested amount exceeds this product's maximum of ₹${product.maxLoanAmount}.`,
+              { max: product.maxLoanAmount },
             );
           }
           const requestedTermForGate = dto.termInMonths ?? dto.tenureMonths;
@@ -303,16 +318,20 @@ export class MakerCheckerService {
               product.minTenureMonths != null &&
               Number(requestedTermForGate) < Number(product.minTenureMonths)
             ) {
-              throw new BadRequestException(
+              throw new CodedBadRequestException(
+                'LOANS.TERM_BELOW_MINIMUM',
                 `Requested term is below this product's minimum of ${product.minTenureMonths} months.`,
+                { min: product.minTenureMonths },
               );
             }
             if (
               product.maxTenureMonths != null &&
               Number(requestedTermForGate) > Number(product.maxTenureMonths)
             ) {
-              throw new BadRequestException(
+              throw new CodedBadRequestException(
+                'LOANS.TERM_ABOVE_MAXIMUM',
                 `Requested term exceeds this product's maximum of ${product.maxTenureMonths} months.`,
+                { max: product.maxTenureMonths },
               );
             }
           }
@@ -329,13 +348,17 @@ export class MakerCheckerService {
                 (365.25 * 86400000),
             );
             if (accountProduct.seniorCitizenOnly && age < 60) {
-              throw new BadRequestException(
+              throw new CodedBadRequestException(
+                'LOANS.SENIOR_CITIZEN_ONLY',
                 `${accountProduct.productName} is restricted to senior citizens (60+). This customer is ${age}.`,
+                { productName: accountProduct.productName, age },
               );
             }
             if (accountProduct.nriOnly && !customer.isNRI) {
-              throw new BadRequestException(
+              throw new CodedBadRequestException(
+                'LOANS.NRI_ONLY',
                 `${accountProduct.productName} is restricted to NRI customers.`,
+                { productName: accountProduct.productName },
               );
             }
           }
@@ -439,6 +462,7 @@ export class MakerCheckerService {
         await this.logAudit(
           manager,
           savedLoan.id,
+          savedLoan.bankId,
           initialStatus === 'APPROVED' ? 'AUTO_APPROVE' : 'INITIATE',
           'DRAFT',
           initialStatus,
@@ -465,17 +489,19 @@ export class MakerCheckerService {
           loanId: savedLoan.id,
           loanNumber: savedLoan.loanNumber,
           status: initialStatus,
-          message:
+          ...codedMessage(
+            initialStatus === 'APPROVED' ? 'LOANS.INITIATED_AUTO_APPROVED' : 'LOANS.INITIATED_PENDING_REVIEW',
             initialStatus === 'APPROVED'
               ? `Loan ${loanNumber} initiated and auto-approved.${autoApproveNote}`
               : `Loan ${loanNumber} initiated and pending approver review.`,
+            { loanNumber, autoApproveNote },
+          ),
         };
       } catch (error) {
         this.logger.error(`[MAKER ERROR] ${getErrorMessage(error)}`);
-        throw error instanceof BadRequestException ||
-          error instanceof NotFoundException
+        throw error instanceof HttpException
           ? error
-          : new InternalServerErrorException(getErrorMessage(error));
+          : new CodedInternalServerErrorException('LOANS.INITIATE_FAILED', getErrorMessage(error));
       }
     });
 
@@ -523,7 +549,10 @@ export class MakerCheckerService {
   async approveRequest(id: string, body: any, requester: UserEntity) {
     let makerId: string | null = null;
     let loanNumber: string | null = null;
-    const result = await this.dataSource.transaction(async (manager) => {
+    // Joins the ambient per-request transaction TenantTransactionInterceptor
+    // opened (see its doc comment) rather than opening a second connection.
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       try {
         const loan = await this.findAndValidateLoan(manager, id, 'PENDING');
         await this.assertCanActOnLoan(manager, requester, loan);
@@ -537,13 +566,14 @@ export class MakerCheckerService {
         await this.logAudit(
           manager,
           id,
+          loan.bankId,
           'APPROVE',
           'PENDING',
           'APPROVED',
           requester.id,
           body?.notes,
         );
-        return { success: true, message: 'Loan application approved.' };
+        return { success: true, ...codedMessage('LOANS.APPLICATION_APPROVED', 'Loan application approved.') };
       } catch (error) {
         this.logger.error(
           `[CHECKER ERROR] Approval failed: ${getErrorMessage(error)}`,
@@ -575,7 +605,10 @@ export class MakerCheckerService {
   async rejectRequest(id: string, reason: string, requester: UserEntity) {
     let makerId: string | null = null;
     let loanNumber: string | null = null;
-    const result = await this.dataSource.transaction(async (manager) => {
+    // Joins the ambient per-request transaction TenantTransactionInterceptor
+    // opened (see its doc comment) rather than opening a second connection.
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       const loan = await this.findAndValidateLoan(manager, id, 'PENDING');
       await this.assertCanActOnLoan(manager, requester, loan);
 
@@ -589,13 +622,14 @@ export class MakerCheckerService {
       await this.logAudit(
         manager,
         id,
+        loan.bankId,
         'REJECT',
         'PENDING',
         'REJECTED',
         requester.id,
         reason,
       );
-      return { success: true, message: 'Loan rejected.' };
+      return { success: true, ...codedMessage('LOANS.APPLICATION_REJECTED', 'Loan rejected.') };
     });
 
     await this.notificationsService.notify(
@@ -623,7 +657,10 @@ export class MakerCheckerService {
     // error (not written here) so the global exception filter stays the
     // one write path; see system-log-exception.filter.ts.
     const trail = new SystemLogTrail();
-    const result = await this.dataSource.transaction(async (manager) => {
+    // Joins the ambient per-request transaction TenantTransactionInterceptor
+    // opened (see its doc comment) rather than opening a second connection.
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       try {
         const loan = await this.findAndValidateLoan(manager, id, 'APPROVED');
         this.assertLoanScope(requester, loan, 'MakerCheckerService.disburseRequest');
@@ -657,11 +694,16 @@ export class MakerCheckerService {
               bankId: loan.bankId,
             },
           });
-          throw new BadRequestException(
-            anyWallet
-              ? `Disbursement Blocked: Customer's SAVINGS wallet (${anyWallet.accountNumber}) is ${anyWallet.status}, not ACTIVE. Reactivate it before disbursing.`
-              : 'Disbursement Blocked: Customer has no SAVINGS wallet in this bank.',
-          );
+          throw anyWallet
+            ? new CodedBadRequestException(
+                'LOANS.WALLET_NOT_ACTIVE',
+                `Disbursement Blocked: Customer's SAVINGS wallet (${anyWallet.accountNumber}) is ${anyWallet.status}, not ACTIVE. Reactivate it before disbursing.`,
+                { accountNumber: anyWallet.accountNumber, status: anyWallet.status },
+              )
+            : new CodedBadRequestException(
+                'LOANS.NO_WALLET',
+                'Disbursement Blocked: Customer has no SAVINGS wallet in this bank.',
+              );
         }
         trail.step('Wallet verified', { walletAccountId: wallet.id });
 
@@ -677,7 +719,8 @@ export class MakerCheckerService {
         // one, and the bad value would have reached the wallet-credit step
         // and DB insert instead of failing here with a clear message.
         if (!Number.isFinite(disbursedAmount) || disbursedAmount <= 0) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.DISBURSED_AMOUNT_INVALID',
             'disbursedAmount must be a positive number.',
           );
         }
@@ -725,13 +768,15 @@ export class MakerCheckerService {
           !Number.isFinite(shareCredit) ||
           shareCredit < 0
         ) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.FEE_OVERRIDE_INVALID',
             'processingFeeOverride and shareCreditOverride must be non-negative numbers.',
           );
         }
 
         if (processingFee + shareCredit > disbursedAmount) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.FEES_EXCEED_DISBURSED_AMOUNT',
             "Disbursement Blocked: this product's processing fee + share-credit exceed the disbursed amount — check the product configuration.",
           );
         }
@@ -755,7 +800,8 @@ export class MakerCheckerService {
             },
           });
           if (!shareAccount) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.NO_SHARE_ACCOUNT',
               'Disbursement Blocked: this product credits a Share Account, but the customer has no active Share Account in this bank — open one first.',
             );
           }
@@ -904,14 +950,17 @@ export class MakerCheckerService {
             where: { id: loan.linkedDepositAccountId, bankId: loan.bankId },
           });
           if (!linkedDeposit || linkedDeposit.status !== AccountStatus.ACTIVE) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.LINKED_DEPOSIT_INACTIVE',
               'Disbursement Blocked: the linked deposit account is no longer active.',
             );
           }
           const maxBorrowable = Number(linkedDeposit.currentBalance) * 0.9;
           if (disbursedAmount > maxBorrowable) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.EXCEEDS_DEPOSIT_LTV',
               `Disbursement Blocked: disbursed amount exceeds 90% of the linked deposit's current balance (max: ₹${maxBorrowable.toFixed(2)}).`,
+              { maxBorrowable: maxBorrowable.toFixed(2) },
             );
           }
           linkedDeposit.lienAmount = Number(
@@ -973,6 +1022,7 @@ export class MakerCheckerService {
         await this.logAudit(
           manager,
           id,
+          loan.bankId,
           'DISBURSE',
           'APPROVED',
           'DISBURSED',
@@ -1023,12 +1073,16 @@ export class MakerCheckerService {
    * with no split, identical to the old behavior.
    */
   async recordRepayment(id: string, body: any, requester: UserEntity) {
-    const result = await this.dataSource.transaction(async (manager) => {
+    // Joins the ambient per-request transaction TenantTransactionInterceptor
+    // opened (see its doc comment) rather than opening a second connection.
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       const loan = await this.findAndValidateLoan(manager, id, 'DISBURSED');
       this.assertLoanScope(requester, loan, 'MakerCheckerService.recordRepayment');
 
       if (!loan.loanAccountId) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'LOANS.NO_LOAN_ACCOUNT_TO_REPAY',
           'This loan has no associated loan account to repay against.',
         );
       }
@@ -1036,17 +1090,20 @@ export class MakerCheckerService {
         where: { id: loan.loanAccountId },
       });
       if (!account) {
-        throw new NotFoundException('Loan account not found.');
+        throw new CodedNotFoundException('LOANS.ACCOUNT_NOT_FOUND', 'Loan account not found.');
       }
       if (account.status !== AccountStatus.ACTIVE) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'LOANS.ACCOUNT_NOT_ACTIVE_FOR_REPAYMENT',
           `Cannot post a repayment against an account with status: ${account.status}.`,
+          { status: account.status },
         );
       }
 
       const amount = Number(body?.amount);
       if (!amount || amount <= 0) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'LOANS.REPAYMENT_AMOUNT_INVALID',
           'Repayment amount must be a positive number.',
         );
       }
@@ -1070,8 +1127,10 @@ export class MakerCheckerService {
         const totalOutstanding =
           Number(loan.principalOutstanding) + newInterestOutstanding;
         if (amount > totalOutstanding) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.OVERPAYMENT',
             `Payment of ₹${amount} exceeds total outstanding (₹${totalOutstanding.toFixed(2)}) — cannot overpay.`,
+            { amount, totalOutstanding: totalOutstanding.toFixed(2) },
           );
         }
 
@@ -1131,8 +1190,10 @@ export class MakerCheckerService {
       // legitimate later payoff of the real remaining principal look like
       // insufficient balance.
       if (principalPaid > Number(account.availableBalance)) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'LOANS.INSUFFICIENT_PRINCIPAL_BALANCE',
           `Insufficient outstanding principal balance. Available: ₹${account.availableBalance}, Requested: ₹${principalPaid}.`,
+          { available: account.availableBalance, requested: principalPaid },
         );
       }
       account.currentBalance = Number(
@@ -1207,13 +1268,17 @@ export class MakerCheckerService {
   async settleLoan(id: string, body: any, requester: UserEntity) {
     const mode = body?.mode;
     if (!['FULL', 'INTEREST_ONLY', 'PRINCIPAL_ONLY'].includes(mode)) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'LOANS.SETTLE_MODE_INVALID',
         'mode must be one of FULL, INTEREST_ONLY, PRINCIPAL_ONLY.',
       );
     }
 
     const trail = new SystemLogTrail();
-    const result = await this.dataSource.transaction(async (manager) => {
+    // Joins the ambient per-request transaction TenantTransactionInterceptor
+    // opened (see its doc comment) rather than opening a second connection.
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
       try {
         const loan = await this.findAndValidateLoan(manager, id, 'DISBURSED');
         this.assertLoanScope(requester, loan, 'MakerCheckerService.settleLoan');
@@ -1223,7 +1288,8 @@ export class MakerCheckerService {
         });
 
         if (!loan.loanAccountId) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.NO_LOAN_ACCOUNT_TO_SETTLE',
             'This loan has no associated loan account to settle.',
           );
         }
@@ -1231,15 +1297,18 @@ export class MakerCheckerService {
           where: { id: loan.loanAccountId },
         });
         if (!account) {
-          throw new NotFoundException('Loan account not found.');
+          throw new CodedNotFoundException('LOANS.ACCOUNT_NOT_FOUND', 'Loan account not found.');
         }
         if (account.status !== AccountStatus.ACTIVE) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.ACCOUNT_NOT_ACTIVE_FOR_SETTLEMENT',
             `Cannot settle a loan against an account with status: ${account.status}.`,
+            { status: account.status },
           );
         }
         if (loan.principalOutstanding == null) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.PREDATES_ACCRUAL_MODEL',
             'This loan predates the accrual model and cannot be settled through this action.',
           );
         }
@@ -1278,19 +1347,20 @@ export class MakerCheckerService {
             : 0;
         } else if (mode === 'INTEREST_ONLY') {
           if (newInterestOutstanding <= 0) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.NO_ACCRUED_INTEREST',
               'There is no accrued interest to pay on this loan right now.',
             );
           }
           const requested = Number(body?.amount);
           if (!Number.isFinite(requested) || requested <= 0) {
-            throw new BadRequestException(
-              'Enter a valid amount greater than ₹0.',
-            );
+            throw new CodedBadRequestException('LOANS.AMOUNT_MUST_BE_POSITIVE', 'Enter a valid amount greater than ₹0.');
           }
           if (requested > newInterestOutstanding) {
-            throw new BadRequestException(
+            throw new CodedBadRequestException(
+              'LOANS.AMOUNT_EXCEEDS_OUTSTANDING_INTEREST',
               `Amount cannot exceed the outstanding interest of ₹${newInterestOutstanding.toFixed(2)}.`,
+              { outstanding: newInterestOutstanding.toFixed(2) },
             );
           }
           interestPaid = Number(requested.toFixed(2));
@@ -1315,8 +1385,10 @@ export class MakerCheckerService {
         // principalPaid — NOT totalAmount. An interest-only settlement
         // (principalPaid: 0) correctly leaves it untouched here.
         if (principalPaid > Number(account.availableBalance)) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'LOANS.INSUFFICIENT_PRINCIPAL_BALANCE_SETTLE',
             `Insufficient outstanding principal balance. Available: ₹${account.availableBalance}, Required: ₹${principalPaid}.`,
+            { available: account.availableBalance, required: principalPaid },
           );
         }
 
@@ -1475,7 +1547,7 @@ export class MakerCheckerService {
 
   /**
    * Global "all loan applications" surface for a platform/bank-wide viewer —
-   * a Super Admin sees every bank's loans (optionally narrowed to one bank),
+   * a Platform Owner sees every bank's loans (optionally narrowed to one bank),
    * a Bank Admin sees their own bank's loans across every branch. Never
    * called for a branch-scoped viewer (the controller refuses those before
    * reaching here, same as the equivalent customers/accounts/transactions
@@ -1526,11 +1598,15 @@ export class MakerCheckerService {
         'product_productName',
       );
 
-    if (!TenantScope.isPlatformUser(user)) {
-      query.andWhere('loan.bankId = :bankId', { bankId: user.bankId });
-    } else if (filters.bankId) {
-      query.andWhere('loan.bankId = :bankId', { bankId: filters.bankId });
-    }
+    // `loans` is a PLATFORM_RESTRICTED_RESOURCE — a platform caller only
+    // reaches this method under an active SupportAccessGrant;
+    // resolveGrantedBankScope requires filters.bankId to be present and
+    // cross-checks it against that grant, so an omitted filter can never
+    // mean "every bank's loan book" here.
+    const scopedLoanBankId = TenantScope.isPlatformUser(user)
+      ? TenantScope.resolveGrantedBankScope(user, filters.bankId)
+      : user.bankId;
+    query.andWhere('loan.bankId = :bankId', { bankId: scopedLoanBankId });
 
     if (filters.branchId)
       query.andWhere('loan.branchId = :branchId', {
@@ -1621,7 +1697,7 @@ export class MakerCheckerService {
     const { entities, raw } = await query.getRawAndEntities();
     const loan = entities[0];
     if (!loan)
-      throw new NotFoundException('Loan not found or access restricted.');
+      throw new CodedNotFoundException('LOANS.NOT_FOUND_OR_RESTRICTED', 'Loan not found or access restricted.');
 
     this.assertLoanScope(user, loan, 'MakerCheckerService.getLoanDetail');
 
@@ -1773,11 +1849,12 @@ export class MakerCheckerService {
     const loan = await this.dataSource
       .getRepository(LoanApplicationEntity)
       .findOne({ where: { id } });
-    if (!loan) throw new NotFoundException('Loan not found.');
+    if (!loan) throw new CodedNotFoundException('LOANS.NOT_FOUND', 'Loan not found.');
     this.assertLoanScope(user, loan, 'MakerCheckerService.getClosurePreview');
 
     if (loan.status !== 'DISBURSED' || loan.principalOutstanding == null) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'LOANS.CLOSURE_PREVIEW_UNAVAILABLE',
         'Closure preview is only available for a disbursed loan tracked under the accrual model.',
       );
     }
@@ -2036,7 +2113,8 @@ export class MakerCheckerService {
       this.logger.error(
         `[STATS ERROR] Failed to aggregate vault data: ${getErrorMessage(error)}`,
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'LOANS.VAULT_STATS_FAILED',
         'Could not retrieve vault statistics.',
       );
     }
@@ -2052,10 +2130,12 @@ export class MakerCheckerService {
     const loan = await manager.findOne(LoanApplicationEntity, {
       where: { id },
     });
-    if (!loan) throw new NotFoundException(`Loan record ${id} not found.`);
+    if (!loan) throw new CodedNotFoundException('LOANS.RECORD_NOT_FOUND', `Loan record ${id} not found.`, { id });
     if (loan.status !== requiredStatus) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'LOANS.WORKFLOW_VIOLATION',
         `Workflow Violation: Loan is in ${loan.status} status, but ${requiredStatus} is required.`,
+        { status: loan.status, requiredStatus },
       );
     }
     return loan;
@@ -2096,11 +2176,12 @@ export class MakerCheckerService {
         statusCode: 403,
         context: { loanId: loan.id, assignedApproverId: loan.assignedApproverId },
       });
-      throw new ForbiddenException(
-        loan.assignedApproverId
-          ? 'Access Denied: This loan is routed to a different approver.'
-          : "Access Denied: This loan requires Bank Admin approval — it exceeds every configured branch approver's limit.",
-      );
+      throw loan.assignedApproverId
+        ? new CodedForbiddenException('LOANS.ROUTED_TO_DIFFERENT_APPROVER', 'Access Denied: This loan is routed to a different approver.')
+        : new CodedForbiddenException(
+            'LOANS.REQUIRES_BANK_ADMIN_APPROVAL',
+            "Access Denied: This loan requires Bank Admin approval — it exceeds every configured branch approver's limit.",
+          );
     }
 
     // Defensive re-check even though routing already picked someone whose
@@ -2121,7 +2202,8 @@ export class MakerCheckerService {
         statusCode: 403,
         context: { loanId: loan.id, branchId: loan.branchId },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'LOANS.NOT_CONFIGURED_APPROVER',
         'Access Denied: You are not a configured approver for this branch.',
       );
     }
@@ -2133,8 +2215,10 @@ export class MakerCheckerService {
         statusCode: 403,
         context: { loanId: loan.id, loanAmount: loan.loanAmount, maxApprovalAmount: limit.maxApprovalAmount },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'LOANS.APPROVAL_LIMIT_EXCEEDED',
         `Approval Limit Exceeded: Your approval limit is ${limit.maxApprovalAmount}, but this loan is ${loan.loanAmount}. Escalate to a Bank Admin for this bank.`,
+        { maxApprovalAmount: limit.maxApprovalAmount, loanAmount: loan.loanAmount },
       );
     }
   }
@@ -2142,6 +2226,7 @@ export class MakerCheckerService {
   private async logAudit(
     manager: EntityManager,
     loanId: string,
+    bankId: string,
     action: string,
     prev: string,
     next: string,
@@ -2150,6 +2235,7 @@ export class MakerCheckerService {
   ) {
     const log = manager.create(LoanAuditLogEntity, {
       loanId,
+      bankId,
       action,
       previousStatus: prev,
       newStatus: next,

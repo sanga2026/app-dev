@@ -121,7 +121,7 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
     // Platform-level per-bank exclusion (Platform Settings > Feature
     // Access) — a separate, narrower gate than the global CHAT_ENABLED
     // toggle above: that one is all-or-nothing for the whole platform,
-    // this one lets a Super Admin switch chat off for one specific tenant
+    // this one lets a Platform Owner switch chat off for one specific tenant
     // (e.g. a budget/legacy-fixed-plan bank) without affecting anyone else.
     const bankExcluded = this.authService.isFeatureExcluded('chat');
     this.visible = chatEnabled && !!user?.bankId && hasChatAccess && !bankExcluded;

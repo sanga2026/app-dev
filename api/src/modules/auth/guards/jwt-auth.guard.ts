@@ -1,15 +1,11 @@
 // src/modules/auth/guards/jwt-auth.guard.ts
 
-import {
-  ExecutionContext,
-  ForbiddenException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Reflector } from '@nestjs/core';
 import { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken';
 import { ALLOW_DURING_FORCED_PASSWORD_CHANGE_KEY } from '../../../common/decorators/allow-during-forced-password-change.decorator';
+import { CodedUnauthorizedException } from '../../../common/utils/coded-exception.util';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -20,21 +16,23 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   handleRequest(err: any, user: any, info: any, context: ExecutionContext) {
     // 🛡️ 1. Check if the error is specifically a Token Expiry
     if (info instanceof TokenExpiredError) {
-      throw new UnauthorizedException(
+      throw new CodedUnauthorizedException(
+        'AUTH.SESSION_EXPIRED_POLICY',
         'Your session has expired. Please log in again.',
       );
     }
 
     // 🛡️ 2. Check if the token is malformed or invalid
     if (info instanceof JsonWebTokenError) {
-      throw new UnauthorizedException('Invalid session. Please log in again.');
+      throw new CodedUnauthorizedException('AUTH.INVALID_SESSION', 'Invalid session. Please log in again.');
     }
 
     // 🛡️ 3. Generic Unauthorized (User not found, no token provided, etc.)
     if (err || !user) {
       throw (
         err ||
-        new UnauthorizedException(
+        new CodedUnauthorizedException(
+          'AUTH.NOT_AUTHORIZED_FOR_RESOURCE',
           'You are not authorized to access this resource.',
         )
       );
@@ -54,6 +52,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       );
       if (!allowed) {
         throw new ForbiddenException({
+          messageCode: 'AUTH.PASSWORD_CHANGE_REQUIRED',
           message: 'You must set a new password before continuing.',
           code: 'PASSWORD_CHANGE_REQUIRED',
         });

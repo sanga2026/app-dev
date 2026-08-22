@@ -21,6 +21,20 @@ export type ButtonFontWeight = 'medium' | 'semibold' | 'bold';
   standalone: true,
   imports: [CommonModule, RouterLink],
   templateUrl: './button.component.html',
+  // display:contents removes the <app-button> host itself from the render
+  // tree (keeping only its rendered <button>/<a> child as a real box) —
+  // without this, an unstyled custom element defaults to `display:inline`,
+  // which (a) gets "blockified" by a flex/grid parent per spec but with no
+  // flex-grow/basis of its own, so [fullWidth]="true" (which only ever set
+  // `w-full` on the INNER tag, never the host) had no real containing
+  // block to size 100% against — two [fullWidth] buttons side by side in a
+  // `flex gap-3` footer (this app's standard modal-footer pattern, used in
+  // ~15+ modals) shrank to their own content width instead of splitting
+  // the row evenly, leaving them stranded on the left with dead space on
+  // the right. With the host transparent, the inner tag becomes the real
+  // flex item and `width:100%` correctly resolves against the actual
+  // footer row.
+  styles: [':host { display: contents; }'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ButtonComponent {

@@ -4,7 +4,6 @@ import {
   Post,
   Get,
   Query,
-  BadRequestException,
   Patch,
   Param,
   ParseBoolPipe,
@@ -13,6 +12,7 @@ import {
   HttpStatus,
   HttpCode,
 } from '@nestjs/common';
+import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { NumberRangeService } from './number-range.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -42,7 +42,8 @@ export class NumberRangeController {
     @CurrentUser() user: UserEntity,
   ) {
     if (!type)
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'NUMBER_RANGES.TYPE_REQUIRED_LABEL',
         'Sequence type (CUSTOMER, LOAN, etc.) is required.',
       );
 
@@ -51,11 +52,12 @@ export class NumberRangeController {
       queryBankId || user.bankId,
     );
     if (!targetBankId) {
-      throw new BadRequestException(
-        TenantScope.isPlatformUser(user)
-          ? 'Super Admin: provide ?bankId=... to target a specific bank.'
-          : 'Your account is not linked to a bank.',
-      );
+      throw TenantScope.isPlatformUser(user)
+        ? new CodedBadRequestException(
+            'NUMBER_RANGES.PLATFORM_BANK_ID_REQUIRED',
+            'Platform Owner: provide ?bankId=... to target a specific bank.',
+          )
+        : new CodedBadRequestException('NUMBER_RANGES.ACCOUNT_NOT_LINKED_TO_BANK', 'Your account is not linked to a bank.');
     }
 
     const nextId = await this.nrService.getNextNumber(targetBankId, type);
@@ -72,7 +74,6 @@ export class NumberRangeController {
     @Query('bankId') bankId: string,
     @CurrentUser() user: UserEntity,
   ) {
-    // Allow super admin to optionally filter to a specific bank's ranges
     return await this.nrService.findAllByBank(user, bankId);
   }
 
@@ -105,7 +106,7 @@ export class NumberRangeController {
     @CurrentUser() user: UserEntity,
   ) {
     const resolvedBankId = TenantScope.resolveBankScope(user, dto.bankId);
-    if (!resolvedBankId) throw new BadRequestException('bankId is required.');
+    if (!resolvedBankId) throw new CodedBadRequestException('NUMBER_RANGES.BANK_ID_REQUIRED_CREATE', 'bankId is required.');
     return await this.nrService.create(
       { ...dto, bankId: resolvedBankId },
       user,

@@ -49,7 +49,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   private searchTimer: any;
   readonly roleTypeLabel = roleTypeLabel;
 
-  // Scope from JWT — pre-fills the modal; SUPER_ADMIN has no bankId → modal is fully editable
+  // Scope from JWT — pre-fills the modal; PLATFORM_OWNER has no bankId → modal is fully editable
   myBankId   = '';
   myBranchId = '';
   scopeLabel = '';
@@ -89,7 +89,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     // Build scope label for the subtitle
     if (this.myBranchId) this.scopeLabel = 'Branch scope';
     else if (this.myBankId) this.scopeLabel = 'Bank scope';
-    else this.scopeLabel = '';  // super admin — no scope restriction shown
+    else this.scopeLabel = '';  // platform owner — no scope restriction shown
 
     // Restore filters from the URL — survives a detail-page-and-back trip
     // (BackButtonComponent's Location.back() lands on this exact URL) and a
@@ -134,7 +134,9 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     if (this.selectedBankId) params = params.set('bankId', this.selectedBankId);
     if (this.selectedBranchId) params = params.set('branchId', this.selectedBranchId);
 
-    // The API automatically scopes by the requester's bankId — super admin sees all
+    // The API automatically scopes by the requester's bankId — a platform
+    // owner with no bankId filter sees only platform-native accounts
+    // (Support staff, etc.), not every bank's staff.
     this.http.get<any>('/users', { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.detectChanges(); }))
       .subscribe({
@@ -222,7 +224,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     } else if (bankId) {
       this.router.navigate(['/banks', bankId, 'users', u.id], { queryParams: { from: '/users' } });
     } else {
-      // System-level user (super admin) — no bank context
+      // System-level user (platform owner) — no bank context
       this.router.navigate(['/users', u.id]);
     }
   }

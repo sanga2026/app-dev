@@ -53,7 +53,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  private load(reset: boolean) {
+  load(reset: boolean) {
     if (reset) {
       this.isLoading = true;
       this.offset = 0;

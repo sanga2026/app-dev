@@ -1,11 +1,10 @@
+import { Injectable, Logger } from '@nestjs/common';
 import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-  ConflictException,
-  BadRequestException,
-  Logger,
-} from '@nestjs/common';
+  CodedNotFoundException,
+  CodedForbiddenException,
+  CodedConflictException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Like, IsNull } from 'typeorm';
 import {
@@ -20,6 +19,7 @@ import {
 import { UserEntity } from '../users/entities/user.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
 import {
   CreateAccountProductDto,
   UpdateAccountProductDto,
@@ -97,8 +97,10 @@ export class AccountProductsService {
       where: { productId: product.id },
     });
     if (inUse > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'ACCOUNT_PRODUCTS.IN_USE',
         `Cannot delete '${product.productName}': ${inUse} account${inUse === 1 ? ' is' : 's are'} still open against this product.`,
+        { productName: product.productName, count: inUse },
       );
     }
   }
@@ -114,6 +116,14 @@ export class AccountProductsService {
         bankId,
         'account products for this institution',
       );
+      // assertBankAccess fully bypasses for platform callers — this is the
+      // finer, dual-use-aware gate for the tenant-scoped case. account-
+      // products is dual-use the same way users/roles are: a platform-
+      // owned template (bankId null) stays freely manageable, but a
+      // SPECIFIC bank's own products (its own rates/limits) are tenant
+      // configuration now walled off the same as branches/number-ranges.
+      // See TenantScope.assertPlatformResourceGrant()'s own doc comment.
+      TenantScope.assertPlatformResourceGrant(user, bankId, 'account-products');
     } catch (error) {
       this.logSecurityEvent({
         message:
@@ -153,8 +163,10 @@ export class AccountProductsService {
       product.productCategory === ProductCategory.LOAN &&
       !(Number(product.interestRate) > 0)
     ) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'ACCOUNT_PRODUCTS.INTEREST_RATE_MUST_BE_POSITIVE',
         `Interest Rate must be greater than zero${product.productName ? ` (${product.productName})` : ''}.`,
+        { productName: product.productName ?? '' },
       );
     }
   }
@@ -200,7 +212,7 @@ export class AccountProductsService {
   /**
    * A bank's own products PLUS every platform-level template (bankId null) —
    * so a branch opening an account, or the bank's own product-management tab,
-   * sees global templates a Super Admin defined as reusable by everyone,
+   * sees global templates a Platform Owner defined as reusable by everyone,
    * alongside whatever this bank defined for itself.
    */
   findAll(
@@ -223,14 +235,16 @@ export class AccountProductsService {
   }
 
   /**
-   * Global "Manage Bank Products" list — Super Admin sees every product
-   * across every bank plus platform templates; a bank-scoped viewer sees
-   * only their own bank's products plus platform templates (mirrors
-   * RolesService.findAll's global-template visibility rule).
+   * Global "Manage Bank Products" list — a platform caller sees only
+   * platform-owned templates (bankId null) here now, not every bank's own
+   * products (that was a genuine cross-tenant leak — every bank's own rates
+   * and limits, visible with zero restriction). A bank-scoped viewer is
+   * unaffected: their own bank's products plus platform templates (mirrors
+   * RolesService.findAll's identical global-template visibility rule).
    */
   findAllGlobal(user: UserEntity): Promise<AccountProductEntity[]> {
     const where = TenantScope.isPlatformUser(user)
-      ? {}
+      ? { bankId: IsNull() }
       : [{ bankId: user.bankId as string }, { bankId: IsNull() }];
     return this.repo.find({
       where,
@@ -243,7 +257,7 @@ export class AccountProductsService {
   async findOne(bankId: string, id: string): Promise<AccountProductEntity> {
     const product = await this.repo.findOne({ where: { id, bankId } });
     if (!product)
-      throw new NotFoundException(`Account product '${id}' not found.`);
+      throw new CodedNotFoundException('ACCOUNT_PRODUCTS.NOT_FOUND', `Account product '${id}' not found.`, { id });
     return product;
   }
 
@@ -270,7 +284,7 @@ export class AccountProductsService {
       relations: ['creator', 'updater'],
     });
     if (!product || (product.bankId !== null && product.bankId !== bankId)) {
-      throw new NotFoundException(`Account product '${id}' not found.`);
+      throw new CodedNotFoundException('ACCOUNT_PRODUCTS.NOT_FOUND', `Account product '${id}' not found.`, { id });
     }
     return product;
   }
@@ -291,7 +305,7 @@ export class AccountProductsService {
       relations: ['bank', 'creator', 'updater'],
     });
     if (!product)
-      throw new NotFoundException(`Account product '${id}' not found.`);
+      throw new CodedNotFoundException('ACCOUNT_PRODUCTS.NOT_FOUND', `Account product '${id}' not found.`, { id });
     if (product.bankId) {
       this.assertScope(user, product.bankId, 'AccountProductsService.findOneGlobal');
     } else if (!TenantScope.isPlatformUser(user)) {
@@ -302,7 +316,8 @@ export class AccountProductsService {
         user,
         context: { productId: id },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ACCOUNT_PRODUCTS.PLATFORM_TEMPLATE_MODIFY_DENIED',
         'Access Denied: Only a Platform Admin can modify a platform-level product template.',
       );
     }
@@ -347,9 +362,10 @@ export class AccountProductsService {
 
     if (bankId) {
       const bank = await this.bankRepo.findOne({ where: { id: bankId } });
-      if (!bank) throw new NotFoundException('Bank not found.');
+      if (!bank) throw new CodedNotFoundException('ACCOUNT_PRODUCTS.BANK_NOT_FOUND', 'Bank not found.');
       if (!bank.isActive)
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'ACCOUNT_PRODUCTS.BANK_DISABLED',
           'Cannot create a product for a disabled bank.',
         );
     }
@@ -473,7 +489,7 @@ export class AccountProductsService {
     const product = await this.findOne(bankId, id);
     await this.assertNotInUse(product);
     await this.repo.remove(product);
-    return { message: `Product '${product.productName}' deleted.` };
+    return codedMessage('ACCOUNT_PRODUCTS.DELETED', `Product '${product.productName}' deleted.`, { name: product.productName });
   }
 
   async removeGlobal(
@@ -483,7 +499,7 @@ export class AccountProductsService {
     const product = await this.findOneGlobal(id, user);
     await this.assertNotInUse(product);
     await this.repo.remove(product);
-    return { message: `Product '${product.productName}' deleted.` };
+    return codedMessage('ACCOUNT_PRODUCTS.DELETED', `Product '${product.productName}' deleted.`, { name: product.productName });
   }
 
   // ── Interest simulation ("Test this product") ────────────────────────────

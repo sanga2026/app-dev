@@ -5,6 +5,9 @@ import { UserEntity } from '../modules/users/entities/user.entity';
 import { RoleEntity } from '../modules/access-control/entities/role.entity';
 import { BankEntity } from '../modules/banks/entities/bank.entity';
 import { BankSubscriptionEntity } from '../modules/banks/entities/bank-subscription.entity';
+import { SubscriptionPaymentEntity } from '../modules/banks/entities/subscription-payment.entity';
+import { BillingReminderRunEntity } from '../modules/banks/entities/billing-reminder-run.entity';
+import { BranchSubscriptionEntity } from '../modules/branches/entities/branch-subscription.entity';
 import { SubscriptionPlanEntity } from '../modules/banks/entities/subscription-plan.entity';
 import { PromotionEntity } from '../modules/banks/entities/promotion.entity';
 import { FeatureExclusionEntity } from '../modules/feature-access/entities/feature-exclusion.entity';
@@ -42,6 +45,8 @@ import { RecordLockEntity } from '../modules/record-locks/entities/record-lock.e
 import { SystemLogEntity } from '../modules/system-logs/entities/system-log.entity';
 import { TicketCommentEntity } from '../modules/tickets/entities/ticket-comment.entity';
 import { TicketEntity } from '../modules/tickets/entities/ticket.entity';
+import { SupportAccessGrantEntity } from '../modules/support-access/entities/support-access-grant.entity';
+import { SystemMessageEntity } from '../modules/system-messages/entities/system-message.entity';
 
 config();
 
@@ -57,6 +62,9 @@ export const AppDataSource = new DataSource({
     RoleEntity,
     BankEntity,
     BankSubscriptionEntity,
+    SubscriptionPaymentEntity,
+    BillingReminderRunEntity,
+    BranchSubscriptionEntity,
     SubscriptionPlanEntity,
     PromotionEntity,
     FeatureExclusionEntity,
@@ -94,6 +102,8 @@ export const AppDataSource = new DataSource({
     SystemLogEntity,
     TicketCommentEntity,
     TicketEntity,
+    SupportAccessGrantEntity,
+    SystemMessageEntity,
   ],
   migrations: ['src/database/migrations/*{.ts,.js}'],
   synchronize: false,

@@ -11,6 +11,14 @@ export class AppValidators {
   // 📱 Mobile: Exactly 10 digits
   static readonly MOBILE_REGEX = /^[0-9]{10}$/;
 
+  // ☎️ Alternate/landline: digits only, 6-15 — deliberately looser than
+  // MOBILE_REGEX (this field's own placeholder says "Landline/Other", so a
+  // strict 10-digit mobile pattern would wrongly reject a real STD-code
+  // landline number) but still bounded, unlike the field's previous bare
+  // maxLength(20) with no digit restriction at all, which let a value like
+  // 20 literal zeros through.
+  static readonly ALTERNATE_PHONE_REGEX = /^[0-9]{6,15}$/;
+
   // 🚀 Name Patterns: Optimized for Banking (no weird symbols, handles compound names)
   // Bound to 100 chars to mirror the backend's IsBankName decorator
   // (FIRST_NAME_REGEX/LAST_NAME_REGEX in api/src/common/utils/app-validators.util.ts)

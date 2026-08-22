@@ -103,6 +103,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   public genders: DropdownOption[] = [];
   public maritalStatuses: DropdownOption[] = [];
   public categories: DropdownOption[] = [];
+  public occupations: DropdownOption[] = [];
 
   // ── Dynamic from API ─────────────────────────────────────────────────────
   public documentTypes: any[] = [];
@@ -132,6 +133,11 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   public get villageOptions(): SearchSelectOption[] {
     return this.villages.map((v) => ({ value: v.id, label: v.name }));
   }
+  public get fatcaCrsStatusOptions(): SearchSelectOption[] {
+    return ['PENDING', 'NOT_REPORTABLE', 'REPORTABLE_US', 'REPORTABLE_OTHER'].map((v) => ({
+      value: v, label: this.translate.instant(`CUSTOMER_ONBOARD_MODAL.KYC.FATCA_OPTIONS.${v}`),
+    }));
+  }
 
   ngOnInit() {
     this.initForm();
@@ -141,6 +147,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     this.referenceListSvc.options('GENDER').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.genders = opts; this.cdr.detectChanges(); });
     this.referenceListSvc.options('MARITAL_STATUS').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.maritalStatuses = opts; this.cdr.detectChanges(); });
     this.referenceListSvc.options('CUSTOMER_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.categories = opts; this.cdr.detectChanges(); });
+    this.referenceListSvc.options('OCCUPATION').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.occupations = opts; this.cdr.detectChanges(); });
 
     // app-search-select has no native (change) event to bind in the template
     // (it's a ControlValueAccessor, not a native <select>) — react to the
@@ -216,13 +223,14 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       gender:           ['', Validators.required],
       maritalStatus:    ['', Validators.required],
       marriageDate:     [''],
+      occupation:       [''],
       customerCategory: ['PUBLIC', Validators.required],
       isNRI:            [false],
 
       // Step 2 — Contact & Address
       phoneCode:            ['+91', Validators.required],
       phoneNumber:          ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],
-      alternatePhoneNumber: ['', Validators.maxLength(20)],
+      alternatePhoneNumber: ['', [Validators.pattern(AppValidators.ALTERNATE_PHONE_REGEX)]],
       email:                ['', [Validators.pattern(AppValidators.EMAIL_REGEX), Validators.maxLength(150)]],
       addressLine1:         ['', [Validators.required, Validators.maxLength(255)]],
       addressLine2:         ['', Validators.maxLength(255)],
@@ -303,6 +311,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GENDER'), value: translated(this.genders, val.gender) },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.MARITAL_STATUS'), value: translated(this.maritalStatuses, val.maritalStatus) },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.MARRIAGE_DATE'), value: val.marriageDate || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.OCCUPATION'), value: val.occupation ? translated(this.occupations, val.occupation) : '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.CATEGORY'), value: translated(this.categories, val.customerCategory) },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.NRI'), value: yn(val.isNRI) },
         ],
@@ -456,11 +465,25 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     const doc = this.documentTypes.find(d => d.id === docTypeId);
     const ctrl = this.customerForm.get('governmentId');
     if (doc?.validationRegex) {
-      ctrl?.setValidators([Validators.required, Validators.maxLength(50), Validators.pattern(doc.validationRegex)]);
+      // The displayed value is grouped into 4-character blocks (see
+      // onGovernmentIdInput()) purely for readability — validate against the
+      // ungrouped value so the bank's own stored validationRegex (written
+      // without spaces, e.g. Aadhaar's ^\d{12}$) never has to know about
+      // formatting, and never breaks for a document type this app didn't
+      // anticipate needing spacing at all.
+      const regex = new RegExp(doc.validationRegex);
+      ctrl?.setValidators([
+        Validators.required,
+        Validators.maxLength(64),
+        (control) => {
+          const raw = (control.value || '').replace(/\s+/g, '');
+          return !raw || regex.test(raw) ? null : { pattern: true };
+        },
+      ]);
       // Show placeholder from DB
       this.selectedDocPlaceholder = doc.placeholder ?? '';
     } else {
-      ctrl?.setValidators([Validators.required, Validators.maxLength(50)]);
+      ctrl?.setValidators([Validators.required, Validators.maxLength(64)]);
       this.selectedDocPlaceholder = '';
     }
     ctrl?.setValue('');
@@ -469,6 +492,19 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   }
 
   public selectedDocPlaceholder = '';
+
+  // Groups the typed value into 4-character blocks (space-separated) as the
+  // user types, matching the standard printed format of every common Indian
+  // ID document (Aadhaar "1234 5678 9012", etc.) — purely a display mask;
+  // onDocumentTypeChange()'s validator and _doCreate()'s submission both
+  // strip the spaces back out before validating/sending.
+  public onGovernmentIdInput(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const grouped = raw.match(/.{1,4}/g)?.join(' ') ?? raw;
+    input.value = grouped;
+    this.customerForm.get('governmentId')?.setValue(grouped);
+  }
 
   // ── Submit ────────────────────────────────────────────────────────────────
 
@@ -515,6 +551,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       gender:           val.gender,
       maritalStatus:    val.maritalStatus,
       marriageDate:     val.marriageDate || null,
+      occupation:       val.occupation || null,
       customerCategory: val.customerCategory,
       isNRI:            !!val.isNRI,
       phoneNumber:      `${val.phoneCode}${val.phoneNumber.trim()}`,
@@ -528,7 +565,9 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       village:          selectedVillage?.name ?? null,
       pinCode:          val.pinCode.trim(),
       governmentIdType: val.governmentIdType,
-      governmentId:     val.governmentId?.toUpperCase().trim(),
+      // Display-only 4-character grouping (see onGovernmentIdInput()) is
+      // stripped before it ever reaches the backend.
+      governmentId:     val.governmentId?.toUpperCase().trim().replace(/\s+/g, ''),
       cKycNumber:       val.cKycNumber?.trim() || null,
       eKycNumber:       val.eKycNumber?.trim() || null,
       gstin:            val.gstin?.toUpperCase().trim() || null,

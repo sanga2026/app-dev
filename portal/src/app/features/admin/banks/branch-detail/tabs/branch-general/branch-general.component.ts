@@ -93,10 +93,16 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   public get villageOptions(): SearchSelectOption[] {
     return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
   }
+  public get tierOptions(): SearchSelectOption[] {
+    return this.tiers.map((t) => ({ value: t.value, label: this.translate.instant(t.label) }));
+  }
 
   // Other branches of this bank, for the "Reports To" (parentBranchId) picker —
   // excludes this branch itself, populated lazily when edit mode opens.
   public siblingBranches: any[] = [];
+  public get siblingBranchOptions(): SearchSelectOption[] {
+    return this.siblingBranches.map((b) => ({ value: b.id, label: `${b.name} (${this.getBranchTypeLabel(b.branchType)})` }));
+  }
   private loadSiblingBranches() {
     if (!this.bankId) return;
     this.http.get<any>(`/banks/${this.bankId}/branches?limit=200&offset=0`)
@@ -359,7 +365,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     this.isEditing = true;
     this.loadSiblingBranches();
     // Pre-fill manager autocomplete query from saved data
-    this.managerQuery = this.branch.metadata?.managerName || '';
+    this.managerQuery = this.branch.managerName || '';
     this.managerSuggestions = []; this.showManagerDropdown = false;
 
     // Extract phone code and number
@@ -390,7 +396,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       openingDate:        formattedDate,
       micrCode:           this.branch.micrCode || '',
       swiftCode:          this.branch.swiftCode || '',
-      tier:               this.branch.metadata?.tier || 'URBAN',
+      tier:               this.branch.tier || 'URBAN',
       email:              this.branch.email,
       phoneCode:          pCode,
       phone:              pNumber,
@@ -399,12 +405,12 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       countryCode:        countryCode,
       postalCode:         this.branch.postalCode,
       parentBranchId:     this.branch.parentBranchId || '',
-      managerName:        this.branch.metadata?.managerName || '',
-      managerId:          this.branch.metadata?.managerId   || '',
-      gstin:              this.branch.metadata?.gstin || '',
-      cashRetentionLimit: this.branch.metadata?.cashRetentionLimit || null,
-      weeklySchedule:     this.branch.metadata?.weeklySchedule || null,
-      isAtmAvailable:     this.branch.metadata?.isAtmAvailable || false,
+      managerName:        this.branch.managerName || '',
+      managerId:          this.branch.managerId   || '',
+      gstin:              this.branch.gstin || '',
+      cashRetentionLimit: this.branch.cashRetentionLimit || null,
+      weeklySchedule:     this.branch.weeklySchedule || null,
+      isAtmAvailable:     this.branch.isAtmAvailable || false,
     }, { emitEvent: false });
 
     // Load states for the country, then cascade to city/village
@@ -488,16 +494,15 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       postalCode: vals.postalCode.trim(),
       parentBranchId: vals.parentBranchId || null,
 
-      metadata: {
-        ...this.branch.metadata,
-        tier:               vals.tier,
-        managerName:        vals.managerName?.trim() || null,
-        managerId:          vals.managerId || null,
-        gstin:              vals.gstin?.toUpperCase().trim() || null,
-        cashRetentionLimit: vals.cashRetentionLimit || null,
-        weeklySchedule:     vals.weeklySchedule,
-        isAtmAvailable:     vals.isAtmAvailable,
-      }
+      // Real BranchEntity columns as of the 2026-08 metadata-to-columns
+      // migration — no more nested metadata object.
+      tier:               vals.tier,
+      managerName:        vals.managerName?.trim() || null,
+      managerId:          vals.managerId || null,
+      gstin:              vals.gstin?.toUpperCase().trim() || null,
+      cashRetentionLimit: vals.cashRetentionLimit || null,
+      weeklySchedule:     vals.weeklySchedule,
+      isAtmAvailable:     vals.isAtmAvailable,
     };
 
     this.http.patch(`/banks/${this.bankId}/branches/${this.branch.id}`, payload)

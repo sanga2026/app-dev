@@ -54,7 +54,8 @@
         </div>
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="page-title">
+            <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
+                [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">
               {{ customer.title ? customer.title + ' ' : '' }}{{ customer.firstName }}
               {{ customer.middleName ? customer.middleName + ' ' : '' }}{{ customer.lastName }}
             </h1>
@@ -122,6 +123,11 @@
 
     <!-- ══ PROFILE TAB ═══════════════════════════════════════════════════ -->
     <ng-container *ngIf="activeTab === 'profile'">
+
+      <div class="pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+        <h2 class="section-title">{{ 'CUSTOMER_DETAIL.PROFILE.TITLE' | translate }}</h2>
+        <p class="page-subtitle">{{ 'CUSTOMER_DETAIL.PROFILE.SUBTITLE' | translate }}</p>
+      </div>
 
       <!-- KYC status banner (informational — actioned from My Tasks by a configured approver) -->
       <div *ngIf="customer?.kycStatus === 'PENDING'"
@@ -343,10 +349,7 @@
             <div class="grid grid-cols-12 gap-3 mb-3">
               <div class="form-group col-span-2">
                 <label>Title <span class="text-red-500">*</span></label>
-                <select formControlName="title" [class.border-red-400]="isInvalid('title')">
-                  <option value="">—</option>
-                  <option *ngFor="let t of titles" [value]="t.value">{{ t.label }}</option>
-                </select>
+                <app-search-select formControlName="title" [options]="titles" [class.border-red-400]="isInvalid('title')"></app-search-select>
                 <p *ngIf="isInvalid('title')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('title', 'Title') }}
                 </p>
@@ -428,12 +431,7 @@
               <div class="form-group">
                 <label>Phone <span class="text-red-500">*</span></label>
                 <div class="flex gap-2">
-                  <select formControlName="phoneCode"
-                          class="w-24 flex-shrink-0 rounded-xl border border-slate-200 dark:border-slate-700
-                                 bg-slate-50 dark:bg-slate-800/60 text-sm px-2 py-2.5 outline-none
-                                 focus:border-primary-500 text-slate-800 dark:text-slate-100">
-                    <option *ngFor="let c of countryCodes" [value]="c.value">{{ c.label }}</option>
-                  </select>
+                  <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
                   <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phoneNumber" maxlength="10"
                          [class.border-red-400]="isInvalid('phoneNumber')" />
                 </div>

@@ -46,7 +46,7 @@ const NO_ACCESS = {
 // (/branch/subscription — see BranchSubscriptionComponent) that lets a
 // Branch Manager see their own branch's live usage/subscription
 // transparency, since they have no "Banks" nav item to reach the bank-wide
-// Subscription tab through. Bank Admin/Super Admin reach the equivalent
+// Subscription tab through. Bank Admin/Platform Owner reach the equivalent
 // view via banks:true + /banks/:id instead (not branch-scoped, so this
 // branchOnly nav item never even applies to them) — the `billing: true`
 // on their entries below is just for matrix completeness.
@@ -79,19 +79,22 @@ const NO_ACCESS = {
 // these would remove the only way to reach that platform-level data, not
 // just declutter a duplicate path.
 //
-// `customers`, `accounting` and `loans` (the "Manage Loans" nav item only —
-// see `requiresApprover` on the "My Tasks" item in layout.component.ts,
-// which already independently hides that one) ARE hidden here — but only as
-// of the new BranchDetailComponent "Customers"/"Accounting"/"Loans" tabs,
-// which embed the exact same GlobalAccountingComponent/GlobalLoansComponent/
-// BranchCustomersComponent these global pages/nav items use, locked to one
-// branch. Before those tabs existed this data had NO reachable equivalent —
-// don't re-hide these without confirming that's still true.
-// Every bank-related item stays visible here (Branches/Number
-// Ranges/Customers/Accounting/Manage Loans included) — an earlier round of
+// `customers`, `accounting` and `loans` are hidden here — NOT because they're
+// reachable another way (they no longer are, by design), but because the
+// platform tier has NO default access to this tenant operational data at
+// all (see the matrix above: NO_ACCESS). This is a real access restriction,
+// not a UX declutter — `buildMenu()` in main-layout.component.ts checks this
+// `navigation` map BEFORE falling back to the permission matrix, so leaving
+// any of these `true` would keep the sidebar link visible while the
+// underlying API 403s. `loan-approval-limits` hidden for the same reason.
+// A platform account that genuinely needs to see one bank's data does so
+// through an audited, time-boxed SupportAccessGrant (its own dedicated UI
+// on the bank's own detail page), never a standing sidebar entry.
+// Every other bank-related item stays visible here (Branches/Number
+// Ranges/Manage Loans nav-item-for-approvers-only/etc.) — an earlier round of
 // this same seed hid them as "redundant with Banks -> a bank/branch -> its
 // own tabs", but the user then asked for the opposite fix: keep them
-// reachable, just deprioritized. `LayoutComponent.buildMenu()` now reorders
+// reachable, just deprioritized. `LayoutComponent.buildMenu()` reorders
 // a platform-tier viewer's sidebar (Admin group first, Banking group last)
 // instead of removing entries, so these stay one click away without
 // competing with system-health/billing/platform-settings for top position.
@@ -103,23 +106,38 @@ const NAV_PLATFORM = {
   'subscription-plans': true,
   promotions: true,
   'feature-access': true,
-  branches: true,
-  customers: true,
-  accounting: true,
+  // Every specific bank's branches/number-ranges are now walled off
+  // (NO_ACCESS in the matrix) — hidden here too so the sidebar/bank-detail
+  // tab never shows for a resource that would just 403. 'users'/'roles'
+  // stay true: they're dual-use, still needed for the platform-native
+  // Support Team / System Roles screens (see PLATFORM_RESTRICTED_RESOURCES'
+  // doc comment) — the bank-detail page handles hiding ITS OWN users/roles
+  // tabs for Platform Owner separately, since that's a finer, per-bank check
+  // this flat true/false map can't express.
+  branches: false,
+  customers: false,
+  accounting: false,
   users: true,
-  loans: true,
-  'loan-approval-limits': true,
+  loans: false,
+  'loan-approval-limits': false,
   roles: true,
   geography: true,
   currencies: true,
   'master-data': true,
+  messages: true,
   'custom-fields': true,
   'account-products': true,
-  'number-ranges': true,
+  'number-ranges': false,
   tickets: true,
   'support-team': true,
   billing: true,
   'system-logs': true,
+  'record-locks': true,
+  // Two distinct platform-native nav items key off this same resource —
+  // "Request Access" (raise a new grant against a bank/branch) and "My
+  // Requests" (this platform account's own request history) — see
+  // layout.component.ts's NAV entries for both.
+  'support-access': true,
 };
 // geography/currencies/master-data are READ_ONLY for Bank Admin (below) — pure
 // lookup data, no edit capability — so they're hidden here the same way
@@ -146,6 +164,11 @@ const NAV_BANK = {
   billing: true,
   'system-jobs': true,
   'system-logs': true,
+  'record-locks': true,
+  // "Access Requests" — this bank's own support-access queue (bank-wide
+  // requests decidable here; branch-targeted ones shown read-only, see
+  // BankSupportAccessQueueComponent).
+  'support-access': true,
 };
 // loans: true unlocks BOTH "My Tasks" and "Manage Loans" for Branch Staff —
 // see NAV.LOANS/NAV.MY_TASKS in layout.component.ts. loan-approval-limits
@@ -170,6 +193,10 @@ const NAV_BRANCH_MGR = {
   tickets: true,
   billing: true,
   'system-logs': true,
+  'record-locks': true,
+  // "Access Requests" — this branch's own support-access queue (only
+  // requests explicitly targeting this branch ever appear here).
+  'support-access': true,
 };
 const NAV_BRANCH_STAFF = {
   banks: false,
@@ -250,7 +277,7 @@ const NAV_KYC_OFFICER = {
 };
 // Platform Support: tickets + global reference-data maintenance only — no
 // bank/branch/customer/loan/accounting/user/role visibility at all, unlike
-// Super Admin's read-only oversight into those.
+// Platform Owner's read-only oversight into those.
 const NAV_SUPPORT = {
   banks: false,
   'bank-management': false,
@@ -265,6 +292,7 @@ const NAV_SUPPORT = {
   geography: true,
   currencies: true,
   'master-data': true,
+  messages: true,
   'custom-fields': true,
   'account-products': false,
   tickets: true,
@@ -276,10 +304,10 @@ export async function seedSystemRoles() {
 
   const roles: Partial<RoleEntity>[] = [
     {
-      role: UserRole.SUPER_ADMIN,
-      name: 'Super Administrator',
+      role: UserRole.PLATFORM_OWNER,
+      name: 'Platform Owner',
       description:
-        "Platform owner. Manages tenant banks, platform configuration, and role templates. Has read-only visibility into every bank's customers/accounts/transactions for oversight and support — never create/update/delete on tenant operational data, which stays the bank's and branch's to actually operate.",
+        "Platform owner. Onboards a bank (which atomically provisions its first Bank Admin) and manages billing, subscription plans, and platform-wide configuration — NOT a standing operator of any bank's live data or structural setup. Has no default access to customers/loans/accounting/reports/branches/number-ranges/a specific bank's own staff or custom roles (mirrors SUPPORT's already-proven wall); genuine troubleshooting goes through an audited, time-boxed SupportAccessGrant instead of always-on visibility. Everything after onboarding — first branch, further staff, roles, number ranges, deploy checklist, KYC/loan-approval configuration — belongs to that bank's own admin.",
       bankId: null,
       isSystemRole: true,
       isActive: true,
@@ -287,12 +315,12 @@ export async function seedSystemRoles() {
         navigation: NAV_PLATFORM,
         // Platform identity — hidden from bank-scoped role pickers (see
         // RolesService.findAll()). Matrix-driven, not a hardcoded
-        // [SUPER_ADMIN, SUPPORT] slug list.
+        // [PLATFORM_OWNER, SUPPORT] slug list.
         hierarchy: { platformIdentity: true },
         platform: FULL_ACCESS,
         banks: FULL_ACCESS,
         // Platform billing config (the plan catalog banks subscribe
-        // against) — deliberately Super-Admin-only, never even read-only
+        // against) — deliberately Platform-Owner-only, never even read-only
         // for any tenant role, unlike `banks` itself which Bank Admin/
         // Auditor/Branch roles get some visibility into.
         'subscription-plans': FULL_ACCESS,
@@ -300,44 +328,81 @@ export async function seedSystemRoles() {
         'feature-access': FULL_ACCESS,
         'system-jobs': FULL_ACCESS,
         'system-logs': { read: true, update: true },
-        branches: FULL_ACCESS,
-        // 🛡️ Platform team gets READ-ONLY visibility into customers/accounting
-        // (below) for cross-bank oversight/support — via the global (no bankId
-        // in the path) list endpoints only. Create/update/delete/approve on
-        // this data stays with the bank (all branches) and branch (own branch)
-        // tiers, who actually operate it day-to-day.
-        customers: READ_ONLY,
-        loans: READ_ONLY,
-        // Split out from `loans` — configuring WHO can approve loans (and up
-        // to what amount) is a distinct, more sensitive concern than acting
-        // on loan applications themselves. See LoanApprovalLimitsController;
-        // previously piggybacked on `loans:update`, which meant any role
-        // that could edit its OWN loan application (e.g. Branch Staff)
-        // could also reconfigure the branch's entire approval structure.
-        'loan-approval-limits': FULL_ACCESS,
+        'record-locks': { read: true, update: true },
+        // Every branch belongs to exactly one bank — no platform-wide
+        // template concept — so this is walled off the same way
+        // customers/loans/accounting are. Onboarding a bank atomically
+        // provisions its first admin (BanksService.onboardTenant()); its
+        // first branch is that admin's own job from there on. See
+        // PLATFORM_RESTRICTED_RESOURCES.
+        branches: NO_ACCESS,
+        // 🔒 Platform team has NO standing access to customers/loans/accounting
+        // — these are tenant operational data, owned end-to-end by the bank
+        // (all branches) and branch (own branch) tiers. Previously READ_ONLY
+        // for cross-bank oversight; deliberately restricted to NO_ACCESS so a
+        // platform account can never browse live customer PII, balances, or
+        // loan books by default. Genuine support access is granted via a
+        // time-boxed, audited SupportAccessGrant (see support-access module),
+        // never as a standing permission. Mirrors SUPPORT's already-proven
+        // walled-off pattern below.
+        customers: NO_ACCESS,
+        loans: NO_ACCESS,
+        // Configuring WHO can approve loans (and up to what amount) is a
+        // tenant segregation-of-duties control, not platform configuration —
+        // moved out of platform hands alongside `loans` itself. See
+        // LoanApprovalLimitsController.
+        'loan-approval-limits': NO_ACCESS,
         'bank-products': NO_ACCESS,
-        // Unlike customers/loans/accounting, account products can be defined
-        // at the PLATFORM level (bankId null — reusable templates every bank's
-        // branches can pick up) alongside each bank's own products, so the
-        // platform owner needs full CRUD here despite having no access to any
-        // bank's other operational data.
+        // DUAL-USE like 'users'/'roles' above — account products can be
+        // defined at the PLATFORM level (bankId null — reusable templates
+        // every bank's branches can pick up), so this stays FULL_ACCESS for
+        // that case. A SPECIFIC bank's own products (its own rates/limits)
+        // are tenant configuration, walled off via
+        // TenantScope.assertPlatformResourceGrant() in
+        // AccountProductsService.
         'account-products': FULL_ACCESS,
-        accounting: READ_ONLY,
+        // Balances, transaction history, statements — same NO_ACCESS
+        // reasoning as customers/loans above.
+        accounting: NO_ACCESS,
+        // DUAL-USE, stays FULL_ACCESS at this coarse level: also covers
+        // genuinely platform-native identities (Support staff accounts,
+        // bankId-null) Platform Owner still manages standing. The tenant-
+        // scoped case — a SPECIFIC bank's own staff — is walled off
+        // instead at each service call site via
+        // TenantScope.assertPlatformResourceGrant() (see
+        // PLATFORM_RESTRICTED_RESOURCES' own doc comment on 'users'/'roles').
         users: FULL_ACCESS,
-        // grantAny/manageSystem: Super Admin is the platform's role administrator —
+        // grantAny/manageSystem: Platform Owner is the platform's role administrator —
         // can grant a permission it doesn't personally hold, and can edit/deactivate/
-        // delete SYSTEM role templates. Matrix-driven (not a hardcoded SUPER_ADMIN
+        // delete SYSTEM role templates. Matrix-driven (not a hardcoded PLATFORM_OWNER
         // check) so this authority could be reassigned to another template later
         // without a code change; see RolesService.canGrantAnyPermission/canManageSystemRoles.
+        // DUAL-USE like 'users' above — stays FULL_ACCESS for genuinely
+        // platform-native system role templates (bankId null); a SPECIFIC
+        // bank's own custom roles are walled off via
+        // TenantScope.assertPlatformResourceGrant() in RolesService.
         roles: { ...FULL_ACCESS, grantAny: true, manageSystem: true },
         geography: FULL_ACCESS,
         currencies: FULL_ACCESS,
         'master-data': FULL_ACCESS,
-        'number-ranges': FULL_ACCESS,
+        // The platform-managed, multi-language message catalog (see
+        // SystemMessageEntity) — same platform-infra tier as master-data/
+        // currencies/geography above.
+        messages: FULL_ACCESS,
+        // Every number range belongs to exactly one bank — no platform-wide
+        // template concept — walled off the same as branches above.
+        'number-ranges': NO_ACCESS,
         'custom-fields': FULL_ACCESS,
-        audit: FULL_ACCESS,
+        // Only route is GET /audit/logs/:userId — create/update/delete grant
+        // nothing today, so READ_ONLY is the real ceiling, not a restriction.
+        audit: READ_ONLY,
         'global-settings': FULL_ACCESS,
-        reports: FULL_ACCESS,
+        // ReportsService.resolveScope() has no bank filter at all for a
+        // platform caller with no bankId query param — leaving this at
+        // FULL_ACCESS would re-expose everything customers/accounting/loans
+        // just closed, via CSV export across every bank. NO_ACCESS by default;
+        // reachable only under an active SupportAccessGrant.
+        reports: NO_ACCESS,
         dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
@@ -360,13 +425,22 @@ export async function seedSystemRoles() {
         // the Support Team screen makes (GET/POST /users) are gated by the
         // 'users' permission above; this key only gates the frontend route.
         'support-team': FULL_ACCESS,
+        // Break-glass access: the platform may REQUEST a time-boxed grant
+        // (create) and read its own history. `update` covers revoking a
+        // grant early — SupportAccessService.revoke() restricts this to the
+        // original requester or the target bank's own staff, never an
+        // arbitrary platform account revoking someone else's grant; the
+        // matrix here only says "may call this endpoint at all", not "may
+        // revoke any grant" (that finer check is the service's job). See
+        // support-access module + PLATFORM_RESTRICTED_RESOURCES.
+        'support-access': { read: true, create: true, update: true, delete: false, changepassword: false },
       },
     },
     {
       role: UserRole.SUPPORT,
       name: 'Platform Support',
       description:
-        "Handles the platform's support queue (tickets across every bank) and maintains global reference data (master data, currencies, geography, custom fields) — deliberately no access to banks, users, roles, loans, accounting, or platform settings. Support accounts can only be created by a Super Admin via the dedicated Support Staff screen, never through a bank/branch user-onboarding flow, and this role never appears in a bank-scoped role picker.",
+        "Handles the platform's support queue (tickets across every bank) and maintains global reference data (master data, currencies, geography, custom fields) — deliberately no access to banks, users, roles, loans, accounting, or platform settings. Support accounts can only be created by a Platform Owner via the dedicated Support Staff screen, never through a bank/branch user-onboarding flow, and this role never appears in a bank-scoped role picker.",
       bankId: null,
       isSystemRole: true,
       isActive: true,
@@ -380,6 +454,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'record-locks': NO_ACCESS,
         branches: NO_ACCESS,
         customers: NO_ACCESS,
         loans: NO_ACCESS,
@@ -392,6 +467,7 @@ export async function seedSystemRoles() {
         geography: FULL_ACCESS,
         currencies: FULL_ACCESS,
         'master-data': FULL_ACCESS,
+        messages: FULL_ACCESS,
         'number-ranges': NO_ACCESS,
         'custom-fields': FULL_ACCESS,
         audit: READ_ONLY,
@@ -410,7 +486,7 @@ export async function seedSystemRoles() {
           delete: true,
           agent: true,
         },
-        // No 'chat' key — same reasoning as Super Admin: no bankId, and chat is
+        // No 'chat' key — same reasoning as Platform Owner: no bankId, and chat is
         // a same-bank staff channel only.
       },
     },
@@ -432,13 +508,14 @@ export async function seedSystemRoles() {
         // under it) — backend TenantScope.assertBankAccess is the real
         // tenant boundary; this just says the role may touch the resource
         // at all. Gated additionally by the 'system-jobs' Feature Access
-        // flag (a Super Admin can exclude a specific bank from scheduling
+        // flag (a Platform Owner can exclude a specific bank from scheduling
         // their own job) — see InterestCreditingService.assertBankFeatureAvailable.
         'system-jobs': { read: true, create: true, update: true, delete: true },
         // Sees their own bank's system logs (plus branch-level rows below
         // it and any platform-wide/global event) — read + mark-resolved
         // only, logs are system-generated, never manually created/deleted.
         'system-logs': { read: true, update: true },
+        'record-locks': { read: true, update: true },
         branches: { read: true, create: true, update: true, delete: false },
         customers: {
           read: true,
@@ -517,6 +594,10 @@ export async function seedSystemRoles() {
         // delete one (audit trail stays intact — only the platform can purge).
         tickets: { read: true, create: true, update: true, delete: false },
         chat: { read: true, create: true, update: true, delete: true },
+        // Sees + can revoke a support-access grant opened against their own
+        // bank (update covers revoke, not create — Bank Admin never opens
+        // one on the platform's behalf). See support-access module.
+        'support-access': { read: true, create: false, update: true, delete: false, changepassword: false },
       },
     },
     {
@@ -535,6 +616,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'record-locks': NO_ACCESS,
         branches: READ_ONLY,
         customers: READ_ONLY,
         loans: READ_ONLY,
@@ -591,6 +673,7 @@ export async function seedSystemRoles() {
         // bank-level or platform-wide/global event above it). Read +
         // mark-resolved only, same as Bank Admin.
         'system-logs': { read: true, update: true },
+        'record-locks': { read: true, update: true },
         branches: { read: true, create: false, update: true, delete: false },
         customers: {
           read: true,
@@ -621,7 +704,7 @@ export async function seedSystemRoles() {
         // Branch Manager may define their own bank-scoped custom roles (e.g. a
         // branch-specific variant of Staff) — system role templates remain
         // untouchable regardless (RolesService blocks editing/deleting those
-        // for anyone but a Super Admin, independent of this flag).
+        // for anyone but a Platform Owner, independent of this flag).
         roles: { read: true, create: true, update: true, delete: false },
         geography: READ_ONLY,
         currencies: READ_ONLY,
@@ -644,6 +727,14 @@ export async function seedSystemRoles() {
         notifications: { read: true },
         tickets: { read: true, create: true, update: true, delete: false },
         chat: { read: true, create: true, update: true, delete: true },
+        // Decides platform support-access requests targeting THEIR OWN
+        // branch specifically (see SupportAccessService.assertDecider() —
+        // requires this permission AND the managerTier flag above AND
+        // being that exact branch's own staff; this matrix entry alone
+        // doesn't let them decide a bank-wide or another branch's
+        // request). create:false — only the platform tier requests a
+        // grant, never a branch.
+        'support-access': { read: true, create: false, update: true, delete: false, changepassword: false },
       },
     },
     {
@@ -662,6 +753,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'record-locks': NO_ACCESS,
         branches: NO_ACCESS,
         customers: READ_ONLY,
         loans: {
@@ -718,6 +810,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'record-locks': NO_ACCESS,
         branches: NO_ACCESS,
         customers: {
           read: true,
@@ -770,6 +863,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'record-locks': NO_ACCESS,
         branches: READ_ONLY,
         customers: READ_WRITE,
         // disburse: true — once a branch manager approves a loan a Branch
@@ -852,6 +946,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'record-locks': NO_ACCESS,
         branches: READ_ONLY,
         customers: { read: true, create: false, update: true, delete: false },
         loans: {

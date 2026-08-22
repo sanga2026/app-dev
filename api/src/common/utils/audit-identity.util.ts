@@ -6,7 +6,7 @@ import { TenantScope } from './tenant-scope.util';
 // email/phone/bankId/isLocked/preferences/etc, and for banks/branches even
 // the actor's full permissions matrix via role). id/firstName/lastName are
 // nulled out (not just omitted client-side) when isSystem is true, so the
-// Super Admin's identity never actually leaves the server for a masked view.
+// Platform Owner's identity never actually leaves the server for a masked view.
 export interface AuditActor {
   id: string | null;
   firstName: string | null;
@@ -15,16 +15,16 @@ export interface AuditActor {
 }
 
 /**
- * Platform-level (Super Admin) authorship should read as "System" to any
+ * Platform-level (Platform Owner) authorship should read as "System" to any
  * non-platform viewer — bank/branch staff should never see which individual
- * Super Admin touched a record, only that the platform did. Support is
+ * Platform Owner touched a record, only that the platform did. Support is
  * deliberately NOT masked: it's a bankId/branchId-null role too, but its
  * actions are user-facing (tickets/chat), not back-office platform actions,
- * so isPlatformRole() (Super Admin only) is used for the actor check rather
+ * so isPlatformRole() (Platform Owner only) is used for the actor check rather
  * than isPlatformUser() (which would also catch Support) — the same
  * distinction isBankWideLoanApprover() already relies on for the same reason.
  * The viewer check uses isPlatformUser() so Support, as a platform-scoped
- * viewer, can still see real Super Admin names (platform staff see each
+ * viewer, can still see real Platform Owner names (platform staff see each
  * other), matching how every other platform/bank/branch split in this app
  * treats "platform" as an ID-presence question, not a role-slug one.
  */
@@ -37,10 +37,10 @@ export class AuditIdentity {
       return { id: null, firstName: null, lastName: null, isSystem: false };
     }
 
-    const actorIsSuperAdmin = TenantScope.isPlatformRole(actor.roleType);
+    const actorIsPlatformOwner = TenantScope.isPlatformRole(actor.roleType);
     const viewerIsPlatform = !!viewer && TenantScope.isPlatformUser(viewer);
 
-    if (actorIsSuperAdmin && !viewerIsPlatform) {
+    if (actorIsPlatformOwner && !viewerIsPlatform) {
       return { id: null, firstName: null, lastName: null, isSystem: true };
     }
 

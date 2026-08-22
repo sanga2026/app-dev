@@ -52,7 +52,7 @@
 
   <div *ngIf="tickets.length > 0" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="tickets.length" [total]="ticketTotal"></app-record-count>
+      <app-record-count [loaded]="tickets.length" [total]="ticketTotal" (refresh)="fetch()" [refreshing]="isLoading"></app-record-count>
     </div>
     <!-- Independent scroll region — see system-logs.component.html's
          identical comment. -->
@@ -73,6 +73,7 @@
         <tr *ngFor="let t of tickets" (click)="router.navigate(['/tickets', t.id])"
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
           <td>
+            <p class="text-[10px] font-mono font-semibold text-primary-600 dark:text-primary-400 tracking-wide">{{ ticketNumberLabel(t.ticketNumber) }}</p>
             <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ t.title }}</p>
             <p class="text-[11px] text-slate-400 mt-0.5">{{ categoryLabel(t.category) }}</p>
           </td>
@@ -152,18 +153,13 @@
         </div>
         <div class="form-group">
           <label>{{ 'TICKETS_LIST.PRIORITY_LABEL' | translate }} <span class="text-red-500">*</span></label>
-          <select formControlName="priority">
-            <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label | translate }} — {{ p.slaHint | translate }}</option>
-          </select>
+          <app-search-select formControlName="priority" [options]="createPriorityOptions"></app-search-select>
         </div>
       </div>
 
       <div class="form-group" *ngIf="!myBranchId && branches.length > 0">
         <label>{{ 'TICKETS_LIST.BRANCH_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'TICKETS_LIST.BRANCH_OPTIONAL_HINT' | translate }}</span></label>
-        <select formControlName="branchId">
-          <option [ngValue]="null">{{ 'TICKETS_LIST.BANK_WIDE_ISSUE' | translate }}</option>
-          <option *ngFor="let b of branches" [value]="b.id">{{ b.name }}</option>
-        </select>
+        <app-search-select formControlName="branchId" [options]="branchSelectOptions"></app-search-select>
       </div>
 
       <div class="form-group">

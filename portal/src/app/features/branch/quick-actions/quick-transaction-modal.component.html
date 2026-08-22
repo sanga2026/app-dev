@@ -35,7 +35,7 @@
           </div>
         </div>
       </div>
-      <button (click)="closeModal()" class="w-8 h-8 rounded-xl bg-white/60 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors">
+      <button (click)="closeModal()" class="w-8 h-8 rounded-xl bg-white/60 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:-translate-y-px active:scale-90 transition-all duration-200">
         <i class="pi pi-times text-xs"></i>
       </button>
     </div>
@@ -192,11 +192,7 @@
 
       <div class="form-group">
         <label class="text-sm font-bold">{{ 'QUICK_TXN_MODAL.REASON' | translate }} <span class="text-slate-400 font-normal text-xs">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
-        <select [(ngModel)]="reasonOption" (ngModelChange)="onReasonChange($event)" class="mt-1">
-          <option value="">{{ 'QUICK_TXN_MODAL.SELECT_REASON' | translate }}</option>
-          <option *ngFor="let r of reasonOptions" [value]="r">{{ reasonLabel(r) }}</option>
-          <option value="OTHER">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.REASON_OTHER_OPTION' | translate }}</option>
-        </select>
+        <app-search-select [(ngModel)]="reasonOption" (ngModelChange)="onReasonChange($event)" [options]="reasonSelectOptions" class="mt-1"></app-search-select>
       </div>
 
       <div class="form-group" *ngIf="reasonOption === 'OTHER'">
@@ -213,9 +209,7 @@
 
       <div class="form-group">
         <label class="text-sm font-bold">{{ 'GLOBAL_ACCOUNTING.TABLE.CHANNEL' | translate }}</label>
-        <select [(ngModel)]="channel" class="mt-1">
-          <option *ngFor="let c of channelOptions" [value]="c">{{ txnChannelLabel(c) }}</option>
-        </select>
+        <app-search-select [(ngModel)]="channel" [options]="channelSelectOptions" class="mt-1"></app-search-select>
       </div>
     </div>
 

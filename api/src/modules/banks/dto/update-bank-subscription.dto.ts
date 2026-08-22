@@ -15,7 +15,8 @@ export class UpdateBankSubscriptionDto {
 
   @IsOptional()
   @IsEnum(BillingCycle, {
-    message: 'billingCycle must be one of MONTHLY, QUARTERLY, or ANNUAL.',
+    message:
+      'billingCycle must be one of MONTHLY, QUARTERLY, HALF_YEARLY, or ANNUAL.',
   })
   billingCycle?: BillingCycle;
 

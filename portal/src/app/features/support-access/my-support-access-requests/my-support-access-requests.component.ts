@@ -1,0 +1,134 @@
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
+import { Subject, takeUntil, finalize, debounceTime } from 'rxjs';
+
+import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
+import { EmptyStateComponent } from '../../../shared/components/ui/empty-state/empty-state.component';
+import { SupportAccessDetailModalComponent } from '../../../shared/components/support-access/support-access-detail-modal.component';
+import { RequestSupportAccessComponent } from '../request-support-access/request-support-access.component';
+import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { RealtimeService } from '../../../core/services/realtime.service';
+import { SupportAccessGrant, SupportAccessStatusLabel, grantStatusLabel, grantActorName } from '../../../shared/components/support-access/support-access.types';
+
+/**
+ * The platform's own request history, across every bank/branch it has ever
+ * opened a break-glass request against — a requester never decides their own
+ * request (create:true/update:false in the seed matrix), so this page's only
+ * action is Revoke on something currently active; approve/deny only ever
+ * happen from the bank/branch-side queue. "New Request" opens
+ * RequestSupportAccessComponent as a modal (matching the app's standard
+ * modal pattern), not a separate routed page.
+ */
+@Component({
+  selector: 'app-my-support-access-requests',
+  standalone: true,
+  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, SupportAccessDetailModalComponent, RequestSupportAccessComponent, RecordCountComponent, SearchSelectComponent],
+  templateUrl: './my-support-access-requests.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
+  private http = inject(HttpClient);
+  private cdr = inject(ChangeDetectorRef);
+  private messageService = inject(MessageService);
+  private translate = inject(TranslateService);
+  private realtimeService = inject(RealtimeService);
+  private destroy$ = new Subject<void>();
+
+  public isLoading = false;
+  public grants: SupportAccessGrant[] = [];
+
+  readonly statusLabel = grantStatusLabel;
+  readonly actorName = grantActorName;
+
+  // Client-side status filter — findMineHistory() already caps at 100 rows
+  // for one platform user's own request history, so no server round-trip
+  // is needed just to narrow by status.
+  public statusFilter = '';
+  public readonly statusOptions: SearchSelectOption[] = (
+    ['PENDING', 'ACTIVE', 'DENIED', 'EXPIRED', 'REVOKED'] as SupportAccessStatusLabel[]
+  ).map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() }));
+
+  public get filteredGrants(): SupportAccessGrant[] {
+    return this.statusFilter ? this.grants.filter((g) => this.statusLabel(g) === this.statusFilter) : this.grants;
+  }
+
+  public showDetailModal = false;
+  public selectedGrant: SupportAccessGrant | null = null;
+
+  public showRequestModal = false;
+
+  public showRevokeModal = false;
+  public isRevoking = false;
+  private pendingRevokeId: string | null = null;
+
+  ngOnInit() {
+    this.load();
+    // Any support-access change anywhere (a bank/branch admin approving,
+    // denying, or the grant simply expiring) is live-pushed here — see
+    // SupportAccessService.broadcastGrantChange()'s direct-to-requester
+    // emit, since this page spans every bank/branch the platform user has
+    // ever requested against, not just one. debounceTime collapses a burst
+    // (e.g. create() firing both the decider broadcast and this requester's
+    // own emit almost simultaneously) into a single re-fetch.
+    this.realtimeService.onResource('support-access')
+      .pipe(debounceTime(300), takeUntil(this.destroy$))
+      .subscribe(() => this.load());
+  }
+
+  ngOnDestroy() {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  load() {
+    this.isLoading = true;
+    this.http.get<any>('/support-access/mine/history')
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => { this.grants = res.data ?? res ?? []; },
+        error: () => { this.grants = []; },
+      });
+  }
+
+  openNewRequestModal() {
+    this.showRequestModal = true;
+  }
+
+  openDetailModal(g: SupportAccessGrant) {
+    this.selectedGrant = g;
+    this.showDetailModal = true;
+  }
+
+  openRevokeModal(id: string) {
+    this.pendingRevokeId = id;
+    this.showRevokeModal = true;
+    this.showDetailModal = false;
+  }
+
+  confirmRevoke() {
+    if (!this.pendingRevokeId) return;
+    this.isRevoking = true;
+    this.http.patch<any>(`/support-access/${this.pendingRevokeId}/revoke`, {})
+      .pipe(finalize(() => { this.isRevoking = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: () => {
+          this.showRevokeModal = false;
+          this.pendingRevokeId = null;
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('SUPPORT_ACCESS.REVOKED_TOAST') });
+          this.load();
+        },
+        error: (err) => {
+          this.showRevokeModal = false;
+          this.pendingRevokeId = null;
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('SUPPORT_ACCESS.REVOKE_FAILED'), detail: err?.error?.message });
+        },
+      });
+  }
+}

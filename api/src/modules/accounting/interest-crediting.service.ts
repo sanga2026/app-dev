@@ -1,14 +1,13 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
-  Injectable,
-  Logger,
-  OnModuleInit,
-  ForbiddenException,
-  BadRequestException,
-} from '@nestjs/common';
+  CodedForbiddenException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import { runAsPlatform } from '../../common/tenant/run-as-platform.util';
 import { randomUUID } from 'crypto';
 import { AccountEntity, AccountStatus } from './entities/account.entity';
 import {
@@ -25,8 +24,6 @@ import {
   InterestCreditingRunDetailItem,
 } from './entities/interest-crediting-run.entity';
 import { BankInterestScheduleEntity } from './entities/bank-interest-schedule.entity';
-import { GlobalSettingsService } from '../global-settings/global-settings.service';
-import { SettingType } from '../global-settings/dto/global-setting.dto';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
@@ -39,12 +36,6 @@ import {
 } from '../../common/utils/cron-frequency.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 
-// Stored as one JSON value (not two separate keys) so hour/minute/isPaused
-// always read/write atomically together — see SettingType.JSON support in
-// GlobalSettingsService. Absent key = genuinely never scheduled (no default
-// anymore; an L1 admin must explicitly opt in — see onModuleInit()).
-const SCHEDULE_SETTING_KEY = 'INTEREST_CREDITING_SCHEDULE';
-const PLATFORM_CRON_NAME = 'interest-crediting-platform';
 const bankCronName = (bankId: string) => `interest-crediting-bank-${bankId}`;
 // Bank-level scheduling specifically is gated by this Feature Access key —
 // see controllable-features.constant.ts. The manual per-account apply
@@ -114,7 +105,7 @@ export interface InterestCreditingRunFilters {
  * at or transacts on the account.
  *
  * Two independent, opt-in schedule tiers, NEITHER active by default:
- *  - Platform tier (Super Admin) — one schedule covering every bank/branch
+ *  - Platform tier (Platform Owner) — one schedule covering every bank/branch
  *    not otherwise covered by their own bank-level schedule.
  *  - Bank tier (Bank Admin, gated by the 'system-jobs' Feature Access flag)
  *    — one schedule per bank, covering every branch under it, run scoped to
@@ -148,32 +139,19 @@ export class InterestCreditingService implements OnModuleInit {
     private readonly bankScheduleRepo: Repository<BankInterestScheduleEntity>,
     private readonly dataSource: DataSource,
     private readonly schedulerRegistry: SchedulerRegistry,
-    private readonly globalSettings: GlobalSettingsService,
     private readonly featureAccess: FeatureAccessService,
     private readonly systemLogging: SystemLoggingService,
     private readonly notifications: NotificationsService,
   ) {}
 
   async onModuleInit() {
-    const platform = await this.getPlatformSchedule();
-    if (platform && !platform.isPaused) {
-      this.registerCron(
-        PLATFORM_CRON_NAME,
-        platform.frequency,
-        platform.hour,
-        platform.minute,
-        () => {
-          this.executeCron().catch((e: unknown) =>
-            this.logger.error(
-              `[INTEREST_CREDITING_CRON_FAILED] ${getErrorMessage(e)}`,
-            ),
-          );
-        },
-      );
-    }
-    const bankSchedules = await this.bankScheduleRepo.find({
-      where: { isPaused: false },
-    });
+    // Tier B table — an unscoped boot-time read has no session variables
+    // set at all (no HTTP request to hang them off), so without this it
+    // silently sees zero rows once RLS is enforced and no bank-tier cron
+    // ever gets re-registered on restart.
+    const bankSchedules = await runAsPlatform(this.dataSource, () =>
+      this.bankScheduleRepo.find({ where: { isPaused: false } }),
+    );
     for (const s of bankSchedules) {
       this.registerCron(
         bankCronName(s.bankId),
@@ -203,9 +181,9 @@ export class InterestCreditingService implements OnModuleInit {
 
   private validateTime(hour: number, minute: number) {
     if (!Number.isInteger(hour) || hour < 0 || hour > 23)
-      throw new BadRequestException('hour must be 0-23.');
+      throw new CodedBadRequestException('BILLING.HOUR_INVALID', 'hour must be 0-23.');
     if (!Number.isInteger(minute) || minute < 0 || minute > 59)
-      throw new BadRequestException('minute must be 0-59.');
+      throw new CodedBadRequestException('BILLING.MINUTE_INVALID', 'minute must be 0-59.');
   }
 
   /** Applies the same "unspecified = keep the job's original default"
@@ -234,138 +212,22 @@ export class InterestCreditingService implements OnModuleInit {
     const excluded =
       await this.featureAccess.getExcludedFeaturesForBank(bankId);
     if (excluded.includes(FEATURE_KEY)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'SYSTEM_JOBS.BANK_SCHEDULING_DISABLED',
         'Bank-level job scheduling has been disabled for your institution by the platform.',
       );
     }
   }
 
-  // ───────────────── Platform-tier schedule (Super Admin) ─────────────────
-
-  /** null = not scheduled at all — no default; an L1 admin must opt in. */
-  async getPlatformSchedule(): Promise<ScheduleState | null> {
-    const settings = await this.globalSettings.getAllSettings();
-    const raw = settings[SCHEDULE_SETTING_KEY];
-    if (!raw || typeof raw !== 'object') return null;
-    const { hour, minute, isPaused } = raw;
-    if (
-      !Number.isInteger(hour) ||
-      hour < 0 ||
-      hour > 23 ||
-      !Number.isInteger(minute) ||
-      minute < 0 ||
-      minute > 59
-    )
-      return null;
-    const params = this.resolveParams(raw);
-    return { hour, minute, isPaused: !!isPaused, ...params };
-  }
-
-  async setPlatformSchedule(
-    hour: number,
-    minute: number,
-    adminId: string,
-    params?: Partial<
-      Pick<
-        ScheduleState,
-        'frequency' | 'includeDeposits' | 'includeLoans' | 'notifyOnCredit'
-      >
-    >,
-  ): Promise<ScheduleState> {
-    this.validateTime(hour, minute);
-    const resolved = this.resolveParams(params);
-    const value = JSON.stringify({
-      hour,
-      minute,
-      isPaused: false,
-      ...resolved,
-    });
-    const existing = await this.globalSettings.getAllSettings();
-    if (existing[SCHEDULE_SETTING_KEY] !== undefined) {
-      // type: JSON explicitly — migrates a pre-existing plain-string
-      // schedule (this key's old shape, before per-tier pause/cancel) to
-      // the current shape in place.
-      await this.globalSettings.updateSetting(
-        SCHEDULE_SETTING_KEY,
-        { value, type: SettingType.JSON },
-        adminId,
-      );
-    } else {
-      await this.globalSettings.createSetting(
-        {
-          key: SCHEDULE_SETTING_KEY,
-          value,
-          type: SettingType.JSON,
-          description:
-            'Platform-wide interest-crediting job schedule and parameters.',
-        },
-        adminId,
-      );
-    }
-    this.registerCron(
-      PLATFORM_CRON_NAME,
-      resolved.frequency,
-      hour,
-      minute,
-      () => {
-        this.executeCron().catch((e: unknown) =>
-          this.logger.error(
-            `[INTEREST_CREDITING_CRON_FAILED] ${getErrorMessage(e)}`,
-          ),
-        );
-      },
-    );
-    this.logger.log(
-      `[INTEREST_CREDITING] platform schedule set to ${hour}:${minute} (${resolved.frequency}) by ${adminId}`,
-    );
-    return { hour, minute, isPaused: false, ...resolved };
-  }
-
-  async setPlatformPaused(
-    isPaused: boolean,
-    adminId: string,
-  ): Promise<ScheduleState> {
-    const current = await this.getPlatformSchedule();
-    if (!current)
-      throw new BadRequestException(
-        'No platform schedule exists to pause/resume — schedule one first.',
-      );
-    const value = JSON.stringify({ ...current, isPaused });
-    await this.globalSettings.updateSetting(
-      SCHEDULE_SETTING_KEY,
-      { value, type: SettingType.JSON },
-      adminId,
-    );
-    if (isPaused) this.unregisterCron(PLATFORM_CRON_NAME);
-    else
-      this.registerCron(
-        PLATFORM_CRON_NAME,
-        current.frequency,
-        current.hour,
-        current.minute,
-        () => {
-          this.executeCron().catch((e: unknown) =>
-            this.logger.error(
-              `[INTEREST_CREDITING_CRON_FAILED] ${getErrorMessage(e)}`,
-            ),
-          );
-        },
-      );
-    this.logger.log(
-      `[INTEREST_CREDITING] platform schedule ${isPaused ? 'paused' : 'resumed'} by ${adminId}`,
-    );
-    return { ...current, isPaused };
-  }
-
-  async cancelPlatformSchedule(adminId: string): Promise<void> {
-    await this.globalSettings.deleteSetting(SCHEDULE_SETTING_KEY);
-    this.unregisterCron(PLATFORM_CRON_NAME);
-    this.logger.log(
-      `[INTEREST_CREDITING] platform schedule cancelled by ${adminId}`,
-    );
-  }
-
   // ───────────────── Bank-tier schedule (Bank Admin, Feature-Access-gated) ─────────────────
+  // Platform-wide scheduling (an L1 admin's own "covers every bank" job) was
+  // removed — interest crediting is exclusively each bank's own concern now,
+  // never something the platform runs on a tenant's behalf. run()'s
+  // scopeBankId parameter stays optional at the type level (deliberately not
+  // refactored to required — see run()'s own doc comment) since nothing
+  // calls it unscoped anymore with the platform route gone; narrowing that
+  // 900-line financial-calculation core wasn't worth the added risk for a
+  // branch that's already unreachable in practice.
 
   async getBankSchedule(bankId: string): Promise<ScheduleState | null> {
     const row = await this.bankScheduleRepo.findOne({ where: { bankId } });
@@ -445,7 +307,8 @@ export class InterestCreditingService implements OnModuleInit {
   ): Promise<ScheduleState> {
     const row = await this.bankScheduleRepo.findOne({ where: { bankId } });
     if (!row)
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'SYSTEM_JOBS.NO_BANK_SCHEDULE_TO_PAUSE',
         'No schedule exists for this bank to pause/resume — schedule one first.',
       );
     if (!isPaused) await this.assertBankFeatureAvailable(bankId); // re-check on resume, never blocks pausing
@@ -578,12 +441,20 @@ export class InterestCreditingService implements OnModuleInit {
 
       // The scope actually triggering this run owns which parameters apply —
       // a bank-scoped run (its own schedule, or a Bank Admin's manual "Run
-      // Now") reads that bank's own row; an unscoped run reads the platform
-      // schedule. A manual run against a scope with no saved schedule at all
-      // just gets the job's original hardcoded defaults (resolveParams()).
+      // Now") reads that bank's own row; a scopeless call (no caller reaches
+      // this anymore — platform-wide scheduling was removed) falls back to
+      // the job's original hardcoded defaults (resolveParams()).
+      // getBankSchedule() reads a Tier B table — when this run() is
+      // CRON-triggered there's no ambient request transaction to have set
+      // app.platform_scope, so wrap explicitly (a no-op join if one's
+      // already active, e.g. the MANUAL/HTTP path).
       const params = scopeBankId
-        ? ((await this.getBankSchedule(scopeBankId)) ?? this.resolveParams())
-        : ((await this.getPlatformSchedule()) ?? this.resolveParams());
+        ? ((await runAsPlatform(
+            this.dataSource,
+            () => this.getBankSchedule(scopeBankId),
+            scopeBankId,
+          )) ?? this.resolveParams())
+        : this.resolveParams();
 
       const platform = zeroTotals();
       const byBank = new Map<string, Totals>();
@@ -641,16 +512,40 @@ export class InterestCreditingService implements OnModuleInit {
         branchDetails.get(branchKey)!.push(item);
       };
 
+      // Tier A tables (accounts, loan_applications) grant no platform_scope
+      // escape at all under RLS — a genuine platform-wide read has to be a
+      // loop of per-bank reads, each with app.current_bank_id set to that
+      // bank, not one unscoped query. banks itself is Tier D (no RLS), so
+      // this lookup is always safe.
+      const bankIds = scopeBankId
+        ? [scopeBankId]
+        : (
+            await this.dataSource.getRepository(BankEntity).find({
+              select: ['id'],
+            })
+          ).map((b) => b.id);
+      const fetchAcrossBanks = async <T>(
+        fetch: (bankId: string) => Promise<T[]>,
+      ): Promise<T[]> => {
+        const out: T[] = [];
+        for (const id of bankIds) {
+          out.push(...(await runAsPlatform(this.dataSource, () => fetch(id), id)));
+        }
+        return out;
+      };
+
       // ── Deposits: real CREDIT transaction, same as any human-triggered realize ──
       const depositAccounts = params.includeDeposits
-        ? await this.accountRepo.find({
-            where: {
-              status: AccountStatus.ACTIVE,
-              accountType: In(INTEREST_BEARING_ACCOUNT_TYPES),
-              ...(scopeBankId ? { bankId: scopeBankId } : {}),
-            },
-            relations: ['customer'],
-          })
+        ? await fetchAcrossBanks((bankId) =>
+            this.accountRepo.find({
+              where: {
+                status: AccountStatus.ACTIVE,
+                accountType: In(INTEREST_BEARING_ACCOUNT_TYPES),
+                bankId,
+              },
+              relations: ['customer'],
+            }),
+          )
         : [];
       for (const account of depositAccounts) {
         bump(account.bankId, account.branchId, 'depositAccountsChecked', 1);
@@ -664,7 +559,8 @@ export class InterestCreditingService implements OnModuleInit {
           if (computeDepositAccrual(account, now).accruedInterest <= 0)
             continue;
 
-          await this.dataSource.transaction(async (manager) => {
+          await runAsPlatform(this.dataSource, async () => {
+            const manager = this.dataSource.manager;
             const fresh = await manager.findOne(AccountEntity, {
               where: { id: account.id },
             });
@@ -715,7 +611,7 @@ export class InterestCreditingService implements OnModuleInit {
                 link: `/branch/accounts/${account.id}`,
               });
             }
-          });
+          }, account.bankId);
         } catch (e: any) {
           recordError(
             account.bankId,
@@ -730,19 +626,19 @@ export class InterestCreditingService implements OnModuleInit {
       // This is debt owed, not money moving; the customer hasn't paid
       // anything yet, so nothing is "credited". ──
       const disbursedLoans = params.includeLoans
-        ? await this.loanRepo.find({
-            where: {
-              status: 'DISBURSED' as any,
-              ...(scopeBankId ? { bankId: scopeBankId } : {}),
-            },
-            relations: ['customer'],
-          })
+        ? await fetchAcrossBanks((bankId) =>
+            this.loanRepo.find({
+              where: { status: 'DISBURSED' as any, bankId },
+              relations: ['customer'],
+            }),
+          )
         : [];
       for (const loan of disbursedLoans) {
         bump(loan.bankId, loan.branchId, 'loansChecked', 1);
         if (loan.principalOutstanding == null) continue; // legacy/un-backfilled loan — no accrual anchor
         try {
-          await this.dataSource.transaction(async (manager) => {
+          await runAsPlatform(this.dataSource, async () => {
+            const manager = this.dataSource.manager;
             const fresh = await manager.findOne(LoanApplicationEntity, {
               where: { id: loan.id },
             });
@@ -772,7 +668,7 @@ export class InterestCreditingService implements OnModuleInit {
                 ? `${loan.customer.firstName} ${loan.customer.lastName}`.trim()
                 : null,
             });
-          });
+          }, loan.bankId);
         } catch (e: any) {
           recordError(
             loan.bankId,
@@ -808,14 +704,20 @@ export class InterestCreditingService implements OnModuleInit {
           }),
         ),
       ];
-      await this.runRepo.save(
-        rows.map((r) =>
-          this.runRepo.create({
-            ...r,
-            runBatchId,
-            triggeredBy,
-            triggeredByUserId,
-          }),
+      // Tier C, and the row set always mixes a bankId:null platform-total
+      // row with per-bank/per-branch rows — needs platform_scope='on' for
+      // the null-bankId row's WITH CHECK to pass (see billing-reminder
+      // .service.ts's equivalent save for the same pattern).
+      await runAsPlatform(this.dataSource, () =>
+        this.runRepo.save(
+          rows.map((r) =>
+            this.runRepo.create({
+              ...r,
+              runBatchId,
+              triggeredBy,
+              triggeredByUserId,
+            }),
+          ),
         ),
       );
 

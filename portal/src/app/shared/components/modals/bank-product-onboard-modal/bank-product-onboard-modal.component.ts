@@ -12,11 +12,13 @@ import { ButtonComponent } from '../../ui/button/button.component';
 import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 import { scrollToFirstInvalidField } from '../../../../core/utils/form-scroll.util';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
+import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
+import { enumSelectOptions } from '../../../utils/select-options.util';
 
 @Component({
   selector: 'app-bank-product-onboard-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, InputTextModule, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, InputTextModule, ButtonComponent, ModalShellComponent, SearchSelectComponent],
   templateUrl: './bank-product-onboard-modal.component.html'
 })
 export class BankProductOnboardModalComponent implements OnInit, OnDestroy {
@@ -43,6 +45,20 @@ export class BankProductOnboardModalComponent implements OnInit, OnDestroy {
     'TERM_LOAN', 'WORKING_CAPITAL', 'TRADE_FINANCE', 'SYNDICATED_LOAN', 'BILL_DISCOUNTING',
     'LOAN_AGAINST_DEPOSIT'
   ];
+
+  get loanTypeOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'DROPDOWN_VALUES.LOAN_TYPES', this.loanTypes);
+  }
+  get interestAccrualFrequencyOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY',
+      ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']);
+  }
+  get feeTypeOptions(): SearchSelectOption[] {
+    return [
+      { value: '', label: this.translate.instant('BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE') },
+      ...enumSelectOptions(this.translate, 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE', ['FLAT', 'PERCENTAGE']),
+    ];
+  }
 
   ngOnInit() {
     this.initForm();

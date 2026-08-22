@@ -2,6 +2,16 @@ import { AuditActor } from './audit-actor.model';
 
 export type BankDeploymentStatus = 'DRAFT' | 'ACTIVE';
 
+/** Whether this bank's branches must each carry their own subscription —
+ * see BranchBillingMode's doc comment on the backend (BankEntity) for the
+ * full reasoning. BANK_ONLY (default) is the original, zero-friction
+ * behavior — a branch activates immediately on creation, billing stays a
+ * bank-level-only concern. BANK_AND_BRANCH is an opt-in a Platform Owner
+ * turns on per-bank for chains that want each branch to carry its own
+ * plan/payment/deposit gate. Switching modes is NEVER retroactive — see
+ * BanksService.setBranchBillingMode() on the backend. */
+export type BranchBillingMode = 'BANK_ONLY' | 'BANK_AND_BRANCH';
+
 export interface Bank {
   id: string;
   name: string;
@@ -35,6 +45,8 @@ export interface Bank {
   // Real typed column now (was previously read off a `settings` JSONB
   // blob) — see BankEntity.deploymentStatus on the backend.
   deploymentStatus: BankDeploymentStatus;
+  // Defaults to 'BANK_ONLY' on every bank — see BranchBillingMode above.
+  branchBillingMode: BranchBillingMode;
   // Present when the backend query joins it in (findAll/findOne both do)
   // — absent only if a bank predates the subscription feature and was
   // never backfilled.
@@ -66,7 +78,7 @@ export interface BankOnboardPayload {
   timezone?: string;
   website?: string;
   // References a row in the subscription_plans catalog (SubscriptionPlan
-  // below) — NOT a fixed SILVER/GOLD/PLATINUM enum anymore, a Super Admin
+  // below) — NOT a fixed SILVER/GOLD/PLATINUM enum anymore, a Platform Owner
   // can define arbitrary plans via the Subscription Plans admin page.
   planId: string;
   billingCycle?: BillingCycle;
@@ -75,7 +87,7 @@ export interface BankOnboardPayload {
   promoCode?: string;
 }
 
-export type BillingCycle = 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
+export type BillingCycle = 'MONTHLY' | 'QUARTERLY' | 'HALF_YEARLY' | 'ANNUAL';
 
 /**
  * How a plan charges — see BillingModel's doc comment on the backend
@@ -88,7 +100,7 @@ export type BillingModel = 'TIERED' | 'PAY_AS_YOU_GO' | 'CUSTOM';
 
 /**
  * A row in the platform's subscription plan catalog (subscription_plans
- * table) — CRUD-managed by a Super Admin via the Subscription Plans admin
+ * table) — CRUD-managed by a Platform Owner via the Subscription Plans admin
  * page, not a hardcoded list. `code` is still useful for badge-color
  * fallback styling on the handful of well-known starter plans
  * (SILVER/GOLD/PLATINUM), but any plan can exist here.
@@ -150,15 +162,92 @@ export interface BankSubscription {
   // Reminder-only marker, not a real invoice due date — see
   // BankSubscriptionEntity's class comment on the backend.
   nextBillingDate: string;
+  // Set the first time an INITIAL_DEPOSIT payment is recorded (see
+  // SubscriptionPaymentEntity) and never cleared afterwards — null means
+  // the bank cannot deploy yet (BanksService.getDeployChecklist()'s
+  // SUBSCRIPTION_DEPOSIT check).
+  initialDepositCollectedAt: string | null;
   creator?: AuditActor;
   updater?: AuditActor;
   updatedAt?: string;
 }
 
+export type SubscriptionPaymentType = 'INITIAL_DEPOSIT' | 'RECURRING';
+
+/** A recorded payment/deposit for a bank's (or branch's — see `branchId`)
+ * subscription — see SubscriptionPaymentEntity's class comment on the
+ * backend for why this is a manual ledger entry, not a live
+ * payment-gateway transaction. */
+export interface SubscriptionPayment {
+  id: string;
+  bankId: string;
+  // Null = a BANK-level payment. Set = a BRANCH-level payment (against that
+  // branch's own subscription) — bankId still identifies the owning bank
+  // either way.
+  branchId?: string | null;
+  paymentType: SubscriptionPaymentType;
+  amount: number;
+  paymentDate: string;
+  referenceNumber: string | null;
+  notes: string | null;
+  creator?: AuditActor;
+  createdAt?: string;
+}
+
+/** A branch's own subscription row — the branch-level counterpart to
+ * BankSubscription, see BranchSubscriptionEntity's class comment on the
+ * backend for why it's deliberately a smaller snapshot (no usage-cap/
+ * overage fields — those stay a bank-level aggregate concern). */
+export interface BranchSubscription {
+  id: string;
+  branchId: string;
+  bankId: string;
+  planId: string;
+  plan: SubscriptionPlan;
+  billingCycle: BillingCycle;
+  basePriceMonthly: number;
+  promotionId: string | null;
+  promotionCode: string | null;
+  promotionName: string | null;
+  promotionDiscountAmount: number;
+  subscribedAt: string;
+  nextBillingDate: string;
+  initialDepositCollectedAt: string | null;
+  creator?: AuditActor;
+  updater?: AuditActor;
+  updatedAt?: string;
+}
+
+export interface BranchSubscriptionCharge {
+  base: number;
+  total: number;
+  cycleMonths: number;
+  discountAmount: number;
+  promotionCode: string | null;
+  promotionName: string | null;
+}
+
+export interface BranchSubscriptionDetail {
+  subscription: BranchSubscription;
+  charge: BranchSubscriptionCharge;
+}
+
+/** A branch's activation gate — see BranchesService.getDeployChecklist() on
+ * the backend. Always carries a STAFF item (at least one active user
+ * assigned to this branch); a SUBSCRIPTION_DEPOSIT item is added only when
+ * the parent bank opted into BranchBillingMode.BANK_AND_BRANCH. */
+export interface BranchDeployChecklist {
+  billingMode: BranchBillingMode;
+  activated: boolean;
+  isActive: boolean;
+  ready: boolean;
+  checklist: { key: string; passed: boolean; meta: Record<string, unknown> }[];
+}
+
 export type PromotionDiscountType = 'PERCENTAGE' | 'FLAT_AMOUNT';
 
 /** A row in the platform's promotions catalog (promotions table) —
- * CRUD-managed by a Super Admin via the Promotions admin page. Replaces
+ * CRUD-managed by a Platform Owner via the Promotions admin page. Replaces
  * what used to be a hardcoded 5%/15% cycle-discount constant — see
  * PromotionEntity's class comment on the backend for the full rationale
  * and the autoApply vs. code-entry distinction. */
@@ -267,8 +356,14 @@ export interface PlatformBankBillingRow {
   planName: string | null;
   planCode: string | null;
   billingCycle: BillingCycle | null;
+  // Estimate only — see BankSubscriptionService.getPlatformBillingOverview()'s
+  // class comment on the backend for why this is plan-price-derived, not
+  // actual received money.
   chargedSoFar: number;
   projectedTotal: number;
+  // REAL money — all-time sum of every recorded SubscriptionPaymentEntity
+  // for this bank. The only field here backed by an actual payment.
+  collectedToDate: number;
   usage: BankSubscriptionUsage;
 }
 
@@ -277,6 +372,19 @@ export interface PlatformBillingOverview {
   banksWithSubscription: number;
   totalChargedSoFar: number;
   totalProjectedRevenue: number;
+  // REAL money collected platform-wide, all banks, all-time.
+  totalCollected: number;
+  // Monthly Recurring Revenue run-rate (active banks' base prices only) —
+  // see getPlatformBillingOverview()'s field comment on the backend.
+  mrr: number;
   banks: PlatformBankBillingRow[];
   filteredTotal: number;
+}
+
+/** One day's real recorded-payment revenue, split by payment type — see
+ * BankSubscriptionService.getPlatformRevenueTrend() on the backend. */
+export interface PlatformRevenueTrendPoint {
+  date: string; // 'YYYY-MM-DD'
+  deposits: number;
+  recurring: number;
 }

@@ -6,7 +6,7 @@ import {
   Index,
 } from 'typeorm';
 
-export type DataAuditAction = 'CREATE' | 'UPDATE' | 'DELETE';
+export type DataAuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'READ';
 
 /**
  * Immutable audit trail for every data mutation across the system.
@@ -42,6 +42,15 @@ export class DataAuditLogEntity {
 
   @Column({ type: 'varchar', length: 20, default: '200', name: 'status_code' })
   statusCode: string;
+
+  // Set only when this row was captured because a platform-scoped caller
+  // was operating under an active SupportAccessGrant (see AuditInterceptor's
+  // grant-aware branch + support-access module) — including for ordinary
+  // GET reads, which are otherwise never audited at all. Lets a bank pull
+  // "everything the platform actually looked at" for one specific grant.
+  @Index()
+  @Column({ type: 'uuid', nullable: true, name: 'grant_id' })
+  grantId: string | null;
 
   // Immutable — no updatedAt, no soft delete
   @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })

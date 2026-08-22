@@ -1,9 +1,9 @@
 <div class="space-y-4 [&_.p-datatable-wrapper]:!bg-transparent [&_.p-datatable-thead_>_tr_>_th]:!bg-transparent [&_.p-datatable-tbody_>_tr]:!bg-transparent [&_.p-datatable-tbody_>_tr_>_td]:!bg-transparent [&_.p-datatable-thead>tr>th]:sticky [&_.p-datatable-thead>tr>th]:top-0 [&_.p-datatable-thead>tr>th]:z-[5]">
   
   <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-100 dark:border-slate-700 pb-4 pt-2">
-    <h3 class="font-semibold text-slate-900 dark:text-white" [ngClass]="currentLayout === 'compact' ? 'text-base' : 'text-lg'">
+    <h2 class="section-title">
       {{ 'BRANCH_DETAIL.CUSTOMERS.TITLE' | translate }}
-    </h3>
+    </h2>
     <div class="flex items-center gap-3">
       <ng-container *appHasPermission="['customers', 'create']">
         <app-button variant="primary" icon="pi-user-plus" [label]="'BRANCH_DETAIL.CUSTOMERS.ADD_BTN' | translate" (onClick)="openCreateModal()"></app-button>
@@ -16,7 +16,7 @@
     <div class="w-40 shrink-0">
       <app-search-select [options]="kycStatusSelectOptions" [ngModel]="kycStatus"
                           (ngModelChange)="setKycStatusFilter($event ?? '')"
-                          [placeholder]="'BRANCH_DETAIL.CUSTOMERS.TABLE.KYC_STATUS' | translate"></app-search-select>
+                          [placeholder]="'COMMON.FILTERS.ALL_KYC_STATUS' | translate"></app-search-select>
     </div>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
@@ -35,7 +35,7 @@
   </div>
 
   <div *ngIf="customerState.data.length > 0" class="flex items-center justify-end">
-    <app-record-count [loaded]="customerState.data.length" [total]="customerState.total"></app-record-count>
+    <app-record-count [loaded]="customerState.data.length" [total]="customerState.total" (refresh)="fetchCustomers()" [refreshing]="customerState.isLoading"></app-record-count>
   </div>
 
   <div #customersScrollBox class="max-h-[65vh] overflow-y-auto">

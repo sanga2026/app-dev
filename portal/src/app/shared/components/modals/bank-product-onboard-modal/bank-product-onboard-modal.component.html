@@ -29,13 +29,9 @@
             {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.CATEGORY' | translate }} <span class="text-red-500">*</span>
           </label>
           <div class="relative">
-            <select formControlName="productType" 
-              class="w-full pl-3 pr-8 py-2.5 text-sm rounded-xl border bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-white appearance-none outline-none focus:ring-2 focus:ring-blue-500/20" 
-              [ngClass]="isFieldInvalid('productType') ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'">
-              <option value="" disabled selected>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.CATEGORY_PLACEHOLDER' | translate }}</option>
-              <option *ngFor="let type of loanTypes" [value]="type">{{ 'DROPDOWN_VALUES.LOAN_TYPES.' + type | translate }}</option>
-            </select>
-            <i class="pi pi-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 pointer-events-none"></i>
+            <app-search-select formControlName="productType" [options]="loanTypeOptions"
+              placeholder="BANK_DETAIL.PRODUCTS.LOAN_MODAL.CATEGORY_PLACEHOLDER"
+              [class.border-red-500]="isFieldInvalid('productType')"></app-search-select>
           </div>
           <small *ngIf="isFieldInvalid('productType')" class="block text-red-500 text-[10px] font-semibold mt-1">
             {{ errorMsg('productType', 'Category') }}
@@ -124,15 +120,7 @@
           {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.INTEREST_ACCRUAL_FREQUENCY' | translate }} <span class="text-red-500">*</span>
         </label>
         <div class="relative">
-          <select formControlName="interestAccrualFrequency"
-            class="w-full pl-3 pr-8 py-2.5 text-sm rounded-xl border bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-white appearance-none outline-none focus:ring-2 focus:ring-blue-500/20 border-slate-200 dark:border-slate-700">
-            <option value="DAILY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.DAILY' | translate }}</option>
-            <option value="WEEKLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.WEEKLY' | translate }}</option>
-            <option value="MONTHLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.MONTHLY' | translate }}</option>
-            <option value="QUARTERLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.QUARTERLY' | translate }}</option>
-            <option value="HALF_YEARLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.HALF_YEARLY' | translate }}</option>
-            <option value="YEARLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.YEARLY' | translate }}</option>
-          </select>
+          <app-search-select formControlName="interestAccrualFrequency" [options]="interestAccrualFrequencyOptions"></app-search-select>
           <i class="pi pi-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 pointer-events-none"></i>
         </div>
         <small class="block text-slate-400 text-[10px] mt-1">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY_HINT' | translate }}</small>
@@ -144,12 +132,7 @@
             {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }} <span class="text-slate-400 font-normal text-[10px]">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
           </label>
           <div class="flex w-full gap-2">
-            <select formControlName="processingFeeType"
-              class="w-28 shrink-0 px-2 py-2.5 text-sm rounded-xl border bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/20 border-slate-200 dark:border-slate-700">
-              <option value="">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE' | translate }}</option>
-              <option value="FLAT">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.FLAT' | translate }}</option>
-              <option value="PERCENTAGE">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.PERCENTAGE' | translate }}</option>
-            </select>
+            <app-search-select formControlName="processingFeeType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
             <input type="number" formControlName="processingFeeValue" placeholder="0"
               class="flex-1 w-full px-3 py-2.5 text-sm font-mono rounded-xl border bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/20 border-slate-200 dark:border-slate-700" />
           </div>
@@ -160,12 +143,7 @@
             {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }} <span class="text-slate-400 font-normal text-[10px]">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
           </label>
           <div class="flex w-full gap-2">
-            <select formControlName="shareCreditType"
-              class="w-28 shrink-0 px-2 py-2.5 text-sm rounded-xl border bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/20 border-slate-200 dark:border-slate-700">
-              <option value="">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE' | translate }}</option>
-              <option value="FLAT">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.FLAT' | translate }}</option>
-              <option value="PERCENTAGE">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.PERCENTAGE' | translate }}</option>
-            </select>
+            <app-search-select formControlName="shareCreditType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
             <input type="number" formControlName="shareCreditValue" placeholder="0"
               class="flex-1 w-full px-3 py-2.5 text-sm font-mono rounded-xl border bg-slate-50 dark:bg-slate-900/50 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/20 border-slate-200 dark:border-slate-700" />
           </div>

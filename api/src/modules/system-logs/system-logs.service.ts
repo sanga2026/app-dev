@@ -1,13 +1,13 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SystemLogEntity } from './entities/system-log.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope, ScopeLevel } from '../../common/utils/tenant-scope.util';
+import {
+  CodedNotFoundException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 
 export interface SystemLogFilters {
   severity?: string;
@@ -70,7 +70,7 @@ export class SystemLogsService {
   ): void {
     if (!value) return;
     if (Number.isNaN(new Date(value).getTime())) {
-      throw new BadRequestException(`${fieldName} must be a valid date.`);
+      throw new CodedBadRequestException('SYSTEM_LOGS.INVALID_DATE', `${fieldName} must be a valid date.`, { fieldName });
     }
   }
 
@@ -129,7 +129,7 @@ export class SystemLogsService {
       where: { id },
       relations: ['actor', 'resolver'],
     });
-    if (!log) throw new NotFoundException('Log entry not found.');
+    if (!log) throw new CodedNotFoundException('SYSTEM_LOGS.ENTRY_NOT_FOUND', 'Log entry not found.');
     this.assertVisible(log, user);
     return log;
   }
@@ -140,7 +140,7 @@ export class SystemLogsService {
     resolutionNotes?: string,
   ): Promise<SystemLogEntity> {
     const log = await this.repo.findOne({ where: { id } });
-    if (!log) throw new NotFoundException('Log entry not found.');
+    if (!log) throw new CodedNotFoundException('SYSTEM_LOGS.ENTRY_NOT_FOUND', 'Log entry not found.');
     this.assertVisible(log, user);
     log.resolved = true;
     log.resolvedBy = user.id;
@@ -155,13 +155,13 @@ export class SystemLogsService {
     if (TenantScope.isPlatformUser(user)) return;
     if (log.bankId === null) return; // platform-wide/global event
     if (log.bankId !== user.bankId)
-      throw new NotFoundException('Log entry not found.');
+      throw new CodedNotFoundException('SYSTEM_LOGS.ENTRY_NOT_FOUND', 'Log entry not found.');
     if (
       user.branchId &&
       log.branchId !== null &&
       log.branchId !== user.branchId
     ) {
-      throw new NotFoundException('Log entry not found.');
+      throw new CodedNotFoundException('SYSTEM_LOGS.ENTRY_NOT_FOUND', 'Log entry not found.');
     }
   }
 }

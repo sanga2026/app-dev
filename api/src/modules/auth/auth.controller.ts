@@ -9,13 +9,14 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
-  UnauthorizedException,
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { CodedUnauthorizedException } from '../../common/utils/coded-exception.util';
 import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { SetInitialPasswordDto } from './dto/set-initial-password.dto';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -34,7 +35,8 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(@Body() loginDto: LoginDto, @Req() req: Request) {
     if (!loginDto.identifier || !loginDto.password) {
-      throw new UnauthorizedException(
+      throw new CodedUnauthorizedException(
+        'AUTH.IDENTIFIER_AND_PASSWORD_REQUIRED',
         'Email/Username and password are required.',
       );
     }
@@ -49,6 +51,18 @@ export class AuthController {
       );
       throw error;
     }
+  }
+
+  // Public by design — the token itself is the proof of identity, the same
+  // way a password-reset link works anywhere else. Completes the invite
+  // link UsersService.createUser()'s passwordless branch sends; rate
+  // limited the same as login since it's an unauthenticated endpoint
+  // accepting a bearer-style secret.
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Post('set-initial-password')
+  @HttpCode(HttpStatus.OK)
+  async setInitialPassword(@Body() dto: SetInitialPasswordDto) {
+    return await this.authService.setInitialPassword(dto);
   }
 
   // Polled by the requesting device while it waits for the already-logged-in

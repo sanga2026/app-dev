@@ -28,7 +28,7 @@ export interface CustomFieldOption {
 @Entity('custom_field_definitions')
 @Unique('UQ_CUSTOM_FIELD_TENANT_KEY', ['bankId', 'entityType', 'fieldKey'])
 export class CustomFieldDefinitionEntity extends BaseBankingEntity {
-  // NULL = platform-wide template (Super Admin). UUID = bank-specific field.
+  // NULL = platform-wide template (Platform Owner). UUID = bank-specific field.
   @Index()
   @Column({ type: 'uuid', nullable: true })
   bankId: string | null;

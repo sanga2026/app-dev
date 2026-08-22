@@ -1,0 +1,295 @@
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
+
+  <!-- Page header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div>
+      <h1 class="page-title">{{ 'SYSTEM_MESSAGES.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5 max-w-2xl">{{ 'SYSTEM_MESSAGES.SUBTITLE' | translate }}</p>
+    </div>
+    <ng-container *appHasPermission="['messages', 'create']">
+      <app-button [label]="'SYSTEM_MESSAGES.ADD_BUTTON' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="openCreateDialog()"></app-button>
+    </ng-container>
+  </div>
+
+  <!-- Filters + search — compact single row (no bank/branch scope here to split onto a second row). -->
+  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
+    <div class="w-48 shrink-0">
+      <app-search-select [options]="categorySelectOptions" [ngModel]="categoryFilter"
+                          (ngModelChange)="setCategoryFilter($event ?? '')"
+                          [placeholder]="'SYSTEM_MESSAGES.ALL_CATEGORIES' | translate"></app-search-select>
+    </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+
+    <div class="relative w-full sm:w-64 sm:ml-auto">
+      <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+      <input type="text" (input)="onSearch($event)" [value]="searchQuery"
+             [placeholder]="'SYSTEM_MESSAGES.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important" class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+    </div>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading()" [lines]="6" class="animate-fade-in-up"></app-loading-skeleton>
+
+  <div *ngIf="!loading()" class="card overflow-x-auto animate-fade-in-up">
+    <div *ngIf="messages().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="(messages() | slice:0:visibleCount).length" [total]="messages().length" (refresh)="load()" [refreshing]="loading()"></app-record-count>
+    </div>
+    <div #systemMessagesScrollBox class="max-h-[65vh] overflow-y-auto">
+    <table class="w-full data-table">
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
+        <tr>
+          <th>{{ 'SYSTEM_MESSAGES.COL_CODE' | translate }}</th>
+          <th>{{ 'SYSTEM_MESSAGES.COL_CATEGORY' | translate }}</th>
+          <th>{{ 'SYSTEM_MESSAGES.COL_TEXT' | translate }}</th>
+          <th>{{ 'SYSTEM_MESSAGES.COL_STATUS' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="messages().length === 0">
+          <td colspan="4" class="py-16 text-center">
+            <i class="pi pi-comments text-3xl text-slate-300 block mb-3"></i>
+            <p class="font-semibold text-slate-500">{{ 'SYSTEM_MESSAGES.EMPTY' | translate }}</p>
+          </td>
+        </tr>
+        <tr *ngFor="let m of messages() | slice:0:visibleCount" (click)="openManageDialog(m)"
+            class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group">
+          <td>
+            <span class="font-mono font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ messageNumberLabel(m) }}</span>
+            <p class="text-[10px] text-slate-400 font-mono mt-0.5">{{ m.code }}</p>
+            <i *ngIf="m.isSystem" class="pi pi-lock text-slate-400 text-[10px] ml-1.5 cursor-help" [title]="'SYSTEM_MESSAGES.PROTECTED_HINT' | translate"></i>
+          </td>
+          <td><span class="badge badge-blue text-[10px]">{{ m.category }}</span></td>
+          <td class="max-w-md">
+            <p class="text-sm text-slate-700 dark:text-slate-300 truncate" [title]="defaultText(m)">{{ defaultText(m) }}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">{{ 'SYSTEM_MESSAGES.LANGUAGE_COUNT' | translate: { count: (m.texts | keyvalue)?.length ?? 0 } }}</p>
+          </td>
+          <td (click)="$event.stopPropagation()">
+            <div class="flex items-center gap-2.5">
+              <ng-container *appHasPermission="['messages', 'update']">
+                <button type="button" (click)="toggleStatus(m, $event)" [disabled]="m.isUpdating"
+                        class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-60"
+                        [class.bg-green-500]="m.isActive" [class.dark:bg-green-600]="m.isActive"
+                        [class.bg-slate-300]="!m.isActive" [class.dark:bg-slate-700]="!m.isActive">
+                  <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow flex items-center justify-center transition-transform duration-200"
+                        [class.translate-x-4]="m.isActive" [class.translate-x-0]="!m.isActive">
+                    <i *ngIf="m.isUpdating" class="pi pi-spin pi-spinner text-[8px] text-primary-600"></i>
+                  </span>
+                </button>
+              </ng-container>
+              <span class="text-[10px] font-bold uppercase tracking-widest w-16"
+                    [class.text-green-600]="m.isActive" [class.dark:text-green-400]="m.isActive"
+                    [class.text-slate-400]="!m.isActive">
+                {{ (m.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+              </span>
+              <div class="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <ng-container *appHasPermission="['messages', 'delete']">
+                  <app-button icon="pi-trash" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.DELETE' | translate"
+                              [disabled]="m.isSystem"
+                              [title]="m.isSystem ? ('SYSTEM_MESSAGES.PROTECTED_HINT' | translate) : ''"
+                              customClass="!text-slate-400 hover:!text-red-500 hover:!bg-red-50 dark:hover:!bg-red-900/20"
+                              (onClick)="confirmDelete(m)"></app-button>
+                </ng-container>
+                <i class="pi pi-chevron-right text-slate-300 dark:text-slate-600 text-xs"></i>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="hasMoreVisible" appInfiniteScroll [appInfiniteScrollRoot]="systemMessagesScrollBox" (scrolled)="loadMoreVisible()"
+         class="min-h-[24px]"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Create Message Modal — minimal: code + category + the default language's
+     text + an optional internal note. Every other language's text is added
+     afterward from the Manage modal (same reasoning as Reference Data). -->
+<app-modal-shell [visible]="showCreateDialog" (visibleChange)="showCreateDialog = $event" size="sm" contentClass="!p-0">
+  <div *ngIf="showCreateDialog && createForm"
+       class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
+
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
+          <i class="pi pi-plus text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ 'SYSTEM_MESSAGES.DIALOG_CREATE_TITLE' | translate }}</h3>
+      </div>
+      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="showCreateDialog = false"></app-button>
+    </div>
+
+    <form [formGroup]="createForm" (ngSubmit)="saveCreate()" class="p-6 space-y-4">
+      <div class="form-group !mb-0">
+        <label>{{ 'SYSTEM_MESSAGES.FIELD_CODE' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" formControlName="code" placeholder="SUPPORT_ACCESS.SOME_ERROR" style="text-transform:uppercase"
+               [class.border-red-400]="isInvalid(createForm, 'code')" />
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'SYSTEM_MESSAGES.FIELD_CODE_HINT' | translate }}</p>
+        <p *ngIf="isInvalid(createForm, 'code')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'code', ('SYSTEM_MESSAGES.FIELD_CODE' | translate)) }}</p>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'SYSTEM_MESSAGES.FIELD_CATEGORY' | translate }} <span class="text-red-500">*</span></label>
+        <app-search-select [options]="createCategoryOptions" formControlName="category"
+                            [placeholder]="'SYSTEM_MESSAGES.FIELD_CATEGORY_PLACEHOLDER' | translate"></app-search-select>
+        <p *ngIf="isInvalid(createForm, 'category')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'category', ('SYSTEM_MESSAGES.FIELD_CATEGORY' | translate)) }}</p>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'SYSTEM_MESSAGES.FIELD_TEXT' | translate }} <span class="text-red-500">*</span></label>
+        <textarea formControlName="text" rows="3" [class.border-red-400]="isInvalid(createForm, 'text')"></textarea>
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'SYSTEM_MESSAGES.FIELD_TEXT_HINT' | translate }}</p>
+        <p *ngIf="isInvalid(createForm, 'text')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'text', ('SYSTEM_MESSAGES.FIELD_TEXT' | translate)) }}</p>
+      </div>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'SYSTEM_MESSAGES.FIELD_DESCRIPTION' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+        <textarea formControlName="description" rows="2"></textarea>
+      </div>
+
+      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 -mx-6 px-6 pb-1 mt-2">
+        <app-button type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showCreateDialog = false"></app-button>
+        <app-button type="submit" [label]="(saving() ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check" variant="primary"
+                    [loading]="saving()" [disabled]="saving() || createForm.invalid"></app-button>
+      </div>
+    </form>
+  </div>
+</app-modal-shell>
+
+<!-- Manage Message Modal — opened by clicking a row: category/description,
+     plus a real list of this message's language texts (add/edit/remove one
+     at a time), same pattern as Reference Data's identical modal. -->
+<app-modal-shell [visible]="showManageDialog" (visibleChange)="showManageDialog = $event" (dismissed)="closeManageDialog()" size="lg" contentClass="!p-0">
+  <div *ngIf="showManageDialog && managingMessage as m"
+       class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden flex flex-col"
+       style="max-height:80vh">
+
+    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+          <i class="pi pi-comments text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
+            <span class="font-mono truncate">{{ messageNumberLabel(m) }}</span>
+            <i *ngIf="m.isSystem" class="pi pi-lock text-slate-400 text-xs cursor-help" [title]="'SYSTEM_MESSAGES.PROTECTED_HINT' | translate"></i>
+          </h3>
+          <p class="text-xs text-slate-400 font-mono">{{ m.code }}</p>
+        </div>
+      </div>
+      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" customClass="shrink-0" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeManageDialog()"></app-button>
+    </div>
+
+    <div class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-5">
+
+      <!-- Category + internal note -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+        <div class="form-group !mb-0">
+          <label>{{ 'SYSTEM_MESSAGES.FIELD_CATEGORY' | translate }}</label>
+          <app-search-select [options]="createCategoryOptions" [ngModel]="managingCategory" (ngModelChange)="managingCategory = $event ?? ''"
+                              [ngModelOptions]="{standalone:true}"
+                              [placeholder]="'SYSTEM_MESSAGES.FIELD_CATEGORY_PLACEHOLDER' | translate"></app-search-select>
+        </div>
+        <app-button [label]="'COMMON.SAVE' | translate" icon="pi-check" variant="secondary" customClass="shrink-0"
+                    [loading]="savingMeta()" [disabled]="savingMeta() || (managingCategory === m.category && managingDescription === (m.description ?? ''))"
+                    (onClick)="saveMeta()"></app-button>
+      </div>
+      <div class="form-group !mb-0">
+        <label>{{ 'SYSTEM_MESSAGES.FIELD_DESCRIPTION' | translate }}</label>
+        <textarea rows="2" [(ngModel)]="managingDescription" [ngModelOptions]="{standalone:true}"></textarea>
+      </div>
+
+      <!-- Language texts -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <p class="field-label">{{ 'SYSTEM_MESSAGES.LANGUAGE_TEXTS_TITLE' | translate }}</p>
+          <ng-container *appHasPermission="['messages', 'update']">
+            <button type="button" (click)="openAddLangForm()" [disabled]="availableLanguagesToAdd().length === 0"
+                    class="text-xs font-bold text-primary-600 hover:text-primary-700 dark:text-primary-400 disabled:opacity-40 disabled:hover:text-primary-600 flex items-center gap-1">
+              <i class="pi pi-plus text-[10px]"></i> {{ 'SYSTEM_MESSAGES.ADD_LANGUAGE_BUTTON' | translate }}
+            </button>
+          </ng-container>
+        </div>
+        <p *ngIf="availableLanguagesToAdd().length === 0" class="text-[11px] text-slate-400 mb-2">
+          {{ 'SYSTEM_MESSAGES.ALL_LANGUAGES_ADDED' | translate }}
+        </p>
+
+        <!-- Add/Edit sub-form -->
+        <div *ngIf="showLangForm" class="rounded-xl border border-primary-200 dark:border-primary-800/50 bg-primary-50/50 dark:bg-primary-900/10 p-3 mb-3 space-y-3 animate-fade-in-up">
+          <div class="grid grid-cols-1 gap-3">
+            <div class="form-group !mb-0">
+              <label>{{ 'SYSTEM_MESSAGES.FIELD_LANGUAGE' | translate }}</label>
+              <app-search-select [(ngModel)]="langFormCode" [ngModelOptions]="{standalone:true}" [disabled]="langFormMode === 'edit'"
+                      [options]="langFormCodeOptions"></app-search-select>
+            </div>
+            <div class="form-group !mb-0">
+              <label>{{ 'SYSTEM_MESSAGES.FIELD_TEXT' | translate }} <span class="text-red-500">*</span></label>
+              <textarea rows="2" [(ngModel)]="langFormText" [ngModelOptions]="{standalone:true}"></textarea>
+              <p class="text-[11px] text-slate-400 mt-1">{{ 'SYSTEM_MESSAGES.FIELD_TEXT_HINT' | translate }}</p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" size="sm" (onClick)="cancelLangForm()"></app-button>
+            <app-button [label]="(langFormMode === 'add' ? 'SYSTEM_MESSAGES.ADD_LANGUAGE_BUTTON' : 'COMMON.SAVE') | translate" icon="pi-check"
+                        variant="primary" size="sm" [loading]="savingText()" [disabled]="savingText() || !langFormText.trim()" (onClick)="saveLangForm()"></app-button>
+          </div>
+        </div>
+
+        <!-- Existing language texts -->
+        <div class="space-y-2">
+          <div *ngFor="let row of languageRows()"
+               class="flex items-start gap-3 p-3 rounded-xl border border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 transition-colors">
+            <div class="w-16 shrink-0 pt-0.5">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ row.code }}</span>
+              <span *ngIf="row.isDefault" class="block text-[9px] font-bold text-primary-500 uppercase tracking-widest">{{ 'SYSTEM_MESSAGES.DEFAULT_LANGUAGE_BADGE' | translate }}</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white whitespace-pre-wrap">{{ row.text }}</p>
+              <p class="text-[10px] text-slate-400 mt-0.5">{{ row.name }} <span *ngIf="row.nativeName">({{ row.nativeName }})</span></p>
+            </div>
+            <ng-container *appHasPermission="['messages', 'update']">
+              <app-button icon="pi-pencil" [iconOnly]="true" variant="ghost" size="sm" customClass="shrink-0"
+                          [ariaLabel]="'COMMON.EDIT' | translate" label="" (onClick)="openEditLangForm(row)"></app-button>
+            </ng-container>
+            <ng-container *appHasPermission="['messages', 'update']">
+              <app-button icon="pi-trash" [iconOnly]="true" variant="ghost" size="sm" customClass="shrink-0 hover:!text-red-500" [disabled]="row.isDefault"
+                          [ariaLabel]="(row.isDefault ? 'SYSTEM_MESSAGES.CANNOT_REMOVE_DEFAULT' : 'COMMON.DELETE') | translate" label="" (onClick)="confirmDeleteLanguage(row)"></app-button>
+            </ng-container>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+      <app-button [label]="'COMMON.CLOSE' | translate" variant="secondary" (onClick)="closeManageDialog()"></app-button>
+    </div>
+  </div>
+</app-modal-shell>
+
+<!-- Remove-one-language confirmation -->
+<app-confirm-modal
+  [(visible)]="showDeleteLanguageModal"
+  [isProcessing]="deleting()"
+  [title]="'SYSTEM_MESSAGES.DELETE_LANGUAGE_TITLE' | translate"
+  [confirmText]="'COMMON.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
+  (confirm)="executeDeleteLanguage()">
+  {{ 'SYSTEM_MESSAGES.DELETE_LANGUAGE_BODY' | translate: { language: deletingLangLabel, code: managingMessage?.code } }}
+</app-confirm-modal>
+
+<!-- Delete entire message confirmation -->
+<app-confirm-modal
+  [(visible)]="showDeleteModal"
+  [isProcessing]="deleting()"
+  [title]="'SYSTEM_MESSAGES.DELETE_TITLE' | translate"
+  [confirmText]="'COMMON.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
+  (confirm)="executeDelete()">
+  {{ 'SYSTEM_MESSAGES.DELETE_BODY' | translate: { code: deletingItem?.code } }}
+</app-confirm-modal>

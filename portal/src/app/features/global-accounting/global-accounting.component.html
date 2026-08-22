@@ -1,8 +1,10 @@
 <div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up"
+       [class.pb-4]="isEmbedded" [class.border-b]="isEmbedded" [class.border-slate-100]="isEmbedded" [class.dark:border-slate-800]="isEmbedded">
     <div>
-      <h1 class="page-title">{{ 'NAV.ACCOUNTING' | translate }}</h1>
+      <h1 *ngIf="!isEmbedded" class="page-title">{{ 'NAV.ACCOUNTING' | translate }}</h1>
+      <h2 *ngIf="isEmbedded" class="section-title">{{ 'NAV.ACCOUNTING' | translate }}</h2>
       <p class="text-sm text-slate-400 mt-0.5">
         {{ (isPlatformViewer ? 'GLOBAL_ACCOUNTING.SUBTITLE_PLATFORM' : (isBranchScoped ? 'GLOBAL_ACCOUNTING.SUBTITLE_BRANCH' : 'GLOBAL_ACCOUNTING.SUBTITLE_BANK')) | translate }}
       </p>
@@ -27,57 +29,77 @@
     </button>
   </div>
 
-  <!-- Filters + search — compact search-selects left, search flush right. -->
-  <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
-    <!-- Transaction type — Credit/Debit. -->
-    <div *ngIf="tab === 'TRANSACTIONS'" class="w-44 shrink-0">
-      <app-search-select [options]="txnTypeSelectOptions" [ngModel]="txnType"
-                          (ngModelChange)="setTxnTypeFilter($event ?? '')"
-                          [placeholder]="'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate"></app-search-select>
+  <!-- Filters + search. A branch-scoped viewer has no bank/branch picker at
+       all (they're always their own branch), so a second row for just
+       download+search would waste vertical space (reported live for the
+       equivalent Manage Loans layout) — they join the pill row instead. A
+       platform/bank viewer keeps the original two-row split: search stays
+       on its OWN row so it's reliably flush right regardless of how many
+       pills wrap on the top row. -->
+  <div class="card p-4 space-y-3 animate-fade-in-up">
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Transaction type — Credit/Debit. -->
+      <div *ngIf="tab === 'TRANSACTIONS'" class="w-44 shrink-0">
+        <app-search-select [options]="txnTypeSelectOptions" [ngModel]="txnType"
+                            (ngModelChange)="setTxnTypeFilter($event ?? '')"
+                            [placeholder]="'GLOBAL_ACCOUNTING.TYPE_FILTER_LABEL' | translate"></app-search-select>
+      </div>
+      <app-date-range-filter *ngIf="tab === 'TRANSACTIONS'" [dateFrom]="dateFrom" [dateTo]="dateTo"
+                              (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
+      <!-- Account type — the bank's own CONFIGURED products (account-products
+           module), not a hardcoded enum list: two banks can offer completely
+           different product line-ups, and this filter should only ever offer
+           types that actually exist to pick from. Also what an Account Mix
+           chart slice click-through lands on (via the accountType query
+           param). Re-fetched whenever the bank filter changes. -->
+      <div *ngIf="tab === 'ACCOUNTS' && accountTypeOptions.length > 0" class="w-44 shrink-0">
+        <app-search-select [options]="accountTypeSelectOptions" [ngModel]="accountType"
+                            (ngModelChange)="onAccountTypeChange($event ?? '')"
+                            [placeholder]="'GLOBAL_ACCOUNTING.ALL_TYPES' | translate"></app-search-select>
+      </div>
+      <!-- Account status — fixed system enum (unlike accountType, every bank
+           shares the identical set of account lifecycle statuses). -->
+      <div *ngIf="tab === 'ACCOUNTS'" class="w-44 shrink-0">
+        <app-search-select [options]="accountStatusSelectOptions" [ngModel]="accountStatus"
+                            (ngModelChange)="onAccountStatusChange($event ?? '')"
+                            [placeholder]="'GLOBAL_ACCOUNTING.ALL_STATUSES' | translate"></app-search-select>
+      </div>
+      <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+              class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                     hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+      </button>
+      <ng-container *ngIf="isBranchScoped" [ngTemplateOutlet]="downloadAndSearch"></ng-container>
     </div>
-    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
-                      (selectedBankIdChange)="onBankFilterChange($event)"
-                      [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
-    <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                        (selectedBranchIdChange)="onBranchFilterChange($event)"
-                        [placeholder]="'GLOBAL_ACCOUNTING.ALL_BRANCHES_PLACEHOLDER' | translate"></app-branch-filter>
-    <app-date-range-filter *ngIf="tab === 'TRANSACTIONS'" [dateFrom]="dateFrom" [dateTo]="dateTo"
-                            (rangeChange)="onDateRangeChange($event)"></app-date-range-filter>
-    <!-- Account type — the bank's own CONFIGURED products (account-products
-         module), not a hardcoded enum list: two banks can offer completely
-         different product line-ups, and this filter should only ever offer
-         types that actually exist to pick from. Also what an Account Mix
-         chart slice click-through lands on (via the accountType query
-         param). Re-fetched whenever the bank filter changes. -->
-    <div *ngIf="tab === 'ACCOUNTS' && accountTypeOptions.length > 0" class="w-44 shrink-0">
-      <app-search-select [options]="accountTypeSelectOptions" [ngModel]="accountType"
-                          (ngModelChange)="onAccountTypeChange($event ?? '')"
-                          [placeholder]="'GLOBAL_ACCOUNTING.ALL_TYPES' | translate"></app-search-select>
-    </div>
-    <!-- Account status — fixed system enum (unlike accountType, every bank
-         shares the identical set of account lifecycle statuses). -->
-    <div *ngIf="tab === 'ACCOUNTS'" class="w-44 shrink-0">
-      <app-search-select [options]="accountStatusSelectOptions" [ngModel]="accountStatus"
-                          (ngModelChange)="onAccountStatusChange($event ?? '')"
-                          [placeholder]="'GLOBAL_ACCOUNTING.ALL_STATUSES' | translate"></app-search-select>
-    </div>
-    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
-            class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
-                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
-      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
-    </button>
-    <app-report-download-menu *ngIf="tab === 'TRANSACTIONS'" csvUrl="/transactions/export" [getParams]="buildExportParams" filenamePrefix="transactions"></app-report-download-menu>
 
-    <div class="relative w-full sm:w-64 sm:ml-auto">
-      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
-      <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
-             [placeholder]="(tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.SEARCH_ACCOUNTS' : 'GLOBAL_ACCOUNTING.SEARCH_TRANSACTIONS') | translate"
-             style="padding-left: 2.5rem !important"
-             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
-                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
-                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+    <!-- Bank/branch scope on the left, download + search pinned flush right
+         via ml-auto — on their own row, so search is always the rightmost
+         element regardless of the top row's wrap state. -->
+    <div *ngIf="!isBranchScoped" class="flex items-center gap-2 flex-wrap">
+      <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+                        (selectedBankIdChange)="onBankFilterChange($event)"
+                        [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+      <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                          (selectedBranchIdChange)="onBranchFilterChange($event)"
+                          [placeholder]="'GLOBAL_ACCOUNTING.ALL_BRANCHES_PLACEHOLDER' | translate"></app-branch-filter>
+      <ng-container [ngTemplateOutlet]="downloadAndSearch"></ng-container>
     </div>
   </div>
+
+  <ng-template #downloadAndSearch>
+    <div class="flex items-center gap-2 ml-auto">
+      <app-report-download-menu *ngIf="tab === 'TRANSACTIONS'" csvUrl="/transactions/export" [getParams]="buildExportParams" filenamePrefix="transactions"></app-report-download-menu>
+      <div class="relative w-full sm:w-64">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+        <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"
+               [placeholder]="(tab === 'ACCOUNTS' ? 'GLOBAL_ACCOUNTING.SEARCH_ACCOUNTS' : 'GLOBAL_ACCOUNTING.SEARCH_TRANSACTIONS') | translate"
+               style="padding-left: 2.5rem !important"
+               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+      </div>
+    </div>
+  </ng-template>
 
   <app-loading-skeleton *ngIf="state.isLoading && state.data.length === 0" [lines]="6"></app-loading-skeleton>
 
@@ -90,7 +112,7 @@
   <!-- Accounts table -->
   <div *ngIf="state.data.length > 0 && tab === 'ACCOUNTS'" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
+      <app-record-count [loaded]="state.data.length" [total]="state.total" (refresh)="fetch(false)" [refreshing]="state.isLoading"></app-record-count>
     </div>
     <div #accountsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
@@ -99,7 +121,13 @@
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
           <th *ngIf="isPlatformViewer">{{ 'GLOBAL_LOANS.TABLE.BANK' | translate }}</th>
-          <th>{{ 'GLOBAL_LOANS.TABLE.BRANCH' | translate }}</th>
+          <!-- A branch-scoped viewer's own branch is fixed — every row would
+               read the same, so the Branch column adds nothing there. Show
+               the account's opened date instead, otherwise not visible
+               anywhere on this list (same reasoning as Manage Loans'
+               interest-rate swap for the identical case). -->
+          <th *ngIf="!isBranchScoped">{{ 'GLOBAL_LOANS.TABLE.BRANCH' | translate }}</th>
+          <th *ngIf="isBranchScoped">{{ 'GLOBAL_ACCOUNTING.TABLE.OPENED' | translate }}</th>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.TYPE' | translate }}</th>
           <th class="text-right">{{ 'GLOBAL_ACCOUNTING.TABLE.BALANCE' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.STATUS' | translate }}</th>
@@ -116,7 +144,8 @@
             <p class="text-[10px] text-slate-400 font-mono">{{ acc.customer?.customerNumber }}</p>
           </td>
           <td *ngIf="isPlatformViewer"><span class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ acc.bank?.name || '—' }}</span></td>
-          <td><span class="text-xs text-slate-500">{{ acc.branch?.name || '—' }}</span></td>
+          <td *ngIf="!isBranchScoped"><span class="text-xs text-slate-500">{{ acc.branch?.name || '—' }}</span></td>
+          <td *ngIf="isBranchScoped"><span class="text-xs text-slate-500">{{ acc.openedAt ? (acc.openedAt | date:'dd MMM yyyy') : '—' }}</span></td>
           <td><span class="badge badge-blue text-[10px]">{{ accountTypeLabel(acc.accountType) }}</span></td>
           <td class="text-right">
             <p class="text-sm font-bold font-mono text-slate-900 dark:text-white">₹{{ acc.availableBalance | number:'1.2-2' }}</p>
@@ -142,7 +171,7 @@
   <!-- Transactions table -->
   <div *ngIf="state.data.length > 0 && tab === 'TRANSACTIONS'" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
+      <app-record-count [loaded]="state.data.length" [total]="state.total" (refresh)="fetch(false)" [refreshing]="state.isLoading"></app-record-count>
     </div>
     <div #txnsScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">

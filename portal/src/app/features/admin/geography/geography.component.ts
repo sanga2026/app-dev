@@ -98,6 +98,16 @@ export class GeographyComponent implements OnInit, OnDestroy {
     return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
   }
 
+  get countryFilterOptions(): SearchSelectOption[] {
+    return this.allCountries().map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
+  }
+  get stateFilterOptions(): SearchSelectOption[] {
+    return this.states().map((s) => ({ value: s.id, label: s.name }));
+  }
+  get townFilterOptions(): SearchSelectOption[] {
+    return this.towns().map((t) => ({ value: t.id, label: t.name }));
+  }
+
   // Forms per entity
   countryForm = this.fb.group({
     code: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(2)]],
@@ -169,6 +179,16 @@ export class GeographyComponent implements OnInit, OnDestroy {
     if (this.allCountries().length === 0) this.loadAllCountries();
     if (tab === 'countries') this.loadCountries();
     this.cdr.detectChanges();
+  }
+
+  /** Manual-refresh entry point for the record-count icon — re-runs
+   * whichever fetch actually backs the currently active tab's list, same
+   * dispatch already used after save/delete elsewhere in this component. */
+  refreshActiveTab() {
+    if (this.activeTab === 'countries')    this.loadCountries();
+    else if (this.activeTab === 'states')  this.onCountryChange();
+    else if (this.activeTab === 'towns')   this.onStateChange();
+    else                                    this.loadVillages();
   }
 
   loadAllCountries() {

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { CodedBadRequestException } from './coded-exception.util';
 
 /**
  * Shared "how often does this scheduled job fire" parameter — used
@@ -61,8 +61,10 @@ export function assertValidFrequency(
   frequency: string,
 ): asserts frequency is JobFrequency {
   if (!VALID_FREQUENCIES.has(frequency as JobFrequency)) {
-    throw new BadRequestException(
+    throw new CodedBadRequestException(
+      'SYSTEM_JOBS.FREQUENCY_INVALID',
       `frequency must be one of: ${JOB_FREQUENCY_OPTIONS.map((o) => o.value).join(', ')}.`,
+      { options: JOB_FREQUENCY_OPTIONS.map((o) => o.value).join(', ') },
     );
   }
 }

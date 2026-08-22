@@ -1,16 +1,17 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  ForbiddenException,
-  Injectable,
-  Logger,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { REQUIRE_PERMISSIONS_KEY } from '../../../common/decorators/require-permissions.decorator';
 import { SKIP_PERMISSION_CHECK_KEY } from '../../../common/decorators/skip-permission-check.decorator';
 import { PermissionAction } from '../entities/role.entity';
 import { SystemLoggingService } from '../../system-logs/system-logging.service';
+import {
+  GUARD_BLOCKED_RESOURCES,
+  resolveResourceFromPath,
+} from '../../../common/constants/platform-restricted-resources.const';
+import {
+  CodedUnauthorizedException,
+  CodedForbiddenException,
+} from '../../../common/utils/coded-exception.util';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -59,7 +60,8 @@ export class PermissionsGuard implements CanActivate {
     const user = request.user;
 
     if (!user) {
-      throw new UnauthorizedException(
+      throw new CodedUnauthorizedException(
+        'AUTH.REQUIRED_FOR_PERMISSIONS',
         'Authentication required to verify permissions.',
       );
     }
@@ -100,7 +102,8 @@ export class PermissionsGuard implements CanActivate {
         `${user.email} was denied access: no populated permissions object on their role.`,
         'PermissionsGuard.canActivate',
       );
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'PERMISSIONS.MISSING_PERMISSIONS_OBJECT',
         'Access Denied: Your account profile is missing assigned permissions.',
       );
     }
@@ -133,9 +136,76 @@ export class PermissionsGuard implements CanActivate {
     // this check is a no-op for them. See CONTROLLABLE_FEATURES for the
     // fixed, curated catalog of which resources can ever appear here.
     if (user.excludedFeatures?.includes(resource)) {
-      throw new ForbiddenException(
-        `This feature has been disabled for your institution by the platform.`,
+      throw new CodedForbiddenException(
+        'PERMISSIONS.FEATURE_DISABLED',
+        'This feature has been disabled for your institution by the platform.',
       );
+    }
+
+    // 🛡️ Hard boundary, independent of the role-template matrix below: the
+    // platform tier (no bankId AND no branchId) can never reach these
+    // resources on a standing grant, no matter what its role's permissions
+    // object says — see PLATFORM_RESTRICTED_RESOURCES' own doc comment for
+    // why this can't just live in the seed matrix (a Platform Owner holding
+    // roles:grantAny could otherwise just edit its own role template back
+    // open). The ONLY way through is an active SupportAccessGrant — attached
+    // to `user.activeSupportGrants` by JwtStrategy on every request, the
+    // same way `excludedFeatures` is attached above, so revoking/expiring a
+    // grant takes effect on the caller's very next request, not just their
+    // next login — explicitly covering this resource, which then becomes
+    // the authority for this request instead of the role's own (always
+    // NO_ACCESS here) matrix entry. Bank-targeting for the grant itself is
+    // enforced downstream by TenantScope.resolveGrantedBankScope(), which
+    // reads the same `activeSupportGrants` array.
+    const isPlatformScoped = !user.bankId && !user.branchId;
+    if (isPlatformScoped && GUARD_BLOCKED_RESOURCES.has(resource)) {
+      const activeGrants = (user.activeSupportGrants ?? []) as Array<{
+        id: string;
+        resources: string[];
+        scope: string;
+      }>;
+      const grant = activeGrants.find((g) => g.resources?.includes(resource));
+      const grantCoversResource = !!grant;
+      if (!grantCoversResource) {
+        this.logSecurityEvent(
+          request,
+          user,
+          `${user.email} (platform-scoped) was blocked from restricted resource '${resource}' — no active support-access grant covers it.`,
+          'PermissionsGuard.platformRestriction',
+          { resource },
+        );
+        throw new CodedForbiddenException(
+          'PERMISSIONS.REQUIRES_SUPPORT_ACCESS_GRANT',
+          'Access Denied: Tenant operational data requires an approved support-access grant.',
+        );
+      }
+      const effectiveAction: PermissionAction | null =
+        requiredAction ?? this.mapMethodToAction(request.method);
+      const isWrite = !!effectiveAction && effectiveAction !== 'read';
+      if (isWrite && grant.scope !== 'READ_WRITE') {
+        this.logSecurityEvent(
+          request,
+          user,
+          `${user.email} attempted '${effectiveAction}' on '${resource}' under a READ_ONLY support-access grant.`,
+          'PermissionsGuard.platformRestriction',
+          { resource, effectiveAction, grantId: grant.id },
+        );
+        throw new CodedForbiddenException(
+          'PERMISSIONS.SUPPORT_GRANT_READ_ONLY',
+          'Access Denied: Your support-access grant for this bank is read-only.',
+        );
+      }
+      // Stashed for AuditInterceptor's grant-aware branch (audits every
+      // method, including reads, for the lifetime of this request) and for
+      // TenantScope.resolveGrantedBankScope() downstream in the service
+      // layer, which cross-checks the requested bankId against this exact
+      // grant's own bankId.
+      request.supportGrant = grant;
+      this.logger.verbose(
+        `Permission Granted via SupportAccessGrant ${grant.id}: ${user.email} -> ${effectiveAction ?? request.method} /${resource}`,
+      );
+      this.stashMeteringContext(request, resource, effectiveAction);
+      return true;
     }
 
     const resourcePerms = user.role.permissions[resource];
@@ -151,8 +221,10 @@ export class PermissionsGuard implements CanActivate {
         'PermissionsGuard.canActivate',
         { resource, requiredAction },
       );
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'PERMISSIONS.NO_MODULE_ACCESS',
         `Access Violation: Your role does not grant access to the '${resource}' module.`,
+        { resource },
       );
     }
 
@@ -170,8 +242,10 @@ export class PermissionsGuard implements CanActivate {
           'PermissionsGuard.canActivate',
           { resource, requiredAction },
         );
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'PERMISSIONS.ACTION_NOT_PERMITTED',
           `Operation Blocked: Your role cannot perform '${requiredAction}' on ${resource}.`,
+          { action: requiredAction, resource },
         );
       }
       this.logger.verbose(
@@ -193,7 +267,8 @@ export class PermissionsGuard implements CanActivate {
         'PermissionsGuard.canActivate',
         { resource, action, method },
       );
-      throw new ForbiddenException(this.buildDenialMessage(action, resource));
+      const [code, fallback] = this.buildDenialMessage(action, resource);
+      throw new CodedForbiddenException(code, fallback, { resource, action });
     }
 
     this.logger.verbose(
@@ -210,13 +285,7 @@ export class PermissionsGuard implements CanActivate {
    * one method so the two never resolve a path to a different resource.
    */
   private extractResourceFromUrl(request: any): string {
-    const pathSegments = request.url.split('?')[0].split('/').filter(Boolean);
-    if (pathSegments[0] === 'api' && pathSegments[1] === 'v1') {
-      return pathSegments[2];
-    } else if (pathSegments[0] === 'v1' || pathSegments[0] === 'api') {
-      return pathSegments[1];
-    }
-    return pathSegments[0];
+    return resolveResourceFromPath(request.url);
   }
 
   /**
@@ -255,20 +324,20 @@ export class PermissionsGuard implements CanActivate {
   private buildDenialMessage(
     action: PermissionAction,
     resource: string,
-  ): string {
-    const messages: Record<string, string> = {
-      read: `Access Violation: You do not have permission to view ${resource}.`,
-      create: `Operation Blocked: Your role cannot create new ${resource}.`,
-      update: `Update Denied: Insufficient privileges to modify ${resource}.`,
-      delete: `Critical Violation: Your role is not authorized to delete ${resource}.`,
-      approve: `Approval Blocked: Your role cannot approve ${resource}.`,
-      disburse: `Disbursement Blocked: Your role cannot disburse ${resource}.`,
-      reject: `Rejection Blocked: Your role cannot reject ${resource}.`,
-      changepassword: `Password Reset Blocked: Your role cannot change passwords for ${resource}.`,
-      export: `Export Blocked: Your role cannot export ${resource}.`,
+  ): [string, string] {
+    const messages: Record<string, [string, string]> = {
+      read: ['PERMISSIONS.VIEW_DENIED', `Access Violation: You do not have permission to view ${resource}.`],
+      create: ['PERMISSIONS.CREATE_DENIED', `Operation Blocked: Your role cannot create new ${resource}.`],
+      update: ['PERMISSIONS.UPDATE_DENIED', `Update Denied: Insufficient privileges to modify ${resource}.`],
+      delete: ['PERMISSIONS.DELETE_DENIED', `Critical Violation: Your role is not authorized to delete ${resource}.`],
+      approve: ['PERMISSIONS.APPROVE_DENIED', `Approval Blocked: Your role cannot approve ${resource}.`],
+      disburse: ['PERMISSIONS.DISBURSE_DENIED', `Disbursement Blocked: Your role cannot disburse ${resource}.`],
+      reject: ['PERMISSIONS.REJECT_DENIED', `Rejection Blocked: Your role cannot reject ${resource}.`],
+      changepassword: ['PERMISSIONS.CHANGE_PASSWORD_DENIED', `Password Reset Blocked: Your role cannot change passwords for ${resource}.`],
+      export: ['PERMISSIONS.EXPORT_DENIED', `Export Blocked: Your role cannot export ${resource}.`],
     };
     return (
-      messages[action] ?? `Permission denied for '${action}' on ${resource}.`
+      messages[action] ?? ['PERMISSIONS.GENERIC_DENIED', `Permission denied for '${action}' on ${resource}.`]
     );
   }
 }

@@ -26,7 +26,7 @@
 
   <div *ngIf="!loading()" class="card overflow-x-auto animate-fade-in-up">
     <div *ngIf="entries().length > 0" class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="(entries() | slice:0:visibleCount).length" [total]="entries().length"></app-record-count>
+      <app-record-count [loaded]="(entries() | slice:0:visibleCount).length" [total]="entries().length" (refresh)="load()" [refreshing]="loading()"></app-record-count>
     </div>
     <div #referenceDataScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
@@ -196,14 +196,8 @@
           <div class="grid grid-cols-2 gap-3">
             <div class="form-group !mb-0">
               <label>{{ 'REFERENCE_DATA.FIELD_LANGUAGE' | translate }}</label>
-              <select [(ngModel)]="langFormCode" [ngModelOptions]="{standalone:true}" [disabled]="langFormMode === 'edit'">
-                <ng-container *ngIf="langFormMode === 'add'">
-                  <option *ngFor="let l of availableLanguagesToAdd()" [value]="l.code">{{ l.name }} ({{ l.nativeName }})</option>
-                </ng-container>
-                <option *ngIf="langFormMode === 'edit'" [value]="langFormCode">
-                  {{ languages().find(l => l.code === langFormCode)?.name }} ({{ languages().find(l => l.code === langFormCode)?.nativeName }})
-                </option>
-              </select>
+              <app-search-select [(ngModel)]="langFormCode" [ngModelOptions]="{standalone:true}" [disabled]="langFormMode === 'edit'"
+                      [options]="langFormCodeOptions"></app-search-select>
             </div>
             <div class="form-group !mb-0">
               <label>{{ 'REFERENCE_DATA.FIELD_TEXT' | translate }} <span class="text-red-500">*</span></label>

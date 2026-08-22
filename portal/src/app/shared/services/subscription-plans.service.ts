@@ -6,7 +6,7 @@ import { SubscriptionPlan } from '../models/bank.model';
 
 /**
  * Thin wrapper around the platform's subscription plan catalog endpoints
- * (SubscriptionPlansController, api/src/modules/banks/) — Super-Admin-only
+ * (SubscriptionPlansController, api/src/modules/banks/) — Platform-Owner-only
  * on the backend, used by the onboarding wizard's Plan step, the
  * Subscription tab's Change Plan modal, and the standalone Subscription
  * Plans admin page.
@@ -15,7 +15,7 @@ import { SubscriptionPlan } from '../models/bank.model';
 export class SubscriptionPlansService {
   private http = inject(HttpClient);
 
-  // The plan catalog changes rarely (a deliberate Super Admin action) but is
+  // The plan catalog changes rarely (a deliberate Platform Owner action) but is
   // read by every one of the 5+ call sites above, and this platform bills
   // tenants per API call — cache per activeOnly flag, invalidated on any write.
   private cache = new Map<boolean, Observable<SubscriptionPlan[]>>();

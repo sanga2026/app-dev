@@ -1,8 +1,10 @@
 <div class="max-w-[1400px] mx-auto stagger space-y-2">
 
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up"
+       [class.pb-4]="isEmbedded" [class.border-b]="isEmbedded" [class.border-slate-100]="isEmbedded" [class.dark:border-slate-800]="isEmbedded">
     <div>
-      <h1 class="page-title">{{ 'GLOBAL_LOANS.TITLE' | translate }}</h1>
+      <h1 *ngIf="!isEmbedded" class="page-title">{{ 'GLOBAL_LOANS.TITLE' | translate }}</h1>
+      <h2 *ngIf="isEmbedded" class="section-title">{{ 'GLOBAL_LOANS.TITLE' | translate }}</h2>
       <p class="text-sm text-slate-400 mt-0.5">
         {{ (isPlatformViewer ? 'GLOBAL_LOANS.SUBTITLE_PLATFORM' : (isBranchScoped ? 'GLOBAL_LOANS.SUBTITLE_BRANCH' : 'GLOBAL_LOANS.SUBTITLE_BANK')) | translate }}
       </p>
@@ -12,26 +14,16 @@
     </ng-container>
   </div>
 
-  <!-- Filters + search — filters stay compact/left, search pushed flush
-       right via ml-auto. Now that the status/loan-type filters are compact
-       search-selects instead of wide pill buttons, there's real leftover
-       width to give to search rather than a dead gap between two
-       logically-grouped controls. -->
+  <!-- Filters + search — single row, matching every other list page's
+       standardized filter layout (Banks, Global Branches, etc.): pills left,
+       search flush right via ml-auto, flex-wrap handles narrow viewports
+       naturally instead of a hand-coded two-row split. -->
   <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusSelectOptions" [ngModel]="activeStatus"
                           (ngModelChange)="setStatusFilter($event ?? '')"
                           [placeholder]="'GLOBAL_LOANS.STATUS_ALL' | translate"></app-search-select>
     </div>
-
-    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
-                      (selectedBankIdChange)="onBankFilterChange($event)"
-                      [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
-    <!-- Hidden for a branch-scoped viewer — they're always their own
-         branch, nothing to pick. -->
-    <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
-                        (selectedBranchIdChange)="onBranchFilterChange($event)"
-                        placeholder="All Branches"></app-branch-filter>
     <!-- Loan type — this bank's own CONFIGURED loan products, not a
          hardcoded enum: two banks can offer a completely different lending
          line-up. Only available once a bank is in scope (a platform viewer
@@ -41,6 +33,12 @@
                           (ngModelChange)="onLoanTypeFilterChange($event ?? '')"
                           [placeholder]="'GLOBAL_LOANS.ALL_LOAN_TYPES' | translate"></app-search-select>
     </div>
+    <app-bank-filter *ngIf="isPlatformViewer" [selectedBankId]="selectedBankId"
+                      (selectedBankIdChange)="onBankFilterChange($event)"
+                      [placeholder]="'GLOBAL_LOANS.ALL_BANKS' | translate"></app-bank-filter>
+    <app-branch-filter *ngIf="!isBranchScoped" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
+                        (selectedBranchIdChange)="onBranchFilterChange($event)"
+                        [placeholder]="'GLOBAL_LOANS.ALL_BRANCHES' | translate"></app-branch-filter>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -67,7 +65,7 @@
 
   <div *ngIf="state.data.length > 0" class="card overflow-hidden animate-fade-in-up">
     <div class="flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
-      <app-record-count [loaded]="state.data.length" [total]="state.total"></app-record-count>
+      <app-record-count [loaded]="state.data.length" [total]="state.total" (refresh)="fetch(false)" [refreshing]="state.isLoading"></app-record-count>
     </div>
     <div #globalLoansScrollBox class="max-h-[65vh] overflow-y-auto">
     <table class="w-full data-table">
@@ -77,7 +75,12 @@
           <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.LOAN_TYPE' | translate }}</th>
           <th *ngIf="isPlatformViewer">{{ 'GLOBAL_LOANS.TABLE.BANK' | translate }}</th>
-          <th>{{ 'GLOBAL_LOANS.TABLE.BRANCH' | translate }}</th>
+          <!-- A branch-scoped viewer's own branch is fixed — every row would
+               read the same, so the Branch column adds nothing there. Show
+               the interest rate instead, a genuinely useful at-a-glance
+               figure that was otherwise only visible on the detail page. -->
+          <th *ngIf="!isBranchScoped">{{ 'GLOBAL_LOANS.TABLE.BRANCH' | translate }}</th>
+          <th *ngIf="isBranchScoped" class="text-right">{{ 'GLOBAL_LOANS.TABLE.INTEREST_RATE' | translate }}</th>
           <th class="text-right">{{ 'GLOBAL_LOANS.TABLE.AMOUNT' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.TENURE' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.STATUS' | translate }}</th>
@@ -96,7 +99,10 @@
           </td>
           <td><span class="badge badge-blue text-[10px]">{{ loanTypeLabel(loan) }}</span></td>
           <td *ngIf="isPlatformViewer"><span class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ loan.bank?.name || '—' }}</span></td>
-          <td><span class="text-xs text-slate-500">{{ loan.branch?.name || '—' }}</span></td>
+          <td *ngIf="!isBranchScoped"><span class="text-xs text-slate-500">{{ loan.branch?.name || '—' }}</span></td>
+          <td *ngIf="isBranchScoped" class="text-right">
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ loan.interestRate != null ? (loan.interestRate + '%') : '—' }}</span>
+          </td>
           <td class="text-right">
             <p class="font-mono text-sm font-bold text-slate-900 dark:text-white">₹{{ loan.loanAmount | number:'1.2-2' }}</p>
             <p *ngIf="loan.emiAmount" class="text-[10px] text-slate-400">EMI ₹{{ loan.emiAmount | number:'1.2-2' }}</p>

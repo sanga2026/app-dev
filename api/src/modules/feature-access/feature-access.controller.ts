@@ -6,9 +6,9 @@ import {
   Body,
   Param,
   UseGuards,
-  ForbiddenException,
   ParseUUIDPipe,
 } from '@nestjs/common';
+import { CodedForbiddenException } from '../../common/utils/coded-exception.util';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { IsUUID } from 'class-validator';
 
@@ -41,7 +41,8 @@ export class FeatureAccessController {
 
   private assertPlatform(user: UserEntity): void {
     if (!TenantScope.isPlatformUser(user)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'FEATURE_ACCESS.PLATFORM_ONLY_MANAGE',
         'Only platform staff can manage feature access.',
       );
     }

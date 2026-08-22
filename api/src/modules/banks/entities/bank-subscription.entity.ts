@@ -29,6 +29,7 @@ export type ReminderStage = 'T_MINUS_7' | 'T_MINUS_1' | 'DUE_TODAY' | 'OVERDUE';
 export enum BillingCycle {
   MONTHLY = 'MONTHLY',
   QUARTERLY = 'QUARTERLY',
+  HALF_YEARLY = 'HALF_YEARLY',
   ANNUAL = 'ANNUAL',
 }
 
@@ -161,4 +162,16 @@ export class BankSubscriptionEntity extends BaseBankingEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   lastReminderSentAt: Date | null;
+
+  // --- Deposit gate (SubscriptionPaymentEntity is the full payment
+  // ledger — see that entity's class comment) ---
+  // Set the FIRST time an INITIAL_DEPOSIT payment is recorded for this
+  // bank (BankSubscriptionService.recordPayment()) and never cleared
+  // afterwards, even if the subscription is later changed — "the deposit
+  // was collected" is a permanent fact about this bank's onboarding, not
+  // something a plan change should ever reset. This is the field
+  // BanksService.getDeployChecklist()'s SUBSCRIPTION_DEPOSIT item reads:
+  // a bank cannot deploy until this is non-null.
+  @Column({ type: 'timestamptz', nullable: true })
+  initialDepositCollectedAt: Date | null;
 }

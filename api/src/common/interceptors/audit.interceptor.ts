@@ -38,7 +38,16 @@ export class AuditInterceptor implements NestInterceptor {
     const req = context.switchToHttp().getRequest();
     const method: string = req.method?.toUpperCase();
 
-    if (!AUDITABLE_METHODS.has(method)) return next.handle();
+    // 🛡️ Support-access grant in effect (stashed by PermissionsGuard once it
+    // confirms an active SupportAccessGrant covers this request — see its
+    // PLATFORM_RESTRICTED_RESOURCES branch): audit EVERY method under it,
+    // including GET, which this interceptor otherwise never touches at all.
+    // A platform caller's every read of a bank's data during a grant must be
+    // reconstructable afterward — that's the whole point of the grant being
+    // "loud" instead of quiet standing access.
+    const grantId: string | null = req.supportGrant?.id ?? null;
+
+    if (!grantId && !AUDITABLE_METHODS.has(method)) return next.handle();
 
     const path: string = req.path || '';
     if (SKIP_PATHS.some((skip) => path.includes(skip))) return next.handle();
@@ -62,10 +71,11 @@ export class AuditInterceptor implements NestInterceptor {
             responseSnapshot: this.truncateSnapshot(response),
             ipAddress,
             statusCode: '200',
+            grantId,
           }).catch((err) => this.logger.error('Audit log write failed:', err));
         },
         error: (err) => {
-          if (err?.status && err.status >= 500) {
+          if (grantId || (err?.status && err.status >= 500)) {
             this.saveAuditLog({
               userId,
               resource,
@@ -75,6 +85,7 @@ export class AuditInterceptor implements NestInterceptor {
               responseSnapshot: null,
               ipAddress,
               statusCode: String(err.status || 500),
+              grantId,
             }).catch((auditErr) =>
               this.logger.error(
                 'Audit log write failed (error path):',
@@ -93,6 +104,7 @@ export class AuditInterceptor implements NestInterceptor {
   }
 
   private methodToAction(method: string): DataAuditAction {
+    if (method === 'GET') return 'READ';
     if (method === 'POST') return 'CREATE';
     if (method === 'DELETE') return 'DELETE';
     return 'UPDATE';
@@ -142,6 +154,7 @@ export class AuditInterceptor implements NestInterceptor {
     responseSnapshot: Record<string, any> | null;
     ipAddress: string | null;
     statusCode: string;
+    grantId: string | null;
   }): Promise<void> {
     try {
       const repo = this.dataSource.getRepository(DataAuditLogEntity);

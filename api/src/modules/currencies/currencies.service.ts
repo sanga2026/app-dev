@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { CurrencyEntity } from './entities/currency.entity';
@@ -13,6 +8,12 @@ import { AccountEntity } from '../accounting/entities/account.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
 import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedNotFoundException,
+  CodedConflictException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
 
 @Injectable()
 export class CurrenciesService {
@@ -27,8 +28,10 @@ export class CurrenciesService {
     const def = await this.platformLanguageService.getDefault();
     const label = labels?.[def.code]?.trim();
     if (!label) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'CURRENCIES.DEFAULT_LANGUAGE_NAME_REQUIRED',
         `A name for the platform's default language (${def.name}) is required.`,
+        { name: def.name },
       );
     }
   }
@@ -50,7 +53,7 @@ export class CurrenciesService {
     const currency = await this.repo.findOne({
       where: { code: code.toUpperCase() },
     });
-    if (!currency) throw new NotFoundException(`Currency '${code}' not found.`);
+    if (!currency) throw new CodedNotFoundException('CURRENCIES.NOT_FOUND', `Currency '${code}' not found.`, { code });
     return currency;
   }
 
@@ -59,7 +62,7 @@ export class CurrenciesService {
       where: { code: dto.code.toUpperCase() },
     });
     if (existing)
-      throw new ConflictException(`Currency '${dto.code}' already exists.`);
+      throw new CodedConflictException('CURRENCIES.ALREADY_EXISTS', `Currency '${dto.code}' already exists.`, { code: dto.code });
     await this.assertHasDefaultLanguageLabel(dto.labels);
     const currency = this.repo.create({ ...dto, code: dto.code.toUpperCase() });
     return this.repo.save(currency);
@@ -90,12 +93,14 @@ export class CurrenciesService {
     const currency = await this.findOne(code);
     const def = await this.platformLanguageService.getDefault();
     if (langCode === def.code) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'CURRENCIES.CANNOT_REMOVE_DEFAULT_LANGUAGE',
         `Cannot remove the platform's default language (${def.name}) — every currency must keep at least this one name.`,
+        { name: def.name },
       );
     }
     if (!(langCode in currency.labels)) {
-      throw new NotFoundException(`This currency has no name for language '${langCode}'.`);
+      throw new CodedNotFoundException('CURRENCIES.NAME_NOT_FOUND_FOR_LANGUAGE', `This currency has no name for language '${langCode}'.`, { langCode });
     }
     const { [langCode]: _removed, ...remaining } = currency.labels;
     currency.labels = remaining;
@@ -135,11 +140,13 @@ export class CurrenciesService {
     const totalInUse =
       accountCount + accountProductCount + bankProductCount + bankCount;
     if (totalInUse > 0) {
-      throw new ConflictException(
+      throw new CodedConflictException(
+        'CURRENCIES.IN_USE',
         `Cannot delete currency '${code}' — it is still referenced by ${totalInUse} record(s) (accounts, products, or banks). Deactivate it instead if it shouldn't be offered anymore.`,
+        { code, count: totalInUse },
       );
     }
     await this.repo.remove(currency);
-    return { message: `Currency '${code}' deleted.` };
+    return codedMessage('CURRENCIES.DELETED', `Currency '${code}' deleted.`, { code });
   }
 }

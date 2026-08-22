@@ -84,6 +84,9 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
   get typeSelectOptions(): SearchSelectOption[] {
     return this.typeFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
   }
+  get dataTypeOptions(): SearchSelectOption[] {
+    return this.typeFilters.filter((f) => f.value).map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
 
   hasActiveFilters(): boolean {
     return !!this.searchQuery || !!this.statusFilter || !!this.typeFilter;
@@ -117,7 +120,13 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
     options:         this.fb.array([]),
   });
 
-  ngOnInit()    { this.load(); }
+  ngOnInit() {
+    this.load();
+    // app-search-select has no native (change) event to bind in the
+    // template (ControlValueAccessor, not a native <select>) — react to
+    // the control's own valueChanges instead, same as the old (change).
+    this.form.get('dataType')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(() => this.onTypeChange());
+  }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
   get optionsArray(): FormArray { return this.form.get('options') as FormArray; }

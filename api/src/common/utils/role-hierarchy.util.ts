@@ -1,17 +1,17 @@
-import { ForbiddenException } from '@nestjs/common';
+import { CodedForbiddenException } from './coded-exception.util';
 import { UserRole } from '../../modules/access-control/enums/user-role.enum';
 import { HierarchyLevel } from '../../modules/users/enums/hierarchy-level.enum';
 
 /**
  * Rank ordering for the built-in system roles — higher number = more authority.
- * Mirrors the documented onboarding chain: Super Admin -> Bank Admin -> Branch
+ * Mirrors the documented onboarding chain: Platform Owner -> Bank Admin -> Branch
  * Manager -> Staff -> Customer. Unrecognized (bank-custom) role slugs default
  * to the lowest rank, which is the conservative choice: it never lets an
  * unknown role act on a known higher-ranked one, while still letting known
- * higher-ranked roles (Bank Admin, Super Admin) manage them normally.
+ * higher-ranked roles (Bank Admin, Platform Owner) manage them normally.
  */
 const RANK: Partial<Record<UserRole, number>> = {
-  [UserRole.SUPER_ADMIN]: 4,
+  [UserRole.PLATFORM_OWNER]: 4,
   [UserRole.BANK_ADMIN]: 3,
   [UserRole.BRANCH_MANAGER]: 2,
   // Specialist branch roles — peers of Staff for user-management purposes
@@ -23,7 +23,7 @@ const RANK: Partial<Record<UserRole, number>> = {
   [UserRole.KYC_OFFICER]: 1,
   [UserRole.AUDITOR]: 1,
   [UserRole.STAFF]: 1,
-  // Deliberately NOT rank 4 alongside Super Admin: Support has platform-wide
+  // Deliberately NOT rank 4 alongside Platform Owner: Support has platform-wide
   // *territorial* reach (hierarchyLevel L1, bankId null) for ticket/global-data
   // purposes only, but must never outrank or be able to create/manage a Bank
   // Admin, Branch Manager, or any other org-chart role. Same tier as Staff.
@@ -54,7 +54,7 @@ export class RoleHierarchy {
    * THE canonical level computation — hierarchyLevel is a derived FACT of
    * bankId/branchId presence, never an independent input. Every place that
    * used to accept/default a client-supplied level calls this instead:
-   *   - bankId=null, branchId=null  -> L1 (platform: Super Admin, Support)
+   *   - bankId=null, branchId=null  -> L1 (platform: Platform Owner, Support)
    *   - bankId set,  branchId=null  -> L2 (bank: Bank Admin)
    *   - bankId set,  branchId set   -> branch scope. A role with the
    *     `hierarchy.managerTier` matrix flag gets L3 (manager tier); everyone
@@ -109,8 +109,10 @@ export class RoleHierarchy {
     action = 'perform this action',
   ): void {
     if (this.rankOf(requesterRole) <= this.rankOf(targetRole)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.HIERARCHY_EQUAL_OR_OUTRANKS',
         `Access Denied: You do not have the authority to ${action} — their role is equal to or outranks yours.`,
+        { action },
       );
     }
   }
@@ -121,8 +123,8 @@ export class RoleHierarchy {
    * creation IS allowed: an L2 Bank Admin may onboard another L2 Bank Admin,
    * an L3 Branch Manager may onboard another L3 Branch Manager, and so on.
    * Only a strictly-lower rank is rejected — e.g. a Branch Manager can never
-   * onboard a Bank Admin. Since SUPER_ADMIN sits at the top rank, this also
-   * naturally enforces "only a Super Admin can onboard another Super Admin."
+   * onboard a Bank Admin. Since PLATFORM_OWNER sits at the top rank, this also
+   * naturally enforces "only a Platform Owner can onboard another Platform Owner."
    */
   static assertCanCreate(
     requesterRole: string | null | undefined,
@@ -130,8 +132,10 @@ export class RoleHierarchy {
     action = 'onboard this role',
   ): void {
     if (this.rankOf(requesterRole) < this.rankOf(targetRole)) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.HIERARCHY_OUTRANKS',
         `Access Denied: You do not have the authority to ${action} — it outranks yours.`,
+        { action },
       );
     }
   }
@@ -156,8 +160,10 @@ export class RoleHierarchy {
       : Infinity;
     const targetRank = HIERARCHY_RANK[targetLevel];
     if (requesterRank > targetRank) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'ROLES.HIERARCHY_LEVEL_OUTRANKS',
         `Access Denied: You do not have the authority to ${action} — it outranks your own position in the hierarchy.`,
+        { action },
       );
     }
   }

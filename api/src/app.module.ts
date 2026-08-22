@@ -3,6 +3,8 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import { addTransactionalDataSource } from 'typeorm-transactional';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
@@ -35,12 +37,19 @@ import { UploadsModule } from './common/uploads/uploads.module';
 import { SystemLogsModule } from './modules/system-logs/system-logs.module';
 import { RecordLockModule } from './modules/record-locks/record-lock.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { SupportAccessModule } from './modules/support-access/support-access.module';
+import { SystemMessageModule } from './modules/system-messages/system-message.module';
 import { SystemLogExceptionFilter } from './modules/system-logs/system-log-exception.filter';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { RealtimeInterceptor } from './common/interceptors/realtime.interceptor';
 import { UsageMeterInterceptor } from './common/interceptors/usage-meter.interceptor';
 import { AuditIdentityInterceptor } from './common/interceptors/audit-identity.interceptor';
+import { MessageTranslationInterceptor } from './common/interceptors/message-translation.interceptor';
 import { RealtimeModule } from './common/realtime/realtime.module';
+import { MailModule } from './common/mail/mail.module';
+import { SmsWhatsappModule } from './common/sms-whatsapp/sms-whatsapp.module';
+import { RlsHealthService } from './common/tenant/rls-health.service';
+import { TenantTransactionInterceptor } from './common/tenant/tenant-transaction.interceptor';
 
 // Entities
 import { UserEntity } from './modules/users/entities/user.entity';
@@ -77,6 +86,7 @@ import { TicketCommentEntity } from './modules/tickets/entities/ticket-comment.e
 import { ChatMessageEntity } from './modules/chat/entities/chat-message.entity';
 import { SystemLogEntity } from './modules/system-logs/entities/system-log.entity';
 import { RecordLockEntity } from './modules/record-locks/entities/record-lock.entity';
+import { SupportAccessGrantEntity } from './modules/support-access/entities/support-access-grant.entity';
 
 @Module({
   imports: [
@@ -96,12 +106,23 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
+      useFactory: (config: ConfigService) => {
+        // Tied directly to RLS_ENFORCED, not a separate override — deliberately
+        // makes "boot-assert RLS is really active" (rls-health.service.ts) and
+        // "actually connect as the restricted runtime role" the SAME flag, so
+        // the two can never drift out of sync (e.g. RLS_ENFORCED=true while
+        // still connecting as the superuser, which would just fail the boot
+        // assertion instead of silently no-op'ing RLS). DB_USERNAME/DB_PASSWORD
+        // stay the CLI/migration credentials (postgres, schema-altering)
+        // always — banking_os_app has no CREATE/ALTER privileges and must
+        // never run migrations.
+        const rlsEnforced = config.get<string>('RLS_ENFORCED') === 'true';
+        return {
         type: 'postgres',
         host: config.get<string>('DB_HOST', 'localhost'),
         port: config.get<number>('DB_PORT', 5432),
-        username: config.get<string>('DB_USERNAME', 'postgres'),
-        password: config.get<string>('DB_PASSWORD'),
+        username: rlsEnforced ? 'banking_os_app' : config.get<string>('DB_USERNAME', 'postgres'),
+        password: rlsEnforced ? config.get<string>('DB_APP_PASSWORD') : config.get<string>('DB_PASSWORD'),
         database: config.get<string>('DB_DATABASE', 'banking_os_core'),
         entities: [
           UserEntity,
@@ -138,13 +159,53 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
           FeatureExclusionEntity,
           SystemLogEntity,
           RecordLockEntity,
+          SupportAccessGrantEntity,
         ],
         autoLoadEntities: true,
-        synchronize: config.get<string>('NODE_ENV') !== 'production',
+        // Was `NODE_ENV !== 'production'` — every dev DB was schema-synced
+        // and would have silently had zero RLS, since policies aren't
+        // expressible via decorators and don't exist in a freshly-synced
+        // DB (the worst possible failure mode for a security control: it
+        // silently isn't there). Migrations are the only path to schema
+        // changes now, in every environment — see
+        // api/src/database/migrations/ and RlsHealthService's boot
+        // assertion, which independently verifies RLS is actually active
+        // when RLS_ENFORCED=true.
+        synchronize: false,
+        migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
+        // Dev convenience only — production applies migrations as an
+        // explicit, reviewed deploy step (`npm run migration:run`), never
+        // automatically on boot.
+        migrationsRun: config.get<string>('NODE_ENV') !== 'production',
         logging: config.get<string>('NODE_ENV') !== 'production',
-      }),
+        extra: {
+          // Once RLS_ENFORCED is on, TenantTransactionInterceptor holds a
+          // pooled connection for a request's full duration instead of
+          // per-statement (see its own doc comment) — raised from the
+          // default 10 so normal traffic doesn't exhaust the pool.
+          max: 30,
+          // Without this, a handler that never resolves its transaction
+          // (a bug, a hung await) pins a connection forever once every
+          // request is a transaction. 30s is generous for this app's
+          // slowest known operations (bulk exports, PDF statements).
+          idle_in_transaction_session_timeout: 30000,
+          statement_timeout: 30000,
+        },
+        };
+      },
+      // Patches the DataSource so `typeorm-transactional`'s ALS-backed
+      // manager resolution actually applies to it — without this, the
+      // `@Transactional()`/`runInTransaction()` machinery TenantTransaction
+      // Interceptor and the 16 converted service methods rely on would be a
+      // no-op no matter how many repositories call into it.
+      dataSourceFactory: async (options) => {
+        if (!options) throw new Error('TypeORM DataSourceOptions missing in dataSourceFactory.');
+        return addTransactionalDataSource(new DataSource(options));
+      },
     }),
 
+    MailModule,
+    SmsWhatsappModule,
     AuthModule,
     RolesModule,
     UsersModule,
@@ -175,11 +236,24 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
     SystemLogsModule,
     RecordLockModule,
     ReportsModule,
+    SupportAccessModule,
+    SystemMessageModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Outermost of all — its response-side transform runs LAST (right
+    // before the response reaches the client), after every interceptor
+    // below has already seen/logged/broadcast the ORIGINAL, untranslated
+    // body. See its own doc comment.
+    { provide: APP_INTERCEPTOR, useClass: MessageTranslationInterceptor },
+    // MUST be next: wraps the whole request (including every other
+    // interceptor below) in one transaction and sets the RLS session
+    // variables every policy keys off. See its own doc comment for why
+    // this has to run outermost (of the transactional ones) and why it's
+    // unconditional, not gated behind RLS_ENFORCED.
+    { provide: APP_INTERCEPTOR, useClass: TenantTransactionInterceptor },
     // Global data-change audit trail — logs all POST/PATCH/DELETE results
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     // Global live-update push — broadcasts a "changed" event over WebSocket after
@@ -193,7 +267,7 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
     { provide: APP_INTERCEPTOR, useClass: UsageMeterInterceptor },
     // Global audit-identity scrub — replaces every creator/updater relation
     // in an outgoing response with a trimmed, viewer-aware AuditActor (real
-    // name, or "System" when the actor is a Super Admin and the viewer
+    // name, or "System" when the actor is a Platform Owner and the viewer
     // isn't platform-tier). See audit-identity.interceptor.ts /
     // audit-identity.util.ts.
     { provide: APP_INTERCEPTOR, useClass: AuditIdentityInterceptor },
@@ -201,6 +275,10 @@ import { RecordLockEntity } from './modules/record-locks/entities/record-lock.en
     // noteworthy 4xx) lands in System Logs with a real stack trace and
     // tenant/user context. See system-log-exception.filter.ts.
     { provide: APP_FILTER, useClass: SystemLogExceptionFilter },
+    // Boot-time RLS assertion — inert unless RLS_ENFORCED=true, see the
+    // service's own doc comment. Refuses to start rather than silently run
+    // with the backstop not actually active.
+    RlsHealthService,
   ],
 })
 export class AppModule {}

@@ -28,6 +28,13 @@ export interface PermissionActionDef {
   icon: string;
   /** Shown as a tooltip/help text — the real-world consequence of checking this box. */
   description: string;
+  /** Marks an escalation-tier action (grants authority beyond the resource's
+   * ordinary CRUD shape — e.g. grantAny, manageSystem, bankWideApprover,
+   * platformIdentity) so the permission matrix UI can flag it distinctly
+   * instead of rendering it identically to an ordinary View/Create/Edit
+   * toggle. Purely a display hint; the real escalation guard is still
+   * RolesService.validatePrivilegeEscalation() on the backend. */
+  sensitive?: boolean;
 }
 
 export interface PermissionResourceDef {
@@ -91,7 +98,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'disburse', label: 'Disburse', icon: 'pi-send',         description: "Release approved loan funds to the customer's account." },
       { key: 'repay',    label: 'Repay',    icon: 'pi-replay',       description: 'Record a loan repayment or process a full/partial settlement.' },
       {
-        key: 'bankWideApprover', label: 'Bank-Wide Approver', icon: 'pi-verified',
+        key: 'bankWideApprover', label: 'Bank-Wide Approver', icon: 'pi-verified', sensitive: true,
         description: 'Grants blanket loan-approval authority across the WHOLE bank, overriding the normal per-branch approval-limit configuration — e.g. Bank Admin. Powerful; use sparingly.',
       },
     ],
@@ -144,11 +151,11 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: "Edit an existing role's name/description/permissions." },
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Delete a custom role.' },
       {
-        key: 'grantAny', label: 'Grant Any Permission', icon: 'pi-shield',
+        key: 'grantAny', label: 'Grant Any Permission', icon: 'pi-shield', sensitive: true,
         description: "Lets this role's holder assign ANY permission to ANY other role — even ones they don't personally hold themselves. This is how the platform's role administrator configures roles without needing every permission personally. Extremely powerful; normally held only by one system role.",
       },
       {
-        key: 'manageSystem', label: 'Manage System Templates', icon: 'pi-lock-open',
+        key: 'manageSystem', label: 'Manage System Templates', icon: 'pi-lock-open', sensitive: true,
         description: "Lets this role's holder edit, disable, or delete the platform's built-in SYSTEM role templates (Bank Admin, Branch Manager, Staff, etc.), not just bank-custom roles.",
       },
     ],
@@ -161,8 +168,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
         description: 'Within branch scope, this role reaches L3 (manager tier) instead of L4 (staff tier) — e.g. unlocking branch-level configuration screens like Loan Approval Limits. Only matters for a role assigned WITH a branch; no effect at platform or bank scope.',
       },
       {
-        key: 'platformIdentity', label: 'Platform Identity', icon: 'pi-globe',
-        description: 'Marks this role as a platform-level identity (like Super Admin/Support) rather than an ordinary bank org-chart role — hides it from bank-scoped role pickers. Should almost never be set on a bank-custom role.',
+        key: 'platformIdentity', label: 'Platform Identity', icon: 'pi-globe', sensitive: true,
+        description: 'Marks this role as a platform-level identity (like Platform Owner/Support) rather than an ordinary bank org-chart role — hides it from bank-scoped role pickers. Should almost never be set on a bank-custom role.',
       },
     ],
   },
@@ -234,8 +241,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   {
     key: 'feature-access', label: 'Feature Access', group: 'Administration',
     actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye',    description: "View which optional features (Chat, Custom Fields, etc.) are excluded per bank. Enforced regardless of this flag on any but a Super Admin's own account — checking it has no effect for any other role." },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil', description: "Change which optional features are excluded per bank. Enforced regardless of this flag on any but a Super Admin's own account — checking it has no effect for any other role." },
+      { key: 'read',   label: 'View',   icon: 'pi-eye',    description: "View which optional features (Chat, Custom Fields, etc.) are excluded per bank. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil', description: "Change which optional features are excluded per bank. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
     ],
   },
   // ── Platform Billing ─────────────────────────────────────────────────────
@@ -250,9 +257,9 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   {
     key: 'subscription-plans', label: 'Subscription Plans', group: 'Platform Billing',
     actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View the platform's subscription plan catalog. Enforced regardless of this flag on any but a Super Admin's own account — checking it has no effect for any other role." },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: "Create a new subscription plan. Enforced regardless of this flag on any but a Super Admin's own account — checking it has no effect for any other role." },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: "Edit an existing subscription plan. Enforced regardless of this flag on any but a Super Admin's own account — checking it has no effect for any other role." },
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View the platform's subscription plan catalog. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: "Create a new subscription plan. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: "Edit an existing subscription plan. Enforced regardless of this flag on any but a Platform Owner's own account — checking it has no effect for any other role." },
     ],
   },
   // ── Analytics & Audit ────────────────────────────────────────────────────
@@ -270,6 +277,27 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   },
 ];
 
+/** Labels of every currently-checked `sensitive` (escalation-tier) action in
+ * a `permissions` FormGroup/DTO's raw value — used by the Create Role modal
+ * and the Role Detail editor to name exactly what a pending save would grant
+ * before asking for confirmation, without either duplicating this walk or
+ * depending on each other. Takes a plain value object (not a FormGroup)
+ * so it works equally against `roleForm.get('permissions')?.value` and a
+ * plain API payload. */
+export function getSensitiveGrantLabels(
+  permissionsValue: Record<string, Record<string, boolean>> | null | undefined,
+  resources: PermissionResourceDef[] = PERMISSION_RESOURCES,
+): string[] {
+  if (!permissionsValue) return [];
+  const labels: string[] = [];
+  resources.forEach(res => {
+    res.actions.forEach(act => {
+      if (act.sensitive && permissionsValue[res.key]?.[act.key]) labels.push(act.label);
+    });
+  });
+  return labels;
+}
+
 // Sidebar nav-visibility toggles — one per resource that actually has a
 // dedicated sidebar entry (see layout.component.ts's allMenuItems). Two
 // resources are deliberately EXCLUDED even though they have data-access
@@ -278,7 +306,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
 //  - 'subscription-plans' / 'feature-access' — platform-locked (the backend
 //    asserts TenantScope.isPlatformUser() regardless of the matrix), so no
 //    custom role editor should be offered a toggle that could never work for
-//    anyone but the fixed Super Admin template.
+//    anyone but the fixed Platform Owner template.
 export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'customers',            label: 'Customers' },
   { key: 'loans',                label: 'Loans / My Tasks' },

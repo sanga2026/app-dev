@@ -203,14 +203,7 @@
 
         <div class="form-group">
           <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.INTEREST_ACCRUAL_FREQUENCY' | translate }} <span class="text-red-500">*</span></label>
-          <select formControlName="interestAccrualFrequency">
-            <option value="DAILY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.DAILY' | translate }}</option>
-            <option value="WEEKLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.WEEKLY' | translate }}</option>
-            <option value="MONTHLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.MONTHLY' | translate }}</option>
-            <option value="QUARTERLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.QUARTERLY' | translate }}</option>
-            <option value="HALF_YEARLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.HALF_YEARLY' | translate }}</option>
-            <option value="YEARLY">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY.YEARLY' | translate }}</option>
-          </select>
+          <app-search-select formControlName="interestAccrualFrequency" [options]="interestAccrualFrequencyOptions"></app-search-select>
           <small class="text-slate-400 text-[10px]">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.ACCRUAL_FREQUENCY_HINT' | translate }}</small>
         </div>
 
@@ -218,22 +211,14 @@
           <div class="form-group">
             <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
             <div class="flex w-full gap-2">
-              <select formControlName="processingFeeType" class="w-28 shrink-0">
-                <option value="">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE' | translate }}</option>
-                <option value="FLAT">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.FLAT' | translate }}</option>
-                <option value="PERCENTAGE">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.PERCENTAGE' | translate }}</option>
-              </select>
+              <app-search-select formControlName="processingFeeType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
               <input type="number" formControlName="processingFeeValue" placeholder="0" class="flex-1 font-mono" />
             </div>
           </div>
           <div class="form-group">
             <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
             <div class="flex w-full gap-2">
-              <select formControlName="shareCreditType" class="w-28 shrink-0">
-                <option value="">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.NONE' | translate }}</option>
-                <option value="FLAT">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.FLAT' | translate }}</option>
-                <option value="PERCENTAGE">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.FEE_TYPE.PERCENTAGE' | translate }}</option>
-              </select>
+              <app-search-select formControlName="shareCreditType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
               <input type="number" formControlName="shareCreditValue" placeholder="0" class="flex-1 font-mono" />
             </div>
             <small class="text-slate-400 text-[10px]">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT_HINT' | translate }}</small>

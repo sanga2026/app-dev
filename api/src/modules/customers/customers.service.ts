@@ -1,15 +1,6 @@
-import {
-  Injectable,
-  ConflictException,
-  BadRequestException,
-  Logger,
-  NotFoundException,
-  InternalServerErrorException,
-  HttpException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository, Brackets, In } from 'typeorm';
+import { DataSource, Repository, Brackets, In, IsNull } from 'typeorm';
 import { CustomerEntity, KycStatus } from './entities/customer.entity';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { DocumentTypeService } from '../master-data/document-type.service';
@@ -18,6 +9,14 @@ import { BranchesService } from '../branches/branches.service';
 import { UserEntity } from '../users/entities/user.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
+import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  CodedInternalServerErrorException,
+  CodedBadRequestException,
+  CodedForbiddenException,
+  CodedConflictException,
+  CodedNotFoundException,
+} from '../../common/utils/coded-exception.util';
 import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import { CustomFieldsService } from '../custom-fields/custom-fields.service';
 import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
@@ -79,30 +78,23 @@ export class CustomersService {
       const targetBankId = TenantScope.resolveBankScope(user, dto.bankId);
 
       if (!targetBankId) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'CUSTOMERS.BANK_ID_REQUIRED',
           'Institutional Error: Target Bank ID is required.',
         );
       }
 
-      // 🛡️ 2. BANK EXISTENCE & STATUS GUARD
+      // 🛡️ 2. BANK EXISTENCE GUARD
       const bankResult = (await this.bankService.findOne(
         targetBankId,
         user,
       )) as any;
       const bank = bankResult.data;
 
-      const isBankOperational =
-        bank.isActive !== undefined ? bank.isActive : bank.status === 'ACTIVE';
-      if (!isBankOperational) {
-        throw new BadRequestException(
-          `Onboarding Blocked: Parent Bank '${bank.name}' is currently Inactive.`,
-        );
-      }
-      BankDeployment.assertDeployed(bank);
-
       // 🛡️ 3. BRANCH VALIDATION
       if (!dto.branchId)
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'CUSTOMERS.BRANCH_REQUIRED',
           'Operational Error: A Home Branch must be assigned.',
         );
 
@@ -113,30 +105,44 @@ export class CustomersService {
       )) as any;
       const branch = branchResult.data;
 
-      if (!branch.isActive) {
-        throw new BadRequestException(
-          `Onboarding Blocked: Branch '${branch.name}' is suspended.`,
-        );
-      }
-
       if (branch.bankId !== bank.id) {
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'CUSTOMERS.BRANCH_BANK_MISMATCH',
           'Security Violation: Selected branch does not belong to the verified Bank.',
         );
       }
+
+      // 🛡️ Unified bank+branch operational gate — see BankDeployment
+      // .assertBranchOperational()'s own doc comment for exactly what it
+      // checks and why this replaced the ad hoc bank.isActive/
+      // assertDeployed/branch.isActive checks previously inlined here.
+      BankDeployment.assertBranchOperational(bank, branch);
+
+      // 🛡️ A branch's activation is permanent even if it later loses every
+      // staff member (see assertBranchStaffed()'s own doc comment) — check
+      // current staffing separately so onboarding a customer at a branch
+      // nobody is actually staffing gets rejected rather than silently
+      // succeeding.
+      const activeStaffCount = await this.userRepository.count({
+        where: { branchId: branch.id, isActive: true },
+      });
+      BankDeployment.assertBranchStaffed(branch, activeStaffCount > 0);
 
       // 🛡️ 4. DOCUMENT & KYC VALIDATION (Matches entity fields)
       const docType = this.masterData.getDocumentDetails(
         dto.governmentIdType?.toUpperCase(),
       );
       if (!docType) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'CUSTOMERS.DOCUMENT_TYPE_UNSUPPORTED',
           `Compliance Error: Government ID type '${dto.governmentIdType}' is not supported.`,
+          { type: dto.governmentIdType },
         );
       }
 
       if (!dto.governmentId) {
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'CUSTOMERS.GOVERNMENT_ID_REQUIRED',
           'Compliance Error: Government ID identifier value is mandatory.',
         );
       }
@@ -152,8 +158,10 @@ export class CustomersService {
           pattern = null as any;
         }
         if (pattern && !pattern.test(dto.governmentId.trim())) {
-          throw new BadRequestException(
+          throw new CodedBadRequestException(
+            'CUSTOMERS.GOVERNMENT_ID_FORMAT_INVALID',
             `Compliance Error: Government ID does not match the expected format for '${docType.name}'.`,
+            { name: docType.name },
           );
         }
       }
@@ -166,8 +174,10 @@ export class CustomersService {
         },
       });
       if (existing) {
-        throw new ConflictException(
+        throw new CodedConflictException(
+          'CUSTOMERS.DUPLICATE_GOVERNMENT_ID',
           `Identity Conflict: Customer with this ID is already registered at ${bank.name}.`,
+          { name: bank.name },
         );
       }
 
@@ -184,15 +194,23 @@ export class CustomersService {
         'CUSTOMER',
       );
 
-      // 🛡️ 8. KYC APPROVAL ROUTING: if this branch has no designated KYC approver,
-      // there's no one to review it — auto-verify on creation. Otherwise it stays
-      // PENDING until a configured approver acts on it via /customers/my-kyc-tasks.
+      // 🛡️ 8. KYC APPROVAL ROUTING: if nobody who can act on KYC exists for this
+      // customer — no branch-level isKycApprover AND no bank-level fallback
+      // staff (TenantScope.isBankWideKycApprover's bank-wide authority) —
+      // there's no one to review it, so auto-verify on creation. Otherwise it
+      // stays PENDING until either acts via /customers/my-kyc-tasks.
       // Fetched as full records (not just a count) so the same query can also
       // drive the "raised" notification below — this was previously silent:
       // getMyTasks() correctly listed the pending item, but nobody was ever
-      // told it existed until someone happened to check that queue.
+      // told it existed until someone happened to check that queue. Includes
+      // the bank-level fallback so a branch approver later being deactivated/
+      // transferred doesn't strand a still-PENDING customer with no one
+      // notified — the bank-level user already knows it exists.
       const kycApprovers = await this.userRepository.find({
-        where: { branchId: branch.id, isKycApprover: true, isActive: true },
+        where: [
+          { branchId: branch.id, isKycApprover: true, isActive: true },
+          { bankId: bank.id, branchId: IsNull(), isActive: true },
+        ],
         select: ['id'],
       });
       const autoVerify = kycApprovers.length === 0;
@@ -249,16 +267,21 @@ export class CustomersService {
       return {
         success: true,
         statusCode: 201,
-        message: autoVerify
-          ? `Customer ${saved.firstName} onboarded and KYC auto-verified (no approver configured for this branch). CIF: ${saved.customerNumber}`
-          : `Customer ${saved.firstName} onboarded and pending KYC verification. CIF: ${saved.customerNumber}`,
+        ...codedMessage(
+          autoVerify ? 'CUSTOMERS.ONBOARDED_AUTO_VERIFIED' : 'CUSTOMERS.ONBOARDED_PENDING_KYC',
+          autoVerify
+            ? `Customer ${saved.firstName} onboarded and KYC auto-verified (no approver configured for this branch). CIF: ${saved.customerNumber}`
+            : `Customer ${saved.firstName} onboarded and pending KYC verification. CIF: ${saved.customerNumber}`,
+          { firstName: saved.firstName, customerNumber: saved.customerNumber },
+        ),
         data: saved,
         creator: auditInfo,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[CUSTOMER_CREATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'CUSTOMERS.ONBOARD_FAILED',
         'Critical failure during customer onboarding process.',
       );
     }
@@ -301,6 +324,7 @@ export class CustomersService {
           gender: true,
           maritalStatus: true,
           marriageDate: true,
+          occupation: true,
           customerCategory: true,
           email: true,
           phoneNumber: true,
@@ -368,8 +392,10 @@ export class CustomersService {
       });
 
       if (!customer) {
-        throw new NotFoundException(
+        throw new CodedNotFoundException(
+          'CUSTOMERS.RECORD_NOT_FOUND',
           `Customer record '${identifier}' not found.`,
+          { identifier },
         );
       }
 
@@ -409,7 +435,8 @@ export class CustomersService {
         `[CUSTOMER_FETCH_ERROR]: ${getErrorMessage(error)}`,
         error instanceof Error ? error.stack : '',
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'CUSTOMERS.FETCH_FAILED',
         'An error occurred while retrieving customer details.',
       );
     }
@@ -441,8 +468,10 @@ export class CustomersService {
           : customer.isLocked
             ? 'LOCKED'
             : 'INACTIVE';
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'CUSTOMERS.UPDATE_DENIED_STATUS',
           `Update Denied: Account status is marked as ${reason}. Profile modifications frozen.`,
+          { reason },
         );
       }
 
@@ -468,8 +497,10 @@ export class CustomersService {
           statusCode: 400,
           context: { customerId: id, fields: illegalChanges },
         });
-        throw new BadRequestException(
+        throw new CodedBadRequestException(
+          'CUSTOMERS.IMMUTABLE_FIELDS',
           `Security Policy: Permanent operational keys (${illegalChanges.join(', ')}) cannot be altered.`,
+          { fields: illegalChanges.join(', ') },
         );
       }
 
@@ -523,13 +554,14 @@ export class CustomersService {
 
       return {
         success: true,
-        message: `Profile ${saved.customerNumber} updated successfully.`,
+        ...codedMessage('CUSTOMERS.PROFILE_UPDATED', `Profile ${saved.customerNumber} updated successfully.`, { customerNumber: saved.customerNumber }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[CUSTOMER_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'CUSTOMERS.UPDATE_FAILED',
         'Technical failure during profile update execution.',
       );
     }
@@ -582,17 +614,20 @@ export class CustomersService {
         .leftJoin('customer.branch', 'branch')
         .addSelect(['branch.id', 'branch.name', 'branch.ifsc'])
         // id/roleType required by AuditIdentity.resolve() (see
-        // audit-identity.util.ts) -- without roleType the Super-Admin
+        // audit-identity.util.ts) -- without roleType the Platform-Owner
         // masking check silently never triggers.
         .leftJoin('customer.creator', 'creator')
         .addSelect(['creator.id', 'creator.firstName', 'creator.lastName', 'creator.roleType']);
 
-      // 🛡️ 1. MULTI-TENANT ROUTING ISOLATION
-      if (!TenantScope.isPlatformUser(user)) {
-        query.andWhere('customer.bankId = :bankId', { bankId: user.bankId });
-      } else if (bankIdFilter) {
-        query.andWhere('customer.bankId = :bankId', { bankId: bankIdFilter });
-      }
+      // 🛡️ 1. MULTI-TENANT ROUTING ISOLATION — `customers` is a
+      // PLATFORM_RESTRICTED_RESOURCE, so a platform caller only reaches
+      // this method under an active SupportAccessGrant; resolveGrantedBankScope
+      // requires bankIdFilter to be present and cross-checks it against that
+      // grant, so an omitted filter can never mean "every bank" here.
+      const scopedBankId = TenantScope.isPlatformUser(user)
+        ? TenantScope.resolveGrantedBankScope(user, bankIdFilter)
+        : user.bankId;
+      query.andWhere('customer.bankId = :bankId', { bankId: scopedBankId });
 
       // 🛡️ 2. HIERARCHICAL MAPPING
       if (branchId)
@@ -627,7 +662,7 @@ export class CustomersService {
         success: true,
         statusCode: 200,
         count: customers.length,
-        message: `Successfully indexed ${customers.length} records.`,
+        ...codedMessage('CUSTOMERS.LIST_RETRIEVED', `Successfully indexed ${customers.length} records.`, { count: customers.length }),
         meta: {
           total,
           limit,
@@ -637,11 +672,18 @@ export class CustomersService {
         data: customers,
       };
     } catch (error) {
+      // Same convention as every other catch block in this file — a
+      // deliberate HttpException (e.g. resolveGrantedBankScope() rejecting
+      // a platform caller with no bankId) must reach the client as itself,
+      // not get flattened into a generic 500. This method's catch was the
+      // one holdout missing this check.
+      if (error instanceof HttpException) throw error;
       this.logger.error(
         `[CUSTOMER_LIST_ERROR]: ${getErrorMessage(error)}`,
         error instanceof Error ? error.stack : '',
       );
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'CUSTOMERS.LIST_RETRIEVE_FAILED',
         'Failed to compile customer master records directory.',
       );
     }
@@ -703,7 +745,7 @@ export class CustomersService {
 
       return {
         success: true,
-        message: `Security matrix matrices updated for Customer profile ${saved.customerNumber}.`,
+        ...codedMessage('CUSTOMERS.SECURITY_MATRIX_UPDATED', `Security matrix matrices updated for Customer profile ${saved.customerNumber}.`, { customerNumber: saved.customerNumber }),
         data: {
           id: saved.id,
           isActive: saved.isActive,
@@ -717,7 +759,8 @@ export class CustomersService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[STATUS_UPDATE_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException(
+      throw new CodedInternalServerErrorException(
+        'CUSTOMERS.STATUS_UPDATE_FAILED',
         'Failed to resolve profile status modification request.',
       );
     }
@@ -757,7 +800,8 @@ export class CustomersService {
         statusCode: 403,
         context: { customerId: customer.id },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'CUSTOMERS.NOT_KYC_APPROVER',
         'Access Denied: You are not a configured KYC approver for this branch.',
       );
     }
@@ -773,7 +817,7 @@ export class CustomersService {
   ): Promise<CustomerEntity> {
     const customer = await this.customerRepository.findOne({ where: { id } });
     if (!customer)
-      throw new NotFoundException(`Customer record '${id}' not found.`);
+      throw new CodedNotFoundException('CUSTOMERS.RECORD_NOT_FOUND', `Customer record '${id}' not found.`, { identifier: id });
 
     if (!TenantScope.isPlatformUser(user) && customer.bankId !== user.bankId) {
       this.logSecurityEvent({
@@ -783,13 +827,16 @@ export class CustomersService {
         statusCode: 403,
         context: { customerId: id },
       });
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'CUSTOMERS.KYC_ACCESS_DENIED',
         'Access Denied: You do not have permission to access this customer record.',
       );
     }
     if (customer.kycStatus !== KycStatus.PENDING) {
-      throw new BadRequestException(
+      throw new CodedBadRequestException(
+        'CUSTOMERS.KYC_NOT_PENDING',
         `Workflow Violation: Customer KYC is ${customer.kycStatus}, but PENDING is required.`,
+        { kycStatus: customer.kycStatus },
       );
     }
     this.assertCanActOnKyc(customer, user);
@@ -828,13 +875,13 @@ export class CustomersService {
 
       return {
         success: true,
-        message: `KYC verified for customer ${saved.customerNumber}.`,
+        ...codedMessage('CUSTOMERS.KYC_VERIFIED', `KYC verified for customer ${saved.customerNumber}.`, { customerNumber: saved.customerNumber }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[KYC_VERIFY_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to verify customer KYC.');
+      throw new CodedInternalServerErrorException('CUSTOMERS.KYC_VERIFY_FAILED', 'Failed to verify customer KYC.');
     }
   }
 
@@ -869,13 +916,13 @@ export class CustomersService {
 
       return {
         success: true,
-        message: `KYC rejected for customer ${saved.customerNumber}.`,
+        ...codedMessage('CUSTOMERS.KYC_REJECTED', `KYC rejected for customer ${saved.customerNumber}.`, { customerNumber: saved.customerNumber }),
         data: saved,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(`[KYC_REJECT_ERROR]: ${getErrorMessage(error)}`);
-      throw new InternalServerErrorException('Failed to reject customer KYC.');
+      throw new CodedInternalServerErrorException('CUSTOMERS.KYC_REJECT_FAILED', 'Failed to reject customer KYC.');
     }
   }
 

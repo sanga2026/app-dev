@@ -9,6 +9,7 @@ import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeService } from '../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
@@ -22,7 +23,7 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
 
 /**
  * Cross-bank Branches view — backs the "Branches" sidebar item for platform
- * (Super Admin, sees every bank's branches, filterable down to one) and bank
+ * (Platform Owner, sees every bank's branches, filterable down to one) and bank
  * (Bank Admin, always scoped to their own bank) viewers. Branch-scoped users
  * never reach this — they already have exactly one branch, which they manage
  * from Branch Home instead; the backend refuses a branch-scoped caller here too.
@@ -51,6 +52,7 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private translate = inject(TranslateService);
   private globalSettings = inject(GlobalSettingsService);
+  private realtimeService = inject(RealtimeService);
   readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
@@ -62,10 +64,26 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
 
   showCreateBankPicker = false;
   showBranchModal = false;
-  createBankId: string | null = null;
+  createBankId: string = '';
+  get bankPickerOptions(): SearchSelectOption[] {
+    return this.banks.map((b) => ({ value: b.id, label: b.name }));
+  }
 
   statusFilter = '';
   readonly statusFilters = [{ label: 'COMMON.FILTERS.ALL', value: '' }, { label: 'COMMON.ACTIVE', value: 'true' }, { label: 'COMMON.INACTIVE', value: 'false' }];
+
+  /** Same 3-state read BranchDetailComponent's own activationState getter
+   * uses — a plain isActive-only badge here couldn't distinguish "never
+   * activated yet" from "deliberately suspended", which was the actual
+   * gap a Bank Admin ran into (an Inactive branch with no visible way to
+   * activate it, since a plain toggle can't activate a never-deployed
+   * branch — only BranchesService.deploy() can, after its checklist
+   * passes). Clicking through to the branch's own detail page (this list's
+   * existing row-click) is still what surfaces the checklist itself. */
+  branchState(b: any): 'PENDING' | 'ACTIVE' | 'SUSPENDED' {
+    if (!b?.activatedAt) return 'PENDING';
+    return b.isActive ? 'ACTIVE' : 'SUSPENDED';
+  }
 
   get statusSelectOptions(): SearchSelectOption[] {
     return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
@@ -98,6 +116,12 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
 
     if (this.isPlatformViewer) this.loadBanks();
     this.fetch(false);
+
+    this.realtimeService.onResource('branches')
+      .pipe(debounceTime(500), takeUntil(this.destroy$))
+      .subscribe((event) => {
+        if (!this.selectedBankId || !event.bankId || event.bankId === this.selectedBankId) this.fetch(false);
+      });
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
@@ -174,7 +198,7 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
       return;
     }
     // Platform viewer: choose which bank this branch belongs to first.
-    this.createBankId = null;
+    this.createBankId = '';
     this.showCreateBankPicker = true;
     this.cdr.markForCheck();
   }
@@ -187,7 +211,7 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
   }
 
   handleBranchCreated(_branch: any) {
-    this.createBankId = null;
+    this.createBankId = '';
     this.fetch(false);
   }
 

@@ -13,7 +13,8 @@ import { UsersService } from '../users/users.service';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { UserEntity } from '../users/entities/user.entity';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { runAsPlatform } from '../../common/tenant/run-as-platform.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { SessionService } from './session/session.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
@@ -22,6 +23,14 @@ import { LoginDto } from './dto/login.dto';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import {
+  CodedForbiddenException,
+  CodedUnauthorizedException,
+  CodedNotFoundException,
+  CodedInternalServerErrorException,
+  CodedBadRequestException,
+} from '../../common/utils/coded-exception.util';
+import { SetInitialPasswordDto } from './dto/set-initial-password.dto';
 import { AuditService } from '../audit/audit.service';
 import {
   LoginApprovalService,
@@ -34,7 +43,7 @@ export interface LoginPayload {
   password: string;
 }
 
-// Fallback only — a Super Admin can override this live via the
+// Fallback only — a Platform Owner can override this live via the
 // MAX_LOGIN_ATTEMPTS platform setting (see resolveMaxLoginAttempts() below).
 // Applies whenever that setting is unset or invalid.
 const DEFAULT_MAX_LOGIN_ATTEMPTS = 3;
@@ -56,7 +65,61 @@ export class AuthService {
     private readonly auditService: AuditService,
     private readonly loginApproval: LoginApprovalService,
     private readonly realtimeGateway: RealtimeGateway,
+    private readonly dataSource: DataSource,
   ) {}
+
+  /**
+   * Completes the invite-link flow UsersService.createUser()'s passwordless
+   * branch starts — mirrors SessionService's refresh-token convention
+   * exactly (SHA-256 hash of the raw token, direct hash-string equality
+   * lookup; bcrypt stays reserved for the actual login password). Public/
+   * unauthenticated by design (see AuthController) — the token itself IS
+   * the proof of identity, the same way a password-reset or org-invite
+   * link works anywhere else.
+   *
+   * Same "no req.user yet" gap as login() (see its comment above) — the
+   * target user's bankId is unknown until AFTER the token lookup succeeds,
+   * so this must run under runAsPlatform() too, or Tier C RLS on `users`
+   * silently filters out every bank-scoped row (only bankId IS NULL rows
+   * would be visible on a plain unscoped connection).
+   */
+  async setInitialPassword(dto: SetInitialPasswordDto) {
+    return runAsPlatform(this.dataSource, () => this.doSetInitialPassword(dto));
+  }
+
+  private async doSetInitialPassword(dto: SetInitialPasswordDto) {
+    const tokenHash = crypto.createHash('sha256').update(dto.token).digest('hex');
+
+    const user = await this.userRepo
+      .createQueryBuilder('user')
+      .addSelect('user.passwordSetupTokenHash')
+      .where('user.passwordSetupTokenHash = :tokenHash', { tokenHash })
+      .getOne();
+
+    if (!user || !user.passwordSetupTokenExpiresAt || user.passwordSetupTokenExpiresAt.getTime() < Date.now()) {
+      throw new CodedBadRequestException(
+        'AUTH.SETUP_LINK_INVALID',
+        'This link is invalid or has expired — ask your administrator to reset your password to get a new one.',
+      );
+    }
+
+    user.password = dto.newPassword; // hashed automatically by UserEntity.hashPassword()
+    user.initialPasswordSet = true;
+    user.mustChangePassword = false;
+    user.passwordSetupTokenHash = null;
+    user.passwordSetupTokenExpiresAt = null;
+    // Defensive — a pending account can't have accrued lockout (doLogin()
+    // rejects it before reaching that path), but this keeps the invariant
+    // airtight regardless of how the row got here.
+    user.isLocked = false;
+    user.failedLoginAttempts = 0;
+
+    await this.userRepo.save(user);
+
+    this.logger.log(`[SET_INITIAL_PASSWORD] ${user.username} activated their account.`);
+
+    return { success: true, message: 'Password set — you can now sign in.' };
+  }
 
   private async resolveMaxLoginAttempts(): Promise<number> {
     const settings = await this.globalSettings.getAllSettings();
@@ -66,7 +129,7 @@ export class AuthService {
       : DEFAULT_MAX_LOGIN_ATTEMPTS;
   }
 
-  // '0'/unset means "Never" — a Super Admin-configured cap, in hours, on
+  // '0'/unset means "Never" — a Platform Owner-configured cap, in hours, on
   // how long a session stays valid from the moment of login, independent of
   // ongoing activity. See SessionService.isWithinExpiryPolicy().
   private async resolveSessionExpiryHours(): Promise<number | null> {
@@ -99,20 +162,50 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto, req: any) {
+    // 🛡️ Login is the ONE flow that inherently runs before any tenant
+    // context exists — there's no `req.user` yet for
+    // TenantTransactionInterceptor to scope from (it doesn't even run
+    // until after this succeeds). runAsPlatform (platform_scope='on', no
+    // bankId) is exactly right: this method only ever needs to find a user
+    // by username/email across every tenant, which is unavoidably a
+    // cross-tenant identity lookup.
+    return runAsPlatform(this.dataSource, () => this.doLogin(loginDto, req));
+  }
+
+  private async doLogin(loginDto: LoginDto, req: any) {
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
     const ipAddress = req.ip || req.connection?.remoteAddress || '0.0.0.0';
     try {
       const { identifier, password } = loginDto;
       const user = await this.usersService.findByIdentifier(identifier);
       if (!user || !user.password)
-        throw new UnauthorizedException('Invalid email/username or password.');
+        throw new CodedUnauthorizedException(
+          'AUTH.INVALID_CREDENTIALS',
+          'Invalid email/username or password.',
+        );
       if (!user.isActive)
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'AUTH.ACCOUNT_DEACTIVATED',
           'Account deactivated. Please contact your administrator.',
         );
       if (user.bankId && user.bank && !user.bank.isActive) {
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'AUTH.BANK_SUSPENDED',
           `'${user.bank.name}' has been suspended. Please contact the platform administrator.`,
+          { bankName: user.bank.name },
+        );
+      }
+      // Checked before isLocked/bcrypt.compare — a pending-invite account's
+      // real password is a random value nobody knows yet (see UserEntity.
+      // initialPasswordSet's doc comment), so any login attempt against it
+      // is necessarily wrong. Rejecting here instead of falling through to
+      // the normal wrong-password branch means it never calls
+      // registerFailedLogin() — a pending invite can't accrue lockout
+      // attempts against a password that was never meant to be guessed.
+      if (!user.initialPasswordSet) {
+        throw new CodedUnauthorizedException(
+          'AUTH.INITIAL_PASSWORD_NOT_SET',
+          'This account is still pending setup — check your email/SMS for the link to set your password.',
         );
       }
       // Checked before the password compare — an already-locked account must
@@ -120,7 +213,8 @@ export class AuthService {
       // otherwise a legitimate-but-locked user typing their real password
       // would slip straight through the lockout.
       if (user.isLocked) {
-        throw new ForbiddenException(
+        throw new CodedForbiddenException(
+          'AUTH.ACCOUNT_LOCKED',
           'This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.',
         );
       }
@@ -145,7 +239,13 @@ export class AuthService {
             userAgent,
           )
           .catch(() => {});
+        // Same coded shape CodedUnauthorizedException produces, constructed
+        // inline since this one carries an extra field
+        // (remainingAttempts) the shared helper doesn't model —
+        // SystemLogExceptionFilter translates `message` and preserves
+        // every other field on the body untouched.
         throw new UnauthorizedException({
+          messageCode: 'AUTH.INVALID_CREDENTIALS',
           message: 'Invalid email/username or password.',
           remainingAttempts: remaining,
         });
@@ -185,7 +285,7 @@ export class AuthService {
       // undiagnosable from the log alone. Logged explicitly here instead so
       // the real cause survives.
       this.logger.error(`[LOGIN_ERROR] ${loginDto.identifier}: ${getErrorMessage(e)}`);
-      throw new InternalServerErrorException('An unexpected error occurred.');
+      throw new CodedInternalServerErrorException('AUTH.UNEXPECTED_ERROR', 'An unexpected error occurred.');
     }
   }
 
@@ -299,7 +399,8 @@ export class AuthService {
   getPendingLoginStatus(pendingId: string) {
     const record = this.loginApproval.get(pendingId);
     if (!record) {
-      throw new NotFoundException(
+      throw new CodedNotFoundException(
+        'AUTH.PENDING_LOGIN_NOT_FOUND',
         'This sign-in request could not be found or has expired.',
       );
     }
@@ -322,12 +423,14 @@ export class AuthService {
   ): Promise<void> {
     const record = this.loginApproval.get(pendingId);
     if (!record || record.status !== 'pending') {
-      throw new NotFoundException(
+      throw new CodedNotFoundException(
+        'AUTH.PENDING_LOGIN_NOT_WAITING',
         'This sign-in request is no longer waiting for a response.',
       );
     }
     if (record.userId !== responderUserId) {
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'AUTH.NOT_AUTHORIZED_TO_RESPOND',
         'You are not authorized to respond to this sign-in request.',
       );
     }
@@ -406,12 +509,18 @@ export class AuthService {
   }
 
   async refreshTokens(userId: string, sessionId: string) {
+    // Same reasoning as login() — JwtRefreshStrategy is a Guard, runs
+    // before any interceptor, no ambient RLS scope exists yet.
+    return runAsPlatform(this.dataSource, () => this.doRefreshTokens(userId, sessionId));
+  }
+
+  private async doRefreshTokens(userId: string, sessionId: string) {
     const user = await this.userRepo.findOne({
       where: { id: userId },
       relations: ['role'],
     });
     if (!user || !user.isActive)
-      throw new UnauthorizedException('User not found or deactivated.');
+      throw new CodedUnauthorizedException('AUTH.USER_NOT_FOUND_OR_DEACTIVATED', 'User not found or deactivated.');
 
     // Same absolute-from-login deadline JwtStrategy enforces on every
     // request — checked again here since a silent refresh is exactly the
@@ -419,12 +528,12 @@ export class AuthService {
     // through and mint itself a brand new access token.
     const session = await this.sessionService.findActiveSession(sessionId);
     if (!session) {
-      throw new UnauthorizedException('Session expired. Please log in again.');
+      throw new CodedUnauthorizedException('AUTH.SESSION_EXPIRED', 'Session expired. Please log in again.');
     }
     const expiryHours = await this.resolveSessionExpiryHours();
     if (!this.sessionService.isWithinExpiryPolicy(session, expiryHours)) {
       await this.sessionService.expireSession(sessionId);
-      throw new UnauthorizedException('Your session has expired. Please log in again.');
+      throw new CodedUnauthorizedException('AUTH.SESSION_EXPIRED_POLICY', 'Your session has expired. Please log in again.');
     }
 
     const { accessToken, refreshToken: newRT } = this.signTokens(
@@ -482,7 +591,8 @@ export class AuthService {
           branchId: user.branchId,
         })
         .catch(() => {});
-      throw new ForbiddenException(
+      throw new CodedForbiddenException(
+        'AUTH.ACCOUNT_LOCKED',
         'This account has been locked due to too many failed login attempts. Please contact your administrator to reset your password.',
       );
     }
