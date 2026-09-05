@@ -1,11 +1,36 @@
 import { computeAccrual, computeLoanDueDate, PERIOD_DAYS } from '../loans/loan-interest.util';
 import { computeDepositAccrual } from '../accounting/deposit-interest.util';
-import { AccrualTimingMode } from '../../common/utils/accrual-period.util';
+import {
+  AccrualTimingMode,
+  InterestCalculationMethod,
+  resolveElapsedPeriods,
+} from '../../common/utils/accrual-period.util';
 
 const MS_PER_DAY = 86400000;
 
+// Safety guard against an unbounded loop (e.g. a misconfigured 0-day period)
+// — comfortably covers 10+ years of DAILY compounding, the shortest possible
+// period, so no realistic product/tenure combination should ever hit it.
+// Shared by both the loan (walkLoanAccrual) and deposit (compoundToMaturity)
+// period-by-period walkers below.
+const MAX_SIMULATION_STEPS = 4000;
+
+// Preserves `d`'s own time-of-day — truncating to local midnight (the
+// previous behavior) made a ROLLING_24H product's period math self-
+// inconsistent: a period boundary is exactly N days after openedAt's own
+// clock time, but a midnight-truncated maturityDate could land a few hours
+// SHORT of that boundary. Harmless for a short frequency (dozens of periods
+// fit comfortably inside the tenure regardless), but for YEARLY on an exact
+// 12-month tenure — where the ENTIRE tenure is exactly one period — those
+// few hours were enough to make `resolveElapsedPeriods()` floor the count to
+// 0 instead of 1, silently showing zero interest for a real 12-month, 12%
+// FD. Confirmed via the /simulate endpoint before this fix: tenureMonths=12
+// -> totalInterest 0; tenureMonths=13 -> totalInterest a full year's worth.
 function addCalendarMonths(d: Date, months: number): Date {
-  return new Date(d.getFullYear(), d.getMonth() + months, d.getDate());
+  return new Date(
+    d.getFullYear(), d.getMonth() + months, d.getDate(),
+    d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds(),
+  );
 }
 
 const PERIOD_UNIT_LABEL: Record<string, string> = {
@@ -17,35 +42,152 @@ const PERIOD_UNIT_LABEL: Record<string, string> = {
   YEARLY: 'Year',
 };
 
-// Milestones used to previously be fixed day-counts (7/30/90/180/365) —
-// meaningless for anything but DAILY accrual, since e.g. day 30 isn't a
-// period boundary at all for a WEEKLY/QUARTERLY product and would just show
-// a flat ₹0 (misleading, not a bug in the number itself but in what day was
-// picked to show). Snapping each anchor to the NEAREST WHOLE PERIOD of the
-// selected frequency keeps every milestone on a real accrual boundary,
-// using the exact same PERIOD_DAYS the real computeAccrual() itself uses
-// (imported, not duplicated) so this can't drift from the real system.
-function buildMilestoneDays(accrualFrequency: string, dueDateDays: number | null): { days: number; label: string }[] {
+interface AccrualMilestone {
+  days: number;
+  label: string;
+  date: Date;
+  interest: number;
+  penalty: number;
+  total: number;
+  pastDue: boolean;
+}
+
+// Milestones used to previously be 5 fixed calendar-day anchors
+// (7/30/90/180/365) snapped to the NEAREST whole period via a flat
+// days/periodDays estimate — meaningless for anything but DAILY accrual
+// under ROLLING_24H timing, and actively WRONG under CALENDAR_BOUNDARY
+// timing, where a "month" is the real calendar month the loan happens to
+// sit in (28-31 days — see resolveCalendarElapsed()), not a fixed 30-day
+// chunk. That flat estimate could label a day that hadn't actually crossed
+// a real accrual boundary yet, silently repeating the previous milestone's
+// exact interest figure under a different-looking label.
+//
+// This instead WALKS the loan forward one real period at a time via
+// computeAccrual()'s own nextAccrualAt chain — the exact call pattern a real
+// disbursed loan's scheduled job/manual-apply path uses (see
+// realizeLoanAccrual()) — so every row's date and figure comes from a real
+// accrual boundary, never an assumption, correctly reflecting Day 1, 2, 3...
+// / Week 1, 2, 3... / Month 1, 2, 3... regardless of frequency or timing
+// mode. `resolveElapsedPeriods()` (the same function computeAccrual() itself
+// calls internally) determines exactly how many periods complete by the
+// due date, so the "how many rows" decision below can't drift from the real
+// per-period walk either.
+//
+// How far the list goes: every period through the loan's own due date is
+// always shown in full (this table's premise is "if left unpaid," which
+// requires the due date itself to be reachable), then it continues at the
+// same density up to DUE_DATE_MULTIPLE x the term to illustrate the
+// snowballing overdue penalty — capped by MAX_EXTRA_PAST_DUE so an unusually
+// long tenure on a fine-grained frequency (e.g. a 200-day DAILY loan) can't
+// blow the table out to hundreds of rows. If the due date falls mid-period
+// (the norm for a coarse/calendar-boundary frequency), an extra row is
+// inserted exactly at the due date so "what's owed right then" is never
+// rounded to the nearest period boundary.
+const DUE_DATE_MULTIPLE = 3;
+const MAX_EXTRA_PAST_DUE = 60;
+const DEFAULT_PERIODS_NO_DUE_DATE = 12;
+
+function walkAccrualMilestones(
+  principal: number,
+  annualRatePercent: number,
+  accrualFrequency: string,
+  accrualTimingMode: AccrualTimingMode,
+  penalInterestRate: number | null,
+  disbursedAt: Date,
+  dueDate: Date | null,
+  method: InterestCalculationMethod,
+): AccrualMilestone[] {
   const periodDays = PERIOD_DAYS[accrualFrequency] ?? PERIOD_DAYS.MONTHLY;
   const unit = PERIOD_UNIT_LABEL[accrualFrequency] ?? 'Period';
-  const anchorDays = [7, 30, 90, 180, 365];
-  let periodCounts = anchorDays.map((d) => Math.max(1, Math.round(d / periodDays)));
-  // A coarse frequency (e.g. YEARLY) can collapse every anchor onto the same
-  // single period — always show at least 2 distinct points so the chart
-  // isn't a single dot.
-  if (new Set(periodCounts).size < 2) periodCounts.push(2);
-  periodCounts = [...new Set(periodCounts)].sort((a, b) => a - b);
 
-  const milestones = periodCounts.map((n) => ({
-    days: n * periodDays,
-    label: `${n} ${unit}${n === 1 ? '' : 's'}`,
-  }));
-  if (dueDateDays && dueDateDays > 0 && !milestones.some((m) => m.days === dueDateDays)) {
-    milestones.push({ days: dueDateDays, label: 'Due Date' });
+  const dueDatePeriods = dueDate
+    ? resolveElapsedPeriods(disbursedAt, dueDate, accrualFrequency, periodDays, accrualTimingMode).elapsedPeriods
+    : null;
+  const totalPeriods = dueDatePeriods != null
+    ? dueDatePeriods + Math.min(Math.max(dueDatePeriods, 1) * (DUE_DATE_MULTIPLE - 1), MAX_EXTRA_PAST_DUE)
+    : DEFAULT_PERIODS_NO_DUE_DATE;
+
+  const evaluate = (asOf: Date, cursor: Date, interestOutstanding: number) => {
+    const loan = {
+      principalOutstanding: principal,
+      interestOutstanding,
+      interestRate: annualRatePercent,
+      lastInterestAccrualDate: cursor,
+      dueDate,
+      interestAccrualFrequency: accrualFrequency,
+      accrualTimingMode,
+      penalInterestRate,
+      interestCalculationMethod: method,
+    };
+    const withPenalty = computeAccrual(loan, asOf);
+    const withoutPenalty = computeAccrual({ ...loan, penalInterestRate: 0 }, asOf);
+    return {
+      total: withPenalty.newInterestOutstanding,
+      penalty: Number((withPenalty.newInterestOutstanding - withoutPenalty.newInterestOutstanding).toFixed(2)),
+    };
+  };
+
+  const milestones: AccrualMilestone[] = [];
+  let cursor = disbursedAt;
+  let interestOutstanding = 0;
+  let dueDateRowInserted = dueDate == null;
+
+  for (let n = 1; n <= totalPeriods; n++) {
+    // Insert the exact-due-date row BEFORE this period completes, the
+    // moment the walk reaches the gap containing it (periods 1..n-1 already
+    // done, this row's own period not yet) — 0 additional whole periods have
+    // elapsed since `cursor`, so the total is genuinely unchanged from the
+    // last real row, not an approximation.
+    if (dueDate && !dueDateRowInserted && dueDatePeriods === n - 1 && dueDate.getTime() > cursor.getTime()) {
+      const dueDateEval = evaluate(dueDate, cursor, interestOutstanding);
+      milestones.push({
+        days: Math.round((dueDate.getTime() - disbursedAt.getTime()) / MS_PER_DAY),
+        label: 'Due Date',
+        date: dueDate,
+        interest: dueDateEval.total,
+        penalty: dueDateEval.penalty,
+        total: Number((principal + dueDateEval.total).toFixed(2)),
+        pastDue: false,
+      });
+      dueDateRowInserted = true;
+    }
+
+    const probe = computeAccrual(
+      {
+        principalOutstanding: principal,
+        interestOutstanding,
+        interestRate: annualRatePercent,
+        lastInterestAccrualDate: cursor,
+        dueDate,
+        interestAccrualFrequency: accrualFrequency,
+        accrualTimingMode,
+        penalInterestRate,
+        interestCalculationMethod: method,
+      },
+      cursor,
+    );
+    const boundary = probe.nextAccrualAt;
+    const { total, penalty } = evaluate(boundary, cursor, interestOutstanding);
+    interestOutstanding = total;
+    cursor = boundary;
+
+    // This period's real boundary IS the due date (exactly, e.g. a DAILY/
+    // WEEKLY loan whose tenure is itself measured in periods) — label it
+    // directly instead of inserting a separate row for the same instant.
+    const isDueDateBoundary = !!dueDate && n === dueDatePeriods && cursor.getTime() === dueDate.getTime();
+    if (isDueDateBoundary) dueDateRowInserted = true;
+
+    milestones.push({
+      days: Math.round((cursor.getTime() - disbursedAt.getTime()) / MS_PER_DAY),
+      label: isDueDateBoundary ? 'Due Date' : `${n} ${unit}${n === 1 ? '' : 's'}`,
+      date: cursor,
+      interest: total,
+      penalty,
+      total: Number((principal + total).toFixed(2)),
+      pastDue: !!dueDate && cursor.getTime() > dueDate.getTime(),
+    });
   }
-  return milestones
-    .filter((m, i, arr) => arr.findIndex((x) => x.days === m.days) === i)
-    .sort((a, b) => a.days - b.days);
+  return milestones;
 }
 
 function computeCharge(
@@ -66,6 +208,10 @@ export interface LoanSimulationInput {
   accrualTimingMode: AccrualTimingMode;
   penalInterestRate: number | null;
   tenureMonths: number | null;
+  /** Defaults to SIMPLE — matches every loan's actual historical behavior
+   * (interest is never capitalized — see computeAccrual()'s own comment).
+   * COMPOUND widens the interest-bearing base to principal+interestOutstanding. */
+  interestCalculationMethod?: InterestCalculationMethod;
   /** Defaults to "now" — a fresh hypothetical disbursement. */
   disbursedAt?: Date;
   /** "Ready to pay in N days" scenario the preview is built around. */
@@ -78,6 +224,7 @@ export interface LoanSimulationInput {
 }
 
 export interface LoanSimulationResult {
+  interestCalculationMethod: InterestCalculationMethod;
   processingFee: number;
   shareCredit: number;
   netToWallet: number;
@@ -151,7 +298,17 @@ export function simulateLoanInterest(
   const dueDateDays = dueDate
     ? Math.round((dueDate.getTime() - disbursedAt.getTime()) / MS_PER_DAY)
     : null;
+  const method = input.interestCalculationMethod ?? InterestCalculationMethod.SIMPLE;
 
+  // SIMPLE: interest depends only on elapsed-period COUNT against the fixed
+  // principal — order-independent, so a single one-shot computeAccrual() call
+  // straight to the target date is already exact (matches how a real SIMPLE
+  // loan behaves: interestOutstanding is never fed back into the base).
+  // COMPOUND: a real disbursed loan's interestOutstanding persists and grows
+  // call-to-call (realizeLoanAccrual), so a milestone more than one period out
+  // needs the SAME period-by-period walk deposit's compoundToMaturity()
+  // uses below — a single one-shot call would use interestOutstanding=0
+  // throughout and understate compounding for anything past the first period.
   const accrueTo = (
     days: number,
   ): { total: number; penalty: number; date: Date } => {
@@ -166,35 +323,69 @@ export function simulateLoanInterest(
       dueDate && days === dueDateDays
         ? dueDate
         : new Date(disbursedAt.getTime() + days * MS_PER_DAY);
-    // A single synthetic loan-shaped object — computeAccrual() reads
-    // interestAccrualFrequency/accrualTimingMode/penalInterestRate directly
-    // off the "loan" now (matching how a real disbursed loan carries its own
-    // locked snapshot of these, rather than a separate live product config).
-    const loan = {
-      principalOutstanding: principal,
-      interestOutstanding: 0,
-      interestRate: input.annualRatePercent,
-      lastInterestAccrualDate: disbursedAt,
-      dueDate,
-      interestAccrualFrequency: input.accrualFrequency,
-      accrualTimingMode: input.accrualTimingMode,
-      penalInterestRate: input.penalInterestRate,
-    };
-    const withPenalty = computeAccrual(loan, asOf);
-    const withoutPenalty = computeAccrual(
-      { ...loan, penalInterestRate: 0 },
-      asOf,
-    );
-    return {
-      total: withPenalty.newInterestOutstanding,
-      penalty: Number(
-        (
-          withPenalty.newInterestOutstanding -
-          withoutPenalty.newInterestOutstanding
-        ).toFixed(2),
-      ),
-      date: asOf,
-    };
+
+    if (method !== InterestCalculationMethod.COMPOUND) {
+      const loan = {
+        principalOutstanding: principal,
+        interestOutstanding: 0,
+        interestRate: input.annualRatePercent,
+        lastInterestAccrualDate: disbursedAt,
+        dueDate,
+        interestAccrualFrequency: input.accrualFrequency,
+        accrualTimingMode: input.accrualTimingMode,
+        penalInterestRate: input.penalInterestRate,
+        interestCalculationMethod: method,
+      };
+      const withPenalty = computeAccrual(loan, asOf);
+      const withoutPenalty = computeAccrual(
+        { ...loan, penalInterestRate: 0 },
+        asOf,
+      );
+      return {
+        total: withPenalty.newInterestOutstanding,
+        penalty: Number(
+          (
+            withPenalty.newInterestOutstanding -
+            withoutPenalty.newInterestOutstanding
+          ).toFixed(2),
+        ),
+        date: asOf,
+      };
+    }
+
+    let interestOutstanding = 0;
+    let penaltyAccrued = 0;
+    let cursor = disbursedAt;
+    let guard = 0;
+    while (cursor.getTime() < asOf.getTime() && guard++ < MAX_SIMULATION_STEPS) {
+      const loan = {
+        principalOutstanding: principal,
+        interestOutstanding,
+        interestRate: input.annualRatePercent,
+        lastInterestAccrualDate: cursor,
+        dueDate,
+        interestAccrualFrequency: input.accrualFrequency,
+        accrualTimingMode: input.accrualTimingMode,
+        penalInterestRate: input.penalInterestRate,
+        interestCalculationMethod: method,
+      };
+      const probe = computeAccrual(loan, cursor);
+      const stepAsOf =
+        probe.nextAccrualAt && probe.nextAccrualAt.getTime() < asOf.getTime()
+          ? probe.nextAccrualAt
+          : asOf;
+      const step = computeAccrual(loan, stepAsOf);
+      if (step.newInterestOutstanding === interestOutstanding) {
+        cursor = stepAsOf;
+        continue;
+      }
+      penaltyAccrued = Number(
+        (penaltyAccrued + step.penaltyInterestAccrued).toFixed(2),
+      );
+      interestOutstanding = step.newInterestOutstanding;
+      cursor = step.newLastAccrualDate;
+    }
+    return { total: interestOutstanding, penalty: penaltyAccrued, date: asOf };
   };
 
   // Day-0 probe — computeAccrual() at asOf=disbursedAt has 0 elapsed
@@ -211,6 +402,7 @@ export function simulateLoanInterest(
       interestAccrualFrequency: input.accrualFrequency,
       accrualTimingMode: input.accrualTimingMode,
       penalInterestRate: input.penalInterestRate,
+      interestCalculationMethod: method,
     },
     disbursedAt,
   ).nextAccrualAt;
@@ -222,20 +414,16 @@ export function simulateLoanInterest(
     : 0;
   const isOverdue = dueDateDays != null && closureDays > dueDateDays;
 
-  const milestones = buildMilestoneDays(input.accrualFrequency, dueDateDays);
-
-  const accrualOverTime = milestones.map(({ days, label }) => {
-    const a = accrueTo(days);
-    return {
-      days,
-      label,
-      date: a.date,
-      interest: a.total,
-      penalty: a.penalty,
-      total: Number((principal + a.total).toFixed(2)),
-      pastDue: dueDateDays != null && days > dueDateDays,
-    };
-  });
+  const accrualOverTime = walkAccrualMilestones(
+    principal,
+    input.annualRatePercent,
+    input.accrualFrequency,
+    input.accrualTimingMode,
+    input.penalInterestRate,
+    disbursedAt,
+    dueDate,
+    method,
+  );
 
   const processingFee = computeCharge(
     input.processingFeeType,
@@ -249,6 +437,7 @@ export function simulateLoanInterest(
   );
 
   return {
+    interestCalculationMethod: method,
     processingFee,
     shareCredit,
     netToWallet: Number((principal - processingFee - shareCredit).toFixed(2)),
@@ -279,6 +468,12 @@ export interface DepositSimulationInput {
   /** Defaults to "now" — a fresh hypothetical account opening. */
   openedAt?: Date;
   seniorCitizenExtraRatePercent?: number | null;
+  /** Defaults to COMPOUND — matches every pre-existing product/account until
+   * a bank explicitly sets this (see InterestCalculationMethod's own doc
+   * comment, accrual-period.util.ts). SIMPLE computes every period's
+   * interest against the FIXED opening principal instead of the growing
+   * balance. */
+  interestCalculationMethod?: InterestCalculationMethod;
 }
 
 export interface DepositSimulationYearPoint {
@@ -290,6 +485,7 @@ export interface DepositSimulationYearPoint {
 }
 
 export interface DepositSimulationResult {
+  interestCalculationMethod: InterestCalculationMethod;
   openedAt: Date;
   maturityDate: Date;
   principal: number;
@@ -315,12 +511,15 @@ export interface DepositSimulationResult {
   // figure; it is never itself paid out or offered as a real choice.
   simpleInterestAmount: number;
   compoundingAdvantage: number;
+  // Every real period from opening through maturity (Day/Week/Month/etc.
+  // 1, 2, 3... — see compoundToMaturity()'s own comment), thinned to at
+  // most MAX_DEPOSIT_MILESTONES rows for a fine-grained/long-tenure
+  // combination but always reaching the exact maturity date. For a type
+  // with no real fixed term (Savings/Current/Share), `maturityDate` above
+  // is this preview's own tenureMonths-based horizon (default 12 months),
+  // so this array still respects "the term," just a synthetic one.
+  accrualOverTime: DepositAccrualMilestone[];
 }
-
-// Safety guard against an unbounded loop (e.g. a misconfigured 0-day period)
-// — comfortably covers 10+ years of DAILY compounding, the shortest possible
-// period, so no realistic product/tenure combination should ever hit it.
-const MAX_SIMULATION_STEPS = 4000;
 
 /**
  * Walks a hypothetical deposit from `openedAt` to `maturityDate`, calling the
@@ -343,7 +542,48 @@ const MAX_SIMULATION_STEPS = 4000;
  * it) therefore only ever models true compounding, matching what a real
  * account under this configuration will actually do.
  */
-function compoundToMaturity(
+// Caps a dense per-period list to at most `max` rows while ALWAYS keeping
+// the very last entry — used so a fine-grained frequency over a long tenure
+// (e.g. DAILY compounding on a 5-year FD, 1800+ real periods) can't blow the
+// deposit accrual table out to hundreds/thousands of rows, without ever
+// dropping the maturity row itself (this table's whole premise per the
+// "respect the maturity date" requirement — it must always be reachable).
+// Every row that DOES survive is still a real, untouched period boundary
+// from the walk — this only thins how many of them get shown, never
+// recomputes or estimates one.
+function downsampleKeepingLast<T>(items: T[], max: number): T[] {
+  if (items.length <= max) return items;
+  const stride = Math.ceil(items.length / max);
+  const kept: T[] = [];
+  for (let i = 0; i < items.length; i += stride) kept.push(items[i]);
+  if (kept[kept.length - 1] !== items[items.length - 1]) kept.push(items[items.length - 1]);
+  return kept;
+}
+
+// 60 was too tight for the most ordinary case there is: a monthly-compounding
+// deposit with a multi-year term. A 71-month FD came back as 36 rows labelled
+// "1 Month, 3 Months, 5 Months…", which reads as though the engine skipped
+// every other month. It never did — every period is walked and compounded (see
+// walkDepositPeriods) — but a schedule that silently drops half its rows can
+// only be read as a calculation error, and "is my interest being skipped?" is
+// not a question a customer statement should provoke.
+//
+// 240 shows every period for the tenures that actually reach this table:
+// 20 years monthly, 60 years quarterly, ~4.5 years weekly. A DAILY product
+// over years still exceeds it and still gets sampled — the cap exists to keep
+// the payload and the DOM bounded, and that case genuinely needs it — but the
+// UI now says so out loud instead of presenting a sample as the whole thing.
+const MAX_DEPOSIT_MILESTONES = 240;
+
+export interface DepositAccrualMilestone {
+  days: number;
+  label: string;
+  date: Date;
+  interest: number;
+  balance: number;
+}
+
+export function compoundToMaturity(
   principal: number,
   rate: number,
   compoundingFreq: string | null,
@@ -351,10 +591,12 @@ function compoundToMaturity(
   accrualTimingMode: AccrualTimingMode,
   openedAt: Date,
   maturityDate: Date,
+  method: InterestCalculationMethod,
 ): {
   finalBalance: number;
   totalInterest: number;
   yearMarks: { date: Date; balance: number }[];
+  accrualOverTime: DepositAccrualMilestone[];
   firstAccrualAt: Date | null;
 } {
   let balance = principal;
@@ -362,6 +604,17 @@ function compoundToMaturity(
   let totalInterest = 0;
   let firstAccrualAt: Date | null = null;
   const yearMarks: { date: Date; balance: number }[] = [];
+  const allPeriods: DepositAccrualMilestone[] = [];
+  let periodIndex = 0;
+  // The SAME frequency-resolution computeDepositAccrual() itself uses (see
+  // its own doc comment) — SIMPLE reads payoutFreq exclusively, COMPOUND
+  // prefers compoundingFreq — so every row's label always names the real
+  // period actually driving these figures, never a guess.
+  const resolvedFrequency =
+    method === InterestCalculationMethod.SIMPLE
+      ? (payoutFreq ?? 'QUARTERLY')
+      : (compoundingFreq ?? payoutFreq ?? 'QUARTERLY');
+  const unit = PERIOD_UNIT_LABEL[resolvedFrequency] ?? 'Period';
   // A fixed 365-day yardstick, NOT addCalendarMonths(openedAt, 12) — the
   // accrual engine itself only ever counts periods in fixed-day chunks
   // (PERIOD_DAYS.YEARLY = 365 in deposit-interest.util.ts, with no leap-day
@@ -383,6 +636,9 @@ function compoundToMaturity(
       lastInterestAppliedDate: cursor,
       openedAt,
       accrualTimingMode,
+      interestCalculationMethod: method,
+      interestPrincipalBase:
+        method === InterestCalculationMethod.SIMPLE ? principal : null,
     };
     // Probe how far the NEXT single period boundary is, then realize exactly
     // that one step (or straight to maturity, whichever comes first).
@@ -418,6 +674,14 @@ function compoundToMaturity(
     balance = Number((balance + step.accruedInterest).toFixed(2));
     totalInterest = Number((totalInterest + step.accruedInterest).toFixed(2));
     cursor = step.newLastInterestAppliedDate;
+    periodIndex += 1;
+    allPeriods.push({
+      days: Math.round((cursor.getTime() - openedAt.getTime()) / MS_PER_DAY),
+      label: `${periodIndex} ${unit}${periodIndex === 1 ? '' : 's'}`,
+      date: cursor,
+      interest: totalInterest,
+      balance,
+    });
 
     while (
       nextYearMark.getTime() <= cursor.getTime() &&
@@ -439,7 +703,22 @@ function compoundToMaturity(
     yearMarks.push({ date: maturityDate, balance });
   }
 
-  return { finalBalance: balance, totalInterest, yearMarks, firstAccrualAt };
+  // Same trailing guard, applied to the per-period list (post-downsample —
+  // see downsampleKeepingLast()'s own comment for why capping never drops
+  // the maturity row itself).
+  const accrualOverTime = downsampleKeepingLast(allPeriods, MAX_DEPOSIT_MILESTONES);
+  const lastAccrual = accrualOverTime[accrualOverTime.length - 1];
+  if (!lastAccrual || maturityDate.getTime() - lastAccrual.date.getTime() > MS_PER_DAY) {
+    accrualOverTime.push({
+      days: Math.round((maturityDate.getTime() - openedAt.getTime()) / MS_PER_DAY),
+      label: 'Maturity',
+      date: maturityDate,
+      interest: totalInterest,
+      balance,
+    });
+  }
+
+  return { finalBalance: balance, totalInterest, yearMarks, accrualOverTime, firstAccrualAt };
 }
 
 export function simulateDepositInterest(
@@ -454,6 +733,7 @@ export function simulateDepositInterest(
       ? addCalendarMonths(openedAt, input.tenureMonths)
       : addCalendarMonths(openedAt, 12);
 
+  const method = input.interestCalculationMethod ?? InterestCalculationMethod.COMPOUND;
   const base = compoundToMaturity(
     principal,
     input.annualRatePercent,
@@ -462,6 +742,7 @@ export function simulateDepositInterest(
     input.accrualTimingMode,
     openedAt,
     maturityDate,
+    method,
   );
 
   const yearGrowth: DepositSimulationYearPoint[] = base.yearMarks.map((m, i) => ({
@@ -482,6 +763,7 @@ export function simulateDepositInterest(
       input.accrualTimingMode,
       openedAt,
       maturityDate,
+      method,
     );
     seniorMaturityAmount = senior.finalBalance;
     seniorTotalInterest = senior.totalInterest;
@@ -527,20 +809,23 @@ export function simulateDepositInterest(
         )
       : 0;
 
-  // Simple-interest baseline (P × r × t) — the standard closed-form formula,
-  // over the exact same principal/rate/tenure as the real compounded result
-  // above, purely for illustrating what compounding is actually worth. Not
-  // computed via computeDepositAccrual() since there is nothing to "accrue
-  // period by period" here — simple interest is definitionally a single
-  // flat calculation over the whole term.
-  const simpleInterestAmount = Number(
-    (principal * (input.annualRatePercent / 100) * yearsElapsed).toFixed(2),
-  );
-  const compoundingAdvantage = Number(
-    (base.totalInterest - simpleInterestAmount).toFixed(2),
-  );
+  // Simple-vs-compounding comparison — only a meaningful "what-if" when the
+  // product's OWN chosen method is actually COMPOUND (otherwise `base` above
+  // already IS the simple-interest result; showing a second identical number
+  // as a "hypothetical" would be confusing, not informative). Kept as a
+  // closed-form P × r × t baseline (not computeDepositAccrual()) since
+  // there's nothing to "accrue period by period" for a flat whole-term figure.
+  const simpleInterestAmount =
+    method === InterestCalculationMethod.SIMPLE
+      ? base.totalInterest
+      : Number((principal * (input.annualRatePercent / 100) * yearsElapsed).toFixed(2));
+  const compoundingAdvantage =
+    method === InterestCalculationMethod.SIMPLE
+      ? 0
+      : Number((base.totalInterest - simpleInterestAmount).toFixed(2));
 
   return {
+    interestCalculationMethod: method,
     openedAt,
     maturityDate,
     principal,
@@ -553,5 +838,6 @@ export function simulateDepositInterest(
     firstAccrualAt: base.firstAccrualAt,
     simpleInterestAmount,
     compoundingAdvantage,
+    accrualOverTime: base.accrualOverTime,
   };
 }

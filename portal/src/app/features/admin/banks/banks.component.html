@@ -625,7 +625,7 @@
                         flex flex-col gap-3 group"
                  [class.border-primary-500]="onboardForm.get('plan.planId')?.value === plan.id"
                  [class.bg-primary-50]="onboardForm.get('plan.planId')?.value === plan.id"
-                 [class.dark:bg-primary-900\/20]="onboardForm.get('plan.planId')?.value === plan.id"
+                 [class.dark:bg-primary-900/20]="onboardForm.get('plan.planId')?.value === plan.id"
                  [class.shadow-brand-sm]="onboardForm.get('plan.planId')?.value === plan.id"
                  [class.scale-[1.02]]="onboardForm.get('plan.planId')?.value === plan.id"
                  [class.border-slate-200]="onboardForm.get('plan.planId')?.value !== plan.id"
@@ -645,9 +645,9 @@
                      [class.bg-slate-100]="plan.code === 'SILVER'"
                      [class.dark:bg-slate-800]="plan.code === 'SILVER'"
                      [class.bg-yellow-100]="plan.code === 'GOLD'"
-                     [class.dark:bg-yellow-900\/30]="plan.code === 'GOLD'"
+                     [class.dark:bg-yellow-900/30]="plan.code === 'GOLD'"
                      [class.bg-purple-100]="plan.code === 'PLATINUM'"
-                     [class.dark:bg-purple-900\/30]="plan.code === 'PLATINUM'">
+                     [class.dark:bg-purple-900/30]="plan.code === 'PLATINUM'">
                   <i class="pi pi-star-fill text-lg"
                      [class.text-slate-500]="plan.code === 'SILVER'"
                      [class.text-yellow-500]="plan.code === 'GOLD'"
@@ -713,7 +713,7 @@
                       class="flex-1 px-3 py-2 rounded-xl text-xs font-bold border-2 transition-all"
                       [class.border-primary-500]="onboardForm.get('plan.billingCycle')?.value === c.value"
                       [class.bg-primary-50]="onboardForm.get('plan.billingCycle')?.value === c.value"
-                      [class.dark:bg-primary-900\/20]="onboardForm.get('plan.billingCycle')?.value === c.value"
+                      [class.dark:bg-primary-900/20]="onboardForm.get('plan.billingCycle')?.value === c.value"
                       [class.text-primary-700]="onboardForm.get('plan.billingCycle')?.value === c.value"
                       [class.dark:text-primary-300]="onboardForm.get('plan.billingCycle')?.value === c.value"
                       [class.border-slate-200]="onboardForm.get('plan.billingCycle')?.value !== c.value"
@@ -896,6 +896,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('BANKS.ENTITY_LABEL' | translate) }"
   [confirmText]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

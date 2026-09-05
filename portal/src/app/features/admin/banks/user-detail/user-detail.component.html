@@ -11,7 +11,19 @@
      class="mx-auto stagger"
      [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] p-1 space-y-4' : 'max-w-[1600px] p-1 space-y-6'">
 
-  <app-back-button [fallback]="arrivedViaBankRoute && !viewerIsBranchScoped ? ['/banks', bankId] : ['/users']"></app-back-button>
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <app-back-button [fallback]="arrivedViaBankRoute && !viewerIsBranchScoped ? ['/banks', bankId] : ['/users']"></app-back-button>
+
+    <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+    <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
+                (onClick)="showChangeHistory = true"></app-button>
+  </div>
+
+  <app-change-history-modal [(visible)]="showChangeHistory"
+                             [apiUrl]="(bankId ? '/banks/' + bankId + '/users/' + userId : '/users/' + userId) + '/change-log'"
+                             [entityLabel]="user.firstName + ' ' + user.lastName"
+                             [fieldLabels]="changeHistoryFieldLabels">
+  </app-change-history-modal>
 
   <!-- Header card -->
   <div class="card animate-fade-in-up" [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">

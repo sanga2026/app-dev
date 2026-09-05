@@ -3,11 +3,12 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TooltipModule } from 'primeng/tooltip';
 import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
@@ -18,7 +19,7 @@ import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { DateRangeFilterComponent, DateRange } from '../../shared/components/ui/date-range-filter/date-range-filter.component';
 import { toExclusiveDateTo } from '../../shared/utils/format.util';
-import { accountTypeLabel, accountStatusLabel } from '../../shared/constants/account-type-options.constant';
+import { accountTypeLabel, accountStatusLabel, LOAN_TYPE_VALUES } from '../../shared/constants/account-type-options.constant';
 import { txnChannelLabel } from '../../shared/constants/transaction-channel-options.constant';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { ReportDownloadMenuComponent } from '../../shared/components/ui/report-download-menu/report-download-menu.component';
@@ -36,7 +37,7 @@ type Tab = 'ACCOUNTS' | 'TRANSACTIONS';
 @Component({
   selector: 'app-global-accounting',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-accounting.component.html',
 })
@@ -69,6 +70,21 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
   readonly cdr = inject(ChangeDetectorRef);
   accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
   accountStatusLabel(value: string | null | undefined): string { return accountStatusLabel(value, this.translate); }
+
+  /** Same "is this account type a loan" check as branch-accounts' own copy. */
+  isLoanAccountType(type: string | null | undefined): boolean {
+    return !!type && LOAN_TYPE_VALUES.includes(type);
+  }
+
+  /** Same whole-day-boundary overdue convention as account-detail's own
+   * dueDateStatus()/branch-accounts' copy of it. */
+  dueDateStatus(dueDate: string | Date | null | undefined): { overdue: boolean; days: number } | null {
+    if (!dueDate) return null;
+    const due = new Date(dueDate); due.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
+    return { overdue: days < 0, days: Math.abs(days) };
+  }
   txnChannelLabel(value: string | null | undefined): string { return txnChannelLabel(value, this.translate); }
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
@@ -327,5 +343,53 @@ export class GlobalAccountingComponent implements OnInit, OnDestroy {
     // (shared AccountDetailComponent) — without `from`, the sidebar would
     // jump to "Banks" instead of staying on "Accounting".
     this.router.navigate(['/banks', acc.bankId, 'branches', acc.branchId, 'accounts', acc.id], { queryParams: { from: '/accounting' } });
+  }
+
+  /** Same branch-scoped-vs-admin route split navigate() itself uses above. */
+  customerLink(row: any): any[] {
+    const customerId = row.customerId ?? row.customer?.id;
+    const bankId = row.bankId ?? row.bank?.id;
+    const branchId = row.branchId ?? row.branch?.id;
+    return this.isBranchScoped
+      ? ['/branch/customers', customerId]
+      : ['/banks', bankId, 'branches', branchId, 'customers', customerId];
+  }
+
+  branchLink(row: any): any[] | null {
+    const bankId = row.bankId ?? row.bank?.id;
+    const branchId = row.branchId ?? row.branch?.id;
+    if (this.isBranchScoped || !bankId || !branchId) return null;
+    return ['/banks', bankId, 'branches', branchId];
+  }
+
+  bankLink(row: any): any[] | null {
+    const bankId = row.bankId ?? row.bank?.id;
+    if (!this.isPlatformViewer || !bankId) return null;
+    return ['/banks', bankId];
+  }
+
+  /** Transaction rows nest everything under `.account` instead of flat
+   * fields — same link shapes as above, just read from that nested object. */
+  txnAccountLink(t: any): any[] | null {
+    const acc = t.account;
+    if (!acc?.id || !acc?.bankId || !acc?.branchId) return null;
+    return ['/banks', acc.bankId, 'branches', acc.branchId, 'accounts', acc.id];
+  }
+
+  txnCustomerLink(t: any): any[] | null {
+    const acc = t.account;
+    const customerId = acc?.customerId ?? acc?.customer?.id;
+    if (!customerId) return null;
+    return this.isBranchScoped
+      ? ['/branch/customers', customerId]
+      : acc?.bankId && acc?.branchId
+        ? ['/banks', acc.bankId, 'branches', acc.branchId, 'customers', customerId]
+        : null;
+  }
+
+  txnBankLink(t: any): any[] | null {
+    const bankId = t.account?.bankId ?? t.account?.bank?.id;
+    if (!this.isPlatformViewer || !bankId) return null;
+    return ['/banks', bankId];
   }
 }

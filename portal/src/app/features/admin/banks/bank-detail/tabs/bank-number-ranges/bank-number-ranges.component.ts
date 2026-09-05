@@ -206,7 +206,11 @@ export class BankNumberRangesComponent implements OnInit, OnChanges, OnDestroy {
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loading.set(false); this.cdr.detectChanges(); }))
       .subscribe({
         next: (res) => { this.ranges.set(res.data ?? res ?? []); },
-        error: () => this.loading.set(false),
+        // Platform-scoped viewer with no active support-access grant for
+        // this bank — see the identical note in bank-users.component.ts.
+        error: (err) => {
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') });
+        },
       });
   }
 

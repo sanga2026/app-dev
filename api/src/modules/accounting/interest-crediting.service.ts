@@ -6,7 +6,7 @@ import {
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { runAsPlatform } from '../../common/tenant/run-as-platform.util';
 import { randomUUID } from 'crypto';
 import { AccountEntity, AccountStatus } from './entities/account.entity';
@@ -82,6 +82,9 @@ const zeroTotals = (): Totals => ({
 });
 
 export interface InterestCreditingRunResult extends Totals {
+  // `id` is a human-readable business reference (accountNumber/loanNumber),
+  // never the raw database UUID — the System Jobs admin page shows this
+  // directly to a viewer with no way to look up what a UUID means.
   errors: { id: string; message: string }[];
 }
 
@@ -228,6 +231,58 @@ export class InterestCreditingService implements OnModuleInit {
   // calls it unscoped anymore with the platform route gone; narrowing that
   // 900-line financial-calculation core wasn't worth the added risk for a
   // branch that's already unreachable in practice.
+
+  /**
+   * "Is automatic interest posting actually working for this bank?" — the
+   * bank-level half of the answer, meant for BRANCH staff, not admins.
+   *
+   * The problem it solves: an account's displayed interest is computed live
+   * on every read, so it looks right whether or not the crediting job ever
+   * ran. Only the PERSISTED figure — the one the ledger, the GL and every
+   * report read — falls behind. Staff had no way to notice that short of
+   * clicking Calculate & Apply Interest on each account and comparing the
+   * numbers by eye, which nobody does routinely.
+   *
+   * Pairs with the per-account `unpostedInterest` (see
+   * AccountsService.attachDisplayExtras): that says THIS account has
+   * un-posted interest, this says WHY — never scheduled, paused, or
+   * scheduled but the last run is older than the cadence implies.
+   *
+   * Deliberately narrow and read-only. It exposes whether posting is on and
+   * when it last ran, not the schedule's configuration, because it is gated
+   * on `accounting:read` (which branch staff hold) rather than the
+   * `system-jobs:read` the real schedule endpoints require.
+   */
+  async getPostingHealth(bankId: string): Promise<{
+    scheduleState: 'ACTIVE' | 'PAUSED' | 'NOT_SCHEDULED';
+    frequency: string | null;
+    lastRunAt: Date | null;
+    lastRunTriggeredBy: 'CRON' | 'MANUAL' | null;
+    includeDeposits: boolean;
+    includeLoans: boolean;
+  }> {
+    const schedule = await this.getBankSchedule(bankId);
+    // The bank-tier row, not the platform total and not a branch row — run()
+    // writes all three per execution sharing a runBatchId (see
+    // InterestCreditingRunEntity's own doc comment), and only the bank tier
+    // answers "did MY bank get processed".
+    const lastRun = await this.runRepo.findOne({
+      where: { bankId, branchId: IsNull() },
+      order: { runAt: 'DESC' },
+    });
+    return {
+      scheduleState: !schedule
+        ? 'NOT_SCHEDULED'
+        : schedule.isPaused
+          ? 'PAUSED'
+          : 'ACTIVE',
+      frequency: schedule?.frequency ?? null,
+      lastRunAt: lastRun?.runAt ?? null,
+      lastRunTriggeredBy: lastRun?.triggeredBy ?? null,
+      includeDeposits: schedule?.includeDeposits ?? false,
+      includeLoans: schedule?.includeLoans ?? false,
+    };
+  }
 
   async getBankSchedule(bankId: string): Promise<ScheduleState | null> {
     const row = await this.bankScheduleRepo.findOne({ where: { bankId } });
@@ -616,7 +671,7 @@ export class InterestCreditingService implements OnModuleInit {
           recordError(
             account.bankId,
             account.branchId,
-            account.id,
+            account.accountNumber,
             e?.message ?? String(e),
           );
         }
@@ -673,7 +728,7 @@ export class InterestCreditingService implements OnModuleInit {
           recordError(
             loan.bankId,
             loan.branchId,
-            loan.id,
+            loan.loanNumber ?? loan.id,
             e?.message ?? String(e),
           );
         }

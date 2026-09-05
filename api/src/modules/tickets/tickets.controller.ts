@@ -43,6 +43,7 @@ import {
   assertWithinUploadLimit,
 } from '../../common/uploads/uploads.util';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import { StorageService } from '../../common/storage/storage.service';
 
 @ApiTags('Support Tickets')
 @ApiBearerAuth()
@@ -52,6 +53,7 @@ export class TicketsController {
   constructor(
     private readonly service: TicketsService,
     private readonly globalSettings: GlobalSettingsService,
+    private readonly storage: StorageService,
   ) {}
 
   @Post('attachments')
@@ -73,9 +75,17 @@ export class TicketsController {
       file,
       await resolveMaxUploadBytes(this.globalSettings),
     );
+    // Same StorageService path the generic /uploads/:context route uses, so
+    // ticket attachments move to object storage with everything else rather
+    // than being left behind on local disk.
+    const stored = await this.storage.save('tickets', file);
     return {
       success: true,
-      data: toUploadedAttachment('tickets', file, user.id),
+      data: toUploadedAttachment('tickets', file, user.id, {
+        key: stored.key,
+        driver: stored.driver,
+        url: await this.storage.resolveUrl(stored.key, stored.driver),
+      }),
     };
   }
 
@@ -191,6 +201,20 @@ export class TicketsController {
     @CurrentUser() user: UserEntity,
   ) {
     return await this.service.remove(id, user);
+  }
+
+  @Get(':id/change-log')
+  @RequirePermissions('tickets', 'read')
+  @ApiOperation({ summary: "This ticket's own status/assignment change history" })
+  async getChangeLog(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const { data, total } = await this.service.getChangeLog(id, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 
   @Get(':id/comments')

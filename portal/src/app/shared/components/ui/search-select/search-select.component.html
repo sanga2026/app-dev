@@ -13,11 +13,18 @@
            [style.padding-right.rem]="resolvedOption ? 2 : null"
            [class.border-emerald-400]="!!resolvedOption"
            [class.bg-emerald-50]="!!resolvedOption"
-           [class.dark:bg-emerald-900\/20]="!!resolvedOption" />
+           [class.dark:bg-emerald-900/20]="!!resolvedOption" />
     <i *ngIf="loading" class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
   </div>
 
-  <button *ngIf="resolvedOption" type="button" (mousedown)="clear($event)"
+  <!-- Hidden (not just visually dimmed) while disabled — a detail page's
+       view-mode form disables every control via form.disable(), which the
+       plain <input> above already reflects natively via [disabled], but
+       this button is a separate clickable element with its own handler
+       that [disabled] on the input never touched, so it stayed fully live
+       (and still bright red) even when the rest of the field read as
+       read-only. -->
+  <button *ngIf="resolvedOption && !disabled" type="button" (mousedown)="clear($event)"
           class="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-red-400 hover:text-red-600 focus:outline-none">
     <i class="pi pi-times-circle text-sm"></i>
   </button>

@@ -106,7 +106,11 @@
           <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.REPORTS_TO' | translate }}
           </p>
-          <span *ngIf="user?.reportsToUser" class="badge badge-purple">
+          <a *ngIf="user?.reportsToUser && reportsToLink as link" [routerLink]="link"
+             class="badge badge-purple hover:underline">
+            <i class="pi pi-user"></i> {{ user.reportsToUser.firstName }} {{ user.reportsToUser.lastName }}
+          </a>
+          <span *ngIf="user?.reportsToUser && !reportsToLink" class="badge badge-purple">
             <i class="pi pi-user"></i> {{ user.reportsToUser.firstName }} {{ user.reportsToUser.lastName }}
           </span>
           <span *ngIf="!user?.reportsToUser" class="badge badge-gray">{{ 'COMMON.NOT_AVAILABLE' | translate }}</span>
@@ -371,7 +375,7 @@
                      [style.padding-right.rem]="resolvedReportsTo ? 2 : null"
                      [class.border-emerald-400]="!!resolvedReportsTo"
                      [class.bg-emerald-50]="!!resolvedReportsTo"
-                     [class.dark:bg-emerald-900\/20]="!!resolvedReportsTo" />
+                     [class.dark:bg-emerald-900/20]="!!resolvedReportsTo" />
               <i *ngIf="isSearchingReportsTo"
                  class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             </div>
@@ -413,10 +417,18 @@
     </div>
   </div>
 
-  <!-- Metadata row: created / updated -->
-  <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
-    <app-audit-trail label="COMMON.CREATED_BY" [actor]="user?.creator" [date]="user?.createdAt"></app-audit-trail>
-    <app-audit-trail label="COMMON.UPDATED_BY" [actor]="user?.updater" [date]="user?.updatedAt"></app-audit-trail>
+  <!-- Record Info -->
+  <div *ngIf="!isEditing" class="card">
+    <div class="card-header">
+      <div class="flex items-center gap-2">
+        <i class="pi pi-history text-primary-500 text-base"></i>
+        <span class="detail-value">{{ 'USER_DETAIL.GENERAL.RECORD_INFO' | translate }}</span>
+      </div>
+    </div>
+    <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <app-audit-trail label="COMMON.CREATED_BY" [actor]="user?.creator" [date]="user?.createdAt"></app-audit-trail>
+      <app-audit-trail label="COMMON.UPDATED_BY" [actor]="user?.updater" [date]="user?.updatedAt"></app-audit-trail>
+    </div>
   </div>
 
 </div>

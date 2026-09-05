@@ -18,28 +18,51 @@
        container. -->
   <div class="flex items-center justify-between gap-3 flex-wrap animate-fade-in-up">
     <app-back-button [fallback]="viewerIsBranchScoped ? ['/branch/customers'] : ['/banks', bankId, 'branches', branchId]"></app-back-button>
-    <div class="flex items-center gap-2 flex-wrap" *ngIf="hasRowActions">
-      <ng-container *appHasPermission="['customers', 'update']">
-        <app-button *ngIf="!isEditing" [label]="'CUSTOMER_DETAIL.PROFILE.EDIT_BTN' | translate" icon="pi-pencil" variant="primary" size="sm"
-                    (onClick)="toggleEditMode()"></app-button>
-        <app-button *ngIf="isEditing" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" size="sm"
-                    [disabled]="isSaving" (onClick)="cancelEdit()"></app-button>
-        <app-button *ngIf="isEditing" [label]="(isSaving ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_DETAIL.HEADER.SAVE_CHANGES') | translate" icon="pi-check" variant="primary" size="sm"
-                    [loading]="isSaving" [disabled]="isSaving" (onClick)="saveDetails()"></app-button>
+    <div class="flex items-center gap-2 flex-wrap">
+      <ng-container *ngIf="hasRowActions">
+        <ng-container *appHasPermission="['customers', 'update']">
+          <app-button *ngIf="!isEditing" [label]="'CUSTOMER_DETAIL.PROFILE.EDIT_BTN' | translate" icon="pi-pencil" variant="primary" size="sm"
+                      (onClick)="toggleEditMode()"></app-button>
+          <app-button *ngIf="isEditing" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" size="sm"
+                      [disabled]="isSaving" (onClick)="cancelEdit()"></app-button>
+          <app-button *ngIf="isEditing" [label]="(isSaving ? 'COMMON.ACTIONS.SAVING' : 'CUSTOMER_DETAIL.HEADER.SAVE_CHANGES') | translate" icon="pi-check" variant="primary" size="sm"
+                      [loading]="isSaving" [disabled]="isSaving" (onClick)="saveDetails()"></app-button>
+        </ng-container>
+
+        <ng-container *appHasPermission="['customers', 'update']">
+          <app-button *ngIf="!isEditing" [label]="(customer.isActive ? 'CUSTOMER_DETAIL.HEADER.SUSPEND' : 'CUSTOMER_DETAIL.HEADER.ACTIVATE') | translate"
+                      [icon]="customer.isActive ? 'pi-lock' : 'pi-unlock'" [variant]="customer.isActive ? 'danger-light' : 'secondary'" size="sm"
+                      [loading]="isUpdatingStatus" [disabled]="isUpdatingStatus" (onClick)="toggleCustomerStatus()"></app-button>
+        </ng-container>
+
+        <ng-container *appHasPermission="['customers', 'delete']">
+          <app-button *ngIf="!isEditing" [label]="'COMMON.ACTIONS.DELETE' | translate" icon="pi-trash" variant="danger" size="sm"
+                      (onClick)="confirmDelete()"></app-button>
+        </ng-container>
       </ng-container>
 
-      <ng-container *appHasPermission="['customers', 'update']">
-        <app-button *ngIf="!isEditing" [label]="(customer.isActive ? 'CUSTOMER_DETAIL.HEADER.SUSPEND' : 'CUSTOMER_DETAIL.HEADER.ACTIVATE') | translate"
-                    [icon]="customer.isActive ? 'pi-lock' : 'pi-unlock'" [variant]="customer.isActive ? 'danger-light' : 'secondary'" size="sm"
-                    [loading]="isUpdatingStatus" [disabled]="isUpdatingStatus" (onClick)="toggleCustomerStatus()"></app-button>
+      <!-- Resubmit for KYC — only meaningful on a REJECTED record, and sits
+           outside the hasRowActions gate because it carries its own dedicated
+           'resubmitKyc' permission rather than riding on customers:update.
+           Deliberately NOT shown while editing: the point is to send the
+           corrected record on, so the correction has to be saved first. -->
+      <ng-container *appHasPermission="['customers', 'resubmitKyc']">
+        <app-button *ngIf="!isEditing && customer.kycStatus === 'REJECTED'"
+                    [label]="'CUSTOMER_DETAIL.RESUBMIT_KYC.BUTTON' | translate" icon="pi-replay" variant="success" size="sm"
+                    [loading]="isResubmitting" [disabled]="isResubmitting" (onClick)="openResubmitModal()"></app-button>
       </ng-container>
 
-      <ng-container *appHasPermission="['customers', 'delete']">
-        <app-button *ngIf="!isEditing" [label]="'COMMON.ACTIONS.DELETE' | translate" icon="pi-trash" variant="danger" size="sm"
-                    (onClick)="confirmDelete()"></app-button>
-      </ng-container>
+      <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+      <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
+                  (onClick)="showChangeHistory = true"></app-button>
     </div>
   </div>
+
+  <app-change-history-modal [(visible)]="showChangeHistory"
+                             [apiUrl]="'/banks/' + bankId + '/branches/' + branchId + '/customers/' + customerId + '/change-log'"
+                             [entityLabel]="customer.firstName + ' ' + customer.lastName"
+                             [fieldLabels]="changeHistoryFieldLabels">
+  </app-change-history-modal>
 
   <!-- Header card -->
   <div class="card p-5 animate-fade-in-up">
@@ -138,12 +161,20 @@
         </p>
       </div>
       <div *ngIf="customer?.kycStatus === 'REJECTED'"
-           class="flex items-center gap-3 p-3 mb-5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50">
-        <i class="pi pi-times-circle text-red-500 shrink-0"></i>
-        <p class="text-xs text-red-700 dark:text-red-400">
-          <span class="font-bold">{{ 'CUSTOMER_DETAIL.KYC_BANNER.REJECTED_TITLE' | translate }}</span>
-          <span *ngIf="customer?.kycRejectionReason"> — {{ customer.kycRejectionReason }}</span>
-        </p>
+           class="flex items-start gap-3 p-3 mb-5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50">
+        <i class="pi pi-times-circle text-red-500 shrink-0 mt-0.5"></i>
+        <div class="text-xs text-red-700 dark:text-red-400">
+          <p>
+            <span class="font-bold">{{ 'CUSTOMER_DETAIL.KYC_BANNER.REJECTED_TITLE' | translate }}</span>
+            <span *ngIf="customer?.kycRejectionReason"> — {{ customer.kycRejectionReason }}</span>
+          </p>
+          <!-- A rejection banner that only states the problem leaves people
+               guessing whether the record is recoverable at all. Name the way
+               out, but only to someone who actually holds the permission. -->
+          <p *appHasPermission="['customers', 'resubmitKyc']" class="mt-1 text-red-600/90 dark:text-red-400/80">
+            {{ 'CUSTOMER_DETAIL.KYC_BANNER.REJECTED_REMEDY' | translate }}
+          </p>
+        </div>
       </div>
 
       <!-- ── VIEW mode ──────────────────────────────────────────────────── -->
@@ -275,6 +306,14 @@
             <div *ngIf="customer.kycVerifiedAt" class="md:col-span-2">
               <app-audit-trail label="CUSTOMER_DETAIL.PROFILE.KYC_VERIFIED_BY" [actor]="customer.kycVerifier" [date]="customer.kycVerifiedAt"></app-audit-trail>
             </div>
+            <div>
+              <p class="field-label">{{ 'CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.AUTO_SAVINGS' | translate }}</p>
+              <p class="detail-value">{{ (customer.autoCreateSavingsAccount ?? true) ? ('COMMON.YES' | translate) : ('COMMON.NO' | translate) }}</p>
+            </div>
+            <div>
+              <p class="field-label">{{ 'CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.AUTO_SHARE' | translate }}</p>
+              <p class="detail-value">{{ (customer.autoCreateShareAccount ?? true) ? ('COMMON.YES' | translate) : ('COMMON.NO' | translate) }}</p>
+            </div>
           </div>
         </div>
 
@@ -292,10 +331,16 @@
           </div>
         </div>
 
-        <!-- Metadata: created / updated -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
-          <app-audit-trail label="COMMON.CREATED_BY" [actor]="customer.creator" [date]="customer.createdAt"></app-audit-trail>
-          <app-audit-trail label="COMMON.UPDATED_BY" [actor]="customer.updater" [date]="customer.updatedAt"></app-audit-trail>
+        <!-- Record Info: created / updated -->
+        <div>
+          <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <i class="pi pi-history text-primary-500 text-sm"></i>
+            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">{{ 'CUSTOMER_DETAIL.PROFILE.RECORD_INFO' | translate }}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+            <app-audit-trail label="COMMON.CREATED_BY" [actor]="customer.creator" [date]="customer.createdAt"></app-audit-trail>
+            <app-audit-trail label="COMMON.UPDATED_BY" [actor]="customer.updater" [date]="customer.updatedAt"></app-audit-trail>
+          </div>
         </div>
 
         <!-- KYC Proof Documents — independent of the main edit form so whoever is
@@ -383,7 +428,7 @@
               </div>
               <div class="form-group">
                 <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.DOB_LABEL' | translate }} <span class="text-red-500">*</span></label>
-                <input type="date" formControlName="dateOfBirth"
+                <input type="date" formControlName="dateOfBirth" [max]="maxDob"
                        [class.border-red-400]="isInvalid('dateOfBirth')" />
                 <p *ngIf="isInvalid('dateOfBirth')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('dateOfBirth', 'Date of Birth') }}
@@ -501,7 +546,7 @@
                 </p>
               </div>
               <div class="form-group">
-                <label>Village / Locality <span class="text-red-500">*</span></label>
+                <label>Village / Locality <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
                         [class.border-red-400]="isInvalid('villageId')"></app-search-select>
                 <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -520,6 +565,34 @@
               <p *ngIf="isInvalid('pinCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('pinCode', 'PIN / Postal Code') }}
               </p>
+            </div>
+          </div>
+
+          <!-- Auto-open default accounts — only changeable while KYC is still
+               PENDING; once verified/rejected the one-time trigger has
+               already fired either way, so the toggle would be a no-op. -->
+          <div *ngIf="customer.kycStatus === 'PENDING'">
+            <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <i class="pi pi-wallet text-primary-500 text-sm"></i>
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_ACCOUNTS_TITLE' | translate }}</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="flex items-center justify-between p-4 rounded-2xl
+                          bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                <div>
+                  <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SAVINGS_LABEL' | translate }}</p>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SAVINGS_DESC' | translate }}</p>
+                </div>
+                <p-inputSwitch formControlName="autoCreateSavingsAccount"></p-inputSwitch>
+              </div>
+              <div class="flex items-center justify-between p-4 rounded-2xl
+                          bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+                <div>
+                  <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SHARE_LABEL' | translate }}</p>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SHARE_DESC' | translate }}</p>
+                </div>
+                <p-inputSwitch formControlName="autoCreateShareAccount"></p-inputSwitch>
+              </div>
             </div>
           </div>
 
@@ -599,9 +672,70 @@
       </p>
       <div class="flex gap-3 pt-2">
         <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showStatusConfirm = false"></app-button>
-        <app-button [label]="(customer?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate" variant="primary" [fullWidth]="true"
+        <!-- Destructive half red, restorative half blue — the same dialog
+             serves both directions, and a blue "Yes, Deactivate" reads as safe. -->
+        <app-button [label]="(customer?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
+                    [variant]="customer?.isActive ? 'danger' : 'primary'" [fullWidth]="true"
                     [loading]="isUpdatingStatus" [disabled]="isUpdatingStatus" (onClick)="confirmToggleCustomerStatus()"></app-button>
       </div>
+    </div>
+  </ng-container>
+</app-modal-shell>
+
+
+<!-- Resubmit-for-KYC confirmation. Wider than the plain confirm modals because
+     it carries three things, not one question: what was rejected, an optional
+     note for the approver, and the confirmation itself. -->
+<app-modal-shell [visible]="showResubmitModal" (visibleChange)="showResubmitModal = $event" [dismissible]="!isResubmitting" size="lg">
+  <ng-container *ngIf="showResubmitModal">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+        <i class="pi pi-replay text-emerald-600 dark:text-emerald-400"></i>
+      </div>
+      <div>
+        <h3 class="modal-title">{{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.MODAL_TITLE' | translate }}</h3>
+        <p class="text-sm text-slate-500 dark:text-slate-400">
+          {{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.MODAL_SUBTITLE' | translate: { name: customer?.firstName + ' ' + customer?.lastName } }}
+        </p>
+      </div>
+    </div>
+
+    <!-- The reason is shown right here so nobody resubmits without seeing what
+         the approver actually objected to — it disappears from the record the
+         moment this succeeds. -->
+    <div *ngIf="resubmitPriorReason"
+         class="rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-900/20 px-4 py-3 mb-4">
+      <p class="text-[10px] font-bold text-red-500 uppercase tracking-wider mb-1">
+        {{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.PRIOR_REASON_LABEL' | translate }}
+      </p>
+      <p class="text-sm text-red-700 dark:text-red-300">{{ resubmitPriorReason }}</p>
+    </div>
+
+    <div class="form-group mb-4">
+      <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">
+        {{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.NOTE_LABEL' | translate }}
+      </label>
+      <textarea [(ngModel)]="resubmitNote" [ngModelOptions]="{standalone:true}" rows="3" maxlength="500"
+                [disabled]="isResubmitting"
+                [placeholder]="'CUSTOMER_DETAIL.RESUBMIT_KYC.NOTE_PLACEHOLDER' | translate"
+                class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
+                       text-sm px-3 py-2.5 outline-none resize-none transition-all
+                       focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
+                       text-slate-800 dark:text-slate-100
+                       disabled:opacity-60 disabled:cursor-not-allowed"></textarea>
+      <p class="text-[11px] text-slate-400 mt-1.5">{{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.NOTE_HINT' | translate }}</p>
+    </div>
+
+    <div class="flex items-start gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 mb-5">
+      <i class="pi pi-info-circle text-slate-400 text-sm mt-0.5 shrink-0"></i>
+      <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.EFFECT_NOTE' | translate }}</p>
+    </div>
+
+    <div class="flex gap-3">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true"
+                  [disabled]="isResubmitting" (onClick)="showResubmitModal = false"></app-button>
+      <app-button [label]="'CUSTOMER_DETAIL.RESUBMIT_KYC.CONFIRM_BTN' | translate" icon="pi-replay" variant="primary" [fullWidth]="true"
+                  [loading]="isResubmitting" [disabled]="isResubmitting" (onClick)="confirmResubmitKyc()"></app-button>
     </div>
   </ng-container>
 </app-modal-shell>

@@ -94,24 +94,7 @@ export class LoanDisburseModalComponent implements OnChanges, OnDestroy {
     if (!this.loan) return;
     this.saving = true;
     this.error = null;
-    if (this.alsoApprove) {
-      // Approve first — disburse requires status APPROVED server-side, so
-      // this must complete before the disburse call fires. If approval
-      // itself fails (e.g. someone else already acted on it), stop here
-      // rather than attempting a disbursement that would also be rejected.
-      this.http.patch(`/maker-checker/approve/${this.loanApplicationId}`, {})
-        .pipe(takeUntil(this.destroy$))
-        .subscribe({
-          next: () => this.doDisburse(),
-          error: (err) => {
-            this.saving = false;
-            this.error = err.error?.message || this.translate.instant('LOAN_APP_DETAIL.TOASTS.APPROVE_FAILED');
-            this.cdr.detectChanges();
-          },
-        });
-    } else {
-      this.doDisburse();
-    }
+    this.doDisburse();
   }
 
   private doDisburse() {
@@ -122,7 +105,17 @@ export class LoanDisburseModalComponent implements OnChanges, OnDestroy {
     if (this.disburseShareCredit != null && this.disburseShareCredit !== this.computedShareCredit) {
       body.shareCreditOverride = this.disburseShareCredit;
     }
-    this.http.patch<any>(`/maker-checker/disburse/${this.loanApplicationId}`, body)
+    // One atomic server call when the loan still needs approving, instead of
+    // the old approve-then-disburse pair of requests: if the disbursement
+    // half fails, the approval half rolls back with it, so a retry starts
+    // from a clean PENDING loan. The old sequence could commit the approval
+    // and then fail the payout, leaving this modal permanently stuck —
+    // every retry re-sent the approve call and got back "Loan is in
+    // APPROVED status, but PENDING is required".
+    const url = this.alsoApprove
+      ? `/maker-checker/approve-and-disburse/${this.loanApplicationId}`
+      : `/maker-checker/disburse/${this.loanApplicationId}`;
+    this.http.patch<any>(url, body)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.saving = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (res) => {

@@ -81,9 +81,20 @@ export class AuthService {
   // until they visited the profile page and picked one).
   public language$ = new BehaviorSubject<string>('en');
   public dashboardLayout$ = new BehaviorSubject<string>('compact');
+  public navLayout$ = new BehaviorSubject<string>('sidebar');
   public emailAlerts$ = new BehaviorSubject<boolean>(false);
   public smsAlerts$ = new BehaviorSubject<boolean>(false);
   public inAppAlerts$ = new BehaviorSubject<boolean>(true);
+  // Fires whenever refreshPermissions() actually updates the cached profile
+  // — a raw counter (not a BehaviorSubject of the profile itself) so a late
+  // subscriber never replays a stale "already applied" tick, it only ever
+  // means "go re-read getUserProfile() now". Exists because a role's own
+  // permissions can change WHILE that role's user is live in the app (most
+  // visibly: a Platform Owner editing their own role from the Roles page) —
+  // localStorage.setItem() alone doesn't notify anything, so without this
+  // the sidebar (built once in LayoutComponent.ngOnInit()) stayed frozen on
+  // whatever was cached at login until a hard reload.
+  public permissionsChanged$ = new BehaviorSubject<number>(0);
 
   // Tracks whether a silent token refresh is in progress (prevents duplicate refresh calls)
   private _refreshing = false;
@@ -272,6 +283,36 @@ export class AuthService {
   }
 
   /**
+   * STRICT check for "can the current user grant this nav item to a role
+   * they're creating/editing" — deliberately separate from hasPermission()'s
+   * own 'navigation' branch above, which is intentionally lenient
+   * (`!== false`, "undefined key = not listed = show") for its real job:
+   * rendering an OLD role's own sidebar the same way it always looked,
+   * before the nav-restriction feature existed. That lenient rule is wrong
+   * here — reusing it in the Roles editor's canEdit calculation let a Bank
+   * Admin (whose own navigation object has no 'global-settings'/'support-
+   * team' key at all) leave those checkboxes enabled, only to get a 403
+   * Privilege Escalation error on save. RolesService.validatePrivilegeEscalation()
+   * on the backend requires the creator's own permissions[resource][action]
+   * to be `=== true` for EVERY resource including 'navigation' — no lenient
+   * fallback there. This mirrors that exactly so the UI never offers a
+   * checkbox the backend will reject.
+   */
+  public canGrantNavPermission(navKey: string): boolean {
+    const userProfile = this.getUserProfile();
+    if (!userProfile) return false;
+    let userPermissions = userProfile.permissions || userProfile.role?.permissions;
+    if (typeof userPermissions === 'string') {
+      try { userPermissions = JSON.parse(userPermissions); }
+      catch { userPermissions = {}; }
+    }
+    if (!userPermissions || Object.keys(userPermissions).length === 0) {
+      return this.isPlatformOwner();
+    }
+    return userPermissions['navigation']?.[navKey] === true;
+  }
+
+  /**
    * Platform-level feature exclusion (see FeatureAccessService on the
    * backend) — a SEPARATE gate from hasPermission() above: this asks "does
    * my institution even have this feature right now", not "does my role
@@ -374,6 +415,7 @@ export class AuthService {
         if (res?.user) {
           const updated = { ...profile, ...res.user };
           localStorage.setItem(this.USER_KEY, JSON.stringify(updated));
+          this.permissionsChanged$.next(this.permissionsChanged$.value + 1);
         }
       })
     );
@@ -416,6 +458,7 @@ export class AuthService {
       this.applyThemeToDocument(isDark);
       this.setLanguageState(user.preferences.language || 'en');
       this.dashboardLayout$.next(user.preferences.dashboard_layout || 'compact');
+      this.navLayout$.next(user.preferences.nav_layout || 'sidebar');
       this.emailAlerts$.next(user.preferences.notification_toggles?.email_alerts ?? true);
       this.smsAlerts$.next(user.preferences.notification_toggles?.sms_alerts ?? false);
       this.inAppAlerts$.next(user.preferences.notification_toggles?.in_app_alerts ?? true);
@@ -435,6 +478,7 @@ export class AuthService {
   setSidebarState(isCollapsed: boolean) { this.sidebarState$.next(isCollapsed); }
   setLanguageState(lang: string) { this.language$.next(lang); this.translate.use(lang); }
   setDashboardLayoutState(layout: string) { this.dashboardLayout$.next(layout); }
+  setNavLayoutState(layout: string) { this.navLayout$.next(layout); }
   setEmailAlertsState(enabled: boolean) { this.emailAlerts$.next(enabled); }
   setSmsAlertsState(enabled: boolean) { this.smsAlerts$.next(enabled); }
   setInAppAlertsState(enabled: boolean) { this.inAppAlerts$.next(enabled); }

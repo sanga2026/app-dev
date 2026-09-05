@@ -23,10 +23,10 @@ import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { CountUpDirective } from '../../shared/directives/count-up.directive';
 import { formatCurrencyExact } from '../../shared/utils/format.util';
-import { timeAgo } from '../../shared/utils/format.util';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
 
 @Component({
   selector: 'app-dashboard',
@@ -34,7 +34,7 @@ import { ModalShellComponent } from '../../shared/components/ui/modal-shell/moda
   imports: [
     CommonModule, FormsModule, RouterModule, DatePipe, TranslateModule, TooltipModule,
     TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent, MultiTrendChartComponent,
-    BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent, ModalShellComponent,
+    BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent, ModalShellComponent, TimeAgoPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.component.html',
@@ -490,8 +490,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     ];
   }
 
-  readonly timeAgo = timeAgo;
-
   // ── System Health ──────────────────────────────────────────────────────
   /** A single 0-100 score distilled from 4 independent signals — heartbeat
    * alive, no unresolved critical/error logs, and the two nightly jobs'
@@ -517,9 +515,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
   healthScoreLabel(): string {
     const s = this.platformHealthScore();
-    if (s >= 80) return 'Healthy';
-    if (s >= 50) return 'Needs Attention';
-    return 'Critical';
+    const key = s >= 80 ? 'SCORE_HEALTHY' : s >= 50 ? 'SCORE_NEEDS_ATTENTION' : 'SCORE_CRITICAL';
+    return this.translate.instant(`DASHBOARD.SYSTEM_HEALTH.${key}`);
   }
 
   logSeverityBars(): { label: string; count: number; hex: string; pct: number }[] {
@@ -774,7 +771,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       { resource:'roles',       label:'Roles',       icon:'pi-shield',           route:'/roles',       iconBg:'bg-indigo-50 dark:bg-indigo-900/20',  iconColor:'text-indigo-600' },
       { resource:'geography',   label:'Geography',   icon:'pi-map',              route:'/geography',   iconBg:'bg-teal-50 dark:bg-teal-900/20',      iconColor:'text-teal-600'   },
       { resource:'currencies',  label:'Currencies',  icon:'pi-dollar',           route:'/currencies',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20', iconColor:'text-emerald-600' },
-      { resource:'master-data', label:'Master Data', icon:'pi-server',           route:'/master-data', iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600'  },
+      { resource:'master-data', label:'Document Types', icon:'pi-server',        route:'/master-data', iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600'  },
     ];
     return defs.filter(d => this.authService.hasPermission(d.resource, 'read'));
   }

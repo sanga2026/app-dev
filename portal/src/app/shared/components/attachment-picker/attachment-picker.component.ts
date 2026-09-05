@@ -1,9 +1,17 @@
 import { Component, Input, Output, EventEmitter, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
-import { finalize, Subject, takeUntil } from 'rxjs';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { Subject, takeUntil } from 'rxjs';
 import { UploadsService, UploadContext } from '../../services/uploads.service';
+import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { UploadedAttachment, resolveAttachmentUrl } from '../../models/attachment.model';
+
+/** One in-flight file, so the UI can show which is uploading and how far along. */
+interface InFlightUpload {
+  name: string;
+  percent: number;      // -1 until the first real progress tick
+  size: number;
+}
 
 /**
  * Drag-drop / click-to-browse image+PDF picker shared by every "attach a
@@ -12,6 +20,15 @@ import { UploadedAttachment, resolveAttachmentUrl } from '../../models/attachmen
  * request per file) and reports back the resolved attachment list via
  * (attachmentsChange), matching the two-way-binding-style pattern used
  * elsewhere in the app for multi-value pickers.
+ *
+ * Size and type policy comes from the PLATFORM, never from literals here:
+ * the cap is GlobalSettingsService.getMaxUploadBytes() (the same
+ * MAX_UPLOAD_SIZE_MB the API enforces), and the accepted types come from
+ * ACCEPTED_UPLOAD_MIME_TYPES below, which mirrors the API's own
+ * ALLOWED_UPLOAD_MIME_TYPES set. This component used to hardcode `10 * 1024 *
+ * 1024` and an "up to 10MB" hint, so changing the platform setting silently
+ * did nothing on the client — either waving through a file the server then
+ * rejected after a full upload, or blocking one it would have accepted.
  */
 @Component({
   selector: 'app-attachment-picker',
@@ -28,15 +45,33 @@ export class AttachmentPickerComponent implements OnDestroy {
   @Input() placeholder = 'Drop a file here, or';
 
   private uploadsService = inject(UploadsService);
+  private globalSettings = inject(GlobalSettingsService);
+  private translate = inject(TranslateService);
   private cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
   isDragOver = false;
-  uploadingCount = 0;
   uploadError: string | null = null;
   readonly resolveUrl = resolveAttachmentUrl;
+
+  /** Mirrors the API's ALLOWED_UPLOAD_MIME_TYPES (uploads.util.ts). */
+  readonly acceptAttr = 'image/png,image/jpeg,image/webp,image/gif,application/pdf';
+  readonly typeHint = 'PNG, JPEG, WEBP, GIF or PDF';
+
+  inFlight: InFlightUpload[] = [];
+  get uploadingCount(): number { return this.inFlight.length; }
+
+  /** Live from Platform Settings, so the hint never contradicts the real cap. */
+  get maxSizeLabel(): string { return this.globalSettings.getMaxUploadLabel(); }
+
+  /** Average across everything currently uploading; -1 while indeterminate. */
+  get overallPercent(): number {
+    const known = this.inFlight.filter((f) => f.percent >= 0);
+    if (!known.length) return -1;
+    return Math.round(known.reduce((s, f) => s + f.percent, 0) / known.length);
+  }
 
   onDrop(event: DragEvent) {
     event.preventDefault();
@@ -52,21 +87,45 @@ export class AttachmentPickerComponent implements OnDestroy {
 
   private uploadFiles(files: File[]) {
     this.uploadError = null;
+    const maxBytes = this.globalSettings.getMaxUploadBytes();
+    const maxLabel = this.globalSettings.getMaxUploadLabel();
+
     for (const file of files) {
-      if (file.size > 10 * 1024 * 1024) {
-        this.uploadError = `${file.name} is larger than 10MB.`;
+      // Caught before the request so an oversized file never occupies the
+      // connection just to be refused — the server enforces the same cap.
+      if (file.size > maxBytes) {
+        this.uploadError = this.translate.instant('ATTACHMENTS.TOO_LARGE', { name: file.name, max: maxLabel });
+        this.cdr.markForCheck();
         continue;
       }
-      this.uploadingCount++;
+
+      const entry: InFlightUpload = { name: file.name, percent: -1, size: file.size };
+      this.inFlight = [...this.inFlight, entry];
       this.cdr.markForCheck();
-      this.uploadsService.upload(this.context, file)
-        .pipe(takeUntil(this.destroy$), finalize(() => { this.uploadingCount--; this.cdr.markForCheck(); }))
+
+      const finish = () => {
+        this.inFlight = this.inFlight.filter((f) => f !== entry);
+        this.cdr.markForCheck();
+      };
+
+      this.uploadsService.uploadWithProgress(this.context, file)
+        .pipe(takeUntil(this.destroy$))
         .subscribe({
-          next: (attachment) => {
-            this.attachments = [...this.attachments, attachment];
+          next: (ev) => {
+            if (ev.kind === 'progress') {
+              entry.percent = ev.percent;
+              this.cdr.markForCheck();
+              return;
+            }
+            this.attachments = [...this.attachments, ev.attachment];
             this.attachmentsChange.emit(this.attachments);
+            finish();
           },
-          error: (err) => { this.uploadError = err?.error?.message || `Failed to upload ${file.name}.`; },
+          error: (err) => {
+            this.uploadError = err?.error?.message
+              || this.translate.instant('ATTACHMENTS.UPLOAD_FAILED', { name: file.name });
+            finish();
+          },
         });
     }
   }

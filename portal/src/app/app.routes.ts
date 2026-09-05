@@ -484,6 +484,12 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         data: { resource: 'system-jobs' },
       },
+      {
+        path: 'system-jobs/loan-reminders',
+        loadComponent: () => import('./features/admin/system-jobs/loan-reminder-runs/loan-reminder-runs.component').then(m => m.LoanReminderRunsComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'system-jobs' },
+      },
       // ─── SYSTEM LOGS (error/incident visibility — L1/L2/L3) ─────────────
       {
         path: 'system-logs',

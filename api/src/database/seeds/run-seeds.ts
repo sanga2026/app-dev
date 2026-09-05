@@ -25,6 +25,13 @@ import { seedSystemMessagesBatch13 } from './23-system-messages-batch13.seed';
 import { seedSystemMessagesBatch14 } from './24-system-messages-batch14.seed';
 import { seedSystemMessagesBatch15 } from './25-system-messages-batch15.seed';
 import { seedSystemMessagesBatch16 } from './26-system-messages-batch16.seed';
+import { seedSystemMessagesBatch17 } from './27-system-messages-batch17.seed';
+import { seedSystemMessagesBatch18 } from './28-system-messages-batch18.seed';
+import { seedSystemMessagesBatch19 } from './29-system-messages-batch19.seed';
+import { seedSystemMessagesBatch20 } from './30-system-messages-batch20.seed';
+import { seedSystemMessagesBatch21 } from './31-system-messages-batch21.seed';
+import { seedSystemMessagesBatch22 } from './32-system-messages-batch22.seed';
+import { seedSystemMessagesBatch23 } from './33-system-messages-batch23.seed';
 
 async function runSeeds() {
   console.log('🌱 Initializing database connection...');
@@ -110,6 +117,21 @@ async function runSeeds() {
 
     console.log('▶  Running: System Messages (batch 16)');
     await seedSystemMessagesBatch16();
+
+    console.log('▶  Running: System Messages (batch 17)');
+    await seedSystemMessagesBatch17();
+
+    console.log('▶  Running: System Messages (batch 18)');
+    await seedSystemMessagesBatch18();
+
+    console.log('▶  Running: System Messages (batch 19)');
+    await seedSystemMessagesBatch19();
+
+    console.log('▶  Running: System Messages (batch 20)');
+    await seedSystemMessagesBatch20();
+    await seedSystemMessagesBatch21();
+    await seedSystemMessagesBatch22();
+    await seedSystemMessagesBatch23();
 
     console.log('\n🎉 All seeds completed successfully!');
   } catch (error) {

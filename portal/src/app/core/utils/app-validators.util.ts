@@ -119,6 +119,14 @@ export class AppValidators {
     return trimmed.length >= 1 && this.LAST_NAME_REGEX.test(trimmed);
   }
 
+  static isValidMiddleName(name: string): boolean {
+    // Optional field app-wide — an empty value is always valid; only a
+    // non-empty value gets checked against the regex (which itself already
+    // bounds it to 1-100 chars, mirroring MIDDLE_NAME_REGEX).
+    if (!name) return true;
+    return this.MIDDLE_NAME_REGEX.test(name.trim());
+  }
+
   static isValidUsername(username: string): boolean {
     return !!username && this.USERNAME_REGEX.test(username);
   }

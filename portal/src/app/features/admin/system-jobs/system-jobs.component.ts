@@ -58,11 +58,11 @@ export class SystemJobsComponent implements OnInit {
   readonly featureExcluded = this.ownBankId ? this.authService.isFeatureExcluded('bank-job-scheduling') : false;
 
   ngOnInit() {
-    // Billing Reminders has no bank tier at all (see the card's own
-    // comment below) — only ever loaded/shown for a platform-tier viewer,
-    // and unaffected by the bank-job-scheduling Feature Access flag (that
-    // flag gates bank-SCOPED jobs specifically).
-    if (this.isPlatformTier) { this.loadBillingReminderSchedule(); return; }
+    // Billing Reminders / Loan Reminders have no bank tier at all (see
+    // each card's own comment below) — only ever loaded/shown for a
+    // platform-tier viewer, and unaffected by the bank-job-scheduling
+    // Feature Access flag (that flag gates bank-SCOPED jobs specifically).
+    if (this.isPlatformTier) { this.loadBillingReminderSchedule(); this.loadLoanReminderSchedule(); return; }
     // Interest Crediting / Deposit Renewal are bank-tier only now — a
     // platform-tier viewer never reaches this branch, so there's nothing
     // else to load for them.
@@ -366,6 +366,94 @@ export class SystemJobsComponent implements OnInit {
       error: (err) => {
         this.runningBillingReminderJob = false;
         this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the billing-reminder sweep.' });
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  // ═══════════════════ Loan Overdue Reminders — fourth card,
+  // platform-tier only (no bank-scoped variant exists — see
+  // LoanReminderService's class comment on the backend for why). Same
+  // self-contained shape as the blocks above. ═══════════════════
+
+  schedule3: { hour: number; minute: number; isPaused: boolean; frequency?: JobFrequency } | null = null;
+  loadingSchedule3 = false;
+  pausingSchedule3 = false;
+  cancellingSchedule3 = false;
+  runningLoanReminderJob = false;
+  showLoanReminderScheduleModal = false;
+
+  loadLoanReminderSchedule() {
+    this.loadingSchedule3 = true;
+    this.http.get<any>('/loan-reminders/schedule').subscribe({
+      next: (r) => {
+        this.schedule3 = (r && typeof r === 'object' && 'data' in r) ? r.data : r;
+        this.loadingSchedule3 = false;
+        this.cdr.detectChanges();
+      },
+      error: () => { this.loadingSchedule3 = false; this.cdr.detectChanges(); },
+    });
+  }
+
+  onLoanReminderScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
+    this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `Loan-overdue reminders now sweep ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
+    this.loadLoanReminderSchedule();
+  }
+
+  toggleLoanReminderPause() {
+    if (this.pausingSchedule3 || !this.schedule3) return;
+    this.pausingSchedule3 = true;
+    const nowPaused = !this.schedule3.isPaused;
+    this.http.patch<any>(`/loan-reminders/schedule/${nowPaused ? 'pause' : 'resume'}`, {}).subscribe({
+      next: (r) => {
+        this.pausingSchedule3 = false;
+        this.schedule3 = r.data ?? r;
+        this.msg.add({ severity: 'success', summary: nowPaused ? 'Paused' : 'Resumed', detail: nowPaused ? 'The sweep will not fire until resumed.' : `The sweep will resume firing ${this.frequencyLabel(this.schedule3!.frequency).toLowerCase()}, ${this.formatTime(this.schedule3!.hour, this.schedule3!.minute)}.` });
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.pausingSchedule3 = false;
+        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to update the schedule.' });
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  cancelLoanReminderSchedule() {
+    if (this.cancellingSchedule3 || !this.schedule3) return;
+    this.cancellingSchedule3 = true;
+    this.http.delete<any>('/loan-reminders/schedule').subscribe({
+      next: () => {
+        this.cancellingSchedule3 = false;
+        this.schedule3 = null;
+        this.msg.add({ severity: 'success', summary: 'Cancelled', detail: 'No loan-reminder sweep is scheduled — overdue customers will not be nudged until rescheduled.' });
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.cancellingSchedule3 = false;
+        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to cancel the schedule.' });
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  runLoanRemindersNow() {
+    if (this.runningLoanReminderJob) return;
+    this.runningLoanReminderJob = true;
+    this.http.post<any>('/loan-reminders/run', {}).subscribe({
+      next: (r) => {
+        this.runningLoanReminderJob = false;
+        const d = r.data ?? r;
+        this.msg.add({
+          severity: 'success',
+          summary: 'Run complete',
+          detail: `Checked ${d.loansChecked} loan(s), emailed ${d.remindersSent} customer(s), notified ${d.staffNotified} staff.`,
+        });
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.runningLoanReminderJob = false;
+        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the loan-reminder sweep.' });
         this.cdr.detectChanges();
       },
     });

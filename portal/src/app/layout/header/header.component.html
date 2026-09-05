@@ -52,8 +52,10 @@
                    transition-all duration-200 active:scale-95 group">
       <div class="text-right hidden sm:block">
         <p class="text-sm font-bold text-slate-900 dark:text-white leading-tight
-                  group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
-          {{ currentUser?.firstName }} {{ currentUser?.lastName }}
+                  group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors
+                  max-w-[180px] truncate"
+           [title]="(currentUser?.firstName || '') + (currentUser?.middleName ? ' ' + currentUser.middleName : '') + ' ' + (currentUser?.lastName || '')">
+          {{ currentUser?.firstName }} {{ currentUser?.middleName ? currentUser.middleName + ' ' : '' }}{{ currentUser?.lastName }}
         </p>
         <p class="field-label leading-tight">
           {{ currentUser?.roleName || (roleTypeLabel(currentUser?.roleType || currentUser?.role) | translate) }}

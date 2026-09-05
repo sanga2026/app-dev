@@ -6,7 +6,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { Subject, interval } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -76,7 +76,7 @@ function computeClientHierarchyLevel(
   selector: 'app-user-general',
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
+    CommonModule, ReactiveFormsModule, FormsModule, TranslateModule, RouterModule,
     DropdownModule, InputSwitchModule, HasPermissionDirective,
     DigitsOnlyDirective, CopyButtonComponent, AuditTrailComponent,
     ButtonComponent, ModalShellComponent, SearchSelectComponent,
@@ -146,6 +146,18 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
 
   public get computedHierarchyLevelLabel(): string {
     return this.hierarchyLevelLabel(this.computedHierarchyLevel);
+  }
+
+  /** "Reports To" is always within the same bank (enforced server-side by
+   * validateReportsTo), so the viewed user's own bankId is always correct
+   * for the manager too — only branchId (bank-level Bank Admin vs. a
+   * specific branch's manager) needs to come from reportsToUser itself. */
+  public get reportsToLink(): any[] | null {
+    const manager = this.user?.reportsToUser;
+    if (!manager?.id || !this.bankId) return null;
+    return manager.branchId
+      ? ['/banks', this.bankId, 'branches', manager.branchId, 'staff', manager.id]
+      : ['/banks', this.bankId, 'users', manager.id];
   }
 
   // ── Reports-To autocomplete (who this user's manager is) ────────────────────

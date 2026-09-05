@@ -1,0 +1,36 @@
+<div class="space-y-1">
+  <div class="flex items-center gap-2 flex-wrap">
+    <div class="flex gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
+      <button type="button" (click)="setMode('DURATION')" [disabled]="disabled"
+              class="px-2.5 py-[7px] rounded-md text-[11px] font-bold transition-all whitespace-nowrap"
+              [class.bg-white]="mode === 'DURATION'" [class.dark:bg-slate-700]="mode === 'DURATION'"
+              [class.shadow-sm]="mode === 'DURATION'" [class.text-slate-900]="mode === 'DURATION'"
+              [class.dark:text-white]="mode === 'DURATION'" [class.text-slate-500]="mode !== 'DURATION'">
+        {{ 'COMMON.TENURE_INPUT.DURATION_MODE' | translate }}
+      </button>
+      <button type="button" (click)="setMode('DATE')" [disabled]="disabled"
+              class="px-2.5 py-[7px] rounded-md text-[11px] font-bold transition-all whitespace-nowrap"
+              [class.bg-white]="mode === 'DATE'" [class.dark:bg-slate-700]="mode === 'DATE'"
+              [class.shadow-sm]="mode === 'DATE'" [class.text-slate-900]="mode === 'DATE'"
+              [class.dark:text-white]="mode === 'DATE'" [class.text-slate-500]="mode !== 'DATE'">
+        {{ 'COMMON.TENURE_INPUT.DATE_MODE' | translate }}
+      </button>
+    </div>
+
+    <div *ngIf="mode === 'DURATION'" class="flex items-center gap-2 flex-1" style="min-width: 11rem;">
+      <input type="number" min="1" [(ngModel)]="durationValue" (ngModelChange)="onDurationInputChange()"
+             [disabled]="disabled" [placeholder]="'COMMON.TENURE_INPUT.VALUE_PLACEHOLDER' | translate"
+             class="min-w-0 flex-1" />
+      <div class="w-32 shrink-0">
+        <app-search-select [(ngModel)]="durationUnit" (ngModelChange)="onDurationInputChange()"
+                            [options]="unitOptions" [disabled]="disabled || unitOptions.length < 2"></app-search-select>
+      </div>
+    </div>
+    <input *ngIf="mode === 'DATE'" type="date" [ngModel]="dateValue" (ngModelChange)="onDateInputChange($event)"
+           [attr.min]="minDate" [disabled]="disabled" class="min-w-0 flex-1" style="min-width: 9rem;" />
+  </div>
+
+  <p *ngIf="resolvedDatePreview" class="text-[11px] text-slate-400">
+    {{ 'COMMON.TENURE_INPUT.RESOLVED_DATE_PREVIEW' | translate: { date: resolvedDatePreview } }}
+  </p>
+</div>

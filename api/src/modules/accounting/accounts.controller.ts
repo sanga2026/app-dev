@@ -42,8 +42,12 @@ import {
   UpdateAccountDto,
   UpdateAccountStatusDto,
   CreateTransactionDto,
+  ReverseTransactionDto,
   RenewDepositDto,
+  UpdateLoanTermsDto,
 } from './dto/account.dto';
+import { UpdateAccountNomineesDto } from './dto/account-nominee.dto';
+import { TransferFundsDto } from './dto/transfer-funds.dto';
 import {
   SetInterestScheduleDto,
   SetRenewalScheduleDto,
@@ -65,6 +69,28 @@ const EXPORT_MAX_ROWS = 10000;
 @Controller('banks/:bankId/branches/:branchId/accounts')
 export class BranchAccountsController {
   constructor(private readonly svc: AccountsService) {}
+
+  /**
+   * Resolve a beneficiary account number to its holder, anywhere in this bank.
+   * Declared BEFORE the ':accountId' route below — Nest matches in
+   * declaration order, so a literal segment registered after a :param route
+   * would be swallowed by it and parsed as a (non-UUID) account id.
+   *
+   * Gated on 'transfer', not 'read': this deliberately reaches outside the
+   * caller's own branch, so it is only available to someone who is allowed to
+   * transfer money in the first place.
+   */
+  @Get('transfer-beneficiary')
+  @RequirePermissions('accounting', 'transfer')
+  @ApiOperation({ summary: 'Look up a transfer beneficiary by account number within this bank' })
+  lookupTransferBeneficiary(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Query('accountNumber') accountNumber: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.lookupTransferBeneficiary(bankId, branchId, accountNumber, user);
+  }
 
   @Get()
   @RequirePermissions('accounting', 'read')
@@ -132,6 +158,77 @@ export class BranchAccountsController {
       dateTo,
       search,
     });
+  }
+
+  @Get(':accountId/settlement-adjustments')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({
+    summary: "One loan account's Settle Loan override history, most recent first",
+  })
+  getSettlementAdjustments(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+  ) {
+    return this.svc.getSettlementAdjustments(bankId, branchId, accountId, user, {
+      limit,
+      offset,
+    });
+  }
+
+  @Patch(':accountId/loan-terms')
+  @RequirePermissions('loans', 'editTerms')
+  @ApiOperation({
+    summary: "Edit a disbursed loan's own interestRate/penalInterestRate/accrual settings/dueDate",
+  })
+  updateLoanTerms(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @Body() dto: UpdateLoanTermsDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.updateLoanTerms(bankId, branchId, accountId, dto, user);
+  }
+
+  @Get(':accountId/loan-terms-log')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({
+    summary: "One loan account's Edit Terms history, most recent first",
+  })
+  getTermsChangeLog(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+  ) {
+    return this.svc.getTermsChangeLog(bankId, branchId, accountId, user, {
+      limit,
+      offset,
+    });
+  }
+
+  @Get(':accountId/change-log')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({ summary: "This account's own status-change/renewal history, most recent first" })
+  async getAccountChangeLog(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    await this.svc.findOneForBranch(bankId, branchId, accountId, user);
+    const { data, total } = await this.svc.getAccountChangeLog(accountId, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 
   @Get(':accountId/transactions/export')
@@ -310,8 +407,58 @@ export class AccountsController {
     );
   }
 
+  /**
+   * Move money from this account to another account in the same bank. Gated
+   * on its own 'transfer' action rather than 'create' — see PermissionAction's
+   * comment for why pushing money into someone else's account is a different
+   * kind of trust from taking a deposit over the counter.
+   */
+  @Post(':accountId/transfer')
+  @RequirePermissions('accounting', 'transfer')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Transfer funds from this account to another account in the same bank' })
+  transferFunds(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @Body() dto: TransferFundsDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.transfer(bankId, branchId, customerId, accountId, dto, user);
+  }
+
+  @Post(':accountId/transactions/:transactionId/reverse')
+  @RequirePermissions('accounting', 'reverse')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: "Reverse an account's most recent Credit/Debit transaction" })
+  reverseTransaction(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @Param('transactionId', ParseUUIDPipe) transactionId: string,
+    @Body() dto: ReverseTransactionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.reverseTransaction(
+      bankId,
+      branchId,
+      customerId,
+      accountId,
+      transactionId,
+      dto.reason,
+      user,
+    );
+  }
+
+  // 'editConfig', NOT the generic 'update' — this route changes an open
+  // account's own terms (interest rate, minimum balance, transaction limits),
+  // which is a Bank Admin / Branch Manager decision, whereas 'update' also
+  // covers the day-to-day status changes (freeze/close) branch staff DO hold.
+  // Exactly the split loans already draw between 'update' and 'editTerms'.
   @Patch(':accountId')
-  @RequirePermissions('accounting', 'update')
+  @RequirePermissions('accounting', 'editConfig')
   @ApiOperation({
     summary: 'Update account details (limits, interest, metadata)',
   })
@@ -383,6 +530,77 @@ export class AccountsController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.svc.applyInterest(
+      bankId,
+      branchId,
+      customerId,
+      accountId,
+      user,
+    );
+  }
+
+  @Get(':accountId/nominees')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({ summary: 'List every nominee on file for this account' })
+  getNominees(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.getNominees(bankId, branchId, customerId, accountId, user);
+  }
+
+  @Patch(':accountId/nominees')
+  @RequirePermissions('accounting', 'update')
+  @ApiOperation({ summary: "Replace this account's nominee list" })
+  updateNominees(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @Body() dto: UpdateAccountNomineesDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.updateNominees(bankId, branchId, customerId, accountId, dto, user);
+  }
+
+  @Get(':accountId/closure-preview')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({
+    summary:
+      'Fixed/Recurring Deposit: preview the payout if closed today — full rate at/after maturity, penalty-reduced rate before it',
+  })
+  getClosurePreview(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.getClosurePreview(
+      bankId,
+      branchId,
+      customerId,
+      accountId,
+      user,
+    );
+  }
+
+  @Post(':accountId/close-deposit')
+  @RequirePermissions('accounting', 'update')
+  @ApiOperation({
+    summary:
+      'Fixed/Recurring Deposit: close now in one action — credits interest due, pays out the full balance, sets status CLOSED',
+  })
+  closeDeposit(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Param('accountId', ParseUUIDPipe) accountId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.svc.closeDeposit(
       bankId,
       branchId,
       customerId,
@@ -608,6 +826,37 @@ export class AccountsGlobalController {
   // Feature-Access-gated (see InterestCreditingService.assertBankFeatureAvailable) —
   // a bank excluded from 'system-jobs' can still pause/cancel an existing
   // schedule (never blocked), just can't create a new one or resume a paused one.
+
+  /**
+   * Whether automatic interest posting is actually running for this bank.
+   *
+   * Gated on `accounting:read`, NOT the `system-jobs:read` every other route
+   * in this block uses — and that is the whole point. The people who need to
+   * know that interest stopped posting are the branch staff looking at an
+   * account, and they do not hold `system-jobs:read`. So this returns only
+   * the three facts needed to explain a stale account (is posting on, is it
+   * paused, when did it last run) and none of the schedule's configuration.
+   */
+  @Get('interest-posting-health/bank/:bankId')
+  @RequirePermissions('accounting', 'read')
+  @ApiOperation({
+    summary:
+      'Whether automatic interest posting is scheduled/paused/stale for this bank — the "why" behind an account showing un-posted interest',
+  })
+  async getInterestPostingHealth(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBankAccess(
+      user,
+      bankId,
+      "this bank's interest posting status",
+    );
+    return {
+      success: true,
+      data: await this.interestCreditingSvc.getPostingHealth(bankId),
+    };
+  }
 
   @Get('interest-crediting-schedule/bank/:bankId')
   @RequirePermissions('system-jobs', 'read')

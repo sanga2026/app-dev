@@ -60,6 +60,9 @@ const zeroTotals = (): Totals => ({
 });
 
 export interface DepositRenewalRunResult extends Totals {
+  // `id` is a human-readable accountNumber, never the raw database UUID —
+  // the System Jobs admin page shows this directly to a viewer with no way
+  // to look up what a UUID means.
   errors: { id: string; message: string }[];
 }
 
@@ -575,7 +578,7 @@ export class DepositRenewalService implements OnModuleInit {
           recordError(
             account.bankId,
             account.branchId,
-            account.id,
+            account.accountNumber,
             e?.message ?? String(e),
           );
         }

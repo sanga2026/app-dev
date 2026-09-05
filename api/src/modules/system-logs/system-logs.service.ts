@@ -1,13 +1,26 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { SystemLogEntity } from './entities/system-log.entity';
+import { BankEntity } from '../banks/entities/bank.entity';
+import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope, ScopeLevel } from '../../common/utils/tenant-scope.util';
 import {
   CodedNotFoundException,
   CodedBadRequestException,
 } from '../../common/utils/coded-exception.util';
+
+// The list/detail endpoints show WHERE a log occurred to a human viewer —
+// bankId/branchId alone are raw UUIDs with no meaning to anyone reading this
+// page, so every response attaches the resolved names alongside them. Never
+// a real relation on SystemLogEntity itself (see that entity's own doc
+// comment on why bankId/branchId stay plain, unconstrained columns), so this
+// is a batched lookup rather than a join.
+export type SystemLogWithNames = SystemLogEntity & {
+  bankName: string | null;
+  branchName: string | null;
+};
 
 export interface SystemLogFilters {
   severity?: string;
@@ -40,7 +53,31 @@ export class SystemLogsService {
   constructor(
     @InjectRepository(SystemLogEntity)
     private readonly repo: Repository<SystemLogEntity>,
+    @InjectRepository(BankEntity)
+    private readonly bankRepo: Repository<BankEntity>,
+    @InjectRepository(BranchEntity)
+    private readonly branchRepo: Repository<BranchEntity>,
   ) {}
+
+  // One batched lookup per list() call, never one query per row — dedupes
+  // to the actual distinct bankIds/branchIds present in this page's results.
+  private async attachNames(
+    logs: SystemLogEntity[],
+  ): Promise<SystemLogWithNames[]> {
+    const bankIds = [...new Set(logs.map((l) => l.bankId).filter((id): id is string => !!id))];
+    const branchIds = [...new Set(logs.map((l) => l.branchId).filter((id): id is string => !!id))];
+    const [banks, branches] = await Promise.all([
+      bankIds.length ? this.bankRepo.find({ where: { id: In(bankIds) }, select: ['id', 'name'] }) : [],
+      branchIds.length ? this.branchRepo.find({ where: { id: In(branchIds) }, select: ['id', 'name'] }) : [],
+    ]);
+    const bankNames = new Map<string, string>(banks.map((b): [string, string] => [b.id, b.name]));
+    const branchNames = new Map<string, string>(branches.map((b): [string, string] => [b.id, b.name]));
+    return logs.map((log) => ({
+      ...log,
+      bankName: log.bankId ? (bankNames.get(log.bankId) ?? null) : null,
+      branchName: log.branchId ? (branchNames.get(log.branchId) ?? null) : null,
+    }));
+  }
 
   private applyScope(
     qb: ReturnType<Repository<SystemLogEntity>['createQueryBuilder']>,
@@ -77,7 +114,7 @@ export class SystemLogsService {
   async list(
     user: UserEntity,
     filters: SystemLogFilters,
-  ): Promise<{ data: SystemLogEntity[]; total: number }> {
+  ): Promise<{ data: SystemLogWithNames[]; total: number }> {
     this.assertValidDateString(filters.dateFrom, 'dateFrom');
     this.assertValidDateString(filters.dateTo, 'dateTo');
     const qb = this.repo
@@ -121,17 +158,18 @@ export class SystemLogsService {
       .offset(filters.offset ?? 0);
 
     const [data, total] = await qb.getManyAndCount();
-    return { data, total };
+    return { data: await this.attachNames(data), total };
   }
 
-  async getOne(id: string, user: UserEntity): Promise<SystemLogEntity> {
+  async getOne(id: string, user: UserEntity): Promise<SystemLogWithNames> {
     const log = await this.repo.findOne({
       where: { id },
       relations: ['actor', 'resolver'],
     });
     if (!log) throw new CodedNotFoundException('SYSTEM_LOGS.ENTRY_NOT_FOUND', 'Log entry not found.');
     this.assertVisible(log, user);
-    return log;
+    const [withNames] = await this.attachNames([log]);
+    return withNames;
   }
 
   async resolve(

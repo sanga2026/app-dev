@@ -1,0 +1,104 @@
+<div *ngIf="hasRows" class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900">
+
+  <!-- Collapsed by default: the summary answers the common question, and the
+       full walk is there for the customer who wants to see every period. -->
+  <button type="button" (click)="toggle()"
+          class="w-full flex items-center justify-between gap-3 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 text-left
+                 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">
+      {{ (mode === 'loan' ? 'ACCRUAL_SCHEDULE.TITLE_LOAN' : 'ACCRUAL_SCHEDULE.TITLE_DEPOSIT') | translate }}
+      <!-- Says "36 of 71 periods" the moment rows are sampled, rather than
+           letting a partial schedule read as the whole thing. -->
+      <span class="font-normal normal-case tracking-normal text-slate-400">
+        · {{ rowCountLabel }}
+      </span>
+    </span>
+    <i class="pi text-xs text-slate-400 transition-transform" [class.pi-chevron-down]="!expanded" [class.pi-chevron-up]="expanded"></i>
+  </button>
+
+  <!-- Only when rows were actually dropped. Names the one thing a reader
+       would otherwise have to guess at: the gaps are in the TABLE, not in the
+       maths - every period is still compounded, and each row's figure is the
+       whole span since the row above it. -->
+  <div *ngIf="expanded && isSampled"
+       class="flex items-start gap-2 px-4 py-2.5 bg-blue-50/70 dark:bg-blue-900/15 border-b border-blue-100 dark:border-blue-900/40">
+    <i class="pi pi-info-circle text-blue-500 text-[11px] mt-0.5 shrink-0"></i>
+    <p class="text-[11px] text-blue-800 dark:text-blue-300 leading-relaxed">
+      {{ 'ACCRUAL_SCHEDULE.SAMPLED_NOTE' | translate: { shown: rows.length, total: totalPeriods } }}
+    </p>
+  </div>
+
+  <div *ngIf="expanded" class="max-h-[320px] overflow-y-auto modal-scrollbar">
+    <table class="w-full">
+      <thead class="sticky top-0 z-10">
+        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur">
+          <th class="text-left px-4 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+            {{ 'ACCRUAL_SCHEDULE.COL_PERIOD' | translate }}
+          </th>
+          <!-- The per-period figure: the actual "per day / per week" number. -->
+          <th class="text-right px-4 py-2 text-[10px] font-bold text-emerald-600 whitespace-nowrap">
+            {{ periodColumnLabel }}
+          </th>
+          <!-- Only present once a loan actually runs past its due date. -->
+          <th *ngIf="hasPenalty" class="text-right px-4 py-2 text-[10px] font-bold text-red-500 whitespace-nowrap">
+            {{ 'ACCRUAL_SCHEDULE.COL_PENALTY' | translate }}
+          </th>
+          <th class="text-right px-4 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            {{ 'ACCRUAL_SCHEDULE.COL_CUMULATIVE' | translate }}
+          </th>
+          <th class="text-right px-4 py-2 text-[10px] font-bold text-slate-400 whitespace-nowrap">
+            {{ (mode === 'loan' ? 'ACCRUAL_SCHEDULE.COL_PAYABLE' : 'ACCRUAL_SCHEDULE.COL_BALANCE') | translate }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- Opening position, so the table starts where the money starts
+             rather than at the first accrual with the principal unexplained. -->
+        <tr *ngIf="principal != null" class="border-b border-slate-50 dark:border-slate-800/60 bg-slate-50/40 dark:bg-slate-800/20">
+          <td class="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
+            {{ 'ACCRUAL_SCHEDULE.OPENING' | translate }}
+            <span *ngIf="openedAt" class="block text-[9px] font-normal text-slate-400 mt-0.5">{{ openedAt | date:'d MMM y' }}</span>
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-xs text-slate-300 dark:text-slate-600">—</td>
+          <td *ngIf="hasPenalty" class="px-4 py-2 text-right font-mono text-xs text-slate-300 dark:text-slate-600">—</td>
+          <td class="px-4 py-2 text-right font-mono text-xs text-slate-300 dark:text-slate-600">—</td>
+          <td class="px-4 py-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400">₹{{ principal | number:'1.2-2' }}</td>
+        </tr>
+
+        <tr *ngFor="let row of rows"
+            class="border-b border-slate-50 dark:border-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+            [class.bg-emerald-50]="row.isLast && mode === 'deposit'"
+            [class.dark:bg-emerald-900/10]="row.isLast && mode === 'deposit'"
+            [class.bg-amber-50]="row.pastDue"
+            [class.dark:bg-amber-900/10]="row.pastDue">
+          <td class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+            {{ row.label }}
+            <span class="block text-[9px] font-normal text-slate-400 mt-0.5">{{ row.date | date:'d MMM y' }}</span>
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-xs font-bold text-emerald-600">
+            +₹{{ row.periodInterest | number:'1.2-2' }}
+          </td>
+          <td *ngIf="hasPenalty" class="px-4 py-2 text-right font-mono text-xs"
+              [class.text-red-500]="row.periodPenalty > 0"
+              [class.font-bold]="row.periodPenalty > 0"
+              [class.text-slate-300]="!row.periodPenalty"
+              [class.dark:text-slate-600]="!row.periodPenalty">
+            {{ row.periodPenalty > 0 ? ('+₹' + (row.periodPenalty | number:'1.2-2')) : '—' }}
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400">
+            ₹{{ row.interest | number:'1.2-2' }}
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">
+            ₹{{ (mode === 'loan' ? row.total : row.balance) | number:'1.2-2' }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div *ngIf="expanded" class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400">
+    <!-- Said plainly rather than left for someone to notice: on a long tenure
+         the server thins the walk, so a visible row can span several periods. -->
+    {{ (isThinned ? 'ACCRUAL_SCHEDULE.FOOTNOTE_THINNED' : 'ACCRUAL_SCHEDULE.FOOTNOTE') | translate }}
+  </div>
+</div>

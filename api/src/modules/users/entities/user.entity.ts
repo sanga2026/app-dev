@@ -81,6 +81,7 @@ export class UserEntity extends BaseBankingEntity {
   @JoinColumn({ name: 'roleId' })
   role?: RoleEntity;
 
+  @Index()
   @Column({ type: 'uuid', nullable: true })
   roleId?: string | null;
 

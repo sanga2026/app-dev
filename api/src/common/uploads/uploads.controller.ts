@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { UserEntity } from '../../modules/users/entities/user.entity';
 import { GlobalSettingsService } from '../../modules/global-settings/global-settings.service';
+import { StorageService } from '../storage/storage.service';
 import {
   buildDynamicContextUploadOptions,
   toUploadedAttachment,
@@ -39,7 +40,10 @@ type UploadContext = (typeof UPLOAD_CONTEXTS)[number];
 @UseGuards(JwtAuthGuard)
 @Controller('uploads')
 export class UploadsController {
-  constructor(private readonly globalSettings: GlobalSettingsService) {}
+  constructor(
+    private readonly globalSettings: GlobalSettingsService,
+    private readonly storage: StorageService,
+  ) {}
 
   @Post(':context')
   @ApiConsumes('multipart/form-data')
@@ -60,9 +64,18 @@ export class UploadsController {
       file,
       await resolveMaxUploadBytes(this.globalSettings),
     );
+    // Routed through StorageService rather than described inline, so the day
+    // STORAGE_DRIVER flips to object storage this same call uploads to the
+    // bucket instead — with no change here. Under the local driver it just
+    // describes the file multer already wrote.
+    const stored = await this.storage.save(context, file);
     return {
       success: true,
-      data: toUploadedAttachment(context, file, user.id),
+      data: toUploadedAttachment(context, file, user.id, {
+        key: stored.key,
+        driver: stored.driver,
+        url: await this.storage.resolveUrl(stored.key, stored.driver),
+      }),
     };
   }
 }

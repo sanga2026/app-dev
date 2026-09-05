@@ -1,3 +1,24 @@
-    <div class="max-w-[1400px] mx-auto animate-fade-in-up">
-      <app-branch-loan-approvals [bankId]="bankId" [branchId]="branchId"></app-branch-loan-approvals>
-    </div>
+<div class="max-w-[1400px] mx-auto animate-fade-in-up space-y-5">
+
+  <!-- Both of this branch's approval tables live here as tabs — same pill
+       tab styling the account-detail page uses. -->
+  <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
+    <button type="button" (click)="activeTab = 'LOAN'"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="activeTab === 'LOAN'" [class.dark:bg-slate-700]="activeTab === 'LOAN'"
+            [class.shadow-sm]="activeTab === 'LOAN'" [class.text-slate-900]="activeTab === 'LOAN'"
+            [class.dark:text-white]="activeTab === 'LOAN'" [class.text-slate-500]="activeTab !== 'LOAN'">
+      {{ 'BRANCH_DETAIL.LOAN_APPROVALS.TAB_LABEL' | translate }}
+    </button>
+    <button type="button" (click)="activeTab = 'KYC'"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="activeTab === 'KYC'" [class.dark:bg-slate-700]="activeTab === 'KYC'"
+            [class.shadow-sm]="activeTab === 'KYC'" [class.text-slate-900]="activeTab === 'KYC'"
+            [class.dark:text-white]="activeTab === 'KYC'" [class.text-slate-500]="activeTab !== 'KYC'">
+      {{ 'BRANCH_DETAIL.KYC_APPROVERS.TAB_LABEL' | translate }}
+    </button>
+  </div>
+
+  <app-branch-loan-approvals *ngIf="activeTab === 'LOAN'" [bankId]="bankId" [branchId]="branchId"></app-branch-loan-approvals>
+  <app-branch-kyc-approvers *ngIf="activeTab === 'KYC'" [bankId]="bankId" [branchId]="branchId"></app-branch-kyc-approvers>
+</div>

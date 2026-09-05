@@ -19,6 +19,7 @@ import {
   IsBankName,
   IsBankPan,
   IsBankPostalCode,
+  IsPastDate,
 } from '../../../common/decorators/is-bank-validated.decorator';
 import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 
@@ -71,6 +72,7 @@ export class CreateCustomerDto {
   guardianName?: string;
 
   @IsDateString()
+  @IsPastDate({ message: 'Date of Birth cannot be in the future.' })
   dateOfBirth: string;
 
   @IsString()
@@ -86,6 +88,16 @@ export class CreateCustomerDto {
   @IsOptional()
   @IsBoolean()
   isNRI?: boolean;
+
+  // Auto-open-on-KYC-approval preferences — see CustomerEntity's own doc
+  // comment. Both default true (checked) unless explicitly set false.
+  @IsOptional()
+  @IsBoolean()
+  autoCreateSavingsAccount?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  autoCreateShareAccount?: boolean;
 
   @IsString()
   @IsNotEmpty()

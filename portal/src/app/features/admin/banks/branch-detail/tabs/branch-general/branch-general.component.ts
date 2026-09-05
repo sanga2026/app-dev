@@ -3,7 +3,7 @@ import { scrollToFirstInvalidField } from '../../../../../../core/utils/form-scr
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Subject, interval } from 'rxjs';
@@ -28,15 +28,17 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../../../../sha
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { AuthService } from '../../../../../auth/auth.service';
+import { TooltipModule } from 'primeng/tooltip';
 
 @Component({
   selector: 'app-branch-general',
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
+    CommonModule, ReactiveFormsModule, FormsModule, TranslateModule, RouterModule,
     InputSwitchModule, HasPermissionDirective, WeeklyScheduleEditorComponent,
     DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
-    ButtonComponent, ModalShellComponent,
+    ButtonComponent, ModalShellComponent, TooltipModule,
   ],
   templateUrl: './branch-general.component.html'
 })
@@ -46,6 +48,12 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   @Input() branchId!: string;          // needed to scope manager search to this branch
   @Input() currentLayout: string = 'standard';
   @Output() refreshData = new EventEmitter<void>();
+
+  /** The branch's own manager is always staff of this same branch. */
+  get managerLink(): any[] | null {
+    if (!this.branch?.managerId || !this.bankId || !this.branchId) return null;
+    return ['/banks', this.bankId, 'branches', this.branchId, 'staff', this.branch.managerId];
+  }
 
   private http = inject(HttpClient);
   private fb   = inject(FormBuilder);
@@ -57,6 +65,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   private geoService = inject(GeographyService);
   private recordLockService = inject(RecordLockService);
   private referenceListSvc = inject(ReferenceListService);
+  public authService = inject(AuthService);
   private destroy$   = new Subject<void>();
 
   public isEditing  = false;
@@ -130,9 +139,58 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     }
   }
 
+  // ── Branch Manager identity card — see BranchesService.getPrimaryManager()'s
+  // doc comment for exactly why this bypasses the usual Support Access grant
+  // requirement (branch-tier counterpart of bank-general.component.ts's
+  // Bank Admin card). Gated by 'branches':'viewManager', not 'users':'read'
+  // — loadPrimaryManager() itself skips the network call entirely for a
+  // role that lacks the permission. ──────────────────────────────────────
+  public primaryManager: any = null;
+  public loadingPrimaryManager = false;
+  public isResendingManagerWelcome = false;
+  public isResettingManagerPassword = false;
+
+  private loadPrimaryManager() {
+    if (!this.bankId || !this.branchId || !this.authService.hasPermission('branches', 'viewManager')) return;
+    this.loadingPrimaryManager = true;
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/primary-manager`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.loadingPrimaryManager = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => { this.primaryManager = r.data ?? null; this.cdr.detectChanges(); },
+        error: () => { this.primaryManager = null; this.cdr.detectChanges(); },
+      });
+  }
+
+  public resendManagerWelcome() {
+    if (!this.bankId || !this.branchId) return;
+    this.isResendingManagerWelcome = true;
+    this.http.post(`/banks/${this.bankId}/branches/${this.branchId}/primary-manager/resend-welcome`, {})
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isResendingManagerWelcome = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res: any) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('BRANCH_DETAIL.GENERAL.MANAGER_CARD.RESENT_TITLE'), detail: res?.message || this.translate.instant('BRANCH_DETAIL.GENERAL.MANAGER_CARD.RESENT_DETAIL') });
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') }),
+      });
+  }
+
+  public resetManagerPassword() {
+    if (!this.bankId || !this.branchId) return;
+    this.isResettingManagerPassword = true;
+    this.http.post(`/banks/${this.bankId}/branches/${this.branchId}/primary-manager/reset-password`, {})
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isResettingManagerPassword = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res: any) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('BRANCH_DETAIL.GENERAL.MANAGER_CARD.RESET_TITLE'), detail: res?.message || this.translate.instant('BRANCH_DETAIL.GENERAL.MANAGER_CARD.RESET_DETAIL') });
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') }),
+      });
+  }
+
   ngOnInit() {
     this.initForm();
     this.loadCountries();
+    this.loadPrimaryManager();
     this.referenceListSvc.options('BRANCH_TYPE').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.branchTypes = opts; this.cdr.markForCheck(); });
 
     // app-search-select has no native (change) event to bind in the template

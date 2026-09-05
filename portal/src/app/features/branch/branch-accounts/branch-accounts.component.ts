@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, Router, ActivatedRoute } from '@angular/router';
@@ -6,6 +6,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TooltipModule } from 'primeng/tooltip';
 import { AuthService } from '../../auth/auth.service';
 import { RealtimeService } from '../../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
@@ -14,8 +15,8 @@ import { HasPermissionDirective } from '../../../shared/directives/has-permissio
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-transaction-modal.component';
-import { CustomerSearchModalComponent } from '../quick-actions/customer-search-modal.component';
-import { accountTypeLabel, accountStatusLabel } from '../../../shared/constants/account-type-options.constant';
+import { CustomerAccountsComponent } from '../../admin/banks/branch-detail/customer-detail/tabs/customer-accounts/customer-accounts.component';
+import { accountTypeLabel, accountStatusLabel, LOAN_TYPE_VALUES } from '../../../shared/constants/account-type-options.constant';
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
@@ -23,7 +24,7 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 @Component({
   selector: 'app-branch-accounts',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerSearchModalComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, CustomerAccountsComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-accounts.component.html',
 })
@@ -38,6 +39,30 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
   readonly cdr        = inject(ChangeDetectorRef);
   accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
   accountStatusLabel(value: string | null | undefined): string { return accountStatusLabel(value, this.translate); }
+
+  /** A loan account has no plain deposit/withdrawal concept — real money
+   * movement only ever happens through Settle Loan / Record Repayment
+   * (which correctly split principal/interest), never a generic quick
+   * Credit/Debit. Showing those buttons here let exactly that mistake
+   * happen once already (a stray Credit silently corrupted a real
+   * account's balance — see accounts.service.ts's postTransaction() for
+   * the matching backend guard, now the authoritative enforcement; this
+   * is the UI-side half so staff never see the option in the first
+   * place). */
+  isLoanAccountType(type: string | null | undefined): boolean {
+    return !!type && LOAN_TYPE_VALUES.includes(type);
+  }
+
+  /** Whole-day-boundary overdue check — same convention as account-detail's
+   * own dueDateStatus() (a due date of "today" reads as not-yet-overdue,
+   * not a stray off-by-one from time-of-day components not lining up). */
+  dueDateStatus(dueDate: string | Date | null | undefined): { overdue: boolean; days: number } | null {
+    if (!dueDate) return null;
+    const due = new Date(dueDate); due.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
+    return { overdue: days < 0, days: Math.abs(days) };
+  }
   private destroy$    = new Subject<void>();
   private searchTimer: any;
 
@@ -63,7 +88,13 @@ export class BranchAccountsComponent implements OnInit, OnDestroy {
     return this.statusOptions.map((s) => ({ value: s, label: s === '' ? this.translate.instant('COMMON.FILTERS.ALL') : this.accountStatusLabel(s) }));
   }
   showTxnModal = false; activeTxnType: TxnType = 'CREDIT'; activeTxnAccount: any = null;
-  showCustomerSearch = false;
+  // The Open-Account form is the customer-profile one, hosted here in
+  // standalone mode — see CustomerAccountsComponent.standalone. Driving it by
+  // handle rather than a visible-flag keeps its open/reset logic in the one
+  // place that owns the form.
+  @ViewChild('accountForm') accountForm?: CustomerAccountsComponent;
+
+  openAccountForm() { this.accountForm?.openCreateDialog(); }
 
   ngOnInit() {
     const p = this.authService.getUserProfile();

@@ -13,9 +13,19 @@
       </ng-container>
     </div>
     <div class="flex items-center gap-2 shrink-0">
-      <!-- Delete: permission-gated, never for system roles -->
+      <!-- Delete: gated on roles:delete AND — for a system role template —
+           on being a genuine platform-tier operator with manageSystem, the
+           exact dual gate role.service.ts's remove() enforces (isSystemRole
+           needs manageSystem; a bankId-null template additionally needs
+           isPlatformOwner). A Bank/Branch admin has roles:delete for their
+           OWN custom roles (always bankId-scoped, never isSystemRole — that
+           invariant is airtight per the 2026-08-22 platform-roles-visibility
+           fix), so this only ever unlocks system-template deletion for the
+           platform tier, mirroring the Edit button's own system-role gate
+           below. In practice the backend's "N users assigned" guard still
+           blocks deleting a template real accounts depend on. -->
       <ng-container *appHasPermission="['roles', 'delete']">
-        <app-button *ngIf="!isEditing && !role.isSystemRole && role.bankId !== null"
+        <app-button *ngIf="!isEditing && (!role.isSystemRole || (authService.hasPermission('roles', 'manageSystem') && authService.isPlatformOwner()))"
                     variant="danger-light" icon="pi-trash" [label]="'ROLE_DETAIL.GENERAL.DELETE_ROLE' | translate"
                     (onClick)="showDeleteModal = true"></app-button>
       </ng-container>
@@ -49,10 +59,16 @@
 
   <app-permission-matrix [permissionsGroup]="permissionsFormGroup" [mode]="isEditing ? 'edit' : 'view'"></app-permission-matrix>
 
-  <!-- Metadata row: created / updated -->
-  <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
-    <app-audit-trail label="COMMON.CREATED_BY" [actor]="role.creator" [date]="role.createdAt"></app-audit-trail>
-    <app-audit-trail label="COMMON.UPDATED_BY" [actor]="role.updater" [date]="role.updatedAt"></app-audit-trail>
+  <!-- Record Info -->
+  <div *ngIf="!isEditing">
+    <h3 class="subsection-label flex items-center gap-2">
+      <i class="pi pi-history text-slate-400"></i>
+      {{ 'ROLE_DETAIL.GENERAL.RECORD_INFO' | translate }}
+    </h3>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+      <app-audit-trail label="COMMON.CREATED_BY" [actor]="role.creator" [date]="role.createdAt"></app-audit-trail>
+      <app-audit-trail label="COMMON.UPDATED_BY" [actor]="role.updater" [date]="role.updatedAt"></app-audit-trail>
+    </div>
   </div>
 </form>
 

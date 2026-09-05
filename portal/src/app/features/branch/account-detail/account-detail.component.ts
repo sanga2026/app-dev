@@ -1,11 +1,12 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormArray, FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink, Params } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
 import { AuthService } from '../../auth/auth.service';
 import { readListFilters, writeListFilters } from '../../../core/utils/list-filter-sync.util';
 import { RealtimeService } from '../../../core/services/realtime.service';
@@ -15,17 +16,25 @@ import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scr
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-transaction-modal.component';
+import { QuickTransferModalComponent } from '../quick-actions/quick-transfer-modal.component';
 import { BackButtonComponent } from '../../../shared/components/ui/back-button/back-button.component';
 import { LoanSettleModalComponent } from '../../../shared/components/modals/loan-settle-modal/loan-settle-modal.component';
 import { InterestApplyModalComponent } from '../../../shared/components/modals/interest-apply-modal/interest-apply-modal.component';
-import { timeUntil, frequencyLabel, nomineeRelationshipLabel, formatEnumLabel } from '../../../shared/utils/format.util';
+import { CloseDepositModalComponent } from '../../../shared/components/modals/close-deposit-modal/close-deposit-modal.component';
+import { frequencyLabel, nomineeRelationshipLabel, formatEnumLabel } from '../../../shared/utils/format.util';
+import { TimeUntilPipe } from '../../../shared/pipes/time-until.pipe';
+import { TimeAgoPipe } from '../../../shared/pipes/time-ago.pipe';
 import { ReportDownloadMenuComponent } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { CopyButtonComponent } from '../../../shared/components/ui/copy-button/copy-button.component';
-import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES, accountTypeLabel } from '../../../shared/constants/account-type-options.constant';
+import { ACCOUNT_STATUS_OPTIONS as ACCOUNT_STATUSES, accountTypeLabel, accountStatusLabel } from '../../../shared/constants/account-type-options.constant';
 import { AuditTrailComponent } from '../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { ChangeHistoryModalComponent } from '../../../shared/components/modals/change-history-modal/change-history-modal.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit, buildGuarantorRow } from '../../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
+import { AccountNomineesInputComponent, mapNomineeRowsForSubmit, buildNomineeRow } from '../../../shared/components/ui/account-nominees-input/account-nominees-input.component';
+import { AccrualScheduleComponent } from '../../../shared/components/ui/accrual-schedule/accrual-schedule.component';
 
 // Valid, translatable status-change reason codes — stored verbatim in
 // account.statusReasonCode. "OTHER" is a UI-only sentinel: picking it swaps
@@ -48,7 +57,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, QuickTransferModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, CloseDepositModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TimeUntilPipe, TimeAgoPipe, LoanGuarantorsInputComponent, AccountNomineesInputComponent, ChangeHistoryModalComponent, AccrualScheduleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -60,9 +69,10 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
+  private msg = inject(MessageService);
   readonly cdr = inject(ChangeDetectorRef);
+  private fb = inject(FormBuilder);
   private destroy$ = new Subject<void>();
-  readonly timeUntil = timeUntil;
 
   /** 'ROLLING_24H' / 'CALENDAR_BOUNDARY' -> the same human labels used on
    * the account product form — see accrual-period.util.ts (backend) for
@@ -100,7 +110,167 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     return { overdue: days < 0, days: Math.abs(days) };
   }
 
+  /** RBI-style overdue severity ladder (SMA-0 -> SMA-1 -> SMA-2 -> NPA
+   * Substandard -> NPA Doubtful), auto-classifying a live loan from its
+   * dueDate alone — purely an advisory staff prompt, never persisted or
+   * enforced server-side. This app has no stored npaStage/DPD column
+   * (ReportsService's own NPA report derives the same way, on every read),
+   * so recomputing it here
+   * can never drift out of sync with the account's real due date. Returns
+   * null for a current (not overdue) or already-closed loan — nothing to
+   * flag. */
+  loanRiskBucket(account: any): { code: string; severity: 'low' | 'medium' | 'high' | 'critical' | 'severe' } | null {
+    if (!account?.loanApplicationId || !account?.dueDate || account.status === 'CLOSED') return null;
+    const status = this.dueDateStatus(account.dueDate);
+    if (!status?.overdue) return null;
+    const days = status.days;
+    if (days <= 30) return { code: 'SMA_0', severity: 'low' };
+    if (days <= 60) return { code: 'SMA_1', severity: 'medium' };
+    if (days <= 90) return { code: 'SMA_2', severity: 'high' };
+    if (days <= 365) return { code: 'SUBSTANDARD', severity: 'critical' };
+    return { code: 'DOUBTFUL', severity: 'severe' };
+  }
+  riskBannerClass(severity: string): string {
+    switch (severity) {
+      case 'low': return 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400';
+      case 'medium': return 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400';
+      case 'high': return 'bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400';
+      case 'critical': return 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400';
+      default: return 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400';
+    }
+  }
+  riskIcon(severity: string): string {
+    switch (severity) {
+      case 'low': return 'pi-bell';
+      case 'medium': return 'pi-phone';
+      case 'high': return 'pi-exclamation-triangle';
+      default: return 'pi-exclamation-circle';
+    }
+  }
+
+  /** Whole days elapsed since a given date (disbursement, here) — a plain
+   * "how long ago was that" utility, NOT a stand-in for how many days the
+   * currently-shown interestOutstanding figure covers. That distinction
+   * used to be blurred: this was previously read as "the fresh interest
+   * amount is N days old," which is only true for a loan that has NEVER
+   * had a repayment/settlement. The moment one happens,
+   * loan.lastInterestAccrualDate resets forward (see the backend's
+   * attachDisplayExtras()) and the CURRENT interestOutstanding only covers
+   * the days since THAT reset — account.interestAccruingSinceDays is the
+   * correct figure for "how many fresh days does this amount represent,"
+   * this one is now only used for the total-since-disbursement side of
+   * alreadyPaidDays()'s breakdown below. Same round-up convention as the
+   * backend: any partial day already elapsed counts. */
+  interestAccrualDays(disbursedAt: string | Date | null | undefined): number | null {
+    if (!disbursedAt) return null;
+    const elapsedMs = Date.now() - new Date(disbursedAt).getTime();
+    if (elapsedMs <= 0) return null;
+    return Math.ceil(elapsedMs / 86400000);
+  }
+
+  /** Days' worth of interest already paid off and settled BEFORE the
+   * current fresh accrual window started — i.e. totalDaysSinceDisbursement
+   * minus interestAccruingSinceDays. Null (nothing to explain) for a loan
+   * that's never had a repayment/settlement, where the two are equal and
+   * the plain "(N day(s))" figure already tells the whole story. Once a
+   * loan HAS had at least one interest payment, showing only the fresh
+   * day-count next to a much older due date reads as confusing/wrong
+   * unless it's clear some days were already settled — this is exactly
+   * the "5 days, 1 day" confusion this method exists to resolve. */
+  alreadyPaidDays(account: any): number | null {
+    if (!account?.disbursedAt || account.freshInterestDays == null) return null;
+    const totalDays = this.interestAccrualDays(account.disbursedAt);
+    if (totalDays == null) return null;
+    const paidDays = totalDays - account.freshInterestDays;
+    return paidDays > 0 ? paidDays : null;
+  }
+
+
+  /** Interest actually collected (adjInterestEarnedTotal) plus rounding
+   * revenue retained (adjRoundingRevenueTotal) — the two components of the
+   * profitability bar. Both are cash the bank has realized from this
+   * account; neither includes still-outstanding/accrued figures. */
+  get totalAccountRevenue(): number {
+    return this.adjInterestEarnedTotal + this.adjRoundingRevenueTotal;
+  }
+  get interestEarnedPercent(): number {
+    return this.totalAccountRevenue > 0 ? (this.adjInterestEarnedTotal / this.totalAccountRevenue) * 100 : 0;
+  }
+  get roundingRevenuePercent(): number {
+    return this.totalAccountRevenue > 0 ? (this.adjRoundingRevenueTotal / this.totalAccountRevenue) * 100 : 0;
+  }
+  /** Which profitability-donut slice is currently hovered (wedge or its
+   * legend entry — both set the same state), driving the highlight/dim
+   * pair on the SVG circles and legend rows. Null when neither is hovered. */
+  hoveredProfitSlice: 'interest' | 'rounding' | null = null;
+
+  /** The donut's center label has a fixed ~40px circle to fit into
+   * regardless of the account's actual scale, so it can't just print the
+   * full number the way the legend rows below it do (those have a whole
+   * card row to grow into). A high-value loan settling ₹1,00,000+ of
+   * interest would otherwise overflow the ring — abbreviate to
+   * lakh/crore (this app's numbers are always INR) so the center label
+   * stays a handful of characters at any scale, while the legend keeps
+   * showing the exact ₹X.XX figure. Below ₹1,000 there's no overflow risk
+   * at all — "₹999.99" is no wider than "₹25.48" already was — so this
+   * keeps the full 2-decimal amount instead of rounding it away to a bare
+   * whole rupee (₹19.20 read as just "₹19" was the actual bug reported;
+   * the paise matter here since the two legend rows below routinely add
+   * up to a figure with real cents, e.g. ₹19.19 interest + ₹0.01
+   * rounding). */
+  compactInr(value: number): string {
+    const abs = Math.abs(value);
+    const trimmed = (n: number) => n.toFixed(2).replace(/\.?0+$/, '');
+    if (abs >= 10000000) return trimmed(value / 10000000) + 'Cr';
+    if (abs >= 100000) return trimmed(value / 100000) + 'L';
+    if (abs >= 1000) return trimmed(value / 1000) + 'k';
+    return value.toFixed(2);
+  }
+
+  /** The deposit-side counterpart of totalAccountRevenue above — "how much
+   * of this account's total value is money the customer actually earned"
+   * (account.interestEarned, the same always-available, transaction-sourced
+   * figure the list/detail API now expose for every interest-bearing
+   * account — see AccountsService.attachDisplayExtras()'s own comment).
+   * `total` prefers the FD/RD "total maturity amount" (live projection
+   * while ACTIVE, the durable frozen figure once CLOSED) and falls back to
+   * the live current value / plain balance for a non-renewable
+   * interest-bearing type (Savings/Current-adjacent), so this single donut
+   * works for every account.interestEarned > 0 case without branching by
+   * accountType in the template. */
+  get depositTotalValue(): number {
+    const a = this.account;
+    if (!a) return 0;
+    return Number(a.maturityAmount ?? a.currentValue ?? a.currentBalance ?? 0);
+  }
+  get depositInterestEarned(): number {
+    return Number(this.account?.interestEarned ?? 0);
+  }
+  get depositPrincipalPortion(): number {
+    return Math.max(0, this.depositTotalValue - this.depositInterestEarned);
+  }
+  get depositInterestEarnedPercent(): number {
+    return this.depositTotalValue > 0 ? (this.depositInterestEarned / this.depositTotalValue) * 100 : 0;
+  }
+
   bankId = ''; branchId = ''; accountId = '';
+  showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. Only status/renewal fields
+   * are tracked for accounts today — see AccountsService.updateStatus()/
+   * renew() for exactly what's logged. */
+  get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['status', 'statusReasonCode', 'freezeReference', 'interestRate', 'tenureMonths', 'minimumBalance', 'dailyWithdrawalLimit', 'atmDailyLimit', 'onlineTxnDailyLimit', 'overdraftLimit', 'nomineeName', 'nomineeRelationship'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'ACCOUNT_DETAIL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
   /** Set only when reached from a customer's own Accounts tab — drives the Back link. */
   customerId: string | null = null;
   /** `?from=` this page itself was reached with — forwarded onto the
@@ -116,7 +286,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   currentLayout: string = 'standard';
   account: any = null;
   loading = true;
-  activeTab: 'OVERVIEW' | 'TRANSACTIONS' = 'OVERVIEW';
+  activeTab: 'OVERVIEW' | 'TRANSACTIONS' | 'ADJUSTMENTS' | 'TERMS_LOG' = 'OVERVIEW';
 
   transactions: any[] = [];
   txnTotal = 0;
@@ -126,13 +296,70 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   txnSearch = '';
   private txnSearchTimer: any;
 
+  // Loan accounts only — Settle Loan overrides where the entered amount
+  // differed from the calculated figure (see LoanSettlementAdjustmentEntity
+  // on the backend). Same infinite-scroll pagination pattern as Transactions
+  // above, just a much smaller/rarer list.
+  adjustments: any[] = [];
+  adjTotal = 0;
+  adjOffset = 0;
+  readonly adjLimit = this.globalSettings.getPageSize('transactions');
+  adjLoading = false;
+
+  // Loan accounts only — Edit Terms history (see LoanTermsChangeLogEntity on
+  // the backend). Same small/eager-loaded pattern as adjustments above.
+  termsLog: any[] = [];
+  termsLogTotal = 0;
+  termsLogOffset = 0;
+  readonly termsLogLimit = this.globalSettings.getPageSize('transactions');
+  termsLogLoading = false;
+  // Sum of every positive calculated-vs-entered difference ever recorded
+  // for this account — the cash actually retained (never refunded, never
+  // applied to the loan) from rounding a settlement up. See
+  // AccountsService.getSettlementAdjustments()'s own doc comment.
+  adjRoundingRevenueTotal = 0;
+  // Real cash collected as interest on this account (sum of interestComponent
+  // across posted repayment/settlement transactions) — NOT the still-owed
+  // interestOutstanding figure. Loaded alongside the rounding-revenue total
+  // since both represent money the bank has actually realized from this
+  // account and are shown together as one profitability summary.
+  adjInterestEarnedTotal = 0;
+
+  // Overdue-loan reminder history for THIS account — backs the risk
+  // banner's "last sent on X" line + reminder count, the Send/Resend
+  // button, and the full "View Reminder History" modal. One shared array
+  // (most recent first) backs all three so there's a single source of
+  // truth instead of a separate "just the last one" endpoint drifting out
+  // of sync with the full list. Loaded alongside the closure preview/
+  // adjustments (see load()'s success handler) so it's ready by the time
+  // the banner renders.
+  reminderHistory: any[] = [];
+  reminderHistoryTotal = 0;
+  reminderHistoryOffset = 0;
+  readonly reminderHistoryLimit = 10;
+  loadingReminderHistory = false;
+  showReminderHistoryModal = false;
+  sendingReminder = false;
+
+  /** Most recent reminder attempt, or null if none yet — reminderHistory is
+   * always ordered newest-first. */
+  get lastReminder(): any {
+    return this.reminderHistory[0] ?? null;
+  }
+
   showTxnModal = false;
+  showTransferModal = false;
   activeTxnType: TxnType = 'CREDIT';
 
   readonly accountStatuses = ACCOUNT_STATUSES;
   readonly statusReasonCodes = STATUS_REASON_CODES;
   get accountStatusOptions(): SearchSelectOption[] {
     return this.accountStatuses.map((s) => ({ value: s.value, label: this.translate.instant(s.label) }));
+  }
+  // Translated status name ("Under Litigation", not the raw "UNDER_LITIGATION"
+  // business key) for the header badge.
+  statusLabel(status: string | null | undefined): string {
+    return accountStatusLabel(status, this.translate);
   }
   get statusReasonOptions(): SearchSelectOption[] {
     return [
@@ -145,6 +372,22 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   newStatus    = 'ACTIVE';
   /** Drives the dropdown; 'OTHER' reveals the free-text field below it. */
   reasonOption = '';
+  /** Any status other than ACTIVE has to say why — see AccountsService
+   *  .updateStatus(), which enforces the same rule server-side. */
+  get statusReasonRequired(): boolean {
+    return !!this.newStatus && this.newStatus !== 'ACTIVE';
+  }
+  /** OTHER on its own explains nothing, so it must carry the note. */
+  get statusReasonNoteRequired(): boolean {
+    return this.reasonOption === 'OTHER';
+  }
+  get canSubmitStatus(): boolean {
+    if (!this.newStatus) return false;
+    if (!this.statusReasonRequired) return true;
+    if (!this.reasonOption) return false;
+    return !this.statusReasonNoteRequired || !!this.statusReason.trim();
+  }
+
   statusReason = '';
   freezeRef    = '';
   statusSaving = false;
@@ -169,6 +412,32 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   openCloseAccountModal() {
     this.closeAccountError = null;
     this.showCloseAccountModal = true;
+  }
+
+  // FD/RD get the dedicated Close Deposit modal (maturity-aware, penalty-
+  // aware, pays out interest + balance in one action) instead of the plain
+  // Close Account flow above — mirrors isMaturedDeposit()'s own type check.
+  // Every other account type (Savings/Current/Share) keeps Close Account,
+  // since maturity/penalty concepts don't apply to them.
+  get isRenewableDepositAccount(): boolean {
+    const t = this.account?.accountType;
+    return t === 'FIXED_DEPOSIT' || t === 'RECURRING_DEPOSIT';
+  }
+
+  showCloseDepositModal = false;
+
+  openCloseDepositModal() {
+    this.showCloseDepositModal = true;
+  }
+
+  // Deliberately does NOT close the modal — that would cut off its own
+  // "closed and paid out" confirmation screen before the user ever sees it.
+  // The modal closes itself (visibleChange -> showCloseDepositModal) only
+  // when the user clicks its own Done button; this just refreshes the
+  // underlying account data in the background so it's already current by
+  // the time the modal does close.
+  onDepositClosed() {
+    this.load();
   }
 
   /** Same endpoint Manage Status uses (status: CLOSED) — the backend is the
@@ -196,10 +465,68 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   }
 
   onReasonChange(value: string) {
-    this.statusReason = value === 'OTHER' ? '' : value;
+    // The free-text box belongs to OTHER alone — a picked code is already
+    // carried by reasonOption, so mirroring it into the note would duplicate it.
+    this.statusReason = '';
   }
 
-  setTab(tab: 'OVERVIEW' | 'TRANSACTIONS') {
+  showReverseModal = false;
+  reverseSaving = false;
+  reverseError: string | null = null;
+  reverseReason = '';
+  reverseTargetTxn: any = null;
+
+  /** Only the account's single most-recent transaction is ever reversible —
+   * mirrors AccountsService.reverseTransaction()'s own "most-recent-only"
+   * rule exactly, so the button only ever appears where the backend would
+   * actually accept the request. Also excludes anything already reversed,
+   * any reversal transaction itself, and any loan/deposit-interest-linked
+   * transaction (interestComponent/principalComponent set) — see that
+   * method's doc comment for why each of those is out of scope. `transactions`
+   * is always fetched newest-first (see loadTransactions()), so index 0 is
+   * always "the most recent" without needing a separate sort here. */
+  canReverse(t: any): boolean {
+    return (
+      this.transactions.length > 0 &&
+      this.transactions[0] === t &&
+      !t.reversed &&
+      !t.reversalOfTransactionId &&
+      t.interestComponent == null &&
+      t.principalComponent == null
+    );
+  }
+
+  openReverseModal(t: any) {
+    this.reverseTargetTxn = t;
+    this.reverseReason = '';
+    this.reverseError = null;
+    this.showReverseModal = true;
+  }
+
+  confirmReverse() {
+    if (this.reverseSaving || !this.reverseTargetTxn || !this.reverseReason.trim()) return;
+    this.reverseSaving = true;
+    this.reverseError = null;
+    this.http.post(
+      `/banks/${this.bankId}/branches/${this.branchId}/customers/${this.account.customerId}/accounts/${this.accountId}/transactions/${this.reverseTargetTxn.id}/reverse`,
+      { reason: this.reverseReason.trim() },
+    ).pipe(takeUntil(this.destroy$), finalize(() => { this.reverseSaving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.showReverseModal = false;
+          this.reverseTargetTxn = null;
+          this.loadTransactions();
+          this.load();
+        },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.reverseError = m || 'Could not reverse this transaction.';
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  setTab(tab: 'OVERVIEW' | 'TRANSACTIONS' | 'ADJUSTMENTS' | 'TERMS_LOG') {
     this.activeTab = tab;
     writeListFilters(this.router, this.route, { tab });
   }
@@ -277,6 +604,17 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       this.txnTotal = 0;
       this.txnOffset = 0;
       this.txnSearch = '';
+      this.adjustments = [];
+      this.adjTotal = 0;
+      this.adjOffset = 0;
+      this.adjRoundingRevenueTotal = 0;
+      this.adjInterestEarnedTotal = 0;
+      this.termsLog = [];
+      this.termsLogTotal = 0;
+      this.termsLogOffset = 0;
+      this.reminderHistory = [];
+      this.reminderHistoryTotal = 0;
+      this.reminderHistoryOffset = 0;
       this.closurePreview = null;
       this.loadError = null;
     }
@@ -287,7 +625,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     // same URL-query-param persistence pattern list pages use for filters.
     const savedFilters = readListFilters(this.route);
     const savedTab = savedFilters['tab'];
-    this.activeTab = savedTab === 'TRANSACTIONS' || savedTab === 'OVERVIEW' ? savedTab : 'OVERVIEW';
+    this.activeTab = savedTab === 'TRANSACTIONS' || savedTab === 'ADJUSTMENTS' || savedTab === 'TERMS_LOG' || savedTab === 'OVERVIEW' ? savedTab : 'OVERVIEW';
     this.txnSearch = savedFilters['search'] || '';
 
     this.load();
@@ -303,6 +641,82 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
    * connection are different situations with different next steps. */
   loadError: 'NOT_FOUND' | 'FORBIDDEN' | 'SERVER_ERROR' | 'OFFLINE' | null = null;
 
+  // Why this account's interest is behind: never scheduled, paused, or
+  // scheduled with a stale last run. Fetched once alongside the account and
+  // ONLY when there is actually un-posted interest to explain — a healthy
+  // account never pays for this request. Failure is silent: the alert falls
+  // back to neutral wording rather than hiding, because the un-posted
+  // interest is a fact on the account itself and stays worth showing even if
+  // the reason cannot be determined.
+  postingHealth: {
+    scheduleState: 'ACTIVE' | 'PAUSED' | 'NOT_SCHEDULED';
+    frequency: string | null;
+    lastRunAt: string | null;
+    lastRunTriggeredBy: string | null;
+  } | null = null;
+
+  /**
+   * Why this account's interest is behind — or null when it simply is not.
+   *
+   * Un-posted interest on its own is NOT a problem: between two runs of a
+   * daily job, every daily-accruing account legitimately carries one
+   * completed-but-unposted period. Alerting on that would fire on every
+   * healthy account every day, and staff would learn to ignore the warning
+   * long before a real failure produced it. So the alert asks the sharper
+   * question — is anything actually going to post this? — which has exactly
+   * three failure shapes:
+   *
+   *   NOT_SCHEDULED / PAUSED  nothing will post it, ever, until someone acts.
+   *   JOB_STALE               posting is on, but the job has not run in more
+   *                           than two of its own cycles: it is failing or
+   *                           was never firing.
+   *   ACCOUNT_SKIPPED         the job HAS run since this account was last
+   *                           posted, and still did not post it — the run is
+   *                           healthy but this account fell out of it.
+   *
+   * The one-hour slack in ACCOUNT_SKIPPED separates "a later run passed this
+   * account over" from "the run that posted it stamped its own row a few
+   * milliseconds later", which is the same event, not a skip.
+   */
+  get postingAlert(): 'NOT_SCHEDULED' | 'PAUSED' | 'JOB_STALE' | 'ACCOUNT_SKIPPED' | null {
+    if (!(this.account?.unpostedInterest > 0)) return null;
+    const h = this.postingHealth;
+    if (!h) return null;
+    if (h.scheduleState === 'NOT_SCHEDULED') return 'NOT_SCHEDULED';
+    if (h.scheduleState === 'PAUSED') return 'PAUSED';
+
+    const cycleMs = this.jobCycleMs(h.frequency);
+    const lastRun = h.lastRunAt ? new Date(h.lastRunAt).getTime() : null;
+    if (lastRun == null) return 'JOB_STALE';
+    if (Date.now() - lastRun > cycleMs * 2) return 'JOB_STALE';
+
+    const lastPosted = this.account?.lastPostedAt
+      ? new Date(this.account.lastPostedAt).getTime()
+      : null;
+    if (lastPosted != null && lastRun > lastPosted + 60 * 60 * 1000) {
+      return 'ACCOUNT_SKIPPED';
+    }
+    return null;
+  }
+
+  private jobCycleMs(frequency: string | null): number {
+    const days: Record<string, number> = {
+      DAILY: 1, WEEKLY: 7, MONTHLY: 30,
+      QUARTERLY: 90, HALF_YEARLY: 182, YEARLY: 365,
+    };
+    return (days[frequency ?? 'DAILY'] ?? 1) * 24 * 60 * 60 * 1000;
+  }
+
+  private loadPostingHealth() {
+    if (!(this.account?.unpostedInterest > 0) || !this.bankId) return;
+    this.http.get<any>(`/accounts/interest-posting-health/bank/${this.bankId}`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (r) => { this.postingHealth = r?.data ?? null; this.cdr.detectChanges(); },
+        error: () => { this.postingHealth = null; this.cdr.detectChanges(); },
+      });
+  }
+
   load() {
     this.loading = true;
     this.loadError = null;
@@ -311,7 +725,18 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (r) => {
           this.account = r.data ?? r;
-          if (this.account?.loanApplicationId) this.loadClosurePreview();
+          this.loadPostingHealth();
+          if (this.account?.loanApplicationId) {
+            this.loadClosurePreview();
+            this.loadAdjustments();
+            this.loadReminderHistory();
+            this.loadTermsLog();
+            this.loadGuarantors();
+          } else if (this.account) {
+            // Non-loan account — nominees are this side's equivalent of a
+            // loan's guarantors (see loadNominees()'s own comment).
+            this.loadNominees();
+          }
           this.cdr.detectChanges();
         },
         error: (err) => {
@@ -329,6 +754,319 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   closurePreviewLoading = false;
   showSettleModal = false;
   showInterestApplyModal = false;
+
+  // Edit Terms — see AccountsService.updateLoanTerms()'s own doc comment.
+  // Gated behind loans:editTerms (Bank Admin/Branch Manager only) at both
+  // the button (*appHasPermission below) and the backend (real enforcement).
+  showEditTermsModal = false;
+  editTermsSaving = false;
+  editTermsError: string | null = null;
+  editTermsForm = {
+    dueDate: '' as string,
+    interestRate: null as number | null,
+    penalInterestRate: null as number | null,
+    interestAccrualFrequency: '' as string,
+    accrualTimingMode: '' as string,
+    reason: '',
+  };
+
+  get accrualFrequencyOptions(): SearchSelectOption[] {
+    return ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']
+      .map((v) => ({ value: v, label: this.frequencyLabel(v) }));
+  }
+
+  get accrualTimingOptions(): SearchSelectOption[] {
+    return ['ROLLING_24H', 'CALENDAR_BOUNDARY']
+      .map((v) => ({ value: v, label: this.accrualTimingModeLabel(v) ?? v }));
+  }
+
+  /** Prefills every field from the loan's CURRENT terms — submitting with
+   * nothing touched changes nothing (the backend rejects an edit where
+   * every field matches what's already there, see NO_TERMS_CHANGES_PROVIDED). */
+  openEditTermsModal() {
+    const a = this.account;
+    this.editTermsForm = {
+      dueDate: a.dueDate ? new Date(a.dueDate).toISOString().slice(0, 10) : '',
+      interestRate: a.interestRate ?? null,
+      penalInterestRate: a.penalInterestRate ?? null,
+      interestAccrualFrequency: a.interestAccrualFrequency ?? '',
+      accrualTimingMode: a.accrualTimingMode ?? '',
+      reason: '',
+    };
+    this.editTermsError = null;
+    this.showEditTermsModal = true;
+  }
+
+  submitEditTerms() {
+    if (this.editTermsSaving || !this.editTermsForm.reason.trim()) return;
+    this.editTermsSaving = true;
+    this.editTermsError = null;
+    const f = this.editTermsForm;
+    const payload: any = { reason: f.reason.trim() };
+    if (f.dueDate) payload.dueDate = f.dueDate;
+    if (f.interestRate != null) payload.interestRate = f.interestRate;
+    if (f.penalInterestRate != null) payload.penalInterestRate = f.penalInterestRate;
+    if (f.interestAccrualFrequency) payload.interestAccrualFrequency = f.interestAccrualFrequency;
+    if (f.accrualTimingMode) payload.accrualTimingMode = f.accrualTimingMode;
+
+    this.http.patch(`/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/loan-terms`, payload)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.editTermsSaving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.showEditTermsModal = false;
+          this.load();
+          this.loadTermsLog();
+        },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.editTermsError = m || 'Could not update this loan\'s terms.';
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  // Edit Configuration — the deposit-side counterpart to Edit Terms above:
+  // AccountsService.update() already existed on the backend (minimumBalance,
+  // interestRate, transaction limits, nominee info) but had no frontend
+  // caller until now — see that method's own doc comment. One shared form
+  // for every non-loan account type (Savings/Current/FD/RD/Share) rather
+  // than a per-type variant, same as Edit Terms is one shared form for every
+  // loan type. Gated on accounting:update (not loans:editTerms — this isn't
+  // a loan) and ACTIVE status (mirrors the backend's own CLOSED guard).
+  showEditConfigModal = false;
+  editConfigSaving = false;
+  editConfigError: string | null = null;
+  editConfigForm = {
+    minimumBalance: null as number | null,
+    interestRate: null as number | null,
+    dailyWithdrawalLimit: null as number | null,
+    atmDailyLimit: null as number | null,
+    onlineTxnDailyLimit: null as number | null,
+    overdraftLimit: null as number | null,
+  };
+
+  openEditConfigModal() {
+    const a = this.account;
+    this.editConfigForm = {
+      minimumBalance: a.minimumBalance ?? null,
+      interestRate: a.interestRate ?? null,
+      dailyWithdrawalLimit: a.dailyWithdrawalLimit ?? null,
+      atmDailyLimit: a.atmDailyLimit ?? null,
+      onlineTxnDailyLimit: a.onlineTxnDailyLimit ?? null,
+      overdraftLimit: a.overdraftLimit ?? null,
+    };
+    this.editConfigError = null;
+    this.showEditConfigModal = true;
+  }
+
+  submitEditConfig() {
+    if (this.editConfigSaving) return;
+    this.editConfigSaving = true;
+    this.editConfigError = null;
+    const f = this.editConfigForm;
+    const payload: any = {
+      minimumBalance: f.minimumBalance,
+      interestRate: f.interestRate,
+      dailyWithdrawalLimit: f.dailyWithdrawalLimit,
+      atmDailyLimit: f.atmDailyLimit,
+      onlineTxnDailyLimit: f.onlineTxnDailyLimit,
+      overdraftLimit: f.overdraftLimit,
+    };
+    Object.keys(payload).forEach((k) => payload[k] == null && delete payload[k]);
+
+    this.http.patch(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.account.customerId}/accounts/${this.accountId}`, payload)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.editConfigSaving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.showEditConfigModal = false;
+          this.load();
+        },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.editConfigError = m || 'Could not update this account\'s configuration.';
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  // Surety/guarantors — see LoanGuarantorEntity's own doc comment. Loaded
+  // via getLoanDetail() (the same "maker-checker" loan-detail endpoint the
+  // apply/approve/disburse flow already uses) since guarantors live on the
+  // LOAN APPLICATION, not the account itself — this account row only ever
+  // carries loanApplicationId as the join key. Editable here the same way
+  // Edit Terms is: loans:editTerms only, since every account reachable on
+  // this page is by definition ACTIVE/DISBURSED (a PENDING/APPROVED loan has
+  // no account yet to view).
+  guarantors: any[] = [];
+  guarantorsLoading = false;
+  /** The loan's own principal (LoanApplicationEntity.loanAmount) — not a
+   * field on AccountEntity itself, so it's captured off the same
+   * getLoanDetail() response loadGuarantors() already fetches, purely to
+   * drive the edit modal's running-total-vs-required display. */
+  guarantorsLoanAmount: number | null = null;
+
+  get isLoanAgainstDeposit(): boolean {
+    return this.account?.accountType === 'LOAN_AGAINST_DEPOSIT';
+  }
+  showEditGuarantorsModal = false;
+  editGuarantorsSaving = false;
+  editGuarantorsError: string | null = null;
+  editGuarantorsForm: FormArray = this.fb.array([]);
+
+  loadGuarantors() {
+    this.guarantorsLoading = true;
+    this.http.get<any>(`/maker-checker/${this.account.loanApplicationId}`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.guarantorsLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          const detail = r.data ?? r;
+          this.guarantors = detail?.guarantors ?? [];
+          this.guarantorsLoanAmount = detail?.loanAmount != null ? Number(detail.loanAmount) : null;
+        },
+        error: () => { this.guarantors = []; },
+      });
+  }
+
+  openEditGuarantorsModal() {
+    this.editGuarantorsForm = this.fb.array(
+      (this.guarantors.length ? this.guarantors : [{}]).map((g: any) => buildGuarantorRow(this.fb, g)),
+    );
+    this.editGuarantorsError = null;
+    this.showEditGuarantorsModal = true;
+  }
+
+  submitEditGuarantors() {
+    if (this.editGuarantorsSaving || this.editGuarantorsForm.invalid) {
+      this.editGuarantorsForm.markAllAsTouched();
+      this.cdr.detectChanges();
+      return;
+    }
+    this.editGuarantorsSaving = true;
+    this.editGuarantorsError = null;
+    this.http.patch(`/maker-checker/guarantors/${this.account.loanApplicationId}`, { guarantors: mapGuarantorRowsForSubmit(this.editGuarantorsForm.getRawValue()) })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.editGuarantorsSaving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.showEditGuarantorsModal = false;
+          this.loadGuarantors();
+        },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.editGuarantorsError = m || 'Could not update guarantors.';
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  // Nominees — the deposit/share-account counterpart of guarantors above,
+  // deliberately built the same way (own fetch, own full-replace PATCH, own
+  // edit modal) rather than folded into Edit Configuration. See
+  // AccountNomineeEntity's own doc comment; a `legacy: true` row is the
+  // synthetic one the API returns for an account whose nominee was captured
+  // under the old single-name model — read-only until it's replaced by
+  // saving a real row over it.
+  nominees: any[] = [];
+  nomineesLoading = false;
+  showEditNomineesModal = false;
+  editNomineesSaving = false;
+  editNomineesError: string | null = null;
+  editNomineesForm: FormArray = this.fb.array([]);
+
+  /** What a CLOSED account leads with instead of a bare ₹0.00.
+   *
+   * ₹0 is genuinely correct once an account closes — a settled loan owes
+   * nothing and a closed deposit holds nothing, exactly as a real bank would
+   * report it. It's just not INFORMATIVE: it's the one figure that's
+   * identical for every closed account ever, so on its own it says nothing
+   * about the account actually being looked at. Each type keeps a different
+   * record of what it came to, so each shows its own:
+   *
+   *   · Loan      -> everything repaid over the loan's life (the sum of its
+   *                  repayment/settlement DEBITs — see attachDisplayExtras).
+   *   · FD / RD   -> the exact payout handed over at closure, frozen in
+   *                  AccountEntity.finalPayoutAmount the moment
+   *                  closeDeposit() zeroed the balance.
+   *   · Savings / Current / Share -> these can only close at ₹0 (the balance
+   *                  must be withdrawn first — see updateStatus()'s own
+   *                  guard), so there's no separate "final amount" to show;
+   *                  the nil balance stays, just labelled as a closing one
+   *                  rather than a live one.
+   *
+   * The ₹0 itself is never hidden — it moves to the line underneath. */
+  get closedHeadline(): { labelKey: string; amount: number } {
+    const a = this.account;
+    if (a?.loanApplicationId) {
+      return { labelKey: 'ACCOUNT_DETAIL.TOTAL_REPAID', amount: Number(a.totalRepaid ?? 0) };
+    }
+    if (a?.finalPayoutAmount != null) {
+      return { labelKey: 'ACCOUNT_DETAIL.FINAL_PAYOUT', amount: Number(a.finalPayoutAmount) };
+    }
+    return { labelKey: 'ACCOUNT_DETAIL.BALANCE_AT_CLOSURE', amount: Number(a?.availableBalance ?? 0) };
+  }
+
+  /** Nominees only exist for non-loan accounts (a loan has guarantors
+   * instead) — mirrors NOMINEE_REQUIRED_ACCOUNT_TYPES on the backend. */
+  get showsNominees(): boolean {
+    return !!this.account && !this.account.loanApplicationId;
+  }
+
+  private nomineesUrl(): string {
+    return `/banks/${this.account.bankId}/branches/${this.account.branchId}/customers/${this.account.customerId}/accounts/${this.account.id}/nominees`;
+  }
+
+  loadNominees() {
+    this.nomineesLoading = true;
+    this.http.get<any>(this.nomineesUrl())
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.nomineesLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => { this.nominees = r.data ?? r ?? []; },
+        error: () => { this.nominees = []; },
+      });
+  }
+
+  openEditNomineesModal() {
+    this.editNomineesForm = this.fb.array(
+      (this.nominees.length ? this.nominees : [{}]).map((n: any) => buildNomineeRow(this.fb, n)),
+    );
+    this.editNomineesError = null;
+    this.showEditNomineesModal = true;
+  }
+
+  submitEditNominees() {
+    if (this.editNomineesSaving || this.editNomineesForm.invalid) {
+      this.editNomineesForm.markAllAsTouched();
+      this.cdr.detectChanges();
+      return;
+    }
+    // Same sum-to-100 pre-check the create form runs — the editor itself
+    // already shows the running total live; this stops a submit that would
+    // only bounce off AccountsService.assertNomineeSharesTotal100() anyway.
+    const total = this.editNomineesForm.getRawValue()
+      .reduce((sum: number, n: any) => sum + (Number(n.sharePercentage) || 0), 0);
+    if (this.editNomineesForm.length > 0 && Math.abs(total - 100) > 0.01) {
+      this.editNomineesError = this.translate.instant(
+        total < 100 ? 'ACCOUNTS.NOMINEES.SHARE_SHORTFALL' : 'ACCOUNTS.NOMINEES.SHARE_EXCESS',
+        { amount: Math.abs(100 - total).toFixed(2) },
+      );
+      this.cdr.detectChanges();
+      return;
+    }
+    this.editNomineesSaving = true;
+    this.editNomineesError = null;
+    this.http.patch(this.nomineesUrl(), { nominees: mapNomineeRowsForSubmit(this.editNomineesForm.getRawValue()) })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.editNomineesSaving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: () => {
+          this.showEditNomineesModal = false;
+          this.loadNominees();
+        },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.editNomineesError = m || this.translate.instant('ACCOUNTS.NOMINEES.UPDATE_FAILED');
+          this.cdr.detectChanges();
+        },
+      });
+  }
 
   /** Always today's figures — the backend defaults `days` to 0 when omitted. */
   loadClosurePreview() {
@@ -349,6 +1087,123 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   onLoanSettled(_result: any) {
     this.load();
     this.loadTransactions();
+  }
+
+  /** Paginated Settle Loan override history — see `adjustments`' own
+   * comment. Mirrors loadTransactions()'s exact infinite-scroll shape. */
+  loadAdjustments(loadMore = false) {
+    this.adjLoading = true;
+    const offset = loadMore ? this.adjOffset : 0;
+    const params = new HttpParams().set('limit', this.adjLimit).set('offset', offset);
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/settlement-adjustments`, { params })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.adjLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          const data = r.data ?? r ?? [];
+          this.adjustments = loadMore ? [...this.adjustments, ...data] : data;
+          this.adjTotal  = r.total ?? this.adjustments.length;
+          this.adjOffset = this.adjustments.length;
+          this.adjRoundingRevenueTotal = r.roundingRevenueTotal ?? 0;
+          this.adjInterestEarnedTotal = r.interestEarnedTotal ?? 0;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  /** Paginated Edit Terms history — mirrors loadAdjustments()'s exact shape. */
+  loadTermsLog(loadMore = false) {
+    this.termsLogLoading = true;
+    const offset = loadMore ? this.termsLogOffset : 0;
+    const params = new HttpParams().set('limit', this.termsLogLimit).set('offset', offset);
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/loan-terms-log`, { params })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.termsLogLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          const data = r.data ?? r ?? [];
+          this.termsLog = loadMore ? [...this.termsLog, ...data] : data;
+          this.termsLogTotal  = r.total ?? this.termsLog.length;
+          this.termsLogOffset = this.termsLog.length;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  /** Human-readable field labels for the change-log table — keys match
+   * UpdateLoanTermsDto's own field names exactly (backend). */
+  private readonly termFieldLabels: Record<string, string> = {
+    dueDate: 'Due Date',
+    interestRate: 'Interest Rate',
+    penalInterestRate: 'Penal Rate',
+    interestAccrualFrequency: 'Accrual Frequency',
+    accrualTimingMode: 'Interest Posting Timing',
+  };
+
+  /** [{field, old, new}] rows for one change-log entry's `changes` JSON —
+   * dates rendered as plain dd MMM yyyy (no time), rates suffixed with %,
+   * everything else shown as-is. */
+  termChangeRows(changes: Record<string, { old: any; new: any }>): { label: string; old: string; new: string }[] {
+    const fmt = (field: string, v: any) => {
+      if (v == null || v === '') return '—';
+      if (field === 'dueDate') return new Date(v).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      if (field === 'interestRate' || field === 'penalInterestRate') return `${v}%`;
+      return String(v);
+    };
+    return Object.entries(changes || {}).map(([field, { old: o, new: n }]) => ({
+      label: this.termFieldLabels[field] ?? field,
+      old: fmt(field, o),
+      new: fmt(field, n),
+    }));
+  }
+
+  /** Every reminder ever sent/attempted for this account, newest first —
+   * backs lastReminder (see its getter), the count shown in the banner,
+   * and the "View Reminder History" modal's infinite-scroll list. Same
+   * loadMore pagination shape as loadAdjustments()/loadTransactions(). */
+  loadReminderHistory(loadMore = false) {
+    this.loadingReminderHistory = true;
+    const offset = loadMore ? this.reminderHistoryOffset : 0;
+    const params = new HttpParams().set('limit', this.reminderHistoryLimit).set('offset', offset);
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/loan-reminders`, { params })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.loadingReminderHistory = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          const data = r.data ?? r ?? [];
+          this.reminderHistory = loadMore ? [...this.reminderHistory, ...data] : data;
+          this.reminderHistoryTotal = r.total ?? this.reminderHistory.length;
+          this.reminderHistoryOffset = this.reminderHistory.length;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  openReminderHistory() {
+    this.showReminderHistoryModal = true;
+  }
+
+  /** The risk banner's "Send Reminder"/"Resend" button — fires the same
+   * email+staff-notify logic the scheduled sweep uses, for just this one
+   * loan, right now. Refreshes reminderHistory on success so the banner
+   * (and an open history modal) immediately reflect the new attempt
+   * without a full page reload. */
+  sendReminder() {
+    if (this.sendingReminder) return;
+    this.sendingReminder = true;
+    this.http.post<any>(`/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/loan-reminders/send`, {})
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.sendingReminder = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          const d = r.data ?? r;
+          if (d.emailSent) {
+            this.msg.add({ severity: 'success', summary: 'Reminder sent', detail: `Email sent to the customer; ${d.staffNotifiedCount} staff notified.` });
+          } else {
+            this.msg.add({ severity: 'warn', summary: 'Staff notified, email not sent', detail: d.errorMessage || `${d.staffNotifiedCount} staff notified, but the customer email could not be sent.` });
+          }
+          this.loadReminderHistory();
+        },
+        error: (err) => {
+          this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to send the reminder.' });
+        },
+      });
   }
 
   /** Manual interest apply — reload the account (new balance/interest
@@ -468,15 +1323,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     const dateStr = (d: any) => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
     const t = (key: string, params?: any) => this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.' + key, params);
 
-    // Snapshotted onto the account itself at open time (see AccountEntity's
-    // doc comments) — reading straight from a.product would silently drift
-    // to whatever the product is configured to TODAY if it's edited later,
-    // instead of the terms this account actually opened/was locked under.
-    // Only fall back to the live product value for an account opened before
-    // these snapshot columns existed (product still linked, snapshot null).
-    const payoutFreq = a.interestPayoutFreq ?? a.product?.interestPayoutFreq;
-    const compoundingFreq = a.compoundingFreq ?? a.product?.compoundingFreq;
-
     const groups = [
       {
         // Interest Rate deliberately excluded here — it's already the first
@@ -492,8 +1338,16 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
           { label: t('LABELS.OPENED_UNDER_PRODUCT'), value: a.product?.productName ?? null, mono: false },
           { label: t('LABELS.CURRENCY'), value: a.currency, mono: false },
           { label: t('LABELS.INTEREST_RATE_TYPE'), value: !isLoan ? this.interestRateTypeLabel(a.interestRateType) : null, mono: false },
-          { label: t('LABELS.COMPOUNDING_FREQUENCY'), value: !isLoan ? this.frequencyLabel(compoundingFreq) : null, mono: false },
+          // Removed entirely for a deposit (not just SIMPLE) — whichever of
+          // Payout/Compounding Frequency is actually the relevant, real one
+          // for this account's method is now always shown in the Interest
+          // Overview card above (same reasoning as Payout Frequency's own
+          // long-standing exclusion here, generalized once Compounding
+          // Frequency stopped being universally COMPOUND's fixed answer).
+          // Still shown for a LOAN via the row below (Interest Accrual
+          // Frequency, a different concept — always relevant either way).
           { label: t('LABELS.TENURE_MONTHS'), value: !isLoan ? a.tenureMonths : null, mono: true },
+          { label: t('LABELS.INTEREST_CALCULATION_METHOD'), value: (isLoan && a.interestCalculationMethod) ? this.translate.instant('ACCOUNT_PRODUCT_FIELDS.INTEREST_METHOD_OPTIONS.' + a.interestCalculationMethod) : null, mono: false },
           { label: t('LABELS.INTEREST_ACCRUAL_FREQUENCY'), value: isLoan ? this.frequencyLabel(a.interestAccrualFrequency) : null, mono: false },
           { label: t('LABELS.INTEREST_POSTING_TIMING'), value: this.accrualTimingModeLabel(a.accrualTimingMode), mono: false },
         ],
@@ -519,15 +1373,6 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
             link: a.disbursementAccount ? this.accountLinkFor(a.disbursementAccount.id) : null,
           },
           { label: t('LABELS.DISBURSED_DATE'), value: dateStr(a.disbursedAt), mono: false },
-          // "Indicative" — computed once via the standard reducing-balance
-          // formula (see computeIndicativeEmi()'s doc comment) purely as a
-          // reference figure. This loan is actually serviced by daily
-          // interest accrual + ad-hoc repayment (see the Interest & Due
-          // Date card above), never a fixed monthly billing schedule, so
-          // the hint spells that out rather than let the number sit next
-          // to "Interest Accrual Frequency: Daily" looking like it's the
-          // real installment this loan bills.
-          { label: t('LABELS.EMI_AMOUNT'), value: a.emiAmount != null ? '₹' + a.emiAmount : null, mono: true, hint: t('LABELS.EMI_AMOUNT_HINT') },
           { label: t('LABELS.PRINCIPAL_OUTSTANDING'), value: '₹' + (a.principalOutstanding ?? 0), mono: true },
           { label: t('LABELS.PROCESSING_FEE_CHARGED'), value: '₹' + (a.processingFeeCharged ?? 0), mono: true, color: a.processingFeeCharged ? 'amber' as const : undefined },
           {
@@ -592,22 +1437,28 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         rows: [
           { label: t('LABELS.RISK_CATEGORY'), value: a.riskCategory, mono: false },
           { label: t('LABELS.CIBIL_SCORE'), value: a.cibilScore, mono: true },
-          { label: t('LABELS.NOMINEE_NAME'), value: a.nomineeName, mono: false },
-          // A known nominee name with no relationship on file is a real gap
-          // worth a branch's attention, not nothing to show — the resolver
-          // returns '' for an unset code, which the row-rendering loop
-          // treats as "no value" and hides entirely, so that case needs its
-          // own explicit fallback text instead of falling through to null.
-          { label: t('LABELS.NOMINEE_RELATIONSHIP'), value: a.nomineeName ? (this.nomineeRelationshipLabel(a.nomineeRelationship) || t('LABELS.RELATIONSHIP_NOT_SET')) : null, mono: false },
-          { label: t('LABELS.NOMINEE_REGISTERED'), value: this.translate.instant(a.nomineeRegistered ? 'COMMON.YES' : 'COMMON.NO'), mono: false },
+          // Nominee details are NOT flat rows here any more — an account can
+          // now have several nominees, each with their own name/phone/
+          // relationship, so they get their own card below this grid (the
+          // exact shape a loan account's Guarantors card already uses)
+          // instead of three single-value rows that could only ever describe
+          // one person. A loan account shows Guarantors there instead; see
+          // NOMINEE_REQUIRED_ACCOUNT_TYPES's own doc comment on why a loan
+          // has no nominee concept at all.
         ],
       },
       {
+        // Closed On lives in the Created/Updated/Closed By audit-trail card
+        // below instead (as part of the Closed By entry's own [date]) — it
+        // used to be duplicated here too, showing the same closure moment in
+        // two separate sections for no reason. Status History now only
+        // covers FROZEN/BLOCKED-style reasons, which is why it disappears
+        // entirely (see the empty-group filter below) for a plain closure
+        // with no reason/authority reference on file.
         title: t('GROUPS.STATUS_HISTORY'), icon: 'pi-history',
         rows: [
-          { label: this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.STATUS_REASON'), value: this.reasonLabel(a.statusReasonCode), mono: false },
+          { label: this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.STATUS_REASON'), value: this.statusReasonText(a), mono: false },
           { label: this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.AUTHORITY_REFERENCE'), value: a.freezeReference, mono: false },
-          { label: this.translate.instant('ACCOUNT_DETAIL.OVERVIEW.CLOSED_ON'), value: dateStr(a.closedAt), mono: false },
         ],
       },
       // Free-form, type-specific extras (see AccountEntity.metadata's doc
@@ -644,12 +1495,153 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       }));
   }
 
+  /**
+   * The full human-readable reason an account is in its current state —
+   * translated code, the typed note, or both joined. This is what gets shown
+   * wherever a non-ACTIVE account appears, so nobody has to go digging through
+   * change history to find out why an account was frozen.
+   */
+  statusReasonText(a: any): string | null {
+    if (!a) return null;
+    const code = this.reasonLabel(a.statusReasonCode);
+    const note = (a.statusReasonNote || '').trim();
+    // 'Other' contributes nothing on its own — the note IS the reason there.
+    if (a.statusReasonCode === 'OTHER') return note || null;
+    if (code && note) return `${code} — ${note}`;
+    return code || note || null;
+  }
+
   /** Known codes get their translated label; anything else (a free-text
    *  "Other" reason someone typed in) is shown exactly as stored. */
   reasonLabel(code: string | null | undefined): string | null {
     if (!code) return null;
     if (!STATUS_REASON_CODES.includes(code)) return code;
     return this.translate.instant('ACCOUNT_DETAIL.STATUS_MODAL.REASONS.' + code);
+  }
+
+  // ── Forward projection ──────────────────────────────────────────────────
+  // The same /account-products/simulate engine the Open-Account and
+  // Apply-for-Loan screens use, but anchored to THIS account: every input is
+  // read off the account itself (its own snapshotted rate, frequency, method
+  // and timing), the principal is what it holds right now, and the horizon is
+  // the time REMAINING to maturity or the due date — not the original tenure.
+  // So it answers "what will this account do from here", which is the question
+  // someone looking at a live account is actually asking. Read-only by
+  // construction: there is nothing to type.
+  projection: any = null;
+  projectionLoading = false;
+  projectionOpen = false;
+  projectionMonths: number | null = null;
+
+  /** Only meaningful where there is a horizon to project toward. */
+  get canProject(): boolean {
+    const a = this.account;
+    if (!a || a.status === 'CLOSED') return false;
+    if (a.loanApplicationId) return !!a.dueDate && Number(a.principalOutstanding) > 0;
+    return !!a.maturityDate && Number(a.currentBalance) > 0;
+  }
+
+  /**
+   * The remaining term, expressed in the unit the simulator actually reads it
+   * in. `tenureMonths` is a misnomer on the LOAN side: the engine interprets it
+   * in the product's own tenure unit, so a WEEKLY-accruing loan reads it as
+   * weeks. Passing a calendar-month count there projected 4 WEEKS ahead on a
+   * loan with 4 months to run, and labelled the result "4 Months".
+   *
+   * Deposits have no such ambiguity — they are always months.
+   */
+  private termRemaining(target: string | Date, unit: 'DAYS' | 'WEEKS' | 'MONTHS'): number {
+    const now = new Date();
+    const end = new Date(target);
+    const days = Math.ceil((end.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+    if (unit === 'DAYS') return Math.max(1, days);
+    if (unit === 'WEEKS') return Math.max(1, Math.round(days / 7));
+    const whole = (end.getFullYear() - now.getFullYear()) * 12 + (end.getMonth() - now.getMonth());
+    return Math.max(1, Math.round(whole + (end.getDate() >= now.getDate() ? 0 : -1)));
+  }
+
+  /** A loan's term unit follows its accrual frequency, matching how the
+   *  Apply-for-Loan form derives it. Deposits are always months. */
+  private get projectionTermUnit(): 'DAYS' | 'WEEKS' | 'MONTHS' {
+    const a = this.account;
+    if (!a?.loanApplicationId) return 'MONTHS';
+    const freq = a.interestAccrualFrequency || a.compoundingFreq;
+    if (freq === 'DAILY') return 'DAYS';
+    if (freq === 'WEEKLY') return 'WEEKS';
+    return 'MONTHS';
+  }
+
+  /** Label for the remaining-term figure, in that same unit. */
+  get projectionTermUnitLabel(): string {
+    const unit = this.projectionTermUnit;
+    return this.translate.instant(
+      unit === 'DAYS' ? 'LOAN_APPLICATION.UNIT_DAYS'
+        : unit === 'WEEKS' ? 'LOAN_APPLICATION.UNIT_WEEKS'
+        : 'LOAN_APPLICATION.UNIT_MONTHS',
+    );
+  }
+
+  toggleProjection() {
+    this.projectionOpen = !this.projectionOpen;
+    if (this.projectionOpen && !this.projection) this.runProjection();
+  }
+
+  runProjection() {
+    const a = this.account;
+    if (!a || !this.canProject) return;
+    const isLoan = !!a.loanApplicationId;
+    const months = this.termRemaining(isLoan ? a.dueDate : a.maturityDate, this.projectionTermUnit);
+    this.projectionMonths = months;
+    this.projectionLoading = true;
+    this.cdr.detectChanges();
+
+    const body = isLoan
+      ? {
+          category: 'LOAN',
+          principal: Number(a.principalOutstanding) || 0,
+          annualRatePercent: Number(a.interestRate) || 0,
+          accrualFrequency: a.interestAccrualFrequency || a.compoundingFreq || 'MONTHLY',
+          accrualTimingMode: a.accrualTimingMode || 'ROLLING_24H',
+          penalInterestRate: a.penalInterestRate ?? null,
+          tenureMonths: months,
+          interestCalculationMethod: a.interestCalculationMethod ?? undefined,
+        }
+      : {
+          category: 'DEPOSIT',
+          principal: Number(a.currentBalance) || 0,
+          annualRatePercent: Number(a.interestRate) || 0,
+          compoundingFreq: a.compoundingFreq ?? null,
+          payoutFreq: a.interestPayoutFreq ?? null,
+          accrualTimingMode: a.accrualTimingMode || 'ROLLING_24H',
+          tenureMonths: months,
+          interestCalculationMethod: a.interestCalculationMethod ?? undefined,
+        };
+
+    this.http.post<any>('/account-products/simulate', body)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.projectionLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => { this.projection = res; this.cdr.detectChanges(); },
+        error: () => { this.projection = null; this.cdr.detectChanges(); },
+      });
+  }
+
+  /** The unit this account's schedule steps in, for the per-period heading. */
+  get projectionUnitLabel(): string {
+    const a = this.account;
+    // A SIMPLE-interest deposit never compounds, so its schedule steps on the
+    // PAYOUT frequency — reading compoundingFreq there produced a "per
+    // quarter" heading over rows the engine had stepped yearly.
+    const freq = a?.loanApplicationId
+      ? (a?.interestAccrualFrequency || a?.compoundingFreq)
+      : (a?.interestCalculationMethod === 'SIMPLE'
+          ? (a?.interestPayoutFreq || a?.compoundingFreq)
+          : (a?.compoundingFreq || a?.interestPayoutFreq));
+    const map: Record<string, string> = {
+      DAILY: 'DAY', WEEKLY: 'WEEK', MONTHLY: 'MONTH',
+      QUARTERLY: 'QUARTER', HALF_YEARLY: 'HALF-YEAR', YEARLY: 'YEAR',
+    };
+    const unit = freq ? map[freq] : null;
+    return unit ? this.translate.instant('ACCRUAL_SCHEDULE.UNITS.' + unit) : '';
   }
 
   quickTxn(type: TxnType) {
@@ -676,7 +1668,11 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     this.statusError  = null;
     const payload = {
       status: this.newStatus,
-      statusReasonCode: this.statusReason || null,
+      // The coded value and the typed explanation are separate fields now —
+      // the code stays a small enumerable set for reporting, the note carries
+      // whatever the teller actually wrote.
+      statusReasonCode: this.reasonOption || null,
+      statusReasonNote: this.statusReason || null,
       freezeReference:  this.freezeRef    || null,
     };
     this.http.patch(

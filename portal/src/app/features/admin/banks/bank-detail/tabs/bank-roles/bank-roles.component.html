@@ -48,8 +48,9 @@
       <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer" (click)="navigateToRole(role.id)">
         <td class="py-3">
           <div class="font-semibold text-slate-900 dark:text-white text-sm">{{ role.name }}</div>
+          <div *ngIf="role.description" class="text-xs text-slate-400 truncate max-w-[320px]" [title]="role.description">{{ role.description }}</div>
         </td>
-  
+
         <td class="py-3">
           <span class="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-md" 
             [ngClass]="role.isSystemRole === true && role.bankId === null ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'">
@@ -96,7 +97,7 @@
           <div class="h-14 w-14 mx-auto bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-3">
             <i class="pi pi-shield text-xl text-slate-400"></i>
           </div>
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">{{ 'BANK_DETAIL.ROLES.EMPTY_TITLE' | translate }}</h3>
+          <p class="detail-value mb-1">{{ 'BANK_DETAIL.ROLES.EMPTY_TITLE' | translate }}</p>
           <p class="text-xs text-slate-500">{{ 'BANK_DETAIL.ROLES.EMPTY_DESC' | translate }}</p>
         </td>
       </tr>
@@ -126,6 +127,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_TITLE' : 'ROLES_MODULE.CONFIRM.ENABLE_TITLE') | translate"
   [confirmText]="(pendingStatusToggle?.isActive ? 'ROLES_MODULE.CONFIRM.DISABLE_CONFIRM' : 'ROLES_MODULE.CONFIRM.ENABLE_CONFIRM') | translate"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'COMMON.ACTIONS.SAVING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

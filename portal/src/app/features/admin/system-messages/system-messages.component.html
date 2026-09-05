@@ -64,7 +64,7 @@
             <p class="text-[10px] text-slate-400 font-mono mt-0.5">{{ m.code }}</p>
             <i *ngIf="m.isSystem" class="pi pi-lock text-slate-400 text-[10px] ml-1.5 cursor-help" [title]="'SYSTEM_MESSAGES.PROTECTED_HINT' | translate"></i>
           </td>
-          <td><span class="badge badge-blue text-[10px]">{{ m.category }}</span></td>
+          <td><span class="badge badge-blue text-[10px]">{{ categoryLabel(m.category) }}</span></td>
           <td class="max-w-md">
             <p class="text-sm text-slate-700 dark:text-slate-300 truncate" [title]="defaultText(m)">{{ defaultText(m) }}</p>
             <p class="text-[10px] text-slate-400 mt-0.5">{{ 'SYSTEM_MESSAGES.LANGUAGE_COUNT' | translate: { count: (m.texts | keyvalue)?.length ?? 0 } }}</p>
@@ -120,7 +120,7 @@
         <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-plus text-primary-600 dark:text-primary-400"></i>
         </div>
-        <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ 'SYSTEM_MESSAGES.DIALOG_CREATE_TITLE' | translate }}</h3>
+        <h3 class="modal-title">{{ 'SYSTEM_MESSAGES.DIALOG_CREATE_TITLE' | translate }}</h3>
       </div>
       <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="showCreateDialog = false"></app-button>
     </div>

@@ -22,6 +22,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../core/services/p
 import { DROPDOWN_OPTIONS } from '../../shared/constants/dropdown-options.constant';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { ChangeHistoryModalComponent } from '../../shared/components/modals/change-history-modal/change-history-modal.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 import { enumSelectOptions } from '../../shared/utils/select-options.util';
 
@@ -32,6 +33,7 @@ export interface UserProfile {
   id: string;
   username: string;
   firstName: string;
+  middleName: string;
   lastName: string;
   email: string;
   phoneNumber: string;
@@ -46,6 +48,7 @@ export interface UserProfile {
   isSidebarCollapsed: boolean;
   language: string;
   dashboardLayout: string;
+  navLayout: string;
   emailAlerts: boolean;
   smsAlerts: boolean;
   inAppAlerts: boolean;
@@ -58,7 +61,7 @@ type ProfileTab = 'profile' | 'security' | 'notifications' | 'logs' | 'sessions'
 @Component({
   selector: 'app-profile', 
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent, RecordCountComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ToastModule, InfiniteScrollDirective, DigitsOnlyDirective, BackButtonComponent, RecordCountComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, ChangeHistoryModalComponent],
   templateUrl: './profile.component.html',
   // 🚀 PERFORMANCE: OnPush prevents UI lag when scrolling through hundreds of access logs
   changeDetection: ChangeDetectionStrategy.OnPush 
@@ -88,6 +91,22 @@ export class ProfileComponent implements OnInit, OnDestroy {
   public userInitials = '??';
   public isSaving = false;
   public errors: Record<string, string> = {};
+  public showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — reuses USER_DETAIL's own field labels since self-service edits
+   * (PATCH /users/:id/profile) hit the exact same UsersService.update()
+   * that's already tracked there. */
+  public get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['firstName', 'middleName', 'lastName', 'email', 'phoneNumber'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'USER_DETAIL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
 
   // -- Security State --
   public isSavingPassword = false;
@@ -135,11 +154,11 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
   // -- Core Model --
   public user: UserProfile = {
-    id: '', username: '', firstName: '', lastName: '', email: '',
+    id: '', username: '', firstName: '', middleName: '', lastName: '', email: '',
     phoneNumber: '', countryCode: '+91', role: '', tenantName: '',
     hierarchyLevel: null, isManager: false, isLoanApprover: false, isKycApprover: false,
     isDarkMode: false, isSidebarCollapsed: false, language: 'en',
-    dashboardLayout: 'compact', emailAlerts: false, smsAlerts: false, inAppAlerts: true,
+    dashboardLayout: 'compact', navLayout: 'sidebar', emailAlerts: false, smsAlerts: false, inAppAlerts: true,
     soundEnabled: true, soundPreset: 'chime',
   };
 
@@ -151,6 +170,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
   }
   public get dashboardLayoutOptions(): SearchSelectOption[] {
     return enumSelectOptions(this.translate, 'PROFILE.LAYOUT_OPTIONS', ['standard', 'compact'], (v) => v.toUpperCase());
+  }
+  public get navLayoutOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'PROFILE.NAV_LAYOUT_OPTIONS', ['sidebar', 'topbar'], (v) => v.toUpperCase());
   }
 
   /* =========================================================================
@@ -193,13 +215,14 @@ export class ProfileComponent implements OnInit, OnDestroy {
     const sessionUser = this.authService.getUserProfile();
     if (!sessionUser) return;
 
-    const { fName, lName } = this.parseFullName(sessionUser);
+    const { fName, mName, lName } = this.parseFullName(sessionUser);
     const { code, phone } = this.parsePhoneNumber(sessionUser.phoneNumber);
 
     this.user = {
       id: sessionUser.id || sessionUser.userId || '',
       username: sessionUser.username || '',
       firstName: fName,
+      middleName: mName,
       lastName: lName,
       email: sessionUser.email || '',
       countryCode: code,
@@ -212,6 +235,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       tenantName: sessionUser.tenantName || 'Default Bank',
       language: sessionUser.preferences?.language || 'en',
       dashboardLayout: this.authService.dashboardLayout$.value,
+      navLayout: this.authService.navLayout$.value,
       isDarkMode: this.authService.isDarkMode$.value,
       isSidebarCollapsed: this.authService.sidebarState$.value,
       emailAlerts: this.authService.emailAlerts$.value,
@@ -256,6 +280,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   public onSidebarChange(isCollapsed: boolean): void { this.authService.setSidebarState(isCollapsed); }
   public onLanguageChange(lang: string): void { this.authService.setLanguageState(lang); }
   public onLayoutChange(layout: string): void { this.authService.setDashboardLayoutState(layout); }
+  public onNavLayoutChange(layout: string): void { this.authService.setNavLayoutState(layout); }
   public onEmailAlertsChange(enabled: boolean): void { this.authService.setEmailAlertsState(enabled); }
   public onSmsAlertsChange(enabled: boolean): void { this.authService.setSmsAlertsState(enabled); }
   public onInAppAlertsChange(enabled: boolean): void { this.authService.setInAppAlertsState(enabled); }
@@ -281,12 +306,14 @@ export class ProfileComponent implements OnInit, OnDestroy {
     // 🛡️ Hacker-Free: Send only the specific whitelisted payload fields
     const payload = {
       firstName: this.user.firstName.trim(),
+      middleName: this.user.middleName?.trim() || null,
       lastName: this.user.lastName.trim(),
       phoneNumber: `${this.user.countryCode}${this.user.phoneNumber.trim()}`,
       preferences: {
         theme: this.user.isDarkMode ? 'dark' : 'light',
         language: this.user.language,
         dashboard_layout: this.user.dashboardLayout,
+        nav_layout: this.user.navLayout,
         is_sidebar_collapsed: this.user.isSidebarCollapsed,
         notification_toggles: {
           email_alerts: this.user.emailAlerts, sms_alerts: this.user.smsAlerts, in_app_alerts: this.user.inAppAlerts,
@@ -544,6 +571,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
       this.errors['firstName'] = 'MESSAGES.INVALID_FIRSTNAME_DETAIL';
       isValid = false;
     }
+    if (!AppValidators.isValidMiddleName(this.user.middleName)) {
+      this.errors['middleName'] = 'MESSAGES.INVALID_MIDDLENAME_DETAIL';
+      isValid = false;
+    }
     if (!AppValidators.isValidLastName(this.user.lastName)) {
       this.errors['lastName'] = 'MESSAGES.INVALID_LASTNAME_DETAIL';
       isValid = false;
@@ -594,15 +625,16 @@ export class ProfileComponent implements OnInit, OnDestroy {
     this.messageService.add({ severity, summary: this.translate.instant(summaryKey), detail: directDetail });
   }
 
-  private parseFullName(user: any): { fName: string; lName: string } {
+  private parseFullName(user: any): { fName: string; mName: string; lName: string } {
     let fName = user.firstName || '';
+    let mName = user.middleName || '';
     let lName = user.lastName || '';
     if (!fName && user.fullName) {
       const parts = user.fullName.trim().split(/\s+/);
       fName = parts[0] || '';
       lName = parts.slice(1).join(' ') || '';
     }
-    return { fName, lName };
+    return { fName, mName, lName };
   }
 
   /**

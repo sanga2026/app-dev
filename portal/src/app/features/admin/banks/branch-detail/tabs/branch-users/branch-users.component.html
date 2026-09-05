@@ -101,7 +101,7 @@
           <div class="h-14 w-14 mx-auto bg-slate-50 dark:bg-slate-800/50 rounded-full flex items-center justify-center mb-3">
             <i class="pi pi-users text-xl text-slate-400"></i>
           </div>
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-1">{{ 'BRANCH_DETAIL.STAFF.EMPTY_TITLE' | translate }}</h3>
+          <p class="detail-value mb-1">{{ 'BRANCH_DETAIL.STAFF.EMPTY_TITLE' | translate }}</p>
           <p class="text-xs text-slate-500">{{ 'BRANCH_DETAIL.STAFF.EMPTY_DESC' | translate }}</p>
         </td>
       </tr>
@@ -133,6 +133,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('COMMON.ENTITIES.STAFF' | translate) }"
   [confirmText]="(pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

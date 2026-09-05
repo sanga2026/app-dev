@@ -1,4 +1,18 @@
 <app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving">
+  <!-- Pinned between the fixed header and the scrollable body via
+       modal-shell's dedicated error slot — being "right under the header"
+       inside the DEFAULT content slot (the previous approach here) doesn't
+       actually escape the scrollable region, so a user scrolled down this
+       form who submits and gets a server error still couldn't see it
+       without scrolling back up. See modal-shell's own comment. -->
+  <div *ngIf="visible && error" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ error }}</p>
+    <button type="button" (click)="error = null" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+
   <ng-container *ngIf="visible">
     <h3 class="modal-title mb-1">
       {{ (alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' : 'LOAN_APP_DETAIL.DISBURSE_LOAN') | translate }}
@@ -6,16 +20,6 @@
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
       {{ (alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_MODAL_SUBTITLE' : 'LOAN_APP_DETAIL.DISBURSE_MODAL_SUBTITLE') | translate }}
     </p>
-
-    <!-- Pinned right under the header so it's visible immediately, regardless
-         of scroll position — buried near the footer buttons was easy to miss. -->
-    <div *ngIf="error" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
-      <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
-      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ error }}</p>
-      <button type="button" (click)="error = null" class="text-red-400 hover:text-red-600 shrink-0">
-        <i class="pi pi-times text-xs"></i>
-      </button>
-    </div>
 
     <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
       <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_APP_DETAIL.LOADING' | translate }}

@@ -6,6 +6,7 @@ import {
   InterestRateType,
   InterestPayoutFreq,
 } from '../../accounting/entities/account.entity';
+import { InterestCalculationMethod } from '../../../common/utils/accrual-period.util';
 
 export enum CompoundingFreq {
   DAILY = 'DAILY',
@@ -151,6 +152,18 @@ export class AccountProductEntity extends BaseBankingEntity {
   // Interest earned = P × (1 + r/n)^(n×t) − P
   // where n = compoundingFreq per year, r = annual rate, t = years
 
+  // SIMPLE vs COMPOUND — see InterestCalculationMethod's own doc comment
+  // (accrual-period.util.ts) for the full rationale, the backfill guarantee
+  // for pre-existing rows, and exactly where each mode changes the actual
+  // accrual math. Only meaningful for FIXED_DEPOSIT/RECURRING_DEPOSIT and
+  // LOAN-category products — ignored for Savings/Current/Share.
+  @Column({
+    type: 'enum',
+    enum: InterestCalculationMethod,
+    default: InterestCalculationMethod.SIMPLE,
+  })
+  interestCalculationMethod: InterestCalculationMethod;
+
   // Whether a period (the compoundingFreq/interestAccrualFrequency above)
   // completes on a fixed rolling window from the account's own anchor time
   // ('ROLLING_24H', the original and default behavior) or at the next
@@ -172,7 +185,7 @@ export class AccountProductEntity extends BaseBankingEntity {
   @Column({ type: 'int', nullable: true })
   defaultTenureMonths: number | null; // pre-filled when opening
 
-  // ── 6b. RENEWAL (FD/RD only) ──────────────────────────────────────────
+  // ── 6b. RENEWAL & PREMATURE CLOSURE (FD/RD only) ───────────────────────
   // Whether a matured deposit opened under this product gets renewed
   // automatically by DepositRenewalService's scheduled job, or sits MATURED
   // awaiting a branch staff member to renew it manually via account-detail.
@@ -193,6 +206,27 @@ export class AccountProductEntity extends BaseBankingEntity {
     transformer: { to: (v: any) => v, from: (v: any) => parseFloat(v) },
   })
   autoRenewalRateAdjustmentPercent: number;
+
+  // Deposit-side counterpart to loans' foreclosureChargePercent — a
+  // percentage-POINT REDUCTION applied to the contracted rate when a
+  // customer closes this FD/RD before its maturityDate (never a charge on
+  // principal like a loan's foreclosure fee, matching how Indian retail
+  // banks actually price early withdrawal: "X% below the applicable rate").
+  // NULL/0 = no penalty configured — premature closure then pays the full
+  // contracted rate for whatever period the deposit was actually held. See
+  // computePrematureClosureInterest() (deposit-interest.util.ts) for exactly
+  // where this is read.
+  @Column({
+    type: 'numeric',
+    precision: 6,
+    scale: 4,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v ? parseFloat(v) : null),
+    },
+  })
+  prematureClosurePenaltyRate: number | null;
 
   // ── 7. LOAN-SPECIFIC FIELDS ───────────────────────────────────────────
   @Column({
@@ -293,6 +327,34 @@ export class AccountProductEntity extends BaseBankingEntity {
     },
   })
   shareCreditValue: number | null;
+
+  // Which SAVINGS-type AccountProductEntity row (same bank) a loan disbursed
+  // under THIS product credits its net proceeds against — narrows the
+  // "any active SAVINGS account of this customer" lookup in
+  // MakerCheckerService.disburseRequest() to one opened under this specific
+  // product. NULL means "legacy behavior" (any active SAVINGS account) —
+  // see that method's own comment for the exact branching. Mandatory at
+  // CREATE time for a LOAN-category product (AccountProductsService
+  // enforces this); intentionally NOT re-validated as non-null on every
+  // UPDATE, so an unrelated field edit on an existing product never
+  // retroactively fails. Plain FK-shaped column, no @ManyToOne — same
+  // pattern as AccountEntity.productId (see that column's own comment) —
+  // self-referential relations add real TypeORM complexity for a value the
+  // service already has to hand-validate (existence/type/active/bank-scope)
+  // regardless.
+  @Column({ type: 'uuid', nullable: true })
+  targetSavingsProductId: string | null;
+
+  // Which SHARE-type AccountProductEntity row (same bank) a loan disbursed
+  // under THIS product credits its share-credit amount against — same
+  // narrowing as targetSavingsProductId above, but always optional: NULL
+  // here (even when targetSavingsProductId IS set) means "this new-style
+  // product opts out of crediting a Share Account at all" — disburseRequest()
+  // skips the share-credit step silently, no error. Only meaningful when
+  // shareCreditType/shareCreditValue above are also configured; irrelevant
+  // otherwise.
+  @Column({ type: 'uuid', nullable: true })
+  targetShareProductId: string | null;
 
   // ── 8. PENALTY / NON-MAINTENANCE ─────────────────────────────────────
   @Column({

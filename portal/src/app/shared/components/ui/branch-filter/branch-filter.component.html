@@ -13,7 +13,7 @@
                [style.padding-right.rem]="resolvedBranch ? 2 : null"
                [class.border-emerald-400]="!!resolvedBranch"
                [class.bg-emerald-50]="!!resolvedBranch"
-               [class.dark:bg-emerald-900\/20]="!!resolvedBranch" />
+               [class.dark:bg-emerald-900/20]="!!resolvedBranch" />
         <i *ngIf="isSearching" class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
       </div>
 
@@ -45,7 +45,7 @@
                        hover:bg-primary-50 dark:hover:bg-primary-900/20
                        border-b border-slate-100 dark:border-slate-800 transition-colors"
                 [class.text-primary-600]="!resolvedBranch" [class.bg-primary-50]="!resolvedBranch"
-                [class.dark:bg-primary-900\/20]="!resolvedBranch">
+                [class.dark:bg-primary-900/20]="!resolvedBranch">
           <i class="pi pi-sitemap text-xs"></i> {{ placeholder | translate }}
           <i *ngIf="!resolvedBranch" class="pi pi-check text-xs ml-auto"></i>
         </button>

@@ -115,6 +115,11 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public userForm!: FormGroup;
   public isSubmitting   = false;
   public isLoadingRoles = false;
+  /** Surfaced inline (pinned above the scrollable form via modal-shell's
+   * error slot), not just as a toast — this form is tall enough that a
+   * toast alone can go unnoticed by someone scrolled down to the Create
+   * button at the bottom. */
+  public serverError: string | null = null;
   public availableRoles: RoleOption[] = [];
   public countryCodes = DROPDOWN_OPTIONS.COUNTRY_CODES;
   public languages: PlatformLanguage[] = [];
@@ -219,7 +224,12 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public showRoleDropdown = false;
 
   @ViewChild('roleInputWrap') roleInputWrap?: ElementRef<HTMLElement>;
-  @ViewChild('roleDropdownPanel', { static: true }) roleDropdownPanel!: ElementRef<HTMLElement>;
+  // 🛡️ Must NOT be { static: true } — same bug class as
+  // reportsToDropdownPanel above: this panel lives inside *ngIf="visible",
+  // false on first render, so a static query would permanently resolve to
+  // undefined the first time the modal opens (static queries resolve once,
+  // before the *ngIf's content ever exists, and never re-resolve).
+  @ViewChild('roleDropdownPanel') roleDropdownPanel!: ElementRef<HTMLElement>;
   public roleMenuTop = 0;
   public roleMenuLeft = 0;
   public roleMenuWidth = 0;
@@ -352,8 +362,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.userForm.get('roleId')?.valueChanges.subscribe(() => this.onScopeOrRoleChanged());
   }
 
-  /** Re-syncs Reports-To + the isManager default whenever role/bank/branch — and
-   * therefore the derived hierarchy level — changes. */
+  /** Re-syncs Reports-To + the eligibility-flag defaults whenever
+   * role/bank/branch — and therefore the derived hierarchy level — changes. */
   private onScopeOrRoleChanged(): void {
     this.clearReportsTo();
     this.reportsToTouched = false;
@@ -362,6 +372,26 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     // the tier below (and need isManager=true to ever be pickable as someone's
     // "Reports To"), L4 usually doesn't. Admin can still override before submitting.
     this.userForm.get('isManager')?.setValue(level === 'L1' || level === 'L2' || level === 'L3');
+
+    // Same reasoning as BanksService.onboardTenant()/BranchesService.create()'s
+    // server-side defaults for these two specific system roles: BANK_ADMIN
+    // gets a structural bank-wide bypass for both loan and KYC approval
+    // (TenantScope.isBankWideLoanApprover()/isBankWideKycApprover()), so its
+    // own flags don't gate anything real, but defaulting them true keeps this
+    // path consistent with the dedicated bank-onboarding wizard. BRANCH_MANAGER
+    // gets no such bypass — leaving these unchecked here would provision a
+    // branch manager with zero approval authority at their own branch, exactly
+    // the gap this default closes. Deliberately narrow (checks the selected
+    // SYSTEM role's slug directly, not the derived hierarchy level) — a
+    // bank-tier or manager-tier CUSTOM role, or a non-approval system role
+    // like Auditor that also happens to land on L2, should NOT silently
+    // inherit approval eligibility just from its hierarchy tier.
+    const isBankAdminOrBranchManager = this.resolvedRole?.isSystemRole
+      && (this.resolvedRole.role === 'BANK_ADMIN' || this.resolvedRole.role === 'BRANCH_MANAGER');
+    if (isBankAdminOrBranchManager) {
+      this.userForm.get('isKycApprover')?.setValue(true);
+      this.userForm.get('isLoanApprover')?.setValue(true);
+    }
   }
 
   // ── Reports-To requirement (mandatory unless L1 — top of the org chart) ───
@@ -475,14 +505,30 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   public onReportsToQueryChange(q: string) {
     this.reportsToQuery = q;
     if (this.resolvedReportsTo) this.resolvedReportsTo = null;
-    if (!q || q.length < 2 || this.reportsToSearchDisabled) {
+    if (this.reportsToSearchDisabled) {
       this.reportsToSuggestions = [];
       this.showReportsToDropdown = false;
       this.restoreReportsToPanel();
       this.cdr.detectChanges();
       return;
     }
-    this.reportsToSearch$.next(q);
+    // Below 2 characters, fall back to the unfiltered (empty-search) list
+    // rather than hiding the dropdown outright — same "show everything
+    // eligible, narrow as you type" behavior focusing the field already
+    // gives via onReportsToFocus() below, so backspacing to 1 character or
+    // to empty doesn't suddenly hide the panel the user just had open.
+    this.reportsToSearch$.next(q.length >= 2 ? q : '');
+  }
+
+  /** Auto-shows the full eligible-candidate list the moment the field is
+   * focused — matches onRoleFocus()'s behavior for the Assigned Role field
+   * just above. Without this, a bank/branch with only a handful of eligible
+   * managers forced the admin to already know and type part of a name
+   * before seeing anyone, even though the backend happily returns the full
+   * (unfiltered-by-name) list for an empty `search` param. */
+  public onReportsToFocus() {
+    if (this.reportsToSearchDisabled) return;
+    this.reportsToSearch$.next(this.reportsToQuery.length >= 2 ? this.reportsToQuery : '');
   }
 
   private _searchReportsTo(q: string) {
@@ -582,6 +628,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     }
 
     this.isSubmitting = true;
+    this.serverError = null;
 
     const payload = {
       firstName:   val.firstName.trim(),
@@ -624,7 +671,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.msg.add({ severity: 'error', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.PROVISION_FAILED_TITLE'), detail: m || this.translate.instant('USER_ONBOARD_MODAL.TOASTS.PROVISION_FAILED') });
+          const errorText = m || this.translate.instant('USER_ONBOARD_MODAL.TOASTS.PROVISION_FAILED');
+          this.serverError = errorText;
+          this.msg.add({ severity: 'error', summary: this.translate.instant('USER_ONBOARD_MODAL.TOASTS.PROVISION_FAILED_TITLE'), detail: errorText });
         },
       });
   }

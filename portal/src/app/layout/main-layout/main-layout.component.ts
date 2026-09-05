@@ -8,6 +8,7 @@ import { ChatWidgetComponent } from '../../shared/components/chat-widget/chat-wi
 import { LoginApprovalModalComponent } from '../../shared/components/login-approval-modal/login-approval-modal.component';
 import { AuthService } from '../../features/auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
+import { NAVIGATION_RESOURCES } from '../../shared/models/role.model';
 import { Subject, takeUntil, filter, interval, debounceTime } from 'rxjs';
 
 export interface ActiveSupportGrant {
@@ -73,6 +74,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   isMobileMenuOpen = false;
   isDarkMode = false;
   currentLayout = 'compact';
+  navLayoutMode = 'sidebar';
   filteredMenuItems: NavItem[] = [];
 
   // A page reached BY WAY OF another section (e.g. a customer/loan detail
@@ -244,6 +246,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe({ next: () => { this.buildMenu(); this.cdr.markForCheck(); }, error: () => {} });
 
+    // Any OTHER refreshPermissions() call anywhere in the app (e.g. a role
+    // editor saving changes to the role the current user is themselves
+    // logged in as) lands in localStorage but was previously invisible here
+    // — filteredMenuItems was only ever computed once, above. Skip the
+    // initial replay (BehaviorSubject's startup value) since that case is
+    // already covered by the direct call above.
+    this.authService.permissionsChanged$
+      .pipe(filter(n => n > 0), takeUntil(this.destroy$))
+      .subscribe(() => { this.buildMenu(); this.cdr.markForCheck(); });
+
     const user = this.authService.getUserProfile();
     if (!user?.bankId && !user?.branchId) {
       this.fetchActiveSupportGrants();
@@ -278,6 +290,50 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.authService.sidebarState$.pipe(takeUntil(this.destroy$)).subscribe(s => { this.isSidebarCollapsed = s; this.cdr.markForCheck(); });
     this.authService.isDarkMode$.pipe(takeUntil(this.destroy$)).subscribe(d => { this.isDarkMode = d; this.cdr.markForCheck(); });
     this.authService.dashboardLayout$.pipe(takeUntil(this.destroy$)).subscribe(l => { this.currentLayout = l; this.cdr.markForCheck(); });
+    this.authService.navLayout$.pipe(takeUntil(this.destroy$)).subscribe(m => { this.navLayoutMode = m; this.cdr.markForCheck(); });
+  }
+
+  /** This role's own saved sequence for a nav item (Roles editor's
+   * "Sidebar Navigation Visibility" section — see NavResourceDef.order's
+   * own doc comment), or `null` when this role has never customized that
+   * specific item — every call site below falls through to defaultNavOrder()
+   * in that case, never silently coerced here. */
+  private customNavOrder(perms: Record<string, unknown>, resource: string | undefined): number | null {
+    if (!resource) return null;
+    const orderMap = (perms as any)?.['navigationOrder'];
+    const val = orderMap?.[resource];
+    return typeof val === 'number' ? val : null;
+  }
+
+  // The number the Roles editor actually displays as an item's sequence
+  // (view mode's "#N" badge, edit mode's number input) when a role has never
+  // customized it — see PermissionMatrixComponent's navOrderControl(). Every
+  // tier's DEFAULT ordering must come from this exact same source, or the
+  // number on screen lies about what's actually driving the sidebar. Kept as
+  // a static lookup (not per-instance) since NAVIGATION_RESOURCES itself is
+  // a static, app-wide constant.
+  private static readonly NAV_ORDER_DEFAULTS: Map<string, number> = new Map(
+    NAVIGATION_RESOURCES.map(n => [n.key, n.order]),
+  );
+
+  // Final fallback for the one nav item with no customizable sequence at
+  // all: '/about' (no `resource` key whatsoever, a permanent utility link,
+  // not a real feature). Sequence numbers are now ONE flat scale across the
+  // entire sidebar (no more per-section partitioning — see buildMenu()'s
+  // sort below), so this needs an explicit sentinel position — always last,
+  // regardless of what any role's own NAVIGATION_RESOURCES-covered items
+  // (dashboard included, now that it's a real customizable entry) are set
+  // to.
+  private defaultNavOrder(item: NavItem, declarationIndex: Map<NavItem, number>): number {
+    if (!item.resource) return Number.MAX_SAFE_INTEGER;
+    const fromResources = LayoutComponent.NAV_ORDER_DEFAULTS.get(item.resource);
+    if (fromResources != null) return fromResources;
+    // Defensive fallback only — every resource actually used in
+    // allMenuItems today has a NAVIGATION_RESOURCES entry (see that
+    // constant's own doc comment); this exists so a future item added
+    // without one degrades to declaration order instead of silently
+    // colliding with a real sequence number.
+    return 1000 + (declarationIndex.get(item) ?? 0);
   }
 
   private buildMenu() {
@@ -297,69 +353,82 @@ export class LayoutComponent implements OnInit, OnDestroy {
       // same precedence the backend/route-guard both use.
       if (this.authService.isFeatureExcluded(item.resource)) return false;
       const navPerms = (perms as any)['navigation'];
-      if (navPerms && item.resource in navPerms) return navPerms[item.resource] === true;
-      return this.authService.hasPermission(item.resource, item.action || 'read');
+      // Two-tier fallback, must exactly match role-general.component.ts's own
+      // initForm() default (its doc comment: "once ANY key has been
+      // explicitly set, an absent key on that same object defaults to false
+      // — deliberately restrictive from that point on"). Previously this
+      // fell through to the item's own data-access 'read' permission
+      // whenever the specific nav key was merely absent — not just when the
+      // whole navigation object was never configured — so a role with SOME
+      // customization already saved (the common case for any real role)
+      // would show a nav item as sidebar-visible in practice while the
+      // Roles editor displayed its checkbox unchecked, with no way for an
+      // admin to actually hide it (unchecking a key that reads as "already
+      // absent" changes nothing). This never affected real DATA access —
+      // that's the resource's own 'read' action, checked independently —
+      // only which sidebar links up to now didn't fully obey their own
+      // checkbox. See feedback_nav_toggle_vs_data_permission_fallback.
+      if (navPerms == null) {
+        // Never configured AT ALL — same bootstrap fallback as always, for
+        // a role that predates the nav-restriction feature entirely.
+        return this.authService.hasPermission(item.resource, item.action || 'read');
+      }
+      if (item.resource in navPerms) return navPerms[item.resource] === true;
+      // 'dashboard' is the one exception to "absent key = hidden": it was
+      // only added to NAVIGATION_RESOURCES on 2026-08-23, so it can never
+      // actually be present in a role saved before that date — treating its
+      // absence the same as every other key would silently strip the
+      // landing page from every already-configured role's sidebar the
+      // instant this shipped, not just newly-created ones. An admin who
+      // explicitly unchecks it (the `in navPerms` branch above) is still
+      // fully respected.
+      return item.resource === 'dashboard';
     });
 
-    // Platform-tier viewer (Platform Owner/Support — no bankId, no branchId):
-    // what's actually important to them day-to-day is platform oversight
-    // (system health, billing config, platform settings), not routine
-    // banking operations, which they only ever touch via Banks -> a
-    // specific bank/branch anyway. Every other tier keeps the natural
-    // Banking-first, declaration order, since for them banking operations
-    // ARE the day-to-day priority.
-    if (!user?.bankId && !hasBranchId) {
-      // Billing Overview/Subscription Plans/Promotions stay tagged
-      // group:'Banking' on the shared item (Bank Admin sees them as part of
-      // running their OWN bank, correctly under "Banking" for that role) —
-      // but for a platform owner they're platform revenue/catalog
-      // administration, not banking operations, so re-tag a local clone to
-      // 'Admin' just for this tier's grouping/ordering. Never mutate
-      // `allMenuItems`' shared objects — other roles' buildMenu() calls
-      // reuse the same object references.
-      const reclassifyAsAdmin = new Set(['/billing-overview', '/subscription-plans', '/promotions']);
-      const withEffectiveGroup = this.filteredMenuItems.map(i =>
-        reclassifyAsAdmin.has(i.route) ? { ...i, group: 'Admin' } : i);
+    // Per-role sidebar sequence (Roles editor) — ONE flat number line across
+    // the ENTIRE sidebar, every section included. A role that never
+    // customized a given item's position keeps today's default ordering
+    // exactly (NAVIGATION_RESOURCES' own declared order, which is itself
+    // already one continuous 10-290 scale spanning every section — see that
+    // constant); an item this role's own `navigationOrder` DOES cover jumps
+    // straight to that absolute position, no longer constrained to reorder
+    // only within its original section. This used to sort by
+    // group-of-first-appearance first (so a custom sequence could only ever
+    // reorder items WITHIN a section) specifically to keep each group's
+    // header printing exactly once — main-layout.component.html prints a
+    // header whenever `item.group` changes from the previous item, so
+    // interleaving groups can now print the same header more than once.
+    // That's an accepted, honest consequence of true global reordering
+    // (positions must not be fixed to a section) rather than a bug — a role
+    // that deliberately interleaves Admin/Banking items sees exactly the
+    // section breaks that ordering implies.
+    const declarationIndex = new Map(this.allMenuItems.map((i, idx) => [i, idx]));
+    const rank = (item: NavItem) =>
+      this.customNavOrder(perms, item.resource) ?? this.defaultNavOrder(item, declarationIndex);
+    this.filteredMenuItems = [...this.filteredMenuItems].sort((a, b) => rank(a) - rank(b));
 
-      const rank = (order: string[], route: string) => {
-        const idx = order.indexOf(route);
-        return idx === -1 ? order.length : idx;
-      };
-      // Most-used-first within each section, reflecting realistic platform-
-      // owner habits: system health and revenue checked daily/weekly, admin
-      // config occasional, static reference data rarest. Unlisted routes
-      // (shouldn't normally happen) sort after everything ranked, keeping
-      // their relative order via Array.sort's stability.
-      const admin = withEffectiveGroup
-        .filter(i => i.group === 'Admin')
-        .sort((a, b) => rank(LayoutComponent.PLATFORM_ADMIN_PRIORITY, a.route) - rank(LayoutComponent.PLATFORM_ADMIN_PRIORITY, b.route));
-      const banking = withEffectiveGroup
-        .filter(i => i.group === 'Banking')
-        .sort((a, b) => rank(LayoutComponent.PLATFORM_BANKING_PRIORITY, a.route) - rank(LayoutComponent.PLATFORM_BANKING_PRIORITY, b.route));
-      const rest = withEffectiveGroup.filter(i => i.group !== 'Admin' && i.group !== 'Banking' && i.route !== '/about');
-      const about = withEffectiveGroup.filter(i => i.route === '/about');
-      this.filteredMenuItems = [...rest, ...admin, ...banking, ...about];
+    // Platform-tier viewer (Platform Owner/Support — no bankId, no branchId):
+    // 'Banks' (the multi-tenant list, route '/banks') is the only item that
+    // stays under the "Banking" section header for this tier — everything
+    // else tagged group:'Banking' on the shared item (Bank Admin sees the
+    // SAME items correctly grouped under "Banking" for running their OWN
+    // bank) gets re-tagged to 'Admin' for THIS tier's header only, since for
+    // a platform-tier viewer none of it is routine banking operations —
+    // it's either platform administration (billing config, promotions,
+    // number ranges) or a bank/branch-specific operational item they only
+    // ever reach via Banks -> a specific tenant anyway (customers, loans,
+    // accounting, tickets, users, branches, bank products), most of which
+    // this role has no default data access to at all (see the role's own
+    // description — PLATFORM_RESTRICTED_RESOURCE_KEYS). Re-tagging a local
+    // clone, never `allMenuItems`'s shared objects — other roles' buildMenu()
+    // calls reuse the same object references. Purely a header-label change;
+    // the flat rank() sort above already placed every item by its own
+    // sequence number regardless of tier.
+    if (!user?.bankId && !hasBranchId) {
+      this.filteredMenuItems = this.filteredMenuItems.map(i =>
+        (i.group === 'Banking' && i.route !== '/banks') ? { ...i, group: 'Admin' } : i);
     }
   }
-
-  // System health/revenue first, then admin configuration, then rarely-
-  // touched static reference data.
-  private static readonly PLATFORM_ADMIN_PRIORITY = [
-    '/system-jobs', '/system-logs', '/billing-overview', '/platform-settings',
-    '/feature-access', '/subscription-plans', '/promotions', '/roles',
-    '/support-team', '/custom-fields', '/geography', '/currencies',
-    '/master-data', '/reference-data', '/system-messages',
-  ];
-  // Banks (the drill-in entry point) and Support Tickets (daily platform<->
-  // bank correspondence) first, then occasional admin-of-banking tasks, then
-  // the cross-bank list pages. `/customers`/`/accounting`/`/loans`/`/reports`/
-  // `/my-tasks` deliberately absent — the platform tier has no nav entry (or
-  // default API access) to any of these now, see NAV_PLATFORM in
-  // 05-system-roles.seed.ts.
-  private static readonly PLATFORM_BANKING_PRIORITY = [
-    '/banks', '/tickets', '/users', '/account-products',
-    '/branches', '/number-ranges',
-  ];
 
   toggleSidebar() { this.authService.setSidebarState(!this.isSidebarCollapsed); }
   toggleMobileMenu() { this.isMobileMenuOpen = !this.isMobileMenuOpen; }

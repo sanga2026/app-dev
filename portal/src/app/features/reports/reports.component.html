@@ -93,11 +93,15 @@
           <tr *ngFor="let r of interestData | slice:0:visibleCount">
             <td class="font-mono text-sm">
               <span class="inline-flex items-center gap-1.5">
-                {{ r.accountNumber }}
+                <a *ngIf="accountLink(r) as link" [routerLink]="link" class="hover:underline text-primary-600 dark:text-primary-400">{{ r.accountNumber }}</a>
+                <ng-container *ngIf="!accountLink(r)">{{ r.accountNumber }}</ng-container>
                 <app-copy-button [value]="r.accountNumber" [label]="'REPORTS.PAGE.INTEREST.COL_ACCOUNT' | translate"></app-copy-button>
               </span>
             </td>
-            <td class="text-sm font-semibold">{{ r.customerName }}</td>
+            <td class="text-sm font-semibold">
+              <a *ngIf="customerLink(r) as link" [routerLink]="link" class="hover:underline text-primary-600 dark:text-primary-400">{{ r.customerName }}</a>
+              <ng-container *ngIf="!customerLink(r)">{{ r.customerName }}</ng-container>
+            </td>
             <td><span class="badge badge-blue text-[10px]">{{ accountTypeLabel(r.accountType) }}</span></td>
             <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.totalInterest | number:'1.2-2' }}</td>
             <td class="text-right font-mono text-sm">₹{{ r.closingBalance | number:'1.2-2' }}</td>
@@ -145,11 +149,15 @@
           <tr *ngFor="let r of loanInterestData | slice:0:visibleCount">
             <td class="font-mono text-sm">
               <span class="inline-flex items-center gap-1.5">
-                {{ r.loanNumber }}
+                <a *ngIf="loanLink(r) as link" [routerLink]="link" [queryParams]="loanLinkQueryParams" class="hover:underline text-primary-600 dark:text-primary-400">{{ r.loanNumber }}</a>
+                <ng-container *ngIf="!loanLink(r)">{{ r.loanNumber }}</ng-container>
                 <app-copy-button [value]="r.loanNumber" [label]="'REPORTS.PAGE.LOAN_INTEREST.COL_LOAN_NUMBER' | translate"></app-copy-button>
               </span>
             </td>
-            <td class="text-sm font-semibold">{{ r.customerName }}</td>
+            <td class="text-sm font-semibold">
+              <a *ngIf="customerLink(r) as link" [routerLink]="link" class="hover:underline text-primary-600 dark:text-primary-400">{{ r.customerName }}</a>
+              <ng-container *ngIf="!customerLink(r)">{{ r.customerName }}</ng-container>
+            </td>
             <td><span class="badge badge-blue text-[10px]">{{ accountTypeLabel(r.loanType) }}</span></td>
             <td class="text-right font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">₹{{ r.interestPaid | number:'1.2-2' }}</td>
             <td class="text-right font-mono text-sm">₹{{ r.principalPaid | number:'1.2-2' }}</td>
@@ -207,11 +215,15 @@
           <tr *ngFor="let r of npaData | slice:0:visibleCount">
             <td class="font-mono text-sm">
               <span class="inline-flex items-center gap-1.5">
-                {{ r.loanNumber }}
+                <a *ngIf="loanLink(r) as link" [routerLink]="link" [queryParams]="loanLinkQueryParams" class="hover:underline text-primary-600 dark:text-primary-400">{{ r.loanNumber }}</a>
+                <ng-container *ngIf="!loanLink(r)">{{ r.loanNumber }}</ng-container>
                 <app-copy-button [value]="r.loanNumber" [label]="'REPORTS.PAGE.NPA.COL_LOAN_NUMBER' | translate"></app-copy-button>
               </span>
             </td>
-            <td class="text-sm font-semibold">{{ r.customerName }}</td>
+            <td class="text-sm font-semibold">
+              <a *ngIf="customerLink(r) as link" [routerLink]="link" class="hover:underline text-primary-600 dark:text-primary-400">{{ r.customerName }}</a>
+              <ng-container *ngIf="!customerLink(r)">{{ r.customerName }}</ng-container>
+            </td>
             <td><span class="badge badge-blue text-[10px]">{{ accountTypeLabel(r.loanType) }}</span></td>
             <td>
               <span class="badge" [class.badge-red]="r.accountStatus === 'NPA'" [class.badge-amber]="r.accountStatus !== 'NPA'">

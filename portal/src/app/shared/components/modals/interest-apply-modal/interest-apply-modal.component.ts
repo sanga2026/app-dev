@@ -5,7 +5,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { timeUntil } from '../../../utils/format.util';
+import { timeUntilParts } from '../../../utils/format.util';
 import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 import { ButtonComponent } from '../../ui/button/button.component';
 
@@ -45,7 +45,6 @@ export class InterestApplyModalComponent implements OnChanges {
   private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
   private translate = inject(TranslateService);
-  readonly timeUntil = timeUntil;
 
   applying = false;
   error: string | null = null;
@@ -61,7 +60,9 @@ export class InterestApplyModalComponent implements OnChanges {
    * itself being null in the latter case. */
   get nextAccrualText(): string | null {
     if (this.previewAmount !== 0) return null;
-    return this.timeUntil(this.account?.nextAccrualAt);
+    const parts = timeUntilParts(this.account?.nextAccrualAt);
+    if (!parts) return null;
+    return parts.literal ?? this.translate.instant(parts.key!, parts.params);
   }
 
   /** Deposit: the live (unpersisted) accrual delta itself — exactly what

@@ -16,6 +16,7 @@ import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { MyTasksStateService } from './my-tasks-state.service';
 import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
+import { getLoanTenureUnit } from '../../shared/utils/format.util';
 import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-disburse-modal/loan-disburse-modal.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
@@ -240,6 +241,16 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     return this.translate.instant('MY_TASKS.MESSAGE.KYC_DONE', { customer });
   }
 
+  /** A DAILY/WEEKLY-accrual loan's tenure is entered and stored in that same
+   * unit, not months — see getLoanTenureUnit()'s doc comment. `interestAccrualFrequency`
+   * is the loan's own locked frequency once disbursed; a still-pending/
+   * approved item has nothing locked yet, so falls back to the live
+   * product's frequency. */
+  public tenureLabelKey(item: any): string {
+    const unit = getLoanTenureUnit(item.interestAccrualFrequency ?? item.product?.interestAccrualFrequency);
+    return unit === 'DAYS' ? 'MY_TASKS.TENURE_DAYS' : unit === 'WEEKS' ? 'MY_TASKS.TENURE_WEEKS' : 'MY_TASKS.TENURE_MONTHS';
+  }
+
   public selectItem(item: any) {
     this.selected = item;
     this.viewState.selectedId = item?.id ?? null;
@@ -366,10 +377,19 @@ export class MyTasksComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isActing = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res: any) => {
+          let detail = res.message || this.translate.instant('MY_TASKS.TOASTS.DONE');
+          // Customer's requested default accounts (see the onboarding
+          // modal's "Auto-Open Accounts" toggles) were opened automatically
+          // the instant KYC was verified — surface that here since it just
+          // happened as a side effect of this one click.
+          const opened: string[] = res.accountsAutoOpened || [];
+          if (opened.length) {
+            detail += ' ' + this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ACCOUNTS_AUTO_OPENED', { types: opened.join(' & ') });
+          }
           this.messageService.add({
             severity: 'success',
             summary: this.translate.instant(item.taskType === 'LOAN' ? 'MY_TASKS.TOASTS.APPROVED' : 'MY_TASKS.TOASTS.KYC_VERIFIED'),
-            detail: res.message || this.translate.instant('MY_TASKS.TOASTS.DONE'),
+            detail,
           });
           this.selected = null;
           this.viewState.selectedId = null;

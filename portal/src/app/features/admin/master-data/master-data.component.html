@@ -72,7 +72,10 @@
             class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
 
           <td><span class="font-mono font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs">{{ doc.id }}</span></td>
-          <td class="font-semibold text-slate-900 dark:text-white text-sm">{{ doc.name }}</td>
+          <td>
+            <p class="font-semibold text-slate-900 dark:text-white text-sm">{{ doc.name }}</p>
+            <p *ngIf="doc.country" class="text-[10px] text-slate-400 mt-0.5">{{ doc.country | titlecase }}</p>
+          </td>
 
           <td>
             <span class="badge text-[10px]"
@@ -152,7 +155,7 @@
           <i class="pi pi-file-edit text-primary-600 dark:text-primary-400"></i>
         </div>
         <div>
-          <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ (editing ? 'MASTER_DATA_PAGE.EDIT_TITLE' : 'MASTER_DATA_PAGE.CREATE_TITLE') | translate }}</h3>
+          <h3 class="modal-title">{{ (editing ? 'MASTER_DATA_PAGE.EDIT_TITLE' : 'MASTER_DATA_PAGE.CREATE_TITLE') | translate }}</h3>
           <p *ngIf="editing" class="text-xs text-slate-400">{{ editing.id }}</p>
         </div>
       </div>
@@ -248,6 +251,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="(pendingStatusToggle?.isActive ? 'MASTER_DATA_PAGE.DISABLE_TITLE' : 'MASTER_DATA_PAGE.ENABLE_TITLE') | translate"
   [confirmText]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_CONFIRM' : 'CURRENCIES_PAGE.ENABLE_CONFIRM') | translate"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

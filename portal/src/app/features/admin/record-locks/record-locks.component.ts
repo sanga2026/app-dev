@@ -11,12 +11,14 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { EmptyStateComponent } from '../../../shared/components/ui/empty-state/empty-state.component';
-import { timeAgo, formatEnumLabel } from '../../../shared/utils/format.util';
+import { formatEnumLabel } from '../../../shared/utils/format.util';
+import { TimeAgoPipe } from '../../../shared/pipes/time-ago.pipe';
 
 interface RecordLockRow {
   id: string;
   resource: string;
   entityId: string;
+  entityDisplayName: string | null;
   lockedByUserId: string;
   lockedByName: string;
   lockedAt: string;
@@ -59,7 +61,7 @@ const RESOURCE_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-record-locks',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ButtonComponent, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, TooltipModule],
+  imports: [CommonModule, TranslateModule, ButtonComponent, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, TooltipModule, TimeAgoPipe],
   templateUrl: './record-locks.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -69,8 +71,6 @@ export class RecordLocksComponent implements OnInit, OnDestroy {
   private messageService = inject(MessageService);
   private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
-
-  readonly timeAgo = timeAgo;
 
   public isLoading = false;
   public locks: RecordLockRow[] = [];

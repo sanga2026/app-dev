@@ -5,6 +5,13 @@
       <h1 class="page-title">{{ 'NAV.TRANSACTIONS' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-0.5">{{ 'BRANCH_TRANSACTIONS.SUBTITLE' | translate }}</p>
     </div>
+    <!-- Export is a page-level action, not a filter, so it belongs on the
+         title row rather than inside the filter bar — which also reclaims
+         the empty space beside the heading and lets search sit flush right
+         on its own. -->
+    <div class="shrink-0">
+      <app-report-download-menu [csvUrl]="exportUrl" [getParams]="buildExportParams" filenamePrefix="branch-transactions"></app-report-download-menu>
+    </div>
   </div>
 
   <!-- Filters + search — compact search-select left, search flush right. -->
@@ -21,9 +28,8 @@
       <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
 
-    <!-- Download sits right beside search, both flush right as one group. -->
+    <!-- Search flush right on its own — Download moved up to the title row. -->
     <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
-      <app-report-download-menu [csvUrl]="exportUrl" [getParams]="buildExportParams" filenamePrefix="branch-transactions"></app-report-download-menu>
       <div class="relative w-full sm:w-64">
         <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
         <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
@@ -54,6 +60,7 @@
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.TYPE' | translate }}</th>
+          <th>{{ 'GLOBAL_ACCOUNTING.TABLE.NARRATION' | translate }}</th>
           <th class="text-right">{{ 'GLOBAL_ACCOUNTING.TABLE.AMOUNT' | translate }}</th>
           <th class="text-right">{{ 'BRANCH_TRANSACTIONS.BALANCE_AFTER' | translate }}</th>
         </tr>
@@ -75,6 +82,7 @@
               {{ (t.type === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS') | translate }}
             </span>
           </td>
+          <td class="text-xs text-slate-500 max-w-[180px] truncate" [title]="t.note">{{ t.note || '—' }}</td>
           <td class="text-right font-mono text-sm font-bold" [class.text-emerald-600]="t.type === 'CREDIT'" [class.text-red-600]="t.type === 'DEBIT'">
             {{ t.type === 'CREDIT' ? '+' : '-' }}₹{{ t.amount | number:'1.2-2' }}
           </td>

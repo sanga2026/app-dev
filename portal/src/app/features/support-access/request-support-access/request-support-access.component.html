@@ -1,5 +1,18 @@
 <app-modal-shell [visible]="visible" (visibleChange)="onModalVisibleChange($event)" [dismissible]="!isSubmitting"
                  [closeOnBackdrop]="false" [closeOnEscape]="false" size="lg">
+  <!-- API error banner — genuinely pinned above the scrollable body now, via
+       modal-shell's dedicated error slot. The previous "outside/above"
+       claim (this used to sit in the default content slot instead) didn't
+       actually hold for an app-modal-shell-based modal the way it does for
+       branch-onboard-modal's/customer-onboard-modal's raw dialogs — that
+       slot is itself inside modal-shell's one overflow-y-auto region, so a
+       submit failure while scrolled down this form was still easy to miss. -->
+  <div *ngIf="visible && apiError" modal-error class="flex items-start gap-2.5 rounded-2xl
+              bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm shrink-0 mt-0.5"></i>
+    <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ apiError }}</p>
+  </div>
+
   <ng-container *ngIf="visible">
     <div class="flex items-start justify-between gap-3 stagger">
       <div class="flex items-center gap-3 animate-fade-in-up">
@@ -18,16 +31,6 @@
     </div>
 
     <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5 text-left stagger mt-5">
-      <!-- API error banner — outside/above the individual field errors so a
-           submit failure stays visible regardless of scroll position, not
-           just a toast that flashes by (matches branch-onboard-modal's/
-           customer-onboard-modal's convention). -->
-      <div *ngIf="apiError" class="flex items-start gap-2.5 rounded-2xl
-                  bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 px-4 py-3 animate-fade-in-up">
-        <i class="pi pi-exclamation-triangle text-red-500 text-sm shrink-0 mt-0.5"></i>
-        <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ apiError }}</p>
-      </div>
-
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 animate-fade-in-up">
         <div>
           <label class="form-label">{{ 'SUPPORT_ACCESS.BANK_LABEL' | translate }}</label>

@@ -9,14 +9,10 @@
      class="mx-auto animate-fade-in-up"
      [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] p-1 space-y-4' : 'max-w-[1600px] p-1 space-y-6'">
 
-  <app-back-button [fallback]="['/banks', bankId]" [fallbackQueryParams]="{ tab: 'loansproducts' }"></app-back-button>
-
-  <!-- Section header + actions -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-    <div>
-      <h2 class="section-title">{{ 'LOAN_DETAIL.GENERAL.TITLE' | translate }}</h2>
-      <p class="page-subtitle">{{ 'LOAN_DETAIL.GENERAL.SUBTITLE' | translate }}</p>
-    </div>
+  <!-- Utility row — Back stays left, every page-level action lands
+       bottom-right of this same row instead of on its own separate line. -->
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <app-back-button [fallback]="['/banks', bankId]" [fallbackQueryParams]="{ tab: 'loansproducts' }"></app-back-button>
     <div class="flex items-center gap-2 shrink-0">
       <ng-container *appHasPermission="['bank-products', 'delete']">
         <app-button *ngIf="!isEditing" variant="danger-light" icon="pi-trash"
@@ -30,7 +26,22 @@
         <app-button *ngIf="isEditing" variant="success" icon="pi-check"
           [label]="'COMMON.ACTIONS.SAVE' | translate" [loading]="isSaving" (onClick)="saveDetails()"></app-button>
       </ng-container>
+
+      <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+      <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary"
+                  (onClick)="showChangeHistory = true"></app-button>
     </div>
+  </div>
+
+  <app-change-history-modal [(visible)]="showChangeHistory"
+                             [apiUrl]="'/banks/' + bankId + '/products/' + loanId + '/change-log'"
+                             [entityLabel]="loan?.productName"
+                             [fieldLabels]="changeHistoryFieldLabels">
+  </app-change-history-modal>
+
+  <div>
+    <h2 class="section-title">{{ 'LOAN_DETAIL.GENERAL.TITLE' | translate }}</h2>
+    <p class="page-subtitle">{{ 'LOAN_DETAIL.GENERAL.SUBTITLE' | translate }}</p>
   </div>
 
   <form [formGroup]="editForm" class="space-y-6">
@@ -234,10 +245,16 @@
       </div>
     </div>
 
-    <!-- Metadata row: created / updated -->
-    <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
-      <app-audit-trail label="COMMON.CREATED_BY" [actor]="loan?.creator" [date]="loan?.createdAt"></app-audit-trail>
-      <app-audit-trail label="COMMON.UPDATED_BY" [actor]="loan?.updater" [date]="loan?.updatedAt"></app-audit-trail>
+    <!-- Record Info section -->
+    <div *ngIf="!isEditing">
+      <h3 class="subsection-label flex items-center gap-2">
+        <i class="pi pi-history text-slate-400"></i>
+        {{ 'LOAN_DETAIL.GENERAL.SECTIONS.RECORD_INFO' | translate }}
+      </h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+        <app-audit-trail label="COMMON.CREATED_BY" [actor]="loan?.creator" [date]="loan?.createdAt"></app-audit-trail>
+        <app-audit-trail label="COMMON.UPDATED_BY" [actor]="loan?.updater" [date]="loan?.updatedAt"></app-audit-trail>
+      </div>
     </div>
 
   </form>

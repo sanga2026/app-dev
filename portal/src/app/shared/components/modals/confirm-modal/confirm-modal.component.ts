@@ -34,6 +34,18 @@ export class ConfirmModalComponent {
   @Input() processingText: string = '';
   @Input() cancelText: string = '';
 
+  /**
+   * Colour of the confirm button, and of the header icon that goes with it.
+   *
+   * Defaults to 'danger' because the overwhelming majority of confirmations
+   * in this app are destructive — delete, deactivate, revoke, deny, clear.
+   * The one case that must override it is a modal whose confirm flips
+   * direction: the same dialog that says "Yes, Deactivate" also says "Yes,
+   * Activate", and painting a positive action in the destructive colour
+   * trains people to ignore red. Pass 'primary' for the positive branch.
+   */
+  @Input() confirmVariant: 'danger' | 'primary' = 'danger';
+
   // 📡 Event Emitters
   @Output() visibleChange = new EventEmitter<boolean>();
   @Output() confirm = new EventEmitter<void>();

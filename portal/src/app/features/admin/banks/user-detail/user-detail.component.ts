@@ -13,11 +13,13 @@ import { BackButtonComponent } from '../../../../shared/components/ui/back-butto
 import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 import { AuthService } from '../../../auth/auth.service';
 import { roleTypeLabel } from '../../../../shared/utils/role-type-label.util';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
+import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 @Component({
   selector: 'app-user-detail',
   standalone: true,
-  imports: [CommonModule, TranslateModule, UserGeneralComponent, ToastModule, HasPermissionDirective, BackButtonComponent, CopyButtonComponent],
+  imports: [CommonModule, TranslateModule, UserGeneralComponent, ToastModule, HasPermissionDirective, BackButtonComponent, CopyButtonComponent, ButtonComponent, ChangeHistoryModalComponent],
   templateUrl: './user-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -41,6 +43,21 @@ export class UserDetailComponent implements OnInit, OnDestroy {
   public isLoading: boolean = true;
   public activeTab: string = 'general';
   public currentLayout: string = 'compact';
+  public showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  public get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['firstName', 'middleName', 'lastName', 'email', 'phoneNumber', 'roleId', 'roleType', 'reportsToUserId', 'branchId', 'isActive'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'USER_DETAIL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
   // A branch-scoped viewer (their own profile has a branchId) has no business
   // browsing the platform Banks/Bank-Details hierarchy — even if the user
   // record being viewed happens to carry a bankId, don't expose those crumbs.

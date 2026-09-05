@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectio
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { RouterModule } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -35,7 +36,7 @@ type ReportTab = 'INTEREST' | 'LOAN_INTEREST' | 'NPA' | 'BALANCE_CONFIRMATION';
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, BankFilterComponent, BranchFilterComponent, LoadingSkeletonComponent, RecordCountComponent, CopyButtonComponent, InfiniteScrollDirective, ButtonComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, RouterModule, TooltipModule, BankFilterComponent, BranchFilterComponent, LoadingSkeletonComponent, RecordCountComponent, CopyButtonComponent, InfiniteScrollDirective, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reports.component.html',
 })
@@ -272,5 +273,33 @@ export class ReportsComponent implements OnInit, OnDestroy {
       this.isDownloading = false;
       this.cdr.markForCheck();
     }
+  }
+
+  /** Same branch-scoped-vs-admin route split used across the app (see
+   * loan-application-detail's customerLink) — this page is reachable by a
+   * Branch Manager too, who can't use the /banks/... admin routes. */
+  customerLink(row: { customerId?: string | null; bankId?: string | null; branchId?: string | null }): any[] | null {
+    if (!row.customerId) return null;
+    const isBranchScoped = !!this.authService.getUserProfile()?.branchId;
+    if (isBranchScoped) return ['/branch/customers', row.customerId];
+    if (!row.bankId || !row.branchId) return null;
+    return ['/banks', row.bankId, 'branches', row.branchId, 'customers', row.customerId];
+  }
+
+  accountLink(row: { accountId?: string | null; bankId?: string | null; branchId?: string | null }): any[] | null {
+    if (!row.accountId) return null;
+    const isBranchScoped = !!this.authService.getUserProfile()?.branchId;
+    if (isBranchScoped) return ['/branch/accounts', row.accountId];
+    if (!row.bankId || !row.branchId) return null;
+    return ['/banks', row.bankId, 'branches', row.branchId, 'accounts', row.accountId];
+  }
+
+  loanLink(row: { loanId?: string | null }): any[] | null {
+    return row.loanId ? ['/loans', row.loanId] : null;
+  }
+
+  get loanLinkQueryParams(): { from: string } {
+    const isBranchScoped = !!this.authService.getUserProfile()?.branchId;
+    return { from: isBranchScoped ? 'branch-loans' : 'reports' };
   }
 }

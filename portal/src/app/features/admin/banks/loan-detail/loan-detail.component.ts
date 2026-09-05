@@ -19,6 +19,7 @@ import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
 import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../shared/components/ui/search-select/search-select.component';
 import { enumSelectOptions } from '../../../../shared/utils/select-options.util';
+import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 @Component({
   selector: 'app-loan-detail',
@@ -35,6 +36,7 @@ import { enumSelectOptions } from '../../../../shared/utils/select-options.util'
     HasPermissionDirective,
     AuditTrailComponent,
     SearchSelectComponent,
+    ChangeHistoryModalComponent,
   ],
   templateUrl: './loan-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,6 +74,21 @@ export class LoanDetailComponent implements OnInit, OnDestroy {
   public isEditing = false;
   public isSaving = false;
   public isDeleting = false;
+  public showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  public get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['productName', 'description', 'interestRate', 'minLoanAmount', 'maxLoanAmount', 'minTenureMonths', 'maxTenureMonths', 'processingFeeType', 'processingFeeValue', 'penalInterestRate', 'isActive'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'LOAN_DETAIL.GENERAL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
   public showDeleteModal = false;
   public editForm!: FormGroup;
 

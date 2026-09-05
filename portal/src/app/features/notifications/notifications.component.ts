@@ -8,13 +8,13 @@ import { NotificationsService, AppNotification } from '../../core/services/notif
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
-import { timeAgo } from '../../shared/utils/format.util';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
+import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
 
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [CommonModule, TranslateModule, InfiniteScrollDirective, ConfirmModalComponent, RecordCountComponent],
+  imports: [CommonModule, TranslateModule, InfiniteScrollDirective, ConfirmModalComponent, RecordCountComponent, TimeAgoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './notifications.component.html',
 })
@@ -27,7 +27,6 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   private globalSettings = inject(GlobalSettingsService);
   private destroy$ = new Subject<void>();
 
-  readonly timeAgo = timeAgo;
   private readonly pageSize = this.globalSettings.getDefaultPageSize();
 
   items: AppNotification[] = [];
@@ -199,6 +198,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     KYC_PENDING: 'pi-clock',
     KYC_VERIFIED: 'pi-verified',
     KYC_REJECTED: 'pi-times-circle',
+    KYC_RESUBMITTED: 'pi-replay',
   };
 
   private static readonly TYPE_COLOR: Record<string, string> = {
@@ -210,6 +210,9 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     KYC_PENDING: 'from-amber-500 to-orange-500',
     KYC_VERIFIED: 'from-emerald-500 to-teal-500',
     KYC_REJECTED: 'from-red-500 to-rose-500',
+    // Amber, matching KYC_PENDING — a resubmission is another item waiting in
+    // the queue, not a decision that has already gone one way or the other.
+    KYC_RESUBMITTED: 'from-amber-500 to-orange-500',
   };
 
   iconFor(type: string): string {

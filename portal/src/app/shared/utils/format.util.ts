@@ -59,6 +59,29 @@ export function formatCurrencyExact(val: number | null | undefined): string {
   return (v < 0 ? '-₹' : '₹') + Math.round(Math.abs(v)).toLocaleString('en-IN');
 }
 
+/** 5432.87 -> "₹5,433", 5000 -> "₹5,000" — for a FINAL money figure someone
+ * will actually hand over or collect as physical cash (a loan payoff/EMI, a
+ * disbursement's net amount, an FD/RD maturity payout, a simulator's projected
+ * interest).
+ *
+ * This used to render "₹5,433 (₹5,432.87)", showing the rounded figure with
+ * the exact one alongside. That made sense while the SERVER still transacted
+ * the paisa-exact amount — the parenthetical was the real number. It no longer
+ * is: settlement and closure now post the whole-rupee figure and record the
+ * rounding difference as its own audit row (see amount-rounding.util.ts), so
+ * the rounded amount IS the transacted amount and a second figure beside it
+ * only invites the question of which one the customer actually pays.
+ *
+ * Deliberately NOT used for a live account balance/transaction amount
+ * ([[formatCurrencyExact]] covers those, and a balance isn't "collected" as
+ * one cash handover) — only for a computed final total. */
+export function formatCurrencyRounded(val: number | null | undefined): string {
+  const v = val ?? 0;
+  const rounded = Math.round(v);
+  const sign = v < 0 ? '-₹' : '₹';
+  return sign + Math.abs(rounded).toLocaleString('en-IN');
+}
+
 /** "2026-07-25" -> "2026-07-26T00:00:00.000Z" — turns an inclusive end-date
  * (what a day-granularity date picker naturally means: "through the end of
  * this day") into the exclusive upper-bound ISO timestamp the transactions
@@ -102,17 +125,27 @@ export function tenureUnitLabel(accrualFrequency: string | null | undefined): 'D
   return unit === 'DAYS' ? 'Days' : unit === 'WEEKS' ? 'Weeks' : 'Months';
 }
 
-/** "2026-07-24T10:00:00Z" -> "3m ago" / "5h ago" / "2d ago" / a plain date once it's over a week old. */
-export function timeAgo(iso: string): string {
+/** Translation-key form of a relative-past timestamp — see [[TimeAgoPipe]],
+ * the only intended consumer. A `literal` result (the over-a-week-old case)
+ * is already a locale-formatted date, not English words, so it's returned
+ * as-is rather than as a translation key. */
+export interface RelativeTimeParts {
+  key?: string;
+  params?: Record<string, number>;
+  literal?: string;
+}
+
+/** "2026-07-24T10:00:00Z" -> {key:'COMMON.TIME_AGO.MINUTES', params:{count:3}} etc. */
+export function timeAgoParts(iso: string): RelativeTimeParts {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return 'Just now';
+  if (seconds < 60) return { key: 'COMMON.TIME_AGO.JUST_NOW' };
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return { key: 'COMMON.TIME_AGO.MINUTES', params: { count: minutes } };
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return { key: 'COMMON.TIME_AGO.HOURS', params: { count: hours } };
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+  if (days < 7) return { key: 'COMMON.TIME_AGO.DAYS', params: { count: days } };
+  return { literal: new Date(iso).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) };
 }
 
 /** Mirror of [[timeAgo]] for a FUTURE timestamp — "in 45m" / "in 6h" / "in
@@ -122,17 +155,17 @@ export function timeAgo(iso: string): string {
  * balance/rate) or an already-past timestamp (clock skew, or the preview
  * loaded a moment before the boundary passed) both return null so the
  * caller can hide the line entirely instead of showing something confusing. */
-export function timeUntil(iso: string | Date | null | undefined): string | null {
+export function timeUntilParts(iso: string | Date | null | undefined): RelativeTimeParts | null {
   if (!iso) return null;
   const target = typeof iso === 'string' ? new Date(iso) : iso;
   const seconds = Math.floor((target.getTime() - Date.now()) / 1000);
   if (seconds <= 0) return null;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 1) return 'in under a minute';
-  if (minutes < 60) return `in ${minutes}m`;
+  if (minutes < 1) return { key: 'COMMON.TIME_UNTIL.UNDER_MINUTE' };
+  if (minutes < 60) return { key: 'COMMON.TIME_UNTIL.MINUTES', params: { count: minutes } };
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `in ${hours}h ${minutes % 60}m`;
+  if (hours < 24) return { key: 'COMMON.TIME_UNTIL.HOURS', params: { hours, minutes: minutes % 60 } };
   const days = Math.floor(hours / 24);
-  if (days < 7) return `in ${days}d ${hours % 24}h`;
-  return target.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+  if (days < 7) return { key: 'COMMON.TIME_UNTIL.DAYS', params: { days, hours: hours % 24 } };
+  return { literal: target.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) };
 }

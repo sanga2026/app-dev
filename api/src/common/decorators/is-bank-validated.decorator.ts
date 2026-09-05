@@ -90,7 +90,7 @@ export function IsBankName(
         },
         defaultMessage: () => {
           if (type === 'first') {
-            return 'First name must be between 3 and 100 characters long and contain only letters.';
+            return 'First name must be between 2 and 100 characters long and contain only letters.';
           }
           if (type === 'middle') {
             return 'Middle name must contain only letters and valid name characters.';
@@ -257,6 +257,32 @@ export function IsBankSwiftCode(validationOptions?: ValidationOptions) {
           AppValidators.SWIFT_CODE_REGEX.test(value.trim()),
         defaultMessage: () =>
           'SWIFT/BIC Code must be 8 or 11 alphanumeric characters (e.g., SBININBB or SBININBB123).',
+      },
+    });
+  };
+}
+
+// A date-of-birth (or any other "must have already happened") field —
+// class-validator's own @IsDateString() only checks the string is a valid
+// ISO date, not that it's sane relative to "now". Compares by calendar date
+// only (not time-of-day) so "today" is still accepted — only a date that
+// hasn't happened yet is rejected.
+export function IsPastDate(validationOptions?: ValidationOptions) {
+  return (object: object, propertyName: string) => {
+    registerDecorator({
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate: (value: any) => {
+          if (typeof value !== 'string' && !(value instanceof Date)) return false;
+          const parsed = new Date(value);
+          if (Number.isNaN(parsed.getTime())) return false;
+          const todayEnd = new Date();
+          todayEnd.setHours(23, 59, 59, 999);
+          return parsed.getTime() <= todayEnd.getTime();
+        },
+        defaultMessage: () => 'Date cannot be in the future.',
       },
     });
   };

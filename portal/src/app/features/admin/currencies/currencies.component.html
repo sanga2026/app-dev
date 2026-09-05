@@ -120,7 +120,7 @@
         <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
           <i class="pi pi-dollar text-primary-600 dark:text-primary-400"></i>
         </div>
-        <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ 'CURRENCIES_PAGE.CREATE_TITLE' | translate }}</h3>
+        <h3 class="modal-title">{{ 'CURRENCIES_PAGE.CREATE_TITLE' | translate }}</h3>
       </div>
       <app-button icon="pi-times" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.ACTIONS.CANCEL' | translate"
                   (onClick)="showCreateDialog = false"></app-button>
@@ -299,6 +299,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_TITLE' : 'CURRENCIES_PAGE.ENABLE_TITLE') | translate"
   [confirmText]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_CONFIRM' : 'CURRENCIES_PAGE.ENABLE_CONFIRM') | translate"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'CURRENCIES_PAGE.STATUS_UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

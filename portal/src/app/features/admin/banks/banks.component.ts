@@ -240,6 +240,14 @@ export class BanksComponent implements OnInit, OnDestroy {
           }
           this.cdr.markForCheck();
         },
+        // /subscription-plans is Platform-Owner-only (403 for anyone else —
+        // Bank Admin, Branch Manager, Branch Staff) — this page's own bank
+        // list is still fully usable without it, so a non-platform viewer
+        // just keeps an empty availablePlans (harmless: only the "New Bank"
+        // onboarding form's plan picker would ever read it, and that action
+        // itself isn't offered to them either). Swallow rather than let an
+        // unhandled 403 surface as a console exception on every page load.
+        error: () => { this.availablePlans = []; },
       });
   }
 

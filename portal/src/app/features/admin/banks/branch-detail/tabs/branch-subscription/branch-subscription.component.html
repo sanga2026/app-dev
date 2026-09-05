@@ -121,7 +121,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let p of paymentHistory" class="border-b border-slate-50 dark:border-slate-800/50" [title]="'ID: ' + p.id">
+              <tr *ngFor="let p of paymentHistory" class="border-b border-slate-50 dark:border-slate-800/50">
                 <td class="py-2 pr-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ p.paymentDate | date:'MMM dd, yyyy, h:mm a' }}</td>
                 <td class="py-2 pr-4 whitespace-nowrap">
                   <span class="badge text-[10px]" [class.badge-purple]="p.paymentType === 'INITIAL_DEPOSIT'" [class.badge-blue]="p.paymentType === 'RECURRING'">
@@ -160,6 +160,7 @@
   [isProcessing]="isChangingPlan"
   [title]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN_TITLE' | translate"
   [confirmText]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN_CONFIRM' | translate"
+  [confirmVariant]="'primary'"
   [processingText]="'BANK_DETAIL.SUBSCRIPTION.CHANGING' | translate"
   (confirm)="confirmChangePlan()">
   <div class="space-y-3 text-left">
@@ -206,6 +207,7 @@
   [isProcessing]="isRecordingPayment"
   [title]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT_TITLE' | translate"
   [confirmText]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT_CONFIRM' | translate"
+  [confirmVariant]="'primary'"
   [processingText]="'BANK_DETAIL.SUBSCRIPTION.RECORDING' | translate"
   (confirm)="confirmRecordPayment()">
   <div class="space-y-3 text-left">

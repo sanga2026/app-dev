@@ -109,7 +109,7 @@
             <td class="max-w-[130px]">
               <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
                 <span *ngIf="!log.bankId">{{ 'SYSTEM_LOGS.PLATFORM_WIDE' | translate }}</span>
-                <span *ngIf="log.bankId">{{ log.bankId | slice:0:8 }}{{ log.branchId ? ' / ' + (log.branchId | slice:0:8) : ' (' + ('SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate) + ')' }}</span>
+                <span *ngIf="log.bankId">{{ log.bankName || ('SYSTEM_LOGS.UNKNOWN_BANK' | translate) }}{{ log.branchId ? ' / ' + (log.branchName || ('SYSTEM_LOGS.UNKNOWN_BRANCH' | translate)) : ' (' + ('SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate) + ')' }}</span>
               </p>
             </td>
             <td class="whitespace-nowrap">{{ log.createdAt | date:'dd MMM, h:mm a' }}</td>
@@ -170,8 +170,8 @@
               <p class="field-label">{{ 'SYSTEM_LOGS.DETAIL.WHERE' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300">
                 <span *ngIf="!selectedLog.bankId">{{ 'SYSTEM_LOGS.DETAIL.PLATFORM_WIDE_GLOBAL' | translate }}</span>
-                <span *ngIf="selectedLog.bankId && !selectedLog.branchId" class="font-mono">{{ 'SYSTEM_LOGS.DETAIL.BANK_LABEL' | translate }} {{ selectedLog.bankId | slice:0:8 }} ({{ 'SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate }})</span>
-                <span *ngIf="selectedLog.branchId" class="font-mono">{{ 'SYSTEM_LOGS.DETAIL.BRANCH_LABEL' | translate }} {{ selectedLog.branchId | slice:0:8 }}</span>
+                <span *ngIf="selectedLog.bankId && !selectedLog.branchId">{{ 'SYSTEM_LOGS.DETAIL.BANK_LABEL' | translate }} {{ selectedLog.bankName || ('SYSTEM_LOGS.UNKNOWN_BANK' | translate) }} ({{ 'SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate }})</span>
+                <span *ngIf="selectedLog.branchId">{{ 'SYSTEM_LOGS.DETAIL.BRANCH_LABEL' | translate }} {{ selectedLog.branchName || ('SYSTEM_LOGS.UNKNOWN_BRANCH' | translate) }}</span>
               </p>
             </div>
             <div *ngIf="selectedLog.httpMethod || selectedLog.path">

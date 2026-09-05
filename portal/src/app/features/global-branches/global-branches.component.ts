@@ -3,7 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -38,7 +38,7 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
   selector: 'app-global-branches',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective,
+    CommonModule, FormsModule, TranslateModule, RouterModule, HasPermissionDirective, InfiniteScrollDirective,
     LoadingSkeletonComponent, BranchOnboardModalComponent, BankFilterComponent, RecordCountComponent, SearchSelectComponent,
     ButtonComponent,
   ],
@@ -219,5 +219,9 @@ export class GlobalBranchesComponent implements OnInit, OnDestroy {
     // Keeps the sidebar on "Branches" instead of jumping to "Banks" — the
     // target route only lives under /banks/... for routing reasons.
     this.router.navigate(['/banks', b.bankId, 'branches', b.id], { queryParams: { from: '/branches' } });
+  }
+
+  bankLink(b: any): any[] | null {
+    return b.bankId ? ['/banks', b.bankId] : null;
   }
 }

@@ -21,10 +21,12 @@ import { State, Town, Village } from '../../../../../../shared/models/geography.
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
+import { AuthService } from '../../../../../auth/auth.service';
+import { TooltipModule } from 'primeng/tooltip';
 @Component({
   selector: 'app-bank-general',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective,SearchSelectComponent,AuditTrailComponent],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective,SearchSelectComponent,AuditTrailComponent,TooltipModule],
   templateUrl: './bank-general.component.html'
 })
 export class BankGeneralComponent implements OnInit {
@@ -41,6 +43,7 @@ export class BankGeneralComponent implements OnInit {
   private recordLockService = inject(RecordLockService);
   private geoService = inject(GeographyService);
   private referenceListSvc = inject(ReferenceListService);
+  public authService = inject(AuthService);
 
   private destroy$ = new Subject<void>();
 
@@ -122,6 +125,7 @@ export class BankGeneralComponent implements OnInit {
     });
 
     this.loadCountries();
+    this.loadPrimaryAdmin();
     this.referenceListSvc.options('BANK_CATEGORY').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.bankCategories = opts; this.cdr.markForCheck(); });
 
     // app-search-select has no native (change) event to bind in the template
@@ -356,6 +360,58 @@ export class BankGeneralComponent implements OnInit {
           setTimeout(() => this.router.navigate(['/banks']), 1000);
         },
         error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') })
+      });
+  }
+
+  // ── Bank Admin identity lookup — see BanksService.getPrimaryAdmin()'s own
+  // doc comment for exactly why this exists (a deliberately narrow carve-
+  // out of the Support-Access-grant requirement, for the one scenario where
+  // that requirement itself becomes an unbreakable deadlock: a bank admin
+  // whose welcome email never arrived can't log in to approve the grant a
+  // Platform Owner would otherwise need just to find them). Gated by
+  // 'banks':'viewAdmin', not 'users':'read' — only fetched when the current
+  // role actually holds it, so a role without it never even sees a loading
+  // spinner for data it can't have. ──────────────────────────────────────
+  public primaryAdmin: any = null;
+  public loadingPrimaryAdmin = false;
+  public isResendingWelcome = false;
+  public isResettingPassword = false;
+
+  private loadPrimaryAdmin() {
+    if (!this.bank?.id || !this.authService.hasPermission('banks', 'viewAdmin')) return;
+    this.loadingPrimaryAdmin = true;
+    this.http.get<any>(`/banks/${this.bank.id}/primary-admin`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.loadingPrimaryAdmin = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => { this.primaryAdmin = r.data ?? null; this.cdr.detectChanges(); },
+        error: () => { this.primaryAdmin = null; this.cdr.detectChanges(); },
+      });
+  }
+
+
+  public resendAdminWelcome() {
+    if (!this.bank?.id) return;
+    this.isResendingWelcome = true;
+    this.http.post(`/banks/${this.bank.id}/primary-admin/resend-welcome`, {})
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isResendingWelcome = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res: any) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('BANK_DETAIL.GENERAL.ADMIN_CARD.RESENT_TITLE'), detail: res?.message || this.translate.instant('BANK_DETAIL.GENERAL.ADMIN_CARD.RESENT_DETAIL') });
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') }),
+      });
+  }
+
+  public resetAdminPassword() {
+    if (!this.bank?.id) return;
+    this.isResettingPassword = true;
+    this.http.post(`/banks/${this.bank.id}/primary-admin/reset-password`, {})
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isResettingPassword = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res: any) => {
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('BANK_DETAIL.GENERAL.ADMIN_CARD.RESET_TITLE'), detail: res?.message || this.translate.instant('BANK_DETAIL.GENERAL.ADMIN_CARD.RESET_DETAIL') });
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') }),
       });
   }
 

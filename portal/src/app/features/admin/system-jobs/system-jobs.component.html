@@ -185,6 +185,61 @@
       </div>
     </div>
   </div>
+
+  <!-- ═══════════════════ Loan Overdue Reminders job card —
+       platform-tier only, no bank-scoped variant exists (this job is
+       inherently one platform-wide sweep — see LoanReminderService's class
+       comment). ═══════════════════ -->
+  <div *ngIf="isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-red-500 to-rose-500 shadow-lg shadow-red-500/30">
+        <i class="pi pi-bell text-white text-lg"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold text-slate-800 dark:text-white">Loan Overdue Reminders</p>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Emails the customer directly and notifies that loan's own branch staff for every disbursed loan past its due date — classified
+          SMA-0 through NPA Doubtful, same ladder as the account page's own risk banner — always platform-wide, across every bank in one sweep.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <app-button routerLink="/system-jobs/loan-reminders" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button (onClick)="runLoanRemindersNow()" [loading]="runningLoanReminderJob" icon="pi-play"
+                    [label]="runningLoanReminderJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
+      </div>
+    </div>
+
+    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <p class="field-label mb-2">Schedule</p>
+
+      <div *ngIf="loadingSchedule3" class="text-xs text-slate-400">Loading…</div>
+
+      <div *ngIf="!loadingSchedule3" class="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!schedule3">
+            Not scheduled — overdue customers will not be nudged until rescheduled.
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="schedule3 && !schedule3.isPaused">
+            Runs {{ frequencyLabel(schedule3.frequency).toLowerCase() }}, {{ schedule3.hour | number:'2.0-0' }}:{{ schedule3.minute | number:'2.0-0' }} (server time)
+          </p>
+          <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="schedule3 && schedule3.isPaused">
+            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(schedule3.frequency).toLowerCase() }}, {{ schedule3.hour | number:'2.0-0' }}:{{ schedule3.minute | number:'2.0-0' }}, not currently firing
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <app-button (onClick)="showLoanReminderScheduleModal = true" icon="pi-calendar-plus"
+                      [label]="schedule3 ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
+          <ng-container *ngIf="schedule3">
+            <app-button (onClick)="toggleLoanReminderPause()" [loading]="pausingSchedule3" [icon]="schedule3.isPaused ? 'pi-play' : 'pi-pause'"
+                        [label]="schedule3.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+            <app-button (onClick)="cancelLoanReminderSchedule()" [loading]="cancellingSchedule3" icon="pi-times"
+                        label="Cancel" variant="danger-light" size="sm"></app-button>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <app-schedule-job-modal
@@ -218,4 +273,15 @@
   [isPlatformTier]="isPlatformTier"
   [allowBankScope]="false"
   (scheduled)="onBillingReminderScheduled($event)">
+</app-schedule-job-modal>
+
+<app-schedule-job-modal
+  [(visible)]="showLoanReminderScheduleModal"
+  jobKey="loan-reminder"
+  jobTitle="Loan Overdue Reminders"
+  jobIcon="pi-bell"
+  jobIconGradient="from-red-500 to-rose-500"
+  [isPlatformTier]="isPlatformTier"
+  [allowBankScope]="false"
+  (scheduled)="onLoanReminderScheduled($event)">
 </app-schedule-job-modal>

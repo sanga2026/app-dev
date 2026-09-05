@@ -1,0 +1,171 @@
+<div class="max-w-[1400px] mx-auto stagger space-y-2">
+  <div class="mb-6 animate-fade-in-up">
+    <app-button (onClick)="goBack()" icon="pi-arrow-left" [label]="'LOAN_REMINDER_RUNS.BACK' | translate" variant="ghost" size="sm" customClass="mb-3"></app-button>
+    <h1 class="page-title">{{ 'LOAN_REMINDER_RUNS.TITLE' | translate }}</h1>
+    <p class="text-sm text-slate-400 mt-1">{{ 'LOAN_REMINDER_RUNS.SUBTITLE' | translate }}</p>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <p class="field-label">{{ 'LOAN_REMINDER_RUNS.FILTER_RUNS' | translate }}</p>
+        <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+                class="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400
+                       hover:text-primary-600 dark:hover:text-primary-400 transition-all">
+          <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+        </button>
+      </div>
+      <div class="grid grid-cols-1 gap-2" *ngIf="isPlatformTier">
+        <app-bank-filter [selectedBankId]="filterBankId" (selectedBankIdChange)="onBankFilterChange($event)" [placeholder]="'LOAN_REMINDER_RUNS.ALL_BANKS' | translate"></app-bank-filter>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-slate-400">{{ 'COMMON.MISC.FROM' | translate }}</label>
+          <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
+                 class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-slate-400">{{ 'COMMON.MISC.TO' | translate }}</label>
+          <input type="date" [(ngModel)]="filterDateTo" (ngModelChange)="onFilterChange()"
+                 class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-2" *ngIf="isPlatformTier && filterBankId">
+        {{ 'LOAN_REMINDER_RUNS.TOTALS_NOTE_BANK' | translate }}
+      </p>
+    </div>
+
+    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <div class="flex items-center justify-between mb-2">
+        <p class="field-label">{{ 'LOAN_REMINDER_RUNS.RECENT_RUNS' | translate }}</p>
+        <app-record-count [loaded]="runs.length" [total]="runsTotal" (refresh)="loadRuns()" [refreshing]="loadingRuns"></app-record-count>
+      </div>
+
+      <div *ngIf="loadingRuns && runs.length === 0" class="text-xs text-slate-400 py-3">{{ 'LOAN_REMINDER_RUNS.LOADING' | translate }}</div>
+
+      <div *ngIf="!loadingRuns && runs.length === 0" class="text-xs text-slate-400 py-3">
+        {{ 'LOAN_REMINDER_RUNS.EMPTY' | translate }}
+      </div>
+
+      <div #runsScrollBox *ngIf="runs.length > 0" class="space-y-2 max-h-[32rem] overflow-y-auto pr-1">
+        <button type="button" *ngFor="let run of runs" (click)="openRunDetail(run)"
+                class="w-full text-left rounded-xl border border-slate-100 dark:border-slate-800 px-3.5 py-2.5
+                       hover:border-primary-300 dark:hover:border-primary-700 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="badge text-[9px]" [class.badge-blue]="run.triggeredBy === 'MANUAL'" [class.badge-gray]="run.triggeredBy === 'CRON'">
+                {{ (run.triggeredBy === 'MANUAL' ? 'LOAN_REMINDER_RUNS.MANUAL' : 'LOAN_REMINDER_RUNS.SCHEDULED') | translate }}
+              </span>
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ run.runAt | date:'dd MMM yyyy, h:mm a' }}</span>
+              <span *ngIf="run.bank" class="text-[10px] text-slate-400">{{ run.bank.name }}</span>
+              <span *ngIf="!run.bank" class="text-[10px] text-slate-400">{{ 'LOAN_REMINDER_RUNS.ALL_BANKS_LOWER' | translate }}</span>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span *ngIf="run.errors?.length" class="text-[10px] font-bold text-red-500 flex items-center gap-1">
+                <i class="pi pi-exclamation-triangle text-[9px]"></i> {{ 'LOAN_REMINDER_RUNS.ERRORS_COUNT' | translate:{ count: run.errors.length } }}
+              </span>
+              <i class="pi pi-chevron-right text-[10px] text-slate-300"></i>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-x-5 gap-y-1 mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              <span class="font-bold text-blue-600 dark:text-blue-400">{{ run.remindersSent }}</span>/{{ run.loansChecked }} {{ 'LOAN_REMINDER_RUNS.REMINDERS_SENT_INLINE' | translate }}
+            </span>
+            <span>
+              <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ run.staffNotified }}</span> {{ 'LOAN_REMINDER_RUNS.STAFF_NOTIFIED_INLINE' | translate }}
+            </span>
+          </div>
+        </button>
+
+        <div *ngIf="hasMoreRuns" appInfiniteScroll [appInfiniteScrollRoot]="runsScrollBox" [scrollDisabled]="loadingRuns" (scrolled)="loadRuns(true)"
+             class="flex justify-center items-center gap-2 py-3 min-h-[36px]">
+          <ng-container *ngIf="loadingRuns">
+            <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+            <span class="text-xs text-slate-400">{{ 'LOAN_REMINDER_RUNS.LOADING' | translate }}</span>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Run detail — same structural pattern as billing-reminder's. -->
+<app-modal-shell [visible]="loadingRunDetail || !!selectedRun" size="lg" (dismissed)="closeRunDetail()">
+  <ng-container *ngIf="loadingRunDetail || selectedRun">
+
+    <div class="flex items-center justify-between">
+      <div class="min-w-0">
+        <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'LOAN_REMINDER_RUNS.DETAIL.TITLE' | translate }}</p>
+        <p class="text-xs text-slate-400" *ngIf="selectedRun">{{ selectedRun.runAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
+      </div>
+      <app-button (onClick)="closeRunDetail()" icon="pi-times" [iconOnly]="true" [ariaLabel]="'COMMON.CLOSE' | translate" label="" variant="ghost" size="sm"></app-button>
+    </div>
+
+    <div class="space-y-5">
+      <div *ngIf="loadingRunDetail" class="flex items-center justify-center gap-2 py-10 text-slate-400 text-sm">
+        <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_REMINDER_RUNS.DETAIL.LOADING' | translate }}
+      </div>
+
+      <ng-container *ngIf="!loadingRunDetail && selectedRun">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-xl bg-blue-50 dark:bg-blue-900/20 p-3">
+            <p class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">{{ 'LOAN_REMINDER_RUNS.DETAIL.REMINDERS_SENT' | translate }}</p>
+            <p class="stat-value mt-1">
+              {{ selectedRun.remindersSent }}<span class="text-xs font-medium text-slate-400">/{{ selectedRun.loansChecked }} {{ 'LOAN_REMINDER_RUNS.DETAIL.LOANS_CHECKED' | translate }}</span>
+            </p>
+          </div>
+          <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-3">
+            <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest">{{ 'LOAN_REMINDER_RUNS.DETAIL.STAFF_NOTIFIED' | translate }}</p>
+            <p class="stat-value mt-1">{{ selectedRun.staffNotified }}</p>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-400" *ngIf="!selectedRun.details?.length && !selectedRun.errors?.length">
+          {{ 'LOAN_REMINDER_RUNS.DETAIL.NOTHING_SENT' | translate }}
+        </p>
+
+        <div *ngIf="selectedRun.details?.length">
+          <div class="flex items-center justify-between mb-2">
+            <p class="field-label">{{ 'LOAN_REMINDER_RUNS.DETAIL.REMINDERS_SENT' | translate }}</p>
+            <p class="text-[10px] text-slate-400">{{ 'LOAN_REMINDER_RUNS.DETAIL.TOTAL_COUNT' | translate:{ count: selectedRun.details.length } }}</p>
+          </div>
+          <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+            <div *ngFor="let d of pagedDetails" class="px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-semibold text-slate-700 dark:text-slate-200 truncate">{{ d.customerName || '—' }} <span class="text-slate-400 font-normal">· {{ d.bankName || '—' }}</span></p>
+                <span class="badge text-[9px]" [class.badge-blue]="d.riskBucket === 'SMA_0'" [class.badge-amber]="d.riskBucket === 'SMA_1' || d.riskBucket === 'SMA_2'" [class.badge-red]="d.riskBucket === 'SUBSTANDARD' || d.riskBucket === 'DOUBTFUL'">
+                  {{ bucketLabel(d.riskBucket) }}
+                </span>
+              </div>
+              <p class="text-slate-400 mt-0.5">
+                {{ 'LOAN_REMINDER_RUNS.DETAIL.DAYS_OVERDUE' | translate:{ days: d.daysOverdue } }} ·
+                <i class="pi" [class.pi-check-circle]="d.emailSent" [class.text-emerald-500]="d.emailSent" [class.pi-times-circle]="!d.emailSent" [class.text-slate-400]="!d.emailSent"></i>
+                {{ (d.emailSent ? 'LOAN_REMINDER_RUNS.DETAIL.EMAIL_SENT' : 'LOAN_REMINDER_RUNS.DETAIL.EMAIL_NOT_SENT') | translate }} ·
+                {{ 'LOAN_REMINDER_RUNS.DETAIL.STAFF_COUNT' | translate:{ count: d.staffNotifiedCount } }}
+              </p>
+            </div>
+          </div>
+          <div *ngIf="detailsTotalPages > 1" class="flex items-center justify-between mt-2">
+            <app-button (onClick)="prevDetailsPage()" [disabled]="detailPage === 0"
+                        icon="pi-chevron-left" [label]="'LOAN_REMINDER_RUNS.DETAIL.PREV' | translate" variant="ghost" size="sm"></app-button>
+            <span class="text-[10px] text-slate-400">{{ 'LOAN_REMINDER_RUNS.DETAIL.PAGE_OF' | translate:{ current: detailPage + 1, total: detailsTotalPages } }}</span>
+            <app-button (onClick)="nextDetailsPage()" [disabled]="detailPage >= detailsTotalPages - 1"
+                        icon="pi-chevron-right" iconPos="right" [label]="'LOAN_REMINDER_RUNS.DETAIL.NEXT' | translate" variant="ghost" size="sm"></app-button>
+          </div>
+        </div>
+
+        <div *ngIf="selectedRun.errors?.length">
+          <p class="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+            <i class="pi pi-exclamation-triangle text-[9px]"></i> {{ 'LOAN_REMINDER_RUNS.DETAIL.ERRORS' | translate:{ count: selectedRun.errors.length } }}
+          </p>
+          <div class="space-y-1.5">
+            <div *ngFor="let e of selectedRun.errors" class="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-xs">
+              <p class="font-mono text-[10px] text-red-400">{{ e.id }}</p>
+              <p class="text-red-700 dark:text-red-400">{{ e.message }}</p>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </ng-container>
+</app-modal-shell>

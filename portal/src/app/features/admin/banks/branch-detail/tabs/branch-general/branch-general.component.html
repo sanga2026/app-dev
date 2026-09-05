@@ -254,11 +254,11 @@
               </p>
             </div>
             <div class="form-group">
-              <label>Village / Locality <span class="text-red-500">*</span></label>
+              <label>{{ 'BANKS.FORM.VILLAGE' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="village" [options]="villageOptions" [loading]="isLoadingVillages"
                       [class.border-red-400]="isFieldInvalid('village')"></app-search-select>
               <p *ngIf="isFieldInvalid('village')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>Village / Locality is required.
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('village', ('BANKS.FORM.VILLAGE' | translate)) }}
               </p>
             </div>
           </div>
@@ -298,8 +298,11 @@
           <div *ngIf="!isEditing" class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
               <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-900 dark:text-white">
-                {{ branch?.managerName || ('BRANCH_DETAIL.GENERAL.MISC.UNASSIGNED' | translate) }}
+              <a *ngIf="branch?.managerName && managerLink as link" [routerLink]="link"
+                 class="text-sm font-semibold text-primary-600 hover:underline">{{ branch.managerName }}</a>
+              <p *ngIf="branch?.managerName && !managerLink" class="text-sm font-semibold text-slate-900 dark:text-white">{{ branch.managerName }}</p>
+              <p *ngIf="!branch?.managerName" class="text-sm font-semibold text-slate-900 dark:text-white">
+                {{ 'BRANCH_DETAIL.GENERAL.MISC.UNASSIGNED' | translate }}
               </p>
             </div>
             <div>
@@ -340,6 +343,68 @@
             </div>
           </div>
 
+          <!-- Branch Manager — identity-only lookup of the branch's original
+               manager, + Resend Welcome Email / Reset Password / Contact
+               actions. Gated by 'branches':'viewManager', not a Support
+               Access grant — see BranchesService.getPrimaryManager()'s own
+               doc comment for exactly why this deliberately bypasses that
+               requirement. Never shown while still-loading with nothing to
+               show, and never shown at all for a role that lacks the
+               permission — loadPrimaryManager() itself skips the network
+               call entirely in that case. -->
+          <div *ngIf="!isEditing" class="mt-5">
+           <div *appHasPermission="['branches', 'viewManager']">
+            <div *ngIf="loadingPrimaryManager || primaryManager">
+              <h3 class="subsection-label flex items-center gap-2">
+                <i class="pi pi-user-plus text-slate-400"></i>
+                {{ 'BRANCH_DETAIL.GENERAL.MANAGER_CARD.TITLE' | translate }}
+              </h3>
+              <div *ngIf="loadingPrimaryManager" class="p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center gap-2 text-sm text-slate-400">
+                <i class="pi pi-spinner pi-spin text-xs"></i> {{ 'COMMON.MISC.LOADING' | translate }}
+              </div>
+              <div *ngIf="!loadingPrimaryManager && primaryManager"
+                   class="p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.MANAGER_CARD.NAME' | translate }}</p>
+                    <p class="text-sm font-semibold text-slate-900 dark:text-white">
+                      {{ primaryManager.firstName }} {{ primaryManager.middleName }} {{ primaryManager.lastName }}
+                    </p>
+                  </div>
+                  <div>
+                    <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.EMAIL' | translate }}</p>
+                    <p class="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{{ primaryManager.email || ('BANK_DETAIL.GENERAL.NOT_PROVIDED' | translate) }}</p>
+                  </div>
+                  <div>
+                    <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.MANAGER_CARD.USERNAME' | translate }}</p>
+                    <p class="text-sm font-medium text-slate-800 dark:text-slate-200 font-mono">{{ primaryManager.username }}</p>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200/60 dark:border-slate-700/60">
+                  <span *ngIf="!primaryManager.initialPasswordSet" class="badge badge-amber text-[10px]" [pTooltip]="'BRANCH_DETAIL.GENERAL.MANAGER_CARD.NOT_SET_UP_TOOLTIP' | translate" tooltipPosition="top">
+                    {{ 'BRANCH_DETAIL.GENERAL.MANAGER_CARD.NOT_SET_UP' | translate }}
+                  </span>
+                  <span *ngIf="primaryManager.initialPasswordSet" class="badge badge-green text-[10px]">
+                    {{ 'BRANCH_DETAIL.GENERAL.MANAGER_CARD.SET_UP' | translate }}
+                  </span>
+                  <div class="flex flex-wrap items-center gap-2 ml-auto">
+                    <a *ngIf="primaryManager.email" [href]="'mailto:' + primaryManager.email"
+                       class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline px-2">
+                      <i class="pi pi-envelope"></i> {{ 'BRANCH_DETAIL.GENERAL.MANAGER_CARD.CONTACT_BTN' | translate }}
+                    </a>
+                    <app-button *ngIf="!primaryManager.initialPasswordSet" variant="secondary" icon="pi-refresh" size="sm"
+                                [label]="'BRANCH_DETAIL.GENERAL.MANAGER_CARD.RESEND_BTN' | translate"
+                                [loading]="isResendingManagerWelcome" (onClick)="resendManagerWelcome()"></app-button>
+                    <app-button *ngIf="primaryManager.initialPasswordSet" variant="secondary" icon="pi-key" size="sm"
+                                [label]="'BRANCH_DETAIL.GENERAL.MANAGER_CARD.RESET_BTN' | translate"
+                                [loading]="isResettingManagerPassword" (onClick)="resetManagerPassword()"></app-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+           </div>
+          </div>
+
           <!-- EDIT mode -->
           <div *ngIf="isEditing" class="space-y-4 animate-fade-in-up">
 
@@ -371,7 +436,7 @@
                            autocomplete="off"
                            [class.border-emerald-400]="!!editForm.get('managerId')?.value"
                            [class.bg-emerald-50]="!!editForm.get('managerId')?.value"
-                           [class.dark:bg-emerald-900\/20]="!!editForm.get('managerId')?.value" />
+                           [class.dark:bg-emerald-900/20]="!!editForm.get('managerId')?.value" />
                     <i *ngIf="isSearchingManager"
                        class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                   </div>
@@ -438,7 +503,7 @@
               <div class="form-group">
                 <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.GSTIN' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
                 <input type="text" formControlName="gstin"
-                       placeholder="GST Number" maxlength="15"
+                       [placeholder]="'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.GSTIN_PLACEHOLDER' | translate" maxlength="15"
                        style="text-transform:uppercase" />
               </div>
               <div class="form-group">
@@ -473,13 +538,18 @@
       </div>
     </ng-container>
 
-    <!-- Metadata row: created / updated / slug -->
-    <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
-      <app-audit-trail label="COMMON.CREATED_BY" [actor]="branch?.creator" [date]="branch?.createdAt"></app-audit-trail>
-      <app-audit-trail label="COMMON.UPDATED_BY" [actor]="branch?.updater" [date]="branch?.updatedAt"></app-audit-trail>
-      <div *ngIf="branch?.slug">
-        <p class="field-label">{{ 'BRANCH_DETAIL.GENERAL.LABELS.SLUG' | translate }}</p>
-        <p class="field-value font-mono">{{ branch.slug }}</p>
+    <!-- Record Info. Used to also show the branch's internal URL-safe
+         "slug" — a system-generated identifier no bank-staff viewer has any
+         use for; removed entirely (see the identical fix on bank-general's
+         own metadata row). -->
+    <div *ngIf="!isEditing">
+      <h3 class="subsection-label flex items-center gap-2">
+        <i class="pi pi-history text-slate-400"></i>
+        {{ 'BRANCH_DETAIL.GENERAL.RECORD_INFO' | translate }}
+      </h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+        <app-audit-trail label="COMMON.CREATED_BY" [actor]="branch?.creator" [date]="branch?.createdAt"></app-audit-trail>
+        <app-audit-trail label="COMMON.UPDATED_BY" [actor]="branch?.updater" [date]="branch?.updatedAt"></app-audit-trail>
       </div>
     </div>
 

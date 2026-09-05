@@ -16,6 +16,7 @@ import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 
 // Global-template roles (bankId null) carrying the `hierarchy.platformIdentity`
 // matrix flag are genuine platform identities, not org-chart roles a tenant
@@ -37,6 +38,7 @@ export class RolesService {
     private readonly userRepo: Repository<UserEntity>,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly changeLogService: EntityChangeLogService,
   ) {}
 
   /** Fire-and-forget System Log capture — mirrors the identical helper
@@ -96,6 +98,7 @@ export class RolesService {
         'RolesService.create',
       );
     }
+    this.assertUniqueNavSequence(dto.permissions?.navigationOrder as any);
 
     const targetBankId = TenantScope.resolveBankScope(user, null);
     const sanitizedSlug = dto.slug.toUpperCase().trim();
@@ -125,7 +128,13 @@ export class RolesService {
       ...dto,
       role: sanitizedSlug,
       bankId: targetBankId,
-      isSystemRole: isPlatformOwner ? dto.isSystemRole || false : false,
+      // A bankId-null role IS the platform-delivered-template definition —
+      // findAll()'s "global template" branches now filter on isSystemRole
+      // too, so this can never be left to the caller: a bankId-null,
+      // isSystemRole:false row would silently vanish from every list (not
+      // the platform page, not any bank's) yet still exist. Bank-scoped
+      // creation (the normal case) is always isSystemRole:false, unchanged.
+      isSystemRole: targetBankId === null,
       createdBy: user.id,
     });
 
@@ -165,19 +174,27 @@ export class RolesService {
     // platform-native case (system role templates only) — it must NEVER
     // mean "every bank's roles too" (that was the previous unscoped-leak
     // behavior here).
+    //
+    // In every branch, a bankId-null row only ever counts as a "global
+    // template" when isSystemRole is also true — create() enforces this same
+    // invariant the other way (a bankId-null row can ONLY be created with
+    // isSystemRole:true). Without this, a handful of legacy bankId-null
+    // *custom* roles (created before that invariant existed) leaked into
+    // every bank's role list and onto the platform-wide page alike, even
+    // though neither one is a real platform-delivered template.
     if (isPlatformOwner) {
       if (bankId) {
         TenantScope.assertPlatformResourceGrant(user, bankId, 'roles');
         query.where(
-          `(role.bankId = :bankId OR (role.bankId IS NULL AND ${NOT_PLATFORM_IDENTITY_SQL}))`,
+          `(role.bankId = :bankId OR (role.bankId IS NULL AND role.isSystemRole = true AND ${NOT_PLATFORM_IDENTITY_SQL}))`,
           { bankId },
         );
       } else {
-        query.where('role.bankId IS NULL');
+        query.where('role.bankId IS NULL AND role.isSystemRole = true');
       }
     } else {
       query.where(
-        `(role.bankId = :bankId OR (role.bankId IS NULL AND ${NOT_PLATFORM_IDENTITY_SQL}))`,
+        `(role.bankId = :bankId OR (role.bankId IS NULL AND role.isSystemRole = true AND ${NOT_PLATFORM_IDENTITY_SQL}))`,
         { bankId: user.bankId },
       );
     }
@@ -303,13 +320,16 @@ export class RolesService {
         `[CLONE-ON-WRITE] Bank ${user.bankId} customizing Global Role ${role.role}`,
       );
 
+      const mergedPermissions = this.mergePermissions(role.permissions, dto.permissions);
+      this.assertUniqueNavSequence(mergedPermissions?.navigationOrder);
+
       const customRole = this.roleRepo.create({
         role: finalSlug,
         name: dto.name || role.name,
         description: dto.description || role.description,
         bankId: user.bankId,
         isSystemRole: false,
-        permissions: this.mergePermissions(role.permissions, dto.permissions),
+        permissions: mergedPermissions,
         createdBy: user.id,
         updatedBy: user.id,
       });
@@ -324,6 +344,21 @@ export class RolesService {
       // Releases the lock on the ORIGINAL template id (what the frontend
       // actually locked) — the clone gets its own id and was never locked.
       await this.recordLockService.release('roles', id, user);
+
+      // Logged against the NEW row's id, not the original template's — the
+      // clone is what actually changed (see this branch's own "THE MAGIC"
+      // comment above). name/description only; the permissions matrix isn't
+      // tracked field-by-field here (see EntityChangeLogService's own
+      // diffing gotcha on object-shaped fields).
+      await this.changeLogService.record({
+        resource: 'role',
+        entityId: savedCustomRole.id,
+        before: { name: role.name, description: role.description },
+        after: { name: savedCustomRole.name, description: savedCustomRole.description },
+        trackedFields: ['name', 'description'],
+        bankId: user.bankId ?? null,
+        userId: user.id,
+      });
 
       return savedCustomRole;
     }
@@ -352,12 +387,21 @@ export class RolesService {
     // every other resource. A plain Object.assign here would replace role.permissions
     // wholesale with whatever the caller sent.
     const { permissions: incomingPermissions, ...restDto } = dto;
+    // name/description only — the permissions matrix isn't tracked
+    // field-by-field (see EntityChangeLogService's own diffing gotcha on
+    // object-shaped fields; a whole-matrix "before/after" would just render
+    // as an opaque, unreadable blob).
+    const trackedFields = Object.keys(restDto).filter((f) => (restDto as any)[f] !== undefined);
+    const beforeSnapshot: Record<string, unknown> = {};
+    for (const field of trackedFields) beforeSnapshot[field] = (role as any)[field];
+
     Object.assign(role, restDto);
     if (incomingPermissions) {
       role.permissions = this.mergePermissions(
         role.permissions,
         incomingPermissions,
       );
+      this.assertUniqueNavSequence(role.permissions?.navigationOrder);
     }
     role.updatedBy = user.id;
     // The `updater` relation object loaded above still points at whoever
@@ -370,6 +414,19 @@ export class RolesService {
     const saved = await this.roleRepo.save(role);
     saved.updater = user;
     await this.recordLockService.release('roles', id, user);
+
+    if (trackedFields.length > 0) {
+      await this.changeLogService.record({
+        resource: 'role',
+        entityId: id,
+        before: beforeSnapshot,
+        after: restDto,
+        trackedFields,
+        bankId: role.bankId,
+        userId: user.id,
+      });
+    }
+
     return saved;
   }
 
@@ -443,6 +500,40 @@ export class RolesService {
       };
     }
     return merged;
+  }
+
+  /**
+   * Rejects a `permissions.navigationOrder` map (one sidebar sequence number
+   * per NAVIGATION_RESOURCES key — see role.model.ts on the frontend) that
+   * assigns the same number to two different items. The sidebar now sorts
+   * purely by this one flat number across the ENTIRE menu, no per-section
+   * partitioning (main-layout.component.ts's buildMenu()), so a duplicate
+   * leaves the real order undefined. This is the authoritative half of the
+   * check — the frontend's uniqueNavSequenceValidator() (permission-matrix
+   * component) is only a live preview of this exact rule, not a separate
+   * one, so the two can never disagree about what counts as a collision.
+   * Called against the FINAL merged navigationOrder (post mergePermissions),
+   * not just whatever partial slice a caller happened to submit, since a
+   * partial update could otherwise collide with a value the base role
+   * already had.
+   */
+  private assertUniqueNavSequence(navigationOrder: any) {
+    if (!navigationOrder) return;
+    const byValue = new Map<number, string[]>();
+    for (const [key, val] of Object.entries(navigationOrder)) {
+      if (typeof val !== 'number' || Number.isNaN(val)) continue;
+      const keys = byValue.get(val) ?? [];
+      keys.push(key);
+      byValue.set(val, keys);
+    }
+    const duplicates = [...byValue.entries()].filter(([, keys]) => keys.length > 1);
+    if (duplicates.length === 0) return;
+    const numbers = duplicates.map(([v]) => v).join(', ');
+    throw new CodedBadRequestException(
+      'ROLES.DUPLICATE_NAV_SEQUENCE',
+      `Sidebar sequence numbers must be unique. Duplicate number(s): ${numbers}.`,
+      { numbers },
+    );
   }
 
   /**
@@ -525,6 +616,10 @@ export class RolesService {
     const query = this.userRepo
       .createQueryBuilder('user')
       .leftJoin('user.role', 'role')
+      // Same role can be held by staff across many branches — branchId alone
+      // (already selected below) is a raw UUID no viewer of this list can
+      // place without opening each user individually.
+      .leftJoin('user.branch', 'branch')
       .select([
         'user.id',
         'user.firstName',
@@ -543,6 +638,8 @@ export class RolesService {
         'role.id',
         'role.name',
         'role.role',
+        'branch.id',
+        'branch.name',
       ])
       .where('user.roleId = :roleId', { roleId });
 
@@ -600,8 +697,30 @@ export class RolesService {
         'System roles cannot be deactivated. Please duplicate this role and modify the custom version instead.',
       );
     }
+    const wasActive = role.isActive;
     role.isActive = dto.isActive;
     role.updatedBy = user.id;
-    return await this.roleRepo.save(role);
+    const saved = await this.roleRepo.save(role);
+
+    await this.changeLogService.record({
+      resource: 'role',
+      entityId: id,
+      before: { isActive: wasActive },
+      after: { isActive: dto.isActive },
+      trackedFields: ['isActive'],
+      bankId: role.bankId,
+      userId: user.id,
+    });
+
+    return saved;
+  }
+
+  /** This role's own field-level edit/status-change history, most recent
+   * first — see EntityChangeLogEntity's own doc comment. */
+  async getChangeLog(
+    id: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('role', id, filters);
   }
 }

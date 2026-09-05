@@ -33,8 +33,10 @@ import { BankSubscriptionService } from './bank-subscription.service';
 import { BillingCycle } from './entities/bank-subscription.entity';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { UsersService } from '../users/users.service';
 import { UserRole } from '../access-control/enums/user-role.enum';
+import { RoleEntity } from '../access-control/entities/role.entity';
 
 // DTOs
 import { OnboardBankDto } from './dto/onboard-bank.dto';
@@ -120,11 +122,14 @@ export class BanksService {
     private readonly userRepo: Repository<UserEntity>,
     @InjectRepository(AccountProductEntity)
     private readonly accountProductRepo: Repository<AccountProductEntity>,
+    @InjectRepository(RoleEntity)
+    private readonly roleRepo: Repository<RoleEntity>,
     @InjectRepository(NumberRangeEntity)
     private readonly numberRangeRepo: Repository<NumberRangeEntity>,
     private readonly subscriptionService: BankSubscriptionService,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly changeLogService: EntityChangeLogService,
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
     @Inject(forwardRef(() => NumberRangeService))
@@ -328,6 +333,15 @@ export class BanksService {
             bankId: savedBank.id,
             branchId: null,
             roleType: UserRole.BANK_ADMIN,
+            // A bank's own admin must be pickable as "Reports To" for the
+            // branch managers they'll go on to onboard underneath them —
+            // isManager is a narrow eligibility flag for that picker only
+            // (see UserEntity.isManager's doc comment), separate from and
+            // unrelated to the role-level `hierarchy.managerTier` flag that
+            // already correctly gives BANK_ADMIN its L2 hierarchy level.
+            // Left false here, a fresh Bank Admin could never be selected
+            // as anyone's manager — a real, previously-unfixed gap.
+            isManager: true,
             preferences: { language: dto.adminUser.language ?? 'en' },
           },
           requester,
@@ -540,6 +554,81 @@ export class BanksService {
   }
 
   /**
+   * The bank's own "Manage Users" list is deliberately blocked for a
+   * platform-tier caller without an active SupportAccessGrant (see
+   * TenantScope.assertPlatformResourceGrant() and the Phase 1/2
+   * platform-access restriction this session already documents) — that's
+   * correct for a bank's live operational staff data. But it creates a real
+   * deadlock for the ONE user this app itself just provisioned during
+   * onboardTenant(): if that admin's welcome email never arrived, they can
+   * never log in, which means they can also never APPROVE the very
+   * SupportAccessGrant a Platform Owner would need just to look their own
+   * username/email back up (grants are approved bank-side — see
+   * SupportAccessService.assertBankDecider()).
+   *
+   * This closes that gap with the narrowest possible carve-out: identity
+   * only (name/email/username/staffId/createdAt/whether they've ever
+   * completed setup) for the EARLIEST-created BANK_ADMIN-role user at this
+   * bank — never the full staff list, never permissions, never other
+   * users — gated by a dedicated 'banks':'viewAdmin' matrix action (not
+   * 'users':'read', and not a support grant), so a custom platform role
+   * without this action still can't see it even though it can view the bank.
+   */
+  async getPrimaryAdmin(bankId: string) {
+    const admin = await this.userRepo.findOne({
+      where: { bankId, roleType: UserRole.BANK_ADMIN },
+      order: { createdAt: 'ASC' },
+      select: ['id', 'firstName', 'middleName', 'lastName', 'email', 'username', 'staffId', 'createdAt', 'initialPasswordSet', 'isActive'],
+    });
+    return { success: true, data: admin };
+  }
+
+  /**
+   * Re-sends that same primary admin's welcome/setup email — see
+   * getPrimaryAdmin()'s own doc comment for the exact deadlock this exists
+   * to break. Delegates to UsersService.resendWelcomeCredentials(), which
+   * is deliberately narrower than the general password-reset endpoint (no
+   * support-grant check) — this method is what independently establishes
+   * "this really is the bank's own admin" before calling it, via the same
+   * earliest-BANK_ADMIN lookup as getPrimaryAdmin().
+   */
+  async resendPrimaryAdminWelcome(bankId: string, requester: UserEntity) {
+    const admin = await this.userRepo.findOne({ where: { bankId, roleType: UserRole.BANK_ADMIN }, order: { createdAt: 'ASC' } });
+    if (!admin) {
+      throw new CodedNotFoundException('BANKS.NO_ADMIN_FOUND', 'No Bank Admin account exists for this bank.');
+    }
+    await this.usersService.resendWelcomeCredentials(admin.id, requester);
+    return { success: true, ...codedMessage('BANKS.ADMIN_WELCOME_RESENT', `Welcome email resent to ${admin.email || admin.username}.`, { identifier: admin.email || admin.username }) };
+  }
+
+  /**
+   * Resets that same primary admin's password — the companion action to
+   * resendPrimaryAdminWelcome() for an admin who DID complete initial setup
+   * (initialPasswordSet:true) but is now locked out/forgot their password,
+   * the same deadlock one step later. Delegates to
+   * UsersService.resetPasswordBypassingGrant() (no support-grant check),
+   * having independently established "this really is the bank's own admin"
+   * via the same earliest-BANK_ADMIN lookup as getPrimaryAdmin().
+   */
+  async resetPrimaryAdminPassword(bankId: string, requester: UserEntity) {
+    const admin = await this.userRepo.findOne({ where: { bankId, roleType: UserRole.BANK_ADMIN }, order: { createdAt: 'ASC' } });
+    if (!admin) {
+      throw new CodedNotFoundException('BANKS.NO_ADMIN_FOUND', 'No Bank Admin account exists for this bank.');
+    }
+    const { delivered, sentTo } = await this.usersService.resetPasswordBypassingGrant(admin.id, requester);
+    return {
+      success: true,
+      ...codedMessage(
+        delivered ? 'BANKS.ADMIN_PASSWORD_RESET_EMAILED' : 'BANKS.ADMIN_PASSWORD_RESET_UNCONFIRMED',
+        delivered
+          ? `A new temporary password was emailed to ${sentTo}.`
+          : `Password reset, but email delivery could not be confirmed — see System Logs.`,
+        { sentTo: sentTo ?? '' },
+      ),
+    };
+  }
+
+  /**
    * 📝 UPDATE: Profile modifications
    */
   async update(id: string, dto: UpdateBankDto, requester: UserEntity) {
@@ -600,6 +689,12 @@ export class BanksService {
         );
       }
 
+      // Snapshot only the fields actually submitted, before merge() overwrites
+      // them — feeds the change-history record below.
+      const trackedFields = Object.keys(dto).filter((f) => (dto as any)[f] !== undefined);
+      const beforeSnapshot: Record<string, unknown> = {};
+      for (const field of trackedFields) beforeSnapshot[field] = (bank as any)[field];
+
       const merged = this.bankRepo.merge(bank, {
         ...dto,
         updatedBy: requester.id,
@@ -619,6 +714,16 @@ export class BanksService {
       saved.updater = requester;
 
       await this.recordLockService.release('banks', id, requester);
+
+      await this.changeLogService.record({
+        resource: 'bank',
+        entityId: id,
+        before: beforeSnapshot,
+        after: dto as Record<string, unknown>,
+        trackedFields,
+        bankId: id,
+        userId: requester.id,
+      });
 
       return {
         success: true,
@@ -647,12 +752,23 @@ export class BanksService {
       // already-scoped controller route above.
       const result = await this.findOne(id, user);
       const bank = result.data;
+      const wasActive = bank.isActive;
 
       bank.isActive = isActive;
       bank.updatedBy = user.id;
       bank.updater = user; // keep the relation object in sync with the FK just above
 
       const saved = await this.bankRepo.save(bank);
+
+      await this.changeLogService.record({
+        resource: 'bank',
+        entityId: id,
+        before: { isActive: wasActive },
+        after: { isActive },
+        trackedFields: ['isActive'],
+        bankId: id,
+        userId: user.id,
+      });
 
       this.logger.log(
         `[STATUS_CHANGE]: Bank ${bank.slug} set to ${isActive} by ${user.email}`,
@@ -962,9 +1078,19 @@ export class BanksService {
         );
       }
 
-      const [branchCount, userCount] = await Promise.all([
+      // roleCount/accountProductCount close a real gap: UsersService.remove()
+      // is itself soft-delete, so userCount excludes soft-deleted rows — a
+      // bank whose only Bank Admin was later (soft-)deleted would show
+      // userCount === 0 here even though it can still have live bank-scoped
+      // RoleEntity/AccountProductEntity rows (neither is cleaned up when the
+      // creating user is removed). Without this, the bank could be marked
+      // deleted while active custom roles and account products still point
+      // at a bankId nothing resolves anymore.
+      const [branchCount, userCount, roleCount, accountProductCount] = await Promise.all([
         this.branchRepo.count({ where: { bankId: bank.id } }),
         this.userRepo.count({ where: { bankId: bank.id } }),
+        this.roleRepo.count({ where: { bankId: bank.id } }),
+        this.accountProductRepo.count({ where: { bankId: bank.id } }),
       ]);
 
       if (branchCount > 0) {
@@ -979,6 +1105,20 @@ export class BanksService {
           'BANKS.HAS_USERS',
           `Cannot delete '${bank.name}': ${userCount} user${userCount === 1 ? '' : 's'} ${userCount === 1 ? 'is' : 'are'} still assigned to this institution. Remove them first.`,
           { name: bank.name, count: userCount },
+        );
+      }
+      if (roleCount > 0) {
+        throw new CodedConflictException(
+          'BANKS.HAS_ROLES',
+          `Cannot delete '${bank.name}': ${roleCount} custom role${roleCount === 1 ? '' : 's'} still exist under this institution. Remove ${roleCount === 1 ? 'it' : 'them'} first.`,
+          { name: bank.name, count: roleCount },
+        );
+      }
+      if (accountProductCount > 0) {
+        throw new CodedConflictException(
+          'BANKS.HAS_ACCOUNT_PRODUCTS',
+          `Cannot delete '${bank.name}': ${accountProductCount} account product${accountProductCount === 1 ? '' : 's'} still exist under this institution. Remove ${accountProductCount === 1 ? 'it' : 'them'} first.`,
+          { name: bank.name, count: accountProductCount },
         );
       }
 
@@ -1018,5 +1158,14 @@ export class BanksService {
       this.logger.error(`[BANK_DELETE_ERROR]: ${getErrorMessage(error)}`);
       throw new CodedInternalServerErrorException('BANKS.DELETE_FAILED', 'Failed to delete bank.');
     }
+  }
+
+  /** This bank's own field-level edit/status-change history, most recent
+   * first — see EntityChangeLogEntity's own doc comment. */
+  async getChangeLog(
+    id: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('bank', id, filters);
   }
 }

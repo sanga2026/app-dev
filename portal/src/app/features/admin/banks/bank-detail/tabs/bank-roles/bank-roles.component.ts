@@ -156,7 +156,13 @@ export class BankRolesComponent implements OnInit, OnDestroy {
           this.roleState.offset += newData.length;
           this.roleState.hasMore = res.meta ? res.meta.hasMore : newData.length === this.roleState.limit;
           this.roleState.total = res.meta ? res.meta.total : this.roleState.data.length;
-        }
+        },
+        // Platform-scoped viewer with no active support-access grant for
+        // this bank — see the identical note in bank-users.component.ts.
+        error: (err) => {
+          this.roleState.hasMore = false;
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') });
+        },
       });
   }
 

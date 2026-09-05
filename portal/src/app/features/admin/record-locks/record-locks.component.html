@@ -49,7 +49,13 @@
           <tr *ngFor="let lock of locks">
             <td>
               <p class="detail-value">{{ resourceLabel(lock.resource) }}</p>
-              <p class="text-[10px] text-slate-400 font-mono truncate max-w-[180px]" [title]="lock.entityId">{{ lock.entityId }}</p>
+              <!-- entityDisplayName is whatever the editing page itself sent
+                   when it acquired the lock (an account number, a bank name,
+                   etc.) — never the raw entityId UUID, which told an admin
+                   viewing this page nothing they could act on. Older locks
+                   acquired before this field existed just show the resource
+                   label alone rather than falling back to the id. -->
+              <p *ngIf="lock.entityDisplayName" class="text-[11px] text-slate-400 truncate max-w-[180px]">{{ lock.entityDisplayName }}</p>
             </td>
             <td>
               <p class="text-sm text-slate-700 dark:text-slate-300">{{ lock.lockedByName }}</p>
@@ -58,7 +64,7 @@
               {{ lock.lockedAt | date:'MMM dd, h:mm a' }}
             </td>
             <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-              {{ timeAgo(lock.lastHeartbeatAt) }}
+              {{ lock.lastHeartbeatAt | timeAgo }}
             </td>
             <td class="whitespace-nowrap">
               <span class="badge text-[10px]" [class.badge-green]="!lock.isStale" [class.badge-amber]="lock.isStale">

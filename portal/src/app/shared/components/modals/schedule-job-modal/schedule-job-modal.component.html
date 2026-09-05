@@ -1,4 +1,15 @@
 <app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving">
+  <!-- Pinned between the fixed header and the scrollable body — see
+       modal-shell's own comment on why this can't live in the default
+       (scrollable) content slot below. -->
+  <div *ngIf="visible && error" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ error }}</p>
+    <button type="button" (click)="error = null" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+
   <ng-container *ngIf="visible">
 
     <div class="flex items-center gap-3 mb-1">
@@ -14,14 +25,6 @@
     <p class="text-sm text-slate-500 dark:text-slate-400 mt-3 mb-4">
       {{ 'SCHEDULE_JOB_MODAL.SUBTITLE' | translate }}
     </p>
-
-    <div *ngIf="error" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
-      <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
-      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ error }}</p>
-      <button type="button" (click)="error = null" class="text-red-400 hover:text-red-600 shrink-0">
-        <i class="pi pi-times text-xs"></i>
-      </button>
-    </div>
 
     <div class="space-y-4">
       <!-- Bank scope — the one parameter whose editability depends on tier.

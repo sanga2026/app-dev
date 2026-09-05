@@ -18,6 +18,7 @@ import {
 } from '../accounting/entities/account.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
+import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import {
@@ -33,6 +34,7 @@ import {
 } from './interest-simulation.util';
 import { AccrualTimingMode } from '../../common/utils/accrual-period.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 
 // Which AccountType values belong to LOAN vs DEPOSIT
 const LOAN_TYPES: AccountType[] = [
@@ -65,8 +67,11 @@ export class AccountProductsService {
     private readonly accountRepo: Repository<AccountEntity>,
     @InjectRepository(BankEntity)
     private readonly bankRepo: Repository<BankEntity>,
+    @InjectRepository(LoanApplicationEntity)
+    private readonly loanRepo: Repository<LoanApplicationEntity>,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly changeLogService: EntityChangeLogService,
   ) {}
 
   /** Fire-and-forget System Log capture for high-risk rejections — mirrors the
@@ -91,16 +96,56 @@ export class AccountProductsService {
       .catch(() => {});
   }
 
-  /** Refuse to delete a product that at least one open account was created against. */
+  /** Refuse to delete a product that at least one open account was created
+   * against, that at least one loan (PENDING/APPROVED/DISBURSED — same
+   * "created against", no status filter, mirroring the account check above)
+   * was created against, or that another product still targets via
+   * targetSavingsProductId/targetShareProductId.
+   *
+   * The loan check mirrors BankProductService.deleteProduct()'s identical
+   * guard on the legacy catalog — LoanApplicationEntity.productId has no DB
+   * FK (see that entity's own comment: avoids a circular module import),
+   * so without this a LOAN-category product could be deleted out from
+   * under live loans, silently breaking resolveLoanProduct() for every
+   * accrual/fee/target-crediting computation on them.
+   *
+   * The target-product check guards the newer targetSavingsProductId/
+   * targetShareProductId self-reference (also FK-less, same reasoning): a
+   * SAVINGS/SHARE product with zero accounts opened yet could otherwise be
+   * deleted while a LOAN product still requires it, permanently breaking
+   * that loan's disbursement (MakerCheckerService.disburseRequest() would
+   * find no matching wallet and surface a confusing "customer has no
+   * wallet" error with no trail back to the real cause). */
   private async assertNotInUse(product: AccountProductEntity) {
-    const inUse = await this.accountRepo.count({
-      where: { productId: product.id },
-    });
-    if (inUse > 0) {
+    const [accountsInUse, loansInUse, targetedByCount] = await Promise.all([
+      this.accountRepo.count({ where: { productId: product.id } }),
+      this.loanRepo.count({ where: { productId: product.id } }),
+      this.repo.count({
+        where: [
+          { targetSavingsProductId: product.id },
+          { targetShareProductId: product.id },
+        ],
+      }),
+    ]);
+    if (accountsInUse > 0) {
       throw new CodedConflictException(
         'ACCOUNT_PRODUCTS.IN_USE',
-        `Cannot delete '${product.productName}': ${inUse} account${inUse === 1 ? ' is' : 's are'} still open against this product.`,
-        { productName: product.productName, count: inUse },
+        `Cannot delete '${product.productName}': ${accountsInUse} account${accountsInUse === 1 ? ' is' : 's are'} still open against this product.`,
+        { productName: product.productName, count: accountsInUse },
+      );
+    }
+    if (loansInUse > 0) {
+      throw new CodedConflictException(
+        'ACCOUNT_PRODUCTS.LOANS_IN_USE',
+        `Cannot delete '${product.productName}': ${loansInUse} loan${loansInUse === 1 ? ' was' : 's were'} created against this product.`,
+        { productName: product.productName, count: loansInUse },
+      );
+    }
+    if (targetedByCount > 0) {
+      throw new CodedConflictException(
+        'ACCOUNT_PRODUCTS.TARGETED_BY_LOAN_PRODUCT',
+        `Cannot delete '${product.productName}': ${targetedByCount} other product${targetedByCount === 1 ? '' : 's'} still target it for interest/share crediting. Update those products first.`,
+        { productName: product.productName, count: targetedByCount },
       );
     }
   }
@@ -141,6 +186,112 @@ export class AccountProductsService {
     return LOAN_TYPES.includes(accountType)
       ? ProductCategory.LOAN
       : ProductCategory.DEPOSIT;
+  }
+
+  /**
+   * Deploy-order guardrail: a bank must configure at least one active
+   * SAVINGS product before it can create a SHARE product, and at least one
+   * active SAVINGS AND SHARE product before creating anything else (LOAN or
+   * any other DEPOSIT-family type) — mirrors BanksService.getDeployChecklist()'s
+   * own savingsCount/shareCount definitions exactly (same accountType
+   * filters, same own-bank-only scope excluding platform templates) so the
+   * two can never disagree about what "a savings/share product" means.
+   * Deliberately keyed off accountType, NOT productCategory — SHARE derives
+   * to ProductCategory.DEPOSIT today (deriveCategory() only distinguishes
+   * LOAN_TYPES), so a productCategory-based check would never actually catch
+   * "creating SHARE with zero SAVINGS products". Only called for a real
+   * bank (bankId truthy) — a platform-level template has no "this bank's
+   * readiness" concept, same exclusion getDeployChecklist() already makes.
+   */
+  private async assertProductOrder(bankId: string, accountType: AccountType) {
+    if (accountType === AccountType.SAVINGS) return; // first in the order, no prerequisite
+
+    const savingsCount = await this.repo.count({
+      where: { bankId, isActive: true, accountType: AccountType.SAVINGS },
+    });
+
+    if (accountType === AccountType.SHARE) {
+      if (savingsCount === 0) {
+        throw new CodedBadRequestException(
+          'ACCOUNT_PRODUCTS.SHARE_REQUIRES_SAVINGS',
+          'Create at least one active Savings product for this bank before creating a Share product.',
+        );
+      }
+      return;
+    }
+
+    // Everything else (LOAN and any other DEPOSIT-family type) needs both.
+    const shareCount = await this.repo.count({
+      where: { bankId, isActive: true, accountType: AccountType.SHARE },
+    });
+    if (savingsCount === 0 || shareCount === 0) {
+      throw new CodedBadRequestException(
+        'ACCOUNT_PRODUCTS.PRODUCT_ORDER_VIOLATION',
+        'Create at least one active Savings product and one active Share product for this bank before creating this product.',
+        {
+          missingSavings: savingsCount === 0 ? 'true' : 'false',
+          missingShare: shareCount === 0 ? 'true' : 'false',
+        },
+      );
+    }
+  }
+
+  /**
+   * LOAN-category products must link a specific SAVINGS product to credit
+   * net disbursement proceeds against — enforced here (create only, never
+   * update — see UpdateAccountProductDto's own comment) so a pre-existing
+   * loan product is never retroactively invalidated by an unrelated field
+   * edit. targetShareProductId stays optional even for LOAN — omitting it
+   * means "this product never credits a Share Account", not an error (see
+   * MakerCheckerService.disburseRequest()'s branching). Both references, when
+   * present, are validated the same way via assertValidTargetProduct(): must
+   * be an ACTIVE product of the matching accountType, owned by THIS bank
+   * specifically (never a platform template, never another bank's product).
+   */
+  private async assertTargetProducts(
+    bankId: string,
+    productCategory: ProductCategory,
+    dto: { targetSavingsProductId?: string | null; targetShareProductId?: string | null },
+  ) {
+    if (productCategory === ProductCategory.LOAN && !dto.targetSavingsProductId) {
+      throw new CodedBadRequestException(
+        'ACCOUNT_PRODUCTS.TARGET_SAVINGS_REQUIRED',
+        'Select which Savings product this loan product credits its disbursed proceeds against.',
+      );
+    }
+    if (dto.targetSavingsProductId) {
+      await this.assertValidTargetProduct(
+        bankId,
+        dto.targetSavingsProductId,
+        AccountType.SAVINGS,
+        'ACCOUNT_PRODUCTS.INVALID_TARGET_SAVINGS_PRODUCT',
+      );
+    }
+    if (dto.targetShareProductId) {
+      await this.assertValidTargetProduct(
+        bankId,
+        dto.targetShareProductId,
+        AccountType.SHARE,
+        'ACCOUNT_PRODUCTS.INVALID_TARGET_SHARE_PRODUCT',
+      );
+    }
+  }
+
+  private async assertValidTargetProduct(
+    bankId: string,
+    productId: string,
+    expectedType: AccountType,
+    code: string,
+  ) {
+    const target = await this.repo.findOne({
+      where: { id: productId, bankId, accountType: expectedType, isActive: true },
+    });
+    if (!target) {
+      throw new CodedBadRequestException(
+        code,
+        `Selected ${expectedType === AccountType.SAVINGS ? 'Savings' : 'Share'} product is not a valid, active product for this bank.`,
+      );
+    }
   }
 
   // A deposit product can legitimately sit at "no rate configured yet"
@@ -368,6 +519,9 @@ export class AccountProductsService {
           'ACCOUNT_PRODUCTS.BANK_DISABLED',
           'Cannot create a product for a disabled bank.',
         );
+      // Deploy-order guardrail: Savings -> Share -> Loan/other. See
+      // assertProductOrder()'s own doc comment.
+      await this.assertProductOrder(bankId, dto.accountType);
     }
 
     const productCode = await this.generateProductCode(
@@ -376,6 +530,11 @@ export class AccountProductsService {
       dto.accountSubtype,
     );
     const productCategory = this.deriveCategory(dto.accountType);
+    if (bankId) {
+      // LOAN-category products must link a target Savings product (Share
+      // optional) — see assertTargetProducts()'s own doc comment.
+      await this.assertTargetProducts(bankId, productCategory, dto);
+    }
     const { bankId: _ignored, ...rest } = dto;
 
     const product = this.repo.create({
@@ -396,7 +555,27 @@ export class AccountProductsService {
     });
     this.assertValidInterestRate(product);
 
-    const saved = await this.repo.save(product);
+    // generateProductCode() is a plain read-then-generate with no locking —
+    // two concurrent creates for the same bank+base code (or, worse, two
+    // concurrent PLATFORM-template creates, where UQ_PRODUCT_CODE's
+    // (bankId, productCode) pair doesn't even protect against a NULL-bankId
+    // collision under Postgres's NULL-inequality semantics) could both pass
+    // that check and then race here. Defense-in-depth, same pattern as
+    // AccountsService.remove()'s 23503 catch: turn the raw DB violation into
+    // a clean, retryable message instead of an opaque 500.
+    let saved: AccountProductEntity;
+    try {
+      saved = await this.repo.save(product);
+    } catch (error: any) {
+      if (error?.code === '23505') {
+        throw new CodedConflictException(
+          'ACCOUNT_PRODUCTS.CODE_COLLISION',
+          `Product code '${productCode}' was just taken by a concurrent request. Please try again.`,
+          { productCode },
+        );
+      }
+      throw error;
+    }
     this.logger.log(
       `[PRODUCT_CREATED] ${saved.productCode} (${saved.accountType}) for bank=${bankId ?? 'PLATFORM'} by ${user.email}`,
     );
@@ -421,10 +600,35 @@ export class AccountProductsService {
     );
     // productCode and accountType are immutable after creation
     const { accountType: _type, ...updateFields } = dto as any;
+    // A bad savings/share reference must never be writable via edit either —
+    // but NOT re-enforcing "mandatory for LOAN" here (see assertTargetProducts'
+    // own comment) is what keeps a pre-existing loan product (targetSavingsProductId
+    // still null) editable without being forced to backfill it.
+    if (dto.targetSavingsProductId) {
+      await this.assertValidTargetProduct(bankId, dto.targetSavingsProductId, AccountType.SAVINGS, 'ACCOUNT_PRODUCTS.INVALID_TARGET_SAVINGS_PRODUCT');
+    }
+    if (dto.targetShareProductId) {
+      await this.assertValidTargetProduct(bankId, dto.targetShareProductId, AccountType.SHARE, 'ACCOUNT_PRODUCTS.INVALID_TARGET_SHARE_PRODUCT');
+    }
+    const trackedFields = Object.keys(updateFields).filter((f) => (updateFields as any)[f] !== undefined);
+    const beforeSnapshot: Record<string, unknown> = {};
+    for (const field of trackedFields) beforeSnapshot[field] = (product as any)[field];
+
     Object.assign(product, { ...updateFields, updatedBy: user.id });
     this.assertValidInterestRate(product);
     const saved = await this.repo.save(product);
     await this.recordLockService.release('account-products', id, user);
+
+    await this.changeLogService.record({
+      resource: 'account-product',
+      entityId: id,
+      before: beforeSnapshot,
+      after: updateFields,
+      trackedFields,
+      bankId,
+      userId: user.id,
+    });
+
     return saved;
   }
 
@@ -436,9 +640,22 @@ export class AccountProductsService {
   ): Promise<AccountProductEntity> {
     this.assertScope(user, bankId);
     const product = await this.findOne(bankId, id);
+    const wasActive = product.isActive;
     product.isActive = isActive;
     product.updatedBy = user.id;
-    return this.repo.save(product);
+    const saved = await this.repo.save(product);
+
+    await this.changeLogService.record({
+      resource: 'account-product',
+      entityId: id,
+      before: { isActive: wasActive },
+      after: { isActive },
+      trackedFields: ['isActive'],
+      bankId,
+      userId: user.id,
+    });
+
+    return saved;
   }
 
   async updateGlobal(
@@ -454,6 +671,21 @@ export class AccountProductsService {
       product.productName,
     );
     const { accountType: _type, ...updateFields } = dto as any;
+    // Only validate when this product actually belongs to a real bank — a
+    // platform template (bankId null) stays bank-agnostic by design, so
+    // there's no "this bank's own products" scope to validate against.
+    if (product.bankId) {
+      if (dto.targetSavingsProductId) {
+        await this.assertValidTargetProduct(product.bankId, dto.targetSavingsProductId, AccountType.SAVINGS, 'ACCOUNT_PRODUCTS.INVALID_TARGET_SAVINGS_PRODUCT');
+      }
+      if (dto.targetShareProductId) {
+        await this.assertValidTargetProduct(product.bankId, dto.targetShareProductId, AccountType.SHARE, 'ACCOUNT_PRODUCTS.INVALID_TARGET_SHARE_PRODUCT');
+      }
+    }
+    const trackedFields = Object.keys(updateFields).filter((f) => (updateFields as any)[f] !== undefined);
+    const beforeSnapshot: Record<string, unknown> = {};
+    for (const field of trackedFields) beforeSnapshot[field] = (product as any)[field];
+
     Object.assign(product, { ...updateFields, updatedBy: user.id });
     this.assertValidInterestRate(product);
     // findOneGlobal() above now loads the `updater` relation; left attached,
@@ -463,6 +695,17 @@ export class AccountProductsService {
     delete (product as any).updater;
     const saved = await this.repo.save(product);
     await this.recordLockService.release('account-products', id, user);
+
+    await this.changeLogService.record({
+      resource: 'account-product',
+      entityId: id,
+      before: beforeSnapshot,
+      after: updateFields,
+      trackedFields,
+      bankId: product.bankId,
+      userId: user.id,
+    });
+
     return saved;
   }
 
@@ -472,10 +715,23 @@ export class AccountProductsService {
     user: UserEntity,
   ): Promise<AccountProductEntity> {
     const product = await this.findOneGlobal(id, user);
+    const wasActive = product.isActive;
     product.isActive = isActive;
     product.updatedBy = user.id;
     delete (product as any).updater;
-    return this.repo.save(product);
+    const saved = await this.repo.save(product);
+
+    await this.changeLogService.record({
+      resource: 'account-product',
+      entityId: id,
+      before: { isActive: wasActive },
+      after: { isActive },
+      trackedFields: ['isActive'],
+      bankId: product.bankId,
+      userId: user.id,
+    });
+
+    return saved;
   }
 
   // ── DELETE ────────────────────────────────────────────────────────────
@@ -527,6 +783,7 @@ export class AccountProductsService {
         processingFeeValue: dto.processingFeeValue ?? null,
         shareCreditType: dto.shareCreditType ?? null,
         shareCreditValue: dto.shareCreditValue ?? null,
+        interestCalculationMethod: dto.interestCalculationMethod,
       });
     }
 
@@ -538,6 +795,18 @@ export class AccountProductsService {
       accrualTimingMode,
       tenureMonths: dto.tenureMonths ?? null,
       seniorCitizenExtraRatePercent: dto.seniorCitizenExtraRatePercent ?? null,
+      interestCalculationMethod: dto.interestCalculationMethod,
     });
+  }
+
+  /** This product's own field-level edit/status-change history, most recent
+   * first — see EntityChangeLogEntity's own doc comment. Same for bank-scoped
+   * and platform-level (bankId null) products — resource+entityId alone
+   * identify the row. */
+  async getChangeLog(
+    id: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('account-product', id, filters);
   }
 }

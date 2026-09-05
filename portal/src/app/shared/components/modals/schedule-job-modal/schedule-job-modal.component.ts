@@ -74,7 +74,7 @@ export class ScheduleJobModalComponent implements OnChanges {
   @Input() visible = false;
   @Output() visibleChange = new EventEmitter<boolean>();
 
-  @Input() jobKey!: 'interest-crediting' | 'deposit-renewal' | 'billing-reminder';
+  @Input() jobKey!: 'interest-crediting' | 'deposit-renewal' | 'billing-reminder' | 'loan-reminder';
   @Input() jobTitle = '';
   @Input() jobIcon = 'pi-clock';
   @Input() jobIconGradient = 'from-slate-500 to-slate-600';
@@ -201,12 +201,15 @@ export class ScheduleJobModalComponent implements OnChanges {
     this.loadCurrentSchedule();
   }
 
-  /** billing-reminder's schedule endpoints live on BanksController
-   * (/banks/...), not AccountsGlobalController (/accounts/...) like the
-   * other two jobs — and never take a /bank/:id suffix, since it has no
-   * bank-scoped variant at all. */
+  /** billing-reminder/loan-reminder's schedule endpoints each live on their
+   * own flat controller (/banks/billing-reminder-schedule,
+   * /loan-reminders/schedule) rather than AccountsGlobalController
+   * (/accounts/...) like the other two jobs — and never take a /bank/:id
+   * suffix, since neither has a bank-scoped variant at all (see
+   * LoanReminderService's class comment for why). */
   private get scheduleUrl(): string {
     if (this.jobKey === 'billing-reminder') return '/banks/billing-reminder-schedule';
+    if (this.jobKey === 'loan-reminder') return '/loan-reminders/schedule';
     return this.effectiveBankId
       ? `/accounts/${this.jobKey}-schedule/bank/${this.effectiveBankId}`
       : `/accounts/${this.jobKey}-schedule`;
@@ -217,6 +220,7 @@ export class ScheduleJobModalComponent implements OnChanges {
     this.includeDeposits = true; this.includeLoans = true; this.notifyOnCredit = false;
     this.notifyOnRenewal = true;
     if (this.jobKey === 'billing-reminder') { this.hour = 0; this.frequency = 'HOURLY'; }
+    if (this.jobKey === 'loan-reminder') { this.hour = 9; this.frequency = 'DAILY'; }
   }
 
   private loadCurrentSchedule() {

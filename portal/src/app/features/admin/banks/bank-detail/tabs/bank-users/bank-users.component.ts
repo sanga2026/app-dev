@@ -140,12 +140,23 @@ export class BankUsersComponent implements OnInit, OnDestroy {
 
     this.http.get<any>(`/banks/${this.bankId}/users`, { params })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.userState.isLoading = false; this.cdr.detectChanges(); }))
-      .subscribe((res) => {
-        const newData = res.data || res || [];
-        this.userState.data = [...this.userState.data, ...newData];
-        this.userState.offset += this.userState.limit;
-        this.userState.hasMore = newData.length === this.userState.limit;
-        this.userState.total = res.meta ? res.meta.total : this.userState.data.length;
+      .subscribe({
+        next: (res) => {
+          const newData = res.data || res || [];
+          this.userState.data = [...this.userState.data, ...newData];
+          this.userState.offset += this.userState.limit;
+          this.userState.hasMore = newData.length === this.userState.limit;
+          this.userState.total = res.meta ? res.meta.total : this.userState.data.length;
+        },
+        // A platform-scoped viewer with no active support-access grant for
+        // this bank gets a 403 here (TenantScope.assertPlatformResourceGrant
+        // on the backend) — this used to be pre-empted by hiding the tab
+        // entirely; now the tab shows per the permission matrix and this is
+        // the actual "you need to request access" signal.
+        error: (err) => {
+          this.userState.hasMore = false;
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BANK_DETAIL.TOASTS.SYNC_FAILED') });
+        },
       });
   }
 

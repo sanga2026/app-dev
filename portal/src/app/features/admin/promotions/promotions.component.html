@@ -98,7 +98,7 @@
           <i class="pi pi-tag text-primary-600 dark:text-primary-400"></i>
         </div>
         <div>
-          <h3 class="font-semibold text-slate-900 dark:text-white text-base">{{ (editing ? 'PROMOTIONS.EDIT_TITLE' : 'PROMOTIONS.ADD_TITLE') | translate }}</h3>
+          <h3 class="modal-title">{{ (editing ? 'PROMOTIONS.EDIT_TITLE' : 'PROMOTIONS.ADD_TITLE') | translate }}</h3>
           <p class="text-xs text-slate-400">{{ editing ? (editing.code + ' · ' + editing.name) : ('PROMOTIONS.ADD_SUBTITLE' | translate) }}</p>
         </div>
       </div>
@@ -201,6 +201,7 @@
   [isProcessing]="isToggling()"
   [title]="(pendingToggle?.isActive ? 'PROMOTIONS.DISABLE_TITLE' : 'PROMOTIONS.ENABLE_TITLE') | translate"
   [confirmText]="(pendingToggle?.isActive ? 'PROMOTIONS.DISABLE_CONFIRM' : 'PROMOTIONS.ENABLE_CONFIRM') | translate"
+  [confirmVariant]="pendingToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'COMMON.ACTIONS.SAVING' | translate"
   (confirm)="confirmToggleActive()">
   {{ (pendingToggle?.isActive ? 'PROMOTIONS.DISABLE_BODY' : 'PROMOTIONS.ENABLE_BODY') | translate:{ name: pendingToggle?.name } }}

@@ -18,6 +18,7 @@ import { CustomFieldsService } from '../../../../shared/services/custom-fields.s
 import { Country, State, Town, Village } from '../../../../shared/models/geography.model';
 import { CustomFieldDefinition } from '../../../../shared/models/custom-field.model';
 import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../../core/utils/form-scroll.util';
+import { notFutureDateValidator, todayIsoDate } from '../../../../core/utils/date-validators.util';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
 
 import { DialogModule }      from 'primeng/dialog';
@@ -98,6 +99,10 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   // ── Static dropdowns ──────────────────────────────────────────────────────
   public titles         = DROPDOWN_OPTIONS.TITLES;
   public countryCodes   = DROPDOWN_OPTIONS.COUNTRY_CODES;
+  // Bound to the Date of Birth input's [max] so the native picker itself
+  // can't even offer a future date — belt-and-suspenders alongside
+  // notFutureDateValidator() on the control.
+  public readonly maxDob = todayIsoDate();
 
   // ── Platform-managed (Reference Data) ────────────────────────────────────
   public genders: DropdownOption[] = [];
@@ -219,7 +224,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       middleName:       ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
       lastName:         ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
       guardianName:     ['', Validators.maxLength(150)],
-      dateOfBirth:      ['', Validators.required],
+      dateOfBirth:      ['', [Validators.required, notFutureDateValidator()]],
       gender:           ['', Validators.required],
       maritalStatus:    ['', Validators.required],
       marriageDate:     [''],
@@ -237,7 +242,10 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       countryCode:          ['', Validators.required],
       stateId:              [{ value: '', disabled: true }, Validators.required],
       townId:               [{ value: '', disabled: true }, Validators.required],
-      villageId:            [{ value: '', disabled: true }, Validators.required],
+      // Optional — a customer's postal address may resolve down only to the
+      // town/city level (no distinct village/locality on file), and forcing
+      // a selection here blocked exactly that common case.
+      villageId:            [{ value: '', disabled: true }],
       pinCode:              ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
 
       // Step 3 — KYC
@@ -248,11 +256,20 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       gstin:            ['', Validators.maxLength(15)],
       panNumber:        ['', [Validators.pattern(AppValidators.PAN_REGEX)]],
       fatcaCrsStatus:   ['PENDING'],
+      // Both checked by default — see CustomerEntity.autoCreateSavingsAccount/
+      // autoCreateShareAccount's own doc comment. Read only once, when KYC
+      // actually becomes VERIFIED (immediately here if no approver is
+      // configured, or later when one acts from My Tasks).
+      autoCreateSavingsAccount: [true],
+      autoCreateShareAccount:   [true],
     });
   }
 
   private resetForm() {
-    this.customerForm.reset({ customerCategory: 'PUBLIC', phoneCode: '+91', isNRI: false });
+    this.customerForm.reset({
+      customerCategory: 'PUBLIC', phoneCode: '+91', isNRI: false,
+      autoCreateSavingsAccount: true, autoCreateShareAccount: true,
+    });
     this.documents = [];
     ['stateId','townId','villageId'].forEach(f => {
       this.customerForm.get(f)?.disable();
@@ -268,7 +285,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   get stepFields(): string[][] {
     const fields = [
       ['title','firstName','lastName','dateOfBirth','gender','maritalStatus','customerCategory'],
-      ['phoneNumber','addressLine1','countryCode','stateId','townId','villageId','pinCode'],
+      ['phoneNumber','addressLine1','countryCode','stateId','townId','pinCode'],
       ['governmentIdType','governmentId'],
     ];
     if (this.hasCustomFields) {
@@ -338,6 +355,8 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GSTIN'), value: val.gstin || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.PAN'), value: val.panNumber || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.KYC_DOCS'), value: this.documents.length ? t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.KYC_DOCS_ATTACHED', { count: this.documents.length }) : t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.KYC_DOCS_NONE') },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.AUTO_SAVINGS'), value: yn(val.autoCreateSavingsAccount) },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.AUTO_SHARE'), value: yn(val.autoCreateShareAccount) },
         ],
       },
     ];
@@ -573,6 +592,8 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       gstin:            val.gstin?.toUpperCase().trim() || null,
       panNumber:        val.panNumber?.toUpperCase().trim() || null,
       fatcaCrsStatus:   val.fatcaCrsStatus || 'PENDING',
+      autoCreateSavingsAccount: !!val.autoCreateSavingsAccount,
+      autoCreateShareAccount:   !!val.autoCreateShareAccount,
       bankId:           this.bankId,
       branchId:         this.branchId,
       documents:        this.documents,
@@ -592,8 +613,17 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSubmitting = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (res: any) => {
-          this.msg.add({ severity: 'success', summary: this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED_TITLE'),
-            detail: customerNumber ? this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED_WITH_NUMBER', { number: customerNumber }) : this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED') });
+          let detail = customerNumber
+            ? this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED_WITH_NUMBER', { number: customerNumber })
+            : this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED');
+          // KYC auto-verified immediately (no approver configured for this
+          // branch) — the requested default accounts were opened right away
+          // rather than waiting for a manual "New Account" click.
+          const opened: string[] = res.accountsAutoOpened || [];
+          if (opened.length) {
+            detail += ' ' + this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ACCOUNTS_AUTO_OPENED', { types: opened.join(' & ') });
+          }
+          this.msg.add({ severity: 'success', summary: this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED_TITLE'), detail });
           this.onCustomerCreated.emit(res.data || res);
           this.closeModal();
         },

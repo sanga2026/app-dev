@@ -193,6 +193,7 @@ export class RecordLockService {
         // reclaiming it is a fresh acquisition, so lockedAt resets too.
         existing.lockedByUserId = user.id;
         existing.lockedByName = displayNameOf(user);
+        existing.entityDisplayName = displayName ?? null;
         existing.lockedAt = now;
         existing.lastHeartbeatAt = now;
         existing.bankId = effectiveBankId;
@@ -207,6 +208,7 @@ export class RecordLockService {
         branchId: effectiveBranchId,
         lockedByUserId: user.id,
         lockedByName: displayNameOf(user),
+        entityDisplayName: displayName ?? null,
         lockedAt: now,
         lastHeartbeatAt: now,
       });
@@ -274,6 +276,7 @@ export class RecordLockService {
       if (existing) {
         existing.lockedByUserId = user.id;
         existing.lockedByName = displayNameOf(user);
+        existing.entityDisplayName = displayName ?? existing.entityDisplayName;
         existing.lastHeartbeatAt = now;
         return repo.save(existing);
       }
@@ -291,6 +294,7 @@ export class RecordLockService {
         branchId: user.branchId ?? null,
         lockedByUserId: user.id,
         lockedByName: displayNameOf(user),
+        entityDisplayName: displayName ?? null,
         lockedAt: now,
         lastHeartbeatAt: now,
       });
@@ -382,6 +386,7 @@ export class RecordLockService {
         id: lock.id,
         resource: lock.resource,
         entityId: lock.entityId,
+        entityDisplayName: lock.entityDisplayName,
         lockedByUserId: lock.lockedByUserId,
         lockedByName: lock.lockedByName,
         lockedAt: lock.lockedAt,

@@ -1,31 +1,23 @@
-<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" [closeOnBackdrop]="false" [closeOnEscape]="false" size="lg" contentClass="!p-0">
+<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" [closeOnBackdrop]="false" [closeOnEscape]="false" size="lg"
+                 headerIcon="pi-user-plus"
+                 [headerTitle]="(modalContext === 'ADMIN' ? 'USER_ONBOARD_MODAL.HEADER_ADMIN' : 'USER_ONBOARD_MODAL.HEADER_STAFF') | translate"
+                 [headerSubtitle]="'USER_ONBOARD_MODAL.SUBTITLE' | translate"
+                 [showFooter]="true">
+  <!-- Pinned between the fixed header and the scrollable body — see
+       modal-shell's own comment. This form is tall enough that the toast
+       alone (still shown too) can go unnoticed by someone scrolled down to
+       the Create button at the bottom. -->
+  <div *ngIf="visible && serverError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ serverError }}</p>
+    <button type="button" (click)="serverError = null" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+
   <ng-container *ngIf="visible">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
 
-    <!-- Header -->
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800
-                flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30
-                    flex items-center justify-center border border-primary-100 dark:border-primary-800/50">
-          <i class="pi pi-user-plus text-primary-600 dark:text-primary-400 text-base"></i>
-        </div>
-        <div>
-          <h3 class="modal-title leading-none">
-            {{ (modalContext === 'ADMIN' ? 'USER_ONBOARD_MODAL.HEADER_ADMIN' : 'USER_ONBOARD_MODAL.HEADER_STAFF') | translate }}
-          </h3>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-            {{ 'USER_ONBOARD_MODAL.SUBTITLE' | translate }}
-          </p>
-        </div>
-      </div>
-      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeModal()"></app-button>
-    </div>
-
-    <!-- Body -->
-    <form [formGroup]="userForm" (ngSubmit)="submitUser()" autocomplete="off"
-          class="p-6 space-y-4 overflow-y-auto modal-scrollbar stagger"
-          style="max-height: calc(100vh - 200px)">
+    <form [formGroup]="userForm" (ngSubmit)="submitUser()" autocomplete="off" class="space-y-4 stagger">
 
       <!-- ── SCOPE SECTION (Bank + Branch) ─────────────────────────── -->
       <div class="rounded-2xl border border-slate-200 dark:border-slate-700
@@ -123,22 +115,22 @@
       <div class="grid grid-cols-3 gap-3 animate-fade-in-up">
         <div class="form-group">
           <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="firstName" placeholder="Rajesh" autocomplete="off" maxlength="100"
+          <input type="text" formControlName="firstName" [placeholder]="'USER_DETAIL.GENERAL.FIRST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
                  [class.border-red-400]="isInvalid('firstName')" />
           <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', 'First Name') }}
+            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', ('COMMON.FORM.FIRST_NAME' | translate)) }}
           </p>
         </div>
         <div class="form-group">
-          <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
-          <input type="text" formControlName="middleName" placeholder="Kumar" autocomplete="off" maxlength="100" />
+          <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <input type="text" formControlName="middleName" [placeholder]="'USER_DETAIL.GENERAL.MIDDLE_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100" />
         </div>
         <div class="form-group">
           <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="lastName" placeholder="Sharma" autocomplete="off" maxlength="100"
+          <input type="text" formControlName="lastName" [placeholder]="'USER_DETAIL.GENERAL.LAST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
                  [class.border-red-400]="isInvalid('lastName')" />
           <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', 'Last Name') }}
+            <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', ('COMMON.FORM.LAST_NAME' | translate)) }}
           </p>
         </div>
       </div>
@@ -213,7 +205,7 @@
                    [class.border-emerald-400]="!!resolvedRole"
                    [class.border-red-400]="isInvalid('roleId')"
                    [class.bg-emerald-50]="!!resolvedRole"
-                   [class.dark:bg-emerald-900\/20]="!!resolvedRole"
+                   [class.dark:bg-emerald-900/20]="!!resolvedRole"
                    [class.cursor-not-allowed]="isLoadingRoles"
                    [class.opacity-60]="isLoadingRoles" />
             <i *ngIf="isLoadingRoles"
@@ -272,7 +264,7 @@
         <label>
           {{ 'USER_ONBOARD_MODAL.REPORTS_TO_LABEL' | translate }}
           <span *ngIf="reportsToRequired" class="text-red-500">*</span>
-          <span *ngIf="!reportsToRequired" class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+          <span *ngIf="!reportsToRequired" class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
         </label>
         <div class="relative" #reportsToInputWrap>
           <div class="input-icon-wrap">
@@ -284,6 +276,7 @@
                    [(ngModel)]="reportsToQuery"
                    [ngModelOptions]="{ standalone: true }"
                    (ngModelChange)="onReportsToQueryChange($event)"
+                   (focus)="onReportsToFocus()"
                    [readonly]="reportsToSearchDisabled"
                    [placeholder]="reportsToSearchDisabled ? ('USER_ONBOARD_MODAL.REPORTS_TO_NEEDS_BANK' | translate) : ('USER_ONBOARD_MODAL.REPORTS_TO_PLACEHOLDER' | translate)"
                    autocomplete="off"
@@ -291,7 +284,7 @@
                    [class.border-emerald-400]="!!resolvedReportsTo"
                    [class.border-red-400]="reportsToInvalid"
                    [class.bg-emerald-50]="!!resolvedReportsTo"
-                   [class.dark:bg-emerald-900\/20]="!!resolvedReportsTo"
+                   [class.dark:bg-emerald-900/20]="!!resolvedReportsTo"
                    [class.cursor-not-allowed]="reportsToSearchDisabled"
                    [class.opacity-60]="reportsToSearchDisabled" />
             <i *ngIf="isSearchingReportsTo"
@@ -390,15 +383,11 @@
       </div>
 
     </form>
+  </ng-container>
 
-    <!-- Footer -->
-    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800
-                bg-slate-50/50 dark:bg-slate-800/30 flex justify-end gap-3">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="closeModal()"></app-button>
-      <app-button [label]="'USER_ONBOARD_MODAL.BUTTON_SUBMIT' | translate" icon="pi-check" variant="primary"
-                  [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitUser()"></app-button>
-    </div>
-
-  </div>
+  <ng-container modal-footer *ngIf="visible">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="closeModal()"></app-button>
+    <app-button [label]="'USER_ONBOARD_MODAL.BUTTON_SUBMIT' | translate" icon="pi-check" variant="primary" customClass="w-full sm:w-auto"
+                [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitUser()"></app-button>
   </ng-container>
 </app-modal-shell>

@@ -26,7 +26,23 @@ export const UPLOAD_HARD_CEILING_BYTES = 25 * 1024 * 1024; // 25 MB
 export const DEFAULT_MAX_UPLOAD_SIZE_MB = 10;
 
 export interface UploadedAttachment {
+  /**
+   * Where a browser can fetch this right now. Derived from `storageKey` at
+   * write time and kept on the record for backwards compatibility with the
+   * rows (and readers) that predate storageKey — but it is NOT the durable
+   * identifier. Anything resolving a document should prefer storageKey.
+   */
   url: string;
+  /**
+   * The durable, backend-neutral location ("customers/9f2c….png"). This is
+   * what survives a move to object storage: the same key addresses the same
+   * document whether it lives on local disk or in a bucket, so migrating is a
+   * file copy with no database rewrite. See StorageDriver's doc comment.
+   */
+  storageKey?: string;
+  /** Which backend actually wrote it, so reads can be routed per-record while
+   *  a migration is in progress rather than needing a big-bang cutover. */
+  storageDriver?: string;
   filename: string;
   mimeType: string;
   size: number;
@@ -123,9 +139,13 @@ export function toUploadedAttachment(
   subfolder: string,
   file: Express.Multer.File,
   uploadedBy: string,
+  storage?: { key: string; driver: string; url?: string },
 ): UploadedAttachment {
+  const key = storage?.key ?? `${subfolder}/${file.filename}`;
   return {
-    url: `/uploads/${subfolder}/${file.filename}`,
+    url: storage?.url ?? `/uploads/${key}`,
+    storageKey: key,
+    storageDriver: storage?.driver ?? 'local',
     filename: file.originalname,
     mimeType: file.mimetype,
     size: file.size,

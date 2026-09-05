@@ -495,6 +495,7 @@ export class AuthService {
         bankId: user.bankId,
         branchId: user.branchId,
         firstName: user.firstName,
+        middleName: user.middleName,
         lastName: user.lastName,
         phoneNumber: user.phoneNumber,
         roleType: user.roleType,

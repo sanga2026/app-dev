@@ -133,4 +133,30 @@ export class TransactionEntity extends BaseBankingEntity {
     },
   })
   principalComponent: number | null;
+
+  // ── Reversal (see AccountsService.reverseTransaction()'s own doc comment
+  // for the full design) — an append-only undo, never a delete/mutation of
+  // the original row: the original stays exactly as posted (reversed=true is
+  // just a flag), and the reversal itself is a brand-new opposite-direction
+  // transaction, so the ledger always shows both the mistake AND its
+  // correction, never erasing either.
+  @Column({ type: 'boolean', default: false })
+  reversed: boolean;
+
+  // Set ONLY on the reversal transaction itself, pointing back at the
+  // original it undoes — null on every ordinary transaction, including the
+  // original once it's been reversed (that one is marked via `reversed`
+  // above instead, not this column).
+  @Column({ type: 'uuid', nullable: true })
+  reversalOfTransactionId: string | null;
+
+  @ManyToOne(() => TransactionEntity, { nullable: true })
+  @JoinColumn({ name: 'reversalOfTransactionId' })
+  reversalOf: TransactionEntity | null;
+
+  // Mandatory free-text reason, captured only on the reversal transaction —
+  // required at the service layer (see reverseTransaction()) so a reversal
+  // always carries a human-readable "why", not just the fact that it happened.
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  reversalReason: string | null;
 }

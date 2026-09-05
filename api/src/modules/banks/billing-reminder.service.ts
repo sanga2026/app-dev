@@ -59,6 +59,9 @@ export interface BillingReminderScheduleState {
 export interface BillingReminderRunResult {
   subscriptionsChecked: number;
   remindersSent: number;
+  // `id` is a human-readable bank/branch name, never the raw database UUID —
+  // the System Jobs admin page shows this directly to a viewer with no way
+  // to look up what a UUID means.
   errors: { id: string; message: string }[];
 }
 
@@ -743,9 +746,10 @@ export class BillingReminderService implements OnModuleInit {
           // One bank's failure (e.g. a transient notify() issue) must never
           // block the sweep from processing every other bank.
           const message = getErrorMessage(error);
-          platformErrors.push({ id: sub.bankId, message });
+          const label = sub.bank?.name ?? sub.bankId;
+          platformErrors.push({ id: label, message });
           if (!bankErrors.has(sub.bankId)) bankErrors.set(sub.bankId, []);
-          bankErrors.get(sub.bankId)!.push({ id: sub.bankId, message });
+          bankErrors.get(sub.bankId)!.push({ id: label, message });
           this.logger.error(`[BILLING_REMINDER_ERROR] bank ${sub.bankId}: ${message}`);
         }
       }
@@ -831,9 +835,10 @@ export class BillingReminderService implements OnModuleInit {
           await runAsPlatform(this.dataSource, () => this.branchSubscriptionRepo.save(sub), sub.bankId);
         } catch (error) {
           const message = getErrorMessage(error);
-          platformErrors.push({ id: sub.branchId, message });
+          const label = sub.branch?.name ?? sub.branchId;
+          platformErrors.push({ id: label, message });
           if (!bankErrors.has(sub.bankId)) bankErrors.set(sub.bankId, []);
-          bankErrors.get(sub.bankId)!.push({ id: sub.branchId, message });
+          bankErrors.get(sub.bankId)!.push({ id: label, message });
           this.logger.error(
             `[BILLING_REMINDER_ERROR] branch ${sub.branchId}: ${message}`,
           );

@@ -14,6 +14,7 @@ import { RealtimeService } from '../../../core/services/realtime.service';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { CustomerSearchModalComponent } from '../quick-actions/customer-search-modal.component';
 import { QuickTransactionModalComponent, TxnType } from '../quick-actions/quick-transaction-modal.component';
+import { QuickTransferModalComponent } from '../quick-actions/quick-transfer-modal.component';
 import { CustomerOnboardModalComponent } from '../../../shared/components/modals/customer-onboard-modal/customer-onboard-modal.component';
 import { CustomerAccountsComponent } from '../../admin/banks/branch-detail/customer-detail/tabs/customer-accounts/customer-accounts.component';
 import { TxnFlowChartComponent } from '../../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
@@ -28,6 +29,7 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
   imports: [
     CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective,
     CustomerSearchModalComponent, QuickTransactionModalComponent,
+    QuickTransferModalComponent,
     CustomerOnboardModalComponent, TxnFlowChartComponent, DonutChartComponent, TrendAreaChartComponent,
     ChartExpandModalComponent, ButtonComponent,
   ],
@@ -57,6 +59,7 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
   pendingCount = 0;
 
   showSearch      = false;
+  showTransfer    = false;
   showTxnModal    = false;
   activeTxnType: TxnType = 'CREDIT';
   showNewCustomer = false;

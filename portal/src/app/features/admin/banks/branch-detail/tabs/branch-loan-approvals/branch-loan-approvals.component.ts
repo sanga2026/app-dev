@@ -11,11 +11,12 @@ import { RealtimeService } from '../../../../../../core/services/realtime.servic
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 
 @Component({
   selector: 'app-branch-loan-approvals',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, ButtonComponent, ModalShellComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, ButtonComponent, ModalShellComponent, SearchSelectComponent, ConfirmModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-loan-approvals.component.html',
 })
@@ -41,12 +42,26 @@ export class BranchLoanApprovalsComponent implements OnInit, OnDestroy {
   public newMaxAmount: number | null = null;
   public addError = '';
 
+  // Removing an approver changes who this branch's loans route to — and
+  // removing the LAST one flips the branch to auto-approving every new loan.
+  // Too consequential for an unconfirmed click on a trash icon.
+  public removeTarget: any = null;
+  public isRemoving = false;
+
   get eligibleApprovers() {
     const configuredIds = new Set(this.limits.map(l => l.approverId));
     return this.allBranchStaff.filter(u => u.isLoanApprover && !configuredIds.has(u.id));
   }
   get approverOptions(): SearchSelectOption[] {
-    return this.eligibleApprovers.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName} (${u.email})` }));
+    return this.eligibleApprovers.map((u) => {
+      const name = [u.firstName, u.lastName].filter(Boolean).join(' ');
+      // Email is nullable on a staff record (a teller onboarded with only a
+      // phone has none), which used to render a literal "(null)" next to the
+      // name. Fall back to whatever identifier the user actually has, and
+      // drop the parenthetical entirely when there's nothing to put in it.
+      const identifier = u.email || u.staffId || u.username || '';
+      return { value: u.id, label: identifier ? `${name} (${identifier})` : name };
+    });
   }
 
   ngOnInit() {
@@ -146,10 +161,34 @@ export class BranchLoanApprovalsComponent implements OnInit, OnDestroy {
       });
   }
 
+  public askRemove(limit: any) {
+    this.removeTarget = limit;
+  }
+
+  public get isRemovingLastApprover(): boolean {
+    return !!this.removeTarget && this.limits.filter((l) => l.isActive).length <= 1 && this.removeTarget.isActive;
+  }
+
+  public approverName(limit: any): string {
+    return [limit?.approver?.firstName, limit?.approver?.lastName].filter(Boolean).join(' ');
+  }
+
+  /** Same nullable-email fallback approverOptions uses — a staff record
+   * without an email should show whatever identifier it does have, not a
+   * blank line under the name. */
+  public identifier(u: any): string {
+    return u?.email || u?.staffId || u?.username || '';
+  }
+
+  public confirmRemove() {
+    if (this.removeTarget) this.remove(this.removeTarget);
+  }
+
   public remove(limit: any) {
     limit._saving = true;
+    this.isRemoving = true;
     this.http.delete(`/banks/${this.bankId}/branches/${this.branchId}/loan-approval-limits/${limit.id}`)
-      .pipe(takeUntil(this.destroy$), finalize(() => { limit._saving = false; this.cdr.markForCheck(); }))
+      .pipe(takeUntil(this.destroy$), finalize(() => { limit._saving = false; this.isRemoving = false; this.removeTarget = null; this.cdr.markForCheck(); }))
       .subscribe({
         next: () => {
           this.limits = this.limits.filter(l => l.id !== limit.id);

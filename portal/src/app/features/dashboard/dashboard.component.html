@@ -49,6 +49,16 @@
           </li>
         </ol>
 
+        <!-- Re-check without a full page reload — same action, same label,
+             same fetchChecklist()-style refetch as BankDetailComponent's own
+             checklist card (BANK_DETAIL.DEPLOY.CHECK_BTN) and
+             BranchDetailComponent's equivalent, so a Bank Admin who just
+             fixed an item (e.g. configured products) sees it flip to passed
+             right here instead of having to reload the whole dashboard. -->
+        <app-button [label]="'BANK_DETAIL.DEPLOY.CHECK_BTN' | translate" icon="pi-refresh" variant="secondary" size="sm"
+                    customClass="mt-3" [loading]="loadingBankChecklist()" [disabled]="loadingBankChecklist()"
+                    (onClick)="loadBankChecklist()"></app-button>
+
         <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-3 flex items-center gap-1.5">
           <i class="pi pi-info-circle text-[10px]"></i>
           {{ 'DASHBOARD.SETUP_CHECKLIST.DEPLOY_NOTE' | translate }}
@@ -178,11 +188,11 @@
               <i class="pi pi-heart-fill text-sm" [style.color]="healthScoreColor()"></i>
             </div>
             <div>
-              <p class="text-sm font-semibold text-slate-900 dark:text-white">System Health</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.SYSTEM_HEALTH.TITLE' | translate }}</p>
               <p class="text-[11px] font-semibold" [style.color]="healthScoreColor()">{{ healthScoreLabel() }}</p>
             </div>
           </div>
-          <a routerLink="/system-logs" class="text-xs font-semibold text-primary-600 hover:underline">Logs →</a>
+          <a routerLink="/system-logs" class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.SYSTEM_HEALTH.LOGS_LINK' | translate }}</a>
         </div>
 
         <div class="flex items-center gap-4">
@@ -199,21 +209,21 @@
                       [class.bg-red-500]="!platformPulse()?.systemHealth?.heartbeatHealthy"></span>
               </span>
               <span class="text-slate-500 dark:text-slate-400 truncate">
-                Backend {{ platformPulse()?.systemHealth?.heartbeatHealthy ? 'alive' : 'unreachable' }}
-                <span class="text-slate-400">· {{ platformPulse()?.systemHealth?.heartbeatLastSeenAt ? timeAgo(platformPulse().systemHealth.heartbeatLastSeenAt) : '—' }}</span>
+                {{ (platformPulse()?.systemHealth?.heartbeatHealthy ? 'DASHBOARD.SYSTEM_HEALTH.BACKEND_ALIVE' : 'DASHBOARD.SYSTEM_HEALTH.BACKEND_UNREACHABLE') | translate }}
+                <span class="text-slate-400">· {{ platformPulse()?.systemHealth?.heartbeatLastSeenAt ? (platformPulse().systemHealth.heartbeatLastSeenAt | timeAgo) : '—' }}</span>
               </span>
             </div>
             <div class="flex items-center gap-2 text-xs" *ngIf="platformPulse()?.systemHealth?.lastInterestRun as run">
               <i class="pi text-[11px] shrink-0" [class.pi-check-circle]="run.errorCount === 0" [class.text-emerald-500]="run.errorCount === 0"
                  [class.pi-exclamation-triangle]="run.errorCount > 0" [class.text-amber-500]="run.errorCount > 0"></i>
-              <span class="text-slate-500 dark:text-slate-400 truncate">Interest run <span class="text-slate-400">· {{ timeAgo(run.runAt) }}</span></span>
+              <span class="text-slate-500 dark:text-slate-400 truncate">{{ 'DASHBOARD.SYSTEM_HEALTH.INTEREST_RUN' | translate }} <span class="text-slate-400">· {{ run.runAt | timeAgo }}</span></span>
             </div>
             <div class="flex items-center gap-2 text-xs" *ngIf="platformPulse()?.systemHealth?.lastDepositRenewalRun as run">
               <i class="pi text-[11px] shrink-0" [class.pi-check-circle]="run.errorCount === 0" [class.text-emerald-500]="run.errorCount === 0"
                  [class.pi-exclamation-triangle]="run.errorCount > 0" [class.text-amber-500]="run.errorCount > 0"></i>
-              <span class="text-slate-500 dark:text-slate-400 truncate">Renewal run <span class="text-slate-400">· {{ timeAgo(run.runAt) }}</span></span>
+              <span class="text-slate-500 dark:text-slate-400 truncate">{{ 'DASHBOARD.SYSTEM_HEALTH.RENEWAL_RUN' | translate }} <span class="text-slate-400">· {{ run.runAt | timeAgo }}</span></span>
             </div>
-            <a routerLink="/system-jobs" class="text-[11px] font-semibold text-primary-600 hover:underline inline-block">View job history →</a>
+            <a routerLink="/system-jobs" class="text-[11px] font-semibold text-primary-600 hover:underline inline-block">{{ 'DASHBOARD.SYSTEM_HEALTH.VIEW_JOB_HISTORY' | translate }}</a>
           </div>
         </div>
 
@@ -355,8 +365,8 @@
     <app-modal-shell [visible]="showRevenueExpand()" size="xl" (visibleChange)="toggleRevenueExpand($event)">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
         <div>
-          <h3 class="text-base font-semibold text-slate-900 dark:text-white">Platform Revenue</h3>
-          <p class="text-xs text-slate-400">Real payments received · last {{ revenueTrendDays() }} days</p>
+          <h3 class="modal-title">{{ 'DASHBOARD.REVENUE_EXPAND.TITLE' | translate }}</h3>
+          <p class="text-xs text-slate-400">{{ 'DASHBOARD.REVENUE_EXPAND.SUBTITLE' | translate: { days: revenueTrendDays() } }}</p>
         </div>
         <div class="flex items-center gap-2">
           <div class="flex gap-1">
@@ -471,8 +481,8 @@
       <p class="text-[10px] text-slate-400">Debits in period</p>
     </div>
     <div class="card p-4 flex flex-col gap-1 border-2"
-         [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900\/40]="b.netChange >= 0"
-         [class.border-red-200]="b.netChange < 0" [class.dark:border-red-900\/40]="b.netChange < 0">
+         [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900/40]="b.netChange >= 0"
+         [class.border-red-200]="b.netChange < 0" [class.dark:border-red-900/40]="b.netChange < 0">
       <p class="text-[10px] font-bold uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
         <i class="pi pi-info-circle text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_NET_FLOW' | translate" tooltipPosition="top"></i>
       </p>

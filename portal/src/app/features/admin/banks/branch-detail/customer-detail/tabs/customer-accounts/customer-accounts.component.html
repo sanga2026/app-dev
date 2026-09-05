@@ -1,3 +1,8 @@
+    <!-- Everything above the dialogs is the customer-profile view. In
+         standalone mode the host only wants the Open-Account dialog, so
+         the header and list are not rendered at all - see the component's
+         `standalone` input for why this reuses the form instead of a copy. -->
+    <ng-container *ngIf="!standalone">
     <!-- Header -->
     <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
       <div>
@@ -63,7 +68,13 @@
               <p class="text-sm font-bold text-slate-900 dark:text-white leading-none">
                 {{ getTypeLabel(acc.accountType) }}
               </p>
-              <p class="text-[11px] font-mono text-slate-400 mt-0.5">{{ acc.accountNumber }}</p>
+              <!-- The product is what actually determines this account's rate,
+                   limits and maturity rules, so it belongs next to the number
+                   rather than only on the detail page — "Savings Account" alone
+                   doesn't distinguish a Regular from a Senior Citizen one. -->
+              <p class="text-[11px] font-mono text-slate-400 mt-0.5 truncate max-w-[190px]">
+                {{ acc.accountNumber }}<span *ngIf="acc.product?.productName || acc.loanProductName" class="font-sans"> &middot; {{ acc.product?.productName || acc.loanProductName }}</span>
+              </p>
             </div>
           </div>
           <app-status-badge [status]="STATUS_BADGE[acc.status] || 'custom'"
@@ -84,50 +95,78 @@
           </p>
         </div>
 
-        <!-- Key details -->
-        <div *ngIf="!isLoanAccountType(acc.accountType)" class="grid grid-cols-2 gap-2 text-xs">
-          <div *ngIf="acc.interestRate">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
-            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
-          </div>
-          <div *ngIf="acc.minimumBalance > 0">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_BALANCE' | translate }}</p>
-            <p class="font-semibold text-slate-800 dark:text-slate-200">₹ {{ acc.minimumBalance | number:'1.0-0' }}</p>
-          </div>
-          <div *ngIf="acc.maturityDate">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MATURITY' | translate }}</p>
-            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ acc.maturityDate | date:'mediumDate' }}</p>
-          </div>
-          <div *ngIf="acc.ifscCode">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.IFSC' | translate }}</p>
-            <p class="font-bold font-mono text-slate-800 dark:text-slate-200">{{ acc.ifscCode }}</p>
-          </div>
-        </div>
-
-        <!-- Key details — loan-specific -->
-        <div *ngIf="isLoanAccountType(acc.accountType)" class="grid grid-cols-2 gap-2 text-xs">
-          <div *ngIf="acc.interestRate">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
-            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ acc.interestRate }}% p.a.</p>
-          </div>
-          <div *ngIf="acc.dueDate">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DUE_DATE' | translate }}</p>
-            <p class="font-semibold text-slate-800 dark:text-slate-200" [class.text-red-500]="acc.isOverdue">
-              {{ acc.dueDate | date:'mediumDate' }}{{ acc.isOverdue ? ('ACCOUNTS.OVERDUE_SUFFIX' | translate) : '' }}
+        <!-- Key details — the field set itself is chosen per account type in
+             buildCardFields(); see its doc comment for why a Fixed Deposit, a
+             Current account and a loan each get a different list rather than
+             one shared set of *ngIf'd rows that suited none of them. -->
+        <div *ngIf="acc._cardFields?.length" class="grid grid-cols-2 gap-2 text-xs">
+          <div *ngFor="let fld of acc._cardFields">
+            <p class="text-slate-400 font-medium inline-flex items-center gap-1">
+              {{ fld.labelKey | translate }}
+              <i *ngIf="fld.tooltipKey" class="pi pi-info-circle text-[9px] cursor-help"
+                 [pTooltip]="fld.tooltipKey | translate" tooltipPosition="top"></i>
+            </p>
+            <p class="font-semibold" [ngClass]="fieldToneClass(fld.tone)" [ngSwitch]="fld.kind">
+              <ng-container *ngSwitchCase="'money'">₹{{ fld.value | number:'1.2-2' }}</ng-container>
+              <ng-container *ngSwitchCase="'percent'">{{ fld.value }}% p.a.</ng-container>
+              <ng-container *ngSwitchCase="'date'">{{ fld.value | date:'mediumDate' }}{{ fld.suffix }}</ng-container>
+              <ng-container *ngSwitchCase="'months'">{{ fld.value }} {{ 'ACCOUNTS.CARD.MONTHS_SUFFIX' | translate }}</ng-container>
+              <ng-container *ngSwitchDefault>{{ fld.value }}</ng-container>
             </p>
           </div>
-          <div *ngIf="acc.processingFeeCharged > 0">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PROCESSING_FEE' | translate }}</p>
-            <p class="font-semibold text-slate-800 dark:text-slate-200">₹ {{ acc.processingFeeCharged | number:'1.0-0' }}</p>
+        </div>
+
+        <!-- Lifecycle facts, deliberately OUTSIDE the conditional grid above:
+             every one of these exists on every account, so a card can never
+             again render an empty gap the way a Share account did (no rate, no
+             minimum balance, no maturity, no interest — every entry above it is
+             *ngIf'd away). "Last activity" in particular was invisible
+             everywhere despite being the fastest read of whether an account is
+             actually in use or drifting towards dormancy. -->
+        <div *ngIf="!isLoanAccountType(acc.accountType)"
+             class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-dashed border-slate-100 dark:border-slate-800">
+          <div>
+            <p class="text-slate-400 font-medium">{{ 'GLOBAL_ACCOUNTING.TABLE.OPENED' | translate }}</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ (acc.openedAt | date:'mediumDate') || '—' }}</p>
           </div>
-          <div *ngIf="acc.penalInterestRate > 0">
-            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PENAL_RATE_OVERDUE' | translate }}</p>
-            <p class="font-semibold text-slate-800 dark:text-slate-200">+{{ acc.penalInterestRate }}% p.a.</p>
+          <div *ngIf="acc.status === 'CLOSED'; else lastActivityBlock">
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.CLOSED_ON' | translate }}</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ (acc.closedAt | date:'mediumDate') || '—' }}</p>
+          </div>
+          <ng-template #lastActivityBlock>
+            <div>
+              <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.LAST_ACTIVITY' | translate }}</p>
+              <p class="font-semibold" [class.text-slate-800]="acc.lastTransactionDate" [class.dark:text-slate-200]="acc.lastTransactionDate"
+                 [class.text-slate-400]="!acc.lastTransactionDate" [class.italic]="!acc.lastTransactionDate">
+                {{ acc.lastTransactionDate ? (acc.lastTransactionDate | timeAgo) : ('ACCOUNTS.CARD.NO_ACTIVITY' | translate) }}
+              </p>
+            </div>
+          </ng-template>
+        </div>
+
+        <!-- Same always-present lifecycle row, keyed to the loan's own
+             milestone: a loan account's meaningful start is the day the money
+             actually went out, not the day the shell was opened. -->
+        <div *ngIf="isLoanAccountType(acc.accountType)"
+             class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-dashed border-slate-100 dark:border-slate-800">
+          <div>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.DISBURSED_ON' | translate }}</p>
+            <p class="font-semibold text-slate-800 dark:text-slate-200">{{ ((acc.disbursedAt || acc.openedAt) | date:'mediumDate') || '—' }}</p>
+          </div>
+          <div>
+            <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.LAST_ACTIVITY' | translate }}</p>
+            <p class="font-semibold" [class.text-slate-800]="acc.lastTransactionDate" [class.dark:text-slate-200]="acc.lastTransactionDate"
+               [class.text-slate-400]="!acc.lastTransactionDate" [class.italic]="!acc.lastTransactionDate">
+              {{ acc.lastTransactionDate ? (acc.lastTransactionDate | timeAgo) : ('ACCOUNTS.CARD.NO_REPAYMENTS' | translate) }}
+            </p>
           </div>
         </div>
 
-        <!-- Actions -->
-        <div class="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <!-- Actions. mt-auto pins this to the card's bottom edge: cards in a
+             row all stretch to the tallest one, so without it a card with
+             fewer detail rows left its buttons floating mid-card with dead
+             space beneath, and the action rows across a row never lined up. -->
+        <div class="flex items-center justify-end gap-1 pt-2 mt-auto border-t border-slate-100 dark:border-slate-800">
           <ng-container *appHasPermission="['accounting', 'update']">
             <app-button icon="pi-pencil" [iconOnly]="true" label="Edit" variant="ghost" size="sm"
                         (onClick)="openEditDialog(acc); $event.stopPropagation()"></app-button>
@@ -143,41 +182,78 @@
       </div>
     </div>
 
+    </ng-container>
+
     <!-- ── CREATE / EDIT DIALOG ──────────────────────────────────────── -->
+    <!-- Header/footer use modal-shell's own slots — see the identical fix's
+         doc comment on the Apply-for-Loan modal below for why a hand-rolled
+         header here used to scroll away with the rest of the form instead
+         of staying fixed. -->
     <app-modal-shell [visible]="showFormDialog" (visibleChange)="showFormDialog = $event" size="lg" [dismissible]="!saving()"
-                      contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]">
+                      headerIcon="pi-wallet" [headerTitle]="editing ? 'Edit Account' : 'Open New Account'"
+                      [showFooter]="!standalone || !!pickedCustomer">
+      <!-- Save error — genuinely pinned above the scrollable body now, via
+           modal-shell's dedicated error slot (the *ngIf="saveError" div
+           used to live in the default content slot below despite this
+           comment's original claim — that slot is itself INSIDE modal-shell's
+           one overflow-y-auto region, so it scrolled away with everything
+           else on a form tall enough to need scrolling in the first place). -->
+      <div *ngIf="showFormDialog && saveError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+        <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+        <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ saveError }}</p>
+        <button type="button" (click)="saveError = null" class="text-red-400 hover:text-red-600 shrink-0">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+      </div>
+
+      <!-- Step 1 (standalone only): who is this account for? Same markup and
+           behaviour as the New Loan Application modal's customer step, so the
+           two "create something for a customer" flows are learned once. -->
+      <div class="form-group" *ngIf="standalone && !pickedCustomer">
+        <label>{{ 'GLOBAL_LOANS.MODAL.CUSTOMER_LABEL' | translate }} <span class="text-red-500">*</span></label>
+        <div class="input-icon-wrap">
+          <i class="pi pi-search"></i>
+          <input type="text" [(ngModel)]="customerQuery" [ngModelOptions]="{ standalone: true }"
+                 (ngModelChange)="onCustomerSearch($event)"
+                 [placeholder]="'GLOBAL_LOANS.MODAL.CUSTOMER_SEARCH_PLACEHOLDER' | translate" autofocus />
+        </div>
+        <div *ngIf="searchingCustomers" class="text-xs text-slate-400 mt-1.5 flex items-center gap-1.5">
+          <i class="pi pi-spin pi-spinner text-[10px]"></i> {{ 'GLOBAL_LOANS.MODAL.SEARCHING' | translate }}
+        </div>
+        <div *ngIf="customerResults.length > 0" class="mt-2 space-y-1.5 max-h-56 overflow-y-auto">
+          <button *ngFor="let c of customerResults" type="button" (click)="selectCustomer(c)"
+                  class="w-full flex items-center gap-3 px-3 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-left hover:border-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/10 transition-all">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-xs shrink-0 uppercase">
+              {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
+              <p class="text-[10px] text-slate-400 font-mono">{{ c.customerNumber }} &middot; {{ c.branch?.name }}</p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- The chosen customer stays visible with a way back, so a mis-pick is
+           one click to fix rather than a cancel-and-reopen. -->
+      <div *ngIf="standalone && pickedCustomer" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 mb-4">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+          {{ pickedCustomer.firstName?.charAt(0) }}{{ pickedCustomer.lastName?.charAt(0) }}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ pickedCustomer.firstName }} {{ pickedCustomer.lastName }}</p>
+          <p class="text-[10px] text-slate-400 font-mono">{{ pickedCustomer.customerNumber }} &middot; {{ pickedCustomer.branch?.name }}</p>
+        </div>
+        <button type="button" (click)="clearCustomer()" class="text-xs font-bold text-primary-600 hover:text-primary-700">{{ 'GLOBAL_LOANS.MODAL.CHANGE_BTN' | translate }}</button>
+      </div>
+
+      <!-- Step 2: the real form, unchanged. Hidden until there is a customer
+           to open the account FOR - every request below needs one. -->
+      <ng-container *ngIf="!standalone || pickedCustomer">
+
       <ng-container *ngIf="showFormDialog">
 
-        <!-- Fixed header -->
-        <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0 rounded-t-2xl">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-              <i class="pi pi-wallet text-primary-600 dark:text-primary-400"></i>
-            </div>
-            <h3 class="section-title">
-              {{ editing ? 'Edit Account' : 'Open New Account' }}
-            </h3>
-          </div>
-          <button (click)="showFormDialog = false"
-                  class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-            <i class="pi pi-times text-sm"></i>
-          </button>
-        </div>
-
-        <!-- Save error — pinned right under the header, above the scrollable
-             body, so it's visible immediately instead of requiring a scroll
-             down past a potentially long form to notice it. -->
-        <div *ngIf="saveError" class="mx-6 mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 shrink-0">
-          <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
-          <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ saveError }}</p>
-          <button type="button" (click)="saveError = null" class="text-red-400 hover:text-red-600 shrink-0">
-            <i class="pi pi-times text-xs"></i>
-          </button>
-        </div>
-
-        <!-- Scrollable form body -->
-        <form [formGroup]="form" (ngSubmit)="saveAccount()"
-              class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-4">
+        <form [formGroup]="form" (ngSubmit)="saveAccount()" class="space-y-4">
 
           <!-- ── CREATE: Product selector (REQUIRED) ─── -->
           <ng-container *ngIf="!editing">
@@ -188,55 +264,14 @@
                 Account Product <span class="text-red-500">*</span>
               </label>
 
-              <!-- Product cards grid -->
               <div *ngIf="products().length === 0"
                    class="text-center py-6 text-slate-400 text-sm">
                 <i class="pi pi-th-large text-2xl mb-2 block"></i>
                 No active products defined for this bank. Ask your Bank Admin or Platform Admin to create one first.
               </div>
 
-              <div *ngIf="products().length > 0" class="space-y-2">
-                <!-- Category filter mini-tabs -->
-                <div class="flex gap-1 mb-3">
-                  <button *ngFor="let cat of ['ALL','DEPOSIT']" type="button"
-                          (click)="filterCat = cat"
-                          class="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                          [class.bg-primary-600]="filterCat === cat"
-                          [class.text-white]="filterCat === cat"
-                          [class.bg-slate-100]="filterCat !== cat"
-                          [class.dark:bg-slate-800]="filterCat !== cat"
-                          [class.text-slate-500]="filterCat !== cat">
-                    {{ cat === 'ALL' ? 'All' : '💰 Deposits' }}
-                  </button>
-                </div>
-
-                <div class="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto modal-scrollbar pr-1">
-                  <button *ngFor="let p of getFilteredProducts()" type="button"
-                          (click)="onProductSelect(p.id)"
-                          class="flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all"
-                          [class.border-primary-500]="form.get('productId')?.value === p.id"
-                          [class.bg-primary-50]="form.get('productId')?.value === p.id"
-                          [class.dark:bg-primary-900\/20]="form.get('productId')?.value === p.id"
-                          [class.border-slate-200]="form.get('productId')?.value !== p.id"
-                          [class.dark:border-slate-700]="form.get('productId')?.value !== p.id"
-                          [class.hover:border-primary-300]="form.get('productId')?.value !== p.id">
-                    <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                         [class]="getTypeIconBg(p.accountType)">
-                      <i class="pi text-sm" [class]="getTypeIcon(p.accountType)"></i>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                      <p class="detail-value truncate">{{ p.productName }}</p>
-                      <div class="flex items-center gap-2 mt-0.5">
-                        <span class="font-mono text-[10px] text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-1.5 py-0.5 rounded">{{ p.productCode }}</span>
-                        <span *ngIf="p.interestRate" class="text-[10px] text-slate-400">{{ p.interestRate }}% p.a.</span>
-                        <span *ngIf="p.minimumBalance > 0" class="text-[10px] text-slate-400">MAB ₹{{ p.minimumBalance | number:'1.0-0' }}</span>
-                      </div>
-                    </div>
-                    <i *ngIf="form.get('productId')?.value === p.id"
-                       class="pi pi-check-circle text-primary-500 text-lg shrink-0"></i>
-                  </button>
-                </div>
-              </div>
+              <app-search-select *ngIf="products().length > 0" formControlName="productId" [options]="productOptions"
+                                  [placeholder]="'ACCOUNTS.PRODUCT_SEARCH_PLACEHOLDER' | translate"></app-search-select>
 
               <p *ngIf="!form.get('productId')?.value && form.get('productId')?.touched"
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -254,11 +289,29 @@
               <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                 <div *ngIf="selectedProduct.interestRate">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_RATE' | translate }}</p>
-                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestRate }}% p.a.</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">
+                    {{ selectedProduct.interestRate }}% p.a.
+                    <span *ngIf="selectedProduct.interestRateType" class="text-slate-400 font-normal">
+                      · {{ 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS.' + selectedProduct.interestRateType | translate }}
+                    </span>
+                  </p>
+                </div>
+                <!-- Simple vs Compound decides what the deposit actually pays,
+                     and it was not shown anywhere on this screen — the single
+                     most consequential omission the teller could not see. -->
+                <div *ngIf="selectedProduct.interestCalculationMethod">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_METHOD' | translate }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">
+                    {{ 'ACCOUNT_PRODUCT_FIELDS.INTEREST_METHOD_OPTIONS.' + selectedProduct.interestCalculationMethod | translate }}
+                  </p>
+                </div>
+                <div *ngIf="selectedProduct.compoundingFreq">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.COMPOUNDING' | translate }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ frequencyLabel(selectedProduct.compoundingFreq) }}</p>
                 </div>
                 <div *ngIf="selectedProduct.interestPayoutFreq">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PAYOUT' | translate }}</p>
-                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedProduct.interestPayoutFreq }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ frequencyLabel(selectedProduct.interestPayoutFreq) }}</p>
                 </div>
                 <div *ngIf="selectedProduct.minimumBalance > 0">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MIN_BALANCE' | translate }}</p>
@@ -276,6 +329,21 @@
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.DEFAULT_TENURE' | translate }}</p>
                   <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedProduct.defaultTenureMonths }} {{ 'COMMON.MISC.MONTHS_UNIT' | translate }}</p>
                 </div>
+                <div *ngIf="tenureRangeLabel(selectedProduct) as range">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.TENURE_RANGE' | translate }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ range }}</p>
+                </div>
+                <div *ngIf="selectedProduct.maximumBalance">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.MAX_BALANCE' | translate }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.maximumBalance | number:'1.0-0' }}</p>
+                </div>
+                <!-- Charged the moment a debit takes the balance below the MAB
+                     (AccountsService.postTransactionCore) — a customer should
+                     be told at the counter, not by the ledger a month later. -->
+                <div *ngIf="penaltyLabel(selectedProduct) as penalty">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MAB_PENALTY' | translate }}</p>
+                  <p class="font-semibold text-amber-600 dark:text-amber-400">{{ penalty }}</p>
+                </div>
                 <div *ngIf="selectedProduct.maxLoanAmount">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.MAX_LOAN' | translate }}</p>
                   <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ selectedProduct.maxLoanAmount | number:'1.0-0' }}</p>
@@ -287,9 +355,11 @@
                 <!-- Only called out when non-default (Calendar Boundary) —
                      Full Period is the vast majority case and would just be
                      noise here; see accrual-period.util.ts on the backend. -->
-                <div *ngIf="selectedProduct.accrualTimingMode === 'CALENDAR_BOUNDARY'">
+                <div *ngIf="selectedProduct.accrualTimingMode">
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_POSTING' | translate }}</p>
-                  <p class="font-semibold text-slate-800 dark:text-slate-200">{{ 'ACCOUNTS.CALENDAR_BOUNDARY' | translate }}</p>
+                  <p class="font-semibold text-slate-800 dark:text-slate-200">
+                    {{ (selectedProduct.accrualTimingMode === 'CALENDAR_BOUNDARY' ? 'ACCOUNTS.CALENDAR_BOUNDARY' : 'ACCOUNTS.ROLLING_24H') | translate }}
+                  </p>
                 </div>
               </div>
               <p class="text-[11px] text-primary-600 dark:text-primary-400 mt-3 flex items-center gap-1">
@@ -297,32 +367,104 @@
                 {{ 'ACCOUNTS.VALUES_APPLIED_NOTE' | translate }}
               </p>
 
-              <!-- Maturity preview -- real computeDepositAccrual() figures via
-                   /account-products/simulate (see runMaturityPreview()), not
-                   a separate hand-rolled formula. FD/RD only: every other
-                   type has no fixed payout date to preview toward. -->
-              <div *ngIf="isFdOrRdProduct(selectedProduct) && maturityPreview as mp"
-                   class="mt-4 pt-3 border-t border-primary-200 dark:border-primary-800/50 flex items-center justify-between gap-3">
-                <div>
-                  <p class="text-[10px] font-bold text-primary-600 uppercase tracking-widest mb-1">
-                    {{ 'ACCOUNTS.ON_MATURITY' | translate: { date: (mp.maturityDate | date:'mediumDate') } }}
-                  </p>
-                  <p class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-                    ₹{{ mp.maturityAmount | number:'1.2-2' }}
-                  </p>
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {{ 'ACCOUNTS.DEPOSIT_TODAY_NOTE' | translate: { amount: (form.get('openingDeposit')?.value | number:'1.0-0') } }}
-                  </p>
+              <!-- Read-only projection. Every input is the product's own
+                   configuration — nothing here is editable, by design: this is
+                   a preview of the account about to be opened, not a what-if
+                   calculator. It recomputes whenever the opening deposit or
+                   maturity date changes, and respects the product's frequency
+                   and Simple/Compound method because it calls the very same
+                   /account-products/simulate endpoint (and therefore the same
+                   computeDepositAccrual()) that the real interest job uses.
+                   FD/RD only: no other type has a fixed payout date to project
+                   toward. -->
+              <div *ngIf="isFdOrRdProduct(selectedProduct)"
+                   class="mt-4 pt-3 border-t border-primary-200 dark:border-primary-800/50">
+
+                <div *ngIf="maturityPreviewLoading" class="flex items-center gap-2 text-xs text-slate-500">
+                  <i class="pi pi-spin pi-spinner"></i> {{ 'ACCOUNTS.SIMULATING' | translate }}
                 </div>
-                <div class="text-right shrink-0">
-                  <p class="text-[10px] text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_EARNED' | translate }}</p>
-                  <p class="text-sm font-bold text-emerald-600 dark:text-emerald-400">+₹{{ mp.totalInterest | number:'1.2-2' }}</p>
+
+                <div *ngIf="!maturityPreviewLoading && !maturityPreview" class="text-xs text-slate-400">
+                  {{ 'ACCOUNTS.SIM_NEEDS_INPUTS' | translate }}
                 </div>
+
+                <ng-container *ngIf="!maturityPreviewLoading && maturityPreview as mp">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="text-[10px] font-bold text-primary-600 uppercase tracking-widest mb-1">
+                        {{ 'ACCOUNTS.ON_MATURITY' | translate: { date: (mp.maturityDate | date:'mediumDate') } }}
+                      </p>
+                      <p class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                        ₹{{ mp.maturityAmount | number:'1.2-2' }}
+                      </p>
+                      <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {{ 'ACCOUNTS.DEPOSIT_TODAY_NOTE' | translate: { amount: (form.get('openingDeposit')?.value | number:'1.0-0') } }}
+                      </p>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <p class="text-[10px] text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_EARNED' | translate }}</p>
+                      <p class="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                        +₹{{ mp.totalInterest | number:'1.2-2' }}
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- The figures that explain HOW that number was reached —
+                       previously the teller saw only the total. -->
+                  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-3 pt-3 border-t border-primary-100 dark:border-primary-900/40">
+                    <div>
+                      <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_METHOD' | translate }}</p>
+                      <p class="font-semibold text-slate-800 dark:text-slate-200">
+                        {{ 'ACCOUNT_PRODUCT_FIELDS.INTEREST_METHOD_OPTIONS.' + mp.interestCalculationMethod | translate }}
+                      </p>
+                    </div>
+                    <div *ngIf="simTenureMonths as months">
+                      <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.TENURE' | translate }}</p>
+                      <p class="font-semibold text-slate-800 dark:text-slate-200">
+                        {{ months }} {{ 'COMMON.MISC.MONTHS_UNIT' | translate }}
+                      </p>
+                    </div>
+                    <div *ngIf="mp.effectiveAnnualRatePercent">
+                      <p class="text-slate-400 font-medium inline-flex items-center gap-1">
+                        {{ 'ACCOUNTS.EFFECTIVE_RATE' | translate }}
+                        <i class="pi pi-info-circle text-[9px] cursor-help"
+                           [pTooltip]="'ACCOUNTS.EFFECTIVE_RATE_TOOLTIP' | translate" tooltipPosition="top"></i>
+                      </p>
+                      <p class="font-semibold text-slate-800 dark:text-slate-200">{{ mp.effectiveAnnualRatePercent }}%</p>
+                    </div>
+                    <div *ngIf="mp.firstAccrualAt">
+                      <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.FIRST_INTEREST' | translate }}</p>
+                      <p class="font-semibold text-slate-800 dark:text-slate-200">{{ mp.firstAccrualAt | date:'mediumDate' }}</p>
+                    </div>
+                  </div>
+
+                  <!-- What compounding is actually worth on this deposit. Only
+                       meaningful when the product compounds; a SIMPLE product
+                       has nothing to compare against. -->
+                  <p *ngIf="mp.interestCalculationMethod === 'COMPOUND' && mp.compoundingAdvantage > 0"
+                     class="text-[11px] text-emerald-700 dark:text-emerald-400 mt-3">
+                    {{ 'ACCOUNTS.COMPOUNDING_ADVANTAGE' | translate: {
+                         advantage: (mp.compoundingAdvantage | number:'1.2-2'),
+                         simple: (mp.simpleInterestAmount | number:'1.2-2') } }}
+                  </p>
+                  <p *ngIf="mp.interestCalculationMethod === 'SIMPLE'"
+                     class="text-[11px] text-slate-500 dark:text-slate-400 mt-3">
+                    {{ 'ACCOUNTS.SIMPLE_METHOD_NOTE' | translate: { payout: frequencyLabel(selectedProduct.interestPayoutFreq) } }}
+                  </p>
+
+                  <!-- The full period-by-period walk. Its labels and row
+                       spacing come from the product's own accrual frequency,
+                       so a DAILY product genuinely lists days and a WEEKLY one
+                       weeks — and the per-period column states the amount for
+                       that single period, which the summary above cannot. -->
+                  <app-accrual-schedule class="block mt-3"
+                                        mode="deposit"
+                                        [milestones]="mp.accrualOverTime"
+                                        [frequencyLabel]="scheduleUnitLabel(selectedProduct)"
+                                        [principal]="form.get('openingDeposit')?.value ?? null"
+                                        [openedAt]="mp.openedAt"></app-accrual-schedule>
+                </ng-container>
               </div>
-              <p *ngIf="isFdOrRdProduct(selectedProduct) && maturityPreviewLoading && !maturityPreview"
-                 class="text-[11px] text-slate-400 mt-3 flex items-center gap-1">
-                <i class="pi pi-spin pi-spinner text-[10px]"></i> Calculating maturity amount...
-              </p>
             </div>
 
             <!-- Account-specific overrides (only shown after product is selected) -->
@@ -364,51 +506,50 @@
                    them let a stray value get saved even though nothing
                    downstream (renew(), the deposit-interest job) ever reads
                    it for a non-FD/RD account, so it was pure dead data. -->
-              <div class="grid grid-cols-2 gap-3">
-                <div class="form-group">
-                  <label>{{ 'ACCOUNTS.ACCOUNT_OPENING_DATE' | translate }}</label>
-                  <input type="date" formControlName="openedAt" />
-                </div>
-                <div class="form-group" *ngIf="isFdOrRdProduct(selectedProduct)">
-                  <label class="inline-flex items-center gap-1.5">
-                    {{ 'ACCOUNTS.MATURITY_DATE' | translate }}
-                    <span *ngIf="selectedProduct.defaultTenureMonths" class="text-slate-400 font-normal text-[10px] ml-1">
-                      {{ 'ACCOUNTS.DEFAULT_TENURE_SUFFIX' | translate: { months: selectedProduct.defaultTenureMonths } }}
-                    </span>
-                    <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
-                       [pTooltip]="'TOOLTIPS.MATURITY_DATE' | translate" tooltipPosition="top"></i>
-                  </label>
-                  <input type="date" formControlName="maturityDate" />
-                </div>
+              <!-- Account Opening Date is no longer a visible field —
+                   openCreateDialog() already silently defaults `openedAt`
+                   to today when the form resets; almost every account is
+                   opened the day it's created, and the rare backdated
+                   exception isn't common enough to earn permanent space
+                   in this form. -->
+              <div class="form-group" *ngIf="isFdOrRdProduct(selectedProduct)">
+                <label class="inline-flex items-center gap-1.5">
+                  {{ 'ACCOUNTS.MATURITY_DATE' | translate }} <span class="text-red-500">*</span>
+                  <span *ngIf="selectedProduct.defaultTenureMonths" class="text-slate-400 font-normal text-[10px] ml-1">
+                    {{ 'ACCOUNTS.DEFAULT_TENURE_SUFFIX' | translate: { months: selectedProduct.defaultTenureMonths } }}
+                  </span>
+                  <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
+                     [pTooltip]="'TOOLTIPS.MATURITY_DATE' | translate" tooltipPosition="top"></i>
+                </label>
+                <app-tenure-or-date-input formControlName="maturityDate" [allowedUnits]="['DAYS','WEEKS','MONTHS','QUARTERS']" defaultUnit="MONTHS"
+                                           [initialDurationValue]="selectedProduct.defaultTenureMonths ?? null" initialDurationUnit="MONTHS"></app-tenure-or-date-input>
+                <p *ngIf="isInvalid('maturityDate')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'ACCOUNTS.MATURITY_DATE_REQUIRED_ERROR' | translate }}
+                </p>
               </div>
 
-              <!-- Risk Category -->
-              <div class="grid grid-cols-2 gap-3">
-                <div class="form-group">
-                  <label class="inline-flex items-center gap-1.5">
-                    {{ 'ACCOUNTS.RISK_CATEGORY' | translate }}
-                    <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
-                       [pTooltip]="'TOOLTIPS.RISK_CATEGORY' | translate" tooltipPosition="top"></i>
-                  </label>
-                  <app-search-select formControlName="riskCategory" [options]="riskCategoryOptions"></app-search-select>
-                </div>
-              </div>
+              <!-- Risk Category was asked for here and is not any more. It is
+                   an AML/KYC risk RATING, and RBI categorisation attaches to the
+                   CUSTOMER, not to each account they hold - the customer record
+                   already carries it (customers.metadata.riskCategory), and this
+                   field's own tooltip described a customer-level concept
+                   ("how often this CUSTOMER's transactions and KYC documents get
+                   re-reviewed"). The account-level column drove nothing anywhere:
+                   no filter, no report, no job, no rule; its only reader is one
+                   read-only Overview row. Asking a teller to re-declare it per
+                   account only created a second copy free to drift from the
+                   customer's real rating. Not defaulted either - silently
+                   stamping every account with a rating nobody chose would read
+                   as a deliberate compliance decision. The column and the
+                   Overview row stay, so accounts that already carry a value
+                   still show it. -->
 
-              <!-- Nominee -->
-              <div class="grid grid-cols-2 gap-3">
-                <div class="form-group">
-                  <label class="inline-flex items-center gap-1.5">
-                    {{ 'ACCOUNTS.NOMINEE_NAME' | translate }}
-                    <span class="text-slate-400 font-normal text-[10px]">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
-                  </label>
-                  <input type="text" formControlName="nomineeName" maxlength="100" />
-                </div>
-                <div class="form-group">
-                  <label>{{ 'ACCOUNTS.NOMINEE_RELATIONSHIP' | translate }}</label>
-                  <app-search-select formControlName="nomineeRelationship" [options]="nomineeRelationshipOptions"></app-search-select>
-                </div>
-              </div>
-              <p *ngIf="!form.get('nomineeName')?.value" class="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
+              <!-- Nominees — one row per nominee, same add/remove UX as the
+                   loan-application Guarantors editor (see
+                   app-account-nominees-input's own doc comment). -->
+              <app-account-nominees-input [formArray]="accountNomineesArray"
+                                          [mandatory]="isNomineeRequired"></app-account-nominees-input>
+              <p *ngIf="!isNomineeRequired && accountNomineesArray.length === 0" class="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
                 <i class="pi pi-exclamation-triangle text-[10px]"></i>
                 {{ 'ACCOUNTS.NOMINEE_HINT' | translate }}
               </p>
@@ -437,15 +578,7 @@
                   <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
                      [pTooltip]="'TOOLTIPS.MATURITY_DATE' | translate" tooltipPosition="top"></i>
                 </label>
-                <input type="date" formControlName="maturityDate" />
-              </div>
-              <div class="form-group">
-                <label class="inline-flex items-center gap-1.5">
-                  {{ 'ACCOUNTS.RISK_CATEGORY' | translate }}
-                  <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
-                     [pTooltip]="'TOOLTIPS.RISK_CATEGORY' | translate" tooltipPosition="top"></i>
-                </label>
-                <app-search-select formControlName="riskCategory" [options]="riskCategoryOptions"></app-search-select>
+                <app-tenure-or-date-input formControlName="maturityDate" [allowedUnits]="['DAYS','WEEKS','MONTHS','QUARTERS']" defaultUnit="MONTHS"></app-tenure-or-date-input>
               </div>
               <div class="form-group" *ngIf="editing.accountType === 'CURRENT'">
                 <label>{{ 'ACCOUNTS.OVERDRAFT_LIMIT_LABEL' | translate }}</label>
@@ -454,29 +587,33 @@
                   <input type="number" formControlName="overdraftLimit" min="0" style="padding-left:1.8rem!important" />
                 </div>
               </div>
-              <div class="form-group">
-                <label>{{ 'ACCOUNTS.NOMINEE_NAME' | translate }}</label>
-                <input type="text" formControlName="nomineeName" maxlength="100" />
-              </div>
-              <div class="form-group">
-                <label>{{ 'ACCOUNTS.NOMINEE_RELATIONSHIP' | translate }}</label>
-                <app-search-select formControlName="nomineeRelationship" [options]="nomineeRelationshipOptions"></app-search-select>
-              </div>
             </div>
 
-          </ng-container>
+            <!-- Nominees are NOT edited here — they live in their own
+                 full-replace endpoint with their own editor on the account
+                 detail page, exactly like a loan's guarantors sit outside
+                 the loan-terms edit form (UpdateAccountDto doesn't whitelist
+                 them either, so sending them from here would be rejected). -->
+            <p class="text-[11px] text-slate-400 flex items-center gap-1.5">
+              <i class="pi pi-info-circle text-[10px]"></i>
+              {{ 'ACCOUNTS.NOMINEES.EDIT_ELSEWHERE_HINT' | translate }}
+            </p>
 
-          <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 bg-white dark:bg-slate-900 -mx-6 px-6 pb-1 mt-2">
-            <app-button type="button" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [disabled]="saving()" (onClick)="showFormDialog = false"></app-button>
-            <app-button type="submit" icon="pi-check" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : (editing ? 'COMMON.ACTIONS.SAVE' : 'ACCOUNTS.OPEN_ACCOUNT_BTN')) | translate"
-                        variant="primary" [loading]="saving()" [disabled]="saving() || (!editing && !form.get('productId')?.value)"></app-button>
-          </div>
+          </ng-container>
         </form>
+      </ng-container>
+
+      </ng-container>
+
+      <ng-container modal-footer *ngIf="showFormDialog">
+        <app-button type="button" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="saving()" (onClick)="showFormDialog = false"></app-button>
+        <app-button icon="pi-check" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : (editing ? 'COMMON.ACTIONS.SAVE' : 'ACCOUNTS.OPEN_ACCOUNT_BTN')) | translate"
+                    variant="primary" customClass="w-full sm:w-auto" [loading]="saving()" [disabled]="saving() || (!editing && !form.get('productId')?.value)" (onClick)="saveAccount()"></app-button>
       </ng-container>
     </app-modal-shell>
 
     <!-- ── STATUS DIALOG ──────────────────────────────────────────────── -->
-    <app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!saving()">
+    <app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!saving()" size="lg">
       <ng-container *ngIf="showStatusDialog">
         <h3 class="section-title">{{ 'ACCOUNTS.UPDATE_STATUS_TITLE' | translate }}</h3>
         <p class="text-sm text-slate-500">
@@ -506,69 +643,38 @@
     </app-modal-shell>
 
     <!-- ── APPLY FOR LOAN DIALOG ─────────────────────────────────────── -->
+    <!-- Header/footer use modal-shell's own slots (shrink-0, stay fixed
+         while the body scrolls) instead of hand-rolling them inside the
+         projected content — a hand-rolled header here used to live INSIDE
+         modal-shell's own `overflow-y-auto` body div (since headerTitle was
+         never set, modal-shell projects everything — header included — into
+         that one scrolling region), so it scrolled away with the rest of
+         the form instead of staying put. Same fix already proven correct in
+         global-loans.component.html's identical modal. -->
     <app-modal-shell [visible]="showApplyLoanDialog" (visibleChange)="showApplyLoanDialog = $event" size="lg" [dismissible]="!isApplyingLoan"
-                      contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]">
+                      headerIcon="pi-file" [headerTitle]="'LOAN_APPLICATION.MODAL_TITLE' | translate" [showFooter]="true">
+      <!-- Error banner — genuinely pinned above the scrollable body now, via
+           modal-shell's dedicated error slot (see the identical fix's doc
+           comment on the account-form modal above — the default content
+           slot this used to sit in is itself inside modal-shell's one
+           overflow-y-auto region). -->
+      <div *ngIf="showApplyLoanDialog && loanSaveError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+        <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+        <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ loanSaveError }}</p>
+        <button type="button" (click)="loanSaveError = null" class="text-red-400 hover:text-red-600 shrink-0">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+      </div>
+
       <ng-container *ngIf="showApplyLoanDialog">
 
-        <!-- Fixed header -->
-        <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0 rounded-t-2xl">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-              <i class="pi pi-file text-primary-600 dark:text-primary-400"></i>
-            </div>
-            <h3 class="section-title">{{ 'LOAN_APPLICATION.MODAL_TITLE' | translate }}</h3>
-          </div>
-          <button (click)="showApplyLoanDialog = false"
-                  class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-            <i class="pi pi-times text-sm"></i>
-          </button>
-        </div>
-
-        <!-- Error banner — pinned right under the header, above the scrollable
-             body, matching the account-open dialog's pattern. -->
-        <div *ngIf="loanSaveError" class="mx-6 mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 shrink-0">
-          <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
-          <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ loanSaveError }}</p>
-          <button type="button" (click)="loanSaveError = null" class="text-red-400 hover:text-red-600 shrink-0">
-            <i class="pi pi-times text-xs"></i>
-          </button>
-        </div>
-
-        <form [formGroup]="loanForm" (ngSubmit)="submitLoanApplication()" class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-4">
+        <form [formGroup]="loanForm" (ngSubmit)="submitLoanApplication()" class="space-y-4">
 
           <div class="form-group">
             <label>{{ 'LOAN_APPLICATION.PRODUCT' | translate }} <span class="text-red-500">*</span></label>
-
-            <div *ngIf="loanProducts.length === 0" class="text-center py-6 text-slate-400 text-sm">
-              <i class="pi pi-file text-2xl mb-2 block"></i>
-              {{ 'LOAN_APPLICATION.NO_PRODUCTS' | translate }}
-            </div>
-
-            <div *ngIf="loanProducts.length > 0" class="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto modal-scrollbar pr-1">
-              <button *ngFor="let p of loanProducts" type="button"
-                      (click)="onLoanProductChange(p.id)"
-                      class="flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all"
-                      [class.border-primary-500]="loanForm.get('productId')?.value === p.id"
-                      [class.bg-primary-50]="loanForm.get('productId')?.value === p.id"
-                      [class.dark:bg-primary-900\/20]="loanForm.get('productId')?.value === p.id"
-                      [class.border-slate-200]="loanForm.get('productId')?.value !== p.id"
-                      [class.dark:border-slate-700]="loanForm.get('productId')?.value !== p.id"
-                      [class.hover:border-primary-300]="loanForm.get('productId')?.value !== p.id">
-                <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400">
-                  <i class="pi pi-file text-sm"></i>
-                </div>
-                <div class="flex-1 min-w-0">
-                  <p class="detail-value truncate">{{ p.productName }}</p>
-                  <div class="flex items-center gap-2 mt-0.5 flex-wrap">
-                    <span class="font-mono text-[10px] text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-1.5 py-0.5 rounded">{{ 'DROPDOWN_VALUES.LOAN_TYPES.' + p.accountType | translate }}</span>
-                    <span class="text-[10px] text-slate-400">{{ p.interestRate }}% p.a.</span>
-                    <span class="text-[10px] text-slate-400">{{ formatAmountRange(p.minLoanAmount, p.maxLoanAmount) }}</span>
-                  </div>
-                </div>
-                <i *ngIf="loanForm.get('productId')?.value === p.id" class="pi pi-check-circle text-primary-500 text-lg shrink-0"></i>
-              </button>
-            </div>
-
+            <app-search-select formControlName="productId" [options]="loanProductOptions"
+                                [emptyDataText]="'LOAN_APPLICATION.NO_PRODUCTS'"
+                                [placeholder]="'LOAN_APPLICATION.PRODUCT_SEARCH_PLACEHOLDER'"></app-search-select>
             <p *ngIf="!loanForm.get('productId')?.value && loanForm.get('productId')?.touched"
                class="text-xs text-red-500 mt-1 flex items-center gap-1">
               <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'LOAN_APPLICATION.PRODUCT_REQUIRED_ERROR' | translate }}
@@ -598,6 +704,28 @@
                 <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.TERM_RANGE' | translate }}</p>
                 <p class="font-semibold text-slate-800 dark:text-slate-200">{{ formatTenureRange(selectedLoanProduct.minTenureMonths, selectedLoanProduct.maxTenureMonths, selectedLoanProduct.compoundingFreq) }}</p>
               </div>
+              <!-- Simple vs Compound decides what the borrower actually repays,
+                   and was missing here exactly as it was on the deposit side. -->
+              <div *ngIf="selectedLoanProduct.interestCalculationMethod">
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_METHOD' | translate }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">
+                  {{ 'ACCOUNT_PRODUCT_FIELDS.INTEREST_METHOD_OPTIONS.' + selectedLoanProduct.interestCalculationMethod | translate }}
+                </p>
+              </div>
+              <div *ngIf="selectedLoanProduct.penalInterestRate > 0">
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.PENAL_RATE_OVERDUE' | translate }}</p>
+                <p class="font-semibold text-amber-600 dark:text-amber-400">+{{ selectedLoanProduct.penalInterestRate }}% p.a.</p>
+              </div>
+              <div *ngIf="selectedLoanProduct.foreclosureChargePercent > 0">
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.FORECLOSURE_CHARGE' | translate }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">{{ selectedLoanProduct.foreclosureChargePercent }}%</p>
+              </div>
+              <div *ngIf="selectedLoanProduct.accrualTimingMode">
+                <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_POSTING' | translate }}</p>
+                <p class="font-semibold text-slate-800 dark:text-slate-200">
+                  {{ (selectedLoanProduct.accrualTimingMode === 'CALENDAR_BOUNDARY' ? 'ACCOUNTS.CALENDAR_BOUNDARY' : 'ACCOUNTS.ROLLING_24H') | translate }}
+                </p>
+              </div>
             </div>
 
             <!-- What will actually happen at disbursement, computed live from
@@ -616,48 +744,142 @@
                 <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.NET_TO_WALLET' | translate }}</p>
                 <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ computedNetToWallet() | number:'1.2-2' }}</p>
               </div>
-              <div *ngIf="computedDueDate() as dueDate">
-                <p class="text-slate-400 font-medium inline-flex items-center gap-1">
-                  {{ 'ACCOUNTS.EST_DUE_DATE' | translate }}
-                  <i class="pi pi-info-circle text-[9px] cursor-help"
-                     [pTooltip]="'TOOLTIPS.LOAN_DUE_DATE_ESTIMATE' | translate" tooltipPosition="top"></i>
-                </p>
-                <p class="font-semibold text-slate-800 dark:text-slate-200">{{ dueDate | date:'mediumDate' }}</p>
-              </div>
             </div>
             <p *ngIf="selectedLoanProduct.penalInterestRate > 0" class="text-[11px] text-red-500 mt-2 flex items-center gap-1.5">
               <i class="pi pi-exclamation-triangle text-[10px]"></i>
-              {{ 'ACCOUNTS.PENAL_EXTRA_NOTE' | translate: { rate: selectedLoanProduct.penalInterestRate, estimateNote: (computedDueDate() ? ('ACCOUNTS.SEE_ESTIMATE_ABOVE' | translate) : '') } }}
+              {{ 'ACCOUNTS.PENAL_EXTRA_NOTE' | translate: { rate: selectedLoanProduct.penalInterestRate, estimateNote: '' } }}
             </p>
-          </div>
 
-          <!-- Loan Against Deposit: pick the FD/RD securing this loan. The
-               deposit keeps earning its own rate untouched — this loan only
-               places a lien on it (up to 90% of its balance), never touches
-               its interest configuration. -->
-          <div *ngIf="isLoanAgainstDeposit" class="form-group">
-            <label>{{ 'ACCOUNTS.SECURE_AGAINST_DEPOSIT' | translate }} <span class="text-red-500">*</span></label>
-            <div *ngIf="eligibleDepositAccounts.length === 0" class="text-center py-4 text-slate-400 text-sm">
-              {{ 'ACCOUNTS.NO_ELIGIBLE_DEPOSITS' | translate }}
-            </div>
-            <div *ngIf="eligibleDepositAccounts.length > 0" class="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto modal-scrollbar pr-1">
-              <button *ngFor="let d of eligibleDepositAccounts" type="button"
-                      (click)="loanForm.patchValue({ linkedDepositAccountId: d.id })"
-                      class="flex items-center justify-between gap-3 p-3 rounded-xl border-2 text-left transition-all"
-                      [class.border-primary-500]="loanForm.get('linkedDepositAccountId')?.value === d.id"
-                      [class.bg-primary-50]="loanForm.get('linkedDepositAccountId')?.value === d.id"
-                      [class.border-slate-200]="loanForm.get('linkedDepositAccountId')?.value !== d.id"
-                      [class.dark:border-slate-700]="loanForm.get('linkedDepositAccountId')?.value !== d.id">
-                <div>
-                  <p class="detail-value font-mono">{{ d.accountNumber }}</p>
-                  <p class="text-[10px] text-slate-400">{{ d.accountType }} &middot; ₹{{ d.currentBalance | number:'1.2-2' }} &middot; max borrowable ₹{{ (d.currentBalance * 0.9) | number:'1.2-2' }}</p>
+            <!-- Read-only cost projection, the lending twin of the deposit
+                 panel's. Nothing here is editable: every input is the
+                 product's own configuration plus the amount and due date
+                 already captured above, and it recomputes as either changes.
+                 Driven by /account-products/simulate (category LOAN), the same
+                 accrual engine the disbursed loan will run on. -->
+            <div class="mt-4 pt-3 border-t border-primary-200 dark:border-primary-800/50">
+              <div *ngIf="loanPreviewLoading" class="flex items-center gap-2 text-xs text-slate-500">
+                <i class="pi pi-spin pi-spinner"></i> {{ 'ACCOUNTS.SIMULATING' | translate }}
+              </div>
+
+              <div *ngIf="!loanPreviewLoading && !loanPreview" class="text-xs text-slate-400">
+                {{ 'LOAN_APPLICATION.SIM_NEEDS_INPUTS' | translate }}
+              </div>
+
+              <ng-container *ngIf="!loanPreviewLoading && loanPreview as lp">
+                <!-- The headline is the ON-TIME position. It previously showed
+                     totalPayableToClose, which is the figure 30 days PAST the
+                     due date with penalty included — under a "by <due date>"
+                     heading. That overstated the cost of repaying on time. -->
+                <div *ngIf="loanOnTime as ontime" class="flex items-start justify-between gap-3">
+                  <div>
+                    <p class="text-[10px] font-bold text-primary-600 uppercase tracking-widest mb-1">
+                      {{ 'LOAN_APPLICATION.TOTAL_TO_REPAY' | translate: { date: (ontime.date | date:'mediumDate') } }}
+                    </p>
+                    <p class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                      ₹{{ ontime.total | number:'1.2-2' }}
+                    </p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {{ 'LOAN_APPLICATION.BORROW_TODAY_NOTE' | translate: { amount: (loanForm.get('requestedAmount')?.value | number:'1.0-0') } }}
+                    </p>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <p class="text-[10px] text-slate-400 font-medium">{{ 'LOAN_APPLICATION.INTEREST_COST' | translate }}</p>
+                    <p class="text-lg font-bold text-amber-600 dark:text-amber-400">
+                      ₹{{ ontime.interest | number:'1.2-2' }}
+                    </p>
+                  </div>
                 </div>
-                <i *ngIf="loanForm.get('linkedDepositAccountId')?.value === d.id" class="pi pi-check-circle text-primary-500 text-lg shrink-0"></i>
-              </button>
+
+                <!-- The penalty outcome, stated as its own scenario rather than
+                     folded into the headline. Only when the product actually
+                     charges a penal rate. -->
+                <div *ngIf="loanIfLate as late"
+                     class="mt-3 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-900/20 px-4 py-3">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="text-[10px] font-bold text-red-500 uppercase tracking-widest mb-1">
+                        {{ 'LOAN_APPLICATION.IF_REPAID_LATE' | translate: { days: late.days } }}
+                      </p>
+                      <p class="text-lg font-bold text-red-600 dark:text-red-400">₹{{ late.total | number:'1.2-2' }}</p>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <p class="text-[10px] text-slate-400 font-medium">{{ 'LOAN_APPLICATION.PENALTY_PORTION' | translate }}</p>
+                      <p class="text-sm font-bold text-red-600 dark:text-red-400">+₹{{ late.penalty | number:'1.2-2' }}</p>
+                    </div>
+                  </div>
+                  <p class="text-[11px] text-red-600/80 dark:text-red-400/70 mt-1.5">
+                    {{ 'LOAN_APPLICATION.PENAL_RATE_NOTE' | translate: { rate: selectedLoanProduct.penalInterestRate } }}
+                  </p>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mt-3 pt-3 border-t border-primary-100 dark:border-primary-900/40">
+                  <div>
+                    <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.INTEREST_METHOD' | translate }}</p>
+                    <p class="font-semibold text-slate-800 dark:text-slate-200">
+                      {{ 'ACCOUNT_PRODUCT_FIELDS.INTEREST_METHOD_OPTIONS.' + lp.interestCalculationMethod | translate }}
+                    </p>
+                  </div>
+                  <div *ngIf="loanSimTenureMonths as months">
+                    <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.CARD.TENURE' | translate }}</p>
+                    <p class="font-semibold text-slate-800 dark:text-slate-200">
+                      {{ months }} {{ loanTermUnitLabel }}
+                    </p>
+                  </div>
+                  <div *ngIf="lp.firstAccrualAt">
+                    <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.FIRST_INTEREST' | translate }}</p>
+                    <p class="font-semibold text-slate-800 dark:text-slate-200">{{ lp.firstAccrualAt | date:'mediumDate' }}</p>
+                  </div>
+                  <div *ngIf="lp.forecloseFee > 0">
+                    <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.FORECLOSURE_CHARGE' | translate }}</p>
+                    <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ lp.forecloseFee | number:'1.2-2' }}</p>
+                  </div>
+                </div>
+
+                <!-- Per-period repayment cost, in the product's own accrual
+                     unit — a daily-accruing loan lists days, a monthly one
+                     months, which is the figure a borrower actually asks for. -->
+                <app-accrual-schedule class="block mt-3"
+                                      mode="loan"
+                                      [milestones]="lp.accrualOverTime"
+                                      [frequencyLabel]="loanScheduleUnitLabel(selectedLoanProduct)"
+                                      [principal]="loanForm.get('requestedAmount')?.value ?? null"
+                                      [openedAt]="null"></app-accrual-schedule>
+              </ng-container>
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <!-- Everything below is staged behind product selection — matches
+               the Open-Account form's own "choose the product first" flow,
+               since amount/tenure bounds and guarantor rules alike only make
+               sense once a product is known. -->
+          <ng-container *ngIf="selectedLoanProduct">
+
+            <!-- Loan Against Deposit: pick the FD/RD securing this loan. The
+                 deposit keeps earning its own rate untouched — this loan only
+                 places a lien on it (up to 90% of its balance), never touches
+                 its interest configuration. -->
+            <div *ngIf="isLoanAgainstDeposit" class="form-group">
+              <label>{{ 'ACCOUNTS.SECURE_AGAINST_DEPOSIT' | translate }} <span class="text-red-500">*</span></label>
+              <div *ngIf="eligibleDepositAccounts.length === 0" class="text-center py-4 text-slate-400 text-sm">
+                {{ 'ACCOUNTS.NO_ELIGIBLE_DEPOSITS' | translate }}
+              </div>
+              <div *ngIf="eligibleDepositAccounts.length > 0" class="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto modal-scrollbar pr-1">
+                <button *ngFor="let d of eligibleDepositAccounts" type="button"
+                        (click)="loanForm.patchValue({ linkedDepositAccountId: d.id })"
+                        class="flex items-center justify-between gap-3 p-3 rounded-xl border-2 text-left transition-all"
+                        [class.border-primary-500]="loanForm.get('linkedDepositAccountId')?.value === d.id"
+                        [class.bg-primary-50]="loanForm.get('linkedDepositAccountId')?.value === d.id"
+                        [class.border-slate-200]="loanForm.get('linkedDepositAccountId')?.value !== d.id"
+                        [class.dark:border-slate-700]="loanForm.get('linkedDepositAccountId')?.value !== d.id">
+                  <div>
+                    <p class="detail-value font-mono">{{ d.accountNumber }}</p>
+                    <p class="text-[10px] text-slate-400">{{ getTypeLabel(d.accountType) }} &middot; ₹{{ d.currentBalance | number:'1.2-2' }} &middot; max borrowable ₹{{ (d.currentBalance * 0.9) | number:'1.2-2' }}</p>
+                  </div>
+                  <i *ngIf="loanForm.get('linkedDepositAccountId')?.value === d.id" class="pi pi-check-circle text-primary-500 text-lg shrink-0"></i>
+                </button>
+              </div>
+            </div>
+
             <div class="form-group">
               <label>{{ 'LOAN_APPLICATION.REQUESTED_AMOUNT' | translate }} <span class="text-red-500">*</span></label>
               <input type="number" formControlName="requestedAmount"
@@ -665,33 +887,43 @@
               <p *ngIf="isLoanFieldInvalid('requestedAmount')" class="text-xs text-red-500 mt-1">{{ 'LOAN_APPLICATION.MIN_AMOUNT_ERROR' | translate }}</p>
               <p *ngIf="!isLoanFieldInvalid('requestedAmount') && loanForm.get('requestedAmount')?.touched && loanAmountRangeError" class="text-xs text-red-500 mt-1">{{ loanAmountRangeError }}</p>
             </div>
+
             <div class="form-group">
-              <label>{{ (loanTenureUnit === 'DAYS' ? 'LOAN_APPLICATION.TERM_DAYS' : loanTenureUnit === 'WEEKS' ? 'LOAN_APPLICATION.TERM_WEEKS' : 'LOAN_APPLICATION.TERM_MONTHS') | translate }} <span class="text-red-500">*</span></label>
-              <input type="number" formControlName="termInMonths"
-                     [class.border-red-400]="isLoanFieldInvalid('termInMonths') || (loanForm.get('termInMonths')?.touched && loanTermRangeError)" />
-              <p *ngIf="isLoanFieldInvalid('termInMonths')" class="text-xs text-red-500 mt-1">{{ 'LOAN_APPLICATION.MIN_TERM_ERROR' | translate }}</p>
-              <p *ngIf="!isLoanFieldInvalid('termInMonths') && loanForm.get('termInMonths')?.touched && loanTermRangeError" class="text-xs text-red-500 mt-1">{{ loanTermRangeError }}</p>
+              <label>{{ 'LOAN_APPLICATION.DUE_DATE' | translate }} <span class="text-red-500">*</span></label>
+              <app-tenure-or-date-input formControlName="dueDate" [minDate]="minDueDateIso"
+                                         [allowedUnits]="[loanTenureUnit]" [defaultUnit]="loanTenureUnit"></app-tenure-or-date-input>
+              <p *ngIf="isLoanFieldInvalid('dueDate')" class="text-xs text-red-500 mt-1">{{ 'LOAN_APPLICATION.MIN_DUE_DATE_ERROR' | translate }}</p>
+              <p *ngIf="!isLoanFieldInvalid('dueDate') && loanForm.get('dueDate')?.touched && loanTermRangeError" class="text-xs text-red-500 mt-1">{{ loanTermRangeError }}</p>
+              <p *ngIf="!loanTermRangeError && approxTermLabel as label" class="text-[11px] text-slate-400 mt-1">{{ label }}</p>
             </div>
-          </div>
 
-          <div class="form-group">
-            <label>{{ 'LOAN_APPLICATION.NOTES' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
-            <textarea formControlName="notes" rows="2" [placeholder]="'LOAN_APPLICATION.NOTES_PLACEHOLDER' | translate"></textarea>
-          </div>
+            <!-- Surety/guarantors — mandatory for every loan except Loan
+                 Against Deposit (see isLoanAgainstDeposit), matching real
+                 cooperative-bank practice: someone has to be answerable for
+                 the amount if the borrower defaults. -->
+            <app-loan-guarantors-input [formArray]="loanGuarantorsArray"
+                                       [totalAmount]="loanForm.get('requestedAmount')?.value"
+                                       [mandatory]="!isLoanAgainstDeposit"></app-loan-guarantors-input>
 
-          <div class="flex items-center gap-3 p-3 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/30">
-            <i class="pi pi-info-circle text-blue-500 shrink-0"></i>
-            <p class="text-xs text-blue-700 dark:text-blue-400">
-              {{ 'LOAN_APPLICATION.INFO_BANNER' | translate }}
-            </p>
-          </div>
+            <div class="form-group">
+              <label>{{ 'LOAN_APPLICATION.NOTES' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+              <textarea formControlName="notes" rows="2" [placeholder]="'LOAN_APPLICATION.NOTES_PLACEHOLDER' | translate"></textarea>
+            </div>
 
-          <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 bg-white dark:bg-slate-900 -mx-6 px-6 pb-1 mt-2">
-            <app-button type="button" [label]="'LOAN_APPLICATION.CANCEL_BTN' | translate" variant="secondary" [disabled]="isApplyingLoan" (onClick)="showApplyLoanDialog = false"></app-button>
-            <app-button type="submit" icon="pi-check" [label]="(isApplyingLoan ? 'LOAN_APPLICATION.SUBMITTING' : 'LOAN_APPLICATION.SUBMIT_BTN') | translate"
-                        variant="primary" [loading]="isApplyingLoan" [disabled]="isApplyingLoan"></app-button>
-          </div>
+            <div class="flex items-center gap-3 p-3 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/30">
+              <i class="pi pi-info-circle text-blue-500 shrink-0"></i>
+              <p class="text-xs text-blue-700 dark:text-blue-400">
+                {{ 'LOAN_APPLICATION.INFO_BANNER' | translate }}
+              </p>
+            </div>
+          </ng-container>
         </form>
+      </ng-container>
+
+      <ng-container modal-footer *ngIf="showApplyLoanDialog">
+        <app-button type="button" [label]="'LOAN_APPLICATION.CANCEL_BTN' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="isApplyingLoan" (onClick)="showApplyLoanDialog = false"></app-button>
+        <app-button icon="pi-check" [label]="(isApplyingLoan ? 'LOAN_APPLICATION.SUBMITTING' : 'LOAN_APPLICATION.SUBMIT_BTN') | translate"
+                    variant="primary" customClass="w-full sm:w-auto" [loading]="isApplyingLoan" [disabled]="isApplyingLoan" (onClick)="submitLoanApplication()"></app-button>
       </ng-container>
     </app-modal-shell>
 

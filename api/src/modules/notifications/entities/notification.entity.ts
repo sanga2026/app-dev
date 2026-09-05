@@ -11,8 +11,15 @@ export type NotificationType =
   | 'KYC_PENDING'
   | 'KYC_VERIFIED'
   | 'KYC_REJECTED'
+  // Raised when a maker corrects a rejected customer and sends them back for
+  // another review (CustomersService.resubmitKyc()) — distinct from
+  // KYC_PENDING so the approver can see at a glance that this is a second
+  // look, not a fresh onboarding.
+  | 'KYC_RESUBMITTED'
   | 'BILLING_REMINDER'
+  | 'LOAN_OVERDUE_REMINDER'
   | 'DEPOSIT_RENEWED'
+  | 'DEPOSIT_CLOSED'
   | 'INTEREST_CREDITED'
   | 'SUPPORT_ACCESS_GRANTED'
   | 'SUPPORT_ACCESS_REQUESTED'

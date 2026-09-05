@@ -3,9 +3,11 @@ import {
   IsOptional,
   IsEnum,
   IsNumber,
-  IsBoolean,
   IsDateString,
   IsObject,
+  IsNotEmpty,
+  IsArray,
+  ValidateNested,
   MaxLength,
   Min,
   Max,
@@ -13,6 +15,7 @@ import {
   IsPositive,
   IsUUID,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import {
   AccountType,
   AccountStatus,
@@ -20,6 +23,8 @@ import {
   InterestPayoutFreq,
 } from '../entities/account.entity';
 import { TransactionChannel } from '../entities/transaction.entity';
+import { CompoundingFreq } from '../../account-products/entities/account-product.entity';
+import { AccountNomineeDto } from './account-nominee.dto';
 
 export class CreateTransactionDto {
   @IsEnum(['CREDIT', 'DEBIT'], {
@@ -55,6 +60,57 @@ export class CreateTransactionDto {
   @IsOptional()
   @IsDateString()
   valueDate?: string;
+}
+
+export class ReverseTransactionDto {
+  // Mandatory — see AccountsService.reverseTransaction()'s own doc comment
+  // on why a reversal always needs a human-readable "why", not just the
+  // fact that it happened.
+  @IsString()
+  @IsNotEmpty({ message: 'A reason is required to reverse a transaction.' })
+  @MaxLength(255)
+  reason: string;
+}
+
+// Every field is optional (a submission only needs to touch the ones it's
+// actually changing), but at least one must be present — enforced in
+// AccountsService.updateLoanTerms() itself, since class-validator has no
+// clean built-in for "at least one of these N fields". `reason` is the only
+// always-required field — see LoanTermsChangeLogEntity's own doc comment on
+// why every edit needs one.
+export class UpdateLoanTermsDto {
+  @IsOptional()
+  @IsDateString({}, { message: 'Due date must be a valid date.' })
+  dueDate?: string;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Interest rate must be a number.' })
+  @Min(0, { message: 'Interest rate cannot be negative.' })
+  @Max(100, { message: 'Interest rate cannot exceed 100%.' })
+  interestRate?: number;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Penal interest rate must be a number.' })
+  @Min(0, { message: 'Penal interest rate cannot be negative.' })
+  @Max(100, { message: 'Penal interest rate cannot exceed 100%.' })
+  penalInterestRate?: number;
+
+  @IsOptional()
+  @IsEnum(CompoundingFreq, {
+    message: `Interest accrual frequency must be one of: ${Object.values(CompoundingFreq).join(', ')}.`,
+  })
+  interestAccrualFrequency?: CompoundingFreq;
+
+  @IsOptional()
+  @IsEnum(['ROLLING_24H', 'CALENDAR_BOUNDARY'], {
+    message: 'Accrual timing mode must be either ROLLING_24H or CALENDAR_BOUNDARY.',
+  })
+  accrualTimingMode?: 'ROLLING_24H' | 'CALENDAR_BOUNDARY';
+
+  @IsString()
+  @IsNotEmpty({ message: 'A reason is required to edit this loan\'s terms.' })
+  @MaxLength(500)
+  reason: string;
 }
 
 export class CreateAccountDto {
@@ -153,19 +209,16 @@ export class CreateAccountDto {
   @Min(0, { message: 'Opening deposit cannot be negative.' })
   openingDeposit?: number;
 
+  // Multiple nominees, each with their own relationship — see
+  // AccountNomineeEntity's own doc comment. Optional at the DTO level (like
+  // LoanGuarantorDto's array on CreateLoanApplicationDto) since mandatory-
+  // ness depends on the resolved accountType, checked in AccountsService.
+  // create() against NOMINEE_REQUIRED_ACCOUNT_TYPES rather than here.
   @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  nomineeName?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(30)
-  nomineeRelationship?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  nomineeRegistered?: boolean;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AccountNomineeDto)
+  nominees?: AccountNomineeDto[];
 
   @IsOptional()
   @IsObject()
@@ -233,20 +286,6 @@ export class UpdateAccountDto {
   cibilScore?: number;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  nomineeName?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(30)
-  nomineeRelationship?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  nomineeRegistered?: boolean;
-
-  @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
 }
@@ -261,6 +300,13 @@ export class UpdateAccountStatusDto {
   @IsString()
   @MaxLength(30)
   statusReasonCode?: string;
+
+  /** Free-text detail. Mandatory when statusReasonCode is OTHER, and the
+   *  service requires a reason of some kind for every non-ACTIVE status. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  statusReasonNote?: string;
 
   @IsOptional()
   @IsString()

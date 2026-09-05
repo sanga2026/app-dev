@@ -8,7 +8,19 @@
 <div *ngIf="!isLoading && role"
      class="max-w-[1600px] mx-auto p-1 space-y-5 animate-fade-in-up">
 
-  <app-back-button [fallback]="arrivedViaBankRoute ? ['/banks', bankId] : ['/roles']" [fallbackQueryParams]="arrivedViaBankRoute ? { tab: 'roles' } : undefined"></app-back-button>
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <app-back-button [fallback]="arrivedViaBankRoute ? ['/banks', bankId] : ['/roles']" [fallbackQueryParams]="arrivedViaBankRoute ? { tab: 'roles' } : undefined"></app-back-button>
+
+    <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+    <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
+                (onClick)="showChangeHistory = true"></app-button>
+  </div>
+
+  <app-change-history-modal [(visible)]="showChangeHistory"
+                             [apiUrl]="'/roles/' + roleId + '/change-log'"
+                             [entityLabel]="role.name"
+                             [fieldLabels]="changeHistoryFieldLabels">
+  </app-change-history-modal>
 
   <!-- Tab navigation -->
   <div class="border-b border-slate-200 dark:border-slate-800">

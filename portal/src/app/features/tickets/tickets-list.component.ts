@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subject, takeUntil, finalize, debounceTime } from 'rxjs';
 import { MessageService } from 'primeng/api';
@@ -42,7 +42,7 @@ const STATUS_FILTERS: { value: TicketStatus | ''; label: string }[] = [
 @Component({
   selector: 'app-tickets-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, BankFilterComponent, AttachmentPickerComponent, LoadingSkeletonComponent, RecordCountComponent, InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, RouterModule, BankFilterComponent, AttachmentPickerComponent, LoadingSkeletonComponent, RecordCountComponent, InfiniteScrollDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tickets-list.component.html',
 })
@@ -281,5 +281,23 @@ export class TicketsListComponent implements OnInit, OnDestroy {
           this.createError = m || this.translate.instant('TICKETS_LIST.TOASTS.SUBMIT_FAILED');
         },
       });
+  }
+
+  bankLink(t: any): any[] | null {
+    return t.bankId ? ['/banks', t.bankId] : null;
+  }
+
+  branchLink(t: any): any[] | null {
+    return t.bankId && t.branchId ? ['/banks', t.bankId, 'branches', t.branchId] : null;
+  }
+
+  /** Assigned Support staff is always platform-scoped (no bankId/branchId
+   * of their own) — same staff-link fallback used across the app. */
+  assigneeLink(t: any): any[] | null {
+    const a = t.assignedTo;
+    if (!a?.id) return null;
+    if (a.branchId && a.bankId) return ['/banks', a.bankId, 'branches', a.branchId, 'staff', a.id];
+    if (a.bankId) return ['/banks', a.bankId, 'users', a.id];
+    return ['/users', a.id];
   }
 }

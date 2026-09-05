@@ -13,6 +13,8 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
+  DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -146,5 +148,21 @@ export class BankProductController {
       'bank products for this institution',
     );
     return await this.bankProductService.deleteProduct(productId, user);
+  }
+
+  @Get(':productId/change-log')
+  @RequirePermissions('bank-products', 'read')
+  async getChangeLog(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    TenantScope.assertBankAccess(user, bankId, 'bank products for this institution');
+    const { data, total } = await this.bankProductService.getChangeLog(productId, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 }

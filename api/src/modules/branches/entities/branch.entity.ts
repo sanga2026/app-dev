@@ -71,6 +71,7 @@ export class BranchEntity extends BaseBankingEntity {
   bank: BankEntity;
 
   // 🚀 UPDATED: Self-referential relationship for hierarchical branch structures
+  @Index()
   @Column({ type: 'uuid', nullable: true })
   parentBranchId: string;
 
@@ -241,6 +242,7 @@ export class BranchEntity extends BaseBankingEntity {
   // BranchGeneralComponent's manager-assignment picker. Nullable: a branch
   // can (temporarily) have none. SET NULL on manager deletion rather than
   // RESTRICT — losing a manager account should never block deleting it.
+  @Index()
   @Column({ type: 'uuid', nullable: true })
   managerId: string | null;
 

@@ -7,6 +7,7 @@ export interface RecordLock {
   id: string;
   resource: string;
   entityId: string;
+  entityDisplayName: string | null;
   bankId: string | null;
   branchId: string | null;
   lockedByUserId: string;
@@ -30,7 +31,16 @@ export class RecordLockService {
   private base = `${environment.apiUrl}/record-locks`;
 
   acquire(resource: string, entityId: string, displayName?: string, bankId?: string, branchId?: string): Observable<{ success: boolean; data: RecordLock }> {
-    return this.http.post<{ success: boolean; data: RecordLock }>(`${this.base}/acquire`, { resource, entityId, displayName, bankId, branchId });
+    // A caller may pass '' for an unscoped record (e.g. a platform-level role
+    // with no bankId) — the backend's AcquireLockDto validates bankId/branchId
+    // as @IsOptional() @IsUUID(), which only skips validation when the key is
+    // absent, not when it's an empty string. Normalize here once so every
+    // caller is protected, instead of relying on each call site to remember.
+    return this.http.post<{ success: boolean; data: RecordLock }>(`${this.base}/acquire`, {
+      resource, entityId, displayName,
+      bankId: bankId || undefined,
+      branchId: branchId || undefined,
+    });
   }
 
   heartbeat(resource: string, entityId: string, displayName?: string): Observable<{ success: boolean; data: RecordLock }> {

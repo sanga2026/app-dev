@@ -11,7 +11,7 @@
                [style.padding-right.rem]="resolvedBank ? 2 : null"
                [class.border-emerald-400]="!!resolvedBank"
                [class.bg-emerald-50]="!!resolvedBank"
-               [class.dark:bg-emerald-900\/20]="!!resolvedBank" />
+               [class.dark:bg-emerald-900/20]="!!resolvedBank" />
         <i *ngIf="isSearching" class="pi pi-spinner pi-spin text-xs text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
       </div>
 
@@ -41,7 +41,7 @@
                        hover:bg-primary-50 dark:hover:bg-primary-900/20
                        border-b border-slate-100 dark:border-slate-800 transition-colors"
                 [class.text-primary-600]="!resolvedBank" [class.bg-primary-50]="!resolvedBank"
-                [class.dark:bg-primary-900\/20]="!resolvedBank">
+                [class.dark:bg-primary-900/20]="!resolvedBank">
           <i class="pi pi-globe text-xs"></i> {{ placeholder | translate }}
           <i *ngIf="!resolvedBank" class="pi pi-check text-xs ml-auto"></i>
         </button>

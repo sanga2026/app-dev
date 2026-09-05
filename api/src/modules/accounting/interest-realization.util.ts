@@ -69,6 +69,12 @@ export async function realizeDepositInterest(
       transactionNumber: generateReference('TXN'),
       type: 'CREDIT',
       amount: accruedInterest,
+      // Tags this credit as interest so AccountsService's withListExtras()/
+      // attachDisplayExtras() SUM(interestComponent) query — the exact same
+      // "how much did this account earn" figure loans already show — picks
+      // up deposit interest automatically, with zero list/detail-side
+      // special-casing by account type.
+      interestComponent: accruedInterest,
       note,
       channel: TransactionChannel.SYSTEM,
       valueDate: asOf,
@@ -145,6 +151,12 @@ export async function renewDeposit(
   account.maturityDate = newMaturityDate;
   account.lastInterestAppliedDate = renewalStartDate;
   account.tenureMonths = newTenureMonths;
+  // A renewal is a new term — a SIMPLE-method account's fixed interest base
+  // resets to the just-matured value (currentBalance, already updated by
+  // realizeDepositInterest() above), never the ORIGINAL opening principal
+  // from term 1. No-op for a COMPOUND account (this field is never read for
+  // one) — see computeDepositAccrual()'s own comment.
+  account.interestPrincipalBase = Number(account.currentBalance);
   if (actorId) account.updatedBy = actorId; // system-triggered renewals leave updatedBy as whoever last actually edited the account, matching realizeLoanAccrual()'s same convention
   // AccountsService.renew() loads `account` via findOne(), which now includes
   // the `updater` relation; left attached, save() derives updated_by's FK
@@ -200,6 +212,14 @@ export async function realizeLoanAccrual(
   if (delta > 0) {
     loan.interestOutstanding = accrual.newInterestOutstanding;
     loan.lastInterestAccrualDate = accrual.newLastAccrualDate;
+    // Accumulate this posting's penalty-only slice — see
+    // LoanApplicationEntity.penaltyInterestAccrued's own doc comment on why
+    // it can't just be re-derived later from interestOutstanding alone.
+    loan.penaltyInterestAccrued = Number(
+      (
+        Number(loan.penaltyInterestAccrued ?? 0) + accrual.penaltyInterestAccrued
+      ).toFixed(2),
+    );
     // Only overwrite on a real human actor — the system-triggered job
     // (actorId: null) leaves it as whoever last actually edited the loan,
     // matching this column's non-nullable type and its original behavior

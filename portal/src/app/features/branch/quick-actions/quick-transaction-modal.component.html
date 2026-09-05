@@ -8,9 +8,9 @@
     <!-- Header -->
     <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0"
          [class.bg-emerald-50]="txnType === 'CREDIT'"
-         [class.dark:bg-emerald-900\/10]="txnType === 'CREDIT'"
+         [class.dark:bg-emerald-900/10]="txnType === 'CREDIT'"
          [class.bg-red-50]="txnType === 'DEBIT'"
-         [class.dark:bg-red-900\/10]="txnType === 'DEBIT'">
+         [class.dark:bg-red-900/10]="txnType === 'DEBIT'">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-lg"
              [class.bg-gradient-to-br]="true"
@@ -21,7 +21,7 @@
           <i class="pi" [class.pi-arrow-up]="txnType === 'CREDIT'" [class.pi-arrow-down]="txnType === 'DEBIT'"></i>
         </div>
         <div>
-          <p class="font-bold text-slate-900 dark:text-white">
+          <p class="modal-title leading-none">
             {{ (txnType === 'CREDIT' ? 'QUICK_TXN_MODAL.CREDIT_ACCOUNT' : 'QUICK_TXN_MODAL.DEBIT_ACCOUNT') | translate }}
           </p>
           <div *ngIf="!done()" class="flex items-center gap-2">
@@ -107,7 +107,7 @@
                 class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border-2 text-left transition-all hover:border-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/10"
                 [class.border-primary-500]="selectedCustomer?.id === c.id"
                 [class.bg-primary-50]="selectedCustomer?.id === c.id"
-                [class.dark:bg-primary-900\/10]="selectedCustomer?.id === c.id"
+                [class.dark:bg-primary-900/10]="selectedCustomer?.id === c.id"
                 [class.border-slate-200]="selectedCustomer?.id !== c.id"
                 [class.dark:border-slate-700]="selectedCustomer?.id !== c.id">
           <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
@@ -132,7 +132,7 @@
                 class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border-2 text-left transition-all"
                 [class.border-primary-500]="selectedAccount?.id === acc.id"
                 [class.bg-primary-50]="selectedAccount?.id === acc.id"
-                [class.dark:bg-primary-900\/10]="selectedAccount?.id === acc.id"
+                [class.dark:bg-primary-900/10]="selectedAccount?.id === acc.id"
                 [class.border-slate-200]="selectedAccount?.id !== acc.id"
                 [class.dark:border-slate-700]="selectedAccount?.id !== acc.id">
           <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
@@ -142,7 +142,11 @@
             <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ accountTypeLabel(acc.accountType) }}</p>
             <p class="text-[10px] text-slate-400 font-mono">{{ acc.accountNumber }} · {{ 'QUICK_TXN_MODAL.BAL' | translate }}: ₹{{ acc.availableBalance | number:'1.2-2' }}</p>
           </div>
-          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-emerald-100 text-emerald-700">
+          <span class="badge text-[10px] shrink-0"
+                [class.badge-green]="acc.status === 'ACTIVE'"
+                [class.badge-amber]="acc.status === 'DORMANT' || acc.status === 'INOPERATIVE'"
+                [class.badge-red]="acc.status === 'FROZEN' || acc.status === 'BLOCKED' || acc.status === 'NPA' || acc.status === 'UNDER_LITIGATION'"
+                [class.badge-gray]="acc.status === 'CLOSED'">
             {{ acc.status === 'ACTIVE' ? ('COMMON.ACTIVE' | translate) : accountStatusLabel(acc.status) }}
           </span>
         </button>
@@ -159,9 +163,9 @@
     <div *ngIf="!done() && step === 1" class="p-5 space-y-4 overflow-y-auto flex-1 modal-scrollbar">
       <div class="flex items-center gap-3 p-3 rounded-xl"
            [class.bg-emerald-50]="txnType === 'CREDIT'"
-           [class.dark:bg-emerald-900\/10]="txnType === 'CREDIT'"
+           [class.dark:bg-emerald-900/10]="txnType === 'CREDIT'"
            [class.bg-red-50]="txnType === 'DEBIT'"
-           [class.dark:bg-red-900\/10]="txnType === 'DEBIT'">
+           [class.dark:bg-red-900/10]="txnType === 'DEBIT'">
         <div class="flex-1">
           <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</p>
           <p class="text-sm font-bold text-slate-900 dark:text-white font-mono">{{ selectedAccount?.accountNumber }}</p>

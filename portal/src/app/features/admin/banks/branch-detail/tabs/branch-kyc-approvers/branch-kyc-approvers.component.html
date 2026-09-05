@@ -1,0 +1,160 @@
+<div class="space-y-5">
+
+  <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <div>
+      <h2 class="section-title">{{ 'BRANCH_DETAIL.KYC_APPROVERS.TITLE' | translate }}</h2>
+      <p class="text-xs text-slate-400 mt-1 max-w-xl">
+        {{ 'BRANCH_DETAIL.KYC_APPROVERS.SUBTITLE' | translate }}
+        <span class="font-semibold">{{ 'BRANCH_DETAIL.KYC_APPROVERS.SUBTITLE_EMPHASIS' | translate }}</span>
+      </p>
+    </div>
+    <ng-container *appHasPermission="['loan-approval-limits', 'create']">
+      <app-button variant="primary" icon="pi-plus" customClass="shrink-0"
+                  [label]="'BRANCH_DETAIL.KYC_APPROVERS.ADD_BTN' | translate" (onClick)="openAddModal()"></app-button>
+    </ng-container>
+  </div>
+
+  <div *ngIf="isLoading" class="flex justify-center py-10">
+    <i class="pi pi-spin pi-spinner text-xl text-slate-400"></i>
+  </div>
+
+  <div *ngIf="!isLoading && approvers.length === 0" class="card p-10 text-center border-dashed">
+    <div class="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center mx-auto mb-3">
+      <i class="pi pi-exclamation-triangle text-xl text-amber-500"></i>
+    </div>
+    <p class="font-semibold text-slate-700 dark:text-slate-300">{{ 'BRANCH_DETAIL.KYC_APPROVERS.EMPTY_TITLE' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1">{{ 'BRANCH_DETAIL.KYC_APPROVERS.EMPTY_DESC' | translate }}</p>
+  </div>
+
+  <div *ngIf="!isLoading && approvers.length > 0" class="card divide-y divide-slate-100 dark:divide-slate-800">
+    <div *ngFor="let row of approvers" class="p-4 flex items-center gap-4">
+      <div class="h-10 w-10 shrink-0 rounded-full bg-primary-600 flex items-center justify-center text-white text-xs font-bold">
+        {{ initials(row.approver) }}
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="font-bold text-sm text-slate-900 dark:text-white truncate">{{ fullName(row.approver) }}</p>
+        <p class="text-xs text-slate-400 truncate">{{ identifier(row.approver) }}</p>
+      </div>
+
+      <span class="badge shrink-0" [class.badge-green]="row.isActive" [class.badge-gray]="!row.isActive">
+        {{ (row.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}
+      </span>
+
+      <ng-container *appHasPermission="['loan-approval-limits', 'update']">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <app-button [icon]="row.isActive ? 'pi-pause' : 'pi-play'" variant="ghost" size="sm" [iconOnly]="true" [disabled]="row._saving"
+                      [label]="(row.isActive ? 'BRANCH_DETAIL.KYC_APPROVERS.DEACTIVATE_TITLE' : 'BRANCH_DETAIL.KYC_APPROVERS.ACTIVATE_TITLE') | translate"
+                      [ariaLabel]="(row.isActive ? 'BRANCH_DETAIL.KYC_APPROVERS.DEACTIVATE_TITLE' : 'BRANCH_DETAIL.KYC_APPROVERS.ACTIVATE_TITLE') | translate"
+                      customClass="!text-amber-600 hover:!bg-amber-50 dark:hover:!bg-amber-900/20" (onClick)="toggleActive(row)"></app-button>
+          <app-button icon="pi-trash" variant="ghost" size="sm" [iconOnly]="true" [disabled]="row._saving"
+                      [label]="'BRANCH_DETAIL.KYC_APPROVERS.REMOVE_TITLE' | translate" [ariaLabel]="'BRANCH_DETAIL.KYC_APPROVERS.REMOVE_TITLE' | translate"
+                      customClass="!text-red-600 hover:!bg-red-50 dark:hover:!bg-red-900/20" (onClick)="askRemove(row)"></app-button>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+</div>
+
+<!-- Add KYC Approver — a searchable, click-to-pick roster rather than a plain
+     dropdown: a branch can have a long staff list, and the person choosing
+     needs to see who each candidate actually is (name, email, staff ID)
+     before designating them. Only staff the server would actually accept are
+     listed (see KycApproverService.findEligibleApprovers). -->
+<app-modal-shell [visible]="showAddModal" (visibleChange)="showAddModal = $event" size="lg" [dismissible]="!isAdding">
+  <div *ngIf="showAddModal && addError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ addError }}</p>
+    <button type="button" (click)="addError = ''" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+
+  <ng-container *ngIf="showAddModal">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
+        <i class="pi pi-verified text-primary-600 dark:text-primary-400"></i>
+      </div>
+      <div>
+        <h3 class="modal-title">{{ 'BRANCH_DETAIL.KYC_APPROVERS.MODAL.TITLE' | translate }}</h3>
+        <p class="text-sm text-slate-500 dark:text-slate-400">{{ 'BRANCH_DETAIL.KYC_APPROVERS.MODAL.SUBTITLE' | translate }}</p>
+      </div>
+    </div>
+
+    <!-- Nothing to search when there's nobody eligible — the box is disabled
+         rather than left live over an empty roster, matching how the loan
+         approver picker greys itself out in the same situation. -->
+    <div class="relative mb-3">
+      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
+      <input type="text" [(ngModel)]="approverSearch" [ngModelOptions]="{standalone:true}"
+             [disabled]="eligibleLoading || eligible.length === 0"
+             [placeholder]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important"
+             class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
+                    bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                    outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all
+                    disabled:opacity-60 disabled:cursor-not-allowed" />
+    </div>
+
+    <div *ngIf="eligibleLoading" class="flex justify-center py-8">
+      <i class="pi pi-spin pi-spinner text-lg text-slate-400"></i>
+    </div>
+
+    <!-- Nobody eligible at all vs. nobody matching the search are genuinely
+         different problems, so they get different messages — the first is a
+         setup gap (go flag someone on their profile), the second is just a
+         typo in the box above. -->
+    <div *ngIf="!eligibleLoading && eligible.length === 0"
+         class="rounded-xl border border-dashed border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10 px-4 py-6 text-center">
+      <i class="pi pi-user-plus text-amber-500 text-xl block mb-2"></i>
+      <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'BRANCH_DETAIL.KYC_APPROVERS.MODAL.NO_ELIGIBLE_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ 'BRANCH_DETAIL.KYC_APPROVERS.MODAL.NO_ELIGIBLE_DESC' | translate }}</p>
+    </div>
+
+    <div *ngIf="!eligibleLoading && eligible.length > 0 && filteredEligible.length === 0"
+         class="text-center py-8 text-sm text-slate-400">
+      {{ 'BRANCH_DETAIL.KYC_APPROVERS.MODAL.NO_MATCH' | translate: { term: approverSearch } }}
+    </div>
+
+    <div *ngIf="!eligibleLoading && filteredEligible.length > 0"
+         class="space-y-2 max-h-[320px] overflow-y-auto modal-scrollbar pr-1">
+      <button *ngFor="let u of filteredEligible" type="button" (click)="selectedApproverId = u.id"
+              class="w-full flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all"
+              [class.border-primary-500]="selectedApproverId === u.id"
+              [class.bg-primary-50]="selectedApproverId === u.id"
+              [class.dark:bg-primary-900/20]="selectedApproverId === u.id"
+              [class.border-slate-200]="selectedApproverId !== u.id"
+              [class.dark:border-slate-700]="selectedApproverId !== u.id">
+        <div class="h-9 w-9 shrink-0 rounded-full bg-primary-600 flex items-center justify-center text-white text-[11px] font-bold">
+          {{ initials(u) }}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ fullName(u) }}</p>
+          <p class="text-[11px] text-slate-400 truncate">{{ identifier(u) }}</p>
+        </div>
+        <i *ngIf="selectedApproverId === u.id" class="pi pi-check-circle text-primary-500 text-lg shrink-0"></i>
+      </button>
+    </div>
+
+    <div class="flex gap-3 mt-6">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true"
+                  [disabled]="isAdding" (onClick)="closeAddModal()"></app-button>
+      <app-button [label]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.ADD_BTN' | translate" variant="primary" [fullWidth]="true"
+                  [loading]="isAdding" [disabled]="isAdding || !selectedApproverId" (onClick)="confirmAdd()"></app-button>
+    </div>
+  </ng-container>
+</app-modal-shell>
+
+<!-- Remove confirmation — removing the branch's LAST active approver silently
+     switches it to auto-verifying every new customer, so that consequence is
+     spelled out rather than left for someone to discover later. -->
+<app-confirm-modal [visible]="!!removeTarget" (visibleChange)="removeTarget = null"
+                   [isProcessing]="isRemoving"
+                   [title]="'BRANCH_DETAIL.KYC_APPROVERS.REMOVE_CONFIRM.TITLE' | translate"
+                   [confirmText]="'BRANCH_DETAIL.KYC_APPROVERS.REMOVE_CONFIRM.CONFIRM_BTN' | translate"
+                   [processingText]="'BRANCH_DETAIL.KYC_APPROVERS.REMOVE_CONFIRM.PROCESSING' | translate"
+                   (confirm)="confirmRemove()">
+  <span [innerHTML]="'BRANCH_DETAIL.KYC_APPROVERS.REMOVE_CONFIRM.MESSAGE' | translate: { name: fullName(removeTarget?.approver) }"></span>
+  <span *ngIf="isRemovingLastApprover" class="block mt-3 text-amber-600 dark:text-amber-400 text-sm font-semibold">
+    {{ 'BRANCH_DETAIL.KYC_APPROVERS.REMOVE_CONFIRM.LAST_APPROVER_WARNING' | translate }}
+  </span>
+</app-confirm-modal>

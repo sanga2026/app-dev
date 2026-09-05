@@ -19,6 +19,9 @@ import { AccountProductEntity } from '../modules/account-products/entities/accou
 import { TransactionEntity } from '../modules/accounting/entities/transaction.entity';
 import { LoanApplicationEntity } from '../modules/loans/entities/loan-application.entity';
 import { LoanAuditLogEntity } from '../modules/loans/entities/loan-audit-log.entity';
+import { LoanSettlementAdjustmentEntity } from '../modules/loans/entities/loan-settlement-adjustment.entity';
+import { LoanTermsChangeLogEntity } from '../modules/loans/entities/loan-terms-change-log.entity';
+import { LoanGuarantorEntity } from '../modules/loans/entities/loan-guarantor.entity';
 import { BankProductEntity } from '../modules/bank-products/entities/bank-product.entity';
 import { DocumentTypeEntity } from '../modules/master-data/entities/document-type.entity';
 import { NumberRangeEntity } from '../modules/number-ranges/entities/number-range.entity';
@@ -42,6 +45,7 @@ import { InterestCreditingRunEntity } from '../modules/accounting/entities/inter
 import { LoanApprovalLimitEntity } from '../modules/loans/entities/loan-approval-limit.entity';
 import { NotificationEntity } from '../modules/notifications/entities/notification.entity';
 import { RecordLockEntity } from '../modules/record-locks/entities/record-lock.entity';
+import { EntityChangeLogEntity } from '../common/entities/entity-change-log.entity';
 import { SystemLogEntity } from '../modules/system-logs/entities/system-log.entity';
 import { TicketCommentEntity } from '../modules/tickets/entities/ticket-comment.entity';
 import { TicketEntity } from '../modules/tickets/entities/ticket.entity';
@@ -76,6 +80,9 @@ export const AppDataSource = new DataSource({
     TransactionEntity,
     LoanApplicationEntity,
     LoanAuditLogEntity,
+    LoanSettlementAdjustmentEntity,
+    LoanTermsChangeLogEntity,
+    LoanGuarantorEntity,
     BankProductEntity,
     DocumentTypeEntity,
     NumberRangeEntity,
@@ -99,6 +106,7 @@ export const AppDataSource = new DataSource({
     LoanApprovalLimitEntity,
     NotificationEntity,
     RecordLockEntity,
+    EntityChangeLogEntity,
     SystemLogEntity,
     TicketCommentEntity,
     TicketEntity,

@@ -5,7 +5,6 @@ import {
   IsObject,
   IsOptional,
   MaxLength,
-  IsBoolean,
 } from 'class-validator';
 
 export class CreateRoleDto {
@@ -22,10 +21,6 @@ export class CreateRoleDto {
   @IsString()
   @IsOptional()
   description?: string;
-
-  @IsBoolean()
-  @IsOptional()
-  isSystemRole?: boolean;
 
   // Deliberately loose at the DTO layer (no @ValidateNested/strict per-resource
   // shape) — the real shape lives in RoleEntity.PermissionMatrix and the

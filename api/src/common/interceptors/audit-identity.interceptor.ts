@@ -23,6 +23,7 @@ const ACTOR_KEYS = new Set([
   'kycVerifier',
   'actor',
   'resolver',
+  'closer', // AccountEntity.closedBy
 ]);
 
 // Deep enough for the realistic response shapes ({data: entity}, entity

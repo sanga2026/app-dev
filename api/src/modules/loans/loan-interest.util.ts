@@ -5,6 +5,7 @@ import { AccountProductEntity } from '../account-products/entities/account-produ
 import {
   resolveElapsedPeriods,
   AccrualTimingMode,
+  InterestCalculationMethod,
 } from '../../common/utils/accrual-period.util';
 
 // Decoupled from both product entities on purpose — a loan's productId may
@@ -25,6 +26,19 @@ export interface LoanProductConfig {
   // only ever set on AccountProductEntity (BankProductEntity, the legacy
   // system, never had this field, so it's always null for pre-migration loans).
   foreclosureChargePercent: number | null;
+  // Which specific SAVINGS/SHARE AccountProductEntity to credit at
+  // disbursement — see that entity's own doc comments on these two columns.
+  // Only ever set on AccountProductEntity; always null for a legacy
+  // BankProductEntity-backed loan (that table predates this feature and
+  // never gets it), which is exactly the "unfiltered legacy lookup" sentinel
+  // MakerCheckerService.disburseRequest() checks for.
+  targetSavingsProductId: string | null;
+  targetShareProductId: string | null;
+  // SIMPLE or COMPOUND — see InterestCalculationMethod's own doc comment
+  // (accrual-period.util.ts). Null only for a legacy BankProductEntity-backed
+  // loan (that table predates this feature); computeAccrual() already treats
+  // null as SIMPLE, which is exactly what every such loan has always done.
+  interestCalculationMethod: InterestCalculationMethod | null;
 }
 
 // Tries the current product system first (AccountProductEntity, LOAN
@@ -53,6 +67,9 @@ export async function resolveLoanProduct(
       shareCreditType: accountProduct.shareCreditType,
       shareCreditValue: accountProduct.shareCreditValue,
       foreclosureChargePercent: accountProduct.foreclosureChargePercent,
+      targetSavingsProductId: accountProduct.targetSavingsProductId,
+      targetShareProductId: accountProduct.targetShareProductId,
+      interestCalculationMethod: accountProduct.interestCalculationMethod,
     };
   }
 
@@ -70,6 +87,12 @@ export async function resolveLoanProduct(
       shareCreditType: bankProduct.shareCreditType,
       shareCreditValue: bankProduct.shareCreditValue,
       foreclosureChargePercent: null,
+      // Legacy table predates this feature entirely and never will get it —
+      // every pre-migration loan resolved through this branch keeps the
+      // unfiltered "any active account of that type" lookup unconditionally.
+      targetSavingsProductId: null,
+      targetShareProductId: null,
+      interestCalculationMethod: null,
     };
   }
 
@@ -147,6 +170,29 @@ export interface AccrualResult {
   // in X hours" UI on account-detail so a ₹0.00 preview reads as "not due
   // yet" rather than looking like a stuck/broken calculation.
   nextAccrualAt: Date;
+  // The PURE penalty surcharge folded into this call's accrued interest —
+  // i.e. just the `penalInterestRate` portion of periods on/after the due
+  // date, isolated from the base-rate interest those same periods would
+  // have cost anyway. Purely informational (never persisted, same as
+  // nextAccrualAt) — `newInterestOutstanding` above is still the one true
+  // total actually owed/persisted; this is only for surfacing "how much of
+  // what's owed is a penalty" in the UI, mirroring how interestAccruingSinceDays
+  // already surfaces a derived, not-separately-stored figure.
+  penaltyInterestAccrued: number;
+  // Whole days actually reflected in THIS call's accrual delta —
+  // elapsedPeriods * periodDays, i.e. only COMPLETED periods, never a
+  // partial one still in progress. Deliberately NOT the same figure as
+  // AccountsService's interestAccruingSinceDays (which ceils raw elapsed
+  // time for a different purpose — see that field's own comment on why
+  // rounding UP is correct there, to avoid a misleadingly-"0 days" status
+  // the moment any time has passed). This one exists so a UI that states
+  // "Interest Rs.X (N day(s))" can make N match what X actually
+  // represents — using the ceil'd figure there previously showed "(2
+  // days)" next to an amount that was only 1 completed day's worth,
+  // exactly the kind of day-count/money mismatch that reads as a bug even
+  // though each figure was individually correct for its own original
+  // purpose.
+  elapsedDays: number;
 }
 
 // Pure, side-effect-free — used identically by getLoanDetail() (read-only
@@ -181,6 +227,7 @@ export function computeAccrual(
     | 'interestAccrualFrequency'
     | 'accrualTimingMode'
     | 'penalInterestRate'
+    | 'interestCalculationMethod'
   >,
   asOf: Date,
 ): AccrualResult {
@@ -189,8 +236,19 @@ export function computeAccrual(
   const mode: AccrualTimingMode =
     (loan.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H';
 
-  const principal = Number(loan.principalOutstanding ?? 0);
   const currentInterest = Number(loan.interestOutstanding ?? 0);
+  // SIMPLE (the fallback for a null/pre-existing loan — see
+  // InterestCalculationMethod's own doc comment) reproduces today's actual,
+  // unchanged behavior: interest accrues on principalOutstanding alone,
+  // since it's never capitalized anywhere else in this codebase. COMPOUND
+  // widens the interest-bearing base to principalOutstanding +
+  // interestOutstanding — deliberately just a base substitution, no other
+  // change, so repayment/settlement/guarantor-sum-validation code (which
+  // already treats these as two independent numbers) needs zero changes.
+  const principal =
+    loan.interestCalculationMethod === InterestCalculationMethod.COMPOUND
+      ? Number(loan.principalOutstanding ?? 0) + currentInterest
+      : Number(loan.principalOutstanding ?? 0);
   const anchor = loan.lastInterestAccrualDate
     ? new Date(loan.lastInterestAccrualDate)
     : asOf;
@@ -210,6 +268,8 @@ export function computeAccrual(
       newInterestOutstanding: currentInterest,
       newLastAccrualDate: anchor,
       nextAccrualAt: nextBoundaryAt,
+      penaltyInterestAccrued: 0,
+      elapsedDays: 0,
     };
   }
 
@@ -249,11 +309,18 @@ export function computeAccrual(
     ((baseAnnualRate + penaltyRate) / 100) *
     (periodDays / 365);
   const accrued = baseInterest + penaltyInterest;
+  // The PURE surcharge — just the penaltyRate slice of the penalty-period
+  // periods, with the base-rate portion those same periods cost regardless
+  // subtracted out.
+  const penaltyOnly =
+    periodsAtPenaltyRate * principal * (penaltyRate / 100) * (periodDays / 365);
 
   return {
     newInterestOutstanding: Number((currentInterest + accrued).toFixed(2)),
     newLastAccrualDate: newAnchor,
     nextAccrualAt: nextBoundaryAt,
+    penaltyInterestAccrued: Number(penaltyOnly.toFixed(2)),
+    elapsedDays: elapsedPeriods * periodDays,
   };
 }
 

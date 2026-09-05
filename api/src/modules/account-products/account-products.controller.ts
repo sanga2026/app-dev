@@ -13,6 +13,7 @@ import {
   HttpStatus,
   ParseBoolPipe,
   DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -123,6 +124,20 @@ export class AccountProductsGlobalController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.svc.removeGlobal(id, user);
+  }
+
+  @Get(':id/change-log')
+  @RequirePermissions('account-products', 'read')
+  @ApiOperation({ summary: "This product's own field-level edit/status-change history" })
+  async getChangeLog(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const { data, total } = await this.svc.getChangeLog(id, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 }
 

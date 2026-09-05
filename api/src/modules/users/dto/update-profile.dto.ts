@@ -57,6 +57,11 @@ export class UserPreferencesDto {
   is_sidebar_collapsed?: boolean;
 
   @IsOptional()
+  @IsString()
+  @IsIn(['sidebar', 'topbar'])
+  nav_layout?: string;
+
+  @IsOptional()
   @ValidateNested()
   @Type(() => NotificationTogglesDto)
   notification_toggles?: NotificationTogglesDto;

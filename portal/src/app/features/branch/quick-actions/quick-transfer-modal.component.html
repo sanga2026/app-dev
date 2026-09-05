@@ -1,0 +1,399 @@
+<p-dialog [(visible)]="visible" (visibleChange)="visibleChange.emit($event)"
+          [modal]="true" appendTo="body" position="center"
+          [style]="{ width: '580px', maxWidth: '98vw' }"
+          [showHeader]="false" contentStyleClass="p-0 bg-transparent">
+  <div *ngIf="visible" class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col animate-scale-in"
+       style="max-height:88vh">
+
+    <!-- Header -->
+    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-violet-50 dark:bg-violet-900/10">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-lg bg-gradient-to-br from-violet-500 to-indigo-600">
+          <i class="pi pi-arrow-right-arrow-left"></i>
+        </div>
+        <div>
+          <p class="modal-title leading-none">{{ 'QUICK_TRANSFER.TITLE' | translate }}</p>
+          <div *ngIf="!done()" class="flex items-center gap-2 mt-1">
+            <span *ngFor="let s of steps; let i = index"
+                  class="h-1.5 rounded-full transition-all duration-300"
+                  [style.width]="step === i ? '16px' : '6px'"
+                  [class.bg-primary-500]="step === i"
+                  [class.bg-slate-300]="step !== i"
+                  [class.dark:bg-slate-600]="step !== i"></span>
+            <span class="text-xs text-slate-400 ml-1">{{ 'QUICK_TXN_MODAL.STEP_OF' | translate: { current: step + 1, total: steps.length } }}</span>
+          </div>
+        </div>
+      </div>
+      <button (click)="closeModal()" class="w-8 h-8 rounded-xl bg-white/60 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:-translate-y-px active:scale-90 transition-all duration-200">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
+
+    <div *ngIf="errorMsg()" class="mx-5 mt-3 flex items-start gap-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl p-3 shrink-0">
+      <i class="pi pi-exclamation-circle text-red-500 shrink-0 mt-0.5"></i>
+      <div class="flex-1">
+        <p class="text-sm font-bold text-red-700 dark:text-red-400">{{ 'QUICK_TRANSFER.TRANSFER_FAILED' | translate }}</p>
+        <p class="text-xs text-red-600 dark:text-red-300 mt-0.5">{{ errorMsg() }}</p>
+      </div>
+      <button (click)="clearError()" class="text-red-400 hover:text-red-600 shrink-0"><i class="pi pi-times text-xs"></i></button>
+    </div>
+
+    <!-- ── SUCCESS ── -->
+    <div *ngIf="done()" class="p-8 flex flex-col items-center text-center gap-4">
+      <div class="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
+        <i class="pi pi-check-circle text-3xl text-emerald-600"></i>
+      </div>
+      <div>
+        <p class="text-xl font-bold text-slate-900 dark:text-white">{{ 'QUICK_TRANSFER.SUCCESS_TITLE' | translate }}</p>
+        <p class="text-sm text-slate-400 mt-1">
+          ₹{{ amount | number:'1.2-2' }} {{ 'QUICK_TRANSFER.SUCCESS_TO' | translate }}
+          <span class="font-semibold text-slate-600 dark:text-slate-300">{{ beneficiary?.holderName }}</span>
+        </p>
+      </div>
+      <div class="w-full bg-slate-50 dark:bg-slate-800 rounded-2xl p-4 text-sm space-y-2 text-left">
+        <div class="flex justify-between gap-4">
+          <span class="text-slate-400">{{ 'QUICK_TRANSFER.FROM' | translate }}</span>
+          <span class="font-mono font-semibold text-slate-800 dark:text-slate-200">{{ selectedAccount?.accountNumber }}</span>
+        </div>
+        <div class="flex justify-between gap-4">
+          <span class="text-slate-400">{{ 'QUICK_TRANSFER.TO' | translate }}</span>
+          <span class="font-mono font-semibold text-slate-800 dark:text-slate-200">{{ beneficiary?.accountNumber }}</span>
+        </div>
+        <!-- The reference is what ties the two ledger entries together; a
+             teller asked "where did that go" needs to be able to quote it. -->
+        <div class="flex justify-between gap-4 pt-2 border-t border-slate-200 dark:border-slate-700">
+          <span class="text-slate-400">{{ 'QUICK_TRANSFER.REFERENCE' | translate }}</span>
+          <span class="font-mono font-bold text-slate-800 dark:text-slate-200">{{ result?.transferReference }}</span>
+        </div>
+      </div>
+      <app-button [label]="'QUICK_TXN_MODAL.DONE_BTN' | translate" customClass="mt-2" (onClick)="closeModal()"></app-button>
+    </div>
+
+    <!-- ── STEP 0: source account ── -->
+    <div *ngIf="!done() && step === 0" class="p-5 space-y-4 overflow-y-auto flex-1 modal-scrollbar">
+      <p class="detail-value">{{ 'QUICK_TRANSFER.SOURCE_PROMPT' | translate }}</p>
+
+      <div class="input-icon-wrap">
+        <i class="pi pi-search"></i>
+        <input type="text" [(ngModel)]="customerQuery" (ngModelChange)="onCustomerSearch($event)"
+               [placeholder]="'QUICK_TXN_MODAL.SEARCH_PLACEHOLDER' | translate" autofocus
+               class="w-full pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700
+                      bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+        <div *ngIf="searchingCustomers" class="absolute right-3.5 top-1/2 -translate-y-1/2">
+          <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        </div>
+      </div>
+
+      <div *ngIf="customerResults.length > 0" class="space-y-2">
+        <button *ngFor="let c of customerResults" type="button" (click)="selectCustomer(c)"
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border-2 text-left transition-all hover:border-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/10"
+                [class.border-primary-500]="selectedCustomer?.id === c.id"
+                [class.bg-primary-50]="selectedCustomer?.id === c.id"
+                [class.dark:bg-primary-900/10]="selectedCustomer?.id === c.id"
+                [class.border-slate-200]="selectedCustomer?.id !== c.id"
+                [class.dark:border-slate-700]="selectedCustomer?.id !== c.id">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+            {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
+            <p class="text-[10px] text-slate-400 font-mono">{{ 'CUSTOMER_DETAIL.HEADER.CIF' | translate }}: {{ c.customerNumber }} · {{ c.phoneNumber }}</p>
+          </div>
+          <i *ngIf="selectedCustomer?.id === c.id" class="pi pi-check-circle text-primary-500 shrink-0"></i>
+        </button>
+      </div>
+
+      <div *ngIf="loadingAccounts" class="flex justify-center py-4">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-lg"></i>
+      </div>
+
+      <div *ngIf="selectedCustomer && !loadingAccounts && customerAccounts.length > 0" class="space-y-2">
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'QUICK_TRANSFER.SELECT_SOURCE_ACCOUNT' | translate }}</p>
+        <button *ngFor="let acc of customerAccounts" type="button" (click)="selectAccount(acc)"
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border-2 text-left transition-all"
+                [class.border-primary-500]="selectedAccount?.id === acc.id"
+                [class.bg-primary-50]="selectedAccount?.id === acc.id"
+                [class.dark:bg-primary-900/10]="selectedAccount?.id === acc.id"
+                [class.border-slate-200]="selectedAccount?.id !== acc.id"
+                [class.dark:border-slate-700]="selectedAccount?.id !== acc.id">
+          <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+            <i class="pi pi-wallet text-slate-500 text-sm"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ accountTypeLabel(acc.accountType) }}</p>
+            <p class="text-[10px] text-slate-400 font-mono">{{ acc.accountNumber }} · {{ 'QUICK_TXN_MODAL.BAL' | translate }}: ₹{{ acc.availableBalance | number:'1.2-2' }}</p>
+          </div>
+          <i *ngIf="selectedAccount?.id === acc.id" class="pi pi-check-circle text-primary-500 shrink-0"></i>
+        </button>
+      </div>
+
+      <div *ngIf="selectedCustomer && !loadingAccounts && customerAccounts.length === 0"
+           class="text-center py-6 text-slate-400 text-sm">
+        <i class="pi pi-wallet text-2xl mb-2 block text-slate-300"></i>
+        {{ 'QUICK_TRANSFER.NO_SOURCE_ACCOUNTS' | translate }}
+      </div>
+    </div>
+
+    <!-- ── STEP 1: beneficiary + amount ── -->
+    <div *ngIf="!done() && step === 1" class="p-5 space-y-4 overflow-y-auto flex-1 modal-scrollbar">
+      <!-- Where the money is leaving from, always in view while entering the rest -->
+      <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+        <div class="flex-1 min-w-0">
+          <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'QUICK_TRANSFER.FROM' | translate }}</p>
+          <p class="text-sm font-bold text-slate-900 dark:text-white font-mono">{{ selectedAccount?.accountNumber }}</p>
+          <p class="text-xs text-slate-400 truncate">{{ selectedCustomer?.firstName }} {{ selectedCustomer?.lastName }} · {{ accountTypeLabel(selectedAccount?.accountType) }}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <p class="text-xs font-bold text-slate-400">{{ 'QUICK_TXN_MODAL.AVAILABLE' | translate }}</p>
+          <p class="text-base font-bold text-slate-900 dark:text-white">₹{{ selectedAccount?.availableBalance | number:'1.2-2' }}</p>
+        </div>
+      </div>
+
+      <!-- Beneficiary. Nothing proceeds until the operator has actually SEEN
+           who they are paying - whichever way the account was chosen, the name
+           on screen comes back from the server, never from what was typed. -->
+      <div class="form-group">
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">
+          {{ 'QUICK_TRANSFER.BENEFICIARY_LABEL' | translate }}
+        </label>
+
+        <!-- Two ways in, because they cover different reach: the customer
+             search is BRANCH-scoped (no bank-wide customer search exists for a
+             branch user), while the account-number lookup is BANK-wide. The
+             picker is the default because nobody at a counter has the payee's
+             account number to hand; the number stays for another branch. -->
+        <div class="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-3">
+          <button type="button" (click)="setBeneficiaryMode('CUSTOMER')"
+                  class="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                  [class.bg-white]="beneficiaryMode === 'CUSTOMER'"
+                  [class.dark:bg-slate-900]="beneficiaryMode === 'CUSTOMER'"
+                  [class.shadow-sm]="beneficiaryMode === 'CUSTOMER'"
+                  [class.text-primary-600]="beneficiaryMode === 'CUSTOMER'"
+                  [class.text-slate-500]="beneficiaryMode !== 'CUSTOMER'">
+            <i class="pi pi-user text-[11px]"></i> {{ 'QUICK_TRANSFER.MODE_CUSTOMER' | translate }}
+          </button>
+          <button type="button" (click)="setBeneficiaryMode('NUMBER')"
+                  class="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                  [class.bg-white]="beneficiaryMode === 'NUMBER'"
+                  [class.dark:bg-slate-900]="beneficiaryMode === 'NUMBER'"
+                  [class.shadow-sm]="beneficiaryMode === 'NUMBER'"
+                  [class.text-primary-600]="beneficiaryMode === 'NUMBER'"
+                  [class.text-slate-500]="beneficiaryMode !== 'NUMBER'">
+            <i class="pi pi-hashtag text-[11px]"></i> {{ 'QUICK_TRANSFER.MODE_NUMBER' | translate }}
+          </button>
+        </div>
+
+        <!-- Pick the payee exactly the way the source was picked. -->
+        <ng-container *ngIf="beneficiaryMode === 'CUSTOMER'">
+          <div class="input-icon-wrap">
+            <i class="pi pi-search"></i>
+            <input type="text" [(ngModel)]="benCustomerQuery" (ngModelChange)="onBenCustomerSearch($event)"
+                   [placeholder]="'QUICK_TXN_MODAL.SEARCH_PLACEHOLDER' | translate"
+                   class="w-full pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700
+                          bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
+                          outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+            <div *ngIf="searchingBenCustomers" class="absolute right-3.5 top-1/2 -translate-y-1/2">
+              <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+            </div>
+          </div>
+
+          <div *ngIf="benCustomerResults.length > 0" class="space-y-2 mt-3">
+            <button *ngFor="let c of benCustomerResults" type="button" (click)="selectBenCustomer(c)"
+                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border-2 text-left transition-all hover:border-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/10"
+                    [class.border-primary-500]="selectedBenCustomer?.id === c.id"
+                    [class.bg-primary-50]="selectedBenCustomer?.id === c.id"
+                    [class.dark:bg-primary-900/10]="selectedBenCustomer?.id === c.id"
+                    [class.border-slate-200]="selectedBenCustomer?.id !== c.id"
+                    [class.dark:border-slate-700]="selectedBenCustomer?.id !== c.id">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+                {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
+                <p class="text-[10px] text-slate-400 font-mono">{{ 'CUSTOMER_DETAIL.HEADER.CIF' | translate }}: {{ c.customerNumber }} · {{ c.phoneNumber }}</p>
+              </div>
+              <i *ngIf="selectedBenCustomer?.id === c.id" class="pi pi-check-circle text-primary-500 shrink-0"></i>
+            </button>
+          </div>
+
+          <div *ngIf="loadingBenAccounts" class="flex justify-center py-4">
+            <i class="pi pi-spin pi-spinner text-slate-400 text-lg"></i>
+          </div>
+
+          <div *ngIf="selectedBenCustomer && !loadingBenAccounts && benAccounts.length > 0" class="space-y-2 mt-3">
+            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'QUICK_TRANSFER.SELECT_DEST_ACCOUNT' | translate }}</p>
+            <button *ngFor="let acc of benAccounts" type="button" (click)="selectBenAccount(acc)"
+                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border-2 text-left transition-all"
+                    [class.border-primary-500]="beneficiaryNumber === acc.accountNumber"
+                    [class.bg-primary-50]="beneficiaryNumber === acc.accountNumber"
+                    [class.dark:bg-primary-900/10]="beneficiaryNumber === acc.accountNumber"
+                    [class.border-slate-200]="beneficiaryNumber !== acc.accountNumber"
+                    [class.dark:border-slate-700]="beneficiaryNumber !== acc.accountNumber"
+                    [class.opacity-50]="acc.accountNumber === selectedAccount?.accountNumber">
+              <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                <i class="pi pi-wallet text-slate-500 text-sm"></i>
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ accountTypeLabel(acc.accountType) }}</p>
+                <p class="text-[10px] text-slate-400 font-mono">{{ acc.accountNumber }} · {{ 'QUICK_TXN_MODAL.BAL' | translate }}: ₹{{ acc.availableBalance | number:'1.2-2' }}</p>
+              </div>
+              <i *ngIf="lookingUp() && beneficiaryNumber === acc.accountNumber" class="pi pi-spin pi-spinner text-slate-400 shrink-0"></i>
+              <i *ngIf="!lookingUp() && beneficiaryNumber === acc.accountNumber" class="pi pi-check-circle text-primary-500 shrink-0"></i>
+            </button>
+          </div>
+
+          <div *ngIf="selectedBenCustomer && !loadingBenAccounts && benAccounts.length === 0"
+               class="text-center py-6 text-slate-400 text-sm">
+            <i class="pi pi-wallet text-2xl mb-2 block text-slate-300"></i>
+            {{ 'QUICK_TRANSFER.NO_DEST_ACCOUNTS' | translate }}
+          </div>
+        </ng-container>
+
+        <!-- Number in, name back - the only way to reach another branch. -->
+        <ng-container *ngIf="beneficiaryMode === 'NUMBER'">
+          <div class="flex gap-2">
+            <input type="text" [(ngModel)]="beneficiaryNumber" (ngModelChange)="onBeneficiaryNumberChange()"
+                   (keyup.enter)="verifyBeneficiary()"
+                   [placeholder]="'QUICK_TRANSFER.BENEFICIARY_PLACEHOLDER' | translate"
+                   class="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800
+                          text-slate-900 dark:text-slate-100 text-sm font-mono px-3 py-2.5
+                          outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+            <app-button [label]="'QUICK_TRANSFER.VERIFY_BTN' | translate" variant="secondary" size="sm"
+                        [loading]="lookingUp()" [disabled]="lookingUp() || !beneficiaryNumber.trim()"
+                        (onClick)="verifyBeneficiary()"></app-button>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1.5">{{ 'QUICK_TRANSFER.BENEFICIARY_HINT' | translate }}</p>
+        </ng-container>
+      </div>
+
+      <div *ngIf="lookupError()" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+        <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+        <p class="text-sm text-red-700 dark:text-red-300">{{ lookupError() }}</p>
+      </div>
+
+      <!-- Confirmed beneficiary -->
+      <div *ngIf="beneficiary" class="rounded-xl border-2 px-4 py-3"
+           [class.border-emerald-300]="beneficiary.canReceive && !beneficiaryIsSource"
+           [class.bg-emerald-50]="beneficiary.canReceive && !beneficiaryIsSource"
+           [class.dark:bg-emerald-900/10]="beneficiary.canReceive && !beneficiaryIsSource"
+           [class.border-amber-300]="!beneficiary.canReceive || beneficiaryIsSource"
+           [class.bg-amber-50]="!beneficiary.canReceive || beneficiaryIsSource"
+           [class.dark:bg-amber-900/10]="!beneficiary.canReceive || beneficiaryIsSource">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+            {{ beneficiary.holderName?.charAt(0) }}
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ beneficiary.holderName }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {{ accountTypeLabel(beneficiary.accountType) }}
+              <span *ngIf="beneficiary.branchName"> · {{ beneficiary.branchName }}</span>
+            </p>
+          </div>
+          <i *ngIf="beneficiary.canReceive && !beneficiaryIsSource" class="pi pi-check-circle text-emerald-600 shrink-0"></i>
+        </div>
+        <p *ngIf="beneficiaryIsSource" class="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-2">
+          {{ 'QUICK_TRANSFER.SAME_ACCOUNT_WARNING' | translate }}
+        </p>
+        <p *ngIf="!beneficiaryIsSource && beneficiary.isLoanAccount" class="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-2">
+          {{ 'QUICK_TRANSFER.LOAN_ACCOUNT_WARNING' | translate }}
+        </p>
+        <p *ngIf="!beneficiaryIsSource && !beneficiary.isLoanAccount && !beneficiary.canReceive"
+           class="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-2">
+          {{ 'QUICK_TRANSFER.INACTIVE_WARNING' | translate: { status: accountStatusLabel(beneficiary.status) } }}
+        </p>
+      </div>
+
+      <div class="form-group">
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">
+          {{ 'QUICK_TRANSFER.AMOUNT_LABEL' | translate }}
+        </label>
+        <input type="number" [(ngModel)]="amount" min="0.01" step="0.01"
+               [placeholder]="'0.00'"
+               class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800
+                      text-slate-900 dark:text-slate-100 text-lg font-bold font-mono px-3 py-2.5
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+        <p *ngIf="overdraftLimit > 0" class="text-[11px] text-slate-400 mt-1.5">
+          {{ 'QUICK_TRANSFER.DRAWING_POWER' | translate: { amount: (drawingPower | number:'1.2-2') } }}
+        </p>
+      </div>
+
+      <div *ngIf="exceedsDrawingPower" class="flex items-start gap-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl p-3">
+        <i class="pi pi-exclamation-triangle text-red-500 shrink-0 mt-0.5"></i>
+        <p class="text-sm text-red-700 dark:text-red-300">{{ 'QUICK_TRANSFER.EXCEEDS_BALANCE' | translate }}</p>
+      </div>
+
+      <div class="form-group">
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">
+          {{ 'QUICK_TRANSFER.NOTE_LABEL' | translate }}
+        </label>
+        <input type="text" [(ngModel)]="note" maxlength="255"
+               [placeholder]="'QUICK_TRANSFER.NOTE_PLACEHOLDER' | translate"
+               class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800
+                      text-slate-900 dark:text-slate-100 text-sm px-3 py-2.5
+                      outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+      </div>
+    </div>
+
+    <!-- ── STEP 2: confirm ── -->
+    <div *ngIf="!done() && step === 2" class="p-5 space-y-4 overflow-y-auto flex-1 modal-scrollbar">
+      <div class="text-center py-2">
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'QUICK_TRANSFER.AMOUNT_LABEL' | translate }}</p>
+        <p class="text-3xl font-bold text-slate-900 dark:text-white mt-1">₹{{ amount | number:'1.2-2' }}</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
+        <div class="p-4">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'QUICK_TRANSFER.FROM' | translate }}</p>
+          <p class="text-sm font-bold text-slate-900 dark:text-white">{{ selectedCustomer?.firstName }} {{ selectedCustomer?.lastName }}</p>
+          <p class="text-xs text-slate-400 font-mono">{{ selectedAccount?.accountNumber }} · {{ accountTypeLabel(selectedAccount?.accountType) }}</p>
+        </div>
+        <div class="p-4">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'QUICK_TRANSFER.TO' | translate }}</p>
+          <p class="text-sm font-bold text-slate-900 dark:text-white">{{ beneficiary?.holderName }}</p>
+          <p class="text-xs text-slate-400 font-mono">
+            {{ beneficiary?.accountNumber }} · {{ accountTypeLabel(beneficiary?.accountType) }}
+            <span *ngIf="beneficiary?.branchName"> · {{ beneficiary.branchName }}</span>
+          </p>
+        </div>
+        <div *ngIf="note?.trim()" class="p-4">
+          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ 'QUICK_TRANSFER.NOTE_LABEL' | translate }}</p>
+          <p class="text-sm text-slate-700 dark:text-slate-300">{{ note }}</p>
+        </div>
+      </div>
+
+      <!-- Money moving between two customers is not something the app can
+           quietly undo afterwards, so the last screen says so plainly. -->
+      <div class="flex items-start gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 px-4 py-3">
+        <i class="pi pi-exclamation-triangle text-amber-500 text-sm mt-0.5 shrink-0"></i>
+        <p class="text-xs text-amber-700 dark:text-amber-400">{{ 'QUICK_TRANSFER.IRREVERSIBLE_NOTE' | translate }}</p>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div *ngIf="!done()" class="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900 rounded-b-2xl">
+      <!-- No Back on step 1 in preset mode — there is no search step behind it. -->
+      <app-button *ngIf="step > 0 && !(presetAccount && step === 1)"
+                  [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-arrow-left" variant="secondary" size="sm"
+                  (onClick)="prevStep()"></app-button>
+      <div *ngIf="step === 0 || (presetAccount && step === 1)"></div>
+
+      <div class="flex items-center gap-3">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" size="sm" (onClick)="closeModal()"></app-button>
+
+        <app-button *ngIf="step === 0" [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-arrow-right" iconPos="right" size="sm"
+                    [disabled]="!selectedAccount" (onClick)="nextStep()"></app-button>
+
+        <app-button *ngIf="step === 1" [label]="'QUICK_TXN_MODAL.REVIEW_BTN' | translate" icon="pi-arrow-right" iconPos="right" size="sm"
+                    [disabled]="!canReview || beneficiaryIsSource" (onClick)="nextStep()"></app-button>
+
+        <app-button *ngIf="step === 2"
+                    [label]="(saving() ? 'QUICK_TRANSFER.PROCESSING' : 'QUICK_TRANSFER.CONFIRM_BTN') | translate"
+                    icon="pi-arrow-right-arrow-left" variant="primary" size="sm"
+                    [loading]="saving()" [disabled]="saving()" (onClick)="submit()"></app-button>
+      </div>
+    </div>
+
+  </div>
+</p-dialog>

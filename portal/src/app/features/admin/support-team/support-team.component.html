@@ -127,6 +127,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="pendingStatusToggle?.isActive ? ('SUPPORT_TEAM.CONFIRM.DISABLE_TITLE' | translate) : ('SUPPORT_TEAM.CONFIRM.ENABLE_TITLE' | translate)"
   [confirmText]="pendingStatusToggle?.isActive ? ('SUPPORT_TEAM.CONFIRM.DISABLE_BUTTON' | translate) : ('SUPPORT_TEAM.CONFIRM.ENABLE_BUTTON' | translate)"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

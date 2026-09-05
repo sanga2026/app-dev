@@ -221,12 +221,20 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
           this.cdr.detectChanges();
         })
       )
-      .subscribe((res) => {
-        const newData = res.data || res || [];
-        this.branchState.data = [...this.branchState.data, ...newData];
-        this.branchState.offset += this.branchState.limit;
-        this.branchState.hasMore = newData.length === this.branchState.limit;
-        this.branchState.total = res.total ?? this.branchState.data.length;
+      .subscribe({
+        next: (res) => {
+          const newData = res.data || res || [];
+          this.branchState.data = [...this.branchState.data, ...newData];
+          this.branchState.offset += this.branchState.limit;
+          this.branchState.hasMore = newData.length === this.branchState.limit;
+          this.branchState.total = res.total ?? this.branchState.data.length;
+        },
+        // Platform-scoped viewer with no active support-access grant for
+        // this bank — see the identical note in bank-users.component.ts.
+        error: (err) => {
+          this.branchState.hasMore = false;
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') });
+        },
       });
   }
 

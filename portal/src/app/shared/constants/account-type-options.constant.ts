@@ -68,6 +68,23 @@ export const LOAN_TYPE_VALUES: string[] = [
 
 export const DEPOSIT_WITH_TENURE_VALUES: string[] = ['FIXED_DEPOSIT', 'RECURRING_DEPOSIT'];
 
+// Mirrors the backend's INTEREST_BEARING_ACCOUNT_TYPES exactly (deposit-
+// interest.util.ts) — deliberately excludes CURRENT and SHARE, which never
+// accrue interest at all, so Simple/Compound is never a real choice there.
+export const INTEREST_BEARING_ACCOUNT_TYPES: string[] = [
+  'SAVINGS', 'SAVINGS_BASIC', 'NRE_SAVINGS', 'NRO_SAVINGS', 'FIXED_DEPOSIT', 'RECURRING_DEPOSIT',
+];
+
+// Mirrors the backend's NOMINEE_REQUIRED_ACCOUNT_TYPES exactly (deposit-
+// interest.util.ts) — every personal deposit/share holding, minus CURRENT
+// (a business/company account, no individual "nominee" concept). No LOAN_*
+// type is ever in this list — it's never even relevant there, since the
+// Open-Account form this drives (customer-accounts.component.ts) only ever
+// offers non-LOAN-category products to begin with.
+export const NOMINEE_REQUIRED_TYPES: string[] = [
+  'SAVINGS', 'SAVINGS_BASIC', 'NRE_SAVINGS', 'NRO_SAVINGS', 'FIXED_DEPOSIT', 'RECURRING_DEPOSIT', 'SHARE',
+];
+
 export const ACCOUNT_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'ACTIVE',           label: 'DROPDOWN_VALUES.ACCOUNT_STATUSES.ACTIVE' },
   { value: 'DORMANT',          label: 'DROPDOWN_VALUES.ACCOUNT_STATUSES.DORMANT' },

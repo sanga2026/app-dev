@@ -269,6 +269,24 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'boolean', default: false, name: 'is_locked' })
   isLocked: boolean;
 
+  // ==========================================
+  // 5a. ACCOUNT AUTO-CREATION PREFERENCES
+  // ==========================================
+
+  // Set at onboarding (customer-onboard-modal, both checked by default) —
+  // once this customer's KYC becomes VERIFIED (immediately via the
+  // autoVerify branch in CustomersService.create(), or later via
+  // verifyKyc()), AccountsService.autoOpenDefaultAccounts() reads these to
+  // decide whether to open a default Savings/Share account automatically
+  // against the bank's own active product for that type, saving branch
+  // staff the manual step. Editable while KYC is still PENDING; inert
+  // afterward since the one-time trigger has already fired either way.
+  @Column({ type: 'boolean', default: true })
+  autoCreateSavingsAccount: boolean;
+
+  @Column({ type: 'boolean', default: true })
+  autoCreateShareAccount: boolean;
+
   // Bank-defined custom fields (e.g. occupation, caste, risk category) — the set of
   // keys is not hardcoded here; it's whatever the bank has registered via the
   // custom-fields module (CustomFieldDefinitionEntity), enforced server-side by

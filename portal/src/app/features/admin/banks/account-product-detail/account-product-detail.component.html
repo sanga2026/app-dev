@@ -6,56 +6,21 @@
 
 <div *ngIf="!loading() && product" class="max-w-[1600px] mx-auto p-1 stagger space-y-2">
 
-  <app-back-button [fallback]="isGlobalMode ? ['/account-products'] : ['/banks', bankId]"
-                   [fallbackQueryParams]="isGlobalMode ? undefined : { tab: 'accountproducts' }"></app-back-button>
+  <!-- Utility row — Back stays on the left, every page-level action lands
+       bottom-right of THIS row instead of buried inside the header card
+       below, so the card can spend its space on product info instead of
+       controls (matches the same row layout every other detail page uses). -->
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <app-back-button [fallback]="isGlobalMode ? ['/account-products'] : ['/banks', bankId]"
+                     [fallbackQueryParams]="isGlobalMode ? undefined : { tab: 'accountproducts' }"></app-back-button>
 
-  <!-- Header card -->
-  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all duration-200 animate-fade-in-up"
-       [class.border]="!isEditing"
-       [class.border-slate-200]="!isEditing"
-       [class.dark:border-slate-700]="!isEditing"
-       [class.border-2]="isEditing"
-       [class.border-primary-400]="isEditing"
-       [class.dark:border-primary-600]="isEditing">
-    <div class="flex items-center gap-4">
-      <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold text-xl shadow-sm"
-           [class.bg-gradient-to-br]="true"
-           [class.from-emerald-500]="!isLoanType"
-           [class.to-teal-600]="!isLoanType"
-           [class.from-red-500]="isLoanType"
-           [class.to-rose-600]="isLoanType">
-        <i class="pi" [class.pi-wallet]="!isLoanType" [class.pi-credit-card]="isLoanType"></i>
-      </div>
-      <div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
-              [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">{{ product.productName }}</h1>
-          <span class="font-mono text-xs font-bold text-primary-600 bg-primary-50 dark:bg-primary-900/30 px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
-            {{ product.productCode }}
-            <app-copy-button [value]="product.productCode" [label]="'BANK_ACCOUNT_PRODUCTS.TABLE.PRODUCT' | translate"></app-copy-button>
-          </span>
-          <span class="text-xs font-bold px-2 py-0.5 rounded-full"
-                [class.bg-emerald-100]="!isLoanType"
-                [class.text-emerald-700]="!isLoanType"
-                [class.bg-red-100]="isLoanType"
-                [class.text-red-700]="isLoanType">
-            {{ formatEnumLabel(product.productCategory) }}
-          </span>
-          <span *ngIf="isGlobalMode && !product.bankId" class="badge badge-gray text-[10px]">
-            <i class="pi pi-globe text-[9px] mr-1"></i>{{ 'ACCOUNT_PRODUCT_DETAIL.PLATFORM_LABEL' | translate }}
-          </span>
-          <span *ngIf="isGlobalMode && product.bankId" class="badge badge-blue text-[10px]">
-            <i class="pi pi-building-columns text-[9px] mr-1"></i>{{ product.bank?.name || '—' }}
-          </span>
-        </div>
-        <p class="text-sm text-slate-400 mt-0.5">{{ formatEnumLabel(product.accountType) }}{{ product.accountSubtype ? ' · ' + formatEnumLabel(product.accountSubtype) : '' }}</p>
-      </div>
-    </div>
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
 
-      <!-- Platform template viewed from a bank's own tab — read-only here;
-           only a Platform Admin can edit it (via the global Bank Products
-           page), since every other bank may be reusing the same template. -->
+      <!-- Platform template viewed by a bank-scoped (non-platform) user —
+           read-only here regardless of which route got them here (their own
+           bank's tab, or the global Bank Products page); only a Platform
+           Admin can edit it, since every other bank may be reusing the same
+           template — see isPlatformTemplateViewedFromBank's own doc comment. -->
       <span *ngIf="isPlatformTemplateViewedFromBank" class="badge badge-gray text-[11px] gap-1.5">
         <i class="pi pi-lock text-[10px]"></i> {{ 'ACCOUNT_PRODUCT_DETAIL.PLATFORM_TEMPLATE_READONLY' | translate }}
       </span>
@@ -68,13 +33,13 @@
           <app-button *ngIf="!isEditing" [label]="(product.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate"
                       [icon]="product.isActive ? 'pi-check-circle' : 'pi-ban'"
                       [variant]="product.isActive ? 'success-light' : 'secondary'" size="sm"
-                      [loading]="saving()" [disabled]="saving()" (onClick)="showStatusConfirm = true"></app-button>
+                      [loading]="saving()" [disabled]="saving()" (onClick)="statusError = null; showStatusConfirm = true"></app-button>
         </ng-container>
 
         <!-- Delete — view mode only, matches user-general pattern -->
         <ng-container *appHasPermission="['account-products', 'delete']">
           <app-button *ngIf="!isEditing" [label]="'COMMON.DELETE' | translate" icon="pi-trash" variant="danger" size="sm"
-                      (onClick)="showDeleteConfirm = true"></app-button>
+                      (onClick)="deleteError = null; showDeleteConfirm = true"></app-button>
         </ng-container>
 
         <!-- Cancel — edit mode only -->
@@ -97,6 +62,95 @@
                   icon="pi-calculator" [variant]="showSimPanel ? 'primary' : 'secondary'" size="sm"
                   customClass="{{ showSimPanel ? '!bg-violet-600 !text-white' : '!bg-violet-50 !text-violet-700 dark:!bg-violet-900/20 dark:!text-violet-300' }}"
                   (onClick)="toggleSim()"></app-button>
+
+      <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+      <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
+                  (onClick)="showChangeHistory = true"></app-button>
+    </div>
+  </div>
+
+  <app-change-history-modal [(visible)]="showChangeHistory"
+                             [apiUrl]="'/account-products/' + product.id + '/change-log'"
+                             [entityLabel]="product.productName"
+                             [fieldLabels]="changeHistoryFieldLabels">
+  </app-change-history-modal>
+
+  <!-- Main layout: everything on the left (header, form) + optional simulator
+       side panel on the right — the split starts right here, at the very top
+       of the page content, so the simulator spans the FULL page height
+       (including alongside the header card) instead of only alongside the
+       form further down. -->
+  <div class="flex gap-5 items-start">
+    <div class="flex-1 min-w-0 space-y-2">
+
+  <!-- Header card — product info only now that every action lives in the
+       utility row above; the space that freed up goes to a quick-facts row
+       (rate/method/currency) instead of sitting empty. -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm p-5 flex flex-col gap-4 transition-all duration-200 animate-fade-in-up"
+       [class.border]="!isEditing"
+       [class.border-slate-200]="!isEditing"
+       [class.dark:border-slate-700]="!isEditing"
+       [class.border-2]="isEditing"
+       [class.border-primary-400]="isEditing"
+       [class.dark:border-primary-600]="isEditing">
+    <div class="flex items-center gap-4">
+      <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold text-xl shadow-sm"
+           [class.bg-gradient-to-br]="true"
+           [class.from-emerald-500]="!isLoanType"
+           [class.to-teal-600]="!isLoanType"
+           [class.from-red-500]="isLoanType"
+           [class.to-rose-600]="isLoanType">
+        <i class="pi" [class.pi-wallet]="!isLoanType" [class.pi-credit-card]="isLoanType"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
+              [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">{{ product.productName }}</h1>
+          <span class="text-xs font-bold px-2 py-0.5 rounded-full"
+                [class.bg-emerald-100]="!isLoanType"
+                [class.text-emerald-700]="!isLoanType"
+                [class.bg-red-100]="isLoanType"
+                [class.text-red-700]="isLoanType">
+            {{ formatEnumLabel(product.productCategory) }}
+          </span>
+          <span *ngIf="isGlobalMode && !product.bankId" class="badge badge-gray text-[10px]">
+            <i class="pi pi-globe text-[9px] mr-1"></i>{{ 'ACCOUNT_PRODUCT_DETAIL.PLATFORM_LABEL' | translate }}
+          </span>
+          <span *ngIf="isPlatformViewer && product.bankId" class="badge badge-blue text-[10px]">
+            <i class="pi pi-building-columns text-[9px] mr-1"></i>{{ product.bank?.name || '—' }}
+          </span>
+        </div>
+        <p class="text-sm text-slate-400 mt-0.5">{{ formatEnumLabel(product.accountType) }}{{ product.accountSubtype ? ' · ' + formatEnumLabel(product.accountSubtype) : '' }}</p>
+      </div>
+    </div>
+    <!-- Quick facts — the space the action buttons used to occupy now
+         surfaces the figures someone opening this page actually wants at a
+         glance, instead of making them scroll into the form below for them. -->
+    <div class="flex flex-wrap items-center gap-x-8 gap-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <div>
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'ACCOUNT_PRODUCT_FIELDS.ANNUAL_RATE' | translate }}</p>
+        <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ product.interestRate ? (product.interestRate + '% p.a.') : '—' }}</p>
+      </div>
+      <div *ngIf="isInterestMethodApplicable">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'ACCOUNT_PRODUCT_FIELDS.INTEREST_CALCULATION_METHOD' | translate }}</p>
+        <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ 'ACCOUNT_PRODUCT_FIELDS.INTEREST_METHOD_OPTIONS.' + product.interestCalculationMethod | translate }}</p>
+      </div>
+      <div>
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'ACCOUNT_PRODUCT_FIELDS.CURRENCY' | translate }}</p>
+        <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ product.currency }}</p>
+      </div>
+      <div *ngIf="isLoanType">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'BANK_ACCOUNT_PRODUCTS.WIZARD.REVIEW.LOAN_AMOUNT_RANGE' | translate }}</p>
+        <p class="text-sm font-bold text-slate-800 dark:text-slate-200">₹{{ product.minLoanAmount || 0 | number:'1.0-0' }} – ₹{{ product.maxLoanAmount || 0 | number:'1.0-0' }}</p>
+      </div>
+      <div *ngIf="!isLoanType">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'ACCOUNT_PRODUCT_FIELDS.MIN_OPENING' | translate }}</p>
+        <p class="text-sm font-bold text-slate-800 dark:text-slate-200">₹{{ product.minimumOpeningAmount || 0 | number:'1.0-0' }}</p>
+      </div>
+      <div *ngIf="product.createdAt">
+        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'COMMON.CREATED' | translate }}</p>
+        <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ product.createdAt | date:'d MMM y' }}</p>
+      </div>
     </div>
   </div>
 
@@ -109,10 +163,22 @@
 
   <!-- Status Confirmation -->
   <app-modal-shell [visible]="showStatusConfirm" (visibleChange)="showStatusConfirm = $event" [dismissible]="!saving()" size="sm" contentClass="!p-6 text-center">
+    <!-- Pinned between the fixed header (none, here) and the scrollable
+         body — this modal has no headerTitle input set, so it lands right
+         at the top either way, but going through modal-error keeps it
+         consistent with every other modal and immune to this content ever
+         growing taller later. -->
+    <div *ngIf="showStatusConfirm && statusError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4 text-left">
+      <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
+      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ statusError }}</p>
+      <button type="button" (click)="statusError = null" class="text-red-400 hover:text-red-600 shrink-0">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
     <ng-container *ngIf="showStatusConfirm">
       <div class="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
-           [class.bg-amber-50]="product.isActive" [class.dark:bg-amber-900\/30]="product.isActive"
-           [class.bg-emerald-50]="!product.isActive" [class.dark:bg-emerald-900\/30]="!product.isActive">
+           [class.bg-amber-50]="product.isActive" [class.dark:bg-amber-900/30]="product.isActive"
+           [class.bg-emerald-50]="!product.isActive" [class.dark:bg-emerald-900/30]="!product.isActive">
         <i class="pi text-3xl" [class.pi-ban]="product.isActive" [class.text-amber-500]="product.isActive"
            [class.pi-check-circle]="!product.isActive" [class.text-emerald-500]="!product.isActive"></i>
       </div>
@@ -126,8 +192,10 @@
       <div class="flex gap-3">
         <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="saving()" (onClick)="showStatusConfirm = false"></app-button>
         <ng-container *appHasPermission="['account-products', 'update']">
+          <!-- Deactivate is a destructive/blocking action (red, matching
+               Delete) — Activate is a positive one (kept primary). -->
           <app-button [label]="(saving() ? 'COMMON.MISC.UPDATING' : (product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_DEACTIVATE' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_ACTIVATE')) | translate"
-                      variant="primary" [fullWidth]="true" [loading]="saving()" [disabled]="saving()" (onClick)="toggleProductStatus()"></app-button>
+                      [variant]="product.isActive ? 'danger' : 'primary'" [fullWidth]="true" [loading]="saving()" [disabled]="saving()" (onClick)="toggleProductStatus()"></app-button>
         </ng-container>
       </div>
     </ng-container>
@@ -135,6 +203,13 @@
 
   <!-- Delete Confirmation -->
   <app-modal-shell [visible]="showDeleteConfirm" (visibleChange)="showDeleteConfirm = $event" [dismissible]="!deleting()" size="sm" contentClass="!p-6 text-center">
+    <div *ngIf="showDeleteConfirm && deleteError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4 text-left">
+      <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
+      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ deleteError }}</p>
+      <button type="button" (click)="deleteError = null" class="text-red-400 hover:text-red-600 shrink-0">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
     <ng-container *ngIf="showDeleteConfirm">
       <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30
                   flex items-center justify-center mx-auto mb-4">
@@ -156,11 +231,8 @@
     </ng-container>
   </app-modal-shell>
 
-  <!-- Main layout: form + optional simulator side panel -->
-  <div class="flex gap-5 items-start">
-
-    <!-- ═══════════════ EDIT FORM ═══════════════ -->
-    <div class="flex-1 min-w-0 space-y-5">
+      <!-- ═══════════════ EDIT FORM ═══════════════ -->
+      <div class="space-y-5">
 
       <form [formGroup]="form" (ngSubmit)="save()">
 
@@ -171,18 +243,13 @@
             <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SECTIONS.PRODUCT_IDENTITY' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-2 gap-4">
-            <div class="form-group col-span-2 md:col-span-1">
+            <div class="form-group col-span-2">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.PRODUCT_NAME' | translate }} <span class="text-red-500">*</span></label>
               <input type="text" formControlName="productName" [placeholder]="'ACCOUNT_PRODUCT_FIELDS.PRODUCT_NAME_PLACEHOLDER' | translate" maxlength="100"
                      [class.border-red-400]="isInvalid('productName')" />
               <p *ngIf="isInvalid('productName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('productName', ('ACCOUNT_PRODUCT_FIELDS.PRODUCT_NAME' | translate)) }}
               </p>
-            </div>
-            <div class="form-group col-span-2 md:col-span-1">
-              <label>{{ 'ACCOUNT_PRODUCT_DETAIL.PRODUCT_CODE_LABEL' | translate }} <span class="text-xs text-slate-400 font-normal ml-1">{{ 'ACCOUNT_PRODUCT_DETAIL.PRODUCT_CODE_READONLY_HINT' | translate }}</span></label>
-              <input type="text" [value]="product.productCode" readonly
-                     class="bg-slate-50 dark:bg-slate-800 text-slate-400 cursor-not-allowed" />
             </div>
             <div class="form-group col-span-2">
               <label>{{ 'COMMON.FORM.DESCRIPTION' | translate }} <span class="text-slate-400 text-xs ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
@@ -197,9 +264,11 @@
             <div class="form-group">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.SUBTYPE' | translate }}</label>
               <div class="flex flex-wrap gap-2">
-                <button *ngFor="let sub of availableSubtypes" type="button"
+                <button *ngFor="let sub of availableSubtypes" type="button" [disabled]="!isEditing"
                         (click)="form.get('accountSubtype')?.setValue(sub); cdr.detectChanges()"
                         class="px-3 py-1 rounded-lg text-xs font-bold border transition-all"
+                        [class.cursor-not-allowed]="!isEditing"
+                        [class.opacity-60]="!isEditing && form.get('accountSubtype')?.value !== sub"
                         [class.bg-primary-600]="form.get('accountSubtype')?.value === sub"
                         [class.text-white]="form.get('accountSubtype')?.value === sub"
                         [class.border-primary-600]="form.get('accountSubtype')?.value === sub"
@@ -221,8 +290,10 @@
           </div>
         </div>
 
-        <!-- ── Section: Balance Rules ── -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+        <!-- ── Section: Balance Rules — deposit-only (min opening/balance,
+             non-maintenance penalty have no meaning for a loan), matches
+             the wizard's identical gate on the same fields. ── -->
+        <div *ngIf="!isLoanType" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 bg-blue-50/60 dark:bg-blue-900/10 border-b border-blue-100 dark:border-blue-900/40 flex items-center gap-2">
             <i class="pi pi-wallet text-blue-400 text-sm"></i>
             <p class="text-xs font-bold text-blue-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_BALANCE_RULES' | translate }}</p>
@@ -283,14 +354,41 @@
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE' | translate }}</label>
               <app-search-select formControlName="interestRateType" [options]="interestRateTypeOptions"></app-search-select>
             </div>
-            <div class="form-group !mb-0">
-              <label>{{ 'ACCOUNT_PRODUCT_FIELDS.PAYOUT_FREQUENCY' | translate }}</label>
+            <!-- Simple vs Compound — a well-defined choice for FD/RD, Loan,
+                 and any interest-bearing deposit type (Savings/Basic/NRE/NRO)
+                 (see isInterestMethodApplicable). -->
+            <div class="form-group !mb-0" *ngIf="isInterestMethodApplicable">
+              <label class="inline-flex items-center gap-1.5">
+                {{ 'ACCOUNT_PRODUCT_FIELDS.INTEREST_CALCULATION_METHOD' | translate }}
+                <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
+                   [pTooltip]="'TOOLTIPS.INTEREST_CALCULATION_METHOD' | translate" tooltipPosition="top"></i>
+              </label>
+              <app-search-select formControlName="interestCalculationMethod" [options]="interestCalculationMethodOptions"></app-search-select>
+            </div>
+            <!-- Deposit-only — loans fold interest into the EMI, they don't
+                 "pay out" or "credit" it separately, matches the wizard's
+                 identical gate. Further hidden once COMPOUND is selected —
+                 see hidePayoutFreqField. -->
+            <div class="form-group !mb-0" *ngIf="!isLoanType && !hidePayoutFreqField">
+              <label class="inline-flex items-center gap-1.5">
+                {{ 'ACCOUNT_PRODUCT_FIELDS.PAYOUT_FREQUENCY' | translate }}
+                <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
+                   [pTooltip]="'TOOLTIPS.PAYOUT_FREQUENCY' | translate" tooltipPosition="top"></i>
+              </label>
               <app-search-select formControlName="interestPayoutFreq" [options]="interestPayoutFreqOptions"></app-search-select>
             </div>
-            <div class="form-group !mb-0">
-              <label>{{ (isLoanType ? 'ACCOUNT_PRODUCT_FIELDS.INTEREST_ACCRUAL_FREQUENCY' : 'ACCOUNT_PRODUCT_FIELDS.COMPOUNDING_FREQUENCY') | translate }}</label>
-              <app-search-select formControlName="compoundingFreq" [options]="compoundingFreqOptions"></app-search-select>
+            <div class="form-group !mb-0" *ngIf="!hideCompoundingFreqField">
+              <label class="inline-flex items-center gap-1.5">
+                {{ (isLoanType ? 'ACCOUNT_PRODUCT_FIELDS.INTEREST_ACCRUAL_FREQUENCY' : 'ACCOUNT_PRODUCT_FIELDS.COMPOUNDING_FREQUENCY') | translate }} <span *ngIf="!isLoanType && !isSimpleInterestMethod" class="text-red-500">*</span>
+                <i *ngIf="!isLoanType" class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
+                   [pTooltip]="'TOOLTIPS.COMPOUNDING_FREQUENCY' | translate" tooltipPosition="top"></i>
+              </label>
+              <app-search-select formControlName="compoundingFreq" [options]="compoundingFreqOptions"
+                                  [class.border-red-400]="isInvalid('compoundingFreq')"></app-search-select>
               <small *ngIf="isLoanType" class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.ACCRUAL_FREQ_TOOLTIP' | translate }}</small>
+              <p *ngIf="!isLoanType && isInvalid('compoundingFreq')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i> {{ 'ACCOUNT_PRODUCT_FIELDS.COMPOUNDING_FREQUENCY_REQUIRED_ERROR' | translate }}
+              </p>
             </div>
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.SENIOR_CITIZEN_EXTRA' | translate }}</label>
@@ -344,8 +442,10 @@
             <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_RENEWAL' | translate }}</p>
           </div>
           <div class="p-5 space-y-3">
-            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer select-none hover:border-primary-300 transition-colors">
-              <input type="checkbox" [checked]="form.get('autoRenewalEnabled')?.value"
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 select-none transition-colors"
+                   [class.cursor-pointer]="isEditing" [class.hover:border-primary-300]="isEditing"
+                   [class.opacity-60]="!isEditing" [class.cursor-not-allowed]="!isEditing">
+              <input type="checkbox" [checked]="form.get('autoRenewalEnabled')?.value" [disabled]="!isEditing"
                      (change)="form.get('autoRenewalEnabled')?.setValue($any($event.target).checked)"
                      class="w-4 h-4 rounded accent-primary-600" />
               <div>
@@ -360,6 +460,14 @@
             <div class="form-group !mb-0" *ngIf="form.get('autoRenewalEnabled')?.value">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.AUTO_RENEWAL_RATE_INCREASE' | translate }}</label>
               <input type="number" formControlName="autoRenewalRateAdjustmentPercent" min="0" max="10" step="0.25" [placeholder]="'ACCOUNT_PRODUCT_FIELDS.AUTO_RENEWAL_RATE_PLACEHOLDER' | translate" />
+            </div>
+            <div class="form-group !mb-0">
+              <label class="inline-flex items-center gap-1.5">
+                {{ 'ACCOUNT_PRODUCT_FIELDS.PREMATURE_CLOSURE_PENALTY' | translate }}
+                <i class="pi pi-info-circle text-slate-400 text-[11px] cursor-help"
+                   [pTooltip]="'ACCOUNT_PRODUCT_FIELDS.PREMATURE_CLOSURE_TOOLTIP' | translate" tooltipPosition="top"></i>
+              </label>
+              <input type="number" formControlName="prematureClosurePenaltyRate" min="0" max="10" step="0.25" [placeholder]="'ACCOUNT_PRODUCT_FIELDS.PREMATURE_CLOSURE_PLACEHOLDER' | translate" />
             </div>
           </div>
         </div>
@@ -418,6 +526,30 @@
               </div>
               <small class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.SHARE_CREDIT_HINT' | translate }}</small>
             </div>
+            <div class="form-group !mb-0">
+              <label>{{ 'ACCOUNT_PRODUCT_FIELDS.TARGET_SAVINGS_PRODUCT' | translate }}
+                <span class="text-red-500">*</span></label>
+              <app-search-select formControlName="targetSavingsProductId"
+                                  [options]="savingsProductOptions"
+                                  [placeholder]="'ACCOUNT_PRODUCT_FIELDS.TARGET_SAVINGS_PLACEHOLDER' | translate"
+                                  [class.border-red-400]="isInvalid('targetSavingsProductId')"></app-search-select>
+              <small *ngIf="isInvalid('targetSavingsProductId')" class="text-red-500 text-[10px]">{{ errorMsg('targetSavingsProductId', ('ACCOUNT_PRODUCT_FIELDS.TARGET_SAVINGS_PRODUCT' | translate)) }}</small>
+              <small *ngIf="!isInvalid('targetSavingsProductId')" class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.TARGET_SAVINGS_HINT' | translate }}</small>
+            </div>
+            <div class="form-group !mb-0">
+              <label>
+                {{ 'ACCOUNT_PRODUCT_FIELDS.TARGET_SHARE_PRODUCT' | translate }}
+                <span *ngIf="form.get('shareCreditType')?.value || form.get('shareCreditValue')?.value != null" class="text-red-500">*</span>
+                <span *ngIf="!form.get('shareCreditType')?.value && form.get('shareCreditValue')?.value == null" class="text-slate-400 text-[10px] ml-1">{{ 'ACCOUNT_PRODUCT_FIELDS.OPT_TAG' | translate }}</span>
+              </label>
+              <app-search-select formControlName="targetShareProductId"
+                                  [options]="shareProductOptions"
+                                  [placeholder]="'ACCOUNT_PRODUCT_FIELDS.TARGET_SHARE_PLACEHOLDER' | translate"></app-search-select>
+              <p *ngIf="isInvalid('targetShareProductId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'ACCOUNT_PRODUCT_FIELDS.TARGET_SHARE_REQUIRED_ERROR' | translate }}
+              </p>
+              <small class="text-slate-400 text-[10px]">{{ 'ACCOUNT_PRODUCT_FIELDS.TARGET_SHARE_HINT' | translate }}</small>
+            </div>
             <!-- No Overdraft/Sanction Limit field here — loan disbursement
                  (maker-checker.service.ts) never copies it onto the loan
                  account and repayments/settlement don't consult it either;
@@ -439,17 +571,26 @@
             <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_TRANSACTION_LIMITS' | translate }}</p>
           </div>
           <div class="p-5 grid grid-cols-3 gap-4">
+            <!-- 0 is a real, deliberate sentinel — "no cap configured", not
+                 "block every transaction" (see AccountsService.postTransaction()'s
+                 `> 0` gate) — but a bare "0" in the input reads as broken/
+                 unmapped rather than a real choice, so it's called out
+                 explicitly right under the field instead of leaving the
+                 admin to already know that convention. -->
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.DAILY_WITHDRAWAL' | translate }}</label>
               <input type="number" formControlName="dailyWithdrawalLimit" min="0" />
+              <p *ngIf="!form.get('dailyWithdrawalLimit')?.value" class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNT_PRODUCT_FIELDS.ZERO_MEANS_UNLIMITED' | translate }}</p>
             </div>
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.ATM_DAILY_LIMIT' | translate }}</label>
               <input type="number" formControlName="atmDailyLimit" min="0" />
+              <p *ngIf="!form.get('atmDailyLimit')?.value" class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNT_PRODUCT_FIELDS.ZERO_MEANS_UNLIMITED' | translate }}</p>
             </div>
             <div class="form-group !mb-0">
               <label>{{ 'ACCOUNT_PRODUCT_FIELDS.ONLINE_TXN_LIMIT' | translate }}</label>
               <input type="number" formControlName="onlineTxnDailyLimit" min="0" />
+              <p *ngIf="!form.get('onlineTxnDailyLimit')?.value" class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNT_PRODUCT_FIELDS.ZERO_MEANS_UNLIMITED' | translate }}</p>
             </div>
             <div class="form-group !mb-0" *ngIf="isCurrentAccount">
               <label class="inline-flex items-center gap-1.5">
@@ -488,7 +629,13 @@
               <div><p class="detail-value">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY' | translate }}</p>
                 <p class="text-[11px] text-slate-400">{{ 'ACCOUNT_PRODUCT_FIELDS.NRI_ONLY_HINT' | translate }}</p></div>
             </label>
-            <div class="col-span-2">
+            <!-- Every one of these (debit card, chequebook, sweep, TDS/15G
+                 interest-exemption, net banking, UPI, 80C tax-saver, demat-
+                 link) is a deposit-account concept with zero loan-side
+                 backend consumption — see the wizard's identical gate
+                 (bank-account-products.component.html) for the same
+                 reasoning. -->
+            <div class="col-span-2" *ngIf="!isLoanType">
               <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'ACCOUNT_PRODUCT_FIELDS.PRODUCT_FEATURES' | translate }}</p>
               <div class="grid grid-cols-2 gap-2">
                 <label *ngFor="let feat of featuresList"
@@ -505,22 +652,28 @@
           </div>
         </div>
 
-        <!-- end of last section -->
-
-        <!-- Metadata row: created / updated -->
-        <div *ngIf="!isEditing" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
-          <app-audit-trail label="COMMON.CREATED_BY" [actor]="product.creator" [date]="product.createdAt"></app-audit-trail>
-          <app-audit-trail label="COMMON.UPDATED_BY" [actor]="product.updater" [date]="product.updatedAt"></app-audit-trail>
+        <!-- ── Section: Record Info ── -->
+        <div *ngIf="!isEditing" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
+            <i class="pi pi-history text-slate-400 text-sm"></i>
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SECTIONS.RECORD_INFO' | translate }}</p>
+          </div>
+          <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <app-audit-trail label="COMMON.CREATED_BY" [actor]="product.creator" [date]="product.createdAt"></app-audit-trail>
+            <app-audit-trail label="COMMON.UPDATED_BY" [actor]="product.updater" [date]="product.updatedAt"></app-audit-trail>
+          </div>
         </div>
 
       </form>
+      </div>
+
     </div>
 
     <!-- ═══════════════ SIMULATION PANEL — not in the DOM until "Simulate"
          is clicked (no dead placeholder space); slides in when it mounts ═══ -->
     <div *ngIf="showSimPanel"
          class="rounded-2xl border border-violet-200 dark:border-violet-800/40 overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-800 animate-slide-right"
-         style="width:480px; min-width:480px; max-height:calc(100vh - 180px); min-height:0; position:sticky; top:80px; flex-shrink:0">
+         style="width:480px; min-width:480px; max-height:calc(100vh - 100px); min-height:0; position:sticky; top:0; flex-shrink:0">
 
       <!-- Sim header -->
       <div class="flex items-center justify-between px-5 py-4 bg-white dark:bg-slate-900 border-b border-violet-100 dark:border-violet-800/40 shrink-0">
@@ -551,11 +704,11 @@
               [class.text-blue-700]="form.get('interestRateType')?.value!=='FLOATING'">
           {{ (form.get('interestRateType')?.value==='FLOATING' ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.FLOATING_SHORT' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.FIXED_SHORT') | translate }}
         </span>
-        <span *ngIf="!isLoanType" class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
-          {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COMPOUND_PREFIX' | translate }} {{ form.get('compoundingFreq')?.value }}
+        <span *ngIf="!isLoanType && form.get('compoundingFreq')?.value" class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
+          {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COMPOUND_PREFIX' | translate }} {{ freqLabel(form.get('compoundingFreq')?.value) }}
         </span>
-        <span *ngIf="!isLoanType" class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-          {{ form.get('interestPayoutFreq')?.value }}
+        <span *ngIf="!isLoanType && form.get('interestPayoutFreq')?.value" class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+          {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAYOUT_PREFIX' | translate }} {{ freqLabel(form.get('interestPayoutFreq')?.value) }}
         </span>
         <span *ngIf="(form.get('seniorCitizenExtraRate')?.value||0)>0" class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-700">
           +{{ form.get('seniorCitizenExtraRate')?.value }}% {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SENIOR_SUFFIX' | translate }}
@@ -568,36 +721,38 @@
            letting the container overflow and scroll. -->
       <div class="overflow-y-auto flex-1 modal-scrollbar space-y-3.5" style="padding:16px; min-height:0;">
 
-        <!-- Inputs -->
+        <!-- Configured values this illustration is built from — read-only,
+             pulled straight from the product's own saved/being-edited
+             configuration (minimumOpeningAmount or min/maxLoanAmount,
+             defaultTenureMonths, and that tenure converted to days for the
+             payoff/closure preview below). No free-form inputs here — this
+             panel only ever shows what this product IS configured to do,
+             never a hypothetical the viewer typed in. -->
         <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
           <p class="subsection-label">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.INPUTS_TITLE' | translate }}</p>
           <div class="grid grid-cols-2 gap-3">
-            <div class="form-group !mb-0">
-              <label class="!text-xs">{{ (isLoanType ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.LOAN_AMOUNT_LABEL' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_INPUT_LABEL') | translate }}</label>
-              <div class="relative">
-                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold pointer-events-none z-10">₹</span>
-                <input type="number" [(ngModel)]="simAmount" (ngModelChange)="computeSimulation()" [ngModelOptions]="{standalone:true}"
-                       style="padding-left:1.5rem!important" class="!text-sm" [placeholder]="isLoanType?'500000':'100000'" min="1" />
-              </div>
+            <div>
+              <p class="text-[11px] text-slate-400">{{ (isLoanType ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.LOAN_AMOUNT_LABEL' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_INPUT_LABEL') | translate }}</p>
+              <p class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">₹{{ simAmount | number:'1.0-0' }}</p>
             </div>
-            <div class="form-group !mb-0">
-              <label class="!text-xs">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TENURE_LABEL' | translate }} ({{ tenureUnitLabelValue }})</label>
-              <input type="number" [(ngModel)]="simTenure" (ngModelChange)="computeSimulation()" [ngModelOptions]="{standalone:true}"
-                     class="!text-sm" placeholder="12" min="1" />
+            <div>
+              <p class="text-[11px] text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TENURE_LABEL' | translate }} ({{ tenureUnitLabelValue }})</p>
+              <p class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">{{ simTenure }}</p>
             </div>
-            <!-- Loan-only: "if paid off in N days, what's owed" — a real
-                 simulation input, not a control hidden inside the results card. -->
-            <div class="form-group !mb-0 col-span-2" *ngIf="isLoanType">
-              <label class="!text-xs">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DAYS_UNTIL_CLOSURE' | translate }}</label>
-              <input type="number" [(ngModel)]="simClosureDays" (ngModelChange)="computeSimulation()" [ngModelOptions]="{standalone:true}"
-                     class="!text-sm" placeholder="30" min="1" />
+            <!-- Loan: "at full term, what's owed" — Deposit (FD/RD): same
+                 figure drives the at-maturity closure preview card below.
+                 Always the product's own configured tenure, never a
+                 hypothetical closure date. -->
+            <div class="col-span-2" *ngIf="isLoanType || isDepositWithTenure">
+              <p class="text-[11px] text-slate-400">{{ (isLoanType ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DAYS_UNTIL_CLOSURE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DEPOSIT_DAYS_HELD') | translate }}</p>
+              <p class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">{{ simClosureDays }}</p>
             </div>
           </div>
         </div>
 
         <!-- No rate -->
-        <div *ngIf="!form.get('interestRate')?.value" class="text-center py-8 bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-300">
-          <i class="pi pi-percentage text-4xl text-slate-200 block mb-2"></i>
+        <div *ngIf="!form.get('interestRate')?.value" class="text-center py-8 !bg-white dark:!bg-slate-900 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
+          <i class="pi pi-percentage text-4xl text-slate-200 dark:text-slate-700 block mb-2"></i>
           <p class="text-sm font-semibold text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.NO_RATE_TITLE' | translate }}</p>
         </div>
 
@@ -607,24 +762,33 @@
                note for the full rationale (a real, correct outcome, not a
                bug: the compounding period doesn't fully elapse within the
                tenure under this timing mode). -->
-          <div *ngIf="simResults.compFreqChosen && simResults.totalInterest === 0" class="flex items-start gap-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl px-4 py-3">
+          <div *ngIf="simResults.totalInterest === 0" class="flex items-start gap-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl px-4 py-3">
             <i class="pi pi-exclamation-triangle text-amber-500 text-sm mt-0.5 shrink-0"></i>
             <p class="text-xs text-amber-700 dark:text-amber-300"
-               [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ZERO_INTEREST_WARNING' | translate: { compFreq: (simResults.compFreq | titlecase), months: simResults.N, compFreqLower: (simResults.compFreq | lowercase) }"></p>
+               [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ZERO_INTEREST_WARNING' | translate: { compFreq: freqLabel(simResults.compFreq), months: simResults.N, compFreqLower: (freqLabel(simResults.compFreq) | lowercase) }"></p>
           </div>
 
-          <!-- Compounding Frequency not chosen — see the wide simulator's identical note. -->
-          <div *ngIf="!simResults.compFreqChosen" class="flex items-start gap-2.5 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-900/40 rounded-xl px-4 py-3">
+          <!-- Simple Interest selected — a real, respected product mode now,
+               not an unset/fallback state. -->
+          <div *ngIf="simResults.interestCalculationMethod === 'SIMPLE'" class="flex items-start gap-2.5 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-900/40 rounded-xl px-4 py-3">
             <i class="pi pi-info-circle text-indigo-500 text-sm mt-0.5 shrink-0"></i>
             <p class="text-xs text-indigo-700 dark:text-indigo-300"
-               [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.NO_COMPOUNDING_WARNING' | translate: { payFreq: (simResults.payFreq | titlecase) }"></p>
+               [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_INTEREST_EXPLAINER' | translate: { payFreq: freqLabel(simResults.payFreq) }"></p>
+          </div>
+
+          <!-- Compounding selected but no Compounding Frequency chosen yet —
+               a real configuration gap: falls back to Payout Frequency. -->
+          <div *ngIf="simResults.interestCalculationMethod === 'COMPOUND' && !simResults.compFreqChosen" class="flex items-start gap-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl px-4 py-3">
+            <i class="pi pi-exclamation-triangle text-amber-500 text-sm mt-0.5 shrink-0"></i>
+            <p class="text-xs text-amber-700 dark:text-amber-300"
+               [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.NO_COMPOUNDING_WARNING' | translate: { payFreq: freqLabel(simResults.payFreq) }"></p>
           </div>
 
           <!-- Hero -->
           <div class="rounded-xl overflow-hidden">
             <div class="bg-gradient-to-r from-emerald-600 to-teal-600 p-4">
-              <p class="text-emerald-100 text-[10px] font-bold uppercase tracking-widest">{{ (simResults.compFreqChosen ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT_SIMPLE') | translate }}</p>
-              <p class="text-3xl font-bold text-white mt-1">&#8377;{{ depositHeroMaturityAmount() | number:'1.0-0' }}</p>
+              <p class="text-emerald-100 text-[10px] font-bold uppercase tracking-widest">{{ (simResults.interestCalculationMethod === 'COMPOUND' ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT_SIMPLE') | translate }}</p>
+              <p class="text-3xl font-bold text-white mt-1">{{ formatCurrencyRounded(depositHeroMaturityAmount()) }}</p>
               <p class="text-emerald-100 text-xs mt-1">
                 {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_PLUS_INTEREST' | translate: { principal: (simAmount | number:'1.0-0'), interest: (depositHeroInterest() | number:'1.0-0') } }}
               </p>
@@ -635,8 +799,8 @@
             <div class="grid grid-cols-2 divide-x divide-slate-100 bg-white dark:bg-slate-900 border border-t-0 border-slate-200 dark:border-slate-700 rounded-b-xl">
               <div class="p-3 text-center">
                 <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.INTEREST_EARNED' | translate }}</p>
-                <p class="text-base font-bold text-emerald-600 mt-0.5">&#8377;{{ depositHeroInterest() | number:'1.0-0' }}</p>
-                <p class="text-[10px] text-slate-400">{{ simResults.compFreqChosen ? ('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COMPOUNDING_SUFFIX' | translate: { freq: simResults.compFreq }) : ('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_INTEREST_LABEL' | translate) }}</p>
+                <p class="text-base font-bold text-emerald-600 mt-0.5">{{ formatCurrencyRounded(depositHeroInterest()) }}</p>
+                <p class="text-[10px] text-slate-400">{{ simResults.interestCalculationMethod === 'COMPOUND' ? ('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COMPOUNDING_SUFFIX' | translate: { freq: freqLabel(simResults.compFreq) }) : ('ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_INTEREST_LABEL' | translate) }}</p>
               </div>
               <div class="p-3 text-center">
                 <p class="text-[10px] font-bold text-slate-400 uppercase inline-flex items-center gap-1">
@@ -644,7 +808,7 @@
                   <i class="pi pi-info-circle text-slate-400 text-[9px] cursor-help"
                      [pTooltip]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.EFF_ANNUAL_RATE_TOOLTIP' | translate" tooltipPosition="top"></i>
                 </p>
-                <p class="text-base font-bold text-violet-600 mt-0.5">{{ (simResults.compFreqChosen ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
+                <p class="text-base font-bold text-violet-600 mt-0.5">{{ (simResults.interestCalculationMethod === 'COMPOUND' ? simResults.effectiveAnnualRatePercent : form.get('interestRate')?.value) | number:'1.2-2' }}%</p>
                 <p class="text-[10px] text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.VS_NOMINAL' | translate: { rate: form.get('interestRate')?.value } }}</p>
               </div>
             </div>
@@ -654,10 +818,10 @@
                configured Payout Frequency; see the wide simulator's
                identical note for the full rationale. Only shown once a
                Compounding Frequency is actually chosen. -->
-          <div *ngIf="simResults.compFreqChosen" class="flex items-start gap-2.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40 rounded-xl px-4 py-3">
+          <div *ngIf="simResults.interestCalculationMethod === 'COMPOUND'" class="flex items-start gap-2.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40 rounded-xl px-4 py-3">
             <i class="pi pi-info-circle text-blue-500 text-sm mt-0.5 shrink-0"></i>
             <p class="text-xs text-blue-700 dark:text-blue-300">
-              <span [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COMPOUNDS_INTO_BALANCE' | translate: { freq: simResults.compFreq }"></span>
+              <span [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COMPOUNDS_INTO_BALANCE' | translate: { freq: freqLabel(simResults.compFreq) }"></span>
               <ng-container *ngIf="simResults.firstAccrualAt"><span [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.FIRST_POSTING' | translate: { date: (simResults.firstAccrualAt | date:'d MMM y, h:mm a') }"></span></ng-container>
             </p>
           </div>
@@ -666,18 +830,18 @@
                simulator's identical note for the full rationale. Hidden
                once no frequency is chosen (redundant — the headline above
                already IS the simple-interest figure). -->
-          <div *ngIf="simResults.compFreqChosen && simResults.simpleInterestAmount != null" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <div *ngIf="simResults.interestCalculationMethod === 'COMPOUND' && simResults.simpleInterestAmount != null" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
               <p class="field-label">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SIMPLE_VS_COMPOUNDING_TITLE' | translate }}</p>
             </div>
             <div class="grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800">
               <div class="p-3 text-center">
                 <p class="text-[9px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.IF_SIMPLE' | translate }}</p>
-                <p class="text-base font-bold text-slate-500 mt-0.5">&#8377;{{ simResults.simpleInterestAmount | number:'1.0-0' }}</p>
+                <p class="text-base font-bold text-slate-500 mt-0.5">{{ formatCurrencyRounded(simResults.simpleInterestAmount) }}</p>
               </div>
               <div class="p-3 text-center bg-emerald-50/50 dark:bg-emerald-900/10">
                 <p class="text-[9px] font-bold text-emerald-600 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ACTUAL_COMPOUNDING' | translate }}</p>
-                <p class="text-base font-bold text-emerald-600 mt-0.5">&#8377;{{ simResults.totalInterest | number:'1.0-0' }}</p>
+                <p class="text-base font-bold text-emerald-600 mt-0.5">{{ formatCurrencyRounded(simResults.totalInterest) }}</p>
               </div>
             </div>
             <div class="px-4 py-2 bg-emerald-50 dark:bg-emerald-900/20 border-t border-emerald-100 dark:border-emerald-900/40 text-[10px] text-emerald-700 dark:text-emerald-300">
@@ -693,12 +857,12 @@
               <div class="p-3 text-center">
                 <p class="text-[10px] text-teal-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.REGULAR_LABEL' | translate }}</p>
                 <p class="detail-value">{{ form.get('interestRate')?.value }}%</p>
-                <p class="text-[10px] text-slate-500">&#8377;{{ simResults.maturityAmount|number:'1.0-0' }}</p>
+                <p class="text-[10px] text-slate-500">{{ formatCurrencyRounded(simResults.maturityAmount) }}</p>
               </div>
               <div class="p-3 text-center bg-teal-50">
                 <p class="text-[10px] text-teal-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.SENIOR_LABEL' | translate }}</p>
                 <p class="text-sm font-bold text-teal-700">{{ (+(form.get('interestRate')?.value||0)+simResults.seniorExtra).toFixed(2) }}%</p>
-                <p class="text-[10px] font-bold text-teal-600">&#8377;{{ simResults.seniorMaturityAmount|number:'1.0-0' }}</p>
+                <p class="text-[10px] font-bold text-teal-600">{{ formatCurrencyRounded(simResults.seniorMaturityAmount) }}</p>
               </div>
               <div class="p-3 text-center">
                 <p class="text-[10px] text-teal-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.EXTRA_LABEL' | translate }}</p>
@@ -709,9 +873,74 @@
           </div>
           <!-- Year growth chart — interactive (hover for exact figures) -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-            <p class="field-label mb-3">{{ (simResults.compFreqChosen ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.YEAR_GROWTH_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.GROWTH_SIMPLE_TITLE') | translate }}</p>
+            <p class="field-label mb-3">{{ (simResults.interestCalculationMethod === 'COMPOUND' ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.YEAR_GROWTH_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.GROWTH_SIMPLE_TITLE') | translate }}</p>
             <app-multi-trend-chart [categories]="depositGrowthChartCategories()" [series]="depositGrowthChartSeries()"
                                     [height]="180" emptyLabel="No growth to chart yet"></app-multi-trend-chart>
+          </div>
+
+          <!-- Per-period accrual table — real per-period growth from opening
+               through maturity (or, for a type with no fixed term like
+               Savings/Current/Share, this preview's own tenure-based
+               horizon), same computeDepositAccrual() walk the chart above
+               already uses, just every real period instead of only annual
+               marks. Thinned server-side to a manageable row count but
+               always reaching maturity exactly. -->
+          <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DEPOSIT_ACCRUAL_TABLE_TITLE' | translate }}</p>
+            </div>
+            <table class="w-full">
+              <thead><tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+                <th class="text-left px-4 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_MILESTONE' | translate }}</th>
+                <th class="text-right px-4 py-2 text-[10px] font-bold text-emerald-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_INTEREST_EARNED' | translate }}</th>
+                <th class="text-right px-4 py-2 text-[10px] font-bold text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_BALANCE' | translate }}</th>
+              </tr></thead>
+              <tbody>
+                <tr *ngFor="let row of simResults.accrualOverTime" class="border-b border-slate-50 dark:border-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    [class.bg-emerald-50]="row.label === 'Maturity'" [class.dark:bg-emerald-900/10]="row.label === 'Maturity'">
+                  <td class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    {{ row.label }} <span *ngIf="row.label === 'Maturity'" class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 px-1 rounded bg-emerald-100 dark:bg-emerald-900/30">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_BADGE' | translate }}</span>
+                    <span class="block text-[9px] font-normal text-slate-400 mt-0.5">{{ row.date | date:'d MMM y, h:mm a' }}</span>
+                  </td>
+                  <td class="px-4 py-2 text-right font-mono text-xs font-bold text-emerald-600">&#8377;{{ row.interest|number:'1.2-2' }}</td>
+                  <td class="px-4 py-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400">&#8377;{{ row.balance|number:'1.2-2' }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400">
+              {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DEPOSIT_ACCRUAL_FOOTNOTE' | translate }}
+            </div>
+          </div>
+
+          <!-- Renewal/Premature/At-maturity closure preview — mirrors the
+               wizard's identical card (see depositClosurePreview()'s comment). -->
+          <div *ngIf="isDepositWithTenure && depositClosurePreview() as closure" class="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
+            <div class="p-4 text-center" [ngClass]="closure.isMatured ? 'bg-gradient-to-r from-emerald-600 to-teal-600' : 'bg-gradient-to-r from-amber-600 to-orange-600'">
+              <p class="text-white/80 text-[10px] font-bold uppercase tracking-widest">
+                {{ (closure.isMatured ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CLOSURE_AT_MATURITY_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CLOSURE_PREMATURE_TITLE') | translate: { days: closure.daysHeld } }}
+              </p>
+              <p class="text-2xl font-bold text-white mt-1 break-all leading-none">{{ formatCurrencyRounded(closure.payout) }}</p>
+              <p class="text-white/80 mt-2 text-xs" *ngIf="!closure.isMatured && closure.penaltyRate > 0">
+                {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CLOSURE_PENALTY_APPLIED' | translate: { contracted: closure.contractedRate, penalty: closure.penaltyRate, effective: closure.effectiveRate } }}
+              </p>
+              <p class="text-white/80 mt-2 text-xs" *ngIf="closure.isMatured || closure.penaltyRate === 0">
+                {{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CLOSURE_FULL_RATE' | translate: { rate: closure.effectiveRate } }}
+              </p>
+            </div>
+            <div class="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+              <div class="p-3 text-center">
+                <p class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PRINCIPAL_LABEL' | translate }}</p>
+                <p class="text-sm font-bold text-blue-600 mt-0.5">&#8377;{{ simAmount | number:'1.0-0' }}</p>
+              </div>
+              <div class="p-3 text-center">
+                <p class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.INTEREST_DAYS_LABEL' | translate: { days: closure.daysHeld } }}</p>
+                <p class="text-sm font-bold text-emerald-600 mt-0.5">&#8377;{{ closure.interest | number:'1.0-0' }}</p>
+              </div>
+              <div class="p-3 text-center">
+                <p class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.EFF_ANNUAL_RATE' | translate }}</p>
+                <p class="text-sm font-bold mt-0.5" [class.text-amber-600]="!closure.isMatured && closure.penaltyRate > 0" [class.text-emerald-600]="closure.isMatured || closure.penaltyRate === 0">{{ closure.effectiveRate | number:'1.2-2' }}%</p>
+              </div>
+            </div>
           </div>
         </ng-container>
 
@@ -722,10 +951,10 @@
           <div class="rounded-xl overflow-hidden">
             <div class="bg-gradient-to-r from-red-600 to-rose-600 p-4">
               <div class="text-center">
-                <p class="text-red-100 text-[10px] font-bold uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOTAL_PAYABLE_TO_CLOSE' | translate: { days: simClosureDays } }}</p>
-                <p class="text-2xl font-bold text-white mt-1 break-all leading-none">&#8377;{{ simResults.totalPayableToClose | number:'1.2-2' }}</p>
+                <p class="text-red-100 text-[10px] font-bold uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOTAL_PAYABLE_TO_CLOSE' | translate: { days: simResults.closureDays } }}</p>
+                <p class="text-2xl font-bold text-white mt-1 break-all leading-none">{{ formatCurrencyRounded(simResults.totalPayableToClose) }}</p>
               </div>
-              <p class="text-red-100 text-xs mt-2 text-center">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ACCRUAL_AT_RATE' | translate: { freq: (simResults.compFreq | titlecase), rate: form.get('interestRate')?.value } }}</p>
+              <p class="text-red-100 text-xs mt-2 text-center">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ACCRUAL_AT_RATE' | translate: { freq: freqLabel(simResults.compFreq), rate: form.get('interestRate')?.value } }}</p>
               <p *ngIf="simResults.dueDate" class="text-red-100 text-[10px] mt-2 text-center border-t border-white/15 pt-2">
                 <i class="pi pi-calendar text-[9px]"></i> <span [innerHTML]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DUE_LABEL' | translate: { date: (simResults.dueDate | date:'d MMM y'), days: simResults.dueDateDays }"></span>
               </p>
@@ -742,8 +971,8 @@
                 <p class="text-sm font-bold text-blue-600 mt-0.5">&#8377;{{ simAmount|number:'1.0-0' }}</p>
               </div>
               <div class="p-3 text-center">
-                <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.INTEREST_DAYS_LABEL' | translate: { days: simClosureDays } }}</p>
-                <p class="text-sm font-bold text-red-600 mt-0.5">&#8377;{{ simResults.closureInterest|number:'1.2-2' }}</p>
+                <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.INTEREST_DAYS_LABEL' | translate: { days: simResults.closureDays } }}</p>
+                <p class="text-sm font-bold text-red-600 mt-0.5">{{ formatCurrencyRounded(simResults.closureInterest) }}</p>
               </div>
               <div class="p-3 text-center">
                 <p class="text-[10px] font-bold text-slate-400 uppercase">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.FORECLOSURE_LABEL' | translate }}</p>
@@ -787,20 +1016,22 @@
           </div>
           <!-- Accrual-over-time table -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-              <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.UNPAID_TABLE_TITLE' | translate }}</p>
+            <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700">
+              <p class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.UNPAID_TABLE_TITLE' | translate }}</p>
             </div>
             <table class="w-full">
-              <thead><tr class="border-b border-slate-100 bg-slate-50/50">
-                <th class="text-left px-4 py-2 text-[10px] font-bold text-slate-500">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_MILESTONE' | translate }}</th>
+              <thead><tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+                <th class="text-left px-4 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_MILESTONE' | translate }}</th>
                 <th class="text-right px-4 py-2 text-[10px] font-bold text-red-500">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_INTEREST' | translate }} <span *ngIf="simResults.penalRate > 0" class="font-normal text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_INCL_PENALTY' | translate }}</span></th>
                 <th *ngIf="simResults.penalRate > 0" class="text-right px-4 py-2 text-[10px] font-bold text-amber-600">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_OF_WHICH_PENALTY' | translate }}</th>
                 <th class="text-right px-4 py-2 text-[10px] font-bold text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.COL_TOTAL' | translate }}</th>
               </tr></thead>
               <tbody>
-                <tr *ngFor="let row of simResults.accrualOverTime" class="border-b border-slate-50 hover:bg-slate-50 transition-colors" [class.bg-red-50]="row.penalty > 0" [class.bg-indigo-50]="row.days === simResults.dueDateDays">
+                <tr *ngFor="let row of simResults.accrualOverTime" class="border-b border-slate-50 dark:border-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    [class.bg-red-50]="row.penalty > 0" [class.dark:bg-red-900/10]="row.penalty > 0"
+                    [class.bg-indigo-50]="row.label === 'Due Date'" [class.dark:bg-indigo-900/10]="row.label === 'Due Date'">
                   <td class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {{ row.label }} <span *ngIf="row.days === simResults.dueDateDays" class="text-[9px] font-bold text-indigo-600 px-1 rounded bg-indigo-100">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DUE_BADGE' | translate }}</span> <span *ngIf="row.pastDue && row.penalty === 0" class="text-[9px] font-bold text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAST_DUE_BADGE' | translate }}</span><span *ngIf="row.penalty > 0" class="text-[9px] font-bold text-red-500">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.OVERDUE_BADGE' | translate }}</span>
+                    {{ row.label }} <span *ngIf="row.label === 'Due Date'" class="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 px-1 rounded bg-indigo-100 dark:bg-indigo-900/30">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.DUE_BADGE' | translate }}</span> <span *ngIf="row.pastDue && row.penalty === 0" class="text-[9px] font-bold text-slate-400">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAST_DUE_BADGE' | translate }}</span><span *ngIf="row.penalty > 0" class="text-[9px] font-bold text-red-500">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.OVERDUE_BADGE' | translate }}</span>
                     <span class="block text-[9px] font-normal text-slate-400 mt-0.5">{{ row.date | date:'d MMM y, h:mm a' }}</span>
                   </td>
                   <td class="px-4 py-2 text-right font-mono text-xs font-bold text-red-500">&#8377;{{ row.interest|number:'1.2-2' }}</td>
@@ -812,8 +1043,8 @@
                 </tr>
               </tbody>
             </table>
-            <div class="px-4 py-2 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-400 space-y-0.5">
-              <p>{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ACCRUAL_FOOTNOTE' | translate: { freq: (simResults.compFreq | titlecase) } }}</p>
+            <div class="px-4 py-2 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 space-y-0.5">
+              <p>{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.ACCRUAL_FOOTNOTE' | translate: { freq: freqLabel(simResults.compFreq) } }}</p>
               <p *ngIf="simResults.penalRate > 0">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PENALTY_FOOTNOTE' | translate }}</p>
             </div>
           </div>

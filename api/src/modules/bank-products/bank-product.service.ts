@@ -9,6 +9,7 @@ import { BanksService } from '../banks/banks.service';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import {
   CodedNotFoundException,
@@ -29,6 +30,7 @@ export class BankProductService {
     private readonly loanRepo: Repository<LoanApplicationEntity>,
     private readonly banksService: BanksService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly changeLogService: EntityChangeLogService,
   ) {}
 
   // ====================================================================
@@ -246,6 +248,10 @@ export class BankProductService {
       }
 
       // 2. Merge incoming updates
+      const trackedFields = Object.keys(dto).filter((f) => f !== 'bankId' && f !== 'productCode' && dto[f] !== undefined);
+      const beforeSnapshot: Record<string, unknown> = {};
+      for (const field of trackedFields) beforeSnapshot[field] = (product as any)[field];
+
       Object.assign(product, dto);
       product.updatedBy = user.id;
       this.assertRangesCoherent(product);
@@ -258,6 +264,16 @@ export class BankProductService {
 
       // 3. Save to database
       const updatedProduct = await this.productRepo.save(product);
+
+      await this.changeLogService.record({
+        resource: 'bank-product',
+        entityId: product.id,
+        before: beforeSnapshot,
+        after: dto,
+        trackedFields,
+        bankId: product.bankId,
+        userId: user.id,
+      });
 
       return {
         success: true,
@@ -284,11 +300,22 @@ export class BankProductService {
   ) {
     try {
       const product = await this.getProductWithIsolation(identifier, user);
+      const wasActive = product.isActive;
 
       product.isActive = isActive;
       product.updatedBy = user.id;
       delete (product as any).updater;
       await this.productRepo.save(product);
+
+      await this.changeLogService.record({
+        resource: 'bank-product',
+        entityId: product.id,
+        before: { isActive: wasActive },
+        after: { isActive },
+        trackedFields: ['isActive'],
+        bankId: product.bankId,
+        userId: user.id,
+      });
 
       return {
         success: true,
@@ -404,5 +431,14 @@ export class BankProductService {
       this.logger.error(`[PRODUCT_DELETE_ERROR]: ${getErrorMessage(error)}`);
       throw new CodedInternalServerErrorException('BANK_PRODUCTS.DELETE_FAILED', 'Failed to delete the product.');
     }
+  }
+
+  /** This loan product's own field-level edit/status-change history, most
+   * recent first — see EntityChangeLogEntity's own doc comment. */
+  async getChangeLog(
+    id: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('bank-product', id, filters);
   }
 }

@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -25,6 +25,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/modals/conf
 import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.constant';
 import { SupportGrantsService } from '../../../../core/services/support-grants.service';
 import { BranchDeployChecklist } from '../../../../shared/models/bank.model';
+import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 @Component({
   selector: 'app-branch-detail',
@@ -32,6 +33,7 @@ import { BranchDeployChecklist } from '../../../../shared/models/bank.model';
   imports: [
     CommonModule,
     TranslateModule,
+    RouterModule,
     BackButtonComponent, CopyButtonComponent, ButtonComponent, ConfirmModalComponent,
     BranchGeneralComponent, // 👈 The General Tab,
     BranchUsersComponent,
@@ -43,6 +45,7 @@ import { BranchDeployChecklist } from '../../../../shared/models/bank.model';
     ToastModule,
     TooltipModule,
     TranslateModule,
+    ChangeHistoryModalComponent,
   ],
   templateUrl: './branch-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,6 +66,28 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
   public branchId!: string;
   public branch: any = null;
   public isLoading: boolean = true;
+
+  public showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  public get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['name', 'email', 'phone', 'addressLine1', 'addressLine2', 'city', 'state', 'postalCode', 'managerId', 'cashRetentionLimit', 'gstin', 'isActive'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'BRANCH_DETAIL.GENERAL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
+
+  /** The branch's own manager is always staff of this same branch. */
+  public get managerLink(): any[] | null {
+    if (!this.branch?.managerId || !this.bankId || !this.branchId) return null;
+    return ['/banks', this.bankId, 'branches', this.branchId, 'staff', this.branch.managerId];
+  }
  public activeTab: string = '';
   public currentLayout: string = 'standard';
 

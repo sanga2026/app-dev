@@ -3,7 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
@@ -28,7 +28,7 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
   selector: 'app-manage-users',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, TranslateModule,
+    CommonModule, FormsModule, TranslateModule, RouterModule,
     HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, UserOnboardModalComponent,
     ConfirmModalComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent,
     ButtonComponent,
@@ -232,5 +232,13 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
   handleCreated(u: any) {
     this.users.unshift(u);
     this.cdr.detectChanges();
+  }
+
+  bankLink(u: any): any[] | null {
+    return u.bankId ? ['/banks', u.bankId] : null;
+  }
+
+  branchLink(u: any): any[] | null {
+    return u.bankId && u.branchId ? ['/banks', u.bankId, 'branches', u.branchId] : null;
   }
 }

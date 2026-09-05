@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, Raw } from 'typeorm';
 import { PlatformLanguageEntity } from './entities/platform-language.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import {
@@ -19,6 +19,8 @@ export class PlatformLanguageService {
   constructor(
     @InjectRepository(PlatformLanguageEntity)
     private readonly repo: Repository<PlatformLanguageEntity>,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
   ) {}
 
   /** Public (no auth) — needed before login, at app bootstrap, to register
@@ -117,6 +119,23 @@ export class PlatformLanguageService {
         'SYSTEM.LANGUAGE_DEFAULT_UNDELETABLE',
         `'${entry.name}' is the platform's default language and cannot be deleted. Set a different default first.`,
         { name: entry.name },
+      );
+    }
+    // No real DB FK — a user's chosen language is just a string in their
+    // `preferences` JSONB bag, set via AuthService.setLanguageState()-driven
+    // profile updates. Without this check, deleting a language a real user
+    // has selected silently leaves them on a code ngx-translate can no
+    // longer resolve (falls back to raw key strings everywhere) with zero
+    // warning — same referential-integrity-guard pattern as every other
+    // parent-delete in the app.
+    const inUse = await this.userRepo.count({
+      where: { preferences: Raw((alias) => `${alias}->>'language' = :code`, { code: entry.code }) },
+    });
+    if (inUse > 0) {
+      throw new CodedConflictException(
+        'SYSTEM.LANGUAGE_IN_USE',
+        `Cannot delete '${entry.name}' — ${inUse} user(s) still have it selected as their language. Deactivate it instead if it shouldn't be offered anymore.`,
+        { name: entry.name, count: inUse },
       );
     }
     await this.repo.remove(entry);

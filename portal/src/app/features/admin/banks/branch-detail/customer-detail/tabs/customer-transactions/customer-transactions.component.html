@@ -49,6 +49,7 @@
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.DATE_TIME' | translate }}</th>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</th>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.TYPE' | translate }}</th>
+          <th>{{ 'GLOBAL_ACCOUNTING.TABLE.NARRATION' | translate }}</th>
           <th class="text-right">{{ 'GLOBAL_ACCOUNTING.TABLE.AMOUNT' | translate }}</th>
           <th class="text-right">{{ 'BRANCH_TRANSACTIONS.BALANCE_AFTER' | translate }}</th>
         </tr>
@@ -65,6 +66,7 @@
               {{ (t.type === 'CREDIT' ? 'BRANCH_TRANSACTIONS.CREDITS' : 'BRANCH_TRANSACTIONS.DEBITS') | translate }}
             </span>
           </td>
+          <td class="text-xs text-slate-500 max-w-[180px] truncate" [title]="t.note">{{ t.note || '—' }}</td>
           <td class="text-right font-mono text-sm font-bold" [class.text-emerald-600]="t.type === 'CREDIT'" [class.text-red-600]="t.type === 'DEBIT'">
             {{ t.type === 'CREDIT' ? '+' : '-' }}₹{{ t.amount | number:'1.2-2' }}
           </td>

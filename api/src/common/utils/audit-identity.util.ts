@@ -12,6 +12,13 @@ export interface AuditActor {
   firstName: string | null;
   lastName: string | null;
   isSystem: boolean;
+  // Included only so the frontend can build a link to the actor's own
+  // profile — not meaningfully more sensitive than `id` (already exposed
+  // here), and nulled out the same way whenever isSystem masks the rest of
+  // the identity. Whether a click-through actually resolves is still gated
+  // by the viewer's own permissions on that route, same as everywhere else.
+  bankId: string | null;
+  branchId: string | null;
 }
 
 /**
@@ -34,14 +41,14 @@ export class AuditIdentity {
     viewer: UserEntity | null | undefined,
   ): AuditActor {
     if (!actor) {
-      return { id: null, firstName: null, lastName: null, isSystem: false };
+      return { id: null, firstName: null, lastName: null, isSystem: false, bankId: null, branchId: null };
     }
 
     const actorIsPlatformOwner = TenantScope.isPlatformRole(actor.roleType);
     const viewerIsPlatform = !!viewer && TenantScope.isPlatformUser(viewer);
 
     if (actorIsPlatformOwner && !viewerIsPlatform) {
-      return { id: null, firstName: null, lastName: null, isSystem: true };
+      return { id: null, firstName: null, lastName: null, isSystem: true, bankId: null, branchId: null };
     }
 
     return {
@@ -49,6 +56,8 @@ export class AuditIdentity {
       firstName: actor.firstName,
       lastName: actor.lastName,
       isSystem: false,
+      bankId: actor.bankId,
+      branchId: actor.branchId,
     };
   }
 }

@@ -1,6 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SystemLogEntity } from './entities/system-log.entity';
+import { BankEntity } from '../banks/entities/bank.entity';
+import { BranchEntity } from '../branches/entities/branch.entity';
 import { SystemLoggingService } from './system-logging.service';
 import { SystemLogsService } from './system-logs.service';
 import { SystemLogsController } from './system-logs.controller';
@@ -18,7 +20,10 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 // module's exports regardless of where the filter class itself is imported.
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([SystemLogEntity]), GlobalSettingsModule],
+  imports: [
+    TypeOrmModule.forFeature([SystemLogEntity, BankEntity, BranchEntity]),
+    GlobalSettingsModule,
+  ],
   controllers: [SystemLogsController],
   providers: [
     SystemLoggingService,

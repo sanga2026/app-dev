@@ -97,6 +97,8 @@ const MESSAGES: {
     texts: { en: "You already have a customized role identified by '{slug}'. Please edit your custom version instead of the Global Template.", kn: "'{slug}' ಗುರುತಿಸುವಿಕೆ ಹೊಂದಿರುವ ಕಸ್ಟಮ್ ಪಾತ್ರ ನಿಮ್ಮಲ್ಲಿ ಈಗಾಗಲೇ ಇದೆ. ಜಾಗತಿಕ ಟೆಂಪ್ಲೇಟ್ ಬದಲಿಗೆ ನಿಮ್ಮ ಕಸ್ಟಮ್ ಆವೃತ್ತಿಯನ್ನು ಸಂಪಾದಿಸಿ." } },
   { code: 'ROLES.RENAME_COLLISION', category: 'ROLES',
     texts: { en: "Cannot rename. A role identified by '{slug}' already exists in your institution.", kn: "ಮರುಹೆಸರಿಸಲಾಗುವುದಿಲ್ಲ. '{slug}' ಗುರುತಿಸುವಿಕೆ ಹೊಂದಿರುವ ಪಾತ್ರ ನಿಮ್ಮ ಸಂಸ್ಥೆಯಲ್ಲಿ ಈಗಾಗಲೇ ಇದೆ." } },
+  { code: 'ROLES.DUPLICATE_NAV_SEQUENCE', category: 'ROLES',
+    texts: { en: 'Sidebar sequence numbers must be unique. Duplicate number(s): {numbers}.', kn: 'ಸೈಡ್‌ಬಾರ್ ಅನುಕ್ರಮ ಸಂಖ್ಯೆಗಳು ಅನನ್ಯವಾಗಿರಬೇಕು. ನಕಲಿ ಸಂಖ್ಯೆ(ಗಳು): {numbers}.' } },
   { code: 'ROLES.GLOBAL_TEMPLATE_UNDELETABLE', category: 'ROLES',
     texts: { en: 'Global and System templates cannot be deleted.', kn: 'ಜಾಗತಿಕ ಮತ್ತು ಸಿಸ್ಟಂ ಟೆಂಪ್ಲೇಟ್‌ಗಳನ್ನು ಅಳಿಸಲಾಗುವುದಿಲ್ಲ.' } },
   { code: 'ROLES.PRIVILEGE_ESCALATION_DETECTED', category: 'ROLES',

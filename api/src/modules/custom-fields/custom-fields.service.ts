@@ -6,13 +6,14 @@ import {
   CodedConflictException,
 } from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, FindOptionsWhere } from 'typeorm';
+import { Repository, IsNull, FindOptionsWhere, Raw } from 'typeorm';
 import {
   CustomFieldDefinitionEntity,
   CustomFieldEntityType,
   CustomFieldDataType,
 } from './entities/custom-field-definition.entity';
 import { UserEntity } from '../users/entities/user.entity';
+import { CustomerEntity } from '../customers/entities/customer.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import { CreateCustomFieldDefinitionDto } from './dto/create-custom-field-definition.dto';
@@ -26,6 +27,8 @@ export class CustomFieldsService {
   constructor(
     @InjectRepository(CustomFieldDefinitionEntity)
     private readonly repo: Repository<CustomFieldDefinitionEntity>,
+    @InjectRepository(CustomerEntity)
+    private readonly customerRepo: Repository<CustomerEntity>,
     private readonly systemLogging: SystemLoggingService,
   ) {}
 
@@ -185,6 +188,27 @@ export class CustomFieldsService {
         'CUSTOM_FIELDS.GLOBAL_TEMPLATE_UNDELETABLE',
         'Global custom field templates cannot be deleted.',
       );
+    }
+
+    // No real DB FK exists — a submitted value just lives as a key in the
+    // target record's `metadata` JSONB bag (validateSubmittedValues()
+    // is the only thing that ever checks fieldKey against a live
+    // definition, and only at write time). Without this check, deleting a
+    // definition silently strands every record still holding a value under
+    // that key — same referential-integrity-guard pattern as every other
+    // parent-delete in the app. Only CUSTOMER exists as an entityType today
+    // (see CustomFieldEntityType) — extend this switch if that ever grows.
+    if (field.entityType === CustomFieldEntityType.CUSTOMER) {
+      const inUse = await this.customerRepo.count({
+        where: { metadata: Raw((alias) => `${alias} ? :key`, { key: field.fieldKey }) },
+      });
+      if (inUse > 0) {
+        throw new CodedConflictException(
+          'CUSTOM_FIELDS.IN_USE',
+          `Cannot delete custom field '${field.fieldKey}' — ${inUse} customer record(s) still hold a value for it. Deactivate it instead if it shouldn't be collected anymore.`,
+          { key: field.fieldKey, count: inUse },
+        );
+      }
     }
 
     await this.repo.remove(field);

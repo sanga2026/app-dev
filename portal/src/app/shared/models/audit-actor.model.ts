@@ -7,4 +7,9 @@ export interface AuditActor {
   firstName: string | null;
   lastName: string | null;
   isSystem: boolean;
+  // Present only when the API happened to select them on the creator/updater
+  // relation for that entity — absent (not necessarily null) is common and
+  // just means no profile link can be built for this particular actor.
+  bankId?: string | null;
+  branchId?: string | null;
 }

@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AttachmentDto } from '../../../common/uploads/attachment.dto';
+import { LoanGuarantorDto } from './loan-guarantor.dto';
 
 export class CreateLoanApplicationDto {
   @IsString()
@@ -98,4 +99,15 @@ export class CreateLoanApplicationDto {
   @ValidateNested({ each: true })
   @Type(() => AttachmentDto)
   documents?: AttachmentDto[];
+
+  // Mandatory for any unsecured loan (see
+  // LoanOnboardingController.initiateLoan()'s own validateGuarantors() call
+  // for the LOAN_AGAINST_DEPOSIT exemption and the sum-must-equal-amount
+  // check — both need the resolved product/loanType, so they can't be
+  // expressed as class-validator decorators here).
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LoanGuarantorDto)
+  guarantors?: LoanGuarantorDto[];
 }

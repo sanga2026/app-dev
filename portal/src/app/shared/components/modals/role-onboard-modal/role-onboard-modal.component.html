@@ -1,27 +1,20 @@
-<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" size="2xl" contentClass="!p-0">
+<app-modal-shell [visible]="visible" (visibleChange)="closeModal()" size="2xl"
+                 headerIcon="pi-shield"
+                 [headerTitle]="(isEditMode ? 'PERMISSIONS.EDIT_ROLE' : 'PERMISSIONS.CREATE_ROLE') | translate"
+                 [showFooter]="true">
+  <!-- Server-side error (e.g. duplicate name/slug) — pinned between the
+       fixed header and the scrollable body via modal-shell's dedicated
+       error slot, not the default (scrollable) content slot, since this is
+       a tall permission-matrix form: a user scrolled down to the bottom
+       Save button who submits and gets a duplicate-name error has no way to
+       see it without scrolling back up otherwise. -->
+  <div *ngIf="visible && serverError" modal-error class="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-400">
+    <i class="pi pi-exclamation-circle text-sm shrink-0 mt-0.5"></i>
+    <span>{{ serverError }}</span>
+  </div>
+
   <ng-container *ngIf="visible">
-  <div class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden flex flex-col max-h-[85vh]">
-
-    <!-- Header -->
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50 shrink-0">
-      <h3 class="modal-title flex items-center gap-2">
-        <i class="pi pi-shield text-primary-600"></i>
-        {{ (isEditMode ? 'PERMISSIONS.EDIT_ROLE' : 'PERMISSIONS.CREATE_ROLE') | translate }}
-      </h3>
-      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeModal()"></app-button>
-    </div>
-
-    <!-- Body -->
-    <div class="overflow-y-auto flex-1 p-6 space-y-5 modal-scrollbar">
-      <form [formGroup]="roleForm">
-
-        <!-- Server-side error (e.g. duplicate name/slug) — surfaced inline,
-             not just as a toast, since the field it refers to isn't always
-             obvious from a floating message alone. -->
-        <div *ngIf="serverError" class="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-400">
-          <i class="pi pi-exclamation-circle text-sm shrink-0 mt-0.5"></i>
-          <span>{{ serverError }}</span>
-        </div>
+      <form [formGroup]="roleForm" class="space-y-5">
 
         <!-- Role Identity -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -57,16 +50,12 @@
         <app-permission-matrix [permissionsGroup]="permissionsFormGroup" mode="edit"></app-permission-matrix>
 
       </form>
-    </div>
+  </ng-container>
 
-    <!-- Footer -->
-    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3 shrink-0 bg-slate-50 dark:bg-slate-800/50">
-      <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="closeModal()"></app-button>
-      <app-button [label]="(isSubmitting ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check" variant="primary"
-                  [loading]="isSubmitting" [disabled]="isSubmitting || roleForm.invalid" (onClick)="submitRole()"></app-button>
-    </div>
-
-  </div>
+  <ng-container modal-footer *ngIf="visible">
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="closeModal()"></app-button>
+    <app-button [label]="(isSubmitting ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check" variant="primary" customClass="w-full sm:w-auto"
+                [loading]="isSubmitting" [disabled]="isSubmitting || roleForm.invalid" (onClick)="submitRole()"></app-button>
   </ng-container>
 </app-modal-shell>
 

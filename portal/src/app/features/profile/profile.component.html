@@ -1,5 +1,17 @@
 <div class="max-w-[1600px] mx-auto space-y-5 animate-fade-in-up">
-  <app-back-button fallback="/dashboard"></app-back-button>
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <app-back-button fallback="/dashboard"></app-back-button>
+
+    <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+    <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
+                (onClick)="showChangeHistory = true"></app-button>
+  </div>
+
+  <app-change-history-modal [(visible)]="showChangeHistory"
+                             [apiUrl]="'/users/' + user.id + '/change-log'"
+                             [entityLabel]="'PROFILE.TITLE' | translate"
+                             [fieldLabels]="changeHistoryFieldLabels">
+  </app-change-history-modal>
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
     <div>
       <h1 class="page-title">
@@ -19,8 +31,9 @@
         <div class="relative h-20 w-20 bg-blue-600 rounded-full mx-auto flex items-center justify-center text-2xl text-white font-bold mb-3 shadow-xl border-4 border-white dark:border-slate-700 mt-2">
           {{ userInitials }}
         </div>
-        <h2 class="page-title">
-          {{ user.firstName }} {{ user.lastName }}
+        <h2 class="modal-title truncate min-w-0 w-full"
+            [title]="user.firstName + (user.middleName ? ' ' + user.middleName : '') + ' ' + user.lastName">
+          {{ user.firstName }} {{ user.middleName ? user.middleName + ' ' : '' }}{{ user.lastName }}
         </h2>
         <div class="mt-1 flex items-center justify-center gap-1.5 flex-wrap">
           <span class="inline-block px-3 py-1 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-[10px] font-bold uppercase tracking-wider">
@@ -42,7 +55,7 @@
             <div class="group relative rounded-xl py-3 flex flex-col items-center gap-1.5 transition-all duration-300"
                  [class.bg-gradient-to-br]="user.isManager" [class.from-violet-500]="user.isManager" [class.to-purple-600]="user.isManager"
                  [class.shadow-lg]="user.isManager" [class.shadow-violet-500/25]="user.isManager"
-                 [class.bg-slate-50]="!user.isManager" [class.dark:bg-slate-900\/40]="!user.isManager">
+                 [class.bg-slate-50]="!user.isManager" [class.dark:bg-slate-900/40]="!user.isManager">
               <i class="pi pi-sitemap text-base transition-colors"
                  [class.text-white]="user.isManager" [class.text-slate-300]="!user.isManager" [class.dark:text-slate-600]="!user.isManager"></i>
               <span class="text-[9px] font-bold uppercase tracking-wide transition-colors"
@@ -57,7 +70,7 @@
             <div class="group relative rounded-xl py-3 flex flex-col items-center gap-1.5 transition-all duration-300"
                  [class.bg-gradient-to-br]="user.isLoanApprover" [class.from-emerald-500]="user.isLoanApprover" [class.to-teal-600]="user.isLoanApprover"
                  [class.shadow-lg]="user.isLoanApprover" [class.shadow-emerald-500/25]="user.isLoanApprover"
-                 [class.bg-slate-50]="!user.isLoanApprover" [class.dark:bg-slate-900\/40]="!user.isLoanApprover">
+                 [class.bg-slate-50]="!user.isLoanApprover" [class.dark:bg-slate-900/40]="!user.isLoanApprover">
               <i class="pi pi-wallet text-base transition-colors"
                  [class.text-white]="user.isLoanApprover" [class.text-slate-300]="!user.isLoanApprover" [class.dark:text-slate-600]="!user.isLoanApprover"></i>
               <span class="text-[9px] font-bold uppercase tracking-wide transition-colors"
@@ -72,7 +85,7 @@
             <div class="group relative rounded-xl py-3 flex flex-col items-center gap-1.5 transition-all duration-300"
                  [class.bg-gradient-to-br]="user.isKycApprover" [class.from-amber-500]="user.isKycApprover" [class.to-orange-600]="user.isKycApprover"
                  [class.shadow-lg]="user.isKycApprover" [class.shadow-amber-500/25]="user.isKycApprover"
-                 [class.bg-slate-50]="!user.isKycApprover" [class.dark:bg-slate-900\/40]="!user.isKycApprover">
+                 [class.bg-slate-50]="!user.isKycApprover" [class.dark:bg-slate-900/40]="!user.isKycApprover">
               <i class="pi pi-verified text-base transition-colors"
                  [class.text-white]="user.isKycApprover" [class.text-slate-300]="!user.isKycApprover" [class.dark:text-slate-600]="!user.isKycApprover"></i>
               <span class="text-[9px] font-bold uppercase tracking-wide transition-colors"
@@ -120,19 +133,19 @@
       <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 h-full flex flex-col">
         
         <div class="flex flex-wrap border-b border-slate-50 dark:border-slate-700 px-6 gap-x-4 gap-y-1">
-          <button (click)="setTab('profile')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'profile' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-600'">
+          <button (click)="setTab('profile')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'profile' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
             <i class="pi pi-user-edit"></i> {{ 'PROFILE.TABS.PROFILE_INFO' | translate }}
           </button>
-          <button (click)="setTab('security')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'security' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-600'">
+          <button (click)="setTab('security')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'security' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
             <i class="pi pi-lock"></i> {{ 'PROFILE.TABS.SECURITY' | translate }}
           </button>
-          <button (click)="setTab('notifications')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'notifications' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-600'">
+          <button (click)="setTab('notifications')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'notifications' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
             <i class="pi pi-bell"></i> {{ 'PROFILE.TABS.NOTIFICATIONS' | translate }}
           </button>
-          <button (click)="setTab('sessions')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'sessions' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-600'">
+          <button (click)="setTab('sessions')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'sessions' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
             <i class="pi pi-desktop"></i> {{ 'PROFILE.TABS.SESSIONS' | translate }}
           </button>
-          <button (click)="setTab('logs')" class="py-4 px-2 border-b-2 font-bold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'logs' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-600'">
+          <button (click)="setTab('logs')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'logs' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
             <i class="pi pi-list"></i> {{ 'PROFILE.TABS.ACCESS_LOGS' | translate }}
           </button>
         </div>
@@ -143,25 +156,32 @@
             <section>
               <div class="flex items-center gap-2 mb-4">
                 <div class="h-1.5 w-1.5 bg-blue-600 rounded-full"></div>
-                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.PERSONAL' | translate }}</h3>
+                <h3 class="section-title">{{ 'PROFILE.SECTIONS.PERSONAL' | translate }}</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="space-y-1">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.FIRST_NAME' | translate }}</label>
-                  <input type="text" [(ngModel)]="user.firstName" (ngModelChange)="updateInitials()" name="firstName" maxlength="50"
+                  <label class="field-label">{{ 'PROFILE.FIELDS.FIRST_NAME' | translate }}</label>
+                  <input type="text" [(ngModel)]="user.firstName" (ngModelChange)="updateInitials()" name="firstName" maxlength="100"
                     class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm outline-none transition-all dark:text-white focus:ring-2 focus:ring-blue-500/20"
                     [ngClass]="{ 'border-red-500 focus:ring-red-500/20': errors['firstName'] }" />
                   <p *ngIf="errors['firstName']" class="text-[10px] text-red-500 font-medium">{{ errors['firstName'] | translate }}</p>
                 </div>
                 <div class="space-y-1">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.LAST_NAME' | translate }}</label>
-                  <input type="text" [(ngModel)]="user.lastName" (ngModelChange)="updateInitials()" name="lastName" maxlength="50"
+                  <label class="field-label">{{ 'PROFILE.FIELDS.MIDDLE_NAME' | translate }}</label>
+                  <input type="text" [(ngModel)]="user.middleName" name="middleName" maxlength="100"
+                    class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm outline-none transition-all dark:text-white focus:ring-2 focus:ring-blue-500/20"
+                    [ngClass]="{ 'border-red-500 focus:ring-red-500/20': errors['middleName'] }" />
+                  <p *ngIf="errors['middleName']" class="text-[10px] text-red-500 font-medium">{{ errors['middleName'] | translate }}</p>
+                </div>
+                <div class="space-y-1">
+                  <label class="field-label">{{ 'PROFILE.FIELDS.LAST_NAME' | translate }}</label>
+                  <input type="text" [(ngModel)]="user.lastName" (ngModelChange)="updateInitials()" name="lastName" maxlength="100"
                     class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-xl p-2.5 text-sm outline-none transition-all dark:text-white focus:ring-2 focus:ring-blue-500/20"
                     [ngClass]="{ 'border-red-500 focus:ring-red-500/20': errors['lastName'] }" />
                   <p *ngIf="errors['lastName']" class="text-[10px] text-red-500 font-medium">{{ errors['lastName'] | translate }}</p>
                 </div>
                 <div class="space-y-1 md:col-span-2">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.PHONE_NUMBER' | translate }}</label>
+                  <label class="field-label">{{ 'PROFILE.FIELDS.PHONE_NUMBER' | translate }}</label>
                   <div class="flex gap-2">
                     <app-search-select [(ngModel)]="user.countryCode" name="countryCode" [options]="countryCodes" class="w-32 shrink-0"></app-search-select>
                     <input type="text" inputmode="numeric" appDigitsOnly [(ngModel)]="user.phoneNumber" name="phoneNumber" maxlength="10"
@@ -176,18 +196,30 @@
             <section class="pt-5 border-t border-slate-50 dark:border-slate-700">
               <div class="flex items-center gap-2 mb-3">
                 <div class="h-1.5 w-1.5 bg-purple-500 rounded-full"></div>
-                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.SYSTEM' | translate }}</h3>
+                <h3 class="section-title">{{ 'PROFILE.SECTIONS.SYSTEM' | translate }}</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div class="space-y-1">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.LANGUAGE' | translate }}</label>
+                  <label class="field-label">{{ 'PROFILE.FIELDS.LANGUAGE' | translate }}</label>
                   <app-search-select [(ngModel)]="user.language" (ngModelChange)="onLanguageChange($event)" name="language" [options]="languageOptions"></app-search-select>
                 </div>
                 <div class="space-y-1">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.FIELDS.LAYOUT' | translate }}</label>
+                  <label class="field-label">{{ 'PROFILE.FIELDS.LAYOUT' | translate }}</label>
                   <app-search-select [(ngModel)]="user.dashboardLayout" (ngModelChange)="onLayoutChange($event)" name="dashboardLayout" [options]="dashboardLayoutOptions"></app-search-select>
                 </div>
 
+                <div class="space-y-1">
+                  <label class="field-label">{{ 'PROFILE.FIELDS.NAV_LAYOUT' | translate }}</label>
+                  <app-search-select [(ngModel)]="user.navLayout" (ngModelChange)="onNavLayoutChange($event)" name="navLayout" [options]="navLayoutOptions"></app-search-select>
+                </div>
+              </div>
+
+              <!-- Toggles kept in their own grid — always pairs Dark Mode
+                   with Collapse Sidebar in the same row regardless of how
+                   many dropdown fields precede them (an odd count above,
+                   e.g. 3 layout dropdowns, would otherwise split this pair
+                   across rows in a single shared grid). -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
                   <div class="flex gap-3 items-center">
                     <div class="h-7 w-7 shrink-0 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm"><i class="pi pi-moon text-blue-600 text-xs"></i></div>
@@ -224,7 +256,7 @@
             <section>
               <div class="flex items-center gap-2 mb-3">
                 <div class="h-1.5 w-1.5 bg-green-500 rounded-full"></div>
-                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECTIONS.NOTIFICATIONS' | translate }}</h3>
+                <h3 class="section-title">{{ 'PROFILE.SECTIONS.NOTIFICATIONS' | translate }}</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
@@ -295,12 +327,12 @@
             <section class="space-y-5">
               <div class="flex items-center gap-2 mb-4">
                 <div class="h-1.5 w-1.5 bg-red-500 rounded-full"></div>
-                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SECURITY.PASSWORD_TITLE' | translate }}</h3>
+                <h3 class="section-title">{{ 'PROFILE.SECURITY.PASSWORD_TITLE' | translate }}</h3>
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="space-y-1 md:col-span-2">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.SECURITY.CURRENT_PASSWORD' | translate }}</label>
+                  <label class="field-label">{{ 'PROFILE.SECURITY.CURRENT_PASSWORD' | translate }}</label>
                   <div class="relative">
                     <input [type]="showCurrentPassword ? 'text' : 'password'" [(ngModel)]="securityForm.currentPassword" name="currentPassword" maxlength="25" autocomplete="current-password"
                       class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 pr-10 text-sm outline-none transition-all dark:text-white focus:ring-2 focus:ring-primary-500/20"
@@ -315,7 +347,7 @@
                 </div>
 
                 <div class="space-y-1">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.SECURITY.NEW_PASSWORD' | translate }}</label>
+                  <label class="field-label">{{ 'PROFILE.SECURITY.NEW_PASSWORD' | translate }}</label>
                   <div class="relative">
                     <input [type]="showNewPassword ? 'text' : 'password'" [(ngModel)]="securityForm.newPassword" name="newPassword" maxlength="25" autocomplete="new-password"
                       class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 pr-10 text-sm outline-none transition-all dark:text-white focus:ring-2 focus:ring-primary-500/20"
@@ -330,7 +362,7 @@
                 </div>
 
                 <div class="space-y-1">
-                  <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 uppercase tracking-wider">{{ 'PROFILE.SECURITY.CONFIRM_PASSWORD' | translate }}</label>
+                  <label class="field-label">{{ 'PROFILE.SECURITY.CONFIRM_PASSWORD' | translate }}</label>
                   <div class="relative">
                     <input [type]="showConfirmPassword ? 'text' : 'password'" [(ngModel)]="securityForm.confirmPassword" name="confirmPassword" maxlength="25" autocomplete="new-password"
                       class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 pr-10 text-sm outline-none transition-all dark:text-white focus:ring-2 focus:ring-primary-500/20"
@@ -357,7 +389,7 @@
           <div *ngIf="activeTab === 'sessions'" class="space-y-4 animate-in fade-in duration-300">
             <div class="flex items-center justify-between mb-2">
               <div>
-                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.SESSIONS.TITLE' | translate }}</h3>
+                <h3 class="section-title">{{ 'PROFILE.SESSIONS.TITLE' | translate }}</h3>
                 <p class="text-[11px] text-slate-500">{{ 'PROFILE.SESSIONS.SUB_TITLE' | translate }}</p>
               </div>
               <div class="flex items-center gap-3">
@@ -420,7 +452,7 @@
           <div *ngIf="activeTab === 'logs'" class="space-y-4 animate-in fade-in duration-300">
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-2">
               <div class="flex items-center gap-3">
-                <h3 class="font-semibold text-slate-800 dark:text-white text-sm">{{ 'PROFILE.LOGS.TITLE' | translate }}</h3>
+                <h3 class="section-title">{{ 'PROFILE.LOGS.TITLE' | translate }}</h3>
                 <button (click)="refreshLogs()" [disabled]="isLoadingLogs" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 transition-all active:rotate-180 duration-500">
                   <i class="pi pi-refresh text-xs" [ngClass]="{ 'pi-spin': isLoadingLogs }"></i>
                 </button>
@@ -517,7 +549,7 @@
                 {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
                 <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
               </div>
 
@@ -535,7 +567,7 @@
                       {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
                     </div>
                     <div class="min-w-0">
-                      <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
+                      <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
                       <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                     </div>
                   </div>
@@ -558,7 +590,7 @@
               {{ (hierarchyData.self.firstName?.charAt(0) || '') + (hierarchyData.self.lastName?.charAt(0) || '') }}
             </div>
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ hierarchyData.self.firstName }} {{ hierarchyData.self.lastName }}</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ hierarchyData.self.firstName }} {{ hierarchyData.self.middleName ? hierarchyData.self.middleName + ' ' : '' }}{{ hierarchyData.self.lastName }}</p>
               <p class="text-[11px] text-primary-600 dark:text-primary-400 font-semibold truncate">
                 {{ hierarchyData.self.hierarchyLevel ? (hierarchyLevelLabels[hierarchyData.self.hierarchyLevel] | translate) : ('PROFILE.HIERARCHY.NOT_SET' | translate) }}
               </p>
@@ -579,7 +611,7 @@
                     {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
                   </div>
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
+                    <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
                     <p class="text-[10px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                   </div>
 
@@ -595,7 +627,7 @@
                           {{ (entry.user.firstName?.charAt(0) || '') + (entry.user.lastName?.charAt(0) || '') }}
                         </div>
                         <div class="min-w-0">
-                          <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.lastName }}</p>
+                          <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ entry.user.firstName }} {{ entry.user.middleName ? entry.user.middleName + ' ' : '' }}{{ entry.user.lastName }}</p>
                           <p class="text-[11px] text-slate-500 truncate">{{ (hierarchyLevelLabels[entry.level] || entry.level) | translate }}</p>
                         </div>
                       </div>

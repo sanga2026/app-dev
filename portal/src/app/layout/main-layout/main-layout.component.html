@@ -2,7 +2,7 @@
 
   <!-- ─── MOBILE BACKDROP ─── tap-outside-to-close for the drawer below `md` ─── -->
   <div *ngIf="isMobileMenuOpen" (click)="closeMobileMenu()"
-       class="fixed inset-0 bg-black/50 z-30 md:hidden"></div>
+       class="fixed inset-0 bg-black/50 z-30 md:hidden animate-fade-in"></div>
 
   <!-- ─── SIDEBAR ─────────────────────────────────────────────── -->
   <!-- Below `md`: an off-canvas drawer (fixed, full-width, slides in/out,
@@ -16,7 +16,8 @@
                 fixed inset-y-0 left-0 z-40 md:relative md:inset-auto md:z-30"
          [ngClass]="[
            isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
-           isSidebarCollapsed ? 'w-64 md:w-[72px]' : 'w-64'
+           isSidebarCollapsed ? 'w-64 md:w-[72px]' : 'w-64',
+           navLayoutMode === 'topbar' ? 'md:hidden' : ''
          ]">
 
     <!-- Mobile-only close button — the desktop collapse toggle below makes
@@ -29,8 +30,9 @@
       <i class="pi pi-times text-sm"></i>
     </button>
 
-    <!-- Collapse toggle (desktop only) -->
-    <button (click)="toggleSidebar()"
+    <!-- Collapse toggle (desktop only, sidebar mode only — no in-flow rail
+         to collapse on desktop once navLayoutMode is 'topbar') -->
+    <button *ngIf="navLayoutMode === 'sidebar'" (click)="toggleSidebar()"
             class="hidden md:flex absolute -right-3.5 top-8 w-7 h-7 rounded-full
                    bg-white dark:bg-slate-800
                    border border-slate-200 dark:border-slate-700
@@ -126,6 +128,40 @@
   <div class="flex-1 flex flex-col overflow-hidden min-w-0 transition-[margin] duration-300 ease-[cubic-bezier(.16,1,.3,1)]"
        [ngClass]="chatWidget.open ? 'md:mr-[400px]' : ''">
     <app-header class="shrink-0 z-20" (menuClick)="toggleMobileMenu()"></app-header>
+
+    <!-- ─── HORIZONTAL TOP NAV ──────────────────────────────────────── -->
+    <!-- Desktop-only alternative to the sidebar (navLayoutMode === 'topbar',
+         set from Profile -> Navigation Layout). Below `md`, this never
+         renders — the aside above keeps working unchanged as the familiar
+         hamburger-triggered drawer, since ~30 nav items across every group
+         can't usably fit a single scrolling row on a phone-width viewport.
+         Reuses filteredMenuItems/isItemActive() verbatim; visual language
+         mirrors the existing bank/branch-detail tab strip for consistency. -->
+    <nav *ngIf="navLayoutMode === 'topbar'"
+         class="hidden md:flex shrink-0 z-10 items-center gap-1 px-3
+                bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800
+                shadow-sm overflow-x-auto no-scrollbar animate-fade-in-up">
+      <ng-container *ngFor="let item of filteredMenuItems; let i = index">
+        <span *ngIf="i > 0 && item.group && item.group !== filteredMenuItems[i-1]?.group"
+              class="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-1 shrink-0"></span>
+
+        <a [routerLink]="item.route"
+           class="relative whitespace-nowrap font-semibold transition-all duration-200
+                  flex items-center gap-2 border-b-[2px] -mb-[1px] outline-none group
+                  py-3 px-4 text-sm shrink-0"
+           [class.text-primary-600]="isItemActive(item)"
+           [class.dark:text-primary-400]="isItemActive(item)"
+           [class.border-primary-600]="isItemActive(item)"
+           [class.text-slate-500]="!isItemActive(item)"
+           [class.dark:text-slate-400]="!isItemActive(item)"
+           [class.border-transparent]="!isItemActive(item)"
+           [class.hover:text-slate-700]="!isItemActive(item)"
+           [class.dark:hover:text-slate-200]="!isItemActive(item)">
+          <i class="pi {{ item.icon }} text-sm shrink-0 transition-transform duration-200 group-hover:scale-110"></i>
+          <span>{{ item.label | translate }}</span>
+        </a>
+      </ng-container>
+    </nav>
 
     <!-- Support-access break-glass banner — only ever rendered for a
          platform-tier viewer with a currently active SupportAccessGrant

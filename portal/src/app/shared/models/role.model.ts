@@ -47,6 +47,14 @@ export interface PermissionResourceDef {
 export interface NavResourceDef {
   key: string;
   label: string;
+  /** Default sidebar position when a role hasn't customized this item's own
+   * sequence (see the `navigationOrder` sibling to `navigation` in a role's
+   * permissions JSON) — spaced by 10 so a later insertion can slot between
+   * two existing items without renumbering every one after it. Matches this
+   * array's own declaration order, which is what every role saw before
+   * per-role sequencing existed, so an un-customized role's sidebar is
+   * unchanged. */
+  order: number;
 }
 
 export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
@@ -58,6 +66,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Onboard a new bank onto the platform.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: "Edit a bank's profile, settings and subscription." },
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Deactivate a bank.' },
+      { key: 'viewAdmin', label: 'View/Resend Admin Welcome', icon: 'pi-user-plus', sensitive: true,
+        description: "Identity-only lookup (name/email/username) of a bank's own original admin, plus resending their welcome email — bypasses the usual Support Access grant requirement, since it exists specifically to recover from that admin's welcome email never arriving (they'd otherwise be unable to log in AND unable to approve the grant that would find them)." },
     ],
   },
   {
@@ -67,6 +77,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Open a new branch.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: "Edit a branch's details." },
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Deactivate a branch.' },
+      { key: 'viewManager', label: 'View/Resend Manager Welcome', icon: 'pi-user-plus', sensitive: true,
+        description: "Identity-only lookup (name/email/username) of a branch's own original manager, plus resending their welcome email or resetting their password — bypasses the usual Support Access grant requirement for a platform-tier caller, since a branch-targeted support-access grant can only be approved by that same branch's manager-tier staff. A bank's own users already see their own branch managers through ordinary branch access; this action exists for reaching a branch manager who's unreachable through the normal channel." },
     ],
   },
   {
@@ -76,6 +88,15 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Open new accounts and post Credit/Debit transactions.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: "Change an account's status (freeze, suspend, close, reactivate)." },
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Permanently remove an account record.' },
+      { key: 'reverse', label: 'Reverse Transaction', icon: 'pi-history', description: "Undo an account's most recent Credit/Debit transaction if it was posted by mistake." },
+      {
+        key: 'transfer', label: 'Transfer Funds', icon: 'pi-arrow-right-arrow-left', sensitive: true,
+        description: "Move money from one customer's account into another's in a single operation. Separate from Create (which posts one counter Credit/Debit) because a transfer reaches an account the operator may otherwise have no business touching — a different customer's, at a different branch.",
+      },
+      {
+        key: 'editConfig', label: 'Edit Account Configuration', icon: 'pi-sliders-h', sensitive: true,
+        description: "Change an open account's own terms — interest rate, minimum balance, and withdrawal/ATM/online limits. The deposit-side counterpart of Edit Loan Terms, and held to the same level: Bank Admin / Branch Manager, not branch staff.",
+      },
     ],
   },
   {
@@ -100,6 +121,10 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       {
         key: 'bankWideApprover', label: 'Bank-Wide Approver', icon: 'pi-verified', sensitive: true,
         description: 'Grants blanket loan-approval authority across the WHOLE bank, overriding the normal per-branch approval-limit configuration — e.g. Bank Admin. Powerful; use sparingly.',
+      },
+      {
+        key: 'editTerms', label: 'Edit Loan Terms', icon: 'pi-pencil', sensitive: true,
+        description: "Correct a disbursed loan's own interest rate, penalty rate, accrual settings, or due date — changes what future interest calculations are based on. Bank Admin / Branch Manager level, not branch staff.",
       },
     ],
   },
@@ -130,6 +155,10 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'update',  label: 'Edit',    icon: 'pi-pencil',       description: "Edit a customer's profile/KYC details." },
       { key: 'approve', label: 'Approve', icon: 'pi-check-circle', description: "Approve a customer's KYC verification." },
       { key: 'reject',  label: 'Reject',  icon: 'pi-times-circle', description: "Reject a customer's KYC verification." },
+      {
+        key: 'resubmitKyc', label: 'Resubmit KYC', icon: 'pi-replay',
+        description: "Send a rejected customer back for another KYC review once their details have been corrected. This is the maker's side of the workflow — it belongs with the staff who fix the data, not with the approver who rejected it.",
+      },
     ],
   },
   // ── Access Management ─────────────────────────────────────────────────────
@@ -187,6 +216,23 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       },
     ],
   },
+  {
+    key: 'chat', label: 'Staff Chat', group: 'Support Operations',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'Open the staff chat panel — see colleagues, unread counts, and message history.' },
+      { key: 'create', label: 'Send',   icon: 'pi-plus-circle', description: 'Send a direct message (text/attachments) to a same-bank colleague.' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit the text of one of your own messages.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Delete one of your own messages.' },
+    ],
+  },
+  {
+    key: 'support-access', label: 'Support Access Grants', group: 'Support Operations',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View support-access grant requests/history — your own (platform tier) or your bank/branch's incoming queue." },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Open a new time-boxed support-access grant request (platform tier only — enforced regardless of this flag for anyone else).' },
+      { key: 'update', label: 'Decide', icon: 'pi-pencil',      description: "Approve, deny, or revoke a grant request (a bank/branch decider's queue, or revoking your own active platform-tier grant early). The backend has no separate approve/deny/revoke action — all three share this one permission." },
+    ],
+  },
   // ── Administration ────────────────────────────────────────────────────────
   {
     key: 'custom-fields', label: 'Custom Fields', group: 'Administration',
@@ -212,19 +258,20 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the supported currency list.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new currency.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit an existing currency.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove a currency.' },
     ],
   },
   {
-    key: 'master-data', label: 'Master Data', group: 'Administration',
+    key: 'master-data', label: 'Document Types', group: 'Administration',
     actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View shared reference lists (e.g. document types) used across forms.' },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new master-data entry.' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit a master-data entry.' },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove a master-data entry.' },
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View document types used for KYC verification across forms.' },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new document type.' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit a document type.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove a document type.' },
     ],
   },
   {
-    key: 'number-ranges', label: 'Number Ranges', group: 'Administration',
+    key: 'number-ranges', label: 'Number Ranges', group: 'Banking Operations',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the numbering sequences used to auto-generate account/loan/staff IDs.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new numbering sequence.' },
@@ -236,6 +283,16 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     actions: [
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new platform-wide configuration value.' },
       { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit a platform-wide configuration value (page size limits, upload size, etc.). Viewing settings is already open to every authenticated user, so there is no separate View toggle.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove a supported platform language.' },
+    ],
+  },
+  {
+    key: 'messages', label: 'System Messages', group: 'Administration',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the catalog of coded system/error messages shown across the app.' },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new coded message.' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: "Edit a message's text/category, activate/deactivate it, or remove one language's translation." },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Permanently remove a non-system message.' },
     ],
   },
   {
@@ -275,6 +332,42 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'read', label: 'View', icon: 'pi-eye', description: 'View the in-app notification inbox.' },
     ],
   },
+  {
+    key: 'dashboard', label: 'Dashboard Stats', group: 'Analytics & Audit',
+    actions: [
+      { key: 'read', label: 'View', icon: 'pi-eye', description: 'View the role-scoped dashboard analytics (stats/charts) — both the bank-wide Dashboard page and a branch role\'s own Branch Home header widgets depend on this.' },
+    ],
+  },
+  {
+    key: 'reports', label: 'Reports', group: 'Analytics & Audit',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',        description: 'View bank/branch reports (interest summary, loan-interest summary, NPA/overdue register).' },
+      { key: 'export', label: 'Export', icon: 'pi-download',   description: 'Download a report as CSV/PDF (interest summary, loan certificate, NPA register, balance confirmation).' },
+    ],
+  },
+  {
+    key: 'system-jobs', label: 'System Jobs', group: 'Analytics & Audit',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View a bank's interest-crediting / deposit-renewal job schedules and run history." },
+      { key: 'create', label: 'Run Now', icon: 'pi-play',       description: "Manually trigger a bank's interest-crediting or deposit-renewal job right now, outside its schedule." },
+      { key: 'update', label: 'Schedule', icon: 'pi-pencil',    description: 'Set, reschedule, pause, or resume a job schedule.' },
+      { key: 'delete', label: 'Cancel',  icon: 'pi-trash',      description: "Cancel a bank's job schedule entirely." },
+    ],
+  },
+  {
+    key: 'system-logs', label: 'System Logs', group: 'Analytics & Audit',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',    description: 'View system error/warning logs in scope (own bank/branch, or platform-wide).' },
+      { key: 'update', label: 'Resolve', icon: 'pi-check', description: 'Mark a log entry resolved with a resolution note.' },
+    ],
+  },
+  {
+    key: 'record-locks', label: 'Record Locks', group: 'Analytics & Audit',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',          description: 'View every record currently locked for editing in scope, and whether each is stale.' },
+      { key: 'update', label: 'Force-Release', icon: 'pi-lock-open', description: 'Force-release a stale lock so someone else can resume editing.' },
+    ],
+  },
 ];
 
 /** Labels of every currently-checked `sensitive` (escalation-tier) action in
@@ -299,34 +392,69 @@ export function getSensitiveGrantLabels(
 }
 
 // Sidebar nav-visibility toggles — one per resource that actually has a
-// dedicated sidebar entry (see layout.component.ts's allMenuItems). Two
-// resources are deliberately EXCLUDED even though they have data-access
-// permissions above:
-//  - 'dashboard' — always visible to everyone, no toggle needed.
-//  - 'subscription-plans' / 'feature-access' — platform-locked (the backend
-//    asserts TenantScope.isPlatformUser() regardless of the matrix), so no
-//    custom role editor should be offered a toggle that could never work for
-//    anyone but the fixed Platform Owner template.
+// dedicated sidebar entry (see layout.component.ts's allMenuItems). Every
+// nav item is controlled from here now, 'dashboard' included — a role CAN
+// uncheck its own landing page if that's genuinely what's wanted. The one
+// remaining special case is purely a data-migration safety net, not a
+// permission exception: 'dashboard' didn't exist as a key until this was
+// added, so it can never appear in a role saved before today — buildMenu()
+// and both editors' initForm() treat an ABSENT 'dashboard' key as checked
+// (unlike every other key here, which defaults to unchecked once a role has
+// any nav customization at all — see feedback_nav_toggle_vs_data_permission_
+// fallback), so no already-configured role loses its landing page just
+// because this key is new to its saved JSON. Checking
+// 'subscription-plans'/'feature-access' below only affects a role's own
+// sidebar convenience — the backend still asserts TenantScope.isPlatformUser()
+// regardless of this flag for anyone but the fixed Platform Owner template,
+// same as 'billing-overview' (nav-toggle only; no distinct backend
+// permission exists for it — real enforcement rides on 'banks':'read' plus
+// an in-handler platform-only check on that endpoint).
 export const NAVIGATION_RESOURCES: NavResourceDef[] = [
-  { key: 'customers',            label: 'Customers' },
-  { key: 'loans',                label: 'Loans / My Tasks' },
-  { key: 'accounting',           label: 'Accounting' },
-  { key: 'tickets',               label: 'Support Tickets' },
-  { key: 'users',                label: 'Manage Users' },
-  { key: 'loan-approval-limits', label: 'Loan Approval Limits' },
-  { key: 'billing',               label: 'Billing / Subscription' },
-  { key: 'branches',              label: 'Branches (cross-bank list)' },
-  { key: 'banks',                 label: 'Manage Bank Products' },
-  { key: 'bank-management',       label: 'Banks (multi-tenant list)' },
-  { key: 'bank-profile',          label: 'Bank Profile (own bank)' },
-  { key: 'promotions',            label: 'Promotions' },
-  { key: 'number-ranges',         label: 'Number Ranges' },
-  { key: 'geography',             label: 'Geography' },
-  { key: 'currencies',            label: 'Currencies' },
-  { key: 'master-data',           label: 'Master Data' },
-  { key: 'custom-fields',         label: 'Custom Fields' },
-  { key: 'roles',                 label: 'Roles' },
-  { key: 'support-team',          label: 'Support Team' },
-  { key: 'global-settings',       label: 'Platform Settings' },
-  { key: 'system-jobs',           label: 'System Jobs' },
+  { key: 'dashboard',             label: 'Dashboard',                     order: 5 },
+  { key: 'customers',            label: 'Customers',                     order: 10 },
+  { key: 'loans',                label: 'Loans / My Tasks',               order: 20 },
+  { key: 'accounting',           label: 'Accounting',                    order: 30 },
+  { key: 'tickets',               label: 'Support Tickets',              order: 40 },
+  { key: 'users',                label: 'Manage Users',                  order: 50 },
+  { key: 'loan-approval-limits', label: 'Loan Approval Limits',          order: 60 },
+  { key: 'billing',               label: 'Billing / Subscription',       order: 70 },
+  { key: 'branches',              label: 'Branches (cross-bank list)',   order: 80 },
+  { key: 'banks',                 label: 'Manage Bank Products',         order: 90 },
+  { key: 'bank-management',       label: 'Banks (multi-tenant list)',    order: 100 },
+  { key: 'bank-profile',          label: 'Bank Profile (own bank)',      order: 110 },
+  { key: 'promotions',            label: 'Promotions',                  order: 120 },
+  { key: 'number-ranges',         label: 'Number Ranges',                order: 130 },
+  { key: 'geography',             label: 'Geography',                   order: 140 },
+  { key: 'currencies',            label: 'Currencies',                  order: 150 },
+  { key: 'master-data',           label: 'Document Types',              order: 160 },
+  { key: 'custom-fields',         label: 'Custom Fields',                order: 170 },
+  { key: 'roles',                 label: 'Roles',                       order: 180 },
+  { key: 'support-team',          label: 'Support Team',                order: 190 },
+  { key: 'global-settings',       label: 'Platform Settings',           order: 200 },
+  { key: 'system-jobs',           label: 'System Jobs',                 order: 210 },
+  { key: 'system-logs',           label: 'System Logs',                 order: 220 },
+  { key: 'record-locks',          label: 'Record Locks',                order: 230 },
+  { key: 'reports',               label: 'Reports',                     order: 240 },
+  { key: 'messages',              label: 'System Messages',             order: 250 },
+  { key: 'support-access',        label: 'Support Access / My Requests', order: 260 },
+  { key: 'billing-overview',      label: 'Billing Overview',            order: 270 },
+  { key: 'subscription-plans',    label: 'Subscription Plans',          order: 280 },
+  { key: 'feature-access',        label: 'Feature Access',              order: 290 },
 ];
+
+// Mirrors the API's PLATFORM_RESTRICTED_RESOURCES
+// (api/src/common/constants/platform-restricted-resources.const.ts) exactly —
+// resources a platform-identity role (Platform Owner/Support — see
+// 'hierarchy'/'platformIdentity' above) can NEVER reach on a specific bank via
+// standing permission, no matter what this matrix says, because that role can
+// edit its own template at will (roles:grantAny). The only way through is an
+// active SupportAccessGrant naming the resource for that bank. Purely a
+// display concern here — PermissionMatrixComponent uses this to explain a
+// checked-but-still-gated box instead of leaving it looking like a bug; the
+// real enforcement lives entirely on the backend (PermissionsGuard +
+// TenantScope.assertPlatformResourceGrant()) and doesn't read this constant.
+export const PLATFORM_RESTRICTED_RESOURCE_KEYS = new Set([
+  'customers', 'accounting', 'loans', 'reports', 'bank-products',
+  'loan-approval-limits', 'chat', 'branches', 'number-ranges',
+  'users', 'roles', 'account-products',
+]);

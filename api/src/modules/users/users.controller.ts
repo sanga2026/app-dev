@@ -275,6 +275,19 @@ export class UsersController {
     return await this.usersService.update(id, dto, requester);
   }
 
+  @Get(':id/change-log')
+  @RequirePermissions('users', 'read')
+  async getChangeLog(
+    @Param('id') id: string,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const { data, total } = await this.usersService.getChangeLog(id, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
+  }
+
   /**
    * UPDATE MY OWN PROFILE — self-service only, deliberately no
    * @RequirePermissions gate (mirrors PUT :id/password below): every

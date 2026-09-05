@@ -36,6 +36,18 @@ export class RecordLockEntity extends BaseBankingEntity {
   @Column({ type: 'uuid' })
   entityId: string;
 
+  // Denormalized, same rationale as lockedByName below — every acquire/
+  // heartbeat call already sends this (the caller always knows what it's
+  // editing — an account number, a bank name, a customer name), previously
+  // discarded entirely. Without it, the platform's own Record Locks admin
+  // page had nothing to show for "what" but the raw entityId UUID, which
+  // told a viewer nothing they could act on. Nullable — a lock acquired
+  // before this column existed, or by a caller that genuinely has no better
+  // label than the id, still works; the UI falls back to hiding the field
+  // rather than showing the id in its place.
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  entityDisplayName: string | null;
+
   // Scoping/display only — never used to enforce access, the caller's own
   // update endpoint already re-checks tenant scope independently.
   @Column({ type: 'uuid', nullable: true })

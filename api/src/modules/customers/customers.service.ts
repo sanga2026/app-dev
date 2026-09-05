@@ -2,6 +2,7 @@ import { Injectable, Logger, HttpException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository, Brackets, In, IsNull } from 'typeorm';
 import { CustomerEntity, KycStatus } from './entities/customer.entity';
+import { KycApproverEntity } from './entities/kyc-approver.entity';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { DocumentTypeService } from '../master-data/document-type.service';
 import { BanksService } from '../banks/banks.service';
@@ -23,6 +24,8 @@ import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-de
 import { NotificationsService } from '../notifications/notifications.service';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { AccountsService } from '../accounting/accounts.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 
 @Injectable()
 export class CustomersService {
@@ -33,6 +36,8 @@ export class CustomersService {
     private readonly customerRepository: Repository<CustomerEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
+    @InjectRepository(KycApproverEntity)
+    private readonly kycApproverRepository: Repository<KycApproverEntity>,
     private readonly nrService: NumberRangeService,
     private readonly masterData: DocumentTypeService,
     private readonly bankService: BanksService,
@@ -42,6 +47,8 @@ export class CustomersService {
     private readonly notificationsService: NotificationsService,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly accountsService: AccountsService,
+    private readonly changeLogService: EntityChangeLogService,
   ) {}
 
   // 403s/400s from a cross-tenant or KYC-eligibility violation aren't in
@@ -206,14 +213,40 @@ export class CustomersService {
       // the bank-level fallback so a branch approver later being deactivated/
       // transferred doesn't strand a still-PENDING customer with no one
       // notified — the bank-level user already knows it exists.
-      const kycApprovers = await this.userRepository.find({
-        where: [
-          { branchId: branch.id, isKycApprover: true, isActive: true },
-          { bankId: bank.id, branchId: IsNull(), isActive: true },
-        ],
-        select: ['id'],
+      // Routed off the branch's own KYC approval TABLE (kyc_approvers), not
+      // the bare isKycApprover profile flag — the flag says who is ELIGIBLE
+      // to do KYC work at all, this table says who actually handles this
+      // branch. Exactly the split loans draw between isLoanApprover and
+      // loan_approval_limits. Scoped to bank AND branch so a customer is only
+      // ever routed to that specific bank+branch's approvers, never to
+      // everyone bank-wide who happens to carry the flag.
+      const branchKycApprovers = await this.kycApproverRepository.find({
+        where: { bankId: bank.id, branchId: branch.id, isActive: true },
+        select: ['approverId'],
       });
-      const autoVerify = kycApprovers.length === 0;
+      // Auto-verify is keyed purely on THIS BRANCH's KYC table being empty —
+      // exact parity with a loan auto-approving where the branch has no
+      // approval table (MakerCheckerService: `approvalLimits.length === 0`).
+      // Bank-level staff are deliberately NOT counted as an implicit fallback
+      // here: if they were, a bank with any admin could never auto-verify
+      // anywhere, which is precisely the behaviour this table replaced. A
+      // branch that wants review configures an approver; one that doesn't,
+      // doesn't.
+      const autoVerify = branchKycApprovers.length === 0;
+      // Who to notify about a still-PENDING customer: the branch's own
+      // configured approvers, plus bank-level staff (no branch of their own)
+      // as a safety net so a branch whose approvers are later deactivated
+      // doesn't strand it with nobody told.
+      const bankWideFallback = autoVerify
+        ? []
+        : await this.userRepository.find({
+            where: { bankId: bank.id, branchId: IsNull(), isActive: true },
+            select: ['id'],
+          });
+      const kycApprovers = [
+        ...branchKycApprovers.map((a) => ({ id: a.approverId })),
+        ...bankWideFallback,
+      ];
 
       // 🛡️ 9. PERSISTENCE (Fully aligned with schema columns)
       const customer = this.customerRepository.create({
@@ -235,6 +268,10 @@ export class CustomersService {
         isActive: true,
         isBlacklisted: false,
         isLocked: false,
+        // Checked by default (see CustomerEntity's own doc comment) — only
+        // an explicit `false` from the onboarding form opts out.
+        autoCreateSavingsAccount: dto.autoCreateSavingsAccount !== false,
+        autoCreateShareAccount: dto.autoCreateShareAccount !== false,
         createdBy: user.id,
         updatedBy: user.id,
       });
@@ -246,6 +283,7 @@ export class CustomersService {
       // Mirrors MakerCheckerService.createRequest()'s notifyApproverId pattern
       // for loans — fired only after save() has actually committed; notify()
       // never throws, so this can't affect the response either way.
+      let accountsAutoOpened: string[] = [];
       if (!autoVerify) {
         for (const approver of kycApprovers) {
           await this.notificationsService.notify(approver.id, {
@@ -255,6 +293,13 @@ export class CustomersService {
             link: '/my-tasks',
           });
         }
+      } else {
+        // KYC is already VERIFIED the instant this customer is created (no
+        // approver configured for this branch) — best-effort open the
+        // requested default accounts right away instead of leaving them for
+        // a manual "New Account" click that'll never come sooner.
+        const result = await this.accountsService.autoOpenDefaultAccounts(saved, user);
+        accountsAutoOpened = result.opened;
       }
 
       const auditInfo = {
@@ -276,6 +321,9 @@ export class CustomersService {
         ),
         data: saved,
         creator: auditInfo,
+        // Not part of the translated `message` (variable-length list of enum
+        // values) — the frontend appends its own toast note when non-empty.
+        accountsAutoOpened,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -539,6 +587,10 @@ export class CustomersService {
         );
       }
 
+      const trackedFields = Object.keys(dto).filter((f) => !lockedFields.includes(f) && (dto as any)[f] !== undefined);
+      const beforeSnapshot: Record<string, unknown> = {};
+      for (const field of trackedFields) beforeSnapshot[field] = (customer as any)[field];
+
       const merged = this.customerRepository.merge(customer, updatedData);
       // merge() keeps the stale `updater` relation findOne() loaded above;
       // left attached, save() derives updated_by's FK from it instead of
@@ -551,6 +603,17 @@ export class CustomersService {
       // should be able to start right away against this fresh data, not
       // wait out the rest of the TTL.
       await this.recordLockService.release('customers', id, user);
+
+      await this.changeLogService.record({
+        resource: 'customer',
+        entityId: id,
+        before: beforeSnapshot,
+        after: dto,
+        trackedFields,
+        bankId: customer.bankId,
+        branchId: customer.branchId,
+        userId: user.id,
+      });
 
       return {
         success: true,
@@ -640,6 +703,10 @@ export class CustomersService {
       // 🔍 3. FUZZY MATCH ENGINE
       if (search) {
         const searchTerm = `%${search.trim()}%`;
+        // Also match the full "First Middle Last" concatenation — a lone
+        // firstName/lastName ILIKE never matches a two-word search like
+        // "Ananya Iyer" typed the way a user naturally types a full name.
+        const fullNameTerm = `%${search.trim().replace(/\s+/g, '%')}%`;
         query.andWhere(
           new Brackets((qb) => {
             qb.where('customer.firstName ILIKE :s', { s: searchTerm })
@@ -647,7 +714,11 @@ export class CustomersService {
               .orWhere('customer.phoneNumber ILIKE :s', { s: searchTerm })
               .orWhere('customer.governmentId ILIKE :s', { s: searchTerm })
               .orWhere('customer.customerNumber ILIKE :s', { s: searchTerm })
-              .orWhere('customer.email ILIKE :s', { s: searchTerm });
+              .orWhere('customer.email ILIKE :s', { s: searchTerm })
+              .orWhere(
+                `CONCAT(customer.firstName, ' ', COALESCE(customer.middleName, ''), ' ', customer.lastName) ILIKE :fn`,
+                { fn: fullNameTerm },
+              );
           }),
         );
       }
@@ -709,6 +780,8 @@ export class CustomersService {
         `[STATUS_MUTATION] Context execution by ${user.email} targeting Customer CIF: ${customer.customerNumber}`,
       );
 
+      const beforeStatus = { isActive: customer.isActive, isBlacklisted: customer.isBlacklisted, isLocked: customer.isLocked };
+
       // 🛡️ 1. APPLY SCHEMATIC MUTATIONS
       if (statusDto.isActive !== undefined)
         customer.isActive = statusDto.isActive;
@@ -734,6 +807,17 @@ export class CustomersService {
       delete (customer as any).updater;
 
       const saved = await this.customerRepository.save(customer);
+
+      await this.changeLogService.record({
+        resource: 'customer',
+        entityId: saved.id,
+        before: beforeStatus,
+        after: { isActive: saved.isActive, isBlacklisted: saved.isBlacklisted, isLocked: saved.isLocked },
+        trackedFields: ['isActive', 'isBlacklisted', 'isLocked'],
+        bankId: customer.bankId,
+        branchId: customer.branchId,
+        userId: user.id,
+      });
 
       const updaterInfo = {
         id: user.id,
@@ -771,7 +855,7 @@ export class CustomersService {
    * to be either a Bank Admin (blanket authority over their whole bank) or a
    * configured KYC approver for that specific branch.
    */
-  private assertCanActOnKyc(customer: CustomerEntity, requester: UserEntity) {
+  private async assertCanActOnKyc(customer: CustomerEntity, requester: UserEntity) {
     try {
       TenantScope.assertBranchAccess(
         requester,
@@ -805,15 +889,48 @@ export class CustomersService {
         'Access Denied: You are not a configured KYC approver for this branch.',
       );
     }
+
+    // Flagged AND actually assigned to THIS customer's branch. The flag alone
+    // is only eligibility (see KycApproverEntity) — without this check a
+    // flagged user at the branch could still clear KYC by calling the
+    // endpoint directly, even though the task was never routed to them and
+    // the branch manager never designated them. Skipped when the branch has
+    // no configured approver at all: that's the escalation case the bank-wide
+    // approver above already handles, and blocking here would leave such a
+    // customer unactionable by anyone.
+    const configured = await this.kycApproverRepository.find({
+      where: { branchId: customer.branchId, isActive: true },
+      select: ['approverId'],
+    });
+    if (
+      configured.length > 0 &&
+      !configured.some((c) => c.approverId === requester.id)
+    ) {
+      this.logSecurityEvent({
+        message: `KYC assignment violation: a flagged user who is NOT a configured approver for this branch attempted to verify/reject a customer's KYC.`,
+        operation: 'CustomersService.assertCanActOnKyc',
+        requester,
+        statusCode: 403,
+        context: { customerId: customer.id, branchId: customer.branchId },
+      });
+      throw new CodedForbiddenException(
+        'CUSTOMERS.NOT_KYC_APPROVER',
+        'Access Denied: You are not a configured KYC approver for this branch.',
+      );
+    }
   }
 
   /**
-   * Fetches the full (unrestricted-select) entity for a KYC mutation, applying
-   * the same tenant-isolation + PENDING-status guard both verify/reject need.
+   * Fetches the full (unrestricted-select) entity for any KYC mutation,
+   * applying the tenant-isolation check every one of them needs. Status and
+   * approver-assignment checks are the caller's business — verify/reject
+   * require PENDING and an assigned approver, resubmit requires REJECTED and
+   * deliberately does NOT go through the approver check (see resubmitKyc()).
    */
-  private async loadPendingCustomerForKyc(
+  private async loadCustomerForKycAction(
     id: string,
     user: UserEntity,
+    operation: string,
   ): Promise<CustomerEntity> {
     const customer = await this.customerRepository.findOne({ where: { id } });
     if (!customer)
@@ -822,7 +939,7 @@ export class CustomersService {
     if (!TenantScope.isPlatformUser(user) && customer.bankId !== user.bankId) {
       this.logSecurityEvent({
         message: `Tenant bypass attempt: user tried to load a customer's KYC record outside their own bank.`,
-        operation: 'CustomersService.loadPendingCustomerForKyc',
+        operation,
         requester: user,
         statusCode: 403,
         context: { customerId: id },
@@ -832,6 +949,22 @@ export class CustomersService {
         'Access Denied: You do not have permission to access this customer record.',
       );
     }
+    return customer;
+  }
+
+  /**
+   * The verify/reject variant: tenant-isolated, PENDING-only, and restricted
+   * to an approver actually assigned to this customer's branch.
+   */
+  private async loadPendingCustomerForKyc(
+    id: string,
+    user: UserEntity,
+  ): Promise<CustomerEntity> {
+    const customer = await this.loadCustomerForKycAction(
+      id,
+      user,
+      'CustomersService.loadPendingCustomerForKyc',
+    );
     if (customer.kycStatus !== KycStatus.PENDING) {
       throw new CodedBadRequestException(
         'CUSTOMERS.KYC_NOT_PENDING',
@@ -839,7 +972,7 @@ export class CustomersService {
         { kycStatus: customer.kycStatus },
       );
     }
-    this.assertCanActOnKyc(customer, user);
+    await this.assertCanActOnKyc(customer, user);
     return customer;
   }
 
@@ -862,6 +995,22 @@ export class CustomersService {
         `[KYC_VERIFIED] Customer ${saved.customerNumber} verified by ${user.email}`,
       );
 
+      await this.changeLogService.record({
+        resource: 'customer',
+        entityId: saved.id,
+        before: { kycStatus: KycStatus.PENDING },
+        after: { kycStatus: KycStatus.VERIFIED },
+        trackedFields: ['kycStatus'],
+        bankId: saved.bankId,
+        branchId: saved.branchId,
+        userId: user.id,
+      });
+
+      // Best-effort — never blocks or rolls back a KYC approval that already
+      // succeeded on its own terms. See AccountsService.autoOpenDefaultAccounts()'s
+      // own doc comment.
+      const { opened: accountsAutoOpened } = await this.accountsService.autoOpenDefaultAccounts(saved, user);
+
       await this.notificationsService.notify(
         saved.createdBy,
         {
@@ -877,6 +1026,7 @@ export class CustomersService {
         success: true,
         ...codedMessage('CUSTOMERS.KYC_VERIFIED', `KYC verified for customer ${saved.customerNumber}.`, { customerNumber: saved.customerNumber }),
         data: saved,
+        accountsAutoOpened,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -903,6 +1053,17 @@ export class CustomersService {
         `[KYC_REJECTED] Customer ${saved.customerNumber} rejected by ${user.email}: ${reason}`,
       );
 
+      await this.changeLogService.record({
+        resource: 'customer',
+        entityId: saved.id,
+        before: { kycStatus: KycStatus.PENDING, kycRejectionReason: null },
+        after: { kycStatus: KycStatus.REJECTED, kycRejectionReason: reason },
+        trackedFields: ['kycStatus', 'kycRejectionReason'],
+        bankId: saved.bankId,
+        branchId: saved.branchId,
+        userId: user.id,
+      });
+
       await this.notificationsService.notify(
         saved.createdBy,
         {
@@ -926,15 +1087,189 @@ export class CustomersService {
     }
   }
 
+  /**
+   * 🔄 RESUBMIT KYC: puts a REJECTED customer back into the review queue.
+   *
+   * Without this, a rejection was terminal: the maker could see exactly what
+   * the approver objected to and could even correct it (the profile stays
+   * editable), but the record had no route back to PENDING, so a single typo
+   * permanently stranded a real customer and the only workaround was to
+   * onboard them again under a second CIF.
+   *
+   * Three deliberate choices:
+   *
+   * 1. It does NOT go through assertCanActOnKyc(). That check asks "are you
+   *    an approver assigned to this branch" — the wrong question here, since
+   *    resubmission is a maker act, performed by the same branch staff who
+   *    fixed the data. Authority comes from the 'resubmitKyc' permission
+   *    instead, which is deliberately withheld from the KYC Officer role so a
+   *    rejector cannot quietly reset their own rejection.
+   *
+   * 2. The prior rejection reason is carried into the approver's notification
+   *    rather than silently dropped. An approver picking this up needs to know
+   *    it is a second look and what failed the first time — otherwise they
+   *    re-review from scratch, or worse, wave through the exact thing a
+   *    colleague already caught. It is cleared off the customer record itself
+   *    (the record is PENDING again, so a live "Rejected: ..." banner would be
+   *    a lie) but the full before/after lands in the change log.
+   *
+   * 3. Auto-verify follows the SAME rule create() uses — no active approver
+   *    configured for this branch means no one to review, so it verifies
+   *    immediately. A branch that removed its last approver after the
+   *    rejection would otherwise strand the customer permanently, which is
+   *    the exact failure this method exists to remove.
+   */
+  async resubmitKyc(id: string, note: string | undefined, user: UserEntity) {
+    try {
+      const customer = await this.loadCustomerForKycAction(
+        id,
+        user,
+        'CustomersService.resubmitKyc',
+      );
+
+      if (customer.kycStatus !== KycStatus.REJECTED) {
+        throw new CodedBadRequestException(
+          'CUSTOMERS.KYC_NOT_REJECTED',
+          `Workflow Violation: only a REJECTED customer can be resubmitted for KYC — this one is ${customer.kycStatus}.`,
+          { kycStatus: customer.kycStatus },
+        );
+      }
+      // A blacklisted customer must not be walked back into the approval
+      // queue — blacklisting is a compliance decision that outranks whatever
+      // data correction prompted the resubmission, and an approver seeing a
+      // routine-looking KYC task has no reason to go re-check that flag.
+      if (customer.isBlacklisted) {
+        throw new CodedBadRequestException(
+          'CUSTOMERS.KYC_RESUBMIT_BLACKLISTED',
+          'This customer is blacklisted — KYC cannot be resubmitted until that flag is lifted.',
+        );
+      }
+
+      const previousReason = customer.kycRejectionReason;
+
+      // Same branch-scoped routing create() uses — see its own comment block
+      // for why this reads the kyc_approvers TABLE rather than the
+      // isKycApprover profile flag, and why bank-level staff are notified but
+      // never counted towards the auto-verify decision.
+      const branchKycApprovers = await this.kycApproverRepository.find({
+        where: { bankId: customer.bankId, branchId: customer.branchId, isActive: true },
+        select: ['approverId'],
+      });
+      const autoVerify = branchKycApprovers.length === 0;
+      const bankWideFallback = autoVerify
+        ? []
+        : await this.userRepository.find({
+            where: { bankId: customer.bankId, branchId: IsNull(), isActive: true },
+            select: ['id'],
+          });
+      const kycApprovers = [
+        ...branchKycApprovers.map((a) => ({ id: a.approverId })),
+        ...bankWideFallback,
+      ];
+
+      customer.kycStatus = autoVerify ? KycStatus.VERIFIED : KycStatus.PENDING;
+      customer.kycVerifiedAt = autoVerify ? new Date() : (null as any);
+      // Cleared either way: it currently points at whoever REJECTED this
+      // customer, and leaving that behind would misattribute the pending
+      // review (or the auto-verification) to them.
+      customer.kycVerifiedBy = autoVerify ? user.id : (null as any);
+      customer.kycRejectionReason = null as any;
+      customer.updatedBy = user.id;
+      customer.updatedAt = new Date();
+
+      const saved = await this.customerRepository.save(customer);
+      this.logger.log(
+        `[KYC_RESUBMITTED] Customer ${saved.customerNumber} resubmitted by ${user.email}` +
+          ` (previously rejected: ${previousReason || 'no reason recorded'})` +
+          `${autoVerify ? ' — auto-verified, no approver configured for this branch' : ''}`,
+      );
+
+      await this.changeLogService.record({
+        resource: 'customer',
+        entityId: saved.id,
+        before: { kycStatus: KycStatus.REJECTED, kycRejectionReason: previousReason },
+        after: { kycStatus: saved.kycStatus, kycRejectionReason: null },
+        trackedFields: ['kycStatus', 'kycRejectionReason'],
+        bankId: saved.bankId,
+        branchId: saved.branchId,
+        userId: user.id,
+      });
+
+      let accountsAutoOpened: string[] = [];
+      if (autoVerify) {
+        const result = await this.accountsService.autoOpenDefaultAccounts(saved, user);
+        accountsAutoOpened = result.opened;
+      } else {
+        // The approver is told this is a SECOND look and what failed the
+        // first one, so they know to re-check that specific thing rather
+        // than starting the review over blind.
+        const context = [
+          previousReason ? `Previously rejected: ${previousReason}.` : '',
+          note ? `Submitter's note: ${note}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        for (const approver of kycApprovers) {
+          await this.notificationsService.notify(approver.id, {
+            type: 'KYC_RESUBMITTED',
+            title: 'Corrected customer resubmitted for KYC',
+            message:
+              `${saved.firstName} ${saved.lastName} (CIF ${saved.customerNumber}) has been corrected and is awaiting KYC verification again.` +
+              (context ? ` ${context}` : ''),
+            link: '/my-tasks',
+          });
+        }
+      }
+
+      // The maker who originally onboarded this customer gets told when the
+      // resubmission needed no review at all — otherwise an auto-verified
+      // customer silently changes state under them.
+      if (autoVerify && saved.createdBy && saved.createdBy !== user.id) {
+        await this.notificationsService.notify(
+          saved.createdBy,
+          {
+            type: 'KYC_VERIFIED',
+            title: 'KYC verified',
+            message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) has been verified.`,
+            link: `/branch/customers/${saved.id}`,
+          },
+          user.id,
+        );
+      }
+
+      return {
+        success: true,
+        ...codedMessage(
+          autoVerify ? 'CUSTOMERS.KYC_RESUBMITTED_AUTO_VERIFIED' : 'CUSTOMERS.KYC_RESUBMITTED',
+          autoVerify
+            ? `Customer ${saved.customerNumber} was resubmitted and KYC auto-verified (no approver configured for this branch).`
+            : `Customer ${saved.customerNumber} has been sent back for KYC verification.`,
+          { customerNumber: saved.customerNumber },
+        ),
+        data: saved,
+        accountsAutoOpened,
+      };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(`[KYC_RESUBMIT_ERROR]: ${getErrorMessage(error)}`);
+      throw new CodedInternalServerErrorException('CUSTOMERS.KYC_RESUBMIT_FAILED', 'Failed to resubmit customer KYC.');
+    }
+  }
+
   // Shared by getMyKycTasks' PENDING branch — true when no currently-active
   // KYC approver is configured for the customer's branch at all. Keeps a
   // bank-wide approver's queue scoped to branches that genuinely need them,
   // instead of every pending customer bank-wide (including ones a branch's
   // own KYC approver is already handling). Mirrors assertCanActOnKyc()'s
   // rule — keep the two in sync if that rule ever changes.
+  // Now keyed on the kyc_approvers TABLE rather than the isKycApprover profile
+  // flag, so "does this branch have anyone handling KYC" means the same thing
+  // here as it does everywhere else since that table was introduced (see
+  // KycApproverEntity). A branch full of flagged-but-unassigned staff is
+  // correctly treated as having nobody, and so escalates.
   private static readonly KYC_ESCALATION_SQL = `NOT EXISTS (
-    SELECT 1 FROM users u
-    WHERE u."branchId" = customer."branchId" AND u."isKycApprover" = true AND u."isActive" = true
+    SELECT 1 FROM kyc_approvers ka
+    WHERE ka."branchId" = customer."branchId" AND ka."isActive" = true
   )`;
 
   /**
@@ -949,12 +1284,21 @@ export class CustomersService {
     offset = 0,
     search?: string,
   ) {
-    const myBranches = await this.userRepository.find({
-      where: { id: user.id, isKycApprover: true, isActive: true },
-      select: ['branchId'],
-    });
+    // The branches this user is an ACTIVELY CONFIGURED KYC approver for —
+    // read from the kyc_approvers table (bank + branch + this specific
+    // approver), not from the bare isKycApprover profile flag. The flag alone
+    // used to hand someone every pending customer in their branch; now it
+    // only makes them ELIGIBLE, and a branch manager decides who actually
+    // handles that branch. Exactly how loan tasks route via
+    // loan.assignedApproverId rather than the isLoanApprover flag.
+    const myApproverRows = user.isKycApprover
+      ? await this.kycApproverRepository.find({
+          where: { approverId: user.id, isActive: true },
+          select: ['branchId'],
+        })
+      : [];
     const branchIds = [
-      ...new Set(myBranches.map((u) => u.branchId).filter(Boolean)),
+      ...new Set(myApproverRows.map((r) => r.branchId).filter(Boolean)),
     ] as string[];
 
     // A Bank Admin (or platform user) sees every PENDING KYC that's a genuine
@@ -1053,5 +1397,14 @@ export class CustomersService {
       data,
       meta: { total, limit, offset, hasMore: offset + data.length < total },
     };
+  }
+
+  /** This customer's own field-level edit/status/KYC-change history, most
+   * recent first — see EntityChangeLogEntity's own doc comment. */
+  async getChangeLog(
+    id: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('customer', id, filters);
   }
 }

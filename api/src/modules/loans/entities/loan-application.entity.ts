@@ -1,6 +1,7 @@
 import { Entity, Column, ManyToOne, JoinColumn, Index, Unique } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { CustomerEntity } from '../../customers/entities/customer.entity';
+import { InterestCalculationMethod } from '../../../common/utils/accrual-period.util';
 
 // loanNumber only needs to be unique WITHIN a bank — each bank's NumberRangeService
 // sequence starts fresh from its own configured range, so two different banks
@@ -201,6 +202,36 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   })
   interestOutstanding: number | null;
 
+  // Cumulative penalty-interest portion actually POSTED so far — the slice
+  // of interestOutstanding above that's specifically the penalInterestRate
+  // surcharge (see computeAccrual()'s own doc comment on the base/penalty
+  // period split), tracked separately because that split is otherwise lost
+  // the moment it's summed into interestOutstanding. Accumulated by
+  // realizeLoanAccrual() every time a real posting happens (never by the
+  // live, not-yet-posted preview in attachDisplayExtras() — that adds its
+  // own computeAccrual().penaltyInterestAccrued on top for display only,
+  // same "persisted + live delta" pattern interestOutstanding itself uses).
+  // Capped at remainingInterest (never negative, never more than what's
+  // actually still owed) by settleLoan()/recordRepayment() whenever a
+  // payment reduces interestOutstanding — an interest payment isn't
+  // attributed penalty-first or base-first, it just can never leave more
+  // "penalty owed" on record than there is interest owed at all. Starts at
+  // 0 for every loan, including ones disbursed before this column existed
+  // (no way to reconstruct their history, and 0 is the correct "nothing
+  // tracked yet" state going forward).
+  @Column({
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: false,
+    default: 0,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => parseFloat(v),
+    },
+  })
+  penaltyInterestAccrued: number;
+
   // Anchor point for the lazy-accrual calculation — advances only by whole
   // elapsed accrual periods (per interestAccrualFrequency below), never all
   // the way to "now", so partial-period days are never lost between calls.
@@ -235,6 +266,21 @@ export class LoanApplicationEntity extends BaseBankingEntity {
     },
   })
   penalInterestRate: number | null;
+
+  // Locked at disbursement from the product's interestCalculationMethod —
+  // same snapshot rationale as interestAccrualFrequency/penalInterestRate
+  // above. COMPOUND widens computeAccrual()'s interest-bearing base to
+  // (principalOutstanding + interestOutstanding); SIMPLE (also the fallback
+  // for a null/pre-existing loan) keeps today's actual behavior — interest
+  // accrues on principalOutstanding alone, since it's never capitalized
+  // anywhere in this codebase. See InterestCalculationMethod's own doc
+  // comment (accrual-period.util.ts).
+  @Column({
+    type: 'enum',
+    enum: InterestCalculationMethod,
+    nullable: true,
+  })
+  interestCalculationMethod: InterestCalculationMethod | null;
 
   // Processing fee actually charged at disbursement (0 if the product had
   // none configured) — snapshot, independent of the product's config

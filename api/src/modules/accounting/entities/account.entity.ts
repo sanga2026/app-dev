@@ -3,6 +3,8 @@ import { BaseBankingEntity } from '../../../common/entities/base-banking.entity'
 import { CustomerEntity } from '../../customers/entities/customer.entity';
 import { BranchEntity } from '../../branches/entities/branch.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
+import { UserEntity } from '../../users/entities/user.entity';
+import { InterestCalculationMethod } from '../../../common/utils/accrual-period.util';
 
 // ─── Enums ────────────────────────────────────────────────────────────────
 
@@ -244,6 +246,40 @@ export class AccountEntity extends BaseBankingEntity {
   @Column({ type: 'date', nullable: true })
   lastInterestAppliedDate: Date | null;
 
+  // Snapshotted from AccountProductEntity.interestCalculationMethod at open
+  // time — SIMPLE or COMPOUND, see that enum's own doc comment
+  // (accrual-period.util.ts). Only ever read by computeDepositAccrual() for
+  // FIXED_DEPOSIT/RECURRING_DEPOSIT rows (RENEWABLE_DEPOSIT_TYPES); null/
+  // ignored for every other accountType, which always behaves as COMPOUND
+  // exactly as before this field existed. Every account already open when
+  // this column was introduced was explicitly backfilled to COMPOUND by its
+  // migration — never left to silently pick up the SIMPLE default new rows
+  // get.
+  @Column({
+    type: 'enum',
+    enum: InterestCalculationMethod,
+    nullable: true,
+  })
+  interestCalculationMethod: InterestCalculationMethod | null;
+
+  // SIMPLE-method deposits only: the fixed principal interest is computed
+  // against for the account's whole life — captured once at open time
+  // (the opening deposit) and never updated afterwards, even as
+  // currentBalance grows from credited interest. A COMPOUND-method account
+  // (or any non-deposit accountType) leaves this null and computeDepositAccrual()
+  // uses the ordinary growing currentBalance instead.
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v != null ? parseFloat(v) : null),
+    },
+  })
+  interestPrincipalBase: number | null;
+
   @Column({ type: 'date', nullable: true })
   maturityDate: Date | null; // FD / RD / Loan
 
@@ -311,14 +347,61 @@ export class AccountEntity extends BaseBankingEntity {
   @Column({ type: 'date', nullable: true })
   openedAt: Date | null;
 
-  @Column({ type: 'date', nullable: true })
+  // timestamptz, not date — a plain `date` column silently truncates the
+  // time Postgres actually stored, which is exactly why "Closed On" showed
+  // no time in the UI even though updateStatus() always sets a full
+  // `new Date()`. See the migration that widened this column for the
+  // one-time cast of any pre-existing rows.
+  @Column({ type: 'timestamptz', nullable: true })
   closedAt: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  closedBy: string | null;
+
+  // `closer` (not `updater`) so AuditIdentityInterceptor's ACTOR_KEYS masks
+  // it independently of the account's own updatedBy/updater — a later
+  // unrelated edit to an already-closed account must never overwrite who
+  // actually closed it.
+  @ManyToOne(() => UserEntity, { nullable: true })
+  @JoinColumn({ name: 'closedBy' })
+  closer: UserEntity | null;
+
+  // The exact total handed to the customer when an FD/RD closes (set once,
+  // in AccountsService.closeDeposit(), to that same call's own
+  // PrematureClosureResult.payoutAmount) — the durable "total maturity
+  // amount" figure for a CLOSED deposit, since closeDeposit() always zeroes
+  // currentBalance/availableBalance to 0 the moment it pays out (see its own
+  // comment: "never with money still sitting in it"), which would otherwise
+  // make a closed FD/RD's final value unrecoverable from the account row
+  // itself. Null for every account that was never closed via that path
+  // (still-active deposits show a LIVE projected maturity amount instead —
+  // see attachDisplayExtras()/interest-simulation.util.ts's
+  // compoundToMaturity() — and non-renewable types never set this at all).
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (v: any) => v,
+      from: (v: any) => (v != null ? parseFloat(v) : null),
+    },
+  })
+  finalPayoutAmount: number | null;
 
   @Column({ type: 'date', nullable: true })
   lastTransactionDate: Date | null; // Used for dormancy detection
 
   @Column({ type: 'varchar', length: 30, nullable: true })
   statusReasonCode: string | null; // COURT_ORDER, AML_FLAG, etc.
+
+  // The human-readable half of the status reason. statusReasonCode above holds
+  // the coded value (COURT_ORDER, AML_FLAG…) which is what reporting and
+  // filtering key on; this holds the detail a teller typed — mandatory when
+  // the code is OTHER, optional embellishment otherwise. Kept separate rather
+  // than widening statusReasonCode so the code stays a small, enumerable set.
+  @Column({ type: 'text', nullable: true })
+  statusReasonNote: string | null;
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   freezeReference: string | null; // Court order / ED reference

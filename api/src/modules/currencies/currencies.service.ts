@@ -8,6 +8,7 @@ import { AccountEntity } from '../accounting/entities/account.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
 import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
+import { CountryEntity } from '../geography/entities/country.entity';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import {
   CodedNotFoundException,
@@ -122,7 +123,7 @@ export class CurrenciesService {
     // still holding that code — no crash, just a code nothing can resolve
     // a name/symbol for anymore. Same referential-integrity-guard pattern
     // as every other parent-delete in the app.
-    const [accountCount, accountProductCount, bankProductCount, bankCount] =
+    const [accountCount, accountProductCount, bankProductCount, bankCount, countryCount] =
       await Promise.all([
         this.dataSource
           .getRepository(AccountEntity)
@@ -136,9 +137,12 @@ export class CurrenciesService {
         this.dataSource
           .getRepository(BankEntity)
           .count({ where: { baseCurrency: currency.code } }),
+        this.dataSource
+          .getRepository(CountryEntity)
+          .count({ where: { currencyCode: currency.code } }),
       ]);
     const totalInUse =
-      accountCount + accountProductCount + bankProductCount + bankCount;
+      accountCount + accountProductCount + bankProductCount + bankCount + countryCount;
     if (totalInUse > 0) {
       throw new CodedConflictException(
         'CURRENCIES.IN_USE',

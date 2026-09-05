@@ -135,7 +135,7 @@
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.DOB_LABEL' | translate }} <span class="text-red-500">*</span></label>
-              <input type="date" formControlName="dateOfBirth"
+              <input type="date" formControlName="dateOfBirth" [max]="maxDob"
                      [class.border-red-400]="isInvalid('dateOfBirth')" />
               <p *ngIf="isInvalid('dateOfBirth')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('dateOfBirth', 'Date of Birth') }}
@@ -281,7 +281,7 @@
               </p>
             </div>
             <div class="form-group">
-              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.VILLAGE_LABEL' | translate }} <span class="text-red-500">*</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.VILLAGE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
                       [class.border-red-400]="isInvalid('villageId')"></app-search-select>
               <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -390,6 +390,29 @@
               <strong>{{ 'CUSTOMER_ONBOARD_MODAL.KYC_BANNER_STATUS' | translate }}</strong>
               {{ 'CUSTOMER_ONBOARD_MODAL.KYC_BANNER_SUFFIX' | translate }}
             </p>
+          </div>
+
+          <!-- Auto-open default accounts once KYC is verified -->
+          <div class="space-y-2">
+            <p class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+              {{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_ACCOUNTS_TITLE' | translate }}
+            </p>
+            <div class="flex items-center justify-between p-4 rounded-2xl
+                        bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+              <div>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SAVINGS_LABEL' | translate }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SAVINGS_DESC' | translate }}</p>
+              </div>
+              <p-inputSwitch formControlName="autoCreateSavingsAccount"></p-inputSwitch>
+            </div>
+            <div class="flex items-center justify-between p-4 rounded-2xl
+                        bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+              <div>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SHARE_LABEL' | translate }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ 'CUSTOMER_ONBOARD_MODAL.KYC.AUTO_SHARE_DESC' | translate }}</p>
+              </div>
+              <p-inputSwitch formControlName="autoCreateShareAccount"></p-inputSwitch>
+            </div>
           </div>
 
           <!-- KYC proof documents — optional at onboarding, reviewable later by whoever verifies KYC -->

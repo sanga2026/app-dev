@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountEntity } from './entities/account.entity';
+import { AccountNomineeEntity } from './entities/account-nominee.entity';
 import { TransactionEntity } from './entities/transaction.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
@@ -29,6 +30,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
   imports: [
     TypeOrmModule.forFeature([
       AccountEntity,
+      AccountNomineeEntity,
       TransactionEntity,
       CustomerEntity,
       AccountProductEntity,

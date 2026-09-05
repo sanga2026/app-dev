@@ -195,6 +195,14 @@ export class LoanOnboardingController {
         interestRate = Number(product.interestRate ?? interestRate);
       }
 
+      // Surety/guarantor coverage — real cooperative-bank practice for any
+      // UNSECURED loan. LOAN_AGAINST_DEPOSIT is the one exemption: the
+      // linked deposit's own lien already covers the exposure, so a personal
+      // guarantor adds nothing there. Checked here (not as a DTO decorator)
+      // because it needs the resolved loanType, only known once the product
+      // lookup above has run.
+      this.validateGuarantors(loanApplicationDto, loanType);
+
       // Loan Against Deposit: the linked FD/RD must belong to this customer
       // at this bank, be an active deposit account, and the requested amount
       // must stay within the LTV cap of its CURRENT balance — re-validated
@@ -260,6 +268,36 @@ export class LoanOnboardingController {
       if (error instanceof HttpException) throw error;
       this.logger.error(`Failed to initiate loan: ${getErrorMessage(error)}`);
       throw new CodedInternalServerErrorException('LOANS.INITIATE_FAILED_GENERIC', getErrorMessage(error));
+    }
+  }
+
+  // Guarantors are mandatory (≥1) for every loan EXCEPT LOAN_AGAINST_DEPOSIT,
+  // and their guaranteedAmount must collectively sum to exactly the
+  // requestedAmount — see LoanGuarantorEntity's own doc comment. A small
+  // floating-point tolerance absorbs rounding from repeated division (e.g.
+  // splitting ₹1,00,000 three ways).
+  private validateGuarantors(
+    dto: CreateLoanApplicationDto,
+    loanType: string,
+  ): void {
+    if (loanType === AccountType.LOAN_AGAINST_DEPOSIT) return;
+
+    if (!dto.guarantors || dto.guarantors.length === 0) {
+      throw new CodedBadRequestException(
+        'LOANS.GUARANTORS_REQUIRED',
+        'At least one guarantor is required for this loan.',
+      );
+    }
+    const total = dto.guarantors.reduce(
+      (sum, g) => sum + Number(g.guaranteedAmount),
+      0,
+    );
+    if (Math.abs(total - Number(dto.requestedAmount)) > 0.01) {
+      throw new CodedBadRequestException(
+        'LOANS.GUARANTOR_AMOUNTS_MUST_MATCH_TOTAL',
+        `Guarantor amounts (₹${total.toFixed(2)}) must add up to the requested amount (₹${Number(dto.requestedAmount).toFixed(2)}).`,
+        { total: total.toFixed(2), requestedAmount: Number(dto.requestedAmount).toFixed(2) },
+      );
     }
   }
 

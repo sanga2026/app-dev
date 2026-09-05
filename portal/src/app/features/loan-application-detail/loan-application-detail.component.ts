@@ -13,7 +13,6 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
-import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
 import { LoanDisburseModalComponent } from '../../shared/components/modals/loan-disburse-modal/loan-disburse-modal.component';
 import { frequencyLabel, getLoanTenureUnit, LoanTenureUnit } from '../../shared/utils/format.util';
@@ -21,6 +20,7 @@ import { accountTypeLabel } from '../../shared/constants/account-type-options.co
 import { resolveAttachmentUrl } from '../../shared/models/attachment.model';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { ChangeHistoryModalComponent } from '../../shared/components/modals/change-history-modal/change-history-modal.component';
 import { CopyButtonComponent } from '../../shared/components/ui/copy-button/copy-button.component';
 
 /**
@@ -36,7 +36,7 @@ import { CopyButtonComponent } from '../../shared/components/ui/copy-button/copy
 @Component({
   selector: 'app-loan-application-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective, LoadingSkeletonComponent, BackButtonComponent, LoanDisburseModalComponent, ButtonComponent, ModalShellComponent, CopyButtonComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective, BackButtonComponent, LoanDisburseModalComponent, ButtonComponent, ModalShellComponent, CopyButtonComponent, ChangeHistoryModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './loan-application-detail.component.html',
 })
@@ -56,6 +56,16 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
 
   loanId = '';
   loan: any = null;
+  showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  get changeHistoryFieldLabels(): Record<string, string> {
+    const key = 'LOAN_APP_DETAIL.CHANGE_LOG.FIELDS.status';
+    const translated = this.translate.instant(key);
+    return translated !== key ? { status: translated } : {};
+  }
 
   // A DAILY or WEEKLY-accrual product is a short-cycle/frequent-collection
   // loan — its tenure is entered and means DAYS/WEEKS, not months (see
@@ -134,6 +144,17 @@ export class LoanApplicationDetailComponent implements OnInit, OnDestroy {
     if (this.incomingFrom) return { from: this.incomingFrom };
     const isBranchScoped = !!this.authService.getUserProfile()?.branchId;
     return { from: isBranchScoped ? 'branch-loans' : 'loans' };
+  }
+
+  /** Maker/checker/disburser/makerReportsTo are always staff of this loan's
+   * own bank (never a different tenant), so loan.bankId is always the right
+   * anchor — only branchId (bank-level Bank Admin vs. a specific branch's
+   * staff) needs to come from the staffer's own record. */
+  staffLink(staffer: { id: string; branchId?: string | null } | null | undefined): any[] | null {
+    if (!staffer?.id || !this.loan?.bankId) return null;
+    return staffer.branchId
+      ? ['/banks', this.loan.bankId, 'branches', staffer.branchId, 'staff', staffer.id]
+      : ['/banks', this.loan.bankId, 'users', staffer.id];
   }
 
   private incomingFrom: string | null = null;

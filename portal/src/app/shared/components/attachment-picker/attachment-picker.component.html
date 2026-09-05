@@ -2,27 +2,33 @@
       <div class="relative rounded-xl border-2 border-dashed transition-colors px-4 py-5 text-center cursor-pointer"
            [class.border-primary-400]="isDragOver"
            [class.bg-primary-50]="isDragOver"
-           [class.dark:bg-primary-900\/10]="isDragOver"
+           [class.dark:bg-primary-900/10]="isDragOver"
            [class.border-slate-200]="!isDragOver"
            [class.dark:border-slate-700]="!isDragOver"
            (dragover)="$event.preventDefault(); isDragOver = true"
            (dragleave)="isDragOver = false"
            (drop)="onDrop($event)"
            (click)="fileInput.click()">
-        <input #fileInput type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" multiple
+        <input #fileInput type="file" [accept]="acceptAttr" multiple
                class="hidden" (change)="onFilesSelected($event)" />
         <i class="pi pi-cloud-upload text-xl text-slate-400"></i>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
           {{ placeholder }} <span class="text-primary-600 font-semibold">browse</span>
         </p>
-        <p class="text-[10px] text-slate-400 mt-0.5">PNG, JPEG, WEBP, GIF or PDF — up to 10MB each</p>
+        <!-- Size comes from the platform's MAX_UPLOAD_SIZE_MB, not a literal —
+             the hint and the enforced cap can never disagree. -->
+        <p class="text-[10px] text-slate-400 mt-0.5">
+          {{ 'ATTACHMENTS.TYPE_SIZE_HINT' | translate: { types: typeHint, max: maxSizeLabel } }}
+        </p>
       </div>
 
       <p *ngIf="uploadError" class="text-xs text-red-500 mt-1.5 flex items-center gap-1">
         <i class="pi pi-exclamation-circle text-[10px]"></i>{{ uploadError }}
       </p>
 
-      <!-- Prominent uploading banner — spinner + indeterminate bar, shown until every file resolves. -->
+      <!-- Uploading: a real percentage bar once the first byte-level tick
+           arrives, falling back to the indeterminate sweep until then (some
+           responses carry no total to compute a percentage from). -->
       <div *ngIf="uploadingCount > 0"
            class="mt-3 rounded-xl border border-primary-200 dark:border-primary-800/60 bg-primary-50 dark:bg-primary-900/20 px-3.5 py-3 flex items-center gap-3">
         <div class="relative w-6 h-6 shrink-0">
@@ -30,26 +36,49 @@
           <div class="absolute inset-0 rounded-full border-[2.5px] border-primary-600 border-t-transparent animate-spin"></div>
         </div>
         <div class="flex-1 min-w-0">
-          <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
-            {{ (uploadingCount === 1 ? 'ATTACHMENTS.UPLOADING_ONE' : 'ATTACHMENTS.UPLOADING_MANY') | translate: { count: uploadingCount } }}
-          </p>
-          <div class="upload-progress-track mt-1.5">
-            <div class="upload-progress-bar"></div>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-semibold text-primary-700 dark:text-primary-300 truncate">
+              {{ (uploadingCount === 1 ? 'ATTACHMENTS.UPLOADING_ONE' : 'ATTACHMENTS.UPLOADING_MANY') | translate: { count: uploadingCount } }}
+            </p>
+            <span *ngIf="overallPercent >= 0"
+                  class="text-xs font-bold text-primary-700 dark:text-primary-300 tabular-nums shrink-0">
+              {{ overallPercent }}%
+            </span>
           </div>
+
+          <div class="upload-progress-track mt-1.5">
+            <div *ngIf="overallPercent < 0" class="upload-progress-bar"></div>
+            <div *ngIf="overallPercent >= 0"
+                 class="h-full rounded-full bg-primary-600 transition-[width] duration-200 ease-out"
+                 [style.width.%]="overallPercent"></div>
+          </div>
+
+          <!-- Per-file lines, so a slow scan among several is identifiable. -->
+          <p *ngFor="let f of inFlight" class="text-[10px] text-primary-600/80 dark:text-primary-400/70 truncate mt-1">
+            {{ f.name }}<span *ngIf="f.percent >= 0"> — {{ f.percent }}%</span>
+          </p>
         </div>
       </div>
 
       <div *ngIf="attachments.length > 0" class="flex flex-wrap gap-2 mt-3">
         <div *ngFor="let a of attachments" class="relative group">
           <a [href]="resolveUrl(a.url)" target="_blank" rel="noopener"
-             class="flex items-center gap-2 pl-2 pr-7 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs max-w-[180px]">
+             class="flex items-center gap-2 pl-2 pr-8 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs max-w-[180px]">
             <img *ngIf="a.mimeType.startsWith('image/')" [src]="resolveUrl(a.url)" class="w-6 h-6 rounded object-cover shrink-0" />
             <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400 shrink-0"></i>
             <span class="truncate text-slate-700 dark:text-slate-300">{{ a.filename }}</span>
           </a>
+          <!-- Vertically centred on the chip rather than pinned to its top:
+               top-1 left a 16px button sitting high on a ~34px chip, which is
+               what made it look misaligned. leading-none stops the icon glyph's
+               own line-height nudging it off-centre inside the circle. -->
           <button type="button" (click)="remove(a)"
-                  class="absolute top-1 right-1 w-4 h-4 rounded-full bg-slate-300 dark:bg-slate-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-            <i class="pi pi-times text-[8px]"></i>
+                  [attr.aria-label]="'ATTACHMENTS.REMOVE_FILE' | translate: { name: a.filename }"
+                  class="absolute top-1/2 -translate-y-1/2 right-1.5 w-4 h-4 rounded-full
+                         bg-slate-400 hover:bg-red-500 dark:bg-slate-600 dark:hover:bg-red-500
+                         text-white flex items-center justify-center
+                         opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all">
+            <i class="pi pi-times text-[8px] leading-none"></i>
           </button>
         </div>
       </div>

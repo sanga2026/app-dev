@@ -1,27 +1,26 @@
-<app-modal-shell [visible]="visible" (visibleChange)="close()" [dismissible]="!isSubmitting" size="lg">
+<app-modal-shell [visible]="visible" (visibleChange)="close()" [dismissible]="!isSubmitting" size="lg"
+                 headerIcon="pi-headphones"
+                 [headerTitle]="'SUPPORT_TEAM.MODAL.TITLE' | translate"
+                 [headerSubtitle]="'SUPPORT_TEAM.MODAL.SUBTITLE' | translate"
+                 [showFooter]="true">
   <ng-container *ngIf="visible">
-
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-headphones"></i>
-      </div>
-      <div>
-        <h3 class="section-title">{{ 'SUPPORT_TEAM.MODAL.TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5">{{ 'SUPPORT_TEAM.MODAL.SUBTITLE' | translate }}</p>
-      </div>
-    </div>
 
     <form [formGroup]="form" (ngSubmit)="submit()" autocomplete="off" class="space-y-4">
 
       <div class="grid grid-cols-2 gap-3">
         <div class="form-group">
           <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="firstName" [class.border-red-400]="isInvalid('firstName')" />
+          <input type="text" formControlName="firstName" maxlength="100" [class.border-red-400]="isInvalid('firstName')" />
           <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1">{{ errorMsg('firstName', 'First Name') }}</p>
         </div>
         <div class="form-group">
+          <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }}</label>
+          <input type="text" formControlName="middleName" maxlength="100" [class.border-red-400]="isInvalid('middleName')" />
+          <p *ngIf="isInvalid('middleName')" class="text-xs text-red-500 mt-1">{{ errorMsg('middleName', 'Middle Name') }}</p>
+        </div>
+        <div class="form-group col-span-2">
           <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="lastName" [class.border-red-400]="isInvalid('lastName')" />
+          <input type="text" formControlName="lastName" maxlength="100" [class.border-red-400]="isInvalid('lastName')" />
           <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1">{{ errorMsg('lastName', 'Last Name') }}</p>
         </div>
       </div>
@@ -98,12 +97,11 @@
       </div>
 
     </form>
+  </ng-container>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="close()"></app-button>
-      <app-button [label]="'SUPPORT_TEAM.MODAL.SUBMIT' | translate" icon="pi-check" variant="primary" [fullWidth]="true"
-                  [loading]="isSubmitting" [disabled]="isSubmitting || isResolvingRole" (onClick)="submit()"></app-button>
-    </div>
-
+  <ng-container modal-footer *ngIf="visible">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="close()"></app-button>
+    <app-button [label]="'SUPPORT_TEAM.MODAL.SUBMIT' | translate" icon="pi-check" variant="primary" customClass="w-full sm:w-auto"
+                [loading]="isSubmitting" [disabled]="isSubmitting || isResolvingRole" (onClick)="submit()"></app-button>
   </ng-container>
 </app-modal-shell>

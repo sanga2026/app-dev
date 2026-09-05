@@ -335,6 +335,54 @@ export class BanksController {
     return await this.bankService.findOne(targetBankId, user);
   }
 
+  @Get(':id/primary-admin')
+  @RequirePermissions('banks', 'viewAdmin')
+  @ApiOperation({ summary: "Identity-only lookup of this bank's original admin — see BanksService.getPrimaryAdmin()'s own doc comment for why this bypasses the usual support-access-grant requirement" })
+  async getPrimaryAdmin(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId)
+      throw new CodedForbiddenException(
+        'BANKS.NO_INSTITUTIONAL_LINK',
+        'Access Denied: No institutional link found.',
+      );
+    return await this.bankService.getPrimaryAdmin(targetBankId);
+  }
+
+  @Post(':id/primary-admin/resend-welcome')
+  @RequirePermissions('banks', 'viewAdmin')
+  @ApiOperation({ summary: "Resend this bank's original admin their welcome/setup email" })
+  async resendPrimaryAdminWelcome(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId)
+      throw new CodedForbiddenException(
+        'BANKS.NO_INSTITUTIONAL_LINK',
+        'Access Denied: No institutional link found.',
+      );
+    return await this.bankService.resendPrimaryAdminWelcome(targetBankId, user);
+  }
+
+  @Post(':id/primary-admin/reset-password')
+  @RequirePermissions('banks', 'viewAdmin')
+  @ApiOperation({ summary: "Reset this bank's original admin's password (companion to resend-welcome, for an admin who completed setup but is now locked out)" })
+  async resetPrimaryAdminPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId)
+      throw new CodedForbiddenException(
+        'BANKS.NO_INSTITUTIONAL_LINK',
+        'Access Denied: No institutional link found.',
+      );
+    return await this.bankService.resetPrimaryAdminPassword(targetBankId, user);
+  }
+
   @Patch(':id/update')
   @RequirePermissions('banks', 'update')
   @ApiOperation({ summary: 'Update bank profile metadata' })
@@ -389,6 +437,24 @@ export class BanksController {
     @CurrentUser() user: UserEntity,
   ) {
     return await this.bankService.remove(id, user);
+  }
+
+  @Get(':id/change-log')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: "This bank's own field-level edit/status-change history" })
+  async getBankChangeLog(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId)
+      throw new CodedBadRequestException('BANKS.IDENTIFICATION_FAILED', 'Bank identification failed.');
+    const { data, total } = await this.bankService.getChangeLog(targetBankId, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 
   @Get(':id/deploy-checklist')
@@ -757,6 +823,22 @@ export class BanksController {
   ) {
     TenantScope.assertBankAccess(requester, bankId);
     return await this.usersService.update(userId, dto, requester);
+  }
+
+  @Get(':bankId/users/:userId/change-log')
+  @RequirePermissions('users', 'read')
+  async getTenantUserChangeLog(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() requester: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    TenantScope.assertBankAccess(requester, bankId);
+    const { data, total } = await this.usersService.getChangeLog(userId, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 
   @Delete(':bankId/users/:userId/delete')

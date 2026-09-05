@@ -31,7 +31,7 @@
          platform viewer needs a bank picked first (branches belong to one bank). -->
     <app-branch-filter [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
                         (selectedBranchIdChange)="onBranchFilterChange($event)"
-                        placeholder="All Branches"></app-branch-filter>
+                        [placeholder]="'GLOBAL_LOANS.ALL_BRANCHES' | translate"></app-branch-filter>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -109,15 +109,29 @@
             </div>
           </td>
           <td *ngIf="isPlatformViewer">
-            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ c.bank?.name || '—' }}</span>
+            <a *ngIf="bankLink(c) as link" [routerLink]="link" (click)="$event.stopPropagation()" class="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline">{{ c.bank?.name || '—' }}</a>
+            <span *ngIf="!bankLink(c)" class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ c.bank?.name || '—' }}</span>
           </td>
           <td>
-            <span class="text-xs text-slate-500">{{ c.branch?.name || '—' }}</span>
+            <a *ngIf="branchLink(c) as link" [routerLink]="link" (click)="$event.stopPropagation()" class="text-xs text-primary-600 dark:text-primary-400 hover:underline">{{ c.branch?.name || '—' }}</a>
+            <span *ngIf="!branchLink(c)" class="text-xs text-slate-500">{{ c.branch?.name || '—' }}</span>
           </td>
           <td>
-            <span class="badge" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
-              {{ (c.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="badge" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
+                {{ (c.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+              </span>
+              <!-- Risk flags — previously only visible after opening the
+                   customer's own profile; a viewer scanning this list had no
+                   way to spot a blacklisted/locked account without clicking
+                   into every row. -->
+              <span *ngIf="c.isBlacklisted" class="badge badge-red" [title]="'CUSTOMER_DETAIL.KYC_BANNER.BLACKLISTED' | translate">
+                <i class="pi pi-ban text-[9px]"></i>
+              </span>
+              <span *ngIf="c.isLocked" class="badge badge-amber" [title]="'CUSTOMER_DETAIL.HEADER.LOCKED' | translate">
+                <i class="pi pi-lock text-[9px]"></i>
+              </span>
+            </div>
           </td>
         </tr>
       </tbody>

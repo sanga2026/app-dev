@@ -34,7 +34,9 @@ import { TicketsModule } from './modules/tickets/tickets.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { UploadsModule } from './common/uploads/uploads.module';
+import { StorageModule } from './common/storage/storage.module';
 import { SystemLogsModule } from './modules/system-logs/system-logs.module';
+import { EntityChangeLogModule } from './common/services/entity-change-log.module';
 import { RecordLockModule } from './modules/record-locks/record-lock.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SupportAccessModule } from './modules/support-access/support-access.module';
@@ -231,9 +233,11 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     TicketsModule,
     ChatModule,
     NotificationsModule,
+    StorageModule,
     UploadsModule,
     RealtimeModule,
     SystemLogsModule,
+    EntityChangeLogModule,
     RecordLockModule,
     ReportsModule,
     SupportAccessModule,

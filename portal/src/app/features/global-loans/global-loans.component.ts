@@ -2,8 +2,8 @@ import {
   Component, Input, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
+import { FormsModule, ReactiveFormsModule, FormArray, FormBuilder } from '@angular/forms';
+import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -13,6 +13,7 @@ import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { GlobalSettingsService } from '../../core/services/global-settings.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
+import { getLoanTenureUnit, LoanTenureUnit } from '../../shared/utils/format.util';
 import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
 import { InfiniteScrollDirective } from '../../shared/directives/infinite-scroll.directive';
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
@@ -23,8 +24,10 @@ import { AttachmentPickerComponent } from '../../shared/components/attachment-pi
 import { UploadedAttachment, resolveAttachmentUrl } from '../../shared/models/attachment.model';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { TenureOrDateInputComponent } from '../../shared/components/ui/tenure-or-date-input/tenure-or-date-input.component';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit } from '../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
 
 /**
  * "Manage Loans" — backs the "Manage Loans" sidebar item for platform (Super
@@ -40,7 +43,7 @@ import { ModalShellComponent } from '../../shared/components/ui/modal-shell/moda
 @Component({
   selector: 'app-global-loans',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, TranslateModule, RouterModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, AttachmentPickerComponent, RecordCountComponent, SearchSelectComponent, TenureOrDateInputComponent, ButtonComponent, ModalShellComponent, LoanGuarantorsInputComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-loans.component.html',
 })
@@ -71,6 +74,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   private realtimeService = inject(RealtimeService);
   private globalSettings = inject(GlobalSettingsService);
   readonly cdr = inject(ChangeDetectorRef);
+  private fb = inject(FormBuilder);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
   private customerSearch$ = new Subject<string>();
@@ -128,9 +132,77 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   selectedLoanProduct: any = null;
   requestedAmount: number | null = null;
   interestRate: number | null = null;
+  // Staff pick the repayment DUE DATE directly (dueDate, below) rather than
+  // counting out days/weeks/months by hand — same UX as the Apply-for-Loan
+  // modal reached from a customer's own profile (customer-accounts.component.ts,
+  // see syncTermFromDueDate()'s own doc comment there for the full design).
+  // termInMonths is kept as the real field (still what's validated against
+  // the product's min/maxTenureMonths and sent to the backend, unchanged)
+  // but is now DERIVED from dueDate via onDueDateChange(), never typed directly.
   termInMonths: number | null = null;
+  dueDate: string | null = null;
   notes = '';
   documents: UploadedAttachment[] = [];
+  /** Surety/guarantors — mandatory unless the selected product is Loan
+   * Against Deposit (see isLoanAgainstDeposit), same rule as
+   * customer-accounts.component.ts's identical loanGuarantorsArray. */
+  loanGuarantors: FormArray = this.fb.array([]);
+
+  get isLoanAgainstDeposit(): boolean {
+    return this.selectedLoanProduct?.accountType === 'LOAN_AGAINST_DEPOSIT';
+  }
+
+  /** Today+1 in the yyyy-MM-dd shape a native `<input type="date">` needs. */
+  get minDueDateIso(): string {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  }
+
+  get loanTenureUnit(): LoanTenureUnit {
+    return getLoanTenureUnit(this.selectedLoanProduct?.compoundingFreq);
+  }
+
+  /** Same conversion as customer-accounts.component.ts's termFromDueDate() —
+   * see that method's doc comment for why MONTHS rounds to the nearest
+   * whole calendar month. */
+  private termFromDueDate(dueDateStr: string): number | null {
+    const target = new Date(dueDateStr + 'T00:00:00');
+    if (isNaN(target.getTime())) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+    if (diffDays <= 0) return null;
+    if (this.loanTenureUnit === 'DAYS') return diffDays;
+    if (this.loanTenureUnit === 'WEEKS') return Math.max(1, Math.round(diffDays / 7));
+    let months = (target.getFullYear() - today.getFullYear()) * 12 + (target.getMonth() - today.getMonth());
+    const dayDiff = target.getDate() - today.getDate();
+    if (dayDiff > 15) months += 1;
+    else if (dayDiff < -15) months -= 1;
+    return Math.max(months, 1);
+  }
+
+  /** Bound to the due-date input's (ngModelChange) — also re-run from
+   * onProductChange() since the unit depends on whichever product is
+   * selected. */
+  onDueDateChange(dueDateStr: string | null) {
+    this.dueDate = dueDateStr;
+    this.termInMonths = dueDateStr ? this.termFromDueDate(dueDateStr) : null;
+    this.cdr.markForCheck();
+  }
+
+  /** Staff-facing "≈ N days/weeks/months" caption under the due-date field —
+   * see customer-accounts.component.ts's identical approxTermLabel for why
+   * this mirrors termInMonths back rather than being a second source of truth. */
+  get approxTermLabel(): string | null {
+    if (!this.termInMonths) return null;
+    const unit = this.translate.instant(
+      this.loanTenureUnit === 'DAYS' ? 'LOAN_APPLICATION.UNIT_DAYS'
+        : this.loanTenureUnit === 'WEEKS' ? 'LOAN_APPLICATION.UNIT_WEEKS'
+        : 'LOAN_APPLICATION.UNIT_MONTHS',
+    );
+    return this.translate.instant('LOAN_APPLICATION.APPROX_TERM_LABEL', { term: this.termInMonths, unit });
+  }
 
   ngOnInit() {
     const profile = this.authService.getUserProfile();
@@ -213,15 +285,17 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   private loadLoanTypeOptions() {
     const bankId = this.isPlatformViewer ? this.selectedBankId : this.myBankId;
     if (!bankId) { this.loanTypeOptions = []; this.cdr.detectChanges(); return; }
-    this.http.get<any>(`/banks/${bankId}/products?limit=100&offset=0`)
+    // account-products (AccountProductEntity), not the legacy bank-products
+    // catalog — LoanApplicationEntity.loanType is always set server-side from
+    // product.accountType (loan-onboarding.controller.ts), never from a
+    // BankProductEntity.productCode, which can carry a subtype suffix (e.g.
+    // "PERSONAL_LOAN_2") that would never match a real loanType value.
+    this.http.get<any>(`/banks/${bankId}/account-products?activeOnly=true`)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (r) => {
-          const products: any[] = r.data ?? r ?? [];
-          // productCode is captured from the same loan-type dropdown value
-          // (e.g. 'PERSONAL_LOAN') that LoanApplicationEntity.loanType stores —
-          // see BankProductEntity.productCode's own comment.
-          this.loanTypeOptions = [...new Set(products.map((p: any) => p.productCode).filter(Boolean))].sort();
+          const products: any[] = (r.data ?? r ?? []).filter((p: any) => p.productCategory === 'LOAN');
+          this.loanTypeOptions = [...new Set(products.map((p: any) => p.accountType).filter(Boolean))].sort();
           this.cdr.detectChanges();
         },
         error: () => { this.loanTypeOptions = []; this.cdr.detectChanges(); },
@@ -321,6 +395,35 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     return loan.product?.productName || this.accountTypeLabel(loan.loanType);
   }
 
+  /** A DAILY/WEEKLY-accrual loan's tenure is entered and stored in that same
+   * unit, not months — same reasoning as loan-application-detail's own
+   * loanTenureUnit getter (see getLoanTenureUnit()'s doc comment). This list
+   * has one row per loan rather than one loan in scope, so it's a per-row
+   * function instead of a single getter. `interestAccrualFrequency` is the
+   * loan's own locked frequency once disbursed; a still-pending/approved row
+   * has nothing locked yet, so falls back to the live product's frequency. */
+  tenureLabelKey(loan: any): string {
+    const unit = getLoanTenureUnit(loan.interestAccrualFrequency ?? loan.product?.interestAccrualFrequency);
+    return unit === 'DAYS' ? 'MY_TASKS.TENURE_DAYS' : unit === 'WEEKS' ? 'MY_TASKS.TENURE_WEEKS' : 'MY_TASKS.TENURE_MONTHS';
+  }
+
+  /** Same branch-scoped-vs-admin route split navigate() itself uses above. */
+  customerLink(loan: any): any[] {
+    return this.isBranchScoped
+      ? ['/branch/customers', loan.customerId]
+      : ['/banks', loan.bankId, 'branches', loan.branchId, 'customers', loan.customerId];
+  }
+
+  branchLink(loan: any): any[] | null {
+    if (this.isBranchScoped || !loan.bankId || !loan.branchId) return null;
+    return ['/banks', loan.bankId, 'branches', loan.branchId];
+  }
+
+  bankLink(loan: any): any[] | null {
+    if (!this.isPlatformViewer || !loan.bankId) return null;
+    return ['/banks', loan.bankId];
+  }
+
   // ── Create modal ────────────────────────────────────────────────────────
 
   openCreateModal() {
@@ -347,8 +450,10 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     this.requestedAmount = null;
     this.interestRate = null;
     this.termInMonths = null;
+    this.dueDate = null;
     this.notes = '';
     this.documents = [];
+    this.loanGuarantors.clear();
   }
 
   onCustomerSearch(q: string) { this.customerSearch$.next(q); }
@@ -393,16 +498,33 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  // account-products (AccountProductEntity) — /loans/onboarding/initiate
+  // only ever validates productId against THIS catalog (loan-onboarding.
+  // controller.ts's accountProductRepo.findOne()), so submitting an id from
+  // the old bank-products catalog always 400s with "Selected loan product
+  // was not found for this bank." regardless of anything else on the form.
+  // Matches customer-accounts.component.ts's own loadLoanProducts() exactly.
   private loadLoanProducts(bankId: string) {
-    this.http.get<any>(`/banks/${bankId}/products?limit=100&offset=0`)
+    this.http.get<any>(`/banks/${bankId}/account-products?activeOnly=true`)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (r) => {
-          this.loanProducts = (r.data ?? r ?? []).filter((p: any) => p.isActive);
+          this.loanProducts = (r.data ?? r ?? []).filter((p: any) => p.isActive && p.productCategory === 'LOAN');
           this.cdr.markForCheck();
         },
         error: () => { this.loanProducts = []; },
       });
+  }
+
+  /** Loan Product as a search-with-suggestions field — see customer-accounts.
+   * component.ts's identical loanProductOptions getter for why (replaces a
+   * scrolling card list that had its own nested scroll region). */
+  get loanProductOptions(): SearchSelectOption[] {
+    return this.loanProducts.map((p) => ({
+      value: p.id,
+      label: p.productName,
+      sublabel: `${this.translate.instant('DROPDOWN_VALUES.LOAN_TYPES.' + p.accountType)} · ${p.interestRate}% p.a. · ${this.formatAmountRange(p.minLoanAmount, p.maxLoanAmount)}`,
+    }));
   }
 
   onProductChange(productId: string) {
@@ -411,7 +533,16 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     if (product) {
       this.productId = product.id;
       this.interestRate = product.interestRate;
-      this.loanType = product.productCode;
+      // accountType (PERSONAL_LOAN/HOME_LOAN/etc.), not productCode — the
+      // backend itself derives loanType this same way (see
+      // loan-onboarding.controller.ts), and productCode can carry a subtype
+      // suffix (e.g. "PERSONAL_LOAN_2") that would never match a real
+      // AccountType/translate-key value.
+      this.loanType = product.accountType;
+      // The tenure unit (days/weeks/months) depends on THIS product's own
+      // accrual frequency — re-derive termInMonths from whatever due date is
+      // already picked, in the new unit, rather than leaving a stale value.
+      if (this.dueDate) this.onDueDateChange(this.dueDate);
       this.cdr.markForCheck();
     }
   }
@@ -431,8 +562,11 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     // configured", never a limit of zero. Without the != null guard,
     // Number(null) coerces to 0 and every term would incorrectly fail the
     // ">" check for a product with no configured maximum.
-    if (p.minTenureMonths != null && this.termInMonths < Number(p.minTenureMonths)) return `Minimum ${p.minTenureMonths} months for this product.`;
-    if (p.maxTenureMonths != null && this.termInMonths > Number(p.maxTenureMonths)) return `Maximum ${p.maxTenureMonths} months for this product.`;
+    // Unit-aware (days/weeks/months) — this used to hardcode "months" even
+    // for a DAILY/WEEKLY-accrual product, misdescribing the actual bound.
+    const unit = this.loanTenureUnit === 'DAYS' ? 'days' : this.loanTenureUnit === 'WEEKS' ? 'weeks' : 'months';
+    if (p.minTenureMonths != null && this.termInMonths < Number(p.minTenureMonths)) return `Minimum ${p.minTenureMonths} ${unit} for this product.`;
+    if (p.maxTenureMonths != null && this.termInMonths > Number(p.maxTenureMonths)) return `Maximum ${p.maxTenureMonths} ${unit} for this product.`;
     return null;
   }
 
@@ -446,13 +580,29 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     return 'No limit';
   }
 
-  /** Same fallback handling as formatAmountRange(), for tenure bounds. */
+  /** Same fallback handling as formatAmountRange(), for tenure bounds.
+   * Unit-aware (days/weeks/months) — this used to hardcode "months" even for
+   * a DAILY/WEEKLY-accrual product, same pre-existing gap as loanTermRangeError. */
   formatTenureRange(min: number | null | undefined, max: number | null | undefined): string {
-    const unit = this.translate.instant('BANK_DETAIL.PRODUCTS.METRICS.MONTHS');
+    const unit = this.translate.instant(
+      this.loanTenureUnit === 'DAYS' ? 'BANK_DETAIL.PRODUCTS.METRICS.DAYS'
+        : this.loanTenureUnit === 'WEEKS' ? 'BANK_DETAIL.PRODUCTS.METRICS.WEEKS'
+        : 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS',
+    );
     if (min != null && max != null) return `${min}–${max} ${unit}`;
     if (min != null) return `${min}+ ${unit}`;
     if (max != null) return `Up to ${max} ${unit}`;
     return 'Flexible';
+  }
+
+  /** Mirrors LoanOnboardingController.validateGuarantors() — mandatory
+   * unless Loan Against Deposit, and the sum must equal requestedAmount.
+   * Only a client-side pre-check; the backend re-validates authoritatively. */
+  get guarantorsValid(): boolean {
+    if (this.isLoanAgainstDeposit) return true;
+    if (this.loanGuarantors.length === 0 || this.loanGuarantors.invalid) return false;
+    const total = this.loanGuarantors.controls.reduce((sum, c) => sum + (Number(c.get('guaranteedAmount')?.value) || 0), 0);
+    return Math.abs(total - Number(this.requestedAmount ?? 0)) <= 0.01;
   }
 
   canSubmit(): boolean {
@@ -463,7 +613,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     // lower, or unconfigured) bounds.
     return !!(this.selectedCustomer && this.productId && this.loanType && this.requestedAmount && this.requestedAmount >= 1
       && this.interestRate && this.interestRate > 0 && this.termInMonths && this.termInMonths >= 1
-      && !this.loanAmountRangeError && !this.loanTermRangeError);
+      && !this.loanAmountRangeError && !this.loanTermRangeError && this.guarantorsValid);
   }
 
   submitLoan() {
@@ -482,6 +632,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
       notes: this.notes?.trim() || undefined,
       productId: this.productId,
       documents: this.documents,
+      guarantors: this.loanGuarantors.length ? mapGuarantorRowsForSubmit(this.loanGuarantors.getRawValue()) : undefined,
     };
 
     this.http.post<any>('/loans/onboarding/initiate', payload)

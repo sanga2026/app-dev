@@ -128,18 +128,23 @@
         </button>
       </ng-container>
 
-      <ng-container *appHasPermission="['customers', 'read']">
-        <a [routerLink]="['/branch', 'customers']"
-           class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-amber-50 to-amber-100/50 dark:from-amber-900/20 dark:to-amber-900/10 hover:from-amber-100 animate-fade-in-up no-underline"
-           style="animation-delay:300ms">
-          <div class="w-12 h-12 rounded-2xl bg-amber-500 shadow-lg shadow-amber-500/30 flex items-center justify-center transition-all group-hover:scale-110">
-            <i class="pi pi-users text-white text-xl"></i>
+      <!-- Transfer sits alongside Credit/Debit because it is the same counter
+           job — money moving in, out, or across — and the customer standing at
+           the window asking for it has no idea it is three features. "All
+           Customers" was removed from here: it duplicated the Customers item
+           in the sidebar, which is one click away and always visible. -->
+      <ng-container *appHasPermission="['accounting', 'transfer']">
+        <button type="button" (click)="showTransfer = true"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-violet-50 to-violet-100/50 dark:from-violet-900/20 dark:to-violet-900/10 hover:from-violet-100 animate-fade-in-up"
+                style="animation-delay:300ms">
+          <div class="w-12 h-12 rounded-2xl bg-violet-500 shadow-lg shadow-violet-500/30 flex items-center justify-center transition-all group-hover:scale-110">
+            <i class="pi pi-arrow-right-arrow-left text-white text-xl"></i>
           </div>
           <div>
-            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.ALL_CUSTOMERS' | translate }}</p>
-            <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.ALL_CUSTOMERS_SUB' | translate }}</p>
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'BRANCH_DASHBOARD.ACTIONS.TRANSFER' | translate }}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">{{ 'BRANCH_DASHBOARD.ACTIONS.TRANSFER_SUB' | translate }}</p>
           </div>
-        </a>
+        </button>
       </ng-container>
 
     </div>
@@ -201,8 +206,8 @@
         <p class="stat-value text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
       </div>
       <div class="card p-4 flex flex-col gap-1 border-2"
-           [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900\/40]="b.netChange >= 0"
-           [class.border-red-200]="b.netChange < 0" [class.dark:border-red-900\/40]="b.netChange < 0">
+           [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900/40]="b.netChange >= 0"
+           [class.border-red-200]="b.netChange < 0" [class.dark:border-red-900/40]="b.netChange < 0">
         <p class="text-[10px] font-bold uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
           <i class="pi pi-info-circle text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_NET_FLOW' | translate" tooltipPosition="top"></i>
         </p>
@@ -464,6 +469,12 @@
   [bankId]="bankId" [branchId]="branchId"
   (transactionPosted)="onTxnPosted()">
 </app-quick-transaction-modal>
+
+<app-quick-transfer-modal
+  [(visible)]="showTransfer"
+  [bankId]="bankId" [branchId]="branchId"
+  (transferCompleted)="onTxnPosted()">
+</app-quick-transfer-modal>
 
 <ng-container *appHasPermission="['customers', 'create']">
   <app-customer-onboard-modal

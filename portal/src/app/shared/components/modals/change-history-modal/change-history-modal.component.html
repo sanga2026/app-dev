@@ -1,0 +1,69 @@
+<app-modal-shell [visible]="visible" (visibleChange)="visible = $event; visibleChange.emit($event)"
+                  size="xl" headerIcon="pi-history"
+                  [headerTitle]="'COMMON.CHANGE_HISTORY.TITLE' | translate"
+                  [headerSubtitle]="entityLabel">
+
+  <!-- Filters -->
+  <div class="flex flex-wrap items-center gap-2 -mt-1">
+    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{{ 'COMMON.CHANGE_HISTORY.FROM' | translate }}</label>
+    <div class="w-36 shrink-0">
+      <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
+             class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+    </div>
+    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{{ 'COMMON.CHANGE_HISTORY.TO' | translate }}</label>
+    <div class="w-36 shrink-0">
+      <input type="date" [(ngModel)]="filterDateTo" (ngModelChange)="onFilterChange()"
+             class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+    </div>
+    <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400
+                   hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all">
+      <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+    </button>
+    <div class="ml-auto">
+      <app-record-count [loaded]="logs.length" [total]="total" (refresh)="refresh()" [refreshing]="loading"></app-record-count>
+    </div>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading && logs.length === 0" [lines]="4"></app-loading-skeleton>
+
+  <app-empty-state *ngIf="!loading && logs.length === 0"
+                    icon="pi-history"
+                    title="COMMON.CHANGE_HISTORY.EMPTY_TITLE"
+                    message="COMMON.CHANGE_HISTORY.EMPTY_MESSAGE">
+  </app-empty-state>
+
+  <div *ngIf="logs.length > 0" #scrollBox class="max-h-[55vh] overflow-y-auto rounded-2xl border border-slate-100 dark:border-slate-800">
+    <table class="w-full data-table">
+      <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
+        <tr>
+          <th>{{ 'COMMON.CHANGE_HISTORY.WHEN' | translate }}</th>
+          <th>{{ 'COMMON.CHANGE_HISTORY.WHAT_CHANGED' | translate }}</th>
+          <th>{{ 'COMMON.CHANGE_HISTORY.BY' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let log of logs">
+          <td class="text-sm text-slate-500 whitespace-nowrap align-top">{{ log.createdAt | date:'d MMM y, h:mm a' }}</td>
+          <td class="text-sm">
+            <div *ngFor="let field of objectKeys(log.changes)" class="mb-1 last:mb-0">
+              <span class="font-semibold text-slate-700 dark:text-slate-300">{{ changeFieldLabel(field) }}:</span>
+              <span class="text-slate-400 line-through ml-1">{{ log.changes[field].old ?? '—' }}</span>
+              <i class="pi pi-arrow-right text-[9px] text-slate-400 mx-1"></i>
+              <span class="text-slate-800 dark:text-slate-200 font-medium">{{ log.changes[field].new ?? '—' }}</span>
+            </div>
+          </td>
+          <td class="align-top"><app-audit-trail [actor]="log.creator"></app-audit-trail></td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="scrollBox" [scrollDisabled]="loading" (scrolled)="loadMore()"
+         class="flex justify-center items-center gap-2 py-3 border-t border-slate-100 dark:border-slate-800 min-h-[40px]">
+      <ng-container *ngIf="loading">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+      </ng-container>
+    </div>
+  </div>
+
+</app-modal-shell>

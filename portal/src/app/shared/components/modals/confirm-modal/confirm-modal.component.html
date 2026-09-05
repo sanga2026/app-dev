@@ -1,22 +1,19 @@
-<app-modal-shell [visible]="visible" (visibleChange)="close()" [dismissible]="!isProcessing" [size]="size">
+<app-modal-shell [visible]="visible" (visibleChange)="close()" [dismissible]="!isProcessing" [size]="size"
+                 [headerIcon]="confirmVariant === 'danger' ? 'pi-exclamation-triangle' : 'pi-check-circle'"
+                 [headerIconTone]="confirmVariant"
+                 [headerTitle]="title || ('CONFIRM_MODAL.DEFAULT_TITLE' | translate)"
+                 [showFooter]="true">
   <ng-container *ngIf="visible">
-    <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 dark:bg-red-900/30 mb-4">
-      <i class="pi pi-exclamation-triangle text-xl text-red-600 dark:text-red-400"></i>
-    </div>
+    <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+      <ng-content></ng-content>
+    </p>
+  </ng-container>
 
-    <div class="text-center">
-      <h3 class="modal-title mb-2">{{ title || ('CONFIRM_MODAL.DEFAULT_TITLE' | translate) }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-        <ng-content></ng-content>
-      </p>
-    </div>
+  <ng-container modal-footer *ngIf="visible">
+    <app-button [label]="cancelText || ('CONFIRM_MODAL.DEFAULT_CANCEL' | translate)" variant="secondary"
+                customClass="w-full sm:w-auto" [disabled]="isProcessing" (onClick)="close()"></app-button>
 
-    <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-      <app-button [label]="cancelText || ('CONFIRM_MODAL.DEFAULT_CANCEL' | translate)" variant="secondary"
-                  customClass="w-full sm:w-auto" [disabled]="isProcessing" (onClick)="close()"></app-button>
-
-      <app-button [label]="isProcessing ? (processingText || ('CONFIRM_MODAL.DEFAULT_PROCESSING' | translate)) : (confirmText || ('CONFIRM_MODAL.DEFAULT_CONFIRM' | translate))"
-                  variant="danger" customClass="w-full sm:w-auto" [loading]="isProcessing" [disabled]="isProcessing" (onClick)="onConfirm()"></app-button>
-    </div>
+    <app-button [label]="isProcessing ? (processingText || ('CONFIRM_MODAL.DEFAULT_PROCESSING' | translate)) : (confirmText || ('CONFIRM_MODAL.DEFAULT_CONFIRM' | translate))"
+                [variant]="confirmVariant" customClass="w-full sm:w-auto" [loading]="isProcessing" [disabled]="isProcessing" (onClick)="onConfirm()"></app-button>
   </ng-container>
 </app-modal-shell>

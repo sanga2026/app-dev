@@ -18,7 +18,59 @@ export type PermissionAction =
   | 'reject'
   | 'export'
   | 'grantAny'
-  | 'manageSystem';
+  | 'manageSystem'
+  // 'accounting' resource only — reversing a mistakenly-posted transaction
+  // is deliberately its own action, not folded into 'update' (account
+  // status changes) or 'create' (posting the ORIGINAL transaction): the
+  // whole point is that the person/role who can post a transaction isn't
+  // automatically trusted to also undo one — see AccountsService.
+  // reverseTransaction()'s own doc comment for the full design rationale.
+  | 'reverse'
+  // 'banks' resource only — identity-only lookup/resend of a bank's own
+  // original admin, see BanksService.getPrimaryAdmin()'s doc comment for
+  // why this is a dedicated action rather than folded into 'read'.
+  | 'viewAdmin'
+  // 'branches' resource only — identity-only lookup + resend-welcome/
+  // reset-password for a branch's own original manager, see
+  // BranchesService.getPrimaryManager()'s doc comment.
+  | 'viewManager'
+  // 'loans' resource only — editing a disbursed loan's own copy of
+  // interestRate/penalInterestRate/interestAccrualFrequency/
+  // accrualTimingMode/dueDate (all snapshotted from the product at
+  // disbursement, never re-read live — see LoanApplicationEntity's own
+  // field comments). Deliberately its own action, not folded into 'update'
+  // (accounting's own account-status action) or 'repay' (settlement) —
+  // this changes what future interest/penalty calculations are based on,
+  // which is a materially different kind of trust than posting a payment.
+  // See AccountsService.updateLoanTerms()'s doc comment for the full design.
+  | 'editTerms'
+  // 'accounting' resource only — the deposit-side counterpart of
+  // 'editTerms' above: editing an OPEN account's own interest rate,
+  // minimum balance and withdrawal/ATM/online limits (AccountsService.
+  // update()). Deliberately split out of 'update', which also covers the
+  // day-to-day account-status changes (freeze/close) branch staff legitimately
+  // perform — changing what an account actually earns or is allowed to move
+  // is a Bank Admin / Branch Manager decision, exactly as it is for a loan.
+  | 'editConfig'
+  // 'customers' resource only — putting a REJECTED customer back into the
+  // KYC queue after the maker has corrected whatever the approver objected
+  // to (CustomersService.resubmitKyc()). Deliberately its own action rather
+  // than folded into 'update': editing a customer's details is routine
+  // branch work, but re-opening a decision an approver already made against
+  // that customer is a workflow act, and a bank may well want the person who
+  // can type a corrected Aadhaar number to be a different person from the one
+  // who can re-trigger the review. Never granted to the KYC Officer role that
+  // does the reviewing — that would let a rejector quietly reset their own
+  // rejection.
+  | 'resubmitKyc'
+  // 'accounting' resource only — moving money between two customer accounts
+  // in one operation (AccountsService.transfer()). Deliberately its own
+  // action rather than folded into 'create' (which posts a single teller
+  // Credit/Debit): a transfer touches an account the operator may have no
+  // other reason to be near — a stranger's, at another branch — and a bank
+  // may well want counter staff who can take a deposit without also being
+  // able to push money out of one customer's account into another's.
+  | 'transfer';
 
 export type ResourcePermissions = Partial<Record<PermissionAction, boolean>>;
 

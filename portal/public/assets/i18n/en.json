@@ -247,17 +247,19 @@
     "RISK_CATEGORY": "Internal AML risk rating used to decide how often this customer's transactions and KYC documents get re-reviewed. Higher risk means more frequent monitoring, not that the customer did anything wrong.",
     "MAB": "Monthly Average Balance the customer must maintain. Falling below it triggers the Non-Maintenance Penalty configured below, if any.",
     "NON_MAINTENANCE_PENALTY": "Charge applied when the customer's balance drops below the Min Balance / MAB — a flat rupee amount, or a percentage of the shortfall.",
-    "RATE_TYPE": "Fixed stays the same for the account's lifetime. Floating (MCLR-linked) moves with the bank's benchmark lending rate, so the customer's return can go up or down over time.",
+    "RATE_TYPE": "The rate stays fixed for the account's lifetime — this app doesn't offer a floating/benchmark-linked rate, which cooperative banks rarely use.",
+    "INTEREST_CALCULATION_METHOD": "Simple: interest is computed only on the customer's own deposited principal every period and never compounds — for Fixed/Recurring Deposits that principal is fixed at opening; for Savings-type accounts it moves with every real deposit/withdrawal but is never itself grown by credited interest. Compounding: each period's interest is added back into the balance/outstanding before the next period, so it itself earns interest. A real choice for Fixed/Recurring Deposits, Savings-type accounts, and Loans.",
     "SENIOR_CITIZEN_EXTRA": "Extra interest (in addition to the base Annual Rate) automatically applied for customers aged 60+ — a standard concession most Indian banks offer on deposits.",
-    "PAYOUT_FREQUENCY": "Labeling only, for statements and reports — every value compounds interest straight into the account's own balance the same way; there's currently no separate payout to a different account at any frequency, including 'At Maturity'.",
-    "COMPOUNDING_FREQUENCY": "How often interest is calculated and added back into the principal before the next calculation — more frequent compounding grows the balance faster for the same nominal rate.",
+    "PAYOUT_FREQUENCY": "Only shown for Simple Interest — this IS the accrual period: how often interest is calculated on the principal and credited into the balance. It never compounds, so a finer frequency just posts smaller amounts more often, not faster overall growth.",
+    "COMPOUNDING_FREQUENCY": "Only shown for Compounding — how often interest is calculated and added back into the principal before the next calculation, so it itself earns interest. More frequent compounding grows the balance faster for the same nominal rate. Required once Compounding is selected.",
     "DASHBOARD_OPENING_BALANCE": "The combined balance across all accounts in scope at the start of the selected period — calculated by taking today's Closing Balance and working backward by the period's Net Flow (Opening = Closing − Net Flow), not a stored historical snapshot.",
     "DASHBOARD_CLOSING_BALANCE": "The combined current balance across every account in scope, as of right now — this is a live total, not scoped to the selected period.",
     "DASHBOARD_TOTAL_DEPOSITS": "Sum of all CREDIT transactions posted within the selected period (deposits, incoming transfers, interest credits, etc.).",
     "DASHBOARD_TOTAL_WITHDRAWALS": "Sum of all DEBIT transactions posted within the selected period (withdrawals, outgoing transfers, fees, etc.).",
     "DASHBOARD_NET_FLOW": "Total Deposits minus Total Withdrawals for the selected period. Positive means more money came in than went out; negative means the opposite.",
     "MATURITY_DATE": "Only applies to Fixed Deposit and Recurring Deposit accounts — the date this deposit completes its term and can be renewed or withdrawn. Leave blank for Savings/Current accounts, which have no maturity concept.",
-    "LOAN_DUE_DATE_ESTIMATE": "Estimated assuming disbursement happens today (Requested Amount date + Term). The real due date is fixed at actual disbursement — if approval takes longer, the real due date will be later than this estimate."
+    "LOAN_DUE_DATE_ESTIMATE": "Estimated assuming disbursement happens today (Requested Amount date + Term). The real due date is fixed at actual disbursement — if approval takes longer, the real due date will be later than this estimate.",
+    "EARNED_FROM_ACCOUNT": "Cash the bank has actually collected from this loan so far — interest paid via repayments/settlements plus any rounding revenue retained. Not the outstanding/accrued figures shown above, which are still owed, not yet received."
   },
   "COMMON": {
     "SUPPORT_ACCESS_BANNER": "Operating under an approved support-access grant for {{bank}} until {{time}} — all activity is being recorded.",
@@ -287,6 +289,16 @@
       "NO_DATA": "No options available",
       "NO_RESULTS": "No matches found"
     },
+    "TENURE_INPUT": {
+      "DURATION_MODE": "Duration",
+      "DATE_MODE": "Exact Date",
+      "VALUE_PLACEHOLDER": "e.g. 12",
+      "UNIT_DAYS": "Days",
+      "UNIT_WEEKS": "Weeks",
+      "UNIT_MONTHS": "Months",
+      "UNIT_QUARTERS": "Quarters",
+      "RESOLVED_DATE_PREVIEW": "≈ {{date}}"
+    },
     "TOASTS": {
       "OPERATION_FAILED": "Operation failed. Please try again.",
       "LOAD_FAILED": "Failed to load data.",
@@ -309,7 +321,8 @@
       "CLEAR_FILTERS": "Clear Filters",
       "CHANGE": "Change",
       "VIEW": "View",
-      "REFRESH": "Refresh"
+      "REFRESH": "Refresh",
+      "HIDE": "Hide"
     },
     "STATUS": {
       "ACTIVE": "Active",
@@ -395,7 +408,30 @@
     },
     "SYSTEM": "System",
     "CREATED_BY": "Created By",
-    "UPDATED_BY": "Updated By"
+    "UPDATED_BY": "Updated By",
+    "CHANGE_HISTORY": {
+      "BUTTON": "Change History",
+      "TITLE": "Change History",
+      "FROM": "From",
+      "TO": "To",
+      "WHEN": "When",
+      "WHAT_CHANGED": "What Changed",
+      "BY": "By",
+      "EMPTY_TITLE": "No changes recorded",
+      "EMPTY_MESSAGE": "Nothing has been edited on this record yet — every future field change and status update will show up here."
+    },
+    "TIME_AGO": {
+      "JUST_NOW": "Just now",
+      "MINUTES": "{{count}}m ago",
+      "HOURS": "{{count}}h ago",
+      "DAYS": "{{count}}d ago"
+    },
+    "TIME_UNTIL": {
+      "UNDER_MINUTE": "in under a minute",
+      "MINUTES": "in {{count}}m",
+      "HOURS": "in {{hours}}h {{minutes}}m",
+      "DAYS": "in {{days}}d {{hours}}h"
+    }
   },
   "NAV": {
     "DASHBOARD": "Dashboard",
@@ -414,7 +450,7 @@
     "ACCOUNTING": "Accounting",
     "GEOGRAPHY": "Geography",
     "CURRENCIES": "Currencies",
-    "MASTER_DATA": "Master Data",
+    "MASTER_DATA": "Document Types",
     "REFERENCE_DATA": "Reference Data",
     "SYSTEM_MESSAGES": "Messages",
     "CUSTOM_FIELDS": "Custom Fields",
@@ -442,7 +478,11 @@
   },
   "ATTACHMENTS": {
     "UPLOADING_ONE": "Uploading document, please wait...",
-    "UPLOADING_MANY": "Uploading {{count}} documents, please wait..."
+    "UPLOADING_MANY": "Uploading {{count}} documents, please wait...",
+    "TYPE_SIZE_HINT": "{{types}} — up to {{max}} each",
+    "TOO_LARGE": "{{name}} is larger than {{max}}.",
+    "UPLOAD_FAILED": "Failed to upload {{name}}.",
+    "REMOVE_FILE": "Remove {{name}}"
   },
   "CHAT": {
     "TITLE": "Messages",
@@ -698,6 +738,22 @@
     }
   },
   "ACCOUNT_PRODUCT_DETAIL": {
+    "CHANGE_LOG": {
+      "FIELDS": {
+        "productName": "Product Name",
+        "description": "Description",
+        "currency": "Currency",
+        "interestRate": "Interest Rate",
+        "minimumOpeningAmount": "Min Opening Amount",
+        "minimumBalance": "Min Balance",
+        "maximumBalance": "Max Balance",
+        "minLoanAmount": "Min Loan Amount",
+        "maxLoanAmount": "Max Loan Amount",
+        "minTenureMonths": "Min Tenure (Months)",
+        "maxTenureMonths": "Max Tenure (Months)",
+        "isActive": "Status"
+      }
+    },
     "TOASTS": {
       "LOAD_FAILED": "Product not found.",
       "SAVED_TITLE": "Saved",
@@ -738,26 +794,34 @@
       "RENEWAL": "Renewal",
       "LOAN_PARAMETERS": "Loan Parameters",
       "TRANSACTION_LIMITS": "Transaction Limits",
-      "ELIGIBILITY_FEATURES": "Eligibility & Features"
+      "ELIGIBILITY_FEATURES": "Eligibility & Features",
+      "RECORD_INFO": "Record Info"
     },
     "PRODUCT_CODE_LABEL": "Product Code",
     "ACCOUNT_TYPE_IMMUTABLE_HINT": "(immutable)",
     "SIMULATOR": {
-      "TOGGLE_SHOW": "▶ Simulate",
-      "TOGGLE_HIDE": "Hide Simulator",
-      "TITLE": "Financial Simulator",
-      "SUBTITLE": "Reflects form values above — live",
+      "TOGGLE_SHOW": "▶ Illustration",
+      "TOGGLE_HIDE": "Hide Illustration",
+      "TITLE": "Interest Illustration",
+      "SUBTITLE": "Based on this product's own configured terms",
       "LOAN_AMOUNT_LABEL": "Loan Amount (₹)",
       "PRINCIPAL_LABEL": "Principal",
       "TENURE_LABEL": "Tenure",
       "DAYS_UNTIL_CLOSURE": "Days Until Closure",
+      "DEPOSIT_DAYS_HELD": "Days Held Before Closure",
+      "CLOSURE_PREMATURE_TITLE": "If Closed After {{days}}d (Before Maturity)",
+      "CLOSURE_AT_MATURITY_TITLE": "If Closed After {{days}}d (At/After Maturity)",
+      "CLOSURE_PENALTY_APPLIED": "{{contracted}}% − {{penalty}}% penalty = {{effective}}% effective",
+      "CLOSURE_FULL_RATE": "Full contracted rate of {{rate}}% — no penalty",
       "FLOATING_SHORT": "Floating",
       "FIXED_SHORT": "Fixed",
       "COMPOUND_PREFIX": "Cmpd:",
+      "PAYOUT_PREFIX": "Payout:",
       "SENIOR_SUFFIX": "Sr.",
       "NO_RATE_TITLE": "Set Annual Rate to see results",
       "ZERO_INTEREST_WARNING": "<strong>{{compFreq}} compounding</strong> needs a full period to elapse before any interest posts — with a {{months}}-month tenure this matures before its first {{compFreqLower}} period completes.",
-      "NO_COMPOUNDING_WARNING": "No Compounding Frequency chosen — showing <strong>Simple Interest</strong>. A saved product will still compound at Payout Frequency ({{payFreq}}) in production — this system has no true non-compounding mode yet.",
+      "NO_COMPOUNDING_WARNING": "You've selected <strong>Compounding</strong> but haven't chosen a Compounding Frequency — this preview (and a saved product) falls back to Payout Frequency ({{payFreq}}) until you set one.",
+      "SIMPLE_INTEREST_EXPLAINER": "<strong>Simple Interest</strong> selected — interest is computed on the fixed opening principal every period and never compounds. Payout Frequency ({{payFreq}}) drives when it's credited.",
       "MATURITY_AMOUNT": "Maturity Amount",
       "MATURITY_AMOUNT_SIMPLE": "Maturity Amount (Simple)",
       "PRINCIPAL_PLUS_INTEREST": "₹{{principal}} + ₹{{interest}} interest",
@@ -811,7 +875,13 @@
       "SENIOR_BALANCE_LABEL": "Senior Balance",
       "MATURITY_SIMPLE_SERIES": "Balance (Simple Interest)",
       "PRINCIPAL_INPUT_LABEL": "Principal (₹)",
-      "INPUTS_TITLE": "Simulation Inputs"
+      "INPUTS_TITLE": "Configured Values",
+      "DEPOSIT_ACCRUAL_TABLE_TITLE": "Growth Over Time",
+      "COL_INTEREST_EARNED": "Interest Earned",
+      "COL_BALANCE": "Balance",
+      "MATURITY_BADGE": "MATURITY",
+      "DAYS_FROM_OPENING": "{{days}} days from opening",
+      "DEPOSIT_ACCRUAL_FOOTNOTE": "Every real accrual period from opening through maturity — thinned to a manageable number of rows for a fine-grained frequency over a long tenure, always ending exactly at maturity."
     },
     "PRODUCT_CODE_READONLY_HINT": "(auto-generated, read-only)"
   },
@@ -841,12 +911,17 @@
       "ALL_PRODUCTS": "All Products",
       "DEPOSITS_PILL": "💰 Deposits",
       "LOANS_PILL": "🏦 Loans",
-      "STATUS_ALL": "All"
+      "STATUS_ALL": "All",
+      "ALL_TYPES": "All Types"
     },
     "TABLE": {
       "PRODUCT": "Product",
       "BANK": "Bank",
       "TYPE": "Type",
+      "AMOUNT": "Amount",
+      "TENURE": "Tenure",
+      "OPEN_ENDED": "Open-ended",
+      "INTEREST_RATE": "Interest Rate",
       "PLATFORM_LABEL": "Platform"
     },
     "WIZARD": {
@@ -871,6 +946,15 @@
       "PLATFORM_LEVEL_BADGE": "Platform-level (no bank)",
       "BANK_LEVEL_SUFFIX": "(bank-level)",
       "ACCOUNT_TYPE_LOCKED_HINT": "Account type is locked after creation.",
+      "CHANGE_CATEGORY": "Change Category",
+      "CURRENT_ACCOUNT_TOGGLE": "This is a Current Account (business account, no interest, no nominee)",
+      "LOAN_AGAINST_DEPOSIT_TOGGLE": "This loan is secured against a deposit (Loan Against Deposit)",
+      "CATEGORIES": {
+        "SAVINGS_CURRENT": "Savings & Current",
+        "TERM_DEPOSIT": "Fixed / Recurring Deposit",
+        "SHARE": "Share",
+        "LOAN": "Loan"
+      },
       "CUSTOM_LOAN": "Custom Loan",
       "CUSTOM_DEPOSIT": "Custom Deposit",
       "CUSTOM_LOAN_PLACEHOLDER": "e.g. Microfinance Loan",
@@ -922,16 +1006,23 @@
       "MAX_PREFIX": "Max:",
       "DAYS_UNTIL_CLOSURE": "Days Until Closure",
       "DAYS_UNTIL_CLOSURE_TOOLTIP": "Enter any number of days to see exactly how much principal, interest and total the customer would owe to close the loan that many days from now.",
+      "DEPOSIT_DAYS_HELD": "Days Held Before Closure",
+      "DEPOSIT_DAYS_HELD_TOOLTIP": "How many days into the term the customer decides to close this deposit — drives the premature/at-maturity closure preview below. Once this reaches the full tenure, the preview switches to the at-maturity scenario (full rate, no penalty).",
+      "CLOSURE_PREMATURE_TITLE": "If Closed After {{days}} Days (Before Maturity)",
+      "CLOSURE_AT_MATURITY_TITLE": "If Closed After {{days}} Days (At/After Maturity)",
+      "CLOSURE_PENALTY_APPLIED": "{{contracted}}% contracted rate − {{penalty}}% premature-closure penalty = {{effective}}% effective rate",
+      "CLOSURE_FULL_RATE": "Full contracted rate of {{rate}}% — no early-closure penalty applies",
       "NO_RATE_TITLE": "Enter Annual Interest Rate in the form",
       "NO_RATE_SUBTITLE": "Results appear instantly as you type",
       "FLOATING_WARNING": "<strong>Floating Rate Product</strong> — figures are indicative. Returns vary with MCLR/Repo changes.",
       "ZERO_INTEREST_WARNING": "<strong>{{compFreq}} compounding</strong> needs a full period to elapse before any interest posts — with a {{months}}-month tenure this account matures before its first {{compFreqLower}} period completes. Pick a finer compounding frequency, or a longer tenure, to see real growth here.",
-      "NO_COMPOUNDING_WARNING": "No Compounding Frequency chosen — showing <strong>Simple Interest</strong> below (flat, non-compounding). Note: this system doesn't yet support a true non-compounding product — a <strong>saved</strong> product will still compound at Payout Frequency ({{payFreq}}) in production. Choose a Compounding Frequency above once you're ready to see that real behavior.",
+      "NO_COMPOUNDING_WARNING": "You've selected <strong>Compounding</strong> but haven't chosen a Compounding Frequency — this preview (and a saved product) falls back to Payout Frequency ({{payFreq}}) until you set one.",
+      "SIMPLE_INTEREST_EXPLAINER": "<strong>Simple Interest</strong> selected — interest is computed on the fixed opening principal every period and never compounds. Payout Frequency ({{payFreq}}) drives when it's credited.",
       "MATURITY_AMOUNT": "Maturity Amount",
       "MATURITY_AMOUNT_SIMPLE": "Maturity Amount (Simple Interest)",
       "PRINCIPAL_PLUS_INTEREST": "Principal ₹{{principal}} + Interest ₹{{interest}}",
       "MATURES_LABEL": "Matures",
-      "DAYS_FROM_OPENING": "({{days}} days from opening)",
+      "DAYS_FROM_OPENING": "{{days}} days from opening",
       "INTEREST_EARNED": "Interest Earned",
       "COMPOUNDING_SUFFIX": "{{freq}} compounding",
       "SIMPLE_INTEREST_LABEL": "simple interest",
@@ -992,7 +1083,12 @@
       "PERIOD_WEEK": "week",
       "PERIOD_N_DAY": "{{n}}-day period",
       "BALANCE_LABEL": "Balance",
-      "SENIOR_BALANCE_LABEL": "Senior Balance"
+      "SENIOR_BALANCE_LABEL": "Senior Balance",
+      "DEPOSIT_ACCRUAL_TABLE_TITLE": "Growth Over Time",
+      "COL_INTEREST_EARNED": "Interest Earned",
+      "COL_BALANCE": "Balance",
+      "MATURITY_BADGE": "MATURITY",
+      "DEPOSIT_ACCRUAL_FOOTNOTE": "Every real accrual period from opening through maturity — thinned to a manageable number of rows for a fine-grained frequency over a long tenure, always ending exactly at maturity."
     }
   },
   "BRANCH_ONBOARD_MODAL": {
@@ -1027,6 +1123,27 @@
     "APPLY": "Apply",
     "APPLYING": "Applying…",
     "APPLY_FAILED": "Failed to apply interest."
+  },
+  "CLOSE_DEPOSIT_MODAL": {
+    "TITLE": "Close Deposit",
+    "SUBTITLE": "Credits whatever interest is due right now, pays out the full resulting balance, and closes this account — all in one action.",
+    "LOADING": "Loading closure preview…",
+    "STATUS_MATURED": "Matured — {{days}} days held, full contracted rate applies",
+    "STATUS_PREMATURE": "Closing before maturity — {{days}} days held, penalty rate applies",
+    "FINAL_PAYOUT": "Final Payout",
+    "PAYOUT_BREAKDOWN": "₹{{principal}} balance + ₹{{interest}} interest",
+    "CONTRACTED_RATE": "Contracted Rate",
+    "EFFECTIVE_RATE": "Effective Rate",
+    "PENALTY_NOTE": "A {{penalty}}% premature-closure penalty has been deducted from the contracted rate — the effective rate above is what's actually paid.",
+    "IRREVERSIBLE_WARNING": "This action is irreversible — the account will be closed and its full balance paid out immediately.",
+    "CLOSED_MESSAGE": "Deposit closed and paid out",
+    "PAID_AT_MATURITY": "Paid at the full contracted rate — no penalty applied.",
+    "PAID_PREMATURE": "Closed before maturity — a premature-closure penalty was applied to the rate.",
+    "DONE": "Done",
+    "CONFIRM_CLOSE": "Close & Pay Out",
+    "CLOSING": "Closing…",
+    "LOAD_FAILED": "Failed to load the closure preview.",
+    "CLOSE_FAILED": "Failed to close this deposit."
   },
   "ROLES_MODULE": {
     "TOASTS": {
@@ -1552,6 +1669,22 @@
       "RECORD_DEPOSIT": "Record Deposit",
       "OTHER_DRAFT_NOTE": "{{count}} more bank(s) have their deposit recorded and are still working through their own setup checklist."
     },
+    "REVENUE_EXPAND": {
+      "TITLE": "Platform Revenue",
+      "SUBTITLE": "Real payments received · last {{days}} days"
+    },
+    "SYSTEM_HEALTH": {
+      "TITLE": "System Health",
+      "LOGS_LINK": "Logs →",
+      "SCORE_HEALTHY": "Healthy",
+      "SCORE_NEEDS_ATTENTION": "Needs Attention",
+      "SCORE_CRITICAL": "Critical",
+      "BACKEND_ALIVE": "Backend alive",
+      "BACKEND_UNREACHABLE": "Backend unreachable",
+      "INTEREST_RUN": "Interest run",
+      "RENEWAL_RUN": "Renewal run",
+      "VIEW_JOB_HISTORY": "View job history →"
+    },
     "SETUP_CHECKLIST": {
       "TITLE": "Finish setting up your bank",
       "SUBTITLE": "Complete these before your bank can be deployed and start real banking activity.",
@@ -1668,6 +1801,7 @@
       "STATE": "State",
       "POSTAL_CODE": "Postal Code",
       "COUNTRY": "Country",
+      "VILLAGE": "Village / Locality",
       "ADMIN_INTRO": "This is the bank's first administrator account — they'll log in immediately after onboarding to set up branches, staff, and roles themselves.",
       "ADMIN_FIRST_NAME": "Admin First Name",
       "ADMIN_LAST_NAME": "Admin Last Name",
@@ -1929,6 +2063,7 @@
   "BANK_DETAIL": {
     "HEADER": {
       "TENANT_ID": "Tenant ID",
+      "ONBOARDED_ON": "Onboarded",
       "EXPORT": "Download Registry"
     },
     "TOASTS": {
@@ -1974,7 +2109,43 @@
       "ADDRESS_2": "Address Line 2",
       "CREATED_AT": "Created",
       "UPDATED_AT": "Last Updated",
-      "SLUG": "Slug"
+      "SLUG": "Slug",
+      "RECORD_INFO": "Record Info",
+      "CHANGE_LOG": {
+        "TITLE": "Change History",
+        "WHEN": "When",
+        "WHAT_CHANGED": "What Changed",
+        "BY": "By",
+        "FIELDS": {
+          "name": "Name",
+          "hqEmail": "Email",
+          "hqPhone": "Phone",
+          "website": "Website",
+          "addressLine1": "Address Line 1",
+          "addressLine2": "Address Line 2",
+          "city": "City",
+          "state": "State",
+          "country": "Country",
+          "postalCode": "Postal Code",
+          "establishedDate": "Established Date",
+          "isActive": "Status"
+        }
+      },
+      "ADMIN_CARD": {
+        "TITLE": "Bank Admin",
+        "NAME": "Name",
+        "USERNAME": "Username",
+        "NOT_SET_UP": "Hasn't logged in yet",
+        "NOT_SET_UP_TOOLTIP": "This admin has never completed their account setup — their welcome email may not have arrived. Use Resend if they haven't heard from you.",
+        "SET_UP": "Active",
+        "RESEND_BTN": "Resend Welcome Email",
+        "RESENT_TITLE": "Welcome Email Resent",
+        "RESENT_DETAIL": "A fresh setup link has been sent.",
+        "CONTACT_BTN": "Contact via Email",
+        "RESET_BTN": "Reset Password",
+        "RESET_TITLE": "Password Reset",
+        "RESET_DETAIL": "A new temporary password has been emailed."
+      }
     },
     "SUBSCRIPTION": {
       "TITLE": "Subscription & Billing",
@@ -2152,6 +2323,7 @@
         "INFO": "Branch Info",
         "CODES": "Routing Codes",
         "LOCATION": "Location",
+        "MANAGER": "Manager",
         "STATUS": "Status",
         "ACTIONS": "Actions"
       },
@@ -2211,6 +2383,7 @@
       "METRICS": {
         "PA": "p.a.",
         "MIN_LOAN_AMOUNT": "Min Amount",
+        "MAX_LOAN_AMOUNT": "Max Amount",
         "MONTHS": "M",
         "WEEKS": "w",
         "DAYS": "d"
@@ -2218,7 +2391,7 @@
       "TABLE": {
         "INFO": "Product Info",
         "FINANCIALS": "Financials",
-        "TENURE": "Max Tenure",
+        "TENURE": "Tenure",
         "STATUS": "Status",
         "ACTIONS": "Actions"
       },
@@ -2356,6 +2529,7 @@
     "COL_TICKET": "Ticket",
     "COL_REASON": "Reason",
     "COL_REQUESTED_BY": "Requested By",
+    "COL_REQUESTED_AT": "Requested At",
     "COL_EXPIRES": "Expires",
     "COL_TARGET": "Target",
     "BANK_WIDE": "Bank-wide",
@@ -2472,8 +2646,8 @@
     "IS_LOAN_APPROVER_HINT": "Eligible to be added to a branch's loan approval limits. Doesn't grant authority by itself.",
     "IS_KYC_APPROVER": "KYC Approver",
     "IS_KYC_APPROVER_HINT": "Eligible to verify/reject customer KYC at their branch.",
-    "IS_MANAGER": "Manager",
-    "IS_MANAGER_HINT": "Eligible to appear in the \"Reports To\" picker for other users.",
+    "IS_MANAGER": "Manager (Reports-To)",
+    "IS_MANAGER_HINT": "Eligible to appear in the \"Reports To\" picker for other users. Separate from this role's own hierarchy tier — this only controls who else can be assigned to report to them.",
     "PASSWORD_LABEL": "Temporary Password",
     "PASSWORD_GENERATE": "Generate",
     "BUTTON_SUBMIT": "Provision Account",
@@ -2512,7 +2686,8 @@
       "ONBOARDED_TITLE": "Customer Onboarded",
       "ONBOARDED_WITH_NUMBER": "Customer #{{number}} created successfully.",
       "ONBOARDED": "Customer created successfully.",
-      "FAILED": "Failed to onboard customer."
+      "FAILED": "Failed to onboard customer.",
+      "ACCOUNTS_AUTO_OPENED": "{{types}} account(s) opened automatically."
     },
     "SECTIONS": {
       "PERSONAL": "Personal Details",
@@ -2546,7 +2721,9 @@
       "PAN": "PAN",
       "KYC_DOCS": "KYC Documents",
       "KYC_DOCS_ATTACHED": "{{count}} attached",
-      "KYC_DOCS_NONE": "None attached"
+      "KYC_DOCS_NONE": "None attached",
+      "AUTO_SAVINGS": "Auto-open Savings Account",
+      "AUTO_SHARE": "Auto-open Share Account"
     },
     "CUSTOM_FIELDS_BANNER": "These fields were defined by your institution and apply only to your bank's customer records.",
     "REVIEW_BANNER": "Please review every section below before creating this customer.",
@@ -2600,7 +2777,12 @@
         "NOT_REPORTABLE": "Declared — Indian resident only",
         "REPORTABLE_US": "Reportable — US Person (FATCA)",
         "REPORTABLE_OTHER": "Reportable — Other CRS jurisdiction"
-      }
+      },
+      "AUTO_ACCOUNTS_TITLE": "Auto-Open Accounts",
+      "AUTO_SAVINGS_LABEL": "Auto-open Savings Account",
+      "AUTO_SAVINGS_DESC": "Opens a default Savings account for this customer automatically as soon as KYC is verified — no manual step needed.",
+      "AUTO_SHARE_LABEL": "Auto-open Share Account",
+      "AUTO_SHARE_DESC": "Opens a default Share account for this customer automatically as soon as KYC is verified — no manual step needed."
     },
     "BUTTONS": {
       "SAVE": "Save Customer"
@@ -2610,10 +2792,25 @@
     "KYC_BANNER_SUFFIX": "status until verified by the branch. Ensure the document number matches the original document exactly."
   },
   "USER_DETAIL": {
+    "CHANGE_LOG": {
+      "FIELDS": {
+        "firstName": "First Name",
+        "middleName": "Middle Name",
+        "lastName": "Last Name",
+        "email": "Email",
+        "phoneNumber": "Phone Number",
+        "roleId": "Role",
+        "roleType": "Role",
+        "reportsToUserId": "Reports To",
+        "branchId": "Branch",
+        "isActive": "Status"
+      }
+    },
     "GENERAL": {
       "TITLE": "Identity & Access Management",
       "SUBTITLE": "Review and modify administrator personal details and role assignments.",
       "SECTION_TITLE": "Primary Details",
+      "RECORD_INFO": "Record Info",
       "IMMUTABLE_NOTE": "(Immutable)",
       "SECURITY_ROLE": "Security Role",
       "PHONE_PREFIX": "+91",
@@ -2771,6 +2968,13 @@
     "SELECT_BANK_ERROR": "Select which bank this sequence belongs to."
   },
   "ROLE_DETAIL": {
+    "CHANGE_LOG": {
+      "FIELDS": {
+        "name": "Name",
+        "description": "Description",
+        "isActive": "Status"
+      }
+    },
     "TABS": {
       "GENERAL": "Configuration & Access",
       "USERS": "Users"
@@ -2790,6 +2994,8 @@
       },
       "DELETE_ROLE": "Delete Role",
       "SAVE_CHANGES": "Save Changes",
+      "RECORD_INFO": "Record Info",
+      "DUPLICATE_SEQUENCE_BLOCKS_SAVE": "Two or more sidebar items share the same sequence number. Give each one a unique number before saving.",
       "READ_ONLY_TEMPLATE_HINT": "Platform template — read-only. Create a custom role to tailor these permissions for your institution.",
       "SIDEBAR_LEGEND": "Items not listed here (e.g. Dashboard, Profile) are always visible. A green check = shown; red X = hidden from the sidebar. If no navigation is configured, all items show by default.",
       "DELETE_CONFIRM_TITLE": "Delete Role?",
@@ -2883,6 +3089,27 @@
         "LOCATION": "Location & Contact",
         "OPERATIONS": "Operations & Limits"
       },
+      "RECORD_INFO": "Record Info",
+      "CHANGE_LOG": {
+        "TITLE": "Change History",
+        "WHEN": "When",
+        "WHAT_CHANGED": "What Changed",
+        "BY": "By",
+        "FIELDS": {
+          "name": "Name",
+          "email": "Email",
+          "phone": "Phone",
+          "addressLine1": "Address Line 1",
+          "addressLine2": "Address Line 2",
+          "city": "City",
+          "state": "State",
+          "postalCode": "Postal Code",
+          "managerId": "Manager",
+          "cashRetentionLimit": "Vault Cash Limit",
+          "gstin": "Regional GSTIN",
+          "isActive": "Status"
+        }
+      },
       "LABELS": {
         "NAME": "Branch Name",
         "CODE": "Branch Code",
@@ -2920,6 +3147,21 @@
         "NO_LIMIT": "No Limit Set",
         "UNASSIGNED": "Unassigned",
         "NONE": "None"
+      },
+      "MANAGER_CARD": {
+        "TITLE": "Branch Manager",
+        "NAME": "Name",
+        "USERNAME": "Username",
+        "NOT_SET_UP": "Hasn't logged in yet",
+        "NOT_SET_UP_TOOLTIP": "This manager has never completed their account setup — their welcome email may not have arrived. Use Resend if they haven't heard from you.",
+        "SET_UP": "Active",
+        "RESEND_BTN": "Resend Welcome Email",
+        "RESENT_TITLE": "Welcome Email Resent",
+        "RESENT_DETAIL": "A fresh setup link has been sent.",
+        "CONTACT_BTN": "Contact via Email",
+        "RESET_BTN": "Reset Password",
+        "RESET_TITLE": "Password Reset",
+        "RESET_DETAIL": "A new temporary password has been emailed."
       }
     },
     "DELETE_MODAL": {
@@ -2984,7 +3226,8 @@
         "CANCEL_BTN": "Cancel",
         "ADD_BTN": "Add",
         "SELECT_APPROVER_ERROR": "Select an approver.",
-        "INVALID_AMOUNT_ERROR": "Enter a valid amount."
+        "INVALID_AMOUNT_ERROR": "Enter a valid amount.",
+        "NO_ELIGIBLE_TITLE": "No eligible staff at this branch"
       },
       "TOASTS": {
         "LOAD_FAILED": "Failed to load approval limits.",
@@ -2997,10 +3240,75 @@
         "REMOVED": "Removed",
         "APPROVER_REMOVED": "Approver removed.",
         "REMOVE_FAILED": "Failed to remove."
+      },
+      "TAB_LABEL": "Loan Approvers",
+      "REMOVE_CONFIRM": {
+        "TITLE": "Remove this loan approver?",
+        "MESSAGE": "<b>{{name}}</b> will no longer be able to approve loans at this branch, and any loan currently routed to them will need reassigning.",
+        "LAST_APPROVER_WARNING": "This is the branch's last active approver — removing them means every new loan here will be auto-approved.",
+        "CONFIRM_BTN": "Remove Approver",
+        "PROCESSING": "Removing..."
+      }
+    },
+    "KYC_APPROVERS": {
+      "TAB_LABEL": "KYC Approvers",
+      "TITLE": "KYC Approval Table",
+      "SUBTITLE": "Designate which staff at this branch can verify customer KYC.",
+      "SUBTITLE_EMPHASIS": "If this table is empty, every new customer at this branch is auto-verified.",
+      "ADD_BTN": "Add KYC Approver",
+      "EMPTY_TITLE": "No KYC approvers configured",
+      "EMPTY_DESC": "New customers at this branch are auto-verified on creation. Add an approver to route them for review instead.",
+      "ACTIVATE_TITLE": "Resume this approver",
+      "DEACTIVATE_TITLE": "Pause this approver",
+      "REMOVE_TITLE": "Remove this approver",
+      "MODAL": {
+        "TITLE": "Add KYC Approver",
+        "SUBTITLE": "Only this branch's staff who are flagged as KYC approvers can be designated.",
+        "SEARCH_PLACEHOLDER": "Search by name, email or staff ID...",
+        "NO_ELIGIBLE_TITLE": "No eligible staff at this branch",
+        "NO_ELIGIBLE_DESC": "Enable \"KYC Approver\" on a staff member's profile first, then add them here.",
+        "NO_MATCH": "No one matches “{{term}}”.",
+        "SELECT_APPROVER_ERROR": "Select a staff member to designate.",
+        "ADD_BTN": "Add Approver"
+      },
+      "TOASTS": {
+        "LOAD_FAILED": "Could not load this branch's KYC approvers.",
+        "ADDED": "Added",
+        "APPROVER_ADDED": "KYC approver added for this branch.",
+        "ADD_FAILED": "Could not add that KYC approver.",
+        "UPDATE_FAILED": "Could not update that KYC approver.",
+        "REMOVED": "Removed",
+        "APPROVER_REMOVED": "KYC approver removed from this branch.",
+        "REMOVE_FAILED": "Could not remove that KYC approver."
+      },
+      "REMOVE_CONFIRM": {
+        "TITLE": "Remove this KYC approver?",
+        "MESSAGE": "<b>{{name}}</b> will no longer be able to verify customer KYC at this branch, and pending customers will stop being routed to them.",
+        "LAST_APPROVER_WARNING": "This is the branch's last active approver — removing them means every new customer here will be auto-verified.",
+        "CONFIRM_BTN": "Remove Approver",
+        "PROCESSING": "Removing..."
       }
     }
   },
   "CUSTOMER_DETAIL": {
+    "CHANGE_LOG": {
+      "FIELDS": {
+        "firstName": "First Name",
+        "lastName": "Last Name",
+        "phoneNumber": "Phone Number",
+        "email": "Email",
+        "addressLine1": "Address Line 1",
+        "addressLine2": "Address Line 2",
+        "city": "City",
+        "state": "State",
+        "customerCategory": "Customer Category",
+        "isActive": "Status",
+        "isBlacklisted": "Blacklisted",
+        "isLocked": "Locked",
+        "kycStatus": "KYC Status",
+        "kycRejectionReason": "KYC Rejection Reason"
+      }
+    },
     "TABS": {
       "PROFILE": "Profile & KYC",
       "ACCOUNTS": "Accounts",
@@ -3058,7 +3366,8 @@
       "GSTIN": "GSTIN",
       "REGISTERED": "Registered At",
       "KYC_VERIFIED_BY": "Verified By",
-      "CUSTOM_FIELDS": "Additional Details"
+      "CUSTOM_FIELDS": "Additional Details",
+      "RECORD_INFO": "Record Info"
     },
     "TRANSACTIONS_TAB": {
       "TITLE": "Transaction History",
@@ -3071,20 +3380,61 @@
       "REJECTED_LABEL": "KYC Rejected:",
       "PENDING_INLINE_TITLE": "Awaiting KYC verification",
       "PENDING_INLINE_DESC": "accounts and loans are blocked until reviewed.",
-      "BLACKLISTED": "Blacklisted"
+      "BLACKLISTED": "Blacklisted",
+      "REJECTED_REMEDY": "Correct the details below, then use \"Resubmit for KYC\" to send this customer back for another review."
     },
     "DELETE_MODAL": {
       "TITLE": "Delete Customer?",
       "BODY": "Are you sure you want to permanently delete",
       "CIF_SUFFIX": "(CIF: {{cif}})? This cannot be undone.",
       "CONFIRM_BTN": "Yes, Delete"
+    },
+    "RESUBMIT_KYC": {
+      "BUTTON": "Resubmit for KYC",
+      "MODAL_TITLE": "Send back for KYC review?",
+      "MODAL_SUBTITLE": "{{name}}'s record will return to the KYC queue.",
+      "PRIOR_REASON_LABEL": "Rejected for",
+      "NOTE_LABEL": "Note for the approver (optional)",
+      "NOTE_PLACEHOLDER": "e.g. Aadhaar number corrected — it had a transposed digit.",
+      "NOTE_HINT": "Saying what you changed saves the approver from re-checking the whole record.",
+      "EFFECT_NOTE": "The rejection reason is cleared from the record and the branch’s KYC approvers are notified, with the earlier reason included so they know what to re-check. The full history stays in Change History. If this branch has no active KYC approver, the record is verified straight away.",
+      "CONFIRM_BTN": "Resubmit for KYC",
+      "TOAST_TITLE": "Resubmitted",
+      "TOAST_DETAIL": "This customer has been sent back for KYC verification."
     }
   },
   "ACCOUNTS": {
     "NOMINEE_NAME": "Nominee Name",
     "NOMINEE_RELATIONSHIP": "Relationship with Nominee",
     "NOMINEE_HINT": "No nominee registered. Strongly recommended for all deposit accounts.",
+    "NOMINEE_REQUIRED_ERROR": "A nominee is required for this account type.",
+    "NOMINEES": {
+      "TITLE": "Nominees",
+      "ADD_BTN": "Add Nominee",
+      "HELP_TEXT": "Whoever receives this account's proceeds if something happens to the holder. Add as many nominees as the holder wants to name.",
+      "EMPTY_STATE": "No nominees added yet.",
+      "ROW_LABEL": "Nominee {{n}}",
+      "FIRST_NAME": "First Name",
+      "MIDDLE_NAME": "Middle Name",
+      "LAST_NAME": "Last Name",
+      "PHONE": "Phone Number",
+      "RELATIONSHIP": "Relationship",
+      "SHARE": "Share of Proceeds (%)",
+      "SPLIT_EVENLY": "Split evenly",
+      "SHARE_SHORTFALL": "{{amount}}% still unallocated — increase a share or add another nominee.",
+      "SHARE_EXCESS": "{{amount}}% over 100% — reduce a nominee's share.",
+      "PHONE_ERROR": "Enter a valid 10-digit mobile number.",
+      "NAME_ERROR": "Letters only, 2-100 characters.",
+      "MANDATORY_ERROR": "At least one nominee is required for this account type.",
+      "EDIT_ELSEWHERE_HINT": "Nominees are managed from the account's own detail page — open the account and use \"Edit Nominees\".",
+      "EDIT_MODAL_TITLE": "Edit Nominees",
+      "EDIT_BTN": "Edit Nominees",
+      "NONE_ON_FILE": "No nominees on file for this account.",
+      "LEGACY_BADGE": "Legacy entry",
+      "UPDATE_FAILED": "Could not update nominees."
+    },
     "SELECT_PRODUCT_ERROR": "Please select a product.",
+    "PRODUCT_SEARCH_PLACEHOLDER": "Search account products...",
     "FREEZE_REF_PLACEHOLDER": "Court order no. or authority name",
     "NET_TO_WALLET": "Net to Wallet",
     "SHARE_ACCOUNT_CREDIT": "Share Account Credit",
@@ -3096,6 +3446,7 @@
     "OVERDUE_SUFFIX": " — Overdue",
     "PROCESSING_FEE": "Processing Fee",
     "PENAL_RATE_OVERDUE": "Penal Rate (overdue)",
+    "EARNED_FROM_ACCOUNT": "Earned From This Account",
     "LIEN_LABEL": "Lien",
     "PAYOUT": "Payout",
     "MIN_OPENING": "Min Opening",
@@ -3107,13 +3458,14 @@
     "CALENDAR_BOUNDARY": "Calendar Boundary",
     "FULL_PERIOD_ROLLING": "Full Period (Rolling)",
     "PRODUCT_CONFIG_BANNER": "Product Configuration (from {{code}})",
-    "VALUES_APPLIED_NOTE": "These values will be applied to the account. You can override maturity date and risk below.",
+    "VALUES_APPLIED_NOTE": "These values will be applied to the account. You can override the maturity date below.",
     "ON_MATURITY": "On Maturity ({{date}})",
     "DEPOSIT_TODAY_NOTE": "Depositing ₹{{amount}} today matures to this on the date above.",
     "INTEREST_EARNED": "Interest Earned",
     "MIN_OPENING_DEPOSIT_NOTE": "Minimum opening deposit for this product is ₹{{amount}}.",
     "ACCOUNT_OPENING_DATE": "Account Opening Date",
     "MATURITY_DATE": "Maturity Date",
+    "MATURITY_DATE_REQUIRED_ERROR": "A Fixed/Recurring Deposit requires a maturity date.",
     "DEFAULT_TENURE_SUFFIX": "(default {{months}}m from today)",
     "RISK_CATEGORY": "Risk Category",
     "RISK_LOW": "Low Risk",
@@ -3141,7 +3493,52 @@
     "SECURE_AGAINST_DEPOSIT": "Secure Against Deposit",
     "NO_ELIGIBLE_DEPOSITS": "No active Fixed/Recurring Deposit accounts found for this customer. Open one first.",
     "OPENING_DEPOSIT_REQUIRED_NOTE": "{{productName}} requires an opening deposit — a Fixed/Recurring Deposit can't be opened empty.",
-    "UPDATE_STATUS_BTN": "Update Status"
+    "UPDATE_STATUS_BTN": "Update Status",
+    "CARD": {
+      "ACCRUED": "Accrued, Not Yet Paid",
+      "ACCRUED_TOOLTIP": "Interest this account has already earned but that has not been credited yet — it is not part of the balance above.",
+      "LAST_ACTIVITY": "Last Activity",
+      "NO_ACTIVITY": "No transactions yet",
+      "NO_REPAYMENTS": "No repayments yet",
+      "CLOSED_ON": "Closed",
+      "DISBURSED_ON": "Disbursed",
+      "NOMINEE_REGISTERED": "Nominee registered",
+      "NOMINEE_MISSING": "No nominee registered",
+      "EMI": "EMI",
+      "PRINCIPAL_OUTSTANDING": "Principal Left",
+      "INTEREST_CREDITED": "Interest Credited",
+      "INTEREST_CREDITED_TOOLTIP": "Interest that has actually been paid into this account so far. Stays accurate even after the account is closed.",
+      "NEXT_INTEREST": "Next Interest",
+      "PAYOUT_FREQ": "Interest Paid",
+      "TENURE": "Tenure",
+      "MONTHS_SUFFIX": "months",
+      "OVERDRAFT_LIMIT": "Overdraft Limit",
+      "DAILY_WITHDRAWAL": "Daily Withdrawal",
+      "LAST_INTEREST": "Interest Last Applied",
+      "ATM_LIMIT": "ATM Limit",
+      "ONLINE_LIMIT": "Online Limit",
+      "COMPOUNDING": "Compounding",
+      "MAX_BALANCE": "Max Balance",
+      "PLEDGED": "Pledged",
+      "PLEDGED_TOOLTIP": "Value held under lien — typically shares pledged as security against a loan. It is part of the balance but cannot be withdrawn until released.",
+      "INTEREST_ACCRUED": "Interest Accrued",
+      "INTEREST_ACCRUED_TOOLTIP": "Interest that has built up on this loan and is not yet paid. Principal Left plus this equals the Outstanding Loan Amount above."
+    },
+    "INTEREST_METHOD": "Interest Method",
+    "TENURE_RANGE": "Tenure Allowed",
+    "MAB_PENALTY": "Below-MAB Penalty",
+    "OF_SHORTFALL": "of shortfall",
+    "MIN_PREFIX": "Min",
+    "MAX_PREFIX": "Max",
+    "ROLLING_24H": "Rolling 24h",
+    "SIMULATING": "Calculating projection…",
+    "SIM_NEEDS_INPUTS": "Enter an opening deposit and maturity date to see what this account will earn.",
+    "EFFECTIVE_RATE": "Effective Rate",
+    "EFFECTIVE_RATE_TOOLTIP": "The annual rate this deposit actually returns once the compounding frequency is taken into account — usually a little above the nominal rate.",
+    "FIRST_INTEREST": "First Interest",
+    "COMPOUNDING_ADVANTAGE": "Compounding adds ₹{{advantage}} over simple interest, which would earn ₹{{simple}}.",
+    "SIMPLE_METHOD_NOTE": "Simple interest — calculated on the opening principal every period and never compounded. Credited {{payout}}.",
+    "FORECLOSURE_CHARGE": "Foreclosure Charge"
   },
   "LOAN_APPLICATION": {
     "APPLY_BTN": "Apply for Loan",
@@ -3157,6 +3554,7 @@
     },
     "PRODUCT": "Loan Product",
     "PRODUCT_PLACEHOLDER": "— No specific product (generic) —",
+    "PRODUCT_SEARCH_PLACEHOLDER": "Search loan products...",
     "PRODUCT_REQUIRED_ERROR": "Please select a loan product.",
     "NO_PRODUCTS": "No active loan products configured for this bank. Ask your Bank Admin or Platform Admin to create one first.",
     "PRODUCT_CONFIG_BANNER": "Product Configuration (from {{code}})",
@@ -3170,6 +3568,12 @@
     "TERM_WEEKS": "Term (Weeks)",
     "TERM_DAYS": "Term (Days)",
     "MIN_TERM_ERROR": "Enter a valid term.",
+    "DUE_DATE": "Repayment Due Date",
+    "MIN_DUE_DATE_ERROR": "Please select a due date.",
+    "UNIT_DAYS": "days",
+    "UNIT_WEEKS": "weeks",
+    "UNIT_MONTHS": "months",
+    "APPROX_TERM_LABEL": "≈ {{term}} {{unit}} — the actual due date is fixed at disbursement, and may shift a little later if approval takes a few days.",
     "NOTES": "Notes",
     "NOTES_PLACEHOLDER": "Purpose of the loan...",
     "DOCUMENTS": "Supporting Documents",
@@ -3178,13 +3582,38 @@
     "CANCEL_BTN": "Cancel",
     "SUBMITTING": "Submitting...",
     "SUBMIT_BTN": "Submit Application",
+    "GUARANTORS": {
+      "TITLE": "Guarantors / Surety",
+      "ADD_BTN": "Add Guarantor",
+      "HELP_TEXT": "Whoever stands surety for this loan — responsible for repaying their share if the borrower doesn't. Split the requested amount across as many people as needed.",
+      "EMPTY_STATE": "No guarantors added yet.",
+      "ROW_LABEL": "Guarantor {{n}}",
+      "FIRST_NAME": "First Name",
+      "MIDDLE_NAME": "Middle Name",
+      "LAST_NAME": "Last Name",
+      "PHONE": "Phone Number",
+      "PHONE_ERROR": "Enter a valid 10-digit mobile number.",
+      "NAME_ERROR": "Letters only, 2-100 characters.",
+      "AMOUNT": "Guaranteed Amount (₹)",
+      "TOTAL_LABEL": "Total Guaranteed",
+      "SHORTFALL": "₹{{amount}} short of the requested amount — add more guarantors or increase their amounts.",
+      "EXCESS": "₹{{amount}} over the requested amount — reduce a guarantor's amount.",
+      "MANDATORY_ERROR": "At least one guarantor is required for this loan."
+    },
     "TOASTS": {
       "AUTO_APPROVED": "Auto-Approved",
       "APPLICATION_SUBMITTED": "Application Submitted",
       "AUTO_APPROVED_DETAIL": "Loan auto-approved — no approval rules configured for this branch.",
       "PENDING_DETAIL": "Loan is pending approval.",
       "SUBMIT_FAILED": "Failed to submit loan application."
-    }
+    },
+    "SIM_NEEDS_INPUTS": "Enter an amount and repayment due date to see what this loan will cost.",
+    "TOTAL_TO_REPAY": "TOTAL TO REPAY BY {{date}}",
+    "BORROW_TODAY_NOTE": "Borrowing ₹{{amount}} today comes to this if repaid on the due date.",
+    "INTEREST_COST": "Interest Cost",
+    "IF_REPAID_LATE": "IF STILL UNPAID {{days}} DAYS AFTER THE DUE DATE",
+    "PENALTY_PORTION": "Penalty included",
+    "PENAL_RATE_NOTE": "An extra {{rate}}% p.a. applies from the day after the due date until the loan is cleared."
   },
   "LOAN_DETAIL": {
     "TOASTS": {
@@ -3200,7 +3629,23 @@
       "TITLE": "Product Parameters & Limits",
       "SUBTITLE": "Review and modify financial specifications.",
       "SECTIONS": {
-        "CORE": "Core Specifications"
+        "CORE": "Core Specifications",
+        "RECORD_INFO": "Record Info"
+      },
+      "CHANGE_LOG": {
+        "FIELDS": {
+          "productName": "Product Name",
+          "description": "Description",
+          "interestRate": "Interest Rate",
+          "minLoanAmount": "Min Loan Amount",
+          "maxLoanAmount": "Max Loan Amount",
+          "minTenureMonths": "Min Tenure (Months)",
+          "maxTenureMonths": "Max Tenure (Months)",
+          "processingFeeType": "Processing Fee Type",
+          "processingFeeValue": "Processing Fee Value",
+          "penalInterestRate": "Penal Interest Rate",
+          "isActive": "Status"
+        }
       },
       "LABELS": {
         "PRODUCT_NAME": "Product Line Name",
@@ -3312,6 +3757,7 @@
     "FIELD_MIN_VALUE": "{{field}} must be at least {{min}}.",
     "FIELD_MAX_VALUE": "{{field}} must be at most {{max}}.",
     "FIELD_INVALID": "{{field}} is invalid.",
+    "FIELD_FUTURE_DATE": "{{field}} cannot be a future date.",
     "FIELD_NO_MATCH": "\"{{value}}\" doesn't match any {{field}} — please pick one from the suggestions.",
     "INVALID_VALUE": "Invalid value.",
     "INVALID_EMAIL": "Please enter a valid email address.",
@@ -3349,6 +3795,8 @@
     "MISSING_FIELDS_DETAIL": "Please fill in all required fields.",
     "INVALID_FIRSTNAME": "Invalid First Name",
     "INVALID_FIRSTNAME_DETAIL": "First name must be at least 2 letters.",
+    "INVALID_MIDDLENAME": "Invalid Middle Name",
+    "INVALID_MIDDLENAME_DETAIL": "Middle name must contain only letters.",
     "INVALID_LASTNAME": "Invalid Last Name",
     "INVALID_LASTNAME_DETAIL": "Last name must contain only letters.",
     "INVALID_EMAIL": "Invalid Email",
@@ -3406,14 +3854,25 @@
       "roles": "Roles & Permissions",
       "geography": "Geography Master",
       "currencies": "Currencies",
-      "master-data": "Master Data",
+      "master-data": "Document Types",
       "accounting": "Accounting",
       "audit": "Audit Logs",
       "global-settings": "Global Settings",
       "reports": "Reports",
       "dashboard": "Dashboard",
       "custom-fields": "Custom Fields",
-      "number-ranges": "Number Ranges"
+      "number-ranges": "Number Ranges",
+      "chat": "Staff Chat",
+      "messages": "System Messages",
+      "system-jobs": "System Jobs",
+      "system-logs": "System Logs",
+      "record-locks": "Record Locks",
+      "support-access": "Support Access Grants",
+      "tickets": "Support Tickets",
+      "promotions": "Promotions",
+      "subscription-plans": "Subscription Plans",
+      "feature-access": "Feature Access",
+      "notifications": "Notifications"
     },
     "ACTIONS": {
       "read": "View",
@@ -3430,7 +3889,9 @@
       "Loan Operations": "Loan Operations",
       "Customer Management": "Customer Management",
       "Access Management": "Access Management",
+      "Support Operations": "Support Operations",
       "Administration": "Administration",
+      "Platform Billing": "Platform Billing",
       "Analytics & Audit": "Analytics & Audit"
     },
     "ROLE_NAME_PLACEHOLDER": "e.g. Senior Teller",
@@ -3439,6 +3900,11 @@
     "SLUG_PATTERN_HINT": "Uppercase letters, numbers and underscores only (e.g. SENIOR_TELLER)",
     "SLUG_AUTO_HINT": "Auto-generated · uppercase, underscores only",
     "SIDEBAR_VISIBILITY_HINT": "which nav items this role sees",
+    "SEQUENCE_TOOLTIP": "Sidebar position — lower numbers appear first, across the whole sidebar. Must be unique.",
+    "DUPLICATE_SEQUENCE_WARNING": "Duplicate sequence numbers: {{numbers}}. Give each item a unique number before saving — the sidebar can't tell which one should come first.",
+    "PLATFORM_GATE_BANNER_TITLE": "Some items here need more than a checkmark.",
+    "PLATFORM_GATE_BANNER_BODY": "Resources marked with a shield are checked because Platform Owner/Support can manage them platform-wide — but a SPECIFIC bank's own data on those resources still requires an approved Support Access grant for that bank, even when checked here. This is deliberate: it stops standing access to live tenant data from being just a role-template edit away. Request temporary access from Support Access when you actually need it.",
+    "PLATFORM_GATE_RESOURCE_TOOLTIP": "Checked here, but a specific bank's data still requires an approved Support Access grant — see the notice above.",
     "GRANT_ALL": "All",
     "REVOKE_ALL": "None",
     "SEARCH_PLACEHOLDER": "Search permissions...",
@@ -3496,14 +3962,20 @@
     },
     "FIELDS": {
       "FIRST_NAME": "First Name",
+      "MIDDLE_NAME": "Middle Name",
       "LAST_NAME": "Last Name",
       "PHONE_NUMBER": "Phone Number",
       "LANGUAGE": "Language",
-      "LAYOUT": "Dashboard Layout"
+      "LAYOUT": "Dashboard Layout",
+      "NAV_LAYOUT": "Navigation Layout"
     },
     "LAYOUT_OPTIONS": {
       "STANDARD": "Standard",
       "COMPACT": "Compact"
+    },
+    "NAV_LAYOUT_OPTIONS": {
+      "SIDEBAR": "Sidebar",
+      "TOPBAR": "Top Bar"
     },
     "TOGGLES": {
       "DARK_MODE": "Dark Mode",
@@ -3600,10 +4072,30 @@
     "PHONE_DESC": "Available Mon-Fri, 9am to 6pm IST."
   },
   "ACCOUNT_DETAIL": {
+    "CHANGE_LOG": {
+      "FIELDS": {
+        "status": "Status",
+        "statusReasonCode": "Status Reason",
+        "freezeReference": "Freeze Reference",
+        "interestRate": "Interest Rate",
+        "tenureMonths": "Tenure (Months)",
+        "minimumBalance": "Minimum Balance",
+        "dailyWithdrawalLimit": "Daily Withdrawal Limit",
+        "atmDailyLimit": "ATM Daily Limit",
+        "onlineTxnDailyLimit": "Online Transaction Daily Limit",
+        "overdraftLimit": "Overdraft Limit",
+        "nomineeName": "Nominee Name",
+        "nomineeRelationship": "Nominee Relationship"
+      }
+    },
     "OVERVIEW": {
       "STATUS_REASON": "Status Reason",
       "AUTHORITY_REFERENCE": "Authority / Reference",
       "CLOSED_ON": "Closed On",
+      "CLOSED_BY": "Closed By",
+      "RECORD_INFO": "Record Info",
+      "GUARANTORS_TITLE": "Guarantors / Surety",
+      "NO_GUARANTORS": "No guarantors on file.",
       "GROUPS": {
         "PRODUCT_TYPE": "Product & Type",
         "LOAN_AMOUNTS": "Loan Amounts",
@@ -3625,6 +4117,7 @@
         "INTEREST_RATE_TYPE": "Interest Rate Type",
         "INTEREST_PAYOUT_FREQUENCY": "Interest Payout Frequency",
         "COMPOUNDING_FREQUENCY": "Compounding Frequency",
+        "INTEREST_CALCULATION_METHOD": "Interest Calculation",
         "INTEREST_ACCRUAL_FREQUENCY": "Interest Accrual Frequency",
         "INTEREST_POSTING_TIMING": "Interest Posting Timing",
         "LOAN_NUMBER": "Loan Number",
@@ -3701,7 +4194,8 @@
         "DUPLICATE_ACCOUNT": "Duplicate Account",
         "BRANCH_CLOSURE": "Branch Closure / Migration",
         "REACTIVATION": "Reactivation / Reversal of Prior Action"
-      }
+      },
+      "REASON_REQUIRED_HINT": "A reason is required when setting an account to {{status}}."
     },
     "NOT_FOUND": "Account not found",
     "LOAD_ERROR": {
@@ -3717,33 +4211,77 @@
       "LINKED_DEPOSIT": "Linked Deposit Account (Collateral)"
     },
     "OUTSTANDING_LOAN_AMOUNT": "Outstanding Loan Amount",
+    "TOTAL_REPAID": "Total Repaid",
+    "FINAL_PAYOUT": "Final Payout",
+    "BALANCE_AT_CLOSURE": "Balance at Closure",
+    "CLOSED_NOTHING_OUTSTANDING": "Closed — nothing outstanding",
+    "CLOSED_NIL_BALANCE": "Closed — nil balance",
     "AVAILABLE_BALANCE": "Available Balance",
     "NOT_YET_CREDITED_NOTE": "Not yet credited to the balance — use \"Calculate & Apply Interest\" below, or wait for the scheduled job.",
+    "NO_INTEREST_RATE_NOTE": "No interest rate is configured for this account, so it will not accrue any interest. Set a rate on the account or its product to start earning.",
     "NO_INTEREST_DUE_NOTE_SHORT": "No interest due yet — next accrual {{time}}.",
     "CREDIT_BTN": "Credit",
     "DEBIT_BTN": "Debit",
     "SETTLE_LOAN_BTN": "Settle Loan",
+    "EDIT_TERMS_BTN": "Edit Terms",
+    "EDIT_GUARANTORS_BTN": "Guarantors",
+    "EDIT_CONFIG_BTN": "Edit Configuration",
     "CALC_APPLY_INTEREST_BTN": "Calculate & Apply Interest",
     "MANAGE_STATUS_BTN": "Manage Status",
     "RENEW_BTN": "Renew",
     "CLOSE_ACCOUNT_BTN": "Close Account",
+    "CLOSE_DEPOSIT_BTN": "Close Deposit",
     "OVERVIEW_TAB": "Overview",
     "TRANSACTIONS_TAB": "Transactions",
+    "ADJUSTMENTS_TAB": "Settlement History",
+    "TERMS_LOG_TAB": "Terms Change Log",
+    "EDIT_TERMS_MODAL": {
+      "TITLE": "Edit Loan Terms",
+      "DESCRIPTION": "Correct this account's own interest rate, penalty rate, accrual settings, or due date — only the fields you change are updated, and the previous values stay on record below. This never affects the product template or any other loan.",
+      "REASON_LABEL": "Reason for this change",
+      "REASON_PLACEHOLDER": "e.g. Extended due date by 30 days per customer's hardship request",
+      "SAVING_BTN": "Saving...",
+      "SAVE_BTN": "Save Changes"
+    },
+    "EDIT_CONFIG_MODAL": {
+      "TITLE": "Edit Account Configuration",
+      "DESCRIPTION": "Update this account's own balance, interest, transaction limits, or nominee details — only the fields you change are updated, and every past value stays on record in Change History.",
+      "MINIMUM_BALANCE": "Minimum Balance",
+      "DAILY_WITHDRAWAL_LIMIT": "Daily Withdrawal Limit",
+      "ATM_DAILY_LIMIT": "ATM Daily Limit",
+      "ONLINE_TXN_LIMIT": "Online Transaction Daily Limit",
+      "OVERDRAFT_LIMIT": "Overdraft Limit",
+      "NOMINEE_NAME": "Nominee Name",
+      "NOMINEE_RELATIONSHIP": "Nominee Relationship"
+    },
+    "TERMS_LOG_TABLE": {
+      "EMPTY_TITLE": "No terms changes",
+      "EMPTY_DESC": "This loan's interest rate, penalty rate, accrual settings, and due date are still exactly as set at disbursement.",
+      "CHANGES": "Changes"
+    },
+    "EDIT_GUARANTORS_MODAL": {
+      "TITLE": "Edit Guarantors"
+    },
     "TXN_SEARCH_PLACEHOLDER": "Transaction ID, narration, ref…",
     "LOAN_PREVIEW": {
       "TITLE": "Preview: Pay Off Today",
       "CALCULATING": "Calculating…",
       "PRINCIPAL": "Principal",
       "INTEREST": "Interest",
+      "PENALTY": "Penalty",
+      "PENALTY_DAYS_SUFFIX": "({{days}} day(s) overdue)",
+      "PENALTY_INFO": "This penalty is NOT an extra charge on top of the Interest figure — it's already included inside it. Interest is charged at one combined rate (regular + penal) for every overdue day; this just shows how much of that total is the penalty portion.",
       "FORECLOSURE_CHARGE": "Foreclosure Charge",
       "TOTAL_PAYABLE": "Total Payable to Close",
       "OVERDUE_NOTE": "Past the due date — includes penalty interest.",
-      "NO_INTEREST_DUE_NOTE": "No interest due yet — next accrual {{time}}."
+      "NO_INTEREST_DUE_NOTE": "No interest due yet — next accrual {{time}}.",
+      "INTEREST_DAYS_SUFFIX": "({{days}} day(s))"
     },
     "INTEREST_OVERVIEW": {
       "TITLE": "Interest Overview",
       "INTEREST_RATE": "Interest Rate",
       "ACCRUED_LIVE": "Accrued Interest (Live)",
+      "INTEREST_CALCULATION": "Interest Calculation",
       "PAYOUT_FREQUENCY": "Payout Frequency",
       "CURRENT_VALUE": "Current Value (incl. Interest)",
       "MATURITY_DATE": "Maturity Date"
@@ -3756,8 +4294,42 @@
       "OVERDUE_BY_DAYS": "Overdue by {{days}} day(s)",
       "PENAL_RATE": "Penal Rate (if overdue)",
       "FORECLOSURE_CHARGE": "Foreclosure Charge",
-      "NOT_OVERDUE_NOTE": "Repay by {{date}} to avoid the penal rate of {{rate}}% p.a. on top of the regular rate.",
-      "OVERDUE_NOTE": "This loan is past its due date — a penal rate of {{rate}}% p.a. is now added on top of the regular interest rate."
+      "ACCRUAL_STATUS": "Interest Accrual",
+      "ACCRUAL_STATUS_INFO": "How long interest has been building up since it was last posted (\"credited\") to this loan, and when the next automatic posting is due — this is about when interest gets recorded, not about payment.",
+      "INTEREST_DAYS_BREAKDOWN": "{{fresh}} day(s) of fresh interest since the last payment · {{paid}} day(s) already paid off · {{total}} day(s) total since disbursement",
+      "INTEREST_DAYS_BREAKDOWN_INFO": "Once any interest has been paid off, the clock resets — the Interest figure above only covers the fresh days since that last payment, not the whole loan lifetime. This line spells out both halves so the numbers on this page never look like they disagree.",
+      "ACCRUING_FOR_DAYS": "{{days}} day(s) since last credit",
+      "NEXT_CREDIT_IN": "Next credit {{time}}",
+      "PENALTY_ACCRUED": "Includes ₹{{amount}} penalty ({{days}} day(s) overdue)",
+      "TITLE_WITH_EARNINGS": "Interest, Due Date & Earnings"
+    },
+    "RISK": {
+      "SMA_0_LABEL": "Early Overdue (SMA-0)",
+      "SMA_0_ACTION": "Send the customer a payment reminder.",
+      "SMA_1_LABEL": "Overdue 31–60 Days (SMA-1)",
+      "SMA_1_ACTION": "A call or in-person follow-up is now advisable.",
+      "SMA_2_LABEL": "Overdue 61–90 Days (SMA-2)",
+      "SMA_2_ACTION": "Escalate to collections — high risk of NPA classification within days.",
+      "SUBSTANDARD_LABEL": "NPA — Substandard",
+      "SUBSTANDARD_ACTION": "Classify as NPA and route to the collections/recovery team.",
+      "DOUBTFUL_LABEL": "NPA — Doubtful",
+      "DOUBTFUL_ACTION": "Long-overdue NPA — escalate for recovery/legal action or write-off review.",
+      "LAST_SENT": "Reminder sent {{date}}",
+      "LAST_ATTEMPTED": "Reminder attempted {{date}} — not delivered",
+      "SEND_BTN": "Send Reminder",
+      "RESEND_BTN": "Resend",
+      "INFO_TOOLTIP": "SMA (Special Mention Account) and NPA (Non-Performing Asset) are RBI's standard early-warning stages for an overdue loan, from mildest to most severe: SMA-0 (1-30 days) → SMA-1 (31-60) → SMA-2 (61-90) → NPA Substandard (91-365) → NPA Doubtful (365+). This account is auto-classified by how many days it's been past its due date.",
+      "VIEW_HISTORY": "View history ({{count}})",
+      "HISTORY_MODAL_TITLE": "Reminder History",
+      "HISTORY_MODAL_SUBTITLE": "Every overdue reminder sent or attempted for this account — customer email and staff notification together.",
+      "HISTORY_EMPTY": "No reminders sent yet.",
+      "HISTORY_MANUAL": "Manual",
+      "HISTORY_SCHEDULED": "Scheduled",
+      "HISTORY_EMAIL_SENT": "Email sent",
+      "HISTORY_EMAIL_FAILED": "Email not sent",
+      "HISTORY_DAYS_OVERDUE": "{{days}} day(s) overdue",
+      "HISTORY_STAFF_COUNT": "{{count}} staff notified",
+      "HISTORY_BY": "by {{name}}"
     },
     "TXN_TABLE": {
       "EMPTY": "No transactions yet",
@@ -3767,7 +4339,49 @@
       "NARRATION": "Narration",
       "AMOUNT": "Amount",
       "BALANCE_AFTER": "Balance After",
-      "REF_LABEL": "Ref"
+      "REF_LABEL": "Ref",
+      "REVERSED": "Reversed",
+      "REVERSAL": "Reversal",
+      "REVERSE_BTN": "Reverse",
+      "OUTSTANDING_AFTER": "Outstanding After",
+      "OUTSTANDING_AFTER_INFO": "What the customer still owes after this transaction — principal plus interest accrued to that moment. It can rise between transactions as interest accrues, even though no money was borrowed.",
+      "APPLIED_PRINCIPAL": "Principal ₹{{amount}}",
+      "APPLIED_INTEREST": "Interest ₹{{amount}}",
+      "APPLIED_FEE": "Charges only",
+      "OWED_PRINCIPAL": "P ₹{{amount}}",
+      "OWED_INTEREST": "I ₹{{amount}}"
+    },
+    "REVERSE_MODAL": {
+      "TITLE": "Reverse Transaction",
+      "DESCRIPTION": "This will post an opposite {{ type }} of ₹{{ amount }} to undo this transaction and mark the original as reversed. The original entry stays on the ledger for audit purposes.",
+      "REASON_LABEL": "Reason for reversal",
+      "REASON_PLACEHOLDER": "e.g. Posted to the wrong account by mistake",
+      "REVERSING_BTN": "Reversing...",
+      "CONFIRM_BTN": "Reverse Transaction"
+    },
+    "ADJUSTMENTS_TABLE": {
+      "EMPTY_TITLE": "No settlement overrides",
+      "EMPTY_DESC": "Every Settle Loan submission on this account matched the calculated figure exactly — nothing to explain here.",
+      "MODE": "Settlement Mode",
+      "CALCULATED": "Calculated",
+      "ENTERED": "Entered",
+      "DIFFERENCE": "Difference",
+      "REASON": "Reason",
+      "BY": "By",
+      "ROUNDING_REVENUE_LABEL": "Rounding Revenue Retained",
+      "ROUNDING_REVENUE_HINT": "Cash collected above the calculated figure across every settlement, kept rather than refunded.",
+      "PROFITABILITY_LABEL": "Realized From This Account",
+      "PROFITABILITY_INFO": "Cash the bank has actually collected from this account so far — not the outstanding/accrued figures shown above, which are still owed, not yet received.",
+      "INTEREST_EARNED_LABEL": "Total Interest Earned",
+      "INTEREST_EARNED_INFO": "Interest actually collected via repayments and settlements on this account — excludes interest that has only accrued so far but not yet been paid."
+    },
+    "DEPOSIT_EARNINGS": {
+      "TITLE": "What This Account Has Earned",
+      "INFO": "Interest actually credited into this account so far — available and correct for both active and closed accounts, since it comes from the account's real transaction history, not its current balance.",
+      "INTEREST_EARNED_LABEL": "Total Interest Earned",
+      "MATURITY_AMOUNT_LABEL": "Projected Maturity Amount",
+      "FINAL_PAYOUT_LABEL": "Final Payout Amount",
+      "MATURITY_AMOUNT_INFO": "The full amount this deposit will be worth at maturity, projected forward from today's balance and rate — or, once closed, the exact amount actually paid out."
     },
     "RENEW_MODAL": {
       "TITLE": "Renew Deposit",
@@ -3786,6 +4400,29 @@
       "PERMANENT_NOTE": "This permanently closes the account — it cannot be reopened afterwards.",
       "CLOSING_BTN": "Closing…",
       "CLOSE_BTN": "Close Account"
+    },
+    "TRANSFER_BTN": "Transfer",
+    "PROJECTION": {
+      "TITLE_DEPOSIT": "What this account will earn",
+      "TITLE_LOAN": "What this loan will cost",
+      "SUBTITLE_DEPOSIT": "Projected from today to maturity, using this account’s own rate and frequency.",
+      "SUBTITLE_LOAN": "Projected from today to the due date, using this loan’s own rate and frequency.",
+      "SHOW_BTN": "Show projection",
+      "UNAVAILABLE": "A projection needs a rate and a maturity or due date on this account.",
+      "PAYABLE_BY": "PAYABLE BY {{date}}",
+      "FROM_BALANCE": "From today’s balance of ₹{{amount}}.",
+      "FROM_OUTSTANDING": "From the current principal outstanding of ₹{{amount}}.",
+      "REMAINING": "Time Remaining",
+      "FOOTNOTE": "A projection from today, not a statement of what has already accrued. It assumes no further deposits, withdrawals or repayments, and uses the same engine that runs on the live account."
+    },
+    "POSTING_ALERT": {
+      "TITLE": "₹{{amount}} of interest has accrued but has not been posted",
+      "NOT_SCHEDULED": "Automatic interest posting is not scheduled for this bank, so nothing will post on its own.",
+      "PAUSED": "Automatic interest posting is paused for this bank, so nothing is posting right now.",
+      "NEVER_RUN": "Automatic posting is scheduled but has never run yet.",
+      "LAST_POSTED": "Last posted {{ago}}.",
+      "JOB_STALE": "Automatic posting has not run in a while — it last ran {{ago}}.",
+      "ACCOUNT_SKIPPED": "The automatic run ({{ago}}) did not post this account."
     }
   },
   "UNAUTHORIZED": {
@@ -3900,11 +4537,17 @@
       "TYPE": "Type",
       "OPENED": "Opened",
       "BALANCE": "Balance",
+      "DUE_DATE": "Due Date",
+      "EARNED": "Earned",
+      "MATURITY_SHORT": "Maturity",
+      "FINAL_PAYOUT_SHORT": "Final Payout",
+      "REPAID_SHORT": "Repaid",
       "TXN_ID": "Transaction ID",
       "DATE_TIME": "Date & Time",
       "ACCOUNT_CUSTOMER": "Account / Customer",
       "CHANNEL": "Channel",
-      "AMOUNT": "Amount"
+      "AMOUNT": "Amount",
+      "NARRATION": "Narration"
     }
   },
   "BRANCH_DASHBOARD": {
@@ -3924,7 +4567,9 @@
       "DEBIT_SUB": "Withdrawal",
       "FIND_CUSTOMER_SUB": "Search CIF",
       "ALL_CUSTOMERS": "All Customers",
-      "ALL_CUSTOMERS_SUB": "Browse list"
+      "ALL_CUSTOMERS_SUB": "Browse list",
+      "TRANSFER": "Transfer",
+      "TRANSFER_SUB": "Account to account"
     },
     "RECENT_CUSTOMERS": "Recent Customers",
     "LATEST_ONBOARDED": "Latest onboarded",
@@ -4017,6 +4662,11 @@
     }
   },
   "LOAN_APP_DETAIL": {
+    "CHANGE_LOG": {
+      "FIELDS": {
+        "status": "Status"
+      }
+    },
     "BACK_TO_MANAGE_LOANS": "Back to Manage Loans",
     "NOT_FOUND": "Loan application not found",
     "LOAN_NUMBER": "Loan Number",
@@ -4030,6 +4680,8 @@
     "OVERVIEW_TAB": "Overview",
     "TRANSACTIONS_TAB": "Loan Account & Transactions",
     "LOAN_DETAILS": "Loan Details",
+    "GUARANTORS": "Guarantors / Surety",
+    "NO_GUARANTORS": "No guarantors on file for this loan.",
     "EMI": "EMI",
     "APPLIED_ON": "Applied On",
     "APPLIED_BY_MAKER": "Applied By (Maker)",
@@ -4218,16 +4870,19 @@
     "LOADING": "Calculating live figures…",
     "OPTIONS": {
       "REPAYMENT_TITLE": "Repayment",
-      "REPAYMENT_DESC": "Enter any amount up to the full payoff figure — paying it in full also closes the account",
-      "REPAYMENT_DESC_WITH_FORECLOSURE": "Enter any amount up to the full payoff figure (includes a foreclosure charge) — paying it in full also closes the account",
-      "REPAYMENT_AMOUNT_LABEL": "Amount to pay (up to ₹{{amount}})",
-      "REPAYMENT_AMOUNT_INVALID": "Enter an amount greater than ₹0 and no more than ₹{{amount}}.",
+      "REPAYMENT_DESC": "Enter any amount — paying the full payoff figure (or more) also closes the account",
+      "REPAYMENT_DESC_WITH_FORECLOSURE": "Enter any amount — paying the full payoff figure (or more, includes a foreclosure charge) also closes the account",
+      "REPAYMENT_AMOUNT_LABEL": "Amount to pay (calculated: {{amount}})",
+      "REPAYMENT_AMOUNT_INVALID": "Enter an amount greater than ₹0.",
       "REPAYMENT_NOTE_LABEL": "Note (optional)",
       "INTEREST_TITLE": "Interest Only",
       "INTEREST_DESC": "Account stays open; principal keeps accruing interest",
-      "AMOUNT_LABEL": "Amount to pay (editable, up to ₹{{amount}})",
+      "AMOUNT_LABEL": "Amount to pay (calculated: {{amount}})",
       "PRINCIPAL_TITLE": "Principal Only",
-      "PRINCIPAL_DESC": "Clears principal now; interest stays pending and account remains open"
+      "PRINCIPAL_DESC": "Pay any amount toward principal — full or partial; interest stays pending and the account remains open",
+      "REASON_LABEL": "Reason for the higher amount",
+      "REASON_PLACEHOLDER": "e.g. rounded up for a convenient cash amount",
+      "REASON_HINT": "Required whenever the entered amount is more than the calculated figure — recorded so this can be explained later. A lower (partial payment) amount never needs one."
     },
     "WARNING": "This permanently closes the loan account — it cannot be reopened.",
     "BUTTONS": {
@@ -4243,6 +4898,8 @@
     "REVIEW": {
       "OPTION_LABEL": "Option",
       "AMOUNT_LABEL": "Amount",
+      "CALCULATED_LABEL": "Calculated figure",
+      "REASON_LABEL": "Reason",
       "WILL_CLOSE": "This will pay off and close the loan account.",
       "STAYS_OPEN": "The loan account stays open after this payment.",
       "LIVE_NOTE": "The final figure the server charges may differ slightly if interest has accrued since this preview loaded — it's always recomputed live at the moment you confirm."
@@ -4279,6 +4936,8 @@
     },
     "PLATFORM_WIDE": "Platform-wide",
     "ALL_BRANCHES_LOWER": "all branches",
+    "UNKNOWN_BANK": "Unknown bank",
+    "UNKNOWN_BRANCH": "Unknown branch",
     "OPEN": "Open",
     "LOADING": "Loading...",
     "CATEGORIES": {
@@ -4452,6 +5111,40 @@
       "ERRORS": "Errors ({{count}})"
     }
   },
+  "LOAN_REMINDER_RUNS": {
+    "BACK": "Back",
+    "TITLE": "Loan Reminder Runs",
+    "SUBTITLE": "History of overdue-loan reminders emailed to customers and notified to branch staff.",
+    "FILTER_RUNS": "Filter Runs",
+    "ALL_BANKS": "All Banks",
+    "TOTALS_NOTE_BANK": "Showing runs for this bank only.",
+    "RECENT_RUNS": "Recent Runs",
+    "LOADING": "Loading...",
+    "EMPTY": "No loan reminder runs yet.",
+    "MANUAL": "Manual",
+    "SCHEDULED": "Scheduled",
+    "ALL_BANKS_LOWER": "all banks",
+    "ERRORS_COUNT": "{{count}} error(s)",
+    "REMINDERS_SENT_INLINE": "customer email(s) sent",
+    "STAFF_NOTIFIED_INLINE": "staff notified",
+    "DETAIL": {
+      "TITLE": "Reminder Run Details",
+      "LOADING": "Loading...",
+      "REMINDERS_SENT": "Customer Emails Sent",
+      "STAFF_NOTIFIED": "Staff Notified",
+      "LOANS_CHECKED": "loans checked",
+      "NOTHING_SENT": "No reminders sent at this run — every disbursed loan checked was still current (not past its due date).",
+      "TOTAL_COUNT": "{{count}} total",
+      "DAYS_OVERDUE": "{{days}} day(s) overdue",
+      "EMAIL_SENT": "Email sent",
+      "EMAIL_NOT_SENT": "Email not sent",
+      "STAFF_COUNT": "{{count}} staff notified",
+      "PREV": "Prev",
+      "PAGE_OF": "Page {{current}} of {{total}}",
+      "NEXT": "Next",
+      "ERRORS": "Errors ({{count}})"
+    }
+  },
   "TICKETS_LIST": {
     "SUBTITLE_PLATFORM": "Every bank's open issues — respond and track resolution.",
     "SUBTITLE_BANK": "Raise an issue to the BankingOS platform team and track its status.",
@@ -4559,6 +5252,11 @@
       "FIXED": "Fixed",
       "FLOATING": "Floating"
     },
+    "INTEREST_CALCULATION_METHOD": "Interest Calculation",
+    "INTEREST_METHOD_OPTIONS": {
+      "SIMPLE": "Simple Interest",
+      "COMPOUND": "Compounding"
+    },
     "SENIOR_CITIZEN_EXTRA": "Senior Citizen Extra (%)",
     "SENIOR_EXTRA_PLACEHOLDER": "e.g. 0.5",
     "PAYOUT_FREQUENCY": "Payout Frequency",
@@ -4599,12 +5297,15 @@
     },
     "EXAMPLE_PREFIX": "e.g. {{value}}",
     "ANNUAL_RATE_TOOLTIP": "Still the ANNUAL rate even though this product accrues {{cycle}}ly — interest is posted every {{cycle}} at rate/365, same convention as a bank FD compounded {{cycle}}ly. Enter the annualized rate, not a per-{{cycle}} rate.",
-    "SECTION_RENEWAL": "Renewal",
+    "SECTION_RENEWAL": "Renewal & Premature Closure",
     "AUTO_RENEW_LABEL": "Auto-renew on maturity",
     "AUTO_RENEW_TOOLTIP": "When ON, the scheduled deposit-renewal job automatically renews matured accounts under this product. When OFF, matured accounts wait for a branch staff member to renew manually.",
     "AUTO_RENEW_HINT": "Handled by the dedicated renewal job — manual renewal is always available either way",
     "AUTO_RENEWAL_RATE_INCREASE": "Auto-Renewal Rate Increase (%)",
     "AUTO_RENEWAL_RATE_PLACEHOLDER": "0 = keep same rate",
+    "PREMATURE_CLOSURE_PENALTY": "Premature Closure Penalty (%)",
+    "PREMATURE_CLOSURE_TOOLTIP": "A percentage-POINT REDUCTION off the contracted rate when a customer closes this deposit before its maturity date — e.g. a 7% deposit with a 1.5% penalty pays 5.5% for whatever period it was actually held. Never a charge on principal. Blank/0 = no penalty, full rate paid even on early closure.",
+    "PREMATURE_CLOSURE_PLACEHOLDER": "0 = no penalty",
     "SECTION_LOAN_PARAMETERS": "Loan Parameters",
     "MIN_LOAN_AMOUNT": "Min Loan Amount (₹)",
     "MIN_LOAN_TOOLTIP": "Enforced when a loan application is submitted under this product — a lower requested amount is rejected. Blank = no minimum.",
@@ -4626,10 +5327,20 @@
     "PROCESSING_FEE_HINT": "Percent is of the disbursed amount. Deducted upfront at disbursement, before the customer's net payout.",
     "SHARE_ACCOUNT_CREDIT": "Share Account Credit",
     "SHARE_CREDIT_HINT": "Credited to the customer's Share Account at disbursement — requires an active Share Account.",
+    "TARGET_SAVINGS_PRODUCT": "Credit Into Savings Product",
+    "TARGET_SAVINGS_PLACEHOLDER": "Search Savings products...",
+    "TARGET_SAVINGS_HINT": "Disbursed proceeds are credited to the customer's account under this specific Savings product.",
+    "TARGET_SHARE_PRODUCT": "Credit Into Share Product",
+    "TARGET_SHARE_PLACEHOLDER": "Search Share products...",
+    "TARGET_SHARE_HINT": "Leave blank for no Share Account credit at disbursement, even if a Share Credit amount is configured above.",
+    "TARGET_SHARE_REQUIRED_ERROR": "Required once a Share Account Credit amount is configured — otherwise it silently credits nothing at disbursement.",
+    "COMPOUNDING_FREQUENCY_REQUIRED_ERROR": "Required once Compounding is selected as the Interest Calculation method.",
     "SECTION_TRANSACTION_LIMITS": "Transaction Limits",
     "DAILY_WITHDRAWAL": "Daily Withdrawal (₹)",
     "ATM_DAILY_LIMIT": "ATM Daily Limit (₹)",
     "ONLINE_TXN_LIMIT": "Online Txn Limit (₹)",
+    "ZERO_MEANS_UNLIMITED": "0 or blank = unlimited, no cap enforced.",
+    "UNLIMITED": "Unlimited",
     "OVERDRAFT_LIMIT": "Overdraft Limit (₹)",
     "OVERDRAFT_TOOLTIP": "How far below ₹0 this account may be drawn (a Current account's overdraft facility). Enforced on every withdrawal against the account's own value once set.",
     "OVERDRAFT_PLACEHOLDER": "0 = none",
@@ -4654,6 +5365,16 @@
     "AUTO_RENEWAL_RATE_TOOLTIP": "Added on top of an account's existing rate when the job auto-renews it. 0 keeps the same rate — this is the branch/bank's call."
   },
   "TICKET_DETAIL": {
+    "CHANGE_LOG": {
+      "FIELDS": {
+        "status": "Status",
+        "assignedToUserId": "Assigned To",
+        "title": "Title",
+        "description": "Description",
+        "category": "Category",
+        "priority": "Priority"
+      }
+    },
     "RAISED_BY": "Raised by",
     "RESOLVED": "Resolved",
     "SLA_OVERDUE": "SLA Overdue",
@@ -4667,12 +5388,81 @@
     "REPLY_PLACEHOLDER": "Write a reply...",
     "SENDING": "Sending...",
     "SEND_REPLY": "Send Reply",
+    "EDIT": {
+      "TITLE": "Edit Ticket",
+      "TITLE_TOO_SHORT": "Title must be at least 5 characters.",
+      "DESCRIPTION_TOO_SHORT": "Description must be at least 10 characters."
+    },
+    "DELETE": {
+      "TITLE": "Delete Ticket?",
+      "CONFIRM": "Yes, Delete",
+      "MESSAGE": "Are you sure you want to permanently delete \"{{title}}\"? This cannot be undone."
+    },
     "TOASTS": {
       "STATUS_UPDATED": "Status updated",
       "STATUS_UPDATE_FAILED": "Could not update status.",
       "REASSIGNED": "Ticket reassigned",
       "REASSIGN_FAILED": "Could not reassign ticket.",
-      "REPLY_FAILED": "Could not send reply."
+      "REPLY_FAILED": "Could not send reply.",
+      "TICKET_UPDATED": "Ticket updated",
+      "TICKET_DELETED": "Ticket deleted"
     }
+  },
+  "QUICK_TRANSFER": {
+    "TITLE": "Transfer Funds",
+    "SOURCE_PROMPT": "Find the customer whose account the money is leaving.",
+    "SELECT_SOURCE_ACCOUNT": "Transfer from",
+    "NO_SOURCE_ACCOUNTS": "This customer has no active account that can send a transfer.",
+    "FROM": "From",
+    "TO": "To",
+    "BENEFICIARY_LABEL": "Transfer to",
+    "BENEFICIARY_PLACEHOLDER": "Enter the account number",
+    "BENEFICIARY_HINT": "Verify the number to confirm the holder before transferring. Any account in this bank, including other branches.",
+    "VERIFY_BTN": "Verify",
+    "LOOKUP_FAILED": "Could not verify that account number.",
+    "SAME_ACCOUNT_WARNING": "This is the same account the money is leaving from.",
+    "LOAN_ACCOUNT_WARNING": "This is a loan account. Use Record Repayment or Settle Loan instead.",
+    "INACTIVE_WARNING": "This account is {{status}} and cannot receive money.",
+    "AMOUNT_LABEL": "Amount",
+    "DRAWING_POWER": "Drawing power including overdraft: ₹{{amount}}",
+    "EXCEEDS_BALANCE": "This is more than the account can draw.",
+    "NOTE_LABEL": "Narration",
+    "NOTE_PLACEHOLDER": "e.g. Rent for September",
+    "IRREVERSIBLE_NOTE": "Both accounts are updated together the moment you confirm. Money moved to another customer cannot be pulled back from here — it would need a fresh transfer in the opposite direction.",
+    "CONFIRM_BTN": "Confirm Transfer",
+    "PROCESSING": "Transferring...",
+    "TRANSFER_FAILED": "Transfer failed",
+    "SUCCESS_TITLE": "Transfer complete",
+    "SUCCESS_TO": "sent to",
+    "REFERENCE": "Reference",
+    "MODE_CUSTOMER": "Choose a customer",
+    "MODE_NUMBER": "Account number",
+    "SELECT_DEST_ACCOUNT": "Select account",
+    "NO_DEST_ACCOUNTS": "This customer has no account that can receive a transfer."
+  },
+  "ACCRUAL_SCHEDULE": {
+    "TITLE_DEPOSIT": "Full interest schedule",
+    "TITLE_LOAN": "Full interest schedule",
+    "ROW_COUNT": "{{count}} periods",
+    "COL_PERIOD": "Period",
+    "COL_PER_PERIOD": "Interest per {{unit}}",
+    "COL_THIS_STEP": "Interest this step",
+    "COL_CUMULATIVE": "Total so far",
+    "COL_BALANCE": "Balance",
+    "COL_PAYABLE": "Payable",
+    "OPENING": "Opening",
+    "FOOTNOTE": "Every row is a real accrual period for this product, computed by the same engine that will run on the live account.",
+    "FOOTNOTE_THINNED": "Long tenure — rows are sampled, so each one covers several accrual periods and the per-step figure is the interest across that step. The final row is always the exact maturity position.",
+    "UNITS": {
+      "DAY": "day",
+      "WEEK": "week",
+      "MONTH": "month",
+      "QUARTER": "quarter",
+      "HALF-YEAR": "half-year",
+      "YEAR": "year"
+    },
+    "COL_PENALTY": "Penalty",
+    "ROW_COUNT_SAMPLED": "{{shown}} of {{total}} periods",
+    "SAMPLED_NOTE": "Showing {{shown}} of {{total}} periods to keep this table readable. Every period is still calculated and compounded — each row’s figure covers the whole span since the row above it, so the totals and closing balance are exact."
   }
 }

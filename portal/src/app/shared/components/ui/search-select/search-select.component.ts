@@ -129,9 +129,25 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     return this.options.find((o) => o.value === this.value) ?? null;
   }
 
+  /** OnPush + ControlValueAccessor gotcha: writeValue() is an imperative
+   * call from the forms machinery (NgModel/FormControlDirective), not an
+   * `@Input` change — OnPush only re-renders automatically on an `@Input`
+   * diff, an event originating from within this component, or an explicit
+   * markForCheck(). Every OTHER consumer of this component happens to work
+   * without this because its value gets set either by a real user click on
+   * ITS OWN dropdown (select() below, an event that already originates from
+   * this component) or via formControlName patched from a parent's own
+   * template re-render. But a PARENT component setting the bound value
+   * programmatically via plain `[(ngModel)]` (e.g.
+   * TenureOrDateInputComponent seeding its unit picker in ngOnInit(), or
+   * re-deriving it when the selected product's tenure unit changes) updates
+   * `this.query`/`this.value` here with nothing to trigger a re-check —
+   * the input keeps showing its placeholder even though a real value is
+   * set underneath. markForCheck() closes that gap for every caller. */
   writeValue(val: string | null): void {
     this.value = val;
     this.resolveQueryFromValue();
+    this.cdr.markForCheck();
   }
   registerOnChange(fn: (v: string | null) => void): void { this.onChange = fn; }
   registerOnTouched(fn: () => void): void { this.onTouchedFn = fn; }
@@ -146,9 +162,21 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
    * empty/untouched) is invalid — the bound value can only ever be a real
    * option's `value`, never arbitrary typed text. Carries the typed text
    * itself so the error message can quote it back
-   * (VALIDATION.FIELD_NO_MATCH — see getFieldErrorMessage()). */
+   * (VALIDATION.FIELD_NO_MATCH — see getFieldErrorMessage()).
+   *
+   * Checks `this.value == null`, NOT `!this.value` — an option can
+   * legitimately resolve to a falsy value (e.g. a "None" sentinel option
+   * with `value: ''`, used by processingFeeType/shareCreditType and
+   * others). `!this.value` treated that resolved `''` the same as an
+   * unresolved value, so selecting "None" permanently marked the control
+   * invalid even though onQueryChange()/writeValue() never use `''` as the
+   * "nothing resolved yet" sentinel — that's always `null`. This silently
+   * broke scrollToFirstInvalidField() for any form with such a field
+   * earlier in the DOM than the actual invalid one: querySelector's
+   * `.ng-invalid[formcontrolname]` match stopped at the falsely-invalid
+   * "None" field instead of reaching the real problem further down. */
   validate(_control: AbstractControl): ValidationErrors | null {
-    return this.query && !this.value ? { noMatch: { value: this.query } } : null;
+    return this.query && this.value == null ? { noMatch: { value: this.query } } : null;
   }
 
   onFocus() {
@@ -192,6 +220,11 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
   }
 
   clear(event: Event) {
+    // Mirrors onFocus()'s identical guard — the button itself is now hidden
+    // while disabled (see the template's *ngIf), but this stays as
+    // defense-in-depth against any other invocation path (e.g. a stale
+    // event queued right as the field disables mid-click).
+    if (this.disabled) return;
     event.preventDefault();
     this.value = null;
     this.query = '';

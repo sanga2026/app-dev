@@ -12,6 +12,8 @@ import { RoleUsersComponent } from './tabs/role-users/role-users.component';
 import { ToastModule } from 'primeng/toast';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { readListFilters, writeListFilters } from '../../../../core/utils/list-filter-sync.util';
+import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
+import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 @Component({
   selector: 'app-role-detail',
@@ -22,7 +24,9 @@ import { readListFilters, writeListFilters } from '../../../../core/utils/list-f
     ToastModule,
     BackButtonComponent,
     RoleGeneralComponent,
-    RoleUsersComponent
+    RoleUsersComponent,
+    ButtonComponent,
+    ChangeHistoryModalComponent,
   ],
   templateUrl: './role-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -40,6 +44,23 @@ export class RoleDetailComponent implements OnInit, OnDestroy {
   public roleId!: string;
   public role: any = null;
   public isLoading = true;
+  public showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. The permissions matrix
+   * itself isn't tracked field-by-field (see RolesService.update()'s own
+   * comment on why), so only name/description/status show up here. */
+  public get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['name', 'description', 'isActive'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'ROLE_DETAIL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
   // True only when the URL itself carried a bankId (arrived via Bank Detail's
   // Roles tab). `bankId` alone isn't safe for navigation decisions — it also
   // gets back-filled from the fetched role when arriving via the global

@@ -1,3 +1,33 @@
+/**
+ * SIMPLE vs COMPOUND — which formula an interest-bearing account/loan uses.
+ * Only meaningful for Fixed/Recurring Deposits and Loans (see
+ * RENEWABLE_DEPOSIT_TYPES in deposit-interest.util.ts and every LOAN-category
+ * product) — Savings/Current/Share balances move for ordinary transaction
+ * reasons unrelated to interest, so "simple vs compound" has no well-defined
+ * meaning there and this field is never read for them.
+ *
+ *  - SIMPLE: interest is always computed on a FIXED base captured once at
+ *    account-open (deposits: AccountEntity.interestPrincipalBase; loans: the
+ *    disbursed principal, which is already never capitalized — see
+ *    computeAccrual()'s own comment). Matches loans' actual, pre-existing
+ *    production behavior exactly.
+ *  - COMPOUND: each period's accrued interest is folded into the base the
+ *    NEXT period accrues on (deposits: the growing currentBalance, already
+ *    today's real behavior; loans: principalOutstanding + interestOutstanding
+ *    — see computeAccrual()).
+ *
+ * New products default to SIMPLE (this app's stated default going forward).
+ * Every account/loan ALREADY open when this field was introduced was
+ * explicitly backfilled to COMPOUND by its migration — matching the exact
+ * math those rows already had in production — never silently left to a new
+ * default. See computeDepositAccrual()/computeAccrual() for where this
+ * actually branches.
+ */
+export enum InterestCalculationMethod {
+  SIMPLE = 'SIMPLE',
+  COMPOUND = 'COMPOUND',
+}
+
 const MS_PER_DAY = 86400000;
 const PERIOD_MONTHS: Record<string, number> = {
   MONTHLY: 1,

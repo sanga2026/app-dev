@@ -26,14 +26,22 @@ import { ConfirmModalComponent } from '../../../../shared/components/modals/conf
 import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
 import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
+import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 // Every tab on this page whose data belongs to ONE specific tenant, not the
 // platform — mirrors PLATFORM_RESTRICTED_RESOURCES on the backend (minus
-// 'general'/'subscription'/the accountproducts-by-resource id, which stay on
-// the 'banks' resource and are standing-visible to Platform Owner). For a
-// platform-scoped viewer, none of these show until an active support-access
-// grant for THIS bank names the resource — see ngOnInit's two-pass tab-
-// visibility logic below.
+// 'general'/'subscription', which stay on the 'banks' resource and are
+// standing-visible to Platform Owner). For a platform-scoped viewer, none of
+// these show until an active support-access grant for THIS bank names the
+// resource — see ngOnInit's two-pass tab-visibility logic below. This is a
+// deliberate, security-motivated gap between "the role's permission matrix
+// says checked" and "actually visible": Platform Owner can edit its own role
+// template at will (roles:grantAny), so the matrix alone can never be the
+// final word on standing access to a specific bank's live data — see
+// PLATFORM_RESTRICTED_RESOURCES' own doc comment on the backend for the
+// self-escalation this closes. The permission-matrix editor surfaces this
+// same explanation inline (PermissionMatrixComponent's platform-identity
+// banner) so a checked-but-still-gated box doesn't read as broken.
 const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
   'users', 'branches', 'loansproducts', 'roles', 'numberranges', 'transactions', 'accountproducts',
 ]);
@@ -46,7 +54,7 @@ const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
     BankGeneralComponent, BankSubscriptionComponent, BankUsersComponent, BankBranchesComponent,
     BankProductsComponent, BankRolesComponent, BankNumberRangesComponent,
     BankAccountProductsComponent, HasPermissionDirective, BackButtonComponent,
-    ConfirmModalComponent, ButtonComponent, CopyButtonComponent,
+    ConfirmModalComponent, ButtonComponent, CopyButtonComponent, ChangeHistoryModalComponent,
   ],
   templateUrl: './bank-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +75,22 @@ public bankId!: string;
   public activeTab: string = '';
   public currentLayout: string = 'standard';
 private router = inject(Router);
+
+  public showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  public get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['name', 'hqEmail', 'hqPhone', 'website', 'addressLine1', 'addressLine2', 'city', 'state', 'country', 'postalCode', 'establishedDate', 'isActive'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'BANK_DETAIL.GENERAL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
 
   public deployChecklist: { key: string; passed: boolean; meta: any }[] | null = null;
   public deployReady = false;
@@ -177,7 +201,7 @@ private readonly allBankTabs = [
     { id: 'loansproducts', label: 'BANK_DETAIL.TABS.PRODUCTS',         icon: 'pi-briefcase',   resource: 'bank-products',action: 'read'   },
     { id: 'roles',           label: 'BANK_DETAIL.TABS.ROLES',            icon: 'pi-key',         resource: 'roles',        action: 'read' },
     { id: 'numberranges',    label: 'BANK_DETAIL.TABS.NUMBER_SEQUENCES', icon: 'pi-hashtag',     resource: 'number-ranges',  action: 'read' },
-    { id: 'accountproducts', label: 'BANK_DETAIL.TABS.ACCOUNT_PRODUCTS', icon: 'pi-th-large',    resource: 'banks',        action: 'read' },
+    { id: 'accountproducts', label: 'BANK_DETAIL.TABS.ACCOUNT_PRODUCTS', icon: 'pi-th-large',    resource: 'account-products', action: 'read' },
     { id: 'transactions',    label: 'BANK_DETAIL.TABS.TXN',              icon: 'pi-sync',        resource: 'accounting',   action: 'read' },
   ];
 
@@ -213,16 +237,13 @@ private readonly allBankTabs = [
     const profileForTabs = this.authService.getUserProfile();
     const isPlatformScopedForTabs = !!profileForTabs && !profileForTabs.bankId && !profileForTabs.branchId;
     // A platform-scoped viewer's tab list can't be resolved from the static
-    // permission matrix alone — every genuinely tenant-specific tab here
-    // (branches/products/roles/number-ranges/transactions/users/account-
-    // products) is walled off for them by PLATFORM_RESTRICTED_RESOURCES
-    // regardless of what the matrix itself says (see that constant's own
-    // comment: some of these read FULL_ACCESS there for unrelated
-    // platform-native reasons, e.g. 'users'/'roles' also covering Support
-    // staff accounts/system role templates). Exclude them all here on the
-    // first pass — an active support-access grant for THIS bank is the
-    // only thing that can re-admit any of them, resolved once
-    // /support-access/mine loads below.
+    // permission matrix alone — every genuinely tenant-specific tab here is
+    // walled off for them by PLATFORM_RESTRICTED_RESOURCES regardless of
+    // what the matrix itself says (see that constant's own comment, and
+    // PLATFORM_GRANT_GATED_TAB_IDS' above). Exclude them all here on the
+    // first pass — an active support-access grant for THIS bank is the only
+    // thing that can re-admit any of them, resolved once /support-access/mine
+    // loads below.
     this.visibleTabs = this.allBankTabs.filter(tab =>
       (!isPlatformScopedForTabs || !PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) &&
       this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete') &&
@@ -251,11 +272,11 @@ private readonly allBankTabs = [
     // support-access grant for THIS bank actually covers — recomputed from
     // allBankTabs (not the already-narrowed visibleTabs above) so a grant
     // can genuinely ADD a tab back, not just narrow an already-visible one.
-    // 'accountproducts' is keyed on its tab id, not tab.resource — that tab
-    // is declared with resource:'banks' (so it doesn't disappear for every
-    // non-Platform-Owner role that lacks 'account-products' but does have
-    // 'banks'), so its grant check has to name the tab explicitly instead
-    // of reading tab.resource like every other gated tab does.
+    // Every gated tab's grant check now reads tab.resource directly —
+    // 'accountproducts' used to need special-casing here because its tab
+    // was declared with resource:'banks' for an unrelated reason; it's
+    // declared with resource:'account-products' now, so the general path
+    // covers it too.
     if (isPlatformScopedForTabs && this.bankId) {
       this.http.get<any>('/support-access/mine').subscribe({
         next: (res) => {
@@ -267,7 +288,7 @@ private readonly allBankTabs = [
             if (!PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) {
               return this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete');
             }
-            return tab.id === 'accountproducts' ? covers('account-products') : covers(tab.resource);
+            return covers(tab.resource);
           });
           if (!this.visibleTabs.find((t) => t.id === this.activeTab)) {
             this.activeTab = this.visibleTabs[0]?.id || '';

@@ -52,6 +52,29 @@ export class GlobalSettingsService {
   }
 
   /**
+   * The platform's MAX_UPLOAD_SIZE_MB, in bytes — the same setting the API
+   * enforces in uploads.util.ts's resolveMaxUploadBytes(). Every attach-a-file
+   * surface reads this instead of its own literal, so raising or lowering the
+   * limit in Platform Settings takes effect on both sides at once. A client
+   * that kept its own 10MB literal would either wave through a file the server
+   * then rejects after a full upload, or block one the server would accept.
+   *
+   * Falls back to 10MB — the API's DEFAULT_MAX_UPLOAD_SIZE_MB — and is clamped
+   * to the API's own 25MB hard ceiling so the two can never disagree.
+   */
+  getMaxUploadBytes(): number {
+    const v = Number(this.getSetting('MAX_UPLOAD_SIZE_MB'));
+    const mb = Number.isFinite(v) && v > 0 ? v : 10;
+    return Math.min(mb, 25) * 1024 * 1024;
+  }
+
+  /** Human-readable form of the same limit, for hint text ("up to 10MB each"). */
+  getMaxUploadLabel(): string {
+    const mb = this.getMaxUploadBytes() / (1024 * 1024);
+    return (Number.isInteger(mb) ? String(mb) : mb.toFixed(1)) + 'MB';
+  }
+
+  /**
    * Per-table override of the platform default above — e.g. a Transactions
    * feed might warrant more rows per scroll than a Roles list. Reads from
    * the TABLE_PAGE_SIZES setting (a Platform-Owner-editable {tableKey: number}

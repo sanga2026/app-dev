@@ -17,6 +17,7 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
+import { formatEnumLabel } from '../../../shared/utils/format.util';
 
 /** One language's text on a message, resolved against the platform language
  * catalog for display — the row shape the "manage message" modal's language
@@ -81,10 +82,12 @@ export class SystemMessagesComponent implements OnInit, OnDestroy {
   categoryFilter = '';
   searchQuery = '';
 
+  readonly categoryLabel = formatEnumLabel;
+
   get categorySelectOptions(): SearchSelectOption[] {
     return [
       { value: '', label: this.translate.instant('SYSTEM_MESSAGES.ALL_CATEGORIES') },
-      ...this.categories().map((c) => ({ value: c, label: c })),
+      ...this.categories().map((c) => ({ value: c, label: formatEnumLabel(c) })),
     ];
   }
 
@@ -95,7 +98,7 @@ export class SystemMessagesComponent implements OnInit, OnDestroy {
   createForm!: FormGroup;
   get createCategoryOptions(): SearchSelectOption[] {
     const merged = [...new Set([...DEFAULT_CATEGORIES, ...this.categories()])].sort();
-    return merged.map((c) => ({ value: c, label: c }));
+    return merged.map((c) => ({ value: c, label: formatEnumLabel(c) }));
   }
 
   // ── Manage one message (opened by clicking its row) ─────────────────────

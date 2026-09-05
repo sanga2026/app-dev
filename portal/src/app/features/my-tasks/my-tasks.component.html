@@ -63,7 +63,7 @@
         <div #tasksScrollBox class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[65vh] overflow-y-auto">
           <button *ngFor="let item of merged" type="button" (click)="selectItem(item)"
                   class="w-full text-left p-4 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                  [class.bg-primary-50]="selected === item" [class.dark:bg-primary-900\/10]="selected === item"
+                  [class.bg-primary-50]="selected === item" [class.dark:bg-primary-900/10]="selected === item"
                   [class.border-l-4]="selected === item" [class.border-primary-500]="selected === item">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
@@ -152,7 +152,7 @@
           <ng-container *ngIf="item.taskType === 'LOAN'">
             <div>
               <p class="field-label">{{ 'MY_TASKS.AMOUNT_LABEL' | translate }}</p>
-              <p class="detail-value">₹{{ item.loanAmount | number:'1.2-2' }}</p>
+              <p class="detail-value font-mono">₹{{ item.loanAmount | number:'1.2-2' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'MY_TASKS.APPLIED_LABEL' | translate }}</p>
@@ -164,7 +164,7 @@
             </div>
             <div *ngIf="item.tenureMonths">
               <p class="field-label">{{ 'MY_TASKS.TENURE_LABEL' | translate }}</p>
-              <p class="detail-value">{{ 'MY_TASKS.TENURE_MONTHS' | translate: { count: item.tenureMonths } }}</p>
+              <p class="detail-value">{{ tenureLabelKey(item) | translate: { count: item.tenureMonths } }}</p>
             </div>
           </ng-container>
           <ng-container *ngIf="item.taskType === 'CUSTOMER'">
@@ -276,20 +276,21 @@
 
 <!-- Reject reason modal -->
 <app-modal-shell [visible]="!!rejectTarget" (dismissed)="closeRejectModal()" [dismissible]="!isActing">
+  <div *ngIf="rejectTarget && rejectError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ rejectError }}</p>
+    <button type="button" (click)="rejectError = ''" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+
   <ng-container *ngIf="rejectTarget">
     <h3 class="modal-title mb-1">
       {{ (rejectTarget.taskType === 'LOAN' ? 'MY_TASKS.REJECT_MODAL.TITLE_LOAN' : 'MY_TASKS.REJECT_MODAL.TITLE_CUSTOMER') | translate }}
     </h3>
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
-      {{ 'MY_TASKS.REJECT_MODAL.FOR_LABEL' | translate }} <span class="font-semibold">{{ rejectTargetName() }}</span> &mdash; {{ 'MY_TASKS.REJECT_MODAL.MANDATORY_NOTE' | translate }}
+      {{ 'MY_TASKS.REJECT_MODAL.FOR_LABEL' | translate }} <span class="font-semibold">{{ rejectTargetName() }}</span> {{ 'MY_TASKS.REJECT_MODAL.MANDATORY_NOTE' | translate }}
     </p>
-    <div *ngIf="rejectError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
-      <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
-      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ rejectError }}</p>
-      <button type="button" (click)="rejectError = ''" class="text-red-400 hover:text-red-600 shrink-0">
-        <i class="pi pi-times text-xs"></i>
-      </button>
-    </div>
     <textarea [(ngModel)]="rejectReason" rows="3" [placeholder]="'MY_TASKS.REJECT_MODAL.PLACEHOLDER' | translate"
               class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
                      text-sm px-3 py-2.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20

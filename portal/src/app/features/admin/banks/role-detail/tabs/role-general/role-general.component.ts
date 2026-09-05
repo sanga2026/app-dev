@@ -16,6 +16,7 @@ import { AuthService } from '../../../../../auth/auth.service'; // 🚀 IMPORT A
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 import { PERMISSION_RESOURCES, NAVIGATION_RESOURCES, getSensitiveGrantLabels } from '../../../../../../shared/models/role.model';
+import { uniqueNavSequenceValidator } from '../../../../../../shared/utils/unique-sequence.validator';
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
@@ -118,15 +119,31 @@ private initForm() {
   // view and edit now render from this same seeded form value.
   const navValue = this.role?.permissions?.navigation;
   const navControls: Record<string, any> = {};
+  // Per-role sidebar sequence — see NavResourceDef.order's own doc comment.
+  // An un-customized role has no `navigationOrder` block at all yet, so
+  // every item falls back to its NAVIGATION_RESOURCES default, matching
+  // the sidebar's own fallback in main-layout.component.ts's buildMenu().
+  const navOrderValue = this.role?.permissions?.navigationOrder;
+  const navOrderControls: Record<string, any> = {};
   this.navigationResources.forEach(nav => {
     // Can this editor change this nav item?
-    const canEdit = canGrantAnyPermission || this.authService.hasPermission('navigation', nav.key);
-    const currentVal = navValue == null ? true : !!navValue[nav.key];
+    const canEdit = canGrantAnyPermission || this.authService.canGrantNavPermission(nav.key);
+    // 'dashboard' safety net — see NAVIGATION_RESOURCES' own doc comment:
+    // an absent key must read as checked for this one item, not unchecked,
+    // since it can't have been retroactively saved into a role from before
+    // 2026-08-23. Every other key keeps the normal "absent = unchecked"
+    // default once navValue is non-null.
+    const currentVal = navValue == null
+      ? true
+      : (nav.key in navValue ? !!navValue[nav.key] : nav.key === 'dashboard');
     navControls[nav.key] = [{ value: currentVal, disabled: !canEdit }];
+    const currentOrder = navOrderValue?.[nav.key] ?? nav.order;
+    navOrderControls[nav.key] = [{ value: currentOrder, disabled: !canEdit }];
   });
   const navigationGroup = this.fb.group(navControls);
+  const navigationOrderGroup = this.fb.group(navOrderControls, { validators: uniqueNavSequenceValidator() });
 
-  const permissionsConfig: Record<string, any> = { navigation: navigationGroup };
+  const permissionsConfig: Record<string, any> = { navigation: navigationGroup, navigationOrder: navigationOrderGroup };
 
   // ── Data access groups ───────────────────────────────────────────────────
   // Each resource's own real action set (from role.model.ts) — not a fixed
@@ -176,6 +193,16 @@ private initForm() {
 
   public saveChanges() {
     this.serverError = null;
+
+    // Sequence-uniqueness is enforced live via uniqueNavSequenceValidator()
+    // on the navigationOrder FormGroup (see initForm()) — this is the UI-side
+    // half of the check; RolesService.create()/update() enforces the same
+    // rule server-side as the authoritative guard.
+    if (this.permissionsFormGroup.get('navigationOrder')?.invalid) {
+      this.serverError = this.translate.instant('ROLE_DETAIL.GENERAL.DUPLICATE_SEQUENCE_BLOCKS_SAVE');
+      this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: this.serverError! });
+      return;
+    }
 
     const labels = getSensitiveGrantLabels(this.permissionsFormGroup.getRawValue());
     if (labels.length > 0 && !this.showEscalationConfirm) {

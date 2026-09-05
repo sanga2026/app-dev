@@ -42,6 +42,11 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   // Denormalized bankId added by AddBankIdToDerivedTables — see that
   // migration's own doc comment.
   loan_audit_logs: 'A',
+  loan_settlement_adjustments: 'A',
+  loan_terms_change_logs: 'A',
+  loan_guarantors: 'A',
+  account_nominees: 'A',
+  loan_reminder_logs: 'A',
   support_ticket_comments: 'A',
 
   // ── Tier B ──────────────────────────────────────────────────────────
@@ -52,6 +57,8 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   subscription_payments: 'B',
   number_ranges: 'B',
   loan_approval_limits: 'B',
+  // Same tier as loan_approval_limits — its KYC twin (see KycApproverEntity).
+  kyc_approvers: 'B',
   bank_interest_schedules: 'B',
   bank_deposit_renewal_schedules: 'B',
   feature_exclusions: 'B',
@@ -69,6 +76,7 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   interest_crediting_runs: 'C',
   deposit_renewal_runs: 'C',
   billing_reminder_runs: 'C',
+  loan_reminder_runs: 'C',
 
   // ── Tier D — no RLS ─────────────────────────────────────────────────
   banks: 'D',
@@ -97,6 +105,7 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   access_logs: 'F',
   notifications: 'F',
   sessions: 'F',
+  entity_change_logs: 'F',
 };
 
 export const TIER_A_TABLES = Object.keys(RLS_TABLE_TIERS).filter((t) => RLS_TABLE_TIERS[t] === 'A');

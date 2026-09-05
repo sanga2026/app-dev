@@ -11,11 +11,42 @@
      class="mx-auto stagger"
      [ngClass]="currentLayout === 'compact' ? 'max-w-[1600px] space-y-4' : 'max-w-[1600px] space-y-6'">
 
+  <!-- Utility row — Back stays left, every page-level action lands
+       bottom-right of this same row instead of inside the header card. -->
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <app-back-button [fallback]="['/banks', bankId]"></app-back-button>
+
+    <div class="flex items-center gap-2 shrink-0 ml-auto">
+      <!-- Undeploy/Resume action — bank-tier-or-platform, mirrors
+           BankDetailComponent's Undeploy button placement exactly. Activate
+           itself lives on the readiness banner below (only relevant while
+           PENDING); this slot only ever shows once a branch has already
+           been activated at least once. -->
+      <ng-container *ngIf="canManage() && activationState === 'ACTIVE'">
+        <app-button [label]="'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOY_BTN' | translate" icon="pi-pause-circle" variant="secondary" size="sm"
+                    customClass="shrink-0" (onClick)="requestUndeploy()"></app-button>
+      </ng-container>
+      <ng-container *ngIf="canManage() && activationState === 'SUSPENDED'">
+        <app-button [label]="'BRANCH_DETAIL.SUBSCRIPTION.RESUME_BTN' | translate" icon="pi-play-circle" variant="primary" size="sm"
+                    customClass="shrink-0" (onClick)="requestResume()"></app-button>
+      </ng-container>
+
+      <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
+      <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
+                  customClass="shrink-0" (onClick)="showChangeHistory = true"></app-button>
+    </div>
+  </div>
+
+  <app-change-history-modal [(visible)]="showChangeHistory"
+                             [apiUrl]="'/banks/' + bankId + '/branches/' + branchId + '/change-log'"
+                             [entityLabel]="branch?.name"
+                             [fieldLabels]="changeHistoryFieldLabels">
+  </app-change-history-modal>
+
   <!-- Branch header card -->
   <div class="card animate-fade-in-up"
        [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
-    <app-back-button [fallback]="['/banks', bankId]" class="block mb-3"></app-back-button>
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div class="flex flex-col md:flex-row md:items-center gap-4">
 
       <!-- Left: avatar + info -->
       <div class="flex items-center gap-4">
@@ -54,25 +85,12 @@
             </div>
             <div *ngIf="branch.managerName" class="flex items-center gap-1.5">
               <i class="pi pi-user text-[10px] text-slate-400"></i>
-              <span class="text-xs text-slate-500 dark:text-slate-400">{{ branch.managerName }}</span>
+              <a *ngIf="managerLink as link" [routerLink]="link" class="text-xs text-primary-600 hover:underline">{{ branch.managerName }}</a>
+              <span *ngIf="!managerLink" class="text-xs text-slate-500 dark:text-slate-400">{{ branch.managerName }}</span>
             </div>
           </div>
         </div>
       </div>
-
-      <!-- Right: Undeploy/Resume action — bank-tier-or-platform, mirrors
-           BankDetailComponent's Undeploy button placement exactly. Activate
-           itself lives on the readiness banner below (only relevant while
-           PENDING); this slot only ever shows once a branch has already
-           been activated at least once. -->
-      <ng-container *ngIf="canManage() && activationState === 'ACTIVE'">
-        <app-button [label]="'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOY_BTN' | translate" icon="pi-pause-circle" variant="secondary" size="sm"
-                    customClass="shrink-0" (onClick)="requestUndeploy()"></app-button>
-      </ng-container>
-      <ng-container *ngIf="canManage() && activationState === 'SUSPENDED'">
-        <app-button [label]="'BRANCH_DETAIL.SUBSCRIPTION.RESUME_BTN' | translate" icon="pi-play-circle" variant="primary" size="sm"
-                    customClass="shrink-0" (onClick)="requestResume()"></app-button>
-      </ng-container>
 
     </div>
   </div>
@@ -259,6 +277,7 @@
   [isProcessing]="isResuming"
   [title]="'BRANCH_DETAIL.SUBSCRIPTION.RESUME_CONFIRM_TITLE' | translate"
   [confirmText]="'BRANCH_DETAIL.SUBSCRIPTION.RESUME_BTN' | translate"
+  [confirmVariant]="'primary'"
   [processingText]="'BRANCH_DETAIL.SUBSCRIPTION.RESUMING' | translate"
   (confirm)="resumeBranch()"
   (visibleChange)="cancelResumeConfirm()">

@@ -28,6 +28,7 @@ import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { UpdateCustomerStatusDto } from './dto/update-customer-status.dto';
 import { RejectKycDto } from './dto/reject-kyc.dto';
+import { ResubmitKycDto } from './dto/resubmit-kyc.dto';
 
 @ApiTags('Customer Management')
 @ApiBearerAuth()
@@ -202,6 +203,48 @@ export class CustomersController {
       'customer records for this branch',
     );
     return await this.customerService.rejectKyc(id, dto.reason, user);
+  }
+
+  /**
+   * Sends a REJECTED customer back for another KYC review after the maker has
+   * corrected whatever was wrong. Gated on its own 'resubmitKyc' action rather
+   * than 'update' — see PermissionAction's own comment for why re-opening an
+   * approver's decision is treated as a different kind of trust from editing
+   * the customer's details.
+   */
+  @Patch(':id/resubmit-kyc')
+  @RequirePermissions('customers', 'resubmitKyc')
+  async resubmitKyc(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResubmitKycDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(
+      user,
+      bankId,
+      branchId,
+      'customer records for this branch',
+    );
+    return await this.customerService.resubmitKyc(id, dto.note, user);
+  }
+
+  @Get(':id/change-log')
+  @RequirePermissions('customers', 'read')
+  async getChangeLog(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'customer records for this branch');
+    const { data, total } = await this.customerService.getChangeLog(id, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 }
 

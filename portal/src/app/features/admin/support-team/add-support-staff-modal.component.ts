@@ -62,9 +62,9 @@ export class AddSupportStaffModalComponent implements OnInit, OnChanges {
 
   ngOnInit() {
     this.form = this.fb.group({
-      firstName: ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX)]],
-      middleName: [''],
-      lastName: ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX)]],
+      firstName: ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
+      middleName: ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
+      lastName: ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
       email: ['', [Validators.pattern(AppValidators.EMAIL_REGEX)]],
       phoneCode: ['+91', Validators.required],
       phone: ['', [Validators.required, Validators.pattern(AppValidators.MOBILE_REGEX)]],

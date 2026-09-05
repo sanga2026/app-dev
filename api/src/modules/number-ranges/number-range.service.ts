@@ -33,8 +33,11 @@ export class NumberRangeService {
   // freshly onboarded bank with none of these configured silently falls back
   // to the slower/racier manual-increment paths (see BranchesService.create()'s
   // fallback comment) until someone manually adds each one. This lets a bank
-  // admin fill in all five with one click instead.
-  private readonly DEFAULT_CORE_SEQUENCES = [
+  // admin fill in all five with one click instead. Extended below (after
+  // DEFAULT_ACCOUNT_TYPE_PREFIXES) with one entry per AccountType so a
+  // freshly-bootstrapped bank never hits the missing-sequence fallback
+  // ensureAccountTypeSequence() exists to self-heal for OLDER banks.
+  private readonly DEFAULT_CORE_SEQUENCES_BASE = [
     {
       type: 'CUSTOMER',
       prefix: 'CUS',
@@ -75,7 +78,115 @@ export class NumberRangeService {
       endNumber: 99999999,
       padding: 6,
     },
-  ] as const;
+  ];
+
+  // Default prefix per AccountType — used by ensureAccountTypeSequence()
+  // below to self-heal a missing `ACCOUNT_<TYPE>` sequence the first time
+  // that account type is ever opened at a bank, instead of AccountsService.
+  // create()'s old fallback of silently reusing the generic SAVINGS/"SB"
+  // range for every type that had no sequence configured (the bug that
+  // made every FD/RD/Current/Share/... account number start "SB-"). Not
+  // exhaustive of every conceivable AccountType by coincidence — it's
+  // exhaustive on purpose, covering every value the AccountType enum
+  // (api/src/modules/accounting/entities/account.entity.ts) actually has.
+  private readonly DEFAULT_ACCOUNT_TYPE_PREFIXES: Record<string, string> = {
+    SAVINGS: 'SB',
+    SAVINGS_BASIC: 'BSB',
+    CURRENT: 'CA',
+    FIXED_DEPOSIT: 'FD',
+    RECURRING_DEPOSIT: 'RD',
+    NRE_SAVINGS: 'NRE',
+    NRO_SAVINGS: 'NRO',
+    CASH_CREDIT: 'CC',
+    OVERDRAFT: 'OD',
+    SHARE: 'SH',
+    HOME_LOAN: 'HL',
+    PERSONAL_LOAN: 'PL',
+    AUTO_LOAN: 'AL',
+    GOLD_LOAN: 'GL',
+    EDUCATION_LOAN: 'EL',
+    AGRICULTURE_LOAN: 'AG',
+    MICROFINANCE: 'MF',
+    CONSUMER_DURABLE_LOAN: 'CD',
+    TERM_LOAN: 'TL',
+    WORKING_CAPITAL: 'WC',
+    TRADE_FINANCE: 'TF',
+    SYNDICATED_LOAN: 'SL',
+    BILL_DISCOUNTING: 'BD',
+    LOAN_AGAINST_DEPOSIT: 'LAD',
+  };
+
+  // Full bootstrap list: the original 5 core sequences plus one
+  // ACCOUNT_<TYPE> entry per AccountType (derived from the prefix map right
+  // above, minus SAVINGS which the base list already provides as
+  // type "SAVINGS" — bootstrapDefaults() still needs an ACCOUNT_SAVINGS row
+  // too since AccountsService looks up `ACCOUNT_${accountType}`, so it's
+  // NOT excluded here, only de-duplicated by type string).
+  private readonly DEFAULT_CORE_SEQUENCES = [
+    ...this.DEFAULT_CORE_SEQUENCES_BASE,
+    ...Object.entries(this.DEFAULT_ACCOUNT_TYPE_PREFIXES).map(([type, prefix]) => ({
+      type: `ACCOUNT_${type}`,
+      prefix,
+      separator: '-',
+      startNumber: 1000,
+      endNumber: 99999999,
+      padding: 6,
+    })),
+  ];
+
+  /** Auto-provisions the `ACCOUNT_<accountType>` sequence for a bank if it
+   * doesn't already exist, using the correct type-specific prefix from
+   * DEFAULT_ACCOUNT_TYPE_PREFIXES — self-heals a bank that never ran (or
+   * pre-dates) bootstrapDefaults()/manual setup for this specific account
+   * type, the first time that type is actually opened. No-ops silently if
+   * the sequence already exists (created by someone else in the meantime,
+   * or already configured) — AccountsService.create()'s caller always
+   * re-attempts getNextNumber() right after calling this. */
+  async ensureAccountTypeSequence(bankId: string, accountType: string): Promise<void> {
+    const type = `ACCOUNT_${accountType}`;
+    const existing = await this.nrRepo.findOne({ where: { bankId, type } });
+    if (existing) return;
+
+    const prefix = this.DEFAULT_ACCOUNT_TYPE_PREFIXES[accountType] || 'AC';
+    // CRITICAL: never restart at 1000 when some OTHER range on this bank
+    // already hands out numbers under the same prefix. Before this
+    // ACCOUNT_<TYPE> sequence existed, every unconfigured type fell back to
+    // the generic SAVINGS range (the "SB-000001 for an FD" bug this method
+    // exists to fix) — so a bank that opened accounts under that fallback
+    // already has live SB-00xxxx numbers. Seeding a fresh SB sequence at
+    // 1000 then re-issues numbers that are already on real accounts, and the
+    // insert dies on accounts' UQ_ACCOUNT_NUMBER_PER_BANK unique constraint.
+    // Starting past the high-water mark of every same-prefix range keeps the
+    // new sequence continuing the series instead of colliding with it.
+    const samePrefix = await this.nrRepo.find({ where: { bankId, prefix } });
+    const highWaterMark = samePrefix.reduce(
+      (max, r) => Math.max(max, Number(r.currentNumber) || 0),
+      0,
+    );
+    const startNumber = Math.max(1000, highWaterMark);
+
+    try {
+      const range = this.nrRepo.create({
+        bankId,
+        type,
+        prefix,
+        separator: '-',
+        startNumber,
+        currentNumber: startNumber,
+        endNumber: 99999999,
+        padding: 6,
+        isActive: true,
+        isExhausted: false,
+        metadata: {},
+      });
+      await this.nrRepo.save(range);
+    } catch (error) {
+      // A concurrent request may have created it in between the read above
+      // and this save (@Unique(bankId, type)) — fine, the caller's retry
+      // will find it.
+      this.logger.warn(`[ENSURE_ACCOUNT_SEQUENCE_SKIP]: ${type} for bank ${bankId}: ${getErrorMessage(error)}`);
+    }
+  }
 
   constructor(
     @InjectRepository(NumberRangeEntity)
@@ -488,65 +599,88 @@ export class NumberRangeService {
    * UPDATE: Metadata updates
    */
   async update(id: string, dto: UpdateNumberRangeDto, user: UserEntity) {
+    // Permission/tenant-scope check only — the `range` this returns is a
+    // plain unlocked read and must NOT be used as the merge base below (see
+    // the lock re-fetch immediately after), since getNextNumber() could
+    // concurrently increment currentNumber in the window between here and
+    // the save() at the bottom.
     const result = await this.findOne(id, user);
-    const range = result.data;
+    const rangeId = result.data.id;
 
-    if (
-      dto.currentNumber !== undefined &&
-      dto.currentNumber < range.currentNumber
-    ) {
-      throw new CodedBadRequestException(
-        'NUMBER_RANGES.COUNTER_CANNOT_MOVE_BACKWARDS',
-        'Audit Conflict: Counter cannot move backwards.',
-      );
-    }
+    return runInTransaction(async () => {
+      const manager = this.dataSource.manager;
+      // Same pessimistic lock getNextNumber() takes on this row — without
+      // it, an admin editing an unrelated field (e.g. prefix/padding) here
+      // races a live getNextNumber() call: this method's stale in-memory
+      // currentNumber (read before that increment lands) gets written back
+      // over the DB's newer value via the plain-object save() below, moving
+      // the counter backwards and reissuing an already-handed-out number —
+      // a real duplicate customer/account/loan number.
+      const range = await manager.findOne(NumberRangeEntity, {
+        where: { id: rangeId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!range) {
+        throw new CodedNotFoundException('NUMBER_RANGES.NOT_FOUND', 'Sequence not found.', { id: rangeId });
+      }
 
-    const effectiveStart = dto.startNumber ?? range.startNumber;
-    const effectiveEnd = dto.endNumber ?? range.endNumber;
-    if (
-      (dto.startNumber !== undefined || dto.endNumber !== undefined) &&
-      effectiveStart > effectiveEnd
-    ) {
-      throw new CodedBadRequestException(
-        'NUMBER_RANGES.START_AFTER_END',
-        'Configuration Error: startNumber cannot be greater than endNumber.',
-      );
-    }
+      if (
+        dto.currentNumber !== undefined &&
+        dto.currentNumber < range.currentNumber
+      ) {
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.COUNTER_CANNOT_MOVE_BACKWARDS',
+          'Audit Conflict: Counter cannot move backwards.',
+        );
+      }
 
-    // Merge metadata safely to prevent overwriting other keys
-    const updatedMetadata = dto.metadata
-      ? { ...(range.metadata || {}), ...dto.metadata }
-      : range.metadata;
+      const effectiveStart = dto.startNumber ?? range.startNumber;
+      const effectiveEnd = dto.endNumber ?? range.endNumber;
+      if (
+        (dto.startNumber !== undefined || dto.endNumber !== undefined) &&
+        effectiveStart > effectiveEnd
+      ) {
+        throw new CodedBadRequestException(
+          'NUMBER_RANGES.START_AFTER_END',
+          'Configuration Error: startNumber cannot be greater than endNumber.',
+        );
+      }
 
-    // 🛡️ Field whitelist: UpdateNumberRangeDto deliberately never declares
-    // bankId/type/id at all (see its own doc comment), but `dto` must still
-    // never be spread wholesale onto the entity as defense in depth. Only
-    // these operational fields are ever safe to accept from a caller.
-    const {
-      prefix,
-      separator,
-      startNumber,
-      currentNumber,
-      endNumber,
-      padding,
-    } = dto;
-    const updated = this.nrRepo.merge(range, {
-      ...(prefix !== undefined && { prefix }),
-      ...(separator !== undefined && { separator }),
-      ...(startNumber !== undefined && { startNumber }),
-      ...(currentNumber !== undefined && { currentNumber }),
-      ...(endNumber !== undefined && { endNumber }),
-      ...(padding !== undefined && { padding }),
-      metadata: updatedMetadata,
-      updatedBy: user.id,
-      updatedAt: new Date(),
+      // Merge metadata safely to prevent overwriting other keys
+      const updatedMetadata = dto.metadata
+        ? { ...(range.metadata || {}), ...dto.metadata }
+        : range.metadata;
+
+      // 🛡️ Field whitelist: UpdateNumberRangeDto deliberately never declares
+      // bankId/type/id at all (see its own doc comment), but `dto` must still
+      // never be spread wholesale onto the entity as defense in depth. Only
+      // these operational fields are ever safe to accept from a caller.
+      const {
+        prefix,
+        separator,
+        startNumber,
+        currentNumber,
+        endNumber,
+        padding,
+      } = dto;
+      const updated = manager.merge(NumberRangeEntity, range, {
+        ...(prefix !== undefined && { prefix }),
+        ...(separator !== undefined && { separator }),
+        ...(startNumber !== undefined && { startNumber }),
+        ...(currentNumber !== undefined && { currentNumber }),
+        ...(endNumber !== undefined && { endNumber }),
+        ...(padding !== undefined && { padding }),
+        metadata: updatedMetadata,
+        updatedBy: user.id,
+        updatedAt: new Date(),
+      });
+
+      return {
+        success: true,
+        ...codedMessage('NUMBER_RANGES.UPDATED', 'Updated.'),
+        data: await manager.save(updated),
+      };
     });
-
-    return {
-      success: true,
-      ...codedMessage('NUMBER_RANGES.UPDATED', 'Updated.'),
-      data: await this.nrRepo.save(updated),
-    };
   }
 
   /**

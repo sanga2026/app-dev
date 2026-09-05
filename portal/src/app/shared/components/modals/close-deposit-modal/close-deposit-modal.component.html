@@ -1,0 +1,102 @@
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="sm" [dismissible]="!closing">
+  <!-- Pinned between the fixed header and the scrollable body — see
+       modal-shell's own comment on why this can't live in the default
+       (scrollable) content slot below. -->
+  <div *ngIf="visible && error" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ error }}</p>
+    <button type="button" (click)="error = null" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+
+  <ng-container *ngIf="visible">
+
+    <div class="flex items-center gap-3 mb-1">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white shrink-0">
+        <i class="pi pi-lock-open text-sm"></i>
+      </div>
+      <h3 class="modal-title">{{ 'CLOSE_DEPOSIT_MODAL.TITLE' | translate }}</h3>
+    </div>
+
+    <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
+      <i class="pi pi-spin pi-spinner"></i> {{ 'CLOSE_DEPOSIT_MODAL.LOADING' | translate }}
+    </div>
+
+    <!-- Result state — after a successful close -->
+    <ng-container *ngIf="!loading && result">
+      <div class="mt-4 rounded-xl p-4 text-center bg-emerald-50 dark:bg-emerald-900/20">
+        <i class="pi pi-check-circle text-2xl text-emerald-500"></i>
+        <p class="text-sm font-bold text-slate-800 dark:text-white mt-2">
+          {{ 'CLOSE_DEPOSIT_MODAL.CLOSED_MESSAGE' | translate }}
+        </p>
+        <p class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">
+          {{ formatCurrencyRounded(result.closure.payoutAmount) }}
+        </p>
+        <p class="text-[11px] text-slate-400 mt-1">
+          {{ (result.closure.isMatured ? 'CLOSE_DEPOSIT_MODAL.PAID_AT_MATURITY' : 'CLOSE_DEPOSIT_MODAL.PAID_PREMATURE') | translate }}
+        </p>
+      </div>
+      <app-button [label]="'CLOSE_DEPOSIT_MODAL.DONE' | translate" [fullWidth]="true" customClass="mt-5" (onClick)="close()"></app-button>
+    </ng-container>
+
+    <!-- Preview + confirm state -->
+    <ng-container *ngIf="!loading && !result && preview as p">
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 mb-4">
+        {{ 'CLOSE_DEPOSIT_MODAL.SUBTITLE' | translate }}
+      </p>
+
+      <!-- Matured/Premature status -->
+      <div class="rounded-xl p-3 flex items-center gap-2.5"
+           [class.bg-emerald-50]="p.isMatured" [class.dark:bg-emerald-900/20]="p.isMatured"
+           [class.bg-amber-50]="!p.isMatured" [class.dark:bg-amber-900/20]="!p.isMatured">
+        <i class="pi text-sm" [class.pi-verified]="p.isMatured" [class.text-emerald-500]="p.isMatured"
+           [class.pi-exclamation-triangle]="!p.isMatured" [class.text-amber-500]="!p.isMatured"></i>
+        <p class="text-xs font-semibold" [class.text-emerald-700]="p.isMatured" [class.dark:text-emerald-300]="p.isMatured"
+           [class.text-amber-700]="!p.isMatured" [class.dark:text-amber-300]="!p.isMatured">
+          {{ (p.isMatured ? 'CLOSE_DEPOSIT_MODAL.STATUS_MATURED' : 'CLOSE_DEPOSIT_MODAL.STATUS_PREMATURE') | translate: { days: p.daysHeld } }}
+        </p>
+      </div>
+
+      <!-- Payout hero -->
+      <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 mt-3 text-center">
+        <p class="field-label">{{ 'CLOSE_DEPOSIT_MODAL.FINAL_PAYOUT' | translate }}</p>
+        <p class="text-3xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ formatCurrencyRounded(p.payoutAmount) }}</p>
+        <p class="text-[11px] text-slate-400 mt-2">
+          {{ 'CLOSE_DEPOSIT_MODAL.PAYOUT_BREAKDOWN' | translate: { principal: (p.principal | number:'1.0-0'), interest: (p.accruedInterest | number:'1.2-2') } }}
+        </p>
+      </div>
+
+      <!-- Rate breakdown -->
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 text-center">
+          <p class="field-label">{{ 'CLOSE_DEPOSIT_MODAL.CONTRACTED_RATE' | translate }}</p>
+          <p class="text-sm font-bold text-slate-700 dark:text-slate-200 mt-0.5">{{ p.contractedRatePercent | number:'1.2-2' }}%</p>
+        </div>
+        <div class="rounded-xl p-3 text-center"
+             [class.bg-slate-50]="p.penaltyRatePercent === 0" [class.dark:bg-slate-800/60]="p.penaltyRatePercent === 0"
+             [class.bg-amber-50]="p.penaltyRatePercent > 0" [class.dark:bg-amber-900/10]="p.penaltyRatePercent > 0">
+          <p class="field-label">{{ 'CLOSE_DEPOSIT_MODAL.EFFECTIVE_RATE' | translate }}</p>
+          <p class="text-sm font-bold mt-0.5" [class.text-amber-600]="p.penaltyRatePercent > 0" [class.text-emerald-600]="p.penaltyRatePercent === 0">
+            {{ p.effectiveRatePercent | number:'1.2-2' }}%
+          </p>
+        </div>
+      </div>
+      <p *ngIf="p.penaltyRatePercent > 0" class="text-[11px] text-amber-600 dark:text-amber-400 mt-2 flex items-center gap-1.5">
+        <i class="pi pi-info-circle text-[10px]"></i>
+        {{ 'CLOSE_DEPOSIT_MODAL.PENALTY_NOTE' | translate: { penalty: p.penaltyRatePercent } }}
+      </p>
+
+      <p class="text-[11px] text-red-500 mt-3 flex items-center gap-1.5">
+        <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'CLOSE_DEPOSIT_MODAL.IRREVERSIBLE_WARNING' | translate }}
+      </p>
+
+      <div class="flex gap-3 mt-5">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="closing" (onClick)="close()"></app-button>
+        <app-button [label]="(closing ? 'CLOSE_DEPOSIT_MODAL.CLOSING' : 'CLOSE_DEPOSIT_MODAL.CONFIRM_CLOSE') | translate"
+                    variant="danger" [fullWidth]="true" [loading]="closing" [disabled]="closing" (onClick)="confirmClose()"></app-button>
+      </div>
+    </ng-container>
+
+  </ng-container>
+</app-modal-shell>

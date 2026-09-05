@@ -7,13 +7,14 @@ import {
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
 import { Subject, interval } from 'rxjs';
 import { takeUntil, finalize, debounceTime } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { AppValidators } from '../../../../../core/utils/app-validators.util';
+import { notFutureDateValidator, todayIsoDate } from '../../../../../core/utils/date-validators.util';
 import { DROPDOWN_OPTIONS } from '../../../../../shared/constants/dropdown-options.constant';
 import { ReferenceListService, DropdownOption } from '../../../../../core/services/reference-list.service';
 import { GeographyService } from '../../../../../shared/services/geography.service';
@@ -40,16 +41,17 @@ import { CustomFieldDefinition } from '../../../../../shared/models/custom-field
 import { AuditTrailComponent } from '../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { ChangeHistoryModalComponent } from '../../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 @Component({
   selector: 'app-customer-detail',
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, TranslateModule,
+    CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
     DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
-    ButtonComponent, ModalShellComponent,
+    ButtonComponent, ModalShellComponent, ChangeHistoryModalComponent,
   ],
   templateUrl: './customer-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Default,
@@ -100,6 +102,21 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public isSaving      = false;
   public isDeleting    = false;
   public isEditing     = false;
+  public showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  public get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['firstName', 'lastName', 'phoneNumber', 'email', 'addressLine1', 'addressLine2', 'city', 'state', 'customerCategory', 'isActive', 'isBlacklisted', 'isLocked', 'kycStatus', 'kycRejectionReason'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'CUSTOMER_DETAIL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
   public showDeleteModal = false;
   public activeTab     = 'profile';
 
@@ -113,6 +130,9 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   // ── Static dropdowns ──────────────────────────────────────────────────────
   public titles          = DROPDOWN_OPTIONS.TITLES;
   public countryCodes    = DROPDOWN_OPTIONS.COUNTRY_CODES;
+  // Bound to the Date of Birth input's [max] — see the onboarding modal's
+  // identical field for why.
+  public readonly maxDob = todayIsoDate();
   // Platform-managed (Reference Data > GENDER/MARITAL_STATUS/CUSTOMER_CATEGORY).
   public genders: DropdownOption[] = [];
   public maritalStatuses: DropdownOption[] = [];
@@ -252,10 +272,10 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     this.editForm = this.fb.group({
       title:            ['', Validators.required],
       firstName:        ['', [Validators.required, Validators.pattern(AppValidators.FIRST_NAME_REGEX), Validators.maxLength(100)]],
-      middleName:       ['', Validators.maxLength(100)],
+      middleName:       ['', [Validators.pattern(AppValidators.MIDDLE_NAME_REGEX), Validators.maxLength(100)]],
       lastName:         ['', [Validators.required, Validators.pattern(AppValidators.LAST_NAME_REGEX), Validators.maxLength(100)]],
       guardianName:     ['', Validators.maxLength(150)],
-      dateOfBirth:      ['', Validators.required],
+      dateOfBirth:      ['', [Validators.required, notFutureDateValidator()]],
       gender:           ['', Validators.required],
       maritalStatus:    ['', Validators.required],
       marriageDate:     [''],
@@ -269,8 +289,14 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
       countryCode:      ['', Validators.required],
       stateId:          [{ value: '', disabled: true }, Validators.required],
       townId:           [{ value: '', disabled: true }, Validators.required],
-      villageId:        [{ value: '', disabled: true }, Validators.required],
+      // Optional — see the onboarding modal's identical field for why.
+      villageId:        [{ value: '', disabled: true }],
       pinCode:          ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
+      // Only actually editable in the template while KYC is still PENDING —
+      // see CustomerEntity.autoCreateSavingsAccount/autoCreateShareAccount's
+      // own doc comment for why it's inert once KYC has already been acted on.
+      autoCreateSavingsAccount: [true],
+      autoCreateShareAccount:   [true],
     });
   }
 
@@ -373,6 +399,8 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
       addressLine2:     this.customer.addressLine2 || '',
       countryCode,
       pinCode:          this.customer.pinCode   || '',
+      autoCreateSavingsAccount: this.customer.autoCreateSavingsAccount ?? true,
+      autoCreateShareAccount:   this.customer.autoCreateShareAccount ?? true,
     }, { emitEvent: false });
 
     // Cascade load: country → states → towns → villages
@@ -505,6 +533,12 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
       city:             selectedTown?.name    || this.customer?.city    || '',
       village:          selectedVillage?.name || this.customer?.village || null,
       pinCode:          val.pinCode.trim(),
+      // Only actually changeable while KYC is still PENDING (the edit-form
+      // toggles are hidden otherwise) — harmless no-op to send unchanged
+      // once KYC has already been acted on, since the one-time trigger has
+      // already fired either way.
+      autoCreateSavingsAccount: !!val.autoCreateSavingsAccount,
+      autoCreateShareAccount:   !!val.autoCreateShareAccount,
     };
 
     this.http.patch(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}`, payload)
@@ -567,6 +601,57 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
           this.cdr.detectChanges();
         },
         error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('CUSTOMER_DETAIL.TOASTS.OPERATION_FAILED') }),
+      });
+  }
+
+  // ── Resubmit KYC ──────────────────────────────────────────────────────────
+
+  /**
+   * A rejection used to be a dead end: the profile stayed editable, so staff
+   * could fix whatever the approver objected to, but there was no way to put
+   * the corrected record back in front of them — the only workaround was a
+   * duplicate CIF. This is the route back to PENDING.
+   */
+  public showResubmitModal = false;
+  public isResubmitting = false;
+  public resubmitNote = '';
+  /** Held so the modal can still show WHAT was rejected after the server has
+   *  cleared the reason off the record (it no longer applies once the record
+   *  is pending again). */
+  public resubmitPriorReason = '';
+
+  public openResubmitModal() {
+    if (this.isResubmitting) return;
+    this.resubmitNote = '';
+    this.resubmitPriorReason = this.customer?.kycRejectionReason || '';
+    this.showResubmitModal = true;
+  }
+
+  public confirmResubmitKyc() {
+    if (!this.customer || this.isResubmitting) return;
+    this.isResubmitting = true;
+    const note = this.resubmitNote.trim();
+    this.http.patch<any>(`/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}/resubmit-kyc`,
+                         note ? { note } : {})
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isResubmitting = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          this.showResubmitModal = false;
+          this.msg.add({
+            severity: 'success',
+            summary: this.translate.instant('CUSTOMER_DETAIL.RESUBMIT_KYC.TOAST_TITLE'),
+            // The server decides between "back in the queue" and "auto-verified,
+            // nobody configured to review it" — surface whichever actually
+            // happened rather than always promising a review.
+            detail: res?.message || this.translate.instant('CUSTOMER_DETAIL.RESUBMIT_KYC.TOAST_DETAIL'),
+          });
+          this.fetchCustomerDetails();
+        },
+        error: (err) => this.msg.add({
+          severity: 'error',
+          summary: this.translate.instant('COMMON.ERROR'),
+          detail: err?.error?.message || this.translate.instant('CUSTOMER_DETAIL.TOASTS.OPERATION_FAILED'),
+        }),
       });
   }
 

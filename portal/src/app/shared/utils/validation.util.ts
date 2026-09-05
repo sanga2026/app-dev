@@ -50,6 +50,9 @@ export function getFieldErrorMessage(
   if (errors['email']) {
     return translate.instant('VALIDATION.INVALID_EMAIL');
   }
+  if (errors['futureDate']) {
+    return translate.instant('VALIDATION.FIELD_FUTURE_DATE', { field: fieldLabel });
+  }
   // Generic fallback for `pattern` and any other/custom validator — a field
   // with a more specific requirement than "wrong format" should override
   // this with its own dedicated message rather than relying on it.

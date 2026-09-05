@@ -54,8 +54,11 @@
         <td class="py-3 text-sm text-slate-600 dark:text-slate-300">
           <div class="flex items-center gap-1.5"><span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ product.interestRate }}%</span> {{ 'BANK_DETAIL.PRODUCTS.METRICS.PA' | translate }}</div>
           <div class="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">{{ 'BANK_DETAIL.PRODUCTS.METRICS.MIN_LOAN_AMOUNT' | translate }}: <span class="font-mono">₹{{ product.minLoanAmount | number }}</span></div>
+          <div *ngIf="product.maxLoanAmount" class="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">{{ 'BANK_DETAIL.PRODUCTS.METRICS.MAX_LOAN_AMOUNT' | translate }}: <span class="font-mono">₹{{ product.maxLoanAmount | number }}</span></div>
         </td>
-        <td class="py-3 font-mono text-sm text-slate-900 dark:text-slate-300">{{ product.maxTenureMonths }} {{ 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS' | translate }}</td>
+        <td class="py-3 font-mono text-sm text-slate-900 dark:text-slate-300">
+          <span *ngIf="product.minTenureMonths">{{ product.minTenureMonths }}&ndash;</span>{{ product.maxTenureMonths }} {{ 'BANK_DETAIL.PRODUCTS.METRICS.MONTHS' | translate }}
+        </td>
         <td class="py-3">
           <div class="flex items-center gap-2.5">
             
@@ -106,6 +109,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="(pendingStatusToggle?.isActive ? 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.DISABLE_TITLE' : 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.ENABLE_TITLE') | translate"
   [confirmText]="(pendingStatusToggle?.isActive ? 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.DISABLE_CONFIRM' : 'BANK_DETAIL.PRODUCTS.STATUS_MODAL.ENABLE_CONFIRM') | translate"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'BANK_DETAIL.PRODUCTS.STATUS_MODAL.PROCESSING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

@@ -2,7 +2,7 @@
               appendTo="body" position="center"
               [style]="{width: '90vw', maxWidth: '1000px'}" [dismissableMask]="true" [draggable]="false"
               [header]="title">
-      <div *ngIf="visible" class="space-y-4">
+      <div *ngIf="visible" class="space-y-4 p-5">
         <div class="flex items-center gap-1.5 flex-wrap">
           <span class="field-label mr-1">Period</span>
           <button *ngFor="let p of PERIODS" type="button" (click)="setPeriod(p)"

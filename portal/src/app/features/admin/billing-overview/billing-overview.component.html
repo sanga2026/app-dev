@@ -84,9 +84,9 @@
       <div *ngFor="let _ of [1,2,3,4,5]" class="h-10 bg-slate-50 dark:bg-slate-800 rounded-lg animate-pulse"></div>
     </div>
 
-    <div *ngIf="!isLoading && banks.length === 0" class="text-center text-slate-400 text-sm py-12">
-      <i class="pi pi-building text-2xl mb-2 block text-slate-300"></i>
-      {{ 'BILLING_OVERVIEW.EMPTY' | translate }}
+    <div *ngIf="!isLoading && banks.length === 0" class="p-12 text-center">
+      <i class="pi pi-building text-3xl text-slate-300 block mb-3"></i>
+      <p class="font-semibold text-slate-500">{{ 'BILLING_OVERVIEW.EMPTY' | translate }}</p>
     </div>
 
     <div *ngIf="!isLoading && banks.length > 0" class="overflow-x-auto">

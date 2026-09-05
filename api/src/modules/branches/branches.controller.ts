@@ -169,6 +169,20 @@ export class BranchesController {
     );
   }
 
+  @Get(':branchId/change-log')
+  @RequirePermissions('branches', 'read')
+  @ApiOperation({ summary: "This branch's own field-level edit/status-change history" })
+  async getChangeLog(
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const { data, total } = await this.branchService.getChangeLog(branchId, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
+  }
+
   @Delete(':branchId')
   @RequirePermissions('branches', 'delete')
   @ApiOperation({ summary: 'Permanently delete a branch' })
@@ -207,6 +221,42 @@ export class BranchesController {
       isManager: isManager === 'true' ? true : undefined,
       isActive,
     });
+  }
+
+  @Get(':branchId/primary-manager')
+  @RequirePermissions('branches', 'viewManager')
+  @ApiOperation({ summary: "Identity-only lookup of this branch's original manager — see BranchesService.getPrimaryManager()'s own doc comment for why this bypasses the usual support-access-grant requirement" })
+  async getPrimaryManager(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'the primary manager for this branch');
+    return await this.branchService.getPrimaryManager(bankId, branchId);
+  }
+
+  @Post(':branchId/primary-manager/resend-welcome')
+  @RequirePermissions('branches', 'viewManager')
+  @ApiOperation({ summary: "Resend this branch's original manager their welcome/setup email" })
+  async resendPrimaryManagerWelcome(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'the primary manager for this branch');
+    return await this.branchService.resendPrimaryManagerWelcome(bankId, branchId, user);
+  }
+
+  @Post(':branchId/primary-manager/reset-password')
+  @RequirePermissions('branches', 'viewManager')
+  @ApiOperation({ summary: "Reset this branch's original manager's password (companion to resend-welcome, for a manager who completed setup but is now locked out)" })
+  async resetPrimaryManagerPassword(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'the primary manager for this branch');
+    return await this.branchService.resetPrimaryManagerPassword(bankId, branchId, user);
   }
 
   @Post(':branchId/staff')

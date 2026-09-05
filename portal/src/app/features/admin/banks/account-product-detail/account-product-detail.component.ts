@@ -17,7 +17,7 @@ import { HasPermissionDirective } from '../../../../shared/directives/has-permis
 import { StatusBadgeComponent } from '../../../../shared/components/ui/status-badge/status-badge.component';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { MultiTrendChartComponent, TrendSeries } from '../../../../shared/components/charts/multi-trend-chart/multi-trend-chart.component';
-import { getLoanTenureUnit, LoanTenureUnit, formatEnumLabel } from '../../../../shared/utils/format.util';
+import { getLoanTenureUnit, LoanTenureUnit, formatEnumLabel, formatCurrencyRounded, frequencyLabel } from '../../../../shared/utils/format.util';
 import { RecordLockService } from '../../../../shared/services/record-lock.service';
 import { CurrenciesService } from '../../../../shared/services/currencies.service';
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
@@ -28,11 +28,12 @@ import {
   ACCOUNT_SUBTYPE_MAP as SUBTYPE_MAP,
   LOAN_TYPE_VALUES as LOAN_TYPES,
   DEPOSIT_WITH_TENURE_VALUES as DEPOSIT_WITH_TENURE,
+  INTEREST_BEARING_ACCOUNT_TYPES,
 } from '../../../../shared/constants/account-type-options.constant';
 import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/ui/modal-shell/modal-shell.component';
-import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
+import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 @Component({
   selector: 'app-account-product-detail',
@@ -42,7 +43,7 @@ import { CopyButtonComponent } from '../../../../shared/components/ui/copy-butto
     HasPermissionDirective, TooltipModule,
     DecimalPipe, TitleCasePipe, BackButtonComponent,
     MultiTrendChartComponent, SearchSelectComponent, AuditTrailComponent,
-    ButtonComponent, ModalShellComponent, CopyButtonComponent,
+    ButtonComponent, ModalShellComponent, ChangeHistoryModalComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-product-detail.component.html',
@@ -75,11 +76,38 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   // UI either way; only which endpoints it talks to and where Back goes differ.
   get isGlobalMode(): boolean { return !this.bankId; }
 
-  /** Viewing a platform-level template (bankId null) through a bank's own tab —
-   * findOneForBank() lets that read succeed (it's a reusable template this bank
-   * is actually using), but only a Platform Admin may edit/delete/toggle it. */
+  /** Viewing a platform-level template (bankId null) as a non-platform
+   * (bank-scoped) user — the backend lets that READ succeed either way
+   * (findOneForBank() for a bank's own tab, findAllGlobal() for the global
+   * page, which deliberately includes platform templates so a bank can see
+   * what it's using), but only a Platform Admin may ever edit/delete/toggle
+   * one — AccountProductsService.findOneGlobal()'s own PLATFORM_TEMPLATE_
+   * MODIFY_DENIED check is the real, authoritative enforcement of that.
+   *
+   * Previously gated on `!isGlobalMode` (route-based) instead of who's
+   * actually viewing — a Bank Administrator reaching the SAME platform
+   * template via the global `/account-products/:id` page (their role's
+   * `account-products:read`/`update` grants let them navigate there and
+   * findAllGlobal() lists platform templates alongside their own bank's)
+   * saw live Edit/Activate buttons with no ownership awareness at all,
+   * only discovering the block after submitting and getting a 403 toast.
+   * Keying this off the VIEWING USER's own bankId instead — null only for
+   * genuine platform staff — makes the read-only badge and hidden actions
+   * appear consistently regardless of which route got them here. */
   get isPlatformTemplateViewedFromBank(): boolean {
-    return !this.isGlobalMode && !!this.product && !this.product.bankId;
+    return !!this.product && !this.product.bankId && !!this.authService.getUserProfile()?.bankId;
+  }
+
+  /** Whether the VIEWING user is genuine platform staff (bankId null) —
+   * same "key off who's actually looking, not the route" fix as
+   * isPlatformTemplateViewedFromBank above, applied to the header's bank-
+   * name badge. A Bank Administrator reaching their own product via the
+   * global `/account-products/:id` route (isGlobalMode) already knows which
+   * bank they're in — showing their own bank's name back at them was pure
+   * noise. Only a real platform user, who could be looking at any bank's
+   * product, benefits from that label. */
+  get isPlatformViewer(): boolean {
+    return !this.authService.getUserProfile()?.bankId;
   }
 
   private productUrl(suffix = ''): string {
@@ -94,7 +122,42 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
 
   showDeleteConfirm = false;
   showStatusConfirm = false;
+  showChangeHistory = false;
   isEditing = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = [
+      'productName', 'description', 'accountSubtype', 'currency',
+      'minimumOpeningAmount', 'minimumBalance', 'maximumBalance', 'penaltyChargeType', 'penaltyChargeValue',
+      'interestRate', 'interestRateType', 'interestCalculationMethod', 'interestPayoutFreq', 'compoundingFreq',
+      'accrualTimingMode', 'seniorCitizenExtraRate', 'minTenureMonths', 'maxTenureMonths', 'defaultTenureMonths',
+      'autoRenewalEnabled', 'autoRenewalRateAdjustmentPercent', 'prematureClosurePenaltyRate',
+      'minLoanAmount', 'maxLoanAmount', 'foreclosureChargePercent', 'penalInterestRate',
+      'processingFeeType', 'processingFeeValue', 'shareCreditType', 'shareCreditValue',
+      'dailyWithdrawalLimit', 'atmDailyLimit', 'onlineTxnDailyLimit', 'overdraftLimit',
+      'seniorCitizenOnly', 'nriOnly', 'isActive',
+    ];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'ACCOUNT_PRODUCT_DETAIL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      // ngx-translate returns the key itself when missing — only keep it when
+      // a real translation exists, so an unlisted field falls through to the
+      // shared modal's own humanized-camelCase fallback instead of showing
+      // this raw dotted key string.
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
+  // Surfaced inline (pinned above the scrollable modal body via
+  // modal-shell's error slot) alongside the existing toast — a toast alone
+  // can auto-dismiss or go unnoticed before the user reads it, leaving the
+  // modal just silently still open with no visible explanation.
+  statusError: string | null = null;
+  deleteError: string | null = null;
 
   // Currencies from API
   currencies: any[] = [];
@@ -141,6 +204,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     penaltyChargeValue:      [0],
     interestRate:            [null],
     interestRateType:        ['FIXED'],
+    interestCalculationMethod: ['SIMPLE'],
     interestPayoutFreq:      ['YEARLY'],
     compoundingFreq:         [''],
     accrualTimingMode:       ['CALENDAR_BOUNDARY'],
@@ -150,6 +214,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     defaultTenureMonths:     [null],
     autoRenewalEnabled:               [false],
     autoRenewalRateAdjustmentPercent: [0],
+    prematureClosurePenaltyRate:      [null],
     minLoanAmount:           [null],
     maxLoanAmount:           [null],
     foreclosureChargePercent:[null],
@@ -158,6 +223,8 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     processingFeeValue:      [null],
     shareCreditType:         [''],
     shareCreditValue:        [null],
+    targetSavingsProductId:  [null],
+    targetShareProductId:    [null],
     dailyWithdrawalLimit:    [25000],
     atmDailyLimit:           [10000],
     onlineTxnDailyLimit:     [200000],
@@ -181,6 +248,10 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
 
     this.loadCurrencies();
     this.loadProduct();
+    // Bank-scoped route already knows its bankId — global mode ("Bank
+    // Products" page, no bankId segment) only learns the owning bank once
+    // loadProduct() resolves, see that method's own call to this.
+    if (this.bankId) this.loadOtherProducts(this.bankId);
 
     // Reactive simulation
     this.form.valueChanges.pipe(debounceTime(200), takeUntil(this.destroy$))
@@ -190,6 +261,24 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     // shared debounce before it actually calls the API.
     this.simRequest$.pipe(debounceTime(250), takeUntil(this.destroy$))
       .subscribe(() => this.runSimulation());
+    // Switching a deposit product between SIMPLE/COMPOUND hides exactly one
+    // of Payout/Compounding Frequency (see hideCompoundingFreqField/
+    // hidePayoutFreqField) — see the wizard's identical subscription for the
+    // full rationale (clears the hidden field, updates required-ness).
+    this.form.get('interestCalculationMethod')?.valueChanges.pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.updateInterestMethodFieldState());
+
+    // A Share Account Credit configured with no Share product to credit it
+    // into is a silent no-op at disbursement (maker-checker.service.ts only
+    // credits a Share account when targetShareProductId is actually set) —
+    // required the moment either half of Share Account Credit (type or
+    // amount) is set; blank/empty (no share credit configured) stays
+    // genuinely optional. Mirrors the identical check in the creation
+    // wizard (bank-account-products.component.ts's own updateTargetShareValidator()).
+    this.form.get('shareCreditType')?.valueChanges.pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.updateTargetShareValidator());
+    this.form.get('shareCreditValue')?.valueChanges.pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.updateTargetShareValidator());
 
     // Keep the edit lock alive while the form stays open.
     interval(180_000).pipe(takeUntil(this.destroy$)).subscribe(() => {
@@ -207,6 +296,35 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     }
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  private updateTargetShareValidator() {
+    const hasShareCredit = !!this.form.get('shareCreditType')?.value || this.form.get('shareCreditValue')?.value != null;
+    const ctrl = this.form.get('targetShareProductId');
+    ctrl?.setValidators(hasShareCredit ? [Validators.required] : []);
+    ctrl?.updateValueAndValidity({ emitEvent: false });
+  }
+
+  /** See the wizard's identical method (bank-account-products.component.ts)
+   * for the full rationale — mirrors it exactly for this page's edit form. */
+  private updateInterestMethodFieldState() {
+    if (this.hideCompoundingFreqField) {
+      this.form.get('compoundingFreq')?.setValue('', { emitEvent: false });
+    }
+    if (this.hidePayoutFreqField) {
+      this.form.get('interestPayoutFreq')?.setValue(null, { emitEvent: false });
+    } else if (this.isInterestBearingDeposit && !this.form.get('interestPayoutFreq')?.value) {
+      // Restore the default once Payout Frequency is relevant again — see
+      // the wizard's identical branch for the full rationale (toggling to
+      // COMPOUND and back to SIMPLE otherwise left this permanently null).
+      // Gated on isInterestBearingDeposit so this never touches the field
+      // for a LOAN/CURRENT/SHARE product, where it's genuinely irrelevant.
+      this.form.get('interestPayoutFreq')?.setValue('YEARLY', { emitEvent: false });
+    }
+    const compoundingCtrl = this.form.get('compoundingFreq');
+    const requireCompoundingFreq = this.isInterestBearingDeposit && !this.isSimpleInterestMethod;
+    compoundingCtrl?.setValidators(requireCompoundingFreq ? [Validators.required] : []);
+    compoundingCtrl?.updateValueAndValidity({ emitEvent: false });
   }
 
   loadProduct() {
@@ -227,6 +345,14 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
           const rateCtrl = this.form.get('interestRate');
           rateCtrl?.setValidators(this.isLoanType ? [Validators.required, Validators.min(0.01)] : []);
           rateCtrl?.updateValueAndValidity({ emitEvent: false });
+          const targetSavingsCtrl = this.form.get('targetSavingsProductId');
+          targetSavingsCtrl?.setValidators(this.isLoanType ? [Validators.required] : []);
+          targetSavingsCtrl?.updateValueAndValidity({ emitEvent: false });
+          this.updateTargetShareValidator();
+          // Global mode only learns the owning bank here — a platform
+          // template (bankId null) has no "this bank's own products" scope
+          // to pick from at all, so the picker just stays empty for it.
+          if (this.isGlobalMode && this.product.bankId) this.loadOtherProducts(this.product.bankId);
           this.simAmount  = this.product.minimumOpeningAmount || 100000;
           this.simTenure  = this.product.defaultTenureMonths || 12;
           this.isEditing  = false;
@@ -262,22 +388,56 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     return this.currencies.map((c) => ({ value: c.code, label: `${c.code} — ${this.resolveCurrencyLabel(c)}`, sublabel: c.symbol }));
   }
 
+  /** This bank's own active account-products, for the target-Savings/Share
+   * pickers below — this page only ever loads the SINGLE product being
+   * viewed (unlike the create wizard, which already has a full list), so a
+   * dedicated fetch is needed. Bank-scoped mode fetches immediately
+   * (bankId is already known from the route); global mode waits for
+   * loadProduct() to resolve the owning bank first. */
+  otherProducts = signal<any[]>([]);
+  loadOtherProducts(bankId: string) {
+    this.http.get<any>(`/banks/${bankId}/account-products?activeOnly=true`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (r) => { this.otherProducts.set(r.data ?? r ?? []); this.cdr.detectChanges(); },
+        error: () => { this.otherProducts.set([]); this.cdr.detectChanges(); },
+      });
+  }
+
+  /** Matches BanksService.getDeployChecklist()'s own SAVINGS definition
+   * exactly (accountType === 'SAVINGS' strictly, not SAVINGS_BASIC) —
+   * excludes this product itself (a product can't target its own account). */
+  get savingsProductOptions(): SearchSelectOption[] {
+    return this.otherProducts()
+      .filter((p: any) => p.accountType === 'SAVINGS' && p.isActive && p.id !== this.productId)
+      .map((p: any) => ({ value: p.id, label: p.productName, sublabel: p.productCode }));
+  }
+  get shareProductOptions(): SearchSelectOption[] {
+    return this.otherProducts()
+      .filter((p: any) => p.accountType === 'SHARE' && p.isActive && p.id !== this.productId)
+      .map((p: any) => ({ value: p.id, label: p.productName, sublabel: p.productCode }));
+  }
+
   // ── Fixed-enum options for this form's remaining app-search-select fields ──
   get penaltyChargeTypeOptions(): SearchSelectOption[] {
     return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS', ['NONE', 'FLAT', 'PERCENTAGE'],
       (v) => (v === 'NONE' ? 'NONE_OPTION' : `PENALTY_TYPE.${v}`));
   }
   get interestRateTypeOptions(): SearchSelectOption[] {
-    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS', ['FIXED', 'FLOATING']);
+    // FLOATING (MCLR-linked) removed — not a real product cooperative banks
+    // offer; FIXED is the only rate type this app supports going forward.
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.RATE_TYPE_OPTIONS', ['FIXED']);
+  }
+  get interestCalculationMethodOptions(): SearchSelectOption[] {
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.INTEREST_METHOD_OPTIONS', ['SIMPLE', 'COMPOUND']);
   }
   get interestPayoutFreqOptions(): SearchSelectOption[] {
     return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'AT_MATURITY']);
   }
+  // No blank placeholder — see the wizard's identical getter for why
+  // (this field is now either hidden or mandatory, never optionally blank).
   get compoundingFreqOptions(): SearchSelectOption[] {
-    return [
-      { value: '', label: this.translate.instant('ACCOUNT_PRODUCT_FIELDS.SELECT_DASH_OPTION') },
-      ...enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']),
-    ];
+    return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.FREQ_OPTIONS', ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']);
   }
   get accrualTimingModeOptions(): SearchSelectOption[] {
     return enumSelectOptions(this.translate, 'ACCOUNT_PRODUCT_FIELDS.POSTING_TIMING_OPTIONS', ['ROLLING_24H', 'CALENDAR_BOUNDARY'],
@@ -293,6 +453,13 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   /** "PERSONAL_LOAN" -> "Personal Loan" / "DEPOSIT" -> "Deposit" — business-
    * readable header labels instead of the raw stored enum values. */
   readonly formatEnumLabel = formatEnumLabel;
+  readonly formatCurrencyRounded = formatCurrencyRounded;
+  // Translated frequency name ("Half-Yearly", not the raw "HALF_YEARLY"
+  // business key) — bound instance method since frequencyLabel() itself
+  // needs `this.translate`.
+  freqLabel(value: string | null | undefined): string {
+    return frequencyLabel(value, this.translate);
+  }
 
   get isLoanType(): boolean {
     return LOAN_TYPES.includes(this.product?.accountType ?? '');
@@ -300,6 +467,29 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
 
   get isDepositWithTenure(): boolean {
     return DEPOSIT_WITH_TENURE.includes(this.product?.accountType ?? '');
+  }
+
+  // Simple vs Compound is a well-defined choice for FD/RD, Loan, AND any
+  // transactional interest-bearing deposit (Savings/Basic/NRE/NRO) — see the
+  // wizard's own identical getter for the full rationale.
+  get isInterestBearingDeposit(): boolean {
+    return INTEREST_BEARING_ACCOUNT_TYPES.includes(this.product?.accountType ?? '');
+  }
+  get isInterestMethodApplicable(): boolean {
+    return this.isInterestBearingDeposit || this.isLoanType;
+  }
+  get isSimpleInterestMethod(): boolean {
+    return this.form.get('interestCalculationMethod')?.value === 'SIMPLE';
+  }
+  get hideCompoundingFreqField(): boolean {
+    return this.isInterestBearingDeposit && this.isSimpleInterestMethod;
+  }
+  // Mirror of hideCompoundingFreqField — see the wizard's identical getter
+  // for the full rationale (once COMPOUND, Payout Frequency is a redundant
+  // second answer to the same question computeDepositAccrual() only asks
+  // once).
+  get hidePayoutFreqField(): boolean {
+    return this.isInterestBearingDeposit && !this.isSimpleInterestMethod;
   }
 
   // Overdraft/sanction limit is meaningful ONLY for a Current account's
@@ -380,6 +570,11 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     // Same sentinel — Compounding Frequency can be genuinely unset (see the
     // wizard's identical comment); '' must become null or @IsEnum rejects it.
     if (!val.compoundingFreq) { val.compoundingFreq = null; }
+    // Defense-in-depth mirror of hideCompoundingFreqField/hidePayoutFreqField
+    // — a deposit only ever persists ONE of the two frequencies, matching
+    // whichever one Interest Calculation actually made visible.
+    if (this.isInterestBearingDeposit && val.interestCalculationMethod === 'SIMPLE') { val.compoundingFreq = null; }
+    if (this.isInterestBearingDeposit && val.interestCalculationMethod === 'COMPOUND') { val.interestPayoutFreq = null; }
     this.http.patch(this.productUrl(), val)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
       .subscribe({
@@ -429,6 +624,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
 
   deleteProduct() {
     this.deleting.set(true);
+    this.deleteError = null;
     this.http.delete(this.productUrl())
       .pipe(takeUntil(this.destroy$), finalize(() => { this.deleting.set(false); this.cdr.detectChanges(); }))
       .subscribe({
@@ -439,7 +635,9 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: m || this.translate.instant('ACCOUNT_PRODUCT_DETAIL.TOASTS.DELETE_FAILED') });
+          const errorText = m || this.translate.instant('ACCOUNT_PRODUCT_DETAIL.TOASTS.DELETE_FAILED');
+          this.deleteError = errorText;
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: errorText });
         },
       });
   }
@@ -447,6 +645,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   toggleProductStatus() {
     const newStatus = !this.product.isActive;
     this.saving.set(true);
+    this.statusError = null;
     this.http.patch(this.productUrl('/status'), { isActive: newStatus })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
       .subscribe({
@@ -458,7 +657,9 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: m || this.translate.instant('ACCOUNT_PRODUCT_DETAIL.TOASTS.STATUS_UPDATE_FAILED') });
+          const errorText = m || this.translate.instant('ACCOUNT_PRODUCT_DETAIL.TOASTS.STATUS_UPDATE_FAILED');
+          this.statusError = errorText;
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: errorText });
         },
       });
   }
@@ -467,6 +668,19 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     this.showSimPanel = !this.showSimPanel;
     if (this.showSimPanel) { this.seedSimInputs(); this.computeSimulation(); }
     this.cdr.detectChanges();
+    // See the wizard's identical nudge (bank-account-products.component.ts's
+    // toggleSimPanel()) for the full rationale — the "no rate" empty-state
+    // card can get stuck painted light-mode on its first-ever mount even
+    // though `.dark` is present and its own computed style is correct.
+    if (this.showSimPanel && !this.form.get('interestRate')?.value) {
+      const rateCtrl = this.form.get('interestRate');
+      setTimeout(() => {
+        rateCtrl?.setValue(1 as any, { emitEvent: false });
+        this.cdr.detectChanges();
+        rateCtrl?.setValue(null, { emitEvent: false });
+        this.cdr.detectChanges();
+      }, 50);
+    }
   }
 
   // ── Simulation (same formulas as bank-account-products) ────────────────
@@ -483,6 +697,13 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     const mn  = parseInt(String(this.form.get('minTenureMonths')?.value ?? '')) || 0;
     const mx  = parseInt(String(this.form.get('maxTenureMonths')?.value ?? '')) || 0;
     this.simTenure = def > 0 ? def : (mn && mx ? Math.round((mn + mx) / 2) : (mx || mn || 12));
+    // "At full term" — no free-form closure-day input anymore (this
+    // illustration only ever shows the product's own already-configured
+    // terms, never a hypothetical), so the payoff/closure preview defaults
+    // to the full configured tenure converted to days (nominal 30-day
+    // month, matching PERIOD_DAYS.MONTHLY in deposit-interest.util.ts /
+    // loan-interest.util.ts on the backend) rather than an arbitrary 30.
+    this.simClosureDays = this.simTenure > 0 ? this.simTenure * 30 : 30;
   }
 
   /** Public trigger — see bank-account-products.component.ts's identical
@@ -506,6 +727,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
     if (!r || !P) { this.simResults = null; this.cdr.detectChanges(); return; }
 
     const accrualTimingMode = this.form.get('accrualTimingMode')?.value || 'ROLLING_24H';
+    const interestCalculationMethod = this.form.get('interestCalculationMethod')?.value || 'SIMPLE';
 
     if (this.isLoanType) {
       const compFreq = this.form.get('compoundingFreq')?.value || 'MONTHLY';
@@ -533,6 +755,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
         processingFeeValue: procFeeValue,
         shareCreditType: shareType,
         shareCreditValue: shareValue,
+        interestCalculationMethod,
       }).pipe(takeUntil(this.destroy$), finalize(() => { this.simLoading = false; this.cdr.detectChanges(); }))
         .subscribe({
           next: (res) => {
@@ -567,6 +790,7 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
       accrualTimingMode,
       tenureMonths: N,
       seniorCitizenExtraRatePercent: seniorEx || undefined,
+      interestCalculationMethod,
     }).pipe(takeUntil(this.destroy$), finalize(() => { this.simLoading = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (res) => {
@@ -607,6 +831,36 @@ export class AccountProductDetailComponent implements OnInit, OnDestroy {
   depositHeroInterest(): number {
     if (!this.simResults) return 0;
     return this.simResults.compFreqChosen ? this.simResults.totalInterest : this.simResults.simpleInterestAmount;
+  }
+  // Same day-count convention as the wizard's identical method — calendar-date
+  // difference, not raw milliseconds, matching the backend's Simple Interest/
+  // Effective Annual Rate math.
+  depositTenureDays(): number | null {
+    if (!this.simResults?.maturityDate || !this.simResults?.openedAt) return null;
+    const opened = new Date(this.simResults.openedAt);
+    const matures = new Date(this.simResults.maturityDate);
+    const openedDateOnly = new Date(opened.getFullYear(), opened.getMonth(), opened.getDate());
+    const maturesDateOnly = new Date(matures.getFullYear(), matures.getMonth(), matures.getDate());
+    return Math.round((maturesDateOnly.getTime() - openedDateOnly.getTime()) / 86400000);
+  }
+  // See the wizard's identical method for the full rationale — client-side
+  // mirror of computePrematureClosureInterest() (deposit-interest.util.ts).
+  depositClosurePreview(): {
+    effectiveRate: number; penaltyRate: number; contractedRate: number;
+    interest: number; payout: number; isMatured: boolean; daysHeld: number;
+  } | null {
+    if (!this.simResults || this.isLoanType || !this.isDepositWithTenure) return null;
+    const contractedRate = parseFloat(String(this.form.get('interestRate')?.value ?? '')) || 0;
+    const configuredPenalty = parseFloat(String(this.form.get('prematureClosurePenaltyRate')?.value ?? '')) || 0;
+    const daysHeld = this.simClosureDays || 30;
+    const tenureDays = this.depositTenureDays();
+    const isMatured = tenureDays != null && daysHeld >= tenureDays;
+    const penaltyRate = isMatured ? 0 : configuredPenalty;
+    const effectiveRate = Math.max(0, contractedRate - penaltyRate);
+    const principal = this.simAmount || 0;
+    const interest = Number((principal * (effectiveRate / 100) * (daysHeld / 365)).toFixed(2));
+    const payout = Number((principal + interest).toFixed(2));
+    return { effectiveRate, penaltyRate, contractedRate, interest, payout, isMatured, daysHeld };
   }
   depositGrowthChartCategories(): string[] {
     if (this.simResults && !this.simResults.compFreqChosen) return ['Opening', 'Maturity'];

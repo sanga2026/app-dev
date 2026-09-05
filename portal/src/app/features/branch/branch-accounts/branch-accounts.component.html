@@ -7,7 +7,7 @@
     </div>
     <ng-container *appHasPermission="['accounting', 'create']">
       <app-button [label]="'BRANCH_DASHBOARD.ACTIONS.OPEN_ACCOUNT' | translate" icon="pi-plus" size="sm"
-                  customClass="shrink-0" (onClick)="showCustomerSearch = true"></app-button>
+                  customClass="shrink-0" (onClick)="openAccountForm()"></app-button>
     </ng-container>
   </div>
 
@@ -63,7 +63,14 @@
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.ACCOUNT' | translate }}</th>
           <th>{{ 'GLOBAL_LOANS.TABLE.CUSTOMER' | translate }}</th>
           <th>{{ 'GLOBAL_ACCOUNTING.TABLE.TYPE' | translate }}</th>
+          <th>{{ 'GLOBAL_ACCOUNTING.TABLE.DUE_DATE' | translate }}</th>
           <th class="text-right">{{ 'GLOBAL_ACCOUNTING.TABLE.BALANCE' | translate }}</th>
+          <th class="text-right">
+            <span class="inline-flex items-center gap-1 justify-end">
+              {{ 'GLOBAL_ACCOUNTING.TABLE.EARNED' | translate }}
+              <i class="pi pi-info-circle text-[9px] cursor-help" [pTooltip]="'TOOLTIPS.EARNED_FROM_ACCOUNT' | translate" tooltipPosition="top"></i>
+            </span>
+          </th>
           <th>{{ 'GLOBAL_LOANS.TABLE.STATUS' | translate }}</th>
           <th *appHasPermission="['accounting', 'create']" class="text-right">{{ 'BANK_DETAIL.USERS.TABLE.ACTIONS' | translate }}</th>
         </tr>
@@ -76,15 +83,57 @@
             <p *ngIf="acc.interestRate" class="text-[10px] text-slate-400">{{ acc.interestRate }}% p.a.</p>
           </td>
           <td>
-            <p class="detail-value">{{ acc.customer?.firstName }} {{ acc.customer?.lastName }}</p>
+            <a *ngIf="acc.customerId" [routerLink]="['/branch/customers', acc.customerId]" (click)="$event.stopPropagation()"
+               class="detail-value font-semibold text-primary-600 dark:text-primary-400 hover:underline">{{ acc.customer?.firstName }} {{ acc.customer?.lastName }}</a>
+            <p *ngIf="!acc.customerId" class="detail-value">{{ acc.customer?.firstName }} {{ acc.customer?.lastName }}</p>
             <p class="text-[10px] text-slate-400 font-mono">{{ acc.customer?.customerNumber }}</p>
           </td>
           <td>
             <span class="badge badge-blue text-[10px]">{{ accountTypeLabel(acc.accountType) }}</span>
           </td>
+          <td>
+            <p *ngIf="acc.dueDate" class="text-sm font-semibold"
+               [class.text-red-600]="dueDateStatus(acc.dueDate)?.overdue" [class.dark:text-red-400]="dueDateStatus(acc.dueDate)?.overdue"
+               [class.text-slate-700]="!dueDateStatus(acc.dueDate)?.overdue" [class.dark:text-slate-300]="!dueDateStatus(acc.dueDate)?.overdue">
+              {{ acc.dueDate | date:'dd MMM yyyy' }}
+            </p>
+            <p *ngIf="acc.dueDate" class="text-[10px]" [class.text-red-500]="dueDateStatus(acc.dueDate)?.overdue" [class.text-slate-400]="!dueDateStatus(acc.dueDate)?.overdue">
+              {{ (dueDateStatus(acc.dueDate)?.overdue ? 'ACCOUNT_DETAIL.LOAN_OVERVIEW.OVERDUE_BY_DAYS' : 'ACCOUNT_DETAIL.LOAN_OVERVIEW.DUE_IN_DAYS') | translate: { days: dueDateStatus(acc.dueDate)?.days } }}
+            </p>
+            <p *ngIf="!acc.dueDate" class="text-sm text-slate-300 dark:text-slate-600">—</p>
+          </td>
           <td class="text-right">
-            <p class="text-sm font-bold font-mono text-slate-900 dark:text-white">₹{{ acc.availableBalance | number:'1.2-2' }}</p>
-            <p class="text-[10px] text-slate-400">{{ acc.currency }}</p>
+            <!-- A loan account's own "Outstanding Loan Amount" (principal +
+                 live interest), NOT availableBalance — that field is a
+                 principal-only shadow ledger for loans (see
+                 AccountsService.postTransaction()'s own comment) that never
+                 reflects interest and can drift from reality if anything
+                 ever posts to it outside Settle Loan/Repay. -->
+            <p class="text-sm font-bold font-mono text-slate-900 dark:text-white">
+              ₹{{ (isLoanAccountType(acc.accountType) ? acc.totalOutstanding : acc.availableBalance) | number:'1.2-2' }}
+            </p>
+            <p *ngIf="(acc.accountType === 'FIXED_DEPOSIT' || acc.accountType === 'RECURRING_DEPOSIT') && acc.maturityAmount != null"
+               class="text-[10px] text-slate-400">
+              {{ (acc.status === 'CLOSED' ? 'GLOBAL_ACCOUNTING.TABLE.FINAL_PAYOUT_SHORT' : 'GLOBAL_ACCOUNTING.TABLE.MATURITY_SHORT') | translate }}:
+              ₹{{ acc.maturityAmount | number:'1.2-2' }}
+            </p>
+            <!-- A CLOSED loan's balance is correctly ₹0 — but that's the same
+                 ₹0 every closed account shows, so the row also carries what
+                 was actually repaid over its life (see the account-detail
+                 header's identical closed-state treatment). -->
+            <p *ngIf="acc.status === 'CLOSED' && isLoanAccountType(acc.accountType) && acc.totalRepaid > 0"
+               class="text-[10px] text-slate-400">
+              {{ 'GLOBAL_ACCOUNTING.TABLE.REPAID_SHORT' | translate }}: ₹{{ acc.totalRepaid | number:'1.2-2' }}
+            </p>
+            <p *ngIf="!((acc.accountType === 'FIXED_DEPOSIT' || acc.accountType === 'RECURRING_DEPOSIT') && acc.maturityAmount != null)
+                      && !(acc.status === 'CLOSED' && isLoanAccountType(acc.accountType) && acc.totalRepaid > 0)"
+               class="text-[10px] text-slate-400">{{ acc.currency }}</p>
+          </td>
+          <td class="text-right">
+            <p *ngIf="(acc.interestEarned || 0) + (acc.roundingRevenue || 0) > 0" class="text-sm font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              ₹{{ (acc.interestEarned || 0) + (acc.roundingRevenue || 0) | number:'1.2-2' }}
+            </p>
+            <p *ngIf="(acc.interestEarned || 0) + (acc.roundingRevenue || 0) === 0" class="text-sm text-slate-300 dark:text-slate-600">—</p>
           </td>
           <td>
             <span class="badge" [class.badge-green]="acc.status === 'ACTIVE'" [class.badge-red]="acc.status !== 'ACTIVE'">
@@ -92,12 +141,24 @@
             </span>
           </td>
           <td *appHasPermission="['accounting', 'create']" class="text-right" (click)="$event.stopPropagation()">
-            <div class="flex items-center justify-end gap-1">
+            <!-- A loan account has no plain Credit/Debit — see
+                 isLoanAccountType()'s own comment. Its own row is already
+                 clickable through to account-detail, where Settle Loan/
+                 Record Repayment (the only correct ways to move money on
+                 it) live. -->
+            <!-- Only an ACTIVE deposit account can be transacted on. This row
+                 previously offered Credit/Debit on ANY non-loan account,
+                 including CLOSED/FROZEN ones — the buttons opened a modal
+                 that could only ever fail server-side (postTransaction
+                 rejects a non-active account), which is exactly the gate
+                 account-detail's own Credit/Debit buttons already apply. -->
+            <div *ngIf="!isLoanAccountType(acc.accountType) && acc.status === 'ACTIVE'" class="flex items-center justify-end gap-1">
               <app-button [label]="'BRANCH_DASHBOARD.ACTIONS.CREDIT' | translate" icon="pi-arrow-up" variant="success-light" size="sm"
                           (onClick)="quickTxn(acc, 'CREDIT')"></app-button>
               <app-button [label]="'BRANCH_DASHBOARD.ACTIONS.DEBIT' | translate" icon="pi-arrow-down" variant="danger-light" size="sm"
                           (onClick)="quickTxn(acc, 'DEBIT')"></app-button>
             </div>
+            <span *ngIf="isLoanAccountType(acc.accountType) || acc.status !== 'ACTIVE'" class="text-sm text-slate-300 dark:text-slate-600">—</span>
           </td>
         </tr>
       </tbody>
@@ -122,9 +183,12 @@
   (transactionPosted)="fetch()">
 </app-quick-transaction-modal>
 
-<!-- "Open Account" starts with picking WHO it's for — the actual account form
-     lives on that customer's profile, so this just gets you there. -->
-<app-customer-search-modal
-  [(visible)]="showCustomerSearch"
-  [bankId]="bankId" [branchId]="branchId">
-</app-customer-search-modal>
+<!-- "Open Account" used to only pick WHO it was for and then hand staff off to
+     that customer's profile to find the real form. This hosts that same form
+     right here in standalone mode: search the customer, then open the account,
+     without leaving the page the intent was expressed on. Renders nothing
+     until openAccountForm() opens its dialog. -->
+<app-customer-accounts #accountForm [standalone]="true"
+  [bankId]="bankId" [branchId]="branchId"
+  (accountCreated)="fetch()">
+</app-customer-accounts>

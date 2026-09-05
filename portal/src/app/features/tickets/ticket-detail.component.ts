@@ -1,18 +1,21 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Subject, takeUntil, finalize } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
-import { TicketsService, Ticket, TicketComment, TicketStatus, SupportAgentWorkload, ticketAttachmentUrl } from './tickets.service';
+import { TicketsService, Ticket, TicketComment, TicketStatus, TicketCategory, TicketPriority, SupportAgentWorkload, ticketAttachmentUrl } from './tickets.service';
 import { formatTicketNumber } from '../../shared/utils/ticket-number.util';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
 import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { ChangeHistoryModalComponent } from '../../shared/components/modals/change-history-modal/change-history-modal.component';
+import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
+import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
 
 // Reuses TICKETS_LIST.STATUSES.* — the exact same status set the list page's
 // filter pills already use (minus 'ALL', not relevant here).
@@ -27,12 +30,13 @@ const STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
 @Component({
   selector: 'app-ticket-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, AttachmentPickerComponent, BackButtonComponent, ButtonComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, RouterModule, AttachmentPickerComponent, BackButtonComponent, ButtonComponent, SearchSelectComponent, ChangeHistoryModalComponent, ModalShellComponent, ConfirmModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ticket-detail.component.html',
 })
 export class TicketDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private ticketsService = inject(TicketsService);
   private authService = inject(AuthService);
   private msg = inject(MessageService);
@@ -65,6 +69,112 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
 
   statusDraft: TicketStatus = 'OPEN';
   isUpdatingStatus = false;
+  showChangeHistory = false;
+
+  /** Already-translated field-key → label map for the shared change-history
+   * modal — see that component's own doc comment on why it stays
+   * caller-supplied rather than hardcoded there. */
+  get changeHistoryFieldLabels(): Record<string, string> {
+    const keys = ['status', 'assignedToUserId', 'title', 'description', 'category', 'priority'];
+    const map: Record<string, string> = {};
+    for (const k of keys) {
+      const key = 'TICKET_DETAIL.CHANGE_LOG.FIELDS.' + k;
+      const translated = this.translate.instant(key);
+      if (translated !== key) map[k] = translated;
+    }
+    return map;
+  }
+
+  // ── Edit / Delete ────────────────────────────────────────────────────
+  // Mirrors TicketsService.update()/remove()'s own server-side guards
+  // exactly (see those methods' doc comments) — a Bank Admin whose role has
+  // `tickets:update` still can't edit someone ELSE's ticket, and only the
+  // platform team or an eligible Support agent (role.permissions.tickets
+  // .agent) can delete one at all, permission checkbox notwithstanding.
+  get canEditTicket(): boolean {
+    if (!this.ticket || !this.authService.hasPermission('tickets', 'update')) return false;
+    const myId = this.authService.getUserProfile()?.id;
+    return this.ticket.creator?.id === myId && this.ticket.status === 'OPEN';
+  }
+  get canDeleteTicket(): boolean {
+    return this.authService.hasPermission('tickets', 'delete')
+      && (this.isPlatformViewer || this.authService.hasPermission('tickets', 'agent'));
+  }
+  get categorySelectOptions(): SearchSelectOption[] {
+    return this.categoryOptions.map((c) => ({ value: c.value, label: c.label }));
+  }
+  get prioritySelectOptions(): SearchSelectOption[] {
+    return (['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as TicketPriority[]).map((p) => ({
+      value: p, label: this.translate.instant('TICKETS_LIST.PRIORITIES.' + p),
+    }));
+  }
+
+  showEditModal = false;
+  isSavingEdit = false;
+  editError: string | null = null;
+  editTitle = '';
+  editDescription = '';
+  editCategory: TicketCategory | '' = '';
+  editPriority: TicketPriority = 'MEDIUM';
+
+  openEditModal() {
+    if (!this.ticket) return;
+    this.editTitle = this.ticket.title;
+    this.editDescription = this.ticket.description;
+    this.editCategory = this.ticket.category;
+    this.editPriority = this.ticket.priority;
+    this.editError = null;
+    this.showEditModal = true;
+  }
+
+  saveEdit() {
+    if (!this.ticket) return;
+    if (this.editTitle.trim().length < 5) {
+      this.editError = this.translate.instant('TICKET_DETAIL.EDIT.TITLE_TOO_SHORT');
+      return;
+    }
+    if (this.editDescription.trim().length < 10) {
+      this.editError = this.translate.instant('TICKET_DETAIL.EDIT.DESCRIPTION_TOO_SHORT');
+      return;
+    }
+    this.editError = null;
+    this.isSavingEdit = true;
+    this.ticketsService.update(this.ticket.id, {
+      title: this.editTitle.trim(),
+      description: this.editDescription.trim(),
+      category: this.editCategory as TicketCategory,
+      priority: this.editPriority,
+    })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSavingEdit = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (t) => {
+          this.ticket = t;
+          this.showEditModal = false;
+          this.msg.add({ severity: 'success', summary: this.translate.instant('TICKET_DETAIL.TOASTS.TICKET_UPDATED') });
+        },
+        error: (err) => { this.editError = err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED'); },
+      });
+  }
+
+  showDeleteModal = false;
+  isDeleting = false;
+
+  confirmDeleteTicket() {
+    if (!this.ticket) return;
+    this.isDeleting = true;
+    this.ticketsService.remove(this.ticket.id)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isDeleting = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: () => {
+          this.msg.add({ severity: 'success', summary: this.translate.instant('TICKET_DETAIL.TOASTS.TICKET_DELETED') });
+          this.router.navigate(['/tickets']);
+        },
+        error: (err) => {
+          this.showDeleteModal = false;
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOASTS.OPERATION_FAILED') });
+        },
+      });
+  }
 
   assigneeDraft: string = '';
   workload: SupportAgentWorkload[] = [];
@@ -191,5 +301,23 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
         },
         error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('TICKET_DETAIL.TOASTS.REPLY_FAILED') }),
       });
+  }
+
+  /** creator/c.creator are AuditActor-shaped (see audit-identity.util.ts) —
+   * the global AuditIdentityInterceptor already resolves them app-wide, so
+   * bankId/branchId ride along for free; never linked when masked as System. */
+  actorLink(actor: any): any[] | null {
+    if (!actor?.id || actor.isSystem) return null;
+    if (actor.branchId && actor.bankId) return ['/banks', actor.bankId, 'branches', actor.branchId, 'staff', actor.id];
+    if (actor.bankId) return ['/banks', actor.bankId, 'users', actor.id];
+    return ['/users', actor.id];
+  }
+
+  bankLink(): any[] | null {
+    return this.ticket?.bankId ? ['/banks', this.ticket.bankId] : null;
+  }
+
+  branchLink(): any[] | null {
+    return this.ticket?.bankId && this.ticket?.branchId ? ['/banks', this.ticket.bankId, 'branches', this.ticket.branchId] : null;
   }
 }

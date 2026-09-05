@@ -7,6 +7,9 @@ import {
 } from './customers.controller';
 import { CustomerTasksController } from './customer-tasks.controller';
 import { CustomerEntity } from './entities/customer.entity';
+import { KycApproverEntity } from './entities/kyc-approver.entity';
+import { KycApproverService } from './kyc-approver.service';
+import { KycApproverController } from './kyc-approver.controller';
 import { UserEntity } from '../users/entities/user.entity';
 // 1. Import the actual Modules
 import { BanksModule } from '../banks/banks.module';
@@ -16,10 +19,11 @@ import { BranchesModule } from '../branches/branches.module';
 import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
+import { AccountingModule } from '../accounting/accounting.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CustomerEntity, UserEntity]),
+    TypeOrmModule.forFeature([CustomerEntity, UserEntity, KycApproverEntity]),
     // 2. Add them to the imports array so their services are available
     BanksModule,
     BranchesModule,
@@ -28,13 +32,17 @@ import { RecordLockModule } from '../record-locks/record-lock.module';
     CustomFieldsModule,
     NotificationsModule,
     RecordLockModule,
+    // AccountsService.autoOpenDefaultAccounts() — best-effort default
+    // Savings/Share account creation once a customer's KYC is verified.
+    AccountingModule,
   ],
   controllers: [
     CustomersController,
     CustomersGlobalController,
     CustomerTasksController,
+    KycApproverController,
   ],
-  providers: [CustomersService],
+  providers: [CustomersService, KycApproverService],
   exports: [CustomersService], // Export if other modules need to use customer logic
 })
 export class CustomersModule {}

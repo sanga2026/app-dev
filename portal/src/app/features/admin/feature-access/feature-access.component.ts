@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, signal, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { MessageService } from 'primeng/api';
@@ -26,7 +27,7 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 @Component({
   selector: 'app-feature-access',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, LoadingSkeletonComponent, BankFilterComponent, ButtonComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, RouterModule, LoadingSkeletonComponent, BankFilterComponent, ButtonComponent],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './feature-access.component.html',

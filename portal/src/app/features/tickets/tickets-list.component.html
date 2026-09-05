@@ -78,11 +78,16 @@
             <p class="text-[11px] text-slate-400 mt-0.5">{{ categoryLabel(t.category) }}</p>
           </td>
           <td *ngIf="isPlatformViewer" class="text-sm text-slate-600 dark:text-slate-300">
-            {{ t.bank?.name || '—' }}
-            <div *ngIf="t.branch?.name" class="text-[10px] text-slate-400">{{ t.branch?.name }}</div>
+            <a *ngIf="bankLink(t) as link" [routerLink]="link" (click)="$event.stopPropagation()" class="hover:underline text-primary-600 dark:text-primary-400">{{ t.bank?.name || '—' }}</a>
+            <ng-container *ngIf="!bankLink(t)">{{ t.bank?.name || '—' }}</ng-container>
+            <div *ngIf="t.branch?.name" class="text-[10px] text-slate-400">
+              <a *ngIf="branchLink(t) as link" [routerLink]="link" (click)="$event.stopPropagation()" class="hover:underline">{{ t.branch?.name }}</a>
+              <ng-container *ngIf="!branchLink(t)">{{ t.branch?.name }}</ng-container>
+            </div>
           </td>
           <td *ngIf="isPlatformViewer" class="text-xs">
-            <span *ngIf="t.assignedTo" class="text-slate-600 dark:text-slate-300">{{ t.assignedTo.firstName }} {{ t.assignedTo.lastName }}</span>
+            <a *ngIf="t.assignedTo && assigneeLink(t) as link" [routerLink]="link" (click)="$event.stopPropagation()" class="text-slate-600 dark:text-slate-300 hover:underline hover:text-primary-600 dark:hover:text-primary-400">{{ t.assignedTo.firstName }} {{ t.assignedTo.lastName }}</a>
+            <span *ngIf="t.assignedTo && !assigneeLink(t)" class="text-slate-600 dark:text-slate-300">{{ t.assignedTo.firstName }} {{ t.assignedTo.lastName }}</span>
             <span *ngIf="!t.assignedTo" class="text-slate-400 italic">{{ 'TICKETS_LIST.UNASSIGNED' | translate }}</span>
           </td>
           <td>
@@ -124,17 +129,17 @@
 
 <!-- New Ticket modal -->
 <app-modal-shell [visible]="showCreateModal" (visibleChange)="showCreateModal = $event" size="lg" [dismissible]="!isSubmitting">
+  <div *ngIf="showCreateModal && createError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ createError }}</p>
+  </div>
+
   <ng-container *ngIf="showCreateModal">
     <div class="flex items-center gap-3">
       <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
         <i class="pi pi-ticket text-primary-600 dark:text-primary-400"></i>
       </div>
       <h3 class="section-title">{{ 'TICKETS_LIST.RAISE_A_TICKET' | translate }}</h3>
-    </div>
-
-    <div *ngIf="createError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
-      <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
-      <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ createError }}</p>
     </div>
 
     <form [formGroup]="createForm" (ngSubmit)="submitTicket()" class="space-y-4 max-h-[65vh] overflow-y-auto modal-scrollbar">

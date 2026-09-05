@@ -181,7 +181,7 @@
           <i class="pi" [class]="tabIcon()"></i>
         </div>
         <div>
-          <h3 class="font-semibold text-slate-900 dark:text-white text-base">
+          <h3 class="modal-title">
             {{ (editingItem ? 'GEOGRAPHY_PAGE.MODAL_EDIT_TITLE' : 'GEOGRAPHY_PAGE.MODAL_ADD_TITLE') | translate: { tab: tabLabel() } }}
           </h3>
           <p *ngIf="editingItem" class="text-xs text-slate-400">{{ editingItem.name }}</p>
@@ -297,6 +297,7 @@
   [isProcessing]="isTogglingStatus"
   [title]="(pendingStatusToggle?.isActive ? 'GEOGRAPHY_PAGE.DISABLE_ENTRY_TITLE' : 'GEOGRAPHY_PAGE.ENABLE_ENTRY_TITLE') | translate"
   [confirmText]="(pendingStatusToggle?.isActive ? 'CURRENCIES_PAGE.DISABLE_CONFIRM' : 'CURRENCIES_PAGE.ENABLE_CONFIRM') | translate"
+  [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
   [processingText]="'COMMON.MISC.UPDATING' | translate"
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">

@@ -48,6 +48,7 @@
           <th>{{ 'SUPPORT_ACCESS.COL_RESOURCES' | translate }}</th>
           <th>{{ 'SUPPORT_ACCESS.COL_TICKET' | translate }}</th>
           <th>{{ 'SUPPORT_ACCESS.COL_REQUESTED_BY' | translate }}</th>
+          <th>{{ 'SUPPORT_ACCESS.COL_REQUESTED_AT' | translate }}</th>
           <th>{{ 'SUPPORT_ACCESS.COL_EXPIRES' | translate }}</th>
           <th class="w-8"></th>
         </tr>
@@ -75,6 +76,7 @@
             <span *ngIf="!g.ticketReference">—</span>
           </td>
           <td class="text-xs text-slate-500 dark:text-slate-400">{{ actorName(g.requestedBy) }}</td>
+          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.createdAt | date:'medium' }}</td>
           <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.expiresAt | date:'medium' }}</td>
           <td class="text-right text-slate-300 dark:text-slate-600">
             <i class="pi pi-chevron-right text-[10px]"></i>

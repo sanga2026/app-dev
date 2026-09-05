@@ -23,6 +23,7 @@ import { UserEntity } from '../users/entities/user.entity';
 import { MakerCheckerService } from './maker-checker.service';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { RejectRequestDto } from './dto/reject-request.dto';
+import { UpdateLoanGuarantorsDto } from '../loans/dto/update-loan-guarantors.dto';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { CodedInternalServerErrorException } from '../../common/utils/coded-exception.util';
@@ -100,6 +101,26 @@ export class MakerCheckerController {
     return await this.makerCheckerService.approveRequest(id, body, user);
   }
 
+  // Gated on 'disburse' here (the money-moving half); the 'approve' half is
+  // checked inside the service, but only when the loan is actually still
+  // PENDING and this call would really approve it. @RequirePermissions takes
+  // a single action, so the two can't both be expressed on the route — and
+  // this split is the correct one anyway: it must never become a way for an
+  // approver WITHOUT disburse rights to pay money out.
+  @Patch('approve-and-disburse/:id')
+  @RequirePermissions('loans', 'disburse')
+  @ApiOperation({
+    summary:
+      'Approve a pending loan AND disburse it in one atomic step — either both happen or neither does',
+  })
+  async approveAndDisburse(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: any,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.approveAndDisburseRequest(id, body, user);
+  }
+
   @Patch('reject/:id')
   @RequirePermissions('loans', 'reject')
   @ApiOperation({
@@ -151,6 +172,20 @@ export class MakerCheckerController {
     @CurrentUser() user: UserEntity,
   ) {
     return await this.makerCheckerService.settleLoan(id, body, user);
+  }
+
+  @Patch('guarantors/:id')
+  @RequirePermissions('loans', 'update')
+  @ApiOperation({
+    summary:
+      'Full-replace a loan application\'s guarantors — PENDING/APPROVED needs loans:update, DISBURSED needs the stricter loans:editTerms (enforced in the service); CLOSED/REJECTED loans reject any edit',
+  })
+  async updateGuarantors(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateLoanGuarantorsDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.updateLoanGuarantors(id, body, user);
   }
 
   @Get('pending')
@@ -205,6 +240,21 @@ export class MakerCheckerController {
     @CurrentUser() user: UserEntity,
   ) {
     return await this.makerCheckerService.getLoanDetail(id, user);
+  }
+
+  @Get(':id/change-log')
+  @RequirePermissions('loans', 'read')
+  @ApiOperation({ summary: "This loan application's own status-transition history" })
+  async getChangeLog(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const { data, total } = await this.makerCheckerService.getLoanChangeLog(id, user, { limit, offset, dateFrom, dateTo });
+    return { success: true, data, total };
   }
 }
 

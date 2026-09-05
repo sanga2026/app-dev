@@ -13,6 +13,7 @@ import { UserEntity } from '../users/entities/user.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
 import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
 import { NumberRangeEntity } from '../number-ranges/entities/number-range.entity';
+import { RoleEntity } from '../access-control/entities/role.entity';
 import { BanksService } from './banks.service';
 import { BankSubscriptionService } from './bank-subscription.service';
 import { SubscriptionPlansService } from './subscription-plan.service';
@@ -51,6 +52,7 @@ import { NumberRangeModule } from '../number-ranges/number-range.module';
       AccountProductEntity,
       BankProductEntity,
       NumberRangeEntity,
+      RoleEntity,
     ]),
     forwardRef(() => UsersModule),
     forwardRef(() => NumberRangeModule),

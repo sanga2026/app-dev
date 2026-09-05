@@ -43,7 +43,6 @@
             </div>
             <div>
               <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ getTypeLabel(r.type) }}</p>
-              <p class="text-[11px] font-mono text-slate-400 dark:text-slate-500">{{ r.type }}</p>
               <span *ngIf="isGlobalMode" class="badge badge-blue text-[9px] mt-1">
                 <i class="pi pi-building-columns text-[8px] mr-1"></i>{{ r.bank?.name || '—' }}
               </span>
@@ -102,6 +101,13 @@
 
     <!-- Create / Edit Dialog -->
     <app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg" [dismissible]="!saving()">
+      <!-- Pinned between the fixed header and the scrollable body — see
+           modal-shell's own comment. -->
+      <div *ngIf="showDialog && saveError" modal-error class="flex items-start gap-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl px-3.5 py-2.5 text-sm text-red-700 dark:text-red-400">
+        <i class="pi pi-exclamation-circle text-xs mt-0.5 shrink-0"></i>
+        <span>{{ saveError }}</span>
+      </div>
+
       <ng-container *ngIf="showDialog">
 
         <div class="flex items-center justify-between">
@@ -120,12 +126,6 @@
         </div>
 
         <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
-
-          <!-- Inline error banner -->
-          <div *ngIf="saveError" class="flex items-start gap-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl px-3.5 py-2.5 text-sm text-red-700 dark:text-red-400">
-            <i class="pi pi-exclamation-circle text-xs mt-0.5 shrink-0"></i>
-            <span>{{ saveError }}</span>
-          </div>
 
           <!-- Bank scope (global "Manage Number Ranges" mode only) -->
           <div *ngIf="isGlobalMode" class="rounded-2xl border border-slate-200 dark:border-slate-700
@@ -163,7 +163,7 @@
                          [style.padding-right.rem]="resolvedBank && !bankFieldLocked ? 2 : null"
                          [class.border-emerald-400]="!!resolvedBank"
                          [class.bg-emerald-50]="!!resolvedBank"
-                         [class.dark:bg-emerald-900\/20]="!!resolvedBank"
+                         [class.dark:bg-emerald-900/20]="!!resolvedBank"
                          [class.cursor-not-allowed]="bankFieldLocked"
                          [class.opacity-80]="bankFieldLocked" />
                   <i *ngIf="isSearchingBank"
@@ -281,6 +281,7 @@
       [isProcessing]="isTogglingStatus"
       [title]="(pendingStatusToggle?.isActive ? 'NUMBER_RANGES.SUSPEND_CONFIRM_TITLE' : 'NUMBER_RANGES.ACTIVATE_CONFIRM_TITLE') | translate"
       [confirmText]="(pendingStatusToggle?.isActive ? 'NUMBER_RANGES.YES_SUSPEND' : 'NUMBER_RANGES.YES_ACTIVATE') | translate"
+      [confirmVariant]="pendingStatusToggle?.isActive ? 'danger' : 'primary'"
       [processingText]="'NUMBER_RANGES.UPDATING' | translate"
       (confirm)="confirmStatusToggle()"
       (visibleChange)="cancelStatusToggle()">

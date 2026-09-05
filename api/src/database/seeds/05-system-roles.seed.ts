@@ -525,11 +525,18 @@ export async function seedSystemRoles() {
           export: true,
           approve: true,
           reject: true,
+          // resubmitKyc: true — may correct a rejected customer's details and
+          // send them back for another review (CustomersService.resubmitKyc()).
+          resubmitKyc: true,
         },
         // bankWideApprover: true — blanket loan-approval authority across the
         // whole bank regardless of branch-level LoanApprovalLimitEntity config
         // (see TenantScope.isBankWideLoanApprover()); matrix-driven, not a
         // hardcoded BANK_ADMIN check.
+        // editTerms: true — Bank Admin is one of the two roles trusted to
+        // correct a disbursed loan's own interestRate/penalInterestRate/
+        // accrual settings/dueDate (see AccountsService.updateLoanTerms()'s
+        // doc comment).
         loans: {
           read: true,
           create: true,
@@ -540,6 +547,7 @@ export async function seedSystemRoles() {
           reject: true,
           delete: false,
           bankWideApprover: true,
+          editTerms: true,
         },
         'loan-approval-limits': FULL_ACCESS,
         'bank-products': {
@@ -578,7 +586,9 @@ export async function seedSystemRoles() {
         },
         // Bank Admin can also close/freeze accounts (status changes) and hard-delete
         // an erroneous CLOSED zero-balance account — the highest bank-level authority.
-        accounting: { read: true, create: true, update: true, delete: true },
+        // reverse: true — Bank Admin is one of the two roles trusted to undo a
+        // mistakenly-posted transaction (see reverseTransaction()'s doc comment).
+        accounting: { read: true, create: true, update: true, delete: true, reverse: true, editConfig: true, transfer: true },
         audit: { read: true, create: false, update: false, delete: false },
         'global-settings': NO_ACCESS,
         reports: { read: true, export: true },
@@ -683,7 +693,15 @@ export async function seedSystemRoles() {
           export: true,
           approve: true,
           reject: true,
+          // resubmitKyc: true — may correct a rejected customer's details and
+          // send them back for another review (CustomersService.resubmitKyc()).
+          resubmitKyc: true,
         },
+        // editTerms: true — the other role trusted to correct a disbursed
+        // loan's own interestRate/penalInterestRate/accrual settings/
+        // dueDate (see AccountsService.updateLoanTerms()'s doc comment);
+        // deliberately NOT granted below to Branch Staff/Loan Officer, who
+        // are often the ones who'd ask for the exception in the first place.
         loans: {
           read: true,
           create: true,
@@ -693,6 +711,7 @@ export async function seedSystemRoles() {
           repay: true,
           reject: true,
           delete: false,
+          editTerms: true,
         },
         // Branch Manager actively configures this for their own branch
         // (TenantScope.assertBranchAccess in LoanApprovalLimitsService still
@@ -713,7 +732,11 @@ export async function seedSystemRoles() {
         'custom-fields': READ_ONLY,
         // Branch Manager can close/freeze accounts (status changes) — the
         // approval-level authority for their branch — but not hard-delete records.
-        accounting: { read: true, create: true, update: true, delete: false },
+        // reverse: true — the other role trusted to undo a mistakenly-posted
+        // transaction (see reverseTransaction()'s doc comment); deliberately
+        // NOT granted to Branch Staff/Teller, since they're often the one who
+        // posts the mistake in the first place.
+        accounting: { read: true, create: true, update: true, delete: false, reverse: true, editConfig: true, transfer: true },
         audit: READ_ONLY,
         'global-settings': NO_ACCESS,
         reports: { read: true, export: false },
@@ -865,7 +888,18 @@ export async function seedSystemRoles() {
         'system-logs': NO_ACCESS,
         'record-locks': NO_ACCESS,
         branches: READ_ONLY,
-        customers: READ_WRITE,
+        // Spelled out rather than READ_WRITE purely to add resubmitKyc: Branch
+        // Staff are the makers who correct a rejected customer's details, so
+        // they're the role that most needs to be able to send it back for
+        // review — the CRUD half is byte-identical to READ_WRITE.
+        customers: {
+          read: true,
+          create: true,
+          update: true,
+          delete: false,
+          changepassword: false,
+          resubmitKyc: true,
+        },
         // disburse: true — once a branch manager approves a loan a Branch
         // Staff member originated, either of them may execute the actual
         // disbursement; approval already provides the independent maker-
@@ -906,20 +940,35 @@ export async function seedSystemRoles() {
         'master-data': READ_ONLY,
         'number-ranges': READ_ONLY,
         'custom-fields': READ_ONLY,
-        // Staff can open accounts and post transactions, but closing/freezing
-        // an account is deliberately withheld — that needs Branch Manager+
-        // sign-off, the same segregation-of-duties split loan approval already uses.
-        accounting: { read: true, create: true, update: false, delete: false },
+        // Staff run the counter end-to-end: open accounts, post transactions,
+        // apply interest, manage account status and close an account.
+        //
+        // `update` gates Manage Status / Close Account — day-to-day counter
+        // work, granted here (it was previously withheld, needing Branch
+        // Manager+ sign-off; opened up so a branch can run without a manager
+        // present). `editConfig` is deliberately NOT granted: changing an
+        // account's interest rate, minimum balance or transaction limits is a
+        // Bank Admin / Branch Manager decision, exactly as `editTerms` is on
+        // the loan side. `delete` likewise stays off — permanently deleting an
+        // account record remains manager-and-above.
+        accounting: { read: true, create: true, update: true, delete: false, editConfig: false, transfer: true },
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
         reports: NO_ACCESS,
         // Branch Staff land on their own Branch Home (/branch/dashboard) after
-        // login and via the sidebar's "Home" item — the platform-wide
-        // Dashboard (bank-wide aggregate stats) is redundant for them, so this
-        // is explicitly withheld rather than left as the READ_ONLY every other
-        // role gets. See layout.component.ts's NAV.DASHBOARD item, which is
-        // wired to this exact permission.
-        dashboard: NO_ACCESS,
+        // login and via the sidebar's "Home" item (that nav entry is gated on
+        // 'customers', not 'dashboard' — see layout.component.ts's
+        // NAV.BRANCH_HOME) — the platform-wide Dashboard PAGE (bank-wide
+        // aggregate stats) is redundant for them and stays unreachable
+        // regardless of this flag (branchDashboardRedirectGuard redirects any
+        // branchId-holding user away from /dashboard unconditionally). But
+        // Branch Home's own header stat widgets call the same role-scoped
+        // GET /dashboard/stats endpoint (DashboardController — it auto-scopes
+        // to the caller's own branch, not a bank-wide aggregate), which IS
+        // gated on this permission — NO_ACCESS here previously left Staff's
+        // own landing page with a permanently-403'd stats header. READ_ONLY,
+        // same as every other role, fixes that without exposing anything new.
+        dashboard: READ_ONLY,
         // Personal notification inbox — every role gets it regardless of
         // other access levels, same as 'dashboard'; PermissionsGuard 403s any
         // resource key that's entirely absent, so this must be explicit here

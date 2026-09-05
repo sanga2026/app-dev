@@ -4,7 +4,7 @@ import { FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { TooltipModule } from 'primeng/tooltip';
 import {
-  PERMISSION_RESOURCES, NAVIGATION_RESOURCES,
+  PERMISSION_RESOURCES, NAVIGATION_RESOURCES, PLATFORM_RESTRICTED_RESOURCE_KEYS,
   PermissionResourceDef, PermissionActionDef, NavResourceDef,
 } from '../../../models/role.model';
 
@@ -74,6 +74,24 @@ export class PermissionMatrixComponent {
       && this.filteredNavResources.length === 0;
   }
 
+  /** True when the role this form represents IS a platform identity
+   * (Platform Owner/Support — the 'hierarchy'/'platformIdentity' flag, see
+   * role.model.ts). Drives the explanatory banner below: for this role only,
+   * a checked box on a PLATFORM_RESTRICTED_RESOURCE_KEYS resource does NOT
+   * mean standing access to a specific bank's data — see that constant's own
+   * doc comment for why (self-escalation via roles:grantAny). An ordinary
+   * bank-custom role never sees this; its checked boxes mean exactly what
+   * they say. */
+  get isPlatformIdentityRole(): boolean {
+    return !!this.permissionsGroup.get(['hierarchy', 'platformIdentity'])?.value;
+  }
+
+  /** Whether checking this resource, on the role currently open, is subject
+   * to the platform-restricted-resource gate above. */
+  isGrantGated(resourceKey: string): boolean {
+    return this.isPlatformIdentityRole && PLATFORM_RESTRICTED_RESOURCE_KEYS.has(resourceKey);
+  }
+
   control(resourceKey: string, actionKey: string) {
     return this.permissionsGroup.get([resourceKey, actionKey]);
   }
@@ -88,6 +106,32 @@ export class PermissionMatrixComponent {
 
   navControl(navKey: string) {
     return this.permissionsGroup.get(['navigation', navKey]);
+  }
+
+  /** The sequence-number control for one nav item — sibling `navigationOrder`
+   * FormGroup to `navigation`, built by the same caller (see role-general.
+   * component.ts / role-onboard-modal.component.ts's initForm()). Absent
+   * entirely on a very old role never re-saved since this feature shipped;
+   * falls back to the resource's own NAVIGATION_RESOURCES default so the
+   * input still shows a sane number rather than blank. */
+  navOrderControl(navKey: string, fallback: number) {
+    const ctrl = this.permissionsGroup.get(['navigationOrder', navKey]);
+    if (ctrl && ctrl.value == null) ctrl.setValue(fallback, { emitEvent: false });
+    return ctrl;
+  }
+
+  /** True when this item's sequence number collides with another item's —
+   * see uniqueNavSequenceValidator(), which stamps this per-control error
+   * on every offending control in the `navigationOrder` group. */
+  isDuplicateSequence(navKey: string): boolean {
+    return !!this.permissionsGroup.get(['navigationOrder', navKey])?.errors?.['duplicateSequence'];
+  }
+
+  /** The colliding sequence numbers themselves (e.g. [10, 50]) — drives the
+   * banner naming exactly which numbers need to change, not just "something
+   * collides". Empty when there's no duplicate. */
+  get duplicateNavSequenceValues(): number[] {
+    return this.permissionsGroup.get('navigationOrder')?.errors?.['duplicateNavSequence'] ?? [];
   }
 
   /** {granted, total} across a resource's own actions — lets a card header

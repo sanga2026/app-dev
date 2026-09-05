@@ -5,7 +5,19 @@
     <i class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
     <input type="text" [(ngModel)]="searchQuery" [ngModelOptions]="{standalone: true}"
            [placeholder]="'PERMISSIONS.SEARCH_PLACEHOLDER' | translate"
-           class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-primary-400" />
+           class="w-full !pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-primary-400" />
+  </div>
+
+  <!-- Platform-identity explanation — only ever shown while editing/viewing
+       Platform Owner/Support itself. Explains why a checked box on certain
+       resources below (marked with the shield icon) still won't grant
+       standing access to a specific bank's live data. -->
+  <div *ngIf="isPlatformIdentityRole" class="flex items-start gap-2.5 px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-400">
+    <i class="pi pi-shield text-sm mt-0.5 shrink-0"></i>
+    <p class="text-xs leading-relaxed">
+      <span class="font-bold">{{ 'PERMISSIONS.PLATFORM_GATE_BANNER_TITLE' | translate }}</span>
+      {{ 'PERMISSIONS.PLATFORM_GATE_BANNER_BODY' | translate }}
+    </p>
   </div>
 
   <!-- Sidebar Navigation Visibility -->
@@ -22,25 +34,56 @@
         <button type="button" (click)="toggleAllNav(false)" class="text-red-400 hover:underline">{{ 'PERMISSIONS.REVOKE_ALL' | translate }}</button>
       </div>
     </div>
+    <!-- Duplicate-sequence warning — the sidebar now sorts purely by this
+         one flat number across the WHOLE menu (no more per-section
+         partitioning), so two items sharing a number leave real ordering
+         ambiguous. Mirrors the API's own rejection on save (RolesService
+         create()/update()) so this is a preview of the same rule, not a
+         separate one. -->
+    <div *ngIf="mode === 'edit' && duplicateNavSequenceValues.length > 0"
+         class="mx-4 mt-3 flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/15 border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-400">
+      <i class="pi pi-exclamation-triangle text-sm mt-0.5 shrink-0"></i>
+      <p class="text-xs leading-relaxed">
+        {{ 'PERMISSIONS.DUPLICATE_SEQUENCE_WARNING' | translate: { numbers: duplicateNavSequenceValues.join(', ') } }}
+      </p>
+    </div>
     <div class="p-4" formGroupName="navigation">
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-        <label *ngFor="let nav of filteredNavResources"
-               class="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 transition-colors"
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        <label class="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 transition-colors"
+               *ngFor="let nav of filteredNavResources"
                [class.cursor-pointer]="mode === 'edit'"
                [class.hover:border-primary-300]="mode === 'edit'"
                [class.dark:hover:border-primary-700]="mode === 'edit'">
-          <span class="text-xs font-medium text-slate-700 dark:text-slate-300">{{ nav.label }}</span>
-          <ng-container *ngIf="mode === 'edit'; else navViewIcon">
-            <input type="checkbox" [formControlName]="nav.key" class="w-3.5 h-3.5 rounded accent-primary-600 shrink-0" />
-          </ng-container>
-          <ng-template #navViewIcon>
-            <i class="pi shrink-0"
-               [class.pi-check-circle]="navControl(nav.key)?.value"
-               [class.text-emerald-500]="navControl(nav.key)?.value"
-               [class.pi-times-circle]="!navControl(nav.key)?.value"
-               [class.text-slate-300]="!navControl(nav.key)?.value"
-               [class.dark:text-slate-600]="!navControl(nav.key)?.value"></i>
-          </ng-template>
+          <span class="text-xs font-medium text-slate-700 dark:text-slate-300 truncate min-w-0 flex-1">{{ nav.label }}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <!-- Sidebar sequence — this item's absolute position across the
+                 WHOLE sidebar (every section shares one flat number line,
+                 see NavResourceDef.order's own doc comment) — not just
+                 relative to its own section anymore. Shown/editable
+                 regardless of whether this item is currently checked, so an
+                 admin can stage a reorder before turning the item on. -->
+            <input *ngIf="mode === 'edit'" type="number" [formControl]="$any(navOrderControl(nav.key, nav.order))"
+                   [pTooltip]="'PERMISSIONS.SEQUENCE_TOOLTIP' | translate" tooltipPosition="top" [showDelay]="400"
+                   [class.!border-red-400]="isDuplicateSequence(nav.key)"
+                   [class.!ring-2]="isDuplicateSequence(nav.key)"
+                   [class.!ring-red-200]="isDuplicateSequence(nav.key)"
+                   class="!w-14 !px-1 !py-0.5 !text-[10px] font-mono text-center rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 outline-none focus:border-primary-400" />
+            <span *ngIf="mode === 'view'" [pTooltip]="'PERMISSIONS.SEQUENCE_TOOLTIP' | translate" tooltipPosition="top" [showDelay]="400"
+                  class="text-[9px] font-mono px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-400">
+              #{{ navOrderControl(nav.key, nav.order)?.value ?? nav.order }}
+            </span>
+            <ng-container *ngIf="mode === 'edit'; else navViewIcon">
+              <input type="checkbox" [formControlName]="nav.key" class="w-3.5 h-3.5 rounded accent-primary-600 shrink-0" />
+            </ng-container>
+            <ng-template #navViewIcon>
+              <i class="pi shrink-0"
+                 [class.pi-check-circle]="navControl(nav.key)?.value"
+                 [class.text-emerald-500]="navControl(nav.key)?.value"
+                 [class.pi-times-circle]="!navControl(nav.key)?.value"
+                 [class.text-slate-300]="!navControl(nav.key)?.value"
+                 [class.dark:text-slate-600]="!navControl(nav.key)?.value"></i>
+            </ng-template>
+          </div>
         </label>
       </div>
     </div>
@@ -73,6 +116,8 @@
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="w-1.5 h-1.5 rounded-full bg-primary-500 shrink-0"></span>
               <p class="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">{{ res.label }}</p>
+              <i *ngIf="isGrantGated(res.key)" class="pi pi-shield text-[10px] text-amber-500 shrink-0"
+                 [pTooltip]="'PERMISSIONS.PLATFORM_GATE_RESOURCE_TOOLTIP' | translate" tooltipPosition="top" [showDelay]="400"></i>
             </div>
             <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 shrink-0">
               {{ resourceCount(res).granted }}/{{ resourceCount(res).total }}

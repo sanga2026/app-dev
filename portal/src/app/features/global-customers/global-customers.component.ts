@@ -3,7 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -38,7 +38,7 @@ const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
 @Component({
   selector: 'app-global-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-customers.component.html',
 })
@@ -203,5 +203,13 @@ export class GlobalCustomersComponent implements OnInit, OnDestroy {
     // Keeps the sidebar on "Customers" instead of jumping to "Banks" — the
     // target route only lives under /banks/... for routing reasons.
     this.router.navigate(['/banks', c.bankId, 'branches', c.branchId, 'customers', c.id], { queryParams: { from: '/customers' } });
+  }
+
+  bankLink(c: any): any[] | null {
+    return c.bankId ? ['/banks', c.bankId] : null;
+  }
+
+  branchLink(c: any): any[] | null {
+    return c.bankId && c.branchId ? ['/banks', c.bankId, 'branches', c.branchId] : null;
   }
 }

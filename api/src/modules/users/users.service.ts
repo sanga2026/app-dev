@@ -26,6 +26,7 @@ import { AuditService } from '../audit/audit.service';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { PlatformLanguageService } from '../platform-languages/platform-language.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { MailService } from '../../common/mail/mail.service';
 import { SmsWhatsappService } from '../../common/sms-whatsapp/sms-whatsapp.service';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
@@ -72,6 +73,7 @@ export class UsersService {
     private readonly systemLogging: SystemLoggingService,
     private readonly mailService: MailService,
     private readonly smsWhatsappService: SmsWhatsappService,
+    private readonly changeLogService: EntityChangeLogService,
     private readonly featureAccessService: FeatureAccessService,
     private readonly globalSettingsService: GlobalSettingsService,
   ) {}
@@ -282,6 +284,46 @@ export class UsersService {
     } else {
       logSkipped('SMS/WhatsApp', 'no phone number on file');
     }
+  }
+
+  /**
+   * Re-issues a fresh one-time password + 72-hour setup token and resends
+   * the "Welcome to Banking OS" message — the fix for a bank admin whose
+   * original welcome email (sent from createUser() at onboarding) never
+   * arrived. Deliberately narrower than resetPasswordForUser(): no
+   * TenantScope.assertPlatformResourceGrant() check, since the whole point
+   * is closing a real deadlock — a Bank Admin who never got that first
+   * email can also never APPROVE the SupportAccessGrant a Platform Owner
+   * would otherwise need just to find their user id (support-access grants
+   * are approved bank-side, see SupportAccessService.assertBankDecider()).
+   * Callers must independently establish this is legitimately the bank's
+   * own admin before calling this — BanksService.resendPrimaryAdminWelcome()
+   * does, via the same earliest-BANK_ADMIN-for-this-bank lookup
+   * getPrimaryAdmin() uses, gated by the 'banks':'viewAdmin' matrix action
+   * rather than a support grant.
+   *
+   * Sets a fresh plaintext password (not a caller-chosen one) and relies on
+   * UserEntity's own @BeforeUpdate hashPassword() hook to hash it on save —
+   * same pattern createUser() uses for a fresh account, since conceptually
+   * this IS re-doing that same setup-link issuance, not an admin-chosen
+   * temp password like resetPasswordForUser().
+   */
+  async resendWelcomeCredentials(userId: string, requester: UserEntity): Promise<void> {
+    const targetUser = await this.userRepo.findOne({ where: { id: userId } });
+    if (!targetUser) {
+      throw new CodedNotFoundException('USERS.NOT_FOUND_ACCOUNT', 'User account not found.');
+    }
+
+    const setupToken = randomBytes(32).toString('hex');
+    targetUser.password = randomBytes(32).toString('hex'); // never revealed — real setup happens via the link below
+    targetUser.passwordSetupTokenHash = createHash('sha256').update(setupToken).digest('hex');
+    targetUser.passwordSetupTokenExpiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
+    targetUser.initialPasswordSet = false;
+    targetUser.mustChangePassword = false;
+    targetUser.updatedBy = requester.id;
+    await this.userRepo.save(targetUser);
+
+    await this.deliverNewAccountCredentials(targetUser, null, setupToken);
   }
 
   /**
@@ -1032,6 +1074,7 @@ export class UsersService {
           'reportsToUser.firstName',
           'reportsToUser.lastName',
           'reportsToUser.username',
+          'reportsToUser.branchId', // lets the UI build a link to this manager's own detail page
         ]);
 
       // 🔍 3. Identifier Identification
@@ -1181,6 +1224,7 @@ export class UsersService {
     const summarize = (u: UserEntity) => ({
       id: u.id,
       firstName: u.firstName,
+      middleName: u.middleName,
       lastName: u.lastName,
       email: u.email,
       username: u.username,
@@ -1337,6 +1381,7 @@ export class UsersService {
             firstName: true,
             lastName: true,
             username: true,
+            branchId: true, // lets the UI build a link to this manager's own detail page
           },
           creator: { id: true, firstName: true, lastName: true, roleType: true },
           updater: { id: true, firstName: true, lastName: true, roleType: true },
@@ -1403,6 +1448,11 @@ export class UsersService {
         .leftJoin('user.role', 'role')
         .leftJoin('user.creator', 'creator')
         .leftJoin('user.updater', 'updater')
+        // Bank Admin's own "every user in my bank" view spans every branch —
+        // branchId alone (already selected below) is a raw UUID no viewer
+        // can place; joining the name is the whole reason branch.name
+        // exists as a relation at all.
+        .leftJoin('user.branch', 'branch')
         .select([
           'user.id',
           'user.firstName',
@@ -1426,6 +1476,8 @@ export class UsersService {
           'role.id',
           'role.name',
           'role.role', // Only these 3 fields! No permissions JSON.
+          'branch.id',
+          'branch.name',
         ])
         // roleType included on both — required for AuditIdentityInterceptor's
         // masking check to ever trigger at all (see AuditIdentity.resolve()).
@@ -1651,6 +1703,14 @@ export class UsersService {
     // 2. Strip fields that must never be set via this endpoint
     const restrictedFields = ['password', 'staffId', 'bankId'];
     restrictedFields.forEach((field) => delete dto[field]);
+
+    // Snapshot BEFORE roleId/roleType/preferences get resolved/mutated below —
+    // the `after` side is read back off the SAVED entity further down instead
+    // of off `dto` (which this method deletes/rewrites keys on), so this stays
+    // correct regardless of those mutations.
+    const trackedFields = Object.keys(dto).filter((f) => (dto as any)[f] !== undefined);
+    const beforeSnapshot: Record<string, unknown> = {};
+    for (const field of trackedFields) beforeSnapshot[field] = (user as any)[field];
 
     // 3. IMMUTABILITY GUARD — username is the permanent identifier; email IS now changeable
     const illegalChanges = ['username'].filter(
@@ -1892,6 +1952,18 @@ export class UsersService {
       );
       await this.recordLockService.release('users', id, requester);
 
+      const afterSnapshot: Record<string, unknown> = {};
+      for (const field of trackedFields) afterSnapshot[field] = (saved as any)[field];
+      await this.changeLogService.record({
+        resource: 'user',
+        entityId: id,
+        before: beforeSnapshot,
+        after: afterSnapshot,
+        trackedFields,
+        bankId: saved.bankId,
+        userId: requester.id,
+      });
+
       // 8. 🎯 EFFICIENT RESPONSE MAPPING
       const publicProfile = {
         id: saved.id,
@@ -2050,6 +2122,97 @@ export class UsersService {
     }
   }
 
+  /**
+   * Shared mutation core behind both resetPasswordForUser() (the general,
+   * grant-checked admin flow) and resetPasswordBypassingGrant() (the
+   * bank/branch-admin-contact deadlock-breaker below) — generates a fresh
+   * temporary password, unlocks the account, forces mustChangePassword, and
+   * optionally emails it. Callers own their own authorization checks; this
+   * helper does none, by design — it's not reachable directly from a
+   * controller.
+   */
+  private async performPasswordReset(
+    targetUser: UserEntity,
+    requester: UserEntity,
+    notifyByEmail: boolean,
+  ): Promise<{ temporaryPassword: string; delivered: boolean }> {
+    const temporaryPassword = this.generateTemporaryPassword();
+    const hashedNewPassword = await bcrypt.hash(temporaryPassword, 10);
+    targetUser.password = hashedNewPassword;
+    targetUser.updatedBy = requester.id;
+    targetUser.updatedAt = new Date();
+    // A fresh admin-issued password IS the unlock action (see UserEntity's
+    // isLocked doc comment) — no separate "unlock" endpoint/permission
+    // needed. Also forces the recipient to pick their own password on next
+    // login rather than keep using this one indefinitely.
+    targetUser.isLocked = false;
+    targetUser.failedLoginAttempts = 0;
+    targetUser.mustChangePassword = true;
+    // Doubles as the recovery path for a lost/expired set-your-password
+    // invite link (see UserEntity.initialPasswordSet's doc comment) — an
+    // admin issuing a fresh password unblocks login the same way it always
+    // has, no separate "resend invite" feature needed.
+    targetUser.initialPasswordSet = true;
+    targetUser.passwordSetupTokenHash = null;
+    targetUser.passwordSetupTokenExpiresAt = null;
+
+    await this.userRepo.save(targetUser);
+
+    let delivered = false;
+    if (notifyByEmail) {
+      delivered = targetUser.email
+        ? await this.mailService.send(
+            targetUser.email,
+            'Your Banking OS password has been reset',
+            `A platform administrator reset your account password.\n\n` +
+              `Temporary password: ${temporaryPassword}\n\n` +
+              `You will be required to change this password on your next login.`,
+          )
+        : false;
+      if (!delivered) {
+        this.systemLogging
+          .logError({
+            message: `Password reset for ${targetUser.email} by platform requester ${requester.email} — could not deliver temporary password by email (mail not configured or send failed). Value was NOT returned to the requester.`,
+            severity: 'WARNING',
+            category: 'SYSTEM',
+            operation: 'UsersService.performPasswordReset',
+            userId: targetUser.id,
+            bankId: targetUser.bankId,
+          })
+          .catch(() => undefined);
+      }
+    }
+
+    return { temporaryPassword, delivered };
+  }
+
+  /**
+   * Bank/branch-admin-contact deadlock-breaker — resets a bank's own Bank
+   * Admin (or a branch's own manager) password WITHOUT
+   * TenantScope.assertPlatformResourceGrant(), mirroring
+   * resendWelcomeCredentials()'s exact reasoning: a locked-out sole admin
+   * can never approve the SupportAccessGrant a Platform Owner would
+   * otherwise need to reach them. Callers (BanksService.resetPrimaryAdminPassword(),
+   * BranchesService.resetPrimaryManagerPassword()) must independently
+   * establish this is genuinely that bank/branch's own admin/manager before
+   * calling this, via the same earliest-created-for-this-bank/branch lookup
+   * getPrimaryAdmin()/getPrimaryManager() use, gated by the 'viewAdmin'
+   * matrix action rather than a support grant. Always emails the new
+   * temporary password (never returns it) — same non-negotiable rule
+   * resetPasswordForUser() applies to every platform-tier requester.
+   */
+  async resetPasswordBypassingGrant(
+    userId: string,
+    requester: UserEntity,
+  ): Promise<{ delivered: boolean; sentTo: string | null }> {
+    const targetUser = await this.userRepo.findOne({ where: { id: userId } });
+    if (!targetUser) {
+      throw new CodedNotFoundException('USERS.NOT_FOUND_ACCOUNT', 'User account not found.');
+    }
+    const { delivered } = await this.performPasswordReset(targetUser, requester, true);
+    return { delivered, sentTo: targetUser.email ? this.maskEmail(targetUser.email) : null };
+  }
+
   async resetPasswordForUser(
     id: string,
     requester: UserEntity,
@@ -2104,27 +2267,12 @@ export class UsersService {
     }
 
     const wasLocked = targetUser.isLocked;
-    const temporaryPassword = this.generateTemporaryPassword();
-    const hashedNewPassword = await bcrypt.hash(temporaryPassword, 10);
-    targetUser.password = hashedNewPassword;
-    targetUser.updatedBy = requester.id;
-    targetUser.updatedAt = new Date();
-    // A fresh admin-issued password IS the unlock action (see UserEntity's
-    // isLocked doc comment) — no separate "unlock" endpoint/permission
-    // needed. Also forces the recipient to pick their own password on next
-    // login rather than keep using this one indefinitely.
-    targetUser.isLocked = false;
-    targetUser.failedLoginAttempts = 0;
-    targetUser.mustChangePassword = true;
-    // Doubles as the recovery path for a lost/expired set-your-password
-    // invite link (see UserEntity.initialPasswordSet's doc comment) — an
-    // admin issuing a fresh password unblocks login the same way it always
-    // has, no separate "resend invite" feature needed.
-    targetUser.initialPasswordSet = true;
-    targetUser.passwordSetupTokenHash = null;
-    targetUser.passwordSetupTokenExpiresAt = null;
-
-    await this.userRepo.save(targetUser);
+    const notifyByEmail = TenantScope.isPlatformUser(requester) && !!targetUser.bankId;
+    const { temporaryPassword, delivered } = await this.performPasswordReset(
+      targetUser,
+      requester,
+      notifyByEmail,
+    );
     await this.auditService.createLog(
       targetUser.id,
       wasLocked
@@ -2144,28 +2292,7 @@ export class UsersService {
     // requesters (handing a temp password to a colleague they already
     // outrank and share a tenant with) are unaffected and keep the
     // existing in-response behavior.
-    if (TenantScope.isPlatformUser(requester) && targetUser.bankId) {
-      const delivered = targetUser.email
-        ? await this.mailService.send(
-            targetUser.email,
-            'Your Banking OS password has been reset',
-            `A platform administrator reset your account password.\n\n` +
-              `Temporary password: ${temporaryPassword}\n\n` +
-              `You will be required to change this password on your next login.`,
-          )
-        : false;
-      if (!delivered) {
-        this.systemLogging
-          .logError({
-            message: `Password reset for ${targetUser.email} by platform requester ${requester.email} — could not deliver temporary password by email (mail not configured or send failed). Value was NOT returned to the requester.`,
-            severity: 'WARNING',
-            category: 'SYSTEM',
-            operation: 'UsersService.resetPasswordForUser',
-            userId: targetUser.id,
-            bankId: targetUser.bankId,
-          })
-          .catch(() => undefined);
-      }
+    if (notifyByEmail) {
       const [emailedCode, emailedFallback] = wasLocked
         ? ['USERS.PASSWORD_RESET_UNLOCKED_EMAILED', 'Account unlocked; a new temporary password was generated and emailed to the account owner.']
         : delivered
@@ -2411,6 +2538,7 @@ export class UsersService {
     }
 
     // 4. Update status and audit trail
+    const wasActive = user.isActive;
     user.isActive = isActive;
     user.updatedBy = requester.id;
 
@@ -2420,6 +2548,16 @@ export class UsersService {
       this.logger.warn(
         `[STATUS_CHANGE]: User ${user.staffId} (${user.email}) set to ${isActive ? 'ACTIVE' : 'INACTIVE'} by ${requester.email}`,
       );
+
+      await this.changeLogService.record({
+        resource: 'user',
+        entityId: id,
+        before: { isActive: wasActive },
+        after: { isActive },
+        trackedFields: ['isActive'],
+        bankId: saved.bankId,
+        userId: requester.id,
+      });
 
       return {
         success: true,
@@ -2605,5 +2743,14 @@ export class UsersService {
         'Failed to retrieve branch personnel.',
       );
     }
+  }
+
+  /** This user's own field-level edit/status-change history, most recent
+   * first — see EntityChangeLogEntity's own doc comment. */
+  async getChangeLog(
+    id: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('user', id, filters);
   }
 }

@@ -39,13 +39,21 @@ export class MailService {
       return false;
     }
     try {
-      await this.transporter.sendMail({
+      const info = await this.transporter.sendMail({
         from: this.config.get<string>('MAIL_FROM', 'noreply@banking-os.com'),
         to,
         subject,
         text,
         ...(html ? { html } : {}),
       });
+      // Ethereal (the dev-only fake SMTP catcher this app is configured
+      // against — real mail never leaves the system) hands back a
+      // per-message preview link. Logging it means checking a sent email
+      // during testing is a copy-paste from the API log, not a trip to
+      // ethereal.email's own dashboard. No-ops (returns false) against a
+      // real SMTP provider, so this is safe to leave in unconditionally.
+      const previewUrl = nodemailer.getTestMessageUrl(info);
+      if (previewUrl) this.logger.log(`Mail preview ("${subject}" to ${to}): ${previewUrl}`);
       return true;
     } catch (err) {
       this.logger.error(`Failed to send mail "${subject}" to ${to}: ${err}`);

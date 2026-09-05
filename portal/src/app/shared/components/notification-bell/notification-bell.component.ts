@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { Subject, takeUntil } from 'rxjs';
 import { TranslateModule } from '@ngx-translate/core';
 import { NotificationsService, AppNotification } from '../../../core/services/notifications.service';
-import { timeAgo } from '../../utils/format.util';
+import { TimeAgoPipe } from '../../pipes/time-ago.pipe';
 
 const RECENT_LIMIT = 8;
 
@@ -17,7 +17,7 @@ const RECENT_LIMIT = 8;
 @Component({
   selector: 'app-notification-bell',
   standalone: true,
-  imports: [CommonModule, TranslateModule],
+  imports: [CommonModule, TranslateModule, TimeAgoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './notification-bell.component.html',
 })
@@ -32,7 +32,6 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
   isLoading = false;
   unreadCount = 0;
   recent: AppNotification[] = [];
-  readonly timeAgo = timeAgo;
 
   ngOnInit() {
     this.notificationsService.refreshUnreadCount();

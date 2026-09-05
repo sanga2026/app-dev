@@ -10,6 +10,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { ButtonComponent } from '../../ui/button/button.component';
+import { formatCurrencyRounded } from '../../../utils/format.util';
 
 export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
 
@@ -20,17 +21,32 @@ export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
  * off entirely). Three modes:
  *  - FULL ("Repayment"): a free-editable amount, defaulted to the full
  *    payoff figure but reducible to any partial amount. Submitting the FULL
- *    payoff figure routes through MakerCheckerService.settleLoan()'s FULL
- *    mode (closes the account, applies any foreclosure charge); any smaller
- *    amount routes through recordRepayment() instead (interest-then-
- *    principal, account stays open) — see isFullPayoff()/submit() below.
- *  - INTEREST_ONLY / PRINCIPAL_ONLY: unchanged server-computed partial
- *    settlements that leave the account open.
- * Every actual rupee figure is computed and re-validated server-side —
- * INTEREST_ONLY's amount and the FULL-mode repayment amount are both
- * re-checked against a freshly recomputed outstanding figure on submit
+ *    payoff figure (or MORE — see below) routes through
+ *    MakerCheckerService.settleLoan()'s FULL mode (closes the account,
+ *    applies any foreclosure charge); any smaller amount routes through
+ *    recordRepayment() instead (interest-then-principal, account stays
+ *    open) — see isFullPayoff()/submit() below.
+ *  - INTEREST_ONLY / PRINCIPAL_ONLY: each a free-editable amount up to its
+ *    own outstanding figure (interest or principal respectively), leaving
+ *    the account open — a customer not ready to pay the full principal can
+ *    pay whatever partial amount they have, and the remainder just stays
+ *    outstanding for next time.
+ * Every actual rupee figure is computed and re-validated server-side — every
+ * mode's amount and the FULL-mode repayment amount are all re-checked
+ * against a freshly recomputed outstanding figure on submit
  * (MakerCheckerService.settleLoan()/recordRepayment()), never trusted as
  * submitted. See loan-interest.util.ts / maker-checker.service.ts.
+ *
+ * Rounding / manual override: a settlement figure (Repayment when it's
+ * closing the loan, Interest Only, or Principal Only) may be entered as
+ * something OTHER than the exact calculated figure — most commonly rounding
+ * up for a convenient cash amount (₹10.80 → ₹11), but a lower amount is
+ * allowed too. The server never blocks this, but requires a `reason`
+ * whenever the two differ (see the *Deviates/*Reason getters below) — the
+ * excess/shortfall itself is waived, never posted as its own transaction;
+ * it's recorded ONLY as an audit row (LoanSettlementAdjustmentEntity,
+ * surfaced on account-detail's "Settlement History" tab) so a later
+ * "why doesn't this figure match" question always has a documented answer.
  */
 @Component({
   selector: 'app-loan-settle-modal',
@@ -40,6 +56,8 @@ export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
   templateUrl: './loan-settle-modal.component.html',
 })
 export class LoanSettleModalComponent implements OnChanges, OnDestroy {
+  readonly formatCurrencyRounded = formatCurrencyRounded;
+
   @Input() loanApplicationId!: string;
   @Input() visible = false;
   @Output() visibleChange = new EventEmitter<boolean>();
@@ -56,6 +74,10 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   preview: any = null;
   mode: LoanSettleMode = 'FULL';
   interestAmount = 0;
+  // PRINCIPAL_ONLY's amount — like interestAmount, editable and defaulted
+  // to the full outstanding figure so leaving it untouched behaves exactly
+  // like the old "always full principal" behavior did.
+  principalAmount: number | null = 0;
 
   /** 0 = choose what/how much to pay, 1 = review the computed effect before
    * actually submitting — nothing is charged until Confirm on step 1. */
@@ -66,6 +88,13 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   // old dedicated "Full Payoff & Close" option did.
   repaymentAmount: number | null = null;
   repaymentNote = '';
+
+  // Mandatory only when the corresponding *Deviates getter is true (i.e.
+  // the entered amount doesn't match the server-calculated figure) — see
+  // this class's own doc comment.
+  repaymentReason = '';
+  interestReason = '';
+  principalReason = '';
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['visible'] && this.visible) {
@@ -82,9 +111,16 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
       .subscribe({
         next: (r) => {
           this.preview = r.data ?? r;
-          this.interestAmount = this.preview.interestOutstanding;
-          this.repaymentAmount = this.preview.totalPayableToClose;
+          this.interestAmount = Math.round(this.preview.interestOutstanding);
+          this.principalAmount = Math.round(this.preview.principalOutstanding);
+          // The whole-rupee figure, matching what the server will actually
+          // post — pre-filling the paisa-exact one made the field disagree
+          // with both the label above it and the resulting transaction.
+          this.repaymentAmount = Math.round(this.preview.totalPayableToClose);
           this.repaymentNote = '';
+          this.repaymentReason = '';
+          this.interestReason = '';
+          this.principalReason = '';
           this.mode = 'FULL';
           this.step = 0;
         },
@@ -95,42 +131,121 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
       });
   }
 
-  /** True once the FULL-mode amount actually equals the full payoff figure
-   * (a small epsilon absorbs float rounding on the input) — that's the one
-   * case that closes the account instead of just recording a repayment. */
+  /** True once the FULL-mode ("Repayment") amount actually reaches the full
+   * payoff figure (a small epsilon absorbs float rounding) — this is
+   * specifically the routing signal submit() uses to decide settleLoan()
+   * vs recordRepayment() for that one card. For "will this settlement
+   * actually close the account" (which ALL three modes can now do — see
+   * willClose below), use that instead; the two only coincide for FULL. */
   get isFullPayoff(): boolean {
     return this.mode === 'FULL' && !!this.preview && this.repaymentAmount != null
-      && this.repaymentAmount >= this.preview.totalPayableToClose - 0.005;
+      && this.repaymentAmount >= Math.round(this.preview.totalPayableToClose) - 0.005;
   }
 
+  /** True once the CURRENT mode's payment will leave both principal and
+   * interest at zero — the server closes the loan on outcome, not on which
+   * mode was used (see MakerCheckerService.settleLoan()'s own doc comment).
+   * Interest Only/Principal Only each only ever touch their own component,
+   * so either can close the loan too, but only in the (fairly common) case
+   * where the OTHER component already happened to be zero beforehand — e.g.
+   * paying off the last of the principal when interest has already been
+   * fully cleared closes the loan exactly like Repayment would. */
+  get willClose(): boolean {
+    if (!this.preview) return false;
+    if (this.mode === 'FULL') return this.isFullPayoff;
+    if (this.mode === 'INTEREST_ONLY') {
+      return this.interestAmount >= Math.round(this.preview.interestOutstanding) - 0.005
+        && this.preview.principalOutstanding <= 0.005;
+    }
+    return (this.principalAmount ?? 0) >= Math.round(this.preview.principalOutstanding) - 0.005
+      && this.preview.interestOutstanding <= 0.005;
+  }
+
+  // Only a positive-amount check now — there's no longer an upper cap on
+  // any of the three modes (see this class's own doc comment on rounding/
+  // manual override). A FULL-mode amount below the payoff figure is still
+  // valid too; it just routes through recordRepayment() instead of closing
+  // the loan (see isFullPayoff()/submit()).
   get repaymentAmountInvalid(): boolean {
     if (this.mode !== 'FULL' || !this.preview) return false;
-    if (this.repaymentAmount == null || !(this.repaymentAmount > 0)) return true;
-    return this.repaymentAmount > this.preview.totalPayableToClose + 0.005;
+    return this.repaymentAmount == null || !(this.repaymentAmount > 0);
   }
 
   get interestAmountInvalid(): boolean {
     if (this.mode !== 'INTEREST_ONLY' || !this.preview) return false;
-    if (!(this.interestAmount > 0)) return true;
-    return this.interestAmount > this.preview.interestOutstanding + 0.005;
+    return !(this.interestAmount > 0);
   }
 
-  /** Gates moving from step 0 (choose) to step 1 (review) — PRINCIPAL_ONLY
-   * has no editable amount, so it's never invalid. */
+  get principalAmountInvalid(): boolean {
+    if (this.mode !== 'PRINCIPAL_ONLY' || !this.preview) return false;
+    return this.principalAmount == null || !(this.principalAmount > 0);
+  }
+
+  // Only entering MORE than the calculated figure counts as a "deviation"
+  // needing a reason — a lower amount is just an ordinary partial payment
+  // (the whole reason Interest Only/Principal Only/a partial Repayment
+  // exist as options at all) and never needs justifying. Only rounding up/
+  // overpaying-and-waiving is the deliberate action worth auditing. Mirrors
+  // MakerCheckerService.settleLoan()/recordRepayment()'s identical
+  // server-side rule exactly — see either's own doc comment.
+  get repaymentDeviates(): boolean {
+    return !!this.preview && this.repaymentAmount != null
+      && this.repaymentAmount - Math.round(this.preview.totalPayableToClose) > 0.005;
+  }
+
+  get interestDeviates(): boolean {
+    return this.mode === 'INTEREST_ONLY' && !!this.preview
+      && this.interestAmount - Math.round(this.preview.interestOutstanding) > 0.005;
+  }
+
+  get principalDeviates(): boolean {
+    return this.mode === 'PRINCIPAL_ONLY' && !!this.preview && this.principalAmount != null
+      && this.principalAmount - Math.round(this.preview.principalOutstanding) > 0.005;
+  }
+
+  get repaymentReasonInvalid(): boolean { return this.repaymentDeviates && !this.repaymentReason.trim(); }
+  get interestReasonInvalid(): boolean { return this.interestDeviates && !this.interestReason.trim(); }
+  get principalReasonInvalid(): boolean { return this.principalDeviates && !this.principalReason.trim(); }
+
+  /** Gates moving from step 0 (choose) to step 1 (review), and Confirm on
+   * step 1 — an amount deviating from the calculated figure additionally
+   * needs its reason filled in before either is allowed. */
   get currentAmountInvalid(): boolean {
-    if (this.mode === 'FULL') return this.repaymentAmountInvalid;
-    if (this.mode === 'INTEREST_ONLY') return this.interestAmountInvalid;
-    return false;
+    if (this.mode === 'FULL') return this.repaymentAmountInvalid || this.repaymentReasonInvalid;
+    if (this.mode === 'INTEREST_ONLY') return this.interestAmountInvalid || this.interestReasonInvalid;
+    return this.principalAmountInvalid || this.principalReasonInvalid;
   }
 
-  /** The exact amount the review step shows and (for FULL/INTEREST_ONLY)
-   * the same figure submit() sends — PRINCIPAL_ONLY's is always the live
-   * principalOutstanding since that mode has no editable amount. */
+  /** The exact amount the review step shows and the same figure submit()
+   * sends for every mode. */
   get reviewAmount(): number {
     if (!this.preview) return 0;
     if (this.mode === 'FULL') return this.repaymentAmount ?? 0;
     if (this.mode === 'INTEREST_ONLY') return this.interestAmount;
-    return this.preview.principalOutstanding;
+    return this.principalAmount ?? 0;
+  }
+
+  /** True once the current mode's amount deviates from its calculated
+   * figure — drives the Review step's extra "Calculated"/"Reason" rows. */
+  get reviewDeviates(): boolean {
+    if (this.mode === 'FULL') return this.repaymentDeviates;
+    if (this.mode === 'INTEREST_ONLY') return this.interestDeviates;
+    return this.principalDeviates;
+  }
+
+  get reviewCalculatedAmount(): number {
+    if (!this.preview) return 0;
+    // Compared against the ROUNDED payoff: that is the quoted figure, so
+    // "deviates from the calculated amount" has to mean deviating from it.
+    if (this.mode === 'FULL') return Math.round(this.preview.totalPayableToClose);
+    if (this.mode === 'INTEREST_ONLY') return Math.round(this.preview.interestOutstanding);
+    return Math.round(this.preview.principalOutstanding);
+  }
+
+  get reviewReason(): string {
+    if (this.mode === 'FULL') return this.repaymentReason;
+    if (this.mode === 'INTEREST_ONLY') return this.interestReason;
+    return this.principalReason;
   }
 
   goToReview() {
@@ -149,8 +264,13 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
     this.error = null;
 
     const request$ = (this.mode === 'FULL' && !this.isFullPayoff)
+      // A lower amount always routes here (recordRepayment) and never needs
+      // a reason — see repaymentDeviates' own comment.
       ? this.http.patch<any>(`/maker-checker/repay/${this.loanApplicationId}`, { amount: this.repaymentAmount, note: this.repaymentNote || undefined })
-      : this.http.patch<any>(`/maker-checker/settle/${this.loanApplicationId}`, this.mode === 'INTEREST_ONLY' ? { mode: this.mode, amount: this.interestAmount } : { mode: this.mode });
+      : this.http.patch<any>(`/maker-checker/settle/${this.loanApplicationId}`,
+          this.mode === 'INTEREST_ONLY' ? { mode: this.mode, amount: this.interestAmount, reason: this.interestDeviates ? this.interestReason.trim() : undefined }
+          : this.mode === 'PRINCIPAL_ONLY' ? { mode: this.mode, amount: this.principalAmount, reason: this.principalDeviates ? this.principalReason.trim() : undefined }
+          : { mode: this.mode, amount: this.repaymentAmount, reason: this.repaymentDeviates ? this.repaymentReason.trim() : undefined });
 
     request$
       .pipe(takeUntil(this.destroy$), finalize(() => { this.saving = false; this.cdr.detectChanges(); }))

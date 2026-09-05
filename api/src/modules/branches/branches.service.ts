@@ -11,6 +11,7 @@ import { AccountEntity } from '../accounting/entities/account.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { NumberRangeService } from '../number-ranges/number-range.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { BranchSubscriptionService } from './branch-subscription.service';
 import { BranchBillingMode } from '../banks/entities/bank.entity';
 import {
@@ -49,6 +50,7 @@ export class BranchesService {
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
     private readonly branchSubscriptionService: BranchSubscriptionService,
+    private readonly changeLogService: EntityChangeLogService,
   ) {}
 
   // 403s aren't in the global exception filter's NOTEWORTHY_4XX set
@@ -329,7 +331,27 @@ export class BranchesService {
               bankId: bank.id,
               branchId: saved.id,
               roleType: UserRole.BRANCH_MANAGER,
+              // Unlike BANK_ADMIN, BRANCH_MANAGER gets no structural
+              // bank-wide bypass for loan or KYC approval (see
+              // TenantScope.isBankWideLoanApprover()/isBankWideKycApprover()
+              // — both are Bank-Admin-only paths) — a branch's own manager
+              // would otherwise start with ZERO approval authority at their
+              // own branch until someone manually re-checked two separate
+              // eligibility flags after the fact.
               isManager: true,
+              // Grants real, immediate KYC sign-off authority (isKycApprover
+              // is a direct action-gate, no secondary table) — the natural
+              // default for the person accountable for their own branch.
+              isKycApprover: true,
+              // Eligibility only — does NOT itself grant approval authority.
+              // A Bank Admin still has to explicitly configure this
+              // manager's approval ceiling via Branch > Loan Approval Limits
+              // before they can act on anything (LoanApprovalLimitsService.
+              // create() requires isLoanApprover:true as a precondition,
+              // but an empty table still means zero routed authority) — this
+              // just removes the redundant, easy-to-forget flag-setting step,
+              // it doesn't silently hand out an unconfigured approval ceiling.
+              isLoanApprover: true,
               preferences: { language: dto.managerUser.language ?? 'en' },
             },
             user,
@@ -452,6 +474,68 @@ export class BranchesService {
       );
     }
   }
+  /**
+   * Identity-only lookup of a branch's own original manager — the
+   * branch-tier counterpart to BanksService.getPrimaryAdmin(). Exists for a
+   * PLATFORM-tier caller specifically: a bank's own users (Bank Admin
+   * included) already see their own branch's manager through ordinary
+   * TenantScope.assertBranchAccess() (bank-level users reach any branch in
+   * their own bank), so this bypass is only meaningful when the normal
+   * channel — a branch-targeted SupportAccessGrant, decided by that same
+   * branch's manager-tier staff per SupportAccessService.assertDecider() —
+   * is itself undecidable because the manager who'd approve it is the one
+   * who's unreachable. Gated by the 'branches':'viewManager' matrix action.
+   */
+  async getPrimaryManager(bankId: string, branchId: string) {
+    const manager = await this.userRepo.findOne({
+      where: { bankId, branchId, roleType: UserRole.BRANCH_MANAGER },
+      order: { createdAt: 'ASC' },
+      select: ['id', 'firstName', 'middleName', 'lastName', 'email', 'username', 'staffId', 'createdAt', 'initialPasswordSet', 'isActive'],
+    });
+    return { success: true, data: manager };
+  }
+
+  /**
+   * Re-sends that same primary manager's welcome/setup email — see
+   * getPrimaryManager()'s own doc comment for the exact deadlock this
+   * exists to break. Delegates to UsersService.resendWelcomeCredentials(),
+   * which bypasses the usual support-grant check — this method is what
+   * independently establishes "this really is the branch's own manager"
+   * before calling it, via the same earliest-BRANCH_MANAGER-for-this-branch
+   * lookup as getPrimaryManager().
+   */
+  async resendPrimaryManagerWelcome(bankId: string, branchId: string, requester: UserEntity) {
+    const manager = await this.userRepo.findOne({ where: { bankId, branchId, roleType: UserRole.BRANCH_MANAGER }, order: { createdAt: 'ASC' } });
+    if (!manager) {
+      throw new CodedNotFoundException('BRANCHES.NO_MANAGER_FOUND', 'No Branch Manager account exists for this branch.');
+    }
+    await this.usersService.resendWelcomeCredentials(manager.id, requester);
+    return { success: true, ...codedMessage('BRANCHES.MANAGER_WELCOME_RESENT', `Welcome email resent to ${manager.email || manager.username}.`, { identifier: manager.email || manager.username }) };
+  }
+
+  /**
+   * Resets that same primary manager's password — the companion action to
+   * resendPrimaryManagerWelcome() for a manager who DID complete initial
+   * setup but is now locked out/forgot their password.
+   */
+  async resetPrimaryManagerPassword(bankId: string, branchId: string, requester: UserEntity) {
+    const manager = await this.userRepo.findOne({ where: { bankId, branchId, roleType: UserRole.BRANCH_MANAGER }, order: { createdAt: 'ASC' } });
+    if (!manager) {
+      throw new CodedNotFoundException('BRANCHES.NO_MANAGER_FOUND', 'No Branch Manager account exists for this branch.');
+    }
+    const { delivered, sentTo } = await this.usersService.resetPasswordBypassingGrant(manager.id, requester);
+    return {
+      success: true,
+      ...codedMessage(
+        delivered ? 'BRANCHES.MANAGER_PASSWORD_RESET_EMAILED' : 'BRANCHES.MANAGER_PASSWORD_RESET_UNCONFIRMED',
+        delivered
+          ? `A new temporary password was emailed to ${sentTo}.`
+          : `Password reset, but email delivery could not be confirmed — see System Logs.`,
+        { sentTo: sentTo ?? '' },
+      ),
+    };
+  }
+
   /**
    * 📊 FIND ALL BY BANK (With Advanced Multi-Column Search)
    */
@@ -721,6 +805,12 @@ export class BranchesService {
       ...safeDto
     } = dto;
 
+    // Snapshot only the fields actually submitted, before merge() overwrites
+    // them — feeds the change-history record below.
+    const trackedFields = Object.keys(safeDto).filter((f) => (safeDto as any)[f] !== undefined);
+    const beforeSnapshot: Record<string, unknown> = {};
+    for (const field of trackedFields) beforeSnapshot[field] = (branch as any)[field];
+
     const updated = this.branchRepo.merge(branch, {
       ...safeDto,
       updatedBy: user.id,
@@ -748,6 +838,17 @@ export class BranchesService {
         `[BRANCH_UPDATE] Branch '${saved.name}' updated by ${user.email}`,
       );
       await this.recordLockService.release('branches', branchId, user);
+
+      await this.changeLogService.record({
+        resource: 'branch',
+        entityId: branchId,
+        before: beforeSnapshot,
+        after: safeDto as Record<string, unknown>,
+        trackedFields,
+        bankId,
+        branchId,
+        userId: user.id,
+      });
 
       return {
         success: true,
@@ -788,12 +889,25 @@ export class BranchesService {
       );
     }
 
+    const wasActive = branch.isActive;
     branch.isActive = isActive;
     branch.updatedBy = user.id;
     branch.updatedAt = new Date();
     branch.updater = user; // keep the relation object in sync with the FK just above
 
     const saved = await this.branchRepo.save(branch);
+
+    await this.changeLogService.record({
+      resource: 'branch',
+      entityId: branchId,
+      before: { isActive: wasActive },
+      after: { isActive },
+      trackedFields: ['isActive'],
+      bankId,
+      branchId,
+      userId: user.id,
+    });
+
     this.logger.warn(
       `[BRANCH_STATUS] ${saved.ifsc} set to ${isActive} by ${user.email}`,
     );
@@ -803,6 +917,15 @@ export class BranchesService {
       ...codedMessage('BRANCHES.STATUS_UPDATED', `Branch status updated.`),
       data: { id: saved.id, isActive: saved.isActive },
     };
+  }
+
+  /** This branch's own field-level edit/status-change history, most recent
+   * first — see EntityChangeLogEntity's own doc comment. */
+  async getChangeLog(
+    branchId: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('branch', branchId, filters);
   }
 
   /**

@@ -22,6 +22,7 @@ import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 
 // Response-time commitments — the SLA clock starts the moment a ticket is
 // filed at that priority and never moves, even if priority changes later.
@@ -69,6 +70,7 @@ export class TicketsService {
     private readonly globalSettings: GlobalSettingsService,
     private readonly notificationsService: NotificationsService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly changeLogService: EntityChangeLogService,
   ) {}
 
   /** Fire-and-forget System Log capture — mirrors the identical helper
@@ -355,13 +357,31 @@ export class TicketsService {
       );
     }
     const { branchId: _b, attachments: _a, ...editableFields } = dto as any;
+
+    const trackedFields = Object.keys(editableFields).filter((f) => (editableFields as any)[f] !== undefined);
+    const beforeSnapshot: Record<string, unknown> = {};
+    for (const field of trackedFields) beforeSnapshot[field] = (ticket as any)[field];
+
     Object.assign(ticket, editableFields, { updatedBy: user.id });
     // findOne() above now loads the `updater` relation; left attached,
     // save() derives updated_by's FK from that STALE object instead of the
     // updatedBy scalar just set (same bug class fixed across Banks/Branches/
     // Roles/Customers/Accounts/AccountProducts/BankProducts).
     delete (ticket as any).updater;
-    return await this.repo.save(ticket);
+    const saved = await this.repo.save(ticket);
+
+    await this.changeLogService.record({
+      resource: 'ticket',
+      entityId: id,
+      before: beforeSnapshot,
+      after: editableFields,
+      trackedFields,
+      bankId: ticket.bankId,
+      branchId: ticket.branchId,
+      userId: user.id,
+    });
+
+    return saved;
   }
 
   async updateStatus(
@@ -376,6 +396,7 @@ export class TicketsService {
         "Only the platform support team can change a ticket's status or assignment.",
       );
     }
+    const beforeStatus = { status: ticket.status, assignedToUserId: ticket.assignedToUserId };
     ticket.status = dto.status;
     if (dto.assignedToUserId !== undefined)
       ticket.assignedToUserId = dto.assignedToUserId;
@@ -385,7 +406,20 @@ export class TicketsService {
         : null;
     ticket.updatedBy = user.id;
     delete (ticket as any).updater;
-    return await this.repo.save(ticket);
+    const saved = await this.repo.save(ticket);
+
+    await this.changeLogService.record({
+      resource: 'ticket',
+      entityId: id,
+      before: beforeStatus,
+      after: { status: saved.status, assignedToUserId: saved.assignedToUserId },
+      trackedFields: ['status', 'assignedToUserId'],
+      bankId: ticket.bankId,
+      branchId: ticket.branchId,
+      userId: user.id,
+    });
+
+    return saved;
   }
 
   /** Dedicated assign/reassign — unlike updateStatus's optional assignedToUserId
@@ -434,6 +468,17 @@ export class TicketsService {
     ticket.updatedBy = user.id;
     delete (ticket as any).updater;
     const saved = await this.repo.save(ticket);
+
+    await this.changeLogService.record({
+      resource: 'ticket',
+      entityId: id,
+      before: { assignedToUserId: previousAssigneeId },
+      after: { assignedToUserId },
+      trackedFields: ['assignedToUserId'],
+      bankId: ticket.bankId,
+      branchId: ticket.branchId,
+      userId: user.id,
+    });
 
     await this.commentRepo.save(
       this.commentRepo.create({
@@ -546,5 +591,14 @@ export class TicketsService {
       );
     }
     return saved;
+  }
+
+  /** This ticket's own status/assignment change history, most recent first —
+   * see EntityChangeLogEntity's own doc comment. */
+  async getChangeLog(
+    id: string,
+    filters: { limit: number; offset: number; dateFrom?: string; dateTo?: string },
+  ) {
+    return this.changeLogService.list('ticket', id, filters);
   }
 }

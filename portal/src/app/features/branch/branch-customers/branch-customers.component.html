@@ -122,9 +122,17 @@
           </td>
 
           <td>
-            <span class="badge" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
-              {{ (c.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="badge" [class.badge-green]="c.isActive" [class.badge-red]="!c.isActive">
+                {{ (c.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+              </span>
+              <span *ngIf="c.isBlacklisted" class="badge badge-red" [title]="'CUSTOMER_DETAIL.KYC_BANNER.BLACKLISTED' | translate">
+                <i class="pi pi-ban text-[9px]"></i>
+              </span>
+              <span *ngIf="c.isLocked" class="badge badge-amber" [title]="'CUSTOMER_DETAIL.HEADER.LOCKED' | translate">
+                <i class="pi pi-lock text-[9px]"></i>
+              </span>
+            </div>
           </td>
 
           <td class="text-right">
