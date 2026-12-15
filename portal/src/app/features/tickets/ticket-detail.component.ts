@@ -6,7 +6,7 @@ import { Subject, takeUntil, finalize } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth/auth.service';
-import { TicketsService, Ticket, TicketComment, TicketStatus, TicketCategory, TicketPriority, SupportAgentWorkload, ticketAttachmentUrl } from './tickets.service';
+import { TicketsService, Ticket, TicketComment, TicketStatus, TicketCategory, TicketPriority, SupportAgentWorkload } from './tickets.service';
 import { formatTicketNumber } from '../../shared/utils/ticket-number.util';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
 import { BackButtonComponent } from '../../shared/components/ui/back-button/back-button.component';
@@ -27,10 +27,12 @@ const STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
   { value: 'CLOSED', label: 'TICKETS_LIST.STATUSES.CLOSED' },
 ];
 
+import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../shared/directives/secure-doc.directive';
+
 @Component({
   selector: 'app-ticket-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, RouterModule, AttachmentPickerComponent, BackButtonComponent, ButtonComponent, SearchSelectComponent, ChangeHistoryModalComponent, ModalShellComponent, ConfirmModalComponent],
+  imports: [SecureDocOpenDirective, SecureDocSrcDirective, CommonModule, FormsModule, TranslateModule, RouterModule, AttachmentPickerComponent, BackButtonComponent, ButtonComponent, SearchSelectComponent, ChangeHistoryModalComponent, ModalShellComponent, ConfirmModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ticket-detail.component.html',
 })
@@ -46,7 +48,6 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   readonly statusOptions = STATUS_OPTIONS;
-  readonly resolveUrl = ticketAttachmentUrl;
   // Platform-managed (Reference Data > TICKET_CATEGORY).
   categoryOptions: DropdownOption[] = [];
 

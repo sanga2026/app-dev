@@ -7,14 +7,14 @@
     <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
       <div>
         <h3 class="section-title">
-          {{ filterCategory === 'LOAN' ? 'Loan Facilities' : 'Deposit Accounts' }}
+          {{ (filterCategory === 'LOAN' ? 'CUSTOMER_DETAIL.ACCOUNTS_TAB.LOAN_TITLE' : 'CUSTOMER_DETAIL.ACCOUNTS_TAB.DEPOSIT_TITLE') | translate }}
         </h3>
         <p class="page-subtitle">
-          {{ filterCategory === 'LOAN' ? 'All loan accounts and credit facilities for this customer.' : 'All savings, current and deposit accounts linked to this customer.' }}
+          {{ (filterCategory === 'LOAN' ? 'CUSTOMER_DETAIL.ACCOUNTS_TAB.LOAN_SUBTITLE' : 'CUSTOMER_DETAIL.ACCOUNTS_TAB.DEPOSIT_SUBTITLE') | translate }}
         </p>
       </div>
       <ng-container *appHasPermission="['accounting', 'create']">
-        <app-button *ngIf="filterCategory !== 'LOAN'" label="Open Account" icon="pi-plus" variant="primary" size="sm" (onClick)="openCreateDialog()"></app-button>
+        <app-button *ngIf="filterCategory !== 'LOAN'" [label]="'CUSTOMER_DETAIL.ACCOUNTS_TAB.OPEN_BTN' | translate" icon="pi-plus" variant="primary" size="sm" (onClick)="openCreateDialog()"></app-button>
       </ng-container>
       <ng-container *appHasPermission="['loans', 'create']">
         <app-button *ngIf="filterCategory === 'LOAN'" [label]="'LOAN_APPLICATION.APPLY_BTN' | translate" icon="pi-plus" variant="primary" size="sm" (onClick)="openApplyLoanDialog()"></app-button>
@@ -45,8 +45,8 @@
 
     <app-empty-state *ngIf="!loading() && displayAccounts.length === 0"
                      icon="pi-wallet"
-                     title="No Accounts"
-                     message="This customer has no bank accounts. Open one using the button above.">
+                     [title]="'CUSTOMER_DETAIL.ACCOUNTS_TAB.EMPTY_TITLE' | translate"
+                     [message]="'CUSTOMER_DETAIL.ACCOUNTS_TAB.EMPTY_MESSAGE' | translate">
     </app-empty-state>
 
     <!-- Account cards grid -->
@@ -65,15 +65,17 @@
               <i class="pi text-base" [class]="getTypeIcon(acc.accountType)"></i>
             </div>
             <div>
+              <!-- The PRODUCT is the account's identity — it is what the
+                   society named and what determines the rate, limits and
+                   maturity rules. Leading with the account type instead read
+                   "Personal Loan" over a facility the society calls a Vehicle
+                   Loan, which is simply wrong to a member at the counter. The
+                   type stays, one line down, for anyone who needs it. -->
               <p class="text-sm font-bold text-slate-900 dark:text-white leading-none">
-                {{ getTypeLabel(acc.accountType) }}
+                {{ acc.product?.productName || acc.loanProductName || getTypeLabel(acc.accountType) }}
               </p>
-              <!-- The product is what actually determines this account's rate,
-                   limits and maturity rules, so it belongs next to the number
-                   rather than only on the detail page — "Savings Account" alone
-                   doesn't distinguish a Regular from a Senior Citizen one. -->
               <p class="text-[11px] font-mono text-slate-400 mt-0.5 truncate max-w-[190px]">
-                {{ acc.accountNumber }}<span *ngIf="acc.product?.productName || acc.loanProductName" class="font-sans"> &middot; {{ acc.product?.productName || acc.loanProductName }}</span>
+                {{ acc.accountNumber }}<span *ngIf="acc.product?.productName || acc.loanProductName" class="font-sans"> &middot; {{ getTypeLabel(acc.accountType) }}</span>
               </p>
             </div>
           </div>
@@ -168,9 +170,9 @@
              space beneath, and the action rows across a row never lined up. -->
         <div class="flex items-center justify-end gap-1 pt-2 mt-auto border-t border-slate-100 dark:border-slate-800">
           <ng-container *appHasPermission="['accounting', 'update']">
-            <app-button icon="pi-pencil" [iconOnly]="true" label="Edit" variant="ghost" size="sm"
+            <app-button icon="pi-pencil" [iconOnly]="true" [label]="'COMMON.EDIT' | translate" variant="ghost" size="sm"
                         (onClick)="openEditDialog(acc); $event.stopPropagation()"></app-button>
-            <app-button icon="pi-sliders-h" [iconOnly]="true" label="Change Status" variant="ghost" size="sm"
+            <app-button icon="pi-sliders-h" [iconOnly]="true" [label]="'COMMON.CHANGE_STATUS' | translate" variant="ghost" size="sm"
                         (onClick)="openStatusDialog(acc); $event.stopPropagation()"></app-button>
           </ng-container>
           <ng-container *appHasPermission="['accounting', 'delete']">
@@ -189,8 +191,8 @@
          doc comment on the Apply-for-Loan modal below for why a hand-rolled
          header here used to scroll away with the rest of the form instead
          of staying fixed. -->
-    <app-modal-shell [visible]="showFormDialog" (visibleChange)="showFormDialog = $event" size="lg" [dismissible]="!saving()"
-                      headerIcon="pi-wallet" [headerTitle]="editing ? 'Edit Account' : 'Open New Account'"
+    <app-modal-shell [visible]="showFormDialog" (visibleChange)="showFormDialog = $event" size="md-wide" [dismissible]="!saving()"
+                      headerIcon="pi-wallet" [headerTitle]="(editing ? 'ACCOUNTS.EDIT_TITLE' : 'ACCOUNTS.OPEN_TITLE') | translate"
                       [showFooter]="!standalone || !!pickedCustomer">
       <!-- Save error — genuinely pinned above the scrollable body now, via
            modal-shell's dedicated error slot (the *ngIf="saveError" div
@@ -223,11 +225,11 @@
         <div *ngIf="customerResults.length > 0" class="mt-2 space-y-1.5 max-h-56 overflow-y-auto">
           <button *ngFor="let c of customerResults" type="button" (click)="selectCustomer(c)"
                   class="w-full flex items-center gap-3 px-3 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 text-left hover:border-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/10 transition-all">
-            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-xs shrink-0 uppercase">
+            <div class="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center text-white font-bold text-xs shrink-0 uppercase">
               {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
             </div>
             <div class="min-w-0">
-              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ c.firstName }} {{ c.lastName }}</p>
+              <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ c | localizedName }}</p>
               <p class="text-[10px] text-slate-400 font-mono">{{ c.customerNumber }} &middot; {{ c.branch?.name }}</p>
             </div>
           </button>
@@ -237,7 +239,7 @@
       <!-- The chosen customer stays visible with a way back, so a mis-pick is
            one click to fix rather than a cancel-and-reopen. -->
       <div *ngIf="standalone && pickedCustomer" class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 mb-4">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+        <div class="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
           {{ pickedCustomer.firstName?.charAt(0) }}{{ pickedCustomer.lastName?.charAt(0) }}
         </div>
         <div class="flex-1 min-w-0">
@@ -261,13 +263,13 @@
             <div class="form-group">
               <label class="flex items-center gap-1.5 mb-2">
                 <i class="pi pi-th-large text-primary-500 text-xs"></i>
-                Account Product <span class="text-red-500">*</span>
+                {{ 'ACCOUNTS.PRODUCT_LABEL' | translate }} <span class="text-red-500">*</span>
               </label>
 
               <div *ngIf="products().length === 0"
                    class="text-center py-6 text-slate-400 text-sm">
                 <i class="pi pi-th-large text-2xl mb-2 block"></i>
-                No active products defined for this bank. Ask your Bank Admin or Platform Admin to create one first.
+                {{ 'ACCOUNTS.NO_PRODUCTS' | translate }}
               </div>
 
               <app-search-select *ngIf="products().length > 0" formControlName="productId" [options]="productOptions"
@@ -277,6 +279,24 @@
                  class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'ACCOUNTS.SELECT_PRODUCT_ERROR' | translate }}
               </p>
+
+              <!-- Loan products are deliberately absent from this list: a loan
+                   is not opened by filling this form. It goes through a loan
+                   application that needs approval before any money moves, so
+                   pointing the clerk at that flow is the honest answer to
+                   someone searching for one here. -->
+              <div *ngIf="hasLoanProducts && standalone"
+                   class="mt-3 rounded-xl border border-amber-200 dark:border-amber-900/40
+                          bg-amber-50/70 dark:bg-amber-900/10 px-3 py-2.5">
+                <p class="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                  {{ 'ACCOUNTS.LOAN_HINT' | translate }}
+                </p>
+                <button type="button" (click)="switchToLoanApplication()"
+                        [disabled]="!activeCustomerId"
+                        class="mt-1.5 text-xs font-semibold text-primary-600 hover:underline disabled:opacity-40">
+                  {{ 'ACCOUNTS.LOAN_HINT_ACTION' | translate }} →
+                </button>
+              </div>
             </div>
 
             <!-- Selected product summary card -->
@@ -480,7 +500,7 @@
                    existed. -->
               <div class="form-group">
                 <label class="inline-flex items-center gap-1.5">
-                  Opening Deposit Amount
+                  {{ 'ACCOUNTS.OPENING_DEPOSIT' | translate }}
                   <span *ngIf="isFdOrRdProduct(selectedProduct)" class="text-red-500">*</span>
                   <span *ngIf="!isFdOrRdProduct(selectedProduct)" class="text-slate-400 font-normal text-[10px]">— optional, can fund later</span>
                 </label>
@@ -549,6 +569,16 @@
                    app-account-nominees-input's own doc comment). -->
               <app-account-nominees-input [formArray]="accountNomineesArray"
                                           [mandatory]="isNomineeRequired"></app-account-nominees-input>
+
+              <!-- Pigmy only: who calls on this depositor. Optional, because a
+                   member may pay in at the counter instead - a pigmy account
+                   with no agent simply costs the society nothing to collect. -->
+              <div class="form-group" *ngIf="isPigmyProduct">
+                <label>{{ 'ACCOUNTS.COLLECTING_AGENT' | translate }}</label>
+                <app-search-select formControlName="agentUserId" [options]="agentOptions"
+                                   [placeholder]="'ACCOUNTS.COLLECTING_AGENT_PH' | translate"></app-search-select>
+                <p class="text-[11px] text-slate-400 mt-1">{{ 'ACCOUNTS.COLLECTING_AGENT_HINT' | translate }}</p>
+              </div>
               <p *ngIf="!isNomineeRequired && accountNomineesArray.length === 0" class="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
                 <i class="pi pi-exclamation-triangle text-[10px]"></i>
                 {{ 'ACCOUNTS.NOMINEE_HINT' | translate }}
@@ -613,9 +643,9 @@
     </app-modal-shell>
 
     <!-- ── STATUS DIALOG ──────────────────────────────────────────────── -->
-    <app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!saving()" size="lg">
+    <app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!saving()" size="lg" [showFooter]="true" [headerTitle]="'ACCOUNTS.UPDATE_STATUS_TITLE' | translate">
       <ng-container *ngIf="showStatusDialog">
-        <h3 class="section-title">{{ 'ACCOUNTS.UPDATE_STATUS_TITLE' | translate }}</h3>
+        
         <p class="text-sm text-slate-500">
           {{ 'ACCOUNTS.ACCOUNT_COLON' | translate }} <span class="font-mono font-bold">{{ selectedAccount?.accountNumber }}</span>
         </p>
@@ -635,12 +665,14 @@
           <input type="text" [(ngModel)]="freezeRef" [placeholder]="'ACCOUNTS.FREEZE_REF_PLACEHOLDER' | translate" maxlength="100" />
         </div>
 
-        <div class="flex gap-3 pt-2">
-          <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showStatusDialog = false"></app-button>
-          <app-button [label]="'ACCOUNTS.UPDATE_STATUS_BTN' | translate" variant="primary" [fullWidth]="true" [loading]="saving()" [disabled]="saving()" (onClick)="updateStatus()"></app-button>
-        </div>
+        
       </ng-container>
-    </app-modal-shell>
+    
+  <div modal-footer *ngIf="showStatusDialog" class="flex gap-3 pt-2">
+          <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showStatusDialog = false"></app-button>
+          <app-button [label]="'ACCOUNTS.UPDATE_STATUS_BTN' | translate" variant="primary" customClass="w-full sm:w-auto" [loading]="saving()" [disabled]="saving()" (onClick)="updateStatus()"></app-button>
+        </div>
+</app-modal-shell>
 
     <!-- ── APPLY FOR LOAN DIALOG ─────────────────────────────────────── -->
     <!-- Header/footer use modal-shell's own slots (shrink-0, stay fixed
@@ -658,6 +690,24 @@
            comment on the account-form modal above — the default content
            slot this used to sit in is itself inside modal-shell's one
            overflow-y-auto region). -->
+      <!-- The branch cannot cover this amount. Pinned at the TOP, beside the
+           save errors, because the funds panel that carries the same figures
+           sits far down a long scrolling form — a clerk filling in guarantors
+           never sees it, and only finds out at approval that the answer was
+           always going to be no. The application is still allowed: it records
+           what a member asked for, and approval and disbursement both refuse
+           until the branch is funded. -->
+      <div *ngIf="showApplyLoanDialog && loanFundsShort" modal-error
+           class="flex items-start gap-2.5 rounded-xl border border-amber-300 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
+        <i class="pi pi-exclamation-triangle text-amber-500 mt-0.5"></i>
+        <p class="text-sm text-amber-800 dark:text-amber-300 flex-1">
+          {{ 'LOAN_APPLICATION.FUNDS_SHORT_BANNER' | translate: {
+               available: (loanFunds?.total | number:'1.2-2'),
+               requested: (loanForm.get('requestedAmount')?.value | number:'1.2-2')
+             } }}
+        </p>
+      </div>
+
       <div *ngIf="showApplyLoanDialog && loanSaveError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
         <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
         <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ loanSaveError }}</p>
@@ -739,6 +789,10 @@
               <div>
                 <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.SHARE_ACCOUNT_CREDIT' | translate }}</p>
                 <p class="font-bold text-emerald-600 dark:text-emerald-400">₹{{ computedShareCredit() | number:'1.2-2' }}</p>
+              </div>
+              <div *ngIf="computedDeductionTotal() > 0">
+                <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.DEDUCTIONS.TOTAL_LABEL' | translate }}</p>
+                <p class="font-bold text-amber-600 dark:text-amber-400">₹{{ computedDeductionTotal() | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-slate-400 font-medium">{{ 'ACCOUNTS.NET_TO_WALLET' | translate }}</p>
@@ -905,6 +959,22 @@
                                        [totalAmount]="loanForm.get('requestedAmount')?.value"
                                        [mandatory]="!isLoanAgainstDeposit"></app-loan-guarantors-input>
 
+            <!-- Amounts held back into the society's own heads — a building
+                 fund, a welfare fund. What is offered comes from the bank's
+                 own chart; member-account heads are never in the list. -->
+            <app-loan-deductions-input [formArray]="loanDeductionsArray"
+                                       [headOptions]="loanDeductionHeadOptions"
+                                       [loanAmount]="loanForm.get('requestedAmount')?.value"
+                                       [otherHeldBack]="loanOtherHeldBack"
+                                       [disabled]="isApplyingLoan"
+                                       (rowsChanged)="onLoanDeductionsChanged()"></app-loan-deductions-input>
+
+            <!-- What the branch has to lend with. A heads-up at this stage —
+                 the amount that finally matters is the one approved, which is
+                 where the same panel appears again and the API enforces it. -->
+            <app-branch-funds-panel [funds]="loanFunds" [loading]="loanFundsLoading"
+                                     [amount]="loanForm.get('requestedAmount')?.value"></app-branch-funds-panel>
+
             <div class="form-group">
               <label>{{ 'LOAN_APPLICATION.NOTES' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
               <textarea formControlName="notes" rows="2" [placeholder]="'LOAN_APPLICATION.NOTES_PLACEHOLDER' | translate"></textarea>
@@ -937,5 +1007,5 @@
       (confirm)="executeDeleteAccount()">
       Are you sure you want to permanently delete account
       <span class="font-bold text-slate-900 dark:text-white">{{ deletingAccount?.accountNumber }}</span>?
-      This action cannot be undone.
+      {{ 'ACCOUNTS.IRREVERSIBLE' | translate }}
     </app-confirm-modal>

@@ -8,6 +8,8 @@ import { AppValidators } from '../../../../core/utils/app-validators.util';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { DROPDOWN_OPTIONS } from '../../../constants/dropdown-options.constant';
 import { enumSelectOptions } from '../../../utils/select-options.util';
+import { TranslitPreviewComponent } from '../translit-preview/translit-preview.component';
+import { TransliterationService } from '../../../../core/services/transliteration.service';
 
 /**
  * Nominee editor for a bank account — deliberately modeled on
@@ -23,7 +25,7 @@ import { enumSelectOptions } from '../../../utils/select-options.util';
 @Component({
   selector: 'app-account-nominees-input',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, SearchSelectComponent, DigitsOnlyDirective],
+  imports: [TranslitPreviewComponent, CommonModule, ReactiveFormsModule, TranslateModule, SearchSelectComponent, DigitsOnlyDirective],
   templateUrl: './account-nominees-input.component.html',
 })
 export class AccountNomineesInputComponent {
@@ -190,8 +192,13 @@ export function buildNomineeRow(fb: FormBuilder, n?: any): FormGroup {
  * (customer-accounts, account-detail) calls this identically rather than
  * each re-deriving the phoneCode+phoneNumber combine step itself. Mirrors
  * mapGuarantorRowsForSubmit() exactly. */
-export function mapNomineeRowsForSubmit(rows: any[]): {
-  firstName: string; middleName?: string; lastName: string; phoneNumber?: string; relationship: string; sharePercentage: number;
+export function mapNomineeRowsForSubmit(
+  rows: any[],
+  translit?: TransliterationService,
+): {
+  firstName: string; middleName?: string; lastName: string; phoneNumber?: string;
+  relationship: string; sharePercentage: number;
+  localizedNames?: Record<string, Record<string, string>>;
 }[] {
   return rows.map((r) => {
     const digits = (r.phoneNumber ?? '').trim();
@@ -202,6 +209,32 @@ export function mapNomineeRowsForSubmit(rows: any[]): {
       phoneNumber: digits ? `${r.phoneCode ?? '+91'}${digits}` : undefined,
       relationship: r.relationship,
       sharePercentage: Number(r.sharePercentage),
+      // The nominee's name in the society's script, saved BESIDE the Latin —
+      // it is the nominee's name that has to be read out when a claim is made.
+      localizedNames: localizedNamesFor(r, translit),
     };
   });
+}
+
+/**
+ * The script form of one person's name, or undefined when there is none.
+ *
+ * Shared by the nominee and guarantor mappers: both capture exactly the three
+ * name fields, and both must save the script form alongside the Latin rather
+ * than instead of it.
+ */
+export function localizedNamesFor(
+  row: { firstName?: string; middleName?: string; lastName?: string },
+  translit?: TransliterationService,
+): Record<string, Record<string, string>> | undefined {
+  const script = translit?.script;
+  if (!script || !translit.active) return undefined;
+  const out: Record<string, string> = {};
+  for (const field of ['firstName', 'middleName', 'lastName'] as const) {
+    const typed = row[field];
+    if (!typed) continue;
+    const converted = translit.preview(String(typed));
+    if (converted) out[field] = converted;
+  }
+  return Object.keys(out).length ? { [script]: out } : undefined;
 }

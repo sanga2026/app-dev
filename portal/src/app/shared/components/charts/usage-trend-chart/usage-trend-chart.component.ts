@@ -3,6 +3,7 @@ import {
   ElementRef, ViewChild, inject, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslateModule } from '@ngx-translate/core';
 import { Subject, takeUntil } from 'rxjs';
 import ApexCharts from 'apexcharts';
 import { AuthService } from '../../../../features/auth/auth.service';
@@ -26,7 +27,7 @@ export interface UsageTrendPoint {
 @Component({
   selector: 'app-usage-trend-chart',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './usage-trend-chart.component.html',
 })

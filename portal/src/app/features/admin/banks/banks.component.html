@@ -84,7 +84,7 @@
         >
           <td>
             <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-full bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white font-bold text-[10px] uppercase shrink-0">
+              <div class="w-7 h-7 rounded-full bg-primary-600 flex items-center justify-center text-white font-bold text-[10px] uppercase shrink-0">
                 {{ bank.name | slice: 0 : 2 }}
               </div>
               <span class="detail-value">{{ bank.name }}</span>
@@ -199,34 +199,12 @@
 </div>
 
 <app-modal-shell [visible]="showOnboardModal" (visibleChange)="showOnboardModal = $event" size="lg"
-                 [dismissible]="!isSubmitting" contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]">
-  <ng-container *ngIf="showOnboardModal">
+                 [dismissible]="!isSubmitting" contentClass="!p-0 !space-y-0 overflow-hidden flex flex-col max-h-[85vh]"
+                 [headerTitle]="'BANKS.MODAL_TITLE' | translate"
+                 [headerSubtitle]="('COMMON.MISC.STEP' | translate) + ' ' + (currentStepIndex + 1) + ' ' + ('COMMON.MISC.OF' | translate) + ' 4'"
+                 headerIcon="pi-building-columns">
 
-    <!-- ── Modal Header ──────────────────────────────────────── -->
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800
-                flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30
-                    flex items-center justify-center
-                    border border-primary-100 dark:border-primary-800/50">
-          <i class="pi pi-building-columns text-primary-600 dark:text-primary-400 text-base"></i>
-        </div>
-        <div>
-          <h2 class="modal-title leading-none">
-            {{ 'BANKS.MODAL_TITLE' | translate }}
-          </h2>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-            {{ 'COMMON.MISC.STEP' | translate }} {{ currentStepIndex + 1 }}
-            {{ 'COMMON.MISC.OF' | translate }} 4
-          </p>
-        </div>
-      </div>
-      <button (click)="showOnboardModal = false"
-              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700
-                     dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-        <i class="pi pi-times text-sm"></i>
-      </button>
-    </div>
+  <ng-container *ngIf="showOnboardModal">
 
     <!-- ── API error banner — outside the scrollable body so it's visible
          regardless of step/scroll position, not just a dismissible toast ── -->
@@ -295,13 +273,12 @@
     </div>
 
     <!-- ── Form Body ──────────────────────────────────────────── -->
-    <div #onboardModalBody class="px-6 pb-2 overflow-y-auto modal-scrollbar"
-         style="max-height: calc(100vh - 280px); min-height: 200px">
+    <div #onboardModalBody>
       <form [formGroup]="onboardForm">
 
         <!-- ── STEP 1: Identity ── -->
         <div *ngIf="currentStepIndex === 0" formGroupName="identity"
-             class="space-y-4 py-4"
+             class="space-y-4"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
 
@@ -472,7 +449,7 @@
 
         <!-- ── STEP 2: Contact ── -->
         <div *ngIf="currentStepIndex === 1" formGroupName="contact"
-             class="space-y-4 py-4"
+             class="space-y-4"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
 
@@ -514,7 +491,7 @@
             <div class="input-icon-wrap">
               <i class="pi pi-map-marker"></i>
               <input type="text" formControlName="addressLine1" maxlength="255"
-                     placeholder="Building / Street / Area"
+                     [placeholder]="'BANKS.FORM.ADDRESS_1_PLACEHOLDER' | translate"
                      [class.border-red-400]="isFieldInvalid('contact','addressLine1')" />
             </div>
             <p *ngIf="isFieldInvalid('contact','addressLine1')"
@@ -531,7 +508,7 @@
               <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
             </label>
             <input type="text" formControlName="addressLine2" maxlength="255"
-                   placeholder="Landmark, Area, Floor etc." />
+                   [placeholder]="'BANKS.FORM.ADDRESS_2_PLACEHOLDER' | translate" />
           </div>
 
           <!-- Cascade: Country → State → City → Village (2-col grid) -->
@@ -609,14 +586,14 @@
 
         <!-- ── STEP 3: Plan ── -->
         <div *ngIf="currentStepIndex === 2" formGroupName="plan"
-             class="py-4"
+             class="space-y-4"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
           <p class="text-xs text-slate-500 dark:text-slate-400 mb-4 font-medium">
-            Choose the subscription tier for this bank. You can upgrade at any time.
+            {{ 'BANKS.FORM.SUBSCRIPTION_TIER_HINT' | translate }}
           </p>
 
-          <div *ngIf="isLoadingPlans" class="text-xs text-slate-400 py-4 text-center">Loading plans...</div>
+          <div *ngIf="isLoadingPlans" class="text-xs text-slate-400 py-4 text-center">{{ 'BANKS.FORM.LOADING_PLANS' | translate }}</div>
 
           <div class="grid grid-cols-3 gap-3">
             <div *ngFor="let plan of availablePlans"
@@ -727,7 +704,7 @@
 
         <!-- ── STEP 4: First Bank Admin ── -->
         <div *ngIf="currentStepIndex === 3" formGroupName="adminUser"
-             class="py-4 space-y-4 stagger"
+             class="space-y-4 stagger"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
 
@@ -802,7 +779,7 @@
 
         <!-- ── STEP 5: Review ── -->
         <div *ngIf="currentStepIndex === 4"
-             class="py-4 space-y-4 stagger"
+             class="space-y-4 stagger"
              [class.animate-slide-right]="stepDirection === 'forward'"
              [class.animate-slide-left]="stepDirection === 'backward'">
 

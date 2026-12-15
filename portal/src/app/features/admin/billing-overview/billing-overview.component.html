@@ -98,6 +98,7 @@
             <th>{{ 'BILLING_OVERVIEW.TABLE.PLAN' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.CYCLE' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.COLLECTED' | translate }}</th>
+            <th>{{ 'BILLING_OVERVIEW.TABLE.OUTSTANDING' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.CHARGED_SO_FAR' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.PROJECTED' | translate }}</th>
             <th>{{ 'BILLING_OVERVIEW.TABLE.STATUS' | translate }}</th>
@@ -117,6 +118,9 @@
             </td>
             <td class="whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400">
               {{ row.collectedToDate > 0 ? formatCurrency(row.collectedToDate) : '—' }}
+            </td>
+            <td class="whitespace-nowrap font-bold" [class.text-red-600]="row.outstanding > 0" [class.text-slate-400]="!row.outstanding">
+              {{ row.outstanding > 0 ? formatCurrency(row.outstanding) : '—' }}
             </td>
             <td class="whitespace-nowrap font-semibold text-slate-500 dark:text-slate-400">
               {{ row.hasSubscription ? formatCurrency(row.chargedSoFar) : '—' }}

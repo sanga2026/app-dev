@@ -36,6 +36,10 @@ export class BankProductEntity extends BaseBankingEntity {
   @Column({ type: 'text', nullable: true })
   description: string;
 
+  /** Name/description in the admin's own script — same jsonb pattern as the other localizedNames columns. */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
+
   // --- 3. FINANCIAL SPECIFICATIONS (Banking Precision) ---
 
   @Column({

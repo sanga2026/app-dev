@@ -1,4 +1,4 @@
-import { IsOptional, ValidateNested } from 'class-validator';
+import { IsOptional, ValidateNested, IsObject } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
   IsBankMobile,
@@ -35,4 +35,11 @@ export class UpdateOwnProfileDto {
   @ValidateNested()
   @Type(() => UserPreferencesDto)
   preferences?: UserPreferencesDto;
+
+  // Own name in the user's own script, keyed by language — same pattern as
+  // CreateUserDto.localizedNames. Sanitized server-side by
+  // sanitizeLocalizedNames() against USER_LOCALIZABLE_NAME_FIELDS.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 }

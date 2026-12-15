@@ -1,4 +1,3 @@
-import { environment } from '../../../environments/environment';
 
 /** Shared shape for every "attachments" array in the app — ticket attachments,
  * customer KYC documents, loan supporting documents, chat file shares. */
@@ -24,40 +23,24 @@ export interface UploadedAttachment {
   uploadedBy: string;
 }
 
-// Attachment URLs come back API-relative ("/uploads/tickets/xyz.png") since
-// they're served as static files, not through the "/api/v1" JSON API prefix —
-// strip that prefix off environment.apiUrl to get the file host to resolve against.
-const FILE_ORIGIN = environment.apiUrl.replace(/\/api\/v1\/?$/, '');
-
 /**
- * THE one place the whole app turns a stored document into a fetchable URL.
- * Every template and component already routes through here, which is what
- * makes the eventual switch to authenticated/object-storage delivery a change
- * to this function alone.
+ * THE one place the app turns a stored document into where it can be read.
  *
- * Today: the static /uploads path the API serves off local disk.
+ * Documents are private: the API serves them only at
+ * /documents/<context>/<file>, to a signed-in user who may see the record
+ * they belong to. The path is API-relative — the HTTP interceptor adds the
+ * API address and the sign-in token — so it must be fetched through
+ * HttpClient, never used as a bare <img src>/<a href>. Templates use the
+ * appDocSrc / appDocOpen directives (shared/directives/secure-doc.directive),
+ * which do that.
  *
- * When documents are made private, this becomes
- *   `${environment.apiUrl}/documents/${storageKey}`
- * pointing at DocumentsController — which needs the auth header, so callers
- * using it as a bare <img src> or <a href> will need a blob fetch through
- * HttpClient. That is the reason the switch is deliberately NOT flipped yet:
- * it is a real change in how images are loaded, not a URL swap, and it should
- * land on its own rather than in the middle of end-to-end testing.
+ * Records written before storageKey existed only carry the old
+ * "/uploads/<context>/<file>" url; the key is the part after /uploads/.
+ * Returns null for an absolute external URL (nothing of ours to protect).
  */
-export function resolveAttachmentUrl(pathOrKey: string): string {
-  if (!pathOrKey) return '';
-  return pathOrKey.startsWith('http') ? pathOrKey : `${FILE_ORIGIN}${pathOrKey}`;
-}
-
-/**
- * Preferred accessor: takes the whole attachment so it can use `storageKey`
- * when present and fall back to the legacy `url` when it is not. New code
- * should call this rather than resolveAttachmentUrl(a.url), so that when
- * delivery moves behind the authenticated route there is nothing left reading
- * the stored URL directly.
- */
-export function attachmentUrl(a: Pick<UploadedAttachment, 'url' | 'storageKey'> | null | undefined): string {
-  if (!a) return '';
-  return resolveAttachmentUrl(a.storageKey ? `/uploads/${a.storageKey}` : a.url);
+export function documentApiPath(a: Pick<UploadedAttachment, 'url' | 'storageKey'> | null | undefined): string | null {
+  if (!a) return null;
+  const key = a.storageKey || (a.url ?? '').replace(/^.*?\/uploads\//, '');
+  if (!key || /^https?:/i.test(key)) return null;
+  return `/documents/${key}`;
 }

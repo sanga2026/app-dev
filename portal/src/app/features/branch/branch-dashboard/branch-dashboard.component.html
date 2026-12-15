@@ -1,4 +1,4 @@
-<div class="max-w-[1600px] mx-auto space-y-4 stagger">
+<div class="max-w-[1600px] mx-auto space-y-4 stagger" appNavZone>
 
   <!-- ── Hero greeting with gradient — same treatment as /dashboard's branch
        hero, brought here so every dashboard-style page in the app shares one
@@ -18,12 +18,12 @@
          straight into loadStats()/loadCharts(). Pinned to the banner's own
          top-right corner so it never collides with the stat pills. -->
     <div class="absolute top-3 right-4 flex items-center gap-1.5 pointer-events-auto cursor-help z-20"
-         pTooltip="Live — this dashboard updates automatically as new activity happens at this branch, no manual refresh needed" tooltipPosition="left">
+         [pTooltip]="'DASHBOARD.CHARTS.LIVE_TOOLTIP' | translate" tooltipPosition="left">
       <span class="relative flex h-2 w-2">
         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white/60"></span>
         <span class="relative inline-flex rounded-full h-2 w-2 bg-white/90"></span>
       </span>
-      <span class="text-white/70 text-[9px] font-bold uppercase tracking-widest">Live</span>
+      <span class="text-white/70 text-[9px] font-bold uppercase tracking-widest">{{ 'DASHBOARD.CHARTS.LIVE' | translate }}</span>
     </div>
     <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
       <div>
@@ -60,7 +60,7 @@
 
       <ng-container *appHasPermission="['customers', 'create']">
         <button type="button" (click)="showNewCustomer = true"
-                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-primary-50 to-primary-100/50 dark:from-primary-900/20 dark:to-primary-900/10 hover:from-primary-100 hover:to-primary-50 animate-fade-in-up"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-primary-50 dark:from-primary-900/20 dark:to-primary-900/10 hover:from-primary-100 hover:to-primary-50 animate-fade-in-up"
                 style="animation-delay:0ms">
           <div class="w-12 h-12 rounded-2xl bg-primary-500 shadow-lg shadow-primary-500/30 flex items-center justify-center transition-all group-hover:scale-110 group-hover:shadow-primary-500/50">
             <i class="pi pi-user-plus text-white text-xl"></i>
@@ -73,8 +73,8 @@
       </ng-container>
 
       <ng-container *appHasPermission="['accounting', 'create']">
-        <button type="button" (click)="openAccountSearch()"
-                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-violet-50 to-violet-100/50 dark:from-violet-900/20 dark:to-violet-900/10 hover:from-violet-100 animate-fade-in-up"
+        <button type="button" (click)="openAccountForm()"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-primary-50/50 dark:from-violet-900/20 dark:to-violet-900/10 hover:from-violet-100 animate-fade-in-up"
                 style="animation-delay:60ms">
           <div class="w-12 h-12 rounded-2xl bg-violet-500 shadow-lg shadow-violet-500/30 flex items-center justify-center transition-all group-hover:scale-110">
             <i class="pi pi-wallet text-white text-xl"></i>
@@ -88,7 +88,7 @@
 
       <ng-container *appHasPermission="['accounting', 'create']">
         <button type="button" (click)="openTxnModal('CREDIT')"
-                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-emerald-50 to-emerald-100/50 dark:from-emerald-900/20 dark:to-emerald-900/10 hover:from-emerald-100 animate-fade-in-up"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-emerald-50 dark:from-emerald-900/20 dark:to-emerald-900/10 hover:from-emerald-100 animate-fade-in-up"
                 style="animation-delay:120ms">
           <div class="w-12 h-12 rounded-2xl bg-emerald-500 shadow-lg shadow-emerald-500/30 flex items-center justify-center transition-all group-hover:scale-110">
             <i class="pi pi-arrow-up text-white text-xl"></i>
@@ -102,7 +102,7 @@
 
       <ng-container *appHasPermission="['accounting', 'create']">
         <button type="button" (click)="openTxnModal('DEBIT')"
-                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-red-50 to-red-100/50 dark:from-red-900/20 dark:to-red-900/10 hover:from-red-100 animate-fade-in-up"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-red-50 dark:from-red-900/20 dark:to-red-900/10 hover:from-red-100 animate-fade-in-up"
                 style="animation-delay:180ms">
           <div class="w-12 h-12 rounded-2xl bg-red-500 shadow-lg shadow-red-500/30 flex items-center justify-center transition-all group-hover:scale-110">
             <i class="pi pi-arrow-down text-white text-xl"></i>
@@ -116,7 +116,7 @@
 
       <ng-container *appHasPermission="['customers', 'read']">
         <button type="button" (click)="showSearch = true"
-                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-blue-50 to-blue-100/50 dark:from-blue-900/20 dark:to-blue-900/10 hover:from-blue-100 animate-fade-in-up"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-primary-50 dark:from-blue-900/20 dark:to-blue-900/10 hover:from-blue-100 animate-fade-in-up"
                 style="animation-delay:240ms">
           <div class="w-12 h-12 rounded-2xl bg-blue-500 shadow-lg shadow-blue-500/30 flex items-center justify-center transition-all group-hover:scale-110">
             <i class="pi pi-search text-white text-xl"></i>
@@ -135,7 +135,7 @@
            in the sidebar, which is one click away and always visible. -->
       <ng-container *appHasPermission="['accounting', 'transfer']">
         <button type="button" (click)="showTransfer = true"
-                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-gradient-to-b from-violet-50 to-violet-100/50 dark:from-violet-900/20 dark:to-violet-900/10 hover:from-violet-100 animate-fade-in-up"
+                class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-primary-50/50 dark:from-violet-900/20 dark:to-violet-900/10 hover:from-violet-100 animate-fade-in-up"
                 style="animation-delay:300ms">
           <div class="w-12 h-12 rounded-2xl bg-violet-500 shadow-lg shadow-violet-500/30 flex items-center justify-center transition-all group-hover:scale-110">
             <i class="pi pi-arrow-right-arrow-left text-white text-xl"></i>
@@ -154,6 +154,10 @@
        anyone with loan or KYC approval authority); a pure data-entry Staff
        member gets the lighter Quick-Actions-only view above instead. ── -->
   <div *ngIf="isBranchDecisionMaker" class="space-y-4 animate-fade-in-up">
+    <!-- Where the branch stands TODAY — not tied to the period buttons
+         below, and checked against the ledger. -->
+    <app-position-summary [position]="chartData()?.position ?? null" scope="BRANCH" [loading]="chartLoading()"></app-position-summary>
+
     <div class="flex items-center justify-between flex-wrap gap-3">
       <div>
         <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'BRANCH_DASHBOARD.ANALYTICS_TITLE' | translate }}</p>
@@ -163,7 +167,7 @@
         <app-button *ngFor="let p of PERIODS" [label]="p" size="sm"
                     [variant]="(period() === p && !showCustomRange()) ? 'primary' : 'secondary'"
                     (onClick)="setPeriod(p)"></app-button>
-        <app-button label="Custom" icon="pi-calendar" size="sm"
+        <app-button [label]="'DASHBOARD.CHARTS.CUSTOM' | translate" icon="pi-calendar" size="sm"
                     [variant]="showCustomRange() ? 'primary' : 'secondary'"
                     (onClick)="toggleCustomRange()"></app-button>
         <span *ngIf="chartLoading()" class="w-3 h-3 rounded-full border-2 border-primary-400 border-t-transparent animate-spin"></span>
@@ -176,46 +180,14 @@
       <span class="text-[10px] text-slate-400 font-bold">to</span>
       <input type="date" [(ngModel)]="customTo" [max]="today | date:'yyyy-MM-dd'"
              class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary-500/30" />
-      <app-button label="Apply" size="sm" [disabled]="!customFrom || !customTo" (onClick)="applyCustomRange()"></app-button>
+      <app-button [label]="'DASHBOARD.CHARTS.APPLY' | translate" size="sm" [disabled]="!customFrom || !customTo" (onClick)="applyCustomRange()"></app-button>
     </div>
 
-    <!-- Balance / cash-flow summary -->
-    <div *ngIf="balanceSummary() as b" class="grid grid-cols-2 md:grid-cols-5 gap-3">
-      <div class="card p-4 flex flex-col gap-1">
-        <p class="field-label flex items-center gap-1">Opening Balance
-          <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_OPENING_BALANCE' | translate" tooltipPosition="top"></i>
-        </p>
-        <p class="stat-value leading-none">{{ formatCurrency(b.openingBalance) }}</p>
-      </div>
-      <div class="card p-4 flex flex-col gap-1">
-        <p class="field-label flex items-center gap-1">Closing Balance
-          <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_CLOSING_BALANCE' | translate" tooltipPosition="top"></i>
-        </p>
-        <p class="stat-value leading-none">{{ formatCurrency(b.closingBalance) }}</p>
-      </div>
-      <div class="card p-4 flex flex-col gap-1">
-        <p class="field-label flex items-center gap-1">Total Deposits
-          <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_DEPOSITS' | translate" tooltipPosition="top"></i>
-        </p>
-        <p class="stat-value text-emerald-600 dark:text-emerald-400 leading-none">{{ formatCurrency(b.creditInPeriod) }}</p>
-      </div>
-      <div class="card p-4 flex flex-col gap-1">
-        <p class="field-label flex items-center gap-1">Total Withdrawals
-          <i class="pi pi-info-circle text-slate-400 text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_TOTAL_WITHDRAWALS' | translate" tooltipPosition="top"></i>
-        </p>
-        <p class="stat-value text-red-500 dark:text-red-400 leading-none">{{ formatCurrency(b.debitInPeriod) }}</p>
-      </div>
-      <div class="card p-4 flex flex-col gap-1 border-2"
-           [class.border-emerald-200]="b.netChange >= 0" [class.dark:border-emerald-900/40]="b.netChange >= 0"
-           [class.border-red-200]="b.netChange < 0" [class.dark:border-red-900/40]="b.netChange < 0">
-        <p class="text-[10px] font-bold uppercase tracking-widest flex items-center gap-1" [class.text-emerald-500]="b.netChange >= 0" [class.text-red-500]="b.netChange < 0">Net Flow
-          <i class="pi pi-info-circle text-[10px] cursor-help" [pTooltip]="'TOOLTIPS.DASHBOARD_NET_FLOW' | translate" tooltipPosition="top"></i>
-        </p>
-        <p class="stat-value leading-none" [class.text-emerald-600]="b.netChange >= 0" [class.dark:text-emerald-400]="b.netChange >= 0" [class.text-red-600]="b.netChange < 0" [class.dark:text-red-400]="b.netChange < 0">
-          {{ b.netChange >= 0 ? '+' : '' }}{{ formatCurrency(b.netChange) }}
-        </p>
-      </div>
-    </div>
+    <!-- Members' deposits over the selected period. The five tiles add up:
+         start + paid in + interest − taken out = end. -->
+    <app-deposit-flow [flow]="balanceSummary()" [periodLabel]="activeFrom && activeTo ? ('DEPOSIT_FLOW.CUSTOM' | translate) : period()" [linkQuery]="flowQuery()"></app-deposit-flow>
+    <!-- The society's own money: opening + received − paid out = closing. -->
+    <app-cash-flow [flow]="chartData()?.cashFlow ?? null" [linkQuery]="flowQuery()"></app-cash-flow>
 
   <!-- ── Row 1: Customer Growth + Loans Disbursed — same sequence as
        bank/platform level (dashboard.component.ts's chartsRow1), so a
@@ -228,15 +200,24 @@
           <i class="pi pi-chart-line text-emerald-600 dark:text-emerald-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-white">Customer Growth</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.CUSTOMER_GROWTH' | translate }}</p>
           <p class="text-[11px] text-slate-400">New onboarding · {{ period() }}</p>
         </div>
-        <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" customClass="ml-auto" ariaLabel="View larger, choose your own period"
-                    pTooltip="View larger, choose your own period" tooltipPosition="top"
-                    (onClick)="expandChart('customerGrowth', 'Customer Growth')"></app-button>
+        <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" customClass="ml-auto" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
+                    [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
+                    (onClick)="expandChart('customerGrowth', 'DASHBOARD.CHARTS.CUSTOMER_GROWTH')"></app-button>
+      </div>
+      <!-- The chart's total first, then the line. -->
+      <div class="flex items-center justify-between gap-3 flex-wrap mb-1" data-testid="growth-sum">
+        <a [routerLink]="['/figures', 'NEW_CUSTOMERS']" [queryParams]="flowQuery()" [attr.data-nav-label]="'DASH_CHART.GROWTH_LABEL' | translate"
+           class="text-sm font-bold text-emerald-700 dark:text-emerald-400 hover:underline">
+          {{ 'DASH_CHART.GROWTH_TOTAL' | translate:{ n: growthTotal() } }}
+        </a>
+        <span class="text-[11px] text-slate-400">{{ 'DASH_CHART.GROWTH_HINT' | translate }}</span>
       </div>
       <app-trend-area-chart [points]="chartData()?.customerGrowth ?? []" color="#10b981"
-                            seriesName="New Customers" [loading]="chartLoading()" [height]="220"></app-trend-area-chart>
+                            [seriesName]="'DASH_CHART.NEW_CUSTOMERS' | translate" [countNoun]="'DASH_CHART.NEW_CUSTOMERS_NOUN' | translate"
+                            [loading]="chartLoading()" [height]="200" (pointClick)="onGrowthPointClick($event)"></app-trend-area-chart>
     </div>
 
     <div class="card p-5 animate-fade-in-up">
@@ -246,41 +227,40 @@
             <i class="pi pi-money-bill text-blue-600 dark:text-blue-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">Loans Disbursed</p>
-            <p class="text-[11px] text-slate-400">Amount disbursed · {{ period() }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'LOAN_FLOW.TITLE' | translate }}</p>
+            <p class="text-[11px] text-slate-400">{{ 'LOAN_FLOW.SUB' | translate }} · {{ period() }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <a *ngIf="authService.hasPermission('loans','read')" routerLink="/my-tasks"
-             class="text-xs font-semibold text-primary-600 hover:underline">View all →</a>
-          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="View larger, choose your own period"
-                      pTooltip="View larger, choose your own period" tooltipPosition="top"
-                      (onClick)="expandChart('loanDisbursed', 'Loans Disbursed')"></app-button>
+          <a *ngIf="authService.hasPermission('loans','read')" routerLink="/branch/loans"
+             class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_ALL_LINK' | translate }}</a>
+          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
+                      [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
+                      (onClick)="expandChart('loanDisbursed', 'DASHBOARD.CHARTS.LOANS_DISBURSED')"></app-button>
         </div>
       </div>
-      <ng-container *ngIf="loanDisbursedData().length > 0; else noLoanDisbData">
-        <div class="space-y-2.5">
-          <div *ngFor="let item of loanDisbursedData(); let i = index"
-               class="animate-fade-in-up" [style.animation-delay]="(i*50)+'ms'">
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="font-semibold text-slate-600 dark:text-slate-400 truncate max-w-[100px]">{{ item.label }}</span>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="font-bold text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
-                <span class="text-slate-400 text-[10px]">{{ item.count }} loans</span>
-              </div>
-            </div>
-            <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-              <div class="h-full rounded-full bg-blue-400 transition-all duration-700 ease-out" [style.width]="item.barPct + '%'"></div>
-            </div>
-          </div>
-        </div>
-      </ng-container>
-      <ng-template #noLoanDisbData>
-        <div class="flex flex-col items-center justify-center h-24 text-center">
-          <i class="pi pi-money-bill text-2xl text-slate-200 dark:text-slate-700 mb-2"></i>
-          <p class="text-xs text-slate-400">No disbursements in this period</p>
-        </div>
-      </ng-template>
+      <!-- The two totals first (to the paisa), then the line per day. -->
+      <div class="grid grid-cols-2 gap-2 mb-2" data-testid="loanflow-sum">
+        <a [routerLink]="['/figures', 'LOANS_GIVEN']" [queryParams]="flowQuery()"
+           class="rounded-xl bg-blue-50 dark:bg-blue-900/20 px-3 py-2 no-underline hover:shadow-md transition-all">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">{{ 'DASH_CHART.GIVEN' | translate }}</p>
+          <p class="text-sm font-bold font-mono tabular-nums text-blue-800 dark:text-blue-200">{{ money(loanTotals().given) }}</p>
+          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_LOANS' | translate:{ n: loanTotals().givenCount } }}</p>
+        </a>
+        <a [routerLink]="['/figures', 'LOANS_RECOVERED']" [queryParams]="flowQuery()"
+           class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2 no-underline hover:shadow-md transition-all">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">{{ 'DASH_CHART.RECOVERED' | translate }}</p>
+          <p class="text-sm font-bold font-mono tabular-nums text-emerald-800 dark:text-emerald-200">{{ money(loanTotals().recovered) }}</p>
+          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.RECOVERED_SPLIT' | translate:{ n: loanTotals().recoveredCount, p: money(loanTotals().principal), i: money(loanTotals().interest) } }}<span *ngIf="loanTotals().rounding">{{ 'DASH_CHART.ROUNDING' | translate:{ r: money(loanTotals().rounding) } }}</span></p>
+        </a>
+      </div>
+      <app-txn-flow-chart [points]="loanFlowPoints()" [bucket]="chartData()?.period?.bucket ?? 'day'"
+                           [seriesNames]="[('DASH_CHART.GIVEN' | translate), ('DASH_CHART.RECOVERED' | translate)]"
+                           [colors]="['#3b82f6', '#10b981']"
+                           [countNouns]="[('DASH_CHART.LOANS_NOUN' | translate), ('DASH_CHART.PAYMENTS_NOUN' | translate)]"
+                           [loading]="chartLoading()" [height]="230"
+                           (pointClick)="onLoanFlowClick($event)"></app-txn-flow-chart>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'DASH_CHART.LOAN_HINT' | translate }}</p>
     </div>
   </div>
 
@@ -293,15 +273,36 @@
           <i class="pi pi-chart-line text-primary-600 dark:text-primary-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-white">Deposits vs Withdrawals</p>
-          <p class="text-[11px] text-slate-400">Click a point to see that day's transactions</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.DEPOSITS_VS_WITHDRAWALS' | translate }}</p>
+          <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.CHARTS.CLICK_POINT_FILTER' | translate }}</p>
         </div>
-        <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" customClass="ml-auto" ariaLabel="View larger, choose your own period"
-                    pTooltip="View larger, choose your own period" tooltipPosition="top"
-                    (onClick)="expandChart('txnVolume', 'Deposits vs Withdrawals')"></app-button>
+        <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" customClass="ml-auto" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
+                    [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
+                    (onClick)="expandChart('txnVolume', 'DASHBOARD.CHARTS.DEPOSITS_VS_WITHDRAWALS')"></app-button>
+      </div>
+      <div class="grid grid-cols-3 gap-2 mb-2" data-testid="txn-sum">
+        <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">{{ 'DASH_CHART.PAID_IN' | translate }}</p>
+          <p class="text-sm font-bold font-mono tabular-nums text-emerald-800 dark:text-emerald-200">{{ money(txnTotals().in) }}</p>
+          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_ENTRIES' | translate:{ n: txnTotals().inCount } }}</p>
+        </div>
+        <div class="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-300">{{ 'DASH_CHART.TAKEN_OUT' | translate }}</p>
+          <p class="text-sm font-bold font-mono tabular-nums text-red-700 dark:text-red-200">{{ money(txnTotals().out) }}</p>
+          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.N_ENTRIES' | translate:{ n: txnTotals().outCount } }}</p>
+        </div>
+        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-3 py-2">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ 'DASH_CHART.NET' | translate }}</p>
+          <p class="text-sm font-bold font-mono tabular-nums" [class.text-emerald-700]="txnTotals().net >= 0" [class.text-red-600]="txnTotals().net < 0">
+            {{ txnTotals().net >= 0 ? '+' : '' }}{{ money(txnTotals().net) }}
+          </p>
+          <p class="text-[10px] text-slate-500">{{ 'DASH_CHART.NET_SUB' | translate }}</p>
+        </div>
       </div>
       <app-txn-flow-chart [points]="chartData()?.txnVolume ?? []" [bucket]="chartData()?.period?.bucket ?? 'day'"
-                           [loading]="chartLoading()" [height]="280"
+                           [seriesNames]="[('DASH_CHART.DEPOSITS' | translate), ('DASH_CHART.WITHDRAWALS' | translate)]"
+                           [countNouns]="[('DASH_CHART.ENTRIES_NOUN' | translate), ('DASH_CHART.ENTRIES_NOUN' | translate)]"
+                           [loading]="chartLoading()" [height]="230"
                            (pointClick)="onChartPointClick($event)"></app-txn-flow-chart>
     </div>
 
@@ -312,20 +313,20 @@
             <i class="pi pi-chart-bar text-primary-600 dark:text-primary-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">Loan Pipeline</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.LOAN_PIPELINE' | translate }}</p>
             <p class="text-[11px] text-slate-400">Status breakdown · {{ period() }} · click a slice to filter</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <a *ngIf="authService.hasPermission('loans','read')" routerLink="/my-tasks"
-             class="text-xs font-semibold text-primary-600 hover:underline">View →</a>
-          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="View larger, choose your own period"
-                      pTooltip="View larger, choose your own period" tooltipPosition="top"
-                      (onClick)="expandChart('loanPipeline', 'Loan Pipeline')"></app-button>
+          <a *ngIf="authService.hasPermission('loans','read')" [routerLink]="['/figures', 'LOAN_PIPELINE']" [queryParams]="flowQuery()"
+             class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.CHARTS.VIEW_LINK' | translate }}</a>
+          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
+                      [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
+                      (onClick)="expandChart('loanPipeline', 'DASHBOARD.CHARTS.LOAN_PIPELINE')"></app-button>
         </div>
       </div>
-      <app-donut-chart [slices]="loanChartData()" centerLabel="Loans" emptyLabel="No loan applications in this period"
-                        [loading]="chartLoading()" [height]="230" (sliceClick)="onLoanSliceClick()"></app-donut-chart>
+      <app-donut-chart [slices]="loanChartData()" [centerLabel]="'DASHBOARD.CHARTS.LOANS_LABEL' | translate" [emptyLabel]="'DASHBOARD.CHARTS.NO_LOAN_APPS_PERIOD' | translate"
+                        [loading]="chartLoading()" [height]="230" (sliceClick)="onLoanSliceClick($event)"></app-donut-chart>
     </div>
   </div>
 
@@ -342,19 +343,19 @@
             <i class="pi pi-ticket text-amber-600 dark:text-amber-400 text-sm"></i>
           </div>
           <div>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">Support Tickets</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.SUPPORT_TICKETS' | translate }}</p>
             <p class="text-[11px] text-slate-400">Status · {{ period() }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
           <a *ngIf="authService.hasPermission('tickets','read')" routerLink="/tickets"
              class="text-xs font-semibold text-primary-600 hover:underline">View →</a>
-          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" ariaLabel="View larger, choose your own period"
-                      pTooltip="View larger, choose your own period" tooltipPosition="top"
-                      (onClick)="expandChart('ticketBreakdown', 'Support Tickets')"></app-button>
+          <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
+                      [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
+                      (onClick)="expandChart('ticketBreakdown', 'DASHBOARD.CHARTS.SUPPORT_TICKETS')"></app-button>
         </div>
       </div>
-      <app-donut-chart [slices]="ticketChartData()" centerLabel="Tickets" emptyLabel="No tickets in this period"
+      <app-donut-chart [slices]="ticketChartData()" [centerLabel]="'DASHBOARD.CHARTS.TICKETS_LABEL' | translate" [emptyLabel]="'DASHBOARD.CHARTS.NO_TICKETS_PERIOD' | translate"
                         [loading]="chartLoading()" [height]="210" (sliceClick)="onTicketSliceClick($event)"></app-donut-chart>
     </div>
 
@@ -364,12 +365,13 @@
           <i class="pi pi-wallet text-blue-600 dark:text-blue-400 text-sm"></i>
         </div>
         <div>
-          <p class="text-sm font-semibold text-slate-900 dark:text-white">Account Mix</p>
-          <p class="text-[11px] text-slate-400">By product type</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.ACCOUNT_MIX' | translate }}</p>
+          <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.CHARTS.BY_PRODUCT_TYPE' | translate }}</p>
         </div>
       </div>
-      <app-donut-chart [slices]="accountTypeChartData()" [loading]="loadingStats()" centerLabel="Accounts"
-                        emptyLabel="No accounts opened yet" [height]="220"></app-donut-chart>
+      <app-donut-chart [slices]="accountTypeChartData()" [loading]="loadingStats()" [centerLabel]="'DASHBOARD.CHARTS.ACCOUNTS_LABEL' | translate"
+                        [emptyLabel]="'DASHBOARD.CHARTS.NO_ACCOUNTS_YET' | translate" [height]="220"
+                        (sliceClick)="onAccountTypeSliceClick($event)"></app-donut-chart>
     </div>
 
     <div class="card p-5 animate-fade-in-up">
@@ -382,8 +384,9 @@
           <p class="text-[11px] text-slate-400">{{ 'BRANCH_DASHBOARD.KYC_OVERVIEW_SUB' | translate }}</p>
         </div>
       </div>
-      <app-donut-chart [slices]="kycItems()" [loading]="loadingStats()" centerLabel="Total"
-                        [emptyLabel]="'BRANCH_DASHBOARD.NO_KYC_DATA' | translate" [height]="210"></app-donut-chart>
+      <app-donut-chart [slices]="kycItems()" [loading]="loadingStats()" [centerLabel]="'DASHBOARD.CHARTS.TOTAL_LABEL' | translate"
+                        [emptyLabel]="'BRANCH_DASHBOARD.NO_KYC_DATA' | translate" [height]="210"
+                        (sliceClick)="onKycSliceClick($event)"></app-donut-chart>
     </div>
   </div>
 
@@ -421,7 +424,7 @@
       <div *ngFor="let c of recentCustomers"
            (click)="navigateCustomer(c)"
            class="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors group">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+        <div class="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
           {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
         </div>
         <div class="flex-1 min-w-0">
@@ -454,6 +457,7 @@
 </div>
 
 <!-- Modals -->
+<app-nav-confirm-dialog></app-nav-confirm-dialog>
 <app-chart-expand-modal [visible]="expandedChart() !== null" [kind]="expandedChart()" [title]="expandedChartTitle"
                          [initialPeriod]="period()" [branchScoped]="true"
                          (visibleChange)="onExpandModalVisibleChange($event)"></app-chart-expand-modal>
@@ -462,6 +466,43 @@
   [(visible)]="showSearch"
   [bankId]="bankId" [branchId]="branchId">
 </app-customer-search-modal>
+
+<!-- What just happened, and the one link the clerk might want next. Shown
+     instead of navigating: opening an account is usually one of several, so
+     the dashboard stays put and offers the new account rather than jumping
+     to it. -->
+<div *ngIf="openedAccount"
+     class="fixed bottom-6 right-6 z-50 max-w-sm flex items-center gap-3 rounded-2xl border
+            border-emerald-200 dark:border-emerald-900/40 bg-white dark:bg-slate-900
+            shadow-lg px-4 py-3 animate-fade-in-up">
+  <i class="pi pi-check-circle text-emerald-500"></i>
+  <p class="text-sm text-slate-700 dark:text-slate-200 min-w-0">
+    {{ 'BRANCH_DASHBOARD.ACTIONS.OPENED_BANNER' | translate: { number: openedAccount.accountNumber } }}
+  </p>
+  <a [routerLink]="['/branch/accounts', openedAccount.id]" (click)="dismissOpenedAccount()"
+     class="text-sm font-semibold text-primary-600 hover:underline shrink-0">
+    {{ 'BRANCH_DASHBOARD.ACTIONS.OPENED_VIEW' | translate }}
+  </a>
+  <button type="button" (click)="dismissOpenedAccount()"
+          [attr.aria-label]="'BRANCH_DASHBOARD.ACTIONS.OPENED_DISMISS' | translate"
+          class="shrink-0 text-slate-300 hover:text-slate-500">
+    <i class="pi pi-times text-xs"></i>
+  </button>
+</div>
+
+<!-- Open Account, without leaving the dashboard.
+     The very same form used on a customer's profile, in its standalone mode:
+     it picks the customer itself, then runs the identical product rules,
+     validation, nominee capture and posting. Reused rather than rebuilt, so
+     there is one account-opening path to keep correct. Renders nothing until
+     openCreateDialog() is called. -->
+<!-- Only for people who can open accounts: rendered for everyone, it loaded
+     the product list and branch on every dashboard visit, and a role without
+     that access (a KYC officer) got two 403s and an error in the page. -->
+<app-customer-accounts *ngIf="canOpenAccounts" #accountForm [standalone]="true"
+  [bankId]="bankId" [branchId]="branchId"
+  (accountCreated)="onAccountOpened($event)">
+</app-customer-accounts>
 
 <app-quick-transaction-modal
   [(visible)]="showTxnModal"

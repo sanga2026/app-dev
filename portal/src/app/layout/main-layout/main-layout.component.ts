@@ -6,6 +6,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { HeaderComponent } from '../../layout/header/header.component';
 import { ChatWidgetComponent } from '../../shared/components/chat-widget/chat-widget.component';
 import { LoginApprovalModalComponent } from '../../shared/components/login-approval-modal/login-approval-modal.component';
+import { WorkingDateBannerComponent } from '../../shared/components/working-date/working-date-banner.component';
+import { WorkingDateService } from '../../core/services/working-date.service';
 import { AuthService } from '../../features/auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { NAVIGATION_RESOURCES } from '../../shared/models/role.model';
@@ -45,11 +47,12 @@ interface NavItem {
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
+  private workingDate = inject(WorkingDateService);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
   private http = inject(HttpClient);
@@ -133,6 +136,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.CUSTOMERS',route: '/branch/customers', icon: 'pi-id-card',   group: '', resource: 'customers',  branchOnly: true },
     { label: 'NAV.ACCOUNTS', route: '/branch/accounts',  icon: 'pi-wallet',    group: '', resource: 'accounting', branchOnly: true },
     { label: 'NAV.TRANSACTIONS', route: '/branch/transactions', icon: 'pi-receipt', group: '', resource: 'accounting', branchOnly: true },
+    { label: 'NAV.LEDGER', route: '/ledger', icon: 'pi-book', group: '', resource: 'general-ledger', branchOnly: true },
+    { label: 'NAV.INVESTMENTS', route: '/investments', icon: 'pi-briefcase', group: '', resource: 'investments', branchOnly: true },
     { label: 'NAV.TICKETS', route: '/tickets',           icon: 'pi-ticket',    group: '', resource: 'tickets',    branchOnly: true },
     { label: 'NAV.MANAGE_USERS', route: '/users',        icon: 'pi-users',     group: '', resource: 'users',      branchOnly: true },
     { label: 'NAV.LOAN_APPROVAL_LIMITS', route: '/branch/loan-approvals', icon: 'pi-shield', group: '', resource: 'loan-approval-limits', branchOnly: true },
@@ -154,6 +159,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.MY_TASKS',   route: '/my-tasks',   icon: 'pi-briefcase',        group: 'Banking', resource: 'loans',      noBranch: true, requiresApprover: true },
     { label: 'NAV.CUSTOMERS',  route: '/customers',  icon: 'pi-id-card',          group: 'Banking', resource: 'customers',  noBranch: true },
     { label: 'NAV.ACCOUNTING', route: '/accounting', icon: 'pi-chart-line',       group: 'Banking', resource: 'accounting', noBranch: true },
+    { label: 'NAV.LEDGER',     route: '/ledger',     icon: 'pi-book',             group: 'Banking', resource: 'general-ledger', noBranch: true },
+    { label: 'NAV.INVESTMENTS', route: '/investments', icon: 'pi-briefcase',      group: 'Banking', resource: 'investments', noBranch: true },
     { label: 'NAV.LOANS',      route: '/loans',      icon: 'pi-file',             group: 'Banking', resource: 'loans',      noBranch: true },
     { label: 'NAV.TICKETS',    route: '/tickets',    icon: 'pi-ticket',           group: 'Banking', resource: 'tickets',    noBranch: true },
     { label: 'NAV.MANAGE_USERS', route: '/users',    icon: 'pi-users',            group: 'Banking', resource: 'users',      noBranch: true },
@@ -187,6 +194,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.CURRENCIES',  route: '/currencies',  icon: 'pi-dollar', group: 'Admin', resource: 'currencies'  },
     { label: 'NAV.MASTER_DATA', route: '/master-data', icon: 'pi-server', group: 'Admin', resource: 'master-data' },
     { label: 'NAV.REFERENCE_DATA', route: '/reference-data', icon: 'pi-list', group: 'Admin', resource: 'master-data' },
+    { label: 'NAV.GL_CATALOGUE', route: '/gl-catalogue', icon: 'pi-sitemap', group: 'Admin', resource: 'gl-catalogue' },
     { label: 'NAV.SYSTEM_MESSAGES', route: '/system-messages', icon: 'pi-comments', group: 'Admin', resource: 'messages' },
     { label: 'NAV.CUSTOM_FIELDS', route: '/custom-fields', icon: 'pi-sliders-h', group: 'Admin', resource: 'custom-fields' },
     { label: 'NAV.ROLES',       route: '/roles',       icon: 'pi-shield', group: 'Admin', resource: 'roles'       },
@@ -257,6 +265,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
       .subscribe(() => { this.buildMenu(); this.cdr.markForCheck(); });
 
     const user = this.authService.getUserProfile();
+    // Which day this sign-in posts to — drives the header chip and banner.
+    // Only tenant users can ever work on a past date.
+    if (user?.bankId) {
+      this.workingDate.load().pipe(takeUntil(this.destroy$)).subscribe({ next: () => this.cdr.markForCheck(), error: () => {} });
+    } else {
+      this.workingDate.clear();
+    }
     if (!user?.bankId && !user?.branchId) {
       this.fetchActiveSupportGrants();
       // The 60s poll stays as a fallback (covers e.g. a grant simply
@@ -346,7 +361,15 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (item.noBranch   &&  hasBranchId) return false;
       if (item.bankOnly   && !user?.bankId) return false;
       if (item.platformOnly && user?.bankId) return false;
-      if (item.requiresApprover && !(user?.isLoanApprover || user?.isKycApprover)) return false;
+      // Approver of anything that routes work here. The two profile flags
+      // cover loans and KYC; vouchers route on a role permission instead
+      // (there is no isVoucherApprover flag, deliberately — see
+      // VoucherApproverEntity), so it is checked the same way the ledger
+      // checks it. Without this the person every pending voucher waits on
+      // has no nav entry to the queue holding it.
+      if (item.requiresApprover
+        && !(user?.isLoanApprover || user?.isKycApprover
+          || this.authService.hasPermission('general-ledger', 'approveVoucher'))) return false;
       if (!item.resource) return true;
       // Platform-level per-bank exclusion (Platform Settings > Feature
       // Access) — checked before the permission-matrix nav override below,

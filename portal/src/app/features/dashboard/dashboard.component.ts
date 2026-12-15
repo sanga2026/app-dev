@@ -13,8 +13,8 @@ import { TooltipModule } from 'primeng/tooltip';
 
 import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
-import { TxnFlowChartComponent } from '../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
-import { TrendAreaChartComponent } from '../../shared/components/charts/trend-area-chart/trend-area-chart.component';
+import { TxnFlowChartComponent, TxnFlowPoint } from '../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
+import { TrendAreaChartComponent, TrendPoint } from '../../shared/components/charts/trend-area-chart/trend-area-chart.component';
 import { DonutChartComponent } from '../../shared/components/charts/donut-chart/donut-chart.component';
 import { MultiTrendChartComponent } from '../../shared/components/charts/multi-trend-chart/multi-trend-chart.component';
 import { RadialGaugeChartComponent } from '../../shared/components/charts/radial-gauge-chart/radial-gauge-chart.component';
@@ -23,10 +23,16 @@ import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { CountUpDirective } from '../../shared/directives/count-up.directive';
 import { formatCurrencyExact } from '../../shared/utils/format.util';
+import { bucketDayRange, growthTotal, loanFigureFor, loanFlowPoints, loanTotals, txnTotals } from '../../shared/utils/dashboard-chart.util';
+import { CashFlowComponent } from '../../shared/components/dashboard/cash-flow/cash-flow.component';
+import { NavZoneDirective } from '../../shared/directives/nav-zone.directive';
+import { NavConfirmDialogComponent } from '../../shared/components/nav-confirm/nav-confirm-dialog.component';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
+import { PositionSummaryComponent } from '../../shared/components/dashboard/position-summary/position-summary.component';
+import { DepositFlowComponent, DepositFlow } from '../../shared/components/dashboard/deposit-flow/deposit-flow.component';
 
 @Component({
   selector: 'app-dashboard',
@@ -35,6 +41,7 @@ import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
     CommonModule, FormsModule, RouterModule, DatePipe, TranslateModule, TooltipModule,
     TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent, MultiTrendChartComponent,
     BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent, ModalShellComponent, TimeAgoPipe,
+    PositionSummaryComponent, DepositFlowComponent, NavZoneDirective, NavConfirmDialogComponent, CashFlowComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.component.html',
@@ -84,6 +91,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
   showRevenueExpand = signal(false);
   period         = signal<string>('1M');
   showCustomRange = signal(false);
+  /** Scope (bank/branch drilled into) for the figure pages a tile opens. */
+  scopeQuery(): Record<string, string> {
+    const q: Record<string, string> = {};
+    if (this.selectedBankId) q['bankId'] = this.selectedBankId;
+    if (this.selectedBranchId) q['branchId'] = this.selectedBranchId;
+    return q;
+  }
+
+  /** Scope + period, for figures that belong to the chosen period. */
+  flowQuery(): Record<string, string> {
+    return {
+      ...this.scopeQuery(),
+      ...(this.activeFrom && this.activeTo ? { from: this.activeFrom, to: this.activeTo } : { period: this.period() }),
+    };
+  }
+
   activeFrom: string | null = null;
   activeTo: string | null = null;
   customFrom = '';
@@ -387,13 +410,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return 'Good evening';
   }
 
-  /** Dynamic gradient based on time of day */
+  /**
+   * The hero band, shaded by time of day.
+   *
+   * Deliberately a NARROW two-stop ramp inside one hue rather than the old
+   * blue-indigo-violet sweep: the point is a surface with some depth to it,
+   * not a display of colours. Every stop is within the navy the rest of the
+   * app now uses for its darks, so the band belongs to the same palette as
+   * the buttons and the headings instead of being its own event.
+   */
   heroBg(): string {
     const h = new Date().getHours();
-    if (h < 6)  return 'linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e40af 100%)'; // night
-    if (h < 12) return 'linear-gradient(135deg, #1d4ed8 0%, #4f46e5 50%, #7c3aed 100%)'; // morning
-    if (h < 17) return 'linear-gradient(135deg, #4338ca 0%, #6d28d9 50%, #7c3aed 100%)'; // afternoon
-    return 'linear-gradient(135deg, #1e3a5f 0%, #312e81 50%, #4c1d95 100%)'; // evening
+    if (h < 6)  return 'linear-gradient(135deg, #0a1229 0%, #101c3d 100%)'; // night
+    if (h < 12) return 'linear-gradient(135deg, #16255a 0%, #1b36a8 100%)'; // morning
+    if (h < 17) return 'linear-gradient(135deg, #101c3d 0%, #1e42d6 100%)'; // afternoon
+    return 'linear-gradient(135deg, #101c3d 0%, #1c3184 100%)';             // evening
   }
 
   scopeLabel(): string {
@@ -588,8 +619,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   expandedChart = signal<ExpandableChartKind | null>(null);
   expandedChartTitle = '';
 
-  expandChart(kind: ExpandableChartKind, title: string) {
-    this.expandedChartTitle = title;
+  expandChart(kind: ExpandableChartKind, titleKey: string) {
+    this.expandedChartTitle = this.translate.instant(titleKey);
     this.expandedChart.set(kind);
   }
 
@@ -651,7 +682,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * component never loads for them (see branchDashboardRedirectGuard). */
   onLoanSliceClick(slice: { key?: string }) {
     if (!slice.key) return;
+    // The slice counts applications made IN THE PERIOD with that status; the
+    // loans list has no period filter, so only the figure page matches it.
+    if (this.figuresAvailable()) {
+      this.router.navigate(['/figures', 'LOAN_PIPELINE'], { queryParams: { ...this.flowQuery(), status: slice.key } });
+      return;
+    }
     this.router.navigate(['/loans'], { queryParams: { status: slice.key, ...this.drillDownQueryParams() } });
+  }
+
+  /** Figure pages need one bank in view; a Platform Owner across every bank has none. */
+  figuresAvailable(): boolean {
+    return !this.isPlatformScoped() || !!this.selectedBankId;
   }
 
   /** Support Tickets — status breakdown for tickets raised in the selected
@@ -676,6 +718,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   onTicketSliceClick(slice: { key?: string }) {
     if (!slice.key) return;
+    if (this.figuresAvailable()) {
+      this.router.navigate(['/figures', 'TICKETS'], { queryParams: { ...this.flowQuery(), status: slice.key } });
+      return;
+    }
     // tickets-list only supports a bank filter, not a branch one.
     const qp: Record<string, string> = { status: slice.key };
     if (this.selectedBankId) qp['bankId'] = this.selectedBankId;
@@ -690,12 +736,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return Math.round(((curr - prev) / prev) * 100);
   }
 
-  // ── Loans Disbursed bar chart ─────────────────────────────────────
-  loanDisbursedData(): { label: string; count: number; amount: number; barPct: number }[] {
-    const raw: {label:string, count:number, amount:number}[] = this.chartData()?.loanDisbursed || [];
-    if (!raw.length) return [];
-    const maxAmt = Math.max(...raw.map(r => r.amount), 1);
-    return raw.map(r => ({ ...r, barPct: Math.round((r.amount / maxAmt) * 100) }));
+  // ── Chart totals and click-through (confirmed by the page guard) ──
+  growthTotal(): number { return growthTotal(this.chartData()?.customerGrowth); }
+  loanFlowPoints(): TxnFlowPoint[] { return loanFlowPoints(this.chartData()?.loanDisbursed); }
+  loanTotals() { return loanTotals(this.chartData()?.loanDisbursed); }
+  txnTotals() { return txnTotals(this.chartData()?.txnVolume); }
+
+  /** A day on Customer Growth → the members who joined then. */
+  onGrowthPointClick(e: { point: TrendPoint }) {
+    const r = bucketDayRange(e.point.bucketStart, e.point.bucketEnd);
+    if (r) this.router.navigate(['/figures', 'NEW_CUSTOMERS'], { queryParams: { ...this.scopeQuery(), ...r } });
+  }
+
+  onLoanFlowClick(e: { dateFrom: string; dateTo: string; index: number }) {
+    const key = loanFigureFor(this.loanFlowPoints()[e.index]);
+    this.router.navigate(['/figures', key], { queryParams: { ...this.scopeQuery(), from: e.dateFrom, to: e.dateTo } });
   }
 
   /** A chart point click resolves to the calendar-day range that bucket
@@ -708,7 +763,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   // ── Opening / Closing balance ────────────────────────────────────
-  balanceSummary(): { openingBalance: number; closingBalance: number; creditInPeriod: number; debitInPeriod: number; netChange: number } | null {
+  balanceSummary(): DepositFlow | null {
     return this.chartData()?.balanceSummary || null;
   }
 
@@ -719,19 +774,24 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const raw: {type:string, count:number}[] = this.data()?.accountTypeBreakdown || [];
     if (!raw.length) return [];
     const hexes = ['#60a5fa','#a78bfa','#34d399','#fbbf24','#fb7185','#22d3ee'];
-    return raw.map((r, i) => ({ key: r.type, label: r.type?.replace(/_/g,' ') || 'Unknown', count: r.count, hex: hexes[i % hexes.length] }));
+    return raw.map((r, i) => ({ key: r.type, label: r.type ? this.translate.instant('DROPDOWN_VALUES.ACCOUNT_TYPES.' + r.type) : 'Unknown', count: r.count, hex: hexes[i % hexes.length] }));
   }
 
   onAccountTypeSliceClick(slice: { key?: string }) {
     if (!slice.key) return;
+    if (this.figuresAvailable()) {
+      this.router.navigate(['/figures', 'ACCOUNT_MIX'], { queryParams: { ...this.scopeQuery(), type: slice.key } });
+      return;
+    }
     this.router.navigate(['/accounting'], { queryParams: { tab: 'ACCOUNTS', accountType: slice.key } });
   }
 
   getBreakdownPct(row: any, _i: number): number {
     const rows = this.breakdownRows();
     if (!rows.length) return 0;
-    const max = Math.max(...rows.map((r: any) => r.customers || 0));
-    return max ? Math.round((row.customers / max) * 100) : 0;
+    // Bars compare what each branch holds for its members.
+    const max = Math.max(...rows.map((r: any) => r.deposits || 0));
+    return max ? Math.round(((row.deposits || 0) / max) * 100) : 0;
   }
 
   kycChartData(): any[] {
@@ -751,6 +811,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   onKycSliceClick(slice: { key?: string }) {
     if (!slice.key) return;
+    if (this.figuresAvailable()) {
+      this.router.navigate(['/figures', 'KYC'], { queryParams: { ...this.scopeQuery(), status: slice.key } });
+      return;
+    }
     this.router.navigate(['/customers'], { queryParams: { kycStatus: slice.key } });
   }
 
@@ -765,14 +829,26 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   quickLinks(): any[] {
-    const defs = [
-      { resource:'banks',       label:'Banks',       icon:'pi-building-columns', route:'/banks',       iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600'   },
-      { resource:'customers',   label:'Customers',   icon:'pi-id-card',          route:'/customers',   iconBg:'bg-violet-50 dark:bg-violet-900/20',  iconColor:'text-violet-600' },
-      { resource:'roles',       label:'Roles',       icon:'pi-shield',           route:'/roles',       iconBg:'bg-indigo-50 dark:bg-indigo-900/20',  iconColor:'text-indigo-600' },
-      { resource:'geography',   label:'Geography',   icon:'pi-map',              route:'/geography',   iconBg:'bg-teal-50 dark:bg-teal-900/20',      iconColor:'text-teal-600'   },
-      { resource:'currencies',  label:'Currencies',  icon:'pi-dollar',           route:'/currencies',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20', iconColor:'text-emerald-600' },
-      { resource:'master-data', label:'Document Types', icon:'pi-server',        route:'/master-data', iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600'  },
-    ];
+    // A bank's admin works on branches, members, loans and the books — the
+    // platform's master data (geography, currencies, document types) is not
+    // theirs to open from here, so each tier gets its own shortcuts.
+    const t = (k: string) => this.translate.instant(k);
+    const defs = this.isPlatformScoped()
+      ? [
+          { resource:'banks',       label:'Banks',       icon:'pi-building-columns', route:'/banks',       iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600'   },
+          { resource:'roles',       label:'Roles',       icon:'pi-shield',           route:'/roles',       iconBg:'bg-indigo-50 dark:bg-indigo-900/20',  iconColor:'text-indigo-600' },
+          { resource:'geography',   label:'Geography',   icon:'pi-map',              route:'/geography',   iconBg:'bg-teal-50 dark:bg-teal-900/20',      iconColor:'text-teal-600'   },
+          { resource:'currencies',  label:'Currencies',  icon:'pi-dollar',           route:'/currencies',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20', iconColor:'text-emerald-600' },
+          { resource:'master-data', label:'Document Types', icon:'pi-server',        route:'/master-data', iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600'  },
+        ]
+      : [
+          { resource:'branches',       label:t('NAV.BRANCHES'),     icon:'pi-map-marker',  route:'/branches',   iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600'   },
+          { resource:'customers',      label:t('NAV.CUSTOMERS'),    icon:'pi-id-card',     route:'/customers',  iconBg:'bg-violet-50 dark:bg-violet-900/20',  iconColor:'text-violet-600' },
+          { resource:'loans',          label:t('NAV.LOANS'),        icon:'pi-file',        route:'/loans',   iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600'  },
+          { resource:'accounting',     label:t('NAV.ACCOUNTING'),   icon:'pi-chart-line',  route:'/accounting', iconBg:'bg-emerald-50 dark:bg-emerald-900/20', iconColor:'text-emerald-600' },
+          { resource:'general-ledger', label:t('NAV.LEDGER'),       icon:'pi-book',        route:'/ledger',     iconBg:'bg-teal-50 dark:bg-teal-900/20',      iconColor:'text-teal-600'   },
+          { resource:'users',          label:t('NAV.MANAGE_USERS'), icon:'pi-users',       route:'/users',      iconBg:'bg-indigo-50 dark:bg-indigo-900/20',  iconColor:'text-indigo-600' },
+        ];
     return defs.filter(d => this.authService.hasPermission(d.resource, 'read'));
   }
 }

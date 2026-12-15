@@ -19,9 +19,11 @@ import { BanksModule } from '../banks/banks.module';
 import { UsersModule } from '../users/users.module';
 import { NumberRangeModule } from '../number-ranges/number-range.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
 
 @Module({
   imports: [
+    ReferenceDataModule,
     TypeOrmModule.forFeature([
       BranchEntity,
       BranchSubscriptionEntity,

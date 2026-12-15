@@ -110,7 +110,7 @@
                 [class.dark:bg-primary-900/10]="selectedCustomer?.id === c.id"
                 [class.border-slate-200]="selectedCustomer?.id !== c.id"
                 [class.dark:border-slate-700]="selectedCustomer?.id !== c.id">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+          <div class="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
             {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
           </div>
           <div class="flex-1 min-w-0">

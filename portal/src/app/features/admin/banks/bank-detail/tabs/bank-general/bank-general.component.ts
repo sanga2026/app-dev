@@ -1,7 +1,7 @@
 import { Component, Input, Output, EventEmitter, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { scrollToFirstInvalidField } from '../../../../../../core/utils/form-scroll.util';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -10,6 +10,7 @@ import { Subject, interval } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 
 import { AppValidators } from '../../../../../../core/utils/app-validators.util';
+import { InputSwitchModule } from 'primeng/inputswitch';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { ButtonComponent }       from '../../../../../../shared/components/ui/button/button.component';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
@@ -23,10 +24,11 @@ import { ReferenceListService, DropdownOption } from '../../../../../../core/ser
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { AuthService } from '../../../../../auth/auth.service';
 import { TooltipModule } from 'primeng/tooltip';
+
 @Component({
   selector: 'app-bank-general',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective,SearchSelectComponent,AuditTrailComponent,TooltipModule],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, InputSwitchModule, TranslateModule, ConfirmModalComponent,ButtonComponent,HasPermissionDirective,DigitsOnlyDirective,SearchSelectComponent,AuditTrailComponent,TooltipModule],
   templateUrl: './bank-general.component.html'
 })
 export class BankGeneralComponent implements OnInit {
@@ -48,6 +50,70 @@ export class BankGeneralComponent implements OnInit {
   private destroy$ = new Subject<void>();
 
   public isEditingBank: boolean = false;
+
+  // ── Data & privacy: online transliteration ───────────────────────────────
+  //
+  // Whether this society is willing to send its members' names to Google so
+  // the English-to-Kannada typing aid can use a trained model instead of the
+  // offline rules. Off unless deliberately turned on, and the server enforces
+  // that independently — this control only records the decision.
+  /** Derived, never mirrored: one source of truth is the stored value. */
+  public get onlineTransliteration(): boolean {
+    return this.bank?.transliterationMode === 'ONLINE_GOOGLE';
+  }
+  public isSavingTransliteration = false;
+  public showTransliterationModal = false;
+
+  /**
+   * Turning it OFF is immediate; turning it ON asks first.
+   *
+   * The asymmetry is the point: stopping data leaving needs no deliberation,
+   * starting it does. The switch is put back visually until the answer comes,
+   * so it never shows a state that is not yet true.
+   */
+  public onTransliterationToggle(checked: boolean): void {
+    if (checked) {
+      // Not yet — the modal decides, and the getter still reads the stored
+      // value, so the switch springs back on its own until it is true.
+      this.showTransliterationModal = true;
+      this.cdr.detectChanges();
+      return;
+    }
+    this.saveTransliterationMode('OFFLINE');
+  }
+
+  public confirmEnableOnlineTransliteration(): void {
+    this.saveTransliterationMode('ONLINE_GOOGLE');
+  }
+
+  private saveTransliterationMode(mode: 'OFFLINE' | 'ONLINE_GOOGLE'): void {
+    if (!this.bank?.id) return;
+    this.isSavingTransliteration = true;
+    this.http.patch<any>(`/banks/${this.bank.id}/transliteration-mode`, { mode })
+      .pipe(finalize(() => {
+        this.isSavingTransliteration = false;
+        this.showTransliterationModal = false;
+        this.cdr.detectChanges();
+      }))
+      .subscribe({
+        next: (res) => {
+          if (this.bank) this.bank.transliterationMode = mode;
+          this.messageService.add({
+            severity: 'success',
+            summary: this.translate.instant('COMMON.SUCCESS'),
+            detail: res?.message ?? '',
+          });
+        },
+        error: (err) => {
+          // The switch already shows what is stored, not what was asked for.
+          this.messageService.add({
+            severity: 'error',
+            summary: this.translate.instant('COMMON.ERROR'),
+            detail: err?.error?.message ?? this.translate.instant('COMMON.ERRORS.GENERIC'),
+          });
+        },
+      });
+  }
   public isSavingBank: boolean = false;
   public isDeletingBank: boolean = false;
   public showDeleteBankModal: boolean = false;

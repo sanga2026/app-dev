@@ -60,7 +60,7 @@
      needs to see who each candidate actually is (name, email, staff ID)
      before designating them. Only staff the server would actually accept are
      listed (see KycApproverService.findEligibleApprovers). -->
-<app-modal-shell [visible]="showAddModal" (visibleChange)="showAddModal = $event" size="lg" [dismissible]="!isAdding">
+<app-modal-shell [visible]="showAddModal" (visibleChange)="showAddModal = $event" size="lg" [dismissible]="!isAdding" [showFooter]="true" [headerTitle]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.TITLE' | translate" headerIcon="pi-verified" [headerSubtitle]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.SUBTITLE' | translate">
   <div *ngIf="showAddModal && addError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ addError }}</p>
@@ -70,15 +70,7 @@
   </div>
 
   <ng-container *ngIf="showAddModal">
-    <div class="flex items-center gap-3 mb-4">
-      <div class="w-10 h-10 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
-        <i class="pi pi-verified text-primary-600 dark:text-primary-400"></i>
-      </div>
-      <div>
-        <h3 class="modal-title">{{ 'BRANCH_DETAIL.KYC_APPROVERS.MODAL.TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 dark:text-slate-400">{{ 'BRANCH_DETAIL.KYC_APPROVERS.MODAL.SUBTITLE' | translate }}</p>
-      </div>
-    </div>
+    
 
     <!-- Nothing to search when there's nobody eligible — the box is disabled
          rather than left live over an empty roster, matching how the loan
@@ -135,13 +127,15 @@
       </button>
     </div>
 
-    <div class="flex gap-3 mt-6">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true"
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showAddModal" class="flex gap-3 mt-6">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto"
                   [disabled]="isAdding" (onClick)="closeAddModal()"></app-button>
-      <app-button [label]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.ADD_BTN' | translate" variant="primary" [fullWidth]="true"
+      <app-button [label]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.ADD_BTN' | translate" variant="primary" customClass="w-full sm:w-auto"
                   [loading]="isAdding" [disabled]="isAdding || !selectedApproverId" (onClick)="confirmAdd()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- Remove confirmation — removing the branch's LAST active approver silently

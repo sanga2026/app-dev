@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="sm" [dismissible]="!applying">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="sm" [dismissible]="!applying" [showFooter]="true" [headerTitle]="'INTEREST_APPLY_MODAL.TITLE' | translate" headerIcon="pi-percentage">
   <!-- Pinned between the fixed header and the scrollable body — see
        modal-shell's own comment on why this can't live in the default
        (scrollable) content slot below. -->
@@ -12,12 +12,7 @@
 
   <ng-container *ngIf="visible">
 
-    <div class="flex items-center gap-3 mb-1">
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-percentage text-sm"></i>
-      </div>
-      <h3 class="modal-title">{{ 'INTEREST_APPLY_MODAL.TITLE' | translate }}</h3>
-    </div>
+    
 
     <!-- Result state — after a successful apply -->
     <ng-container *ngIf="result">
@@ -71,12 +66,14 @@
         </p>
       </div>
 
-      <div class="flex gap-3 mt-5">
-        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="applying" (onClick)="close()"></app-button>
-        <app-button [label]="(applying ? 'INTEREST_APPLY_MODAL.APPLYING' : 'INTEREST_APPLY_MODAL.APPLY') | translate"
-                    [fullWidth]="true" [loading]="applying" [disabled]="applying" (onClick)="apply()"></app-button>
-      </div>
+      
     </ng-container>
 
   </ng-container>
+
+  <div modal-footer *ngIf="!result" class="flex gap-3 mt-5">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="applying" (onClick)="close()"></app-button>
+        <app-button [label]="(applying ? 'INTEREST_APPLY_MODAL.APPLYING' : 'INTEREST_APPLY_MODAL.APPLY') | translate"
+                    customClass="w-full sm:w-auto" [loading]="applying" [disabled]="applying" (onClick)="apply()"></app-button>
+      </div>
 </app-modal-shell>

@@ -20,15 +20,24 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { ReferenceListService, DropdownOption } from '../../../core/services/reference-list.service';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { LocalizedNamePipe } from '../../../shared/pipes/localized-name.pipe';
+import { DROPDOWN_OPTIONS } from '../../../shared/constants/dropdown-options.constant';
 
 @Component({
   selector: 'app-branch-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, CustomerOnboardModalComponent, RecordCountComponent, SearchSelectComponent, ButtonComponent, LocalizedNamePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-customers.component.html',
 })
 export class BranchCustomersComponent implements OnInit, OnDestroy {
+  /** A stored title code ('Mr.') shown in the reader's language. */
+  public titleLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    const opt = DROPDOWN_OPTIONS.TITLES.find((t) => t.value === code);
+    return (opt ? this.translate.instant(opt.label) : code) + ' ';
+  }
+
   private authService = inject(AuthService);
   private realtimeService = inject(RealtimeService);
   private http        = inject(HttpClient);

@@ -47,19 +47,36 @@
               rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl
               overflow-y-auto max-h-72"
        [style.top.px]="dropdownTop" [style.left.px]="dropdownLeft" [style.width.px]="dropdownWidth">
-    <button *ngFor="let opt of suggestions" type="button" (mousedown)="select(opt)"
-            class="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm
-                   hover:bg-primary-50 dark:hover:bg-primary-900/20
-                   border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
-      <div class="flex-1 min-w-0">
-        <p class="font-semibold text-slate-900 dark:text-slate-100 truncate">{{ opt.label }}</p>
-        <p *ngIf="opt.sublabel" class="text-[10px] text-slate-400 truncate">{{ opt.sublabel }}</p>
-      </div>
-      <i *ngIf="value === opt.value" class="pi pi-check text-xs text-primary-600 shrink-0"></i>
-    </button>
+    <ng-container *ngFor="let opt of suggestions">
+      <!-- A section heading: not a button, so it is neither clickable nor in
+           the tab order. -->
+      <p *ngIf="opt.heading"
+         class="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-widest
+                text-slate-400 bg-slate-50 dark:bg-slate-800/50
+                border-b border-slate-100 dark:border-slate-800">
+        {{ opt.label }}
+      </p>
+      <button *ngIf="!opt.heading" type="button" (mousedown)="select(opt)"
+              class="w-full flex items-center gap-2 px-4 py-2.5 text-left text-sm
+                     hover:bg-primary-50 dark:hover:bg-primary-900/20
+                     border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
+        <div class="flex-1 min-w-0">
+          <p class="font-semibold text-slate-900 dark:text-slate-100 truncate">{{ opt.label }}</p>
+          <p *ngIf="opt.sublabel" class="text-[10px] text-slate-400 truncate">{{ opt.sublabel }}</p>
+        </div>
+        <i *ngIf="value === opt.value" class="pi pi-check text-xs text-primary-600 shrink-0"></i>
+      </button>
+    </ng-container>
 
     <div *ngIf="suggestions.length === 0" class="px-4 py-3 text-sm text-slate-400 text-center">
       {{ noResultsText | translate }}
+    </div>
+
+    <!-- A truncated list that does not say so reads as "there is nothing
+         else", which on a 151-head chart is a lie. -->
+    <div *ngIf="matchCount > suggestions.length"
+         class="px-4 py-2 text-[11px] text-slate-400 text-center border-t border-slate-100 dark:border-slate-800">
+      {{ 'COMMON.SEARCH_SELECT.MORE' | translate: { count: matchCount - suggestions.length } }}
     </div>
   </div>
 </div>

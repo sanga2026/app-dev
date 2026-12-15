@@ -19,6 +19,8 @@ import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { ReferenceListService, DropdownOption } from '../../core/services/reference-list.service';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
+import { LocalizedNamePipe } from '../../shared/pipes/localized-name.pipe';
+import { DROPDOWN_OPTIONS } from '../../shared/constants/dropdown-options.constant';
 
 const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'COMMON.FILTERS.ALL' },
@@ -38,11 +40,18 @@ const KYC_STATUS_FILTERS: { value: string; label: string }[] = [
 @Component({
   selector: 'app-global-customers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [LocalizedNamePipe, CommonModule, FormsModule, TranslateModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-customers.component.html',
 })
 export class GlobalCustomersComponent implements OnInit, OnDestroy {
+  /** A stored title code ('Mr.') shown in the reader's language. */
+  public titleLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    const opt = DROPDOWN_OPTIONS.TITLES.find((t) => t.value === code);
+    return (opt ? this.translate.instant(opt.label) : code) + ' ';
+  }
+
   private authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);

@@ -9,6 +9,7 @@ import {
   IsNotEmpty,
   IsEmail,
   ValidateNested,
+  IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 // 🚀 Reusing our centralized "Banking-Grade" decorators!
@@ -125,4 +126,12 @@ export class CreateUserDto {
   @ValidateNested()
   @Type(() => UserPreferencesDto)
   preferences?: UserPreferencesDto;
+
+  // The staff/admin's own name in the onboarding clerk's script, keyed by
+  // language — same pattern as CreateBankDto.localizedNames. Shape is
+  // checked server-side by sanitizeLocalizedNames() against
+  // USER_LOCALIZABLE_NAME_FIELDS.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 }

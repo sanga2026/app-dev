@@ -12,10 +12,21 @@ export class AppValidators {
   static readonly PASSWORD_REGEX =
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,25}$/;
 
-  // Names: No numbers, allow spaces/hyphens, 2-100 chars
-  static readonly FIRST_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{1,99}$/;
-  static readonly MIDDLE_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{0,99}$/;
-  static readonly LAST_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{0,99}$/;
+  // Names: letters in ANY script, plus spaces/hyphens/apostrophes; 2-100 chars.
+  //
+  // \p{L} rather than a-z because the societies this serves keep their books
+  // in Kannada, Hindi or Marathi, and a member's name is DATA — translating the
+  // interface does nothing for it. The old [a-zA-Z] rejected ರಾಜೇಶ್ outright,
+  // so a Kannada keyboard (and the English->Kannada switch in the customer
+  // form) could not save a name at all.
+  //
+  // \p{M} is not optional alongside it: in an abugida the vowels are combining
+  // marks, so ರಾಜೇಶ್ is letters and marks interleaved and would fail a
+  // letters-only test. The original intent is unchanged — still no digits and
+  // no punctuation beyond hyphen and apostrophe.
+  static readonly FIRST_NAME_REGEX = /^\p{L}[\p{L}\p{M}\s\-']{1,99}$/u;
+  static readonly MIDDLE_NAME_REGEX = /^\p{L}[\p{L}\p{M}\s\-']{0,99}$/u;
+  static readonly LAST_NAME_REGEX = /^\p{L}[\p{L}\p{M}\s\-']{0,99}$/u;
 
   // Generic UUID/ID check for safety
   static readonly UUID_REGEX =

@@ -2,9 +2,9 @@
               appendTo="body" position="center"
               [style]="{width: '90vw', maxWidth: '1000px'}" [dismissableMask]="true" [draggable]="false"
               [header]="title">
-      <div *ngIf="visible" class="space-y-4 p-5">
+      <div *ngIf="visible" class="space-y-4 p-5" appNavZone>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <span class="field-label mr-1">Period</span>
+          <span class="field-label mr-1">{{ 'DASHBOARD.CHARTS.PERIOD' | translate }}</span>
           <button *ngFor="let p of PERIODS" type="button" (click)="setPeriod(p)"
                   class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all duration-200"
                   [class.bg-primary-600]="period() === p && !showCustomRange()"
@@ -19,7 +19,7 @@
                   [class.bg-primary-600]="showCustomRange()" [class.text-white]="showCustomRange()"
                   [class.bg-slate-100]="!showCustomRange()" [class.dark:bg-slate-800]="!showCustomRange()"
                   [class.text-slate-500]="!showCustomRange()">
-            <i class="pi pi-calendar text-[10px]"></i> Custom
+            <i class="pi pi-calendar text-[10px]"></i> {{ 'DASHBOARD.CHARTS.CUSTOM' | translate }}
           </button>
           <span *ngIf="loading()" class="ml-1 w-3 h-3 rounded-full border-2 border-primary-400 border-t-transparent animate-spin"></span>
           <div *ngIf="showCustomRange()" class="w-full flex items-center gap-2 mt-1">
@@ -30,50 +30,33 @@
                    class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none" />
             <button type="button" (click)="applyCustomRange()" [disabled]="!customFrom || !customTo"
                     class="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-primary-600 text-white disabled:opacity-40 disabled:cursor-not-allowed">
-              Apply
+              {{ 'DASHBOARD.CHARTS.APPLY' | translate }}
             </button>
           </div>
         </div>
 
         <ng-container [ngSwitch]="kind">
           <app-trend-area-chart *ngSwitchCase="'customerGrowth'" [points]="data()?.customerGrowth ?? []" color="#10b981"
-                                seriesName="New Customers" [loading]="loading()" [height]="360"></app-trend-area-chart>
+                                [seriesName]="'DASH_CHART.NEW_CUSTOMERS' | translate" [countNoun]="'DASH_CHART.NEW_CUSTOMERS_NOUN' | translate" [loading]="loading()" [height]="360"></app-trend-area-chart>
 
           <app-txn-flow-chart *ngSwitchCase="'txnVolume'" [points]="data()?.txnVolume ?? []" [bucket]="data()?.period?.bucket ?? 'day'"
+                               [seriesNames]="[('DASH_CHART.DEPOSITS' | translate), ('DASH_CHART.WITHDRAWALS' | translate)]"
+                               [countNouns]="[('DASH_CHART.ENTRIES_NOUN' | translate), ('DASH_CHART.ENTRIES_NOUN' | translate)]"
                                [loading]="loading()" [height]="420"></app-txn-flow-chart>
 
-          <app-donut-chart *ngSwitchCase="'loanPipeline'" [slices]="loanSlices()" centerLabel="Loans"
-                            emptyLabel="No loan applications in this period" [loading]="loading()" [height]="360"
+          <app-donut-chart *ngSwitchCase="'loanPipeline'" [slices]="loanSlices()" [centerLabel]="'DASHBOARD.CHARTS.LOANS_LABEL' | translate"
+                            [emptyLabel]="'DASHBOARD.CHARTS.NO_LOAN_APPS_PERIOD' | translate" [loading]="loading()" [height]="360"
                             (sliceClick)="onLoanSliceClick($event)"></app-donut-chart>
 
-          <app-donut-chart *ngSwitchCase="'ticketBreakdown'" [slices]="ticketSlices()" centerLabel="Tickets"
-                            emptyLabel="No tickets in this period" [loading]="loading()" [height]="360"
+          <app-donut-chart *ngSwitchCase="'ticketBreakdown'" [slices]="ticketSlices()" [centerLabel]="'DASHBOARD.CHARTS.TICKETS_LABEL' | translate"
+                            [emptyLabel]="'DASHBOARD.CHARTS.NO_TICKETS_PERIOD' | translate" [loading]="loading()" [height]="360"
                             (sliceClick)="onTicketSliceClick($event)"></app-donut-chart>
 
-          <div *ngSwitchCase="'loanDisbursed'">
-            <ng-container *ngIf="loanDisbursedData().length > 0; else noModalData">
-              <div class="space-y-3">
-                <div *ngFor="let item of loanDisbursedData()">
-                  <div class="flex items-center justify-between text-xs mb-1">
-                    <span class="font-semibold text-slate-600 dark:text-slate-400">{{ item.label }}</span>
-                    <div class="flex items-center gap-2">
-                      <span class="font-bold text-blue-600 dark:text-blue-400">{{ formatCurrency(item.amount) }}</span>
-                      <span class="text-slate-400 text-[10px]">{{ item.count }} loans</span>
-                    </div>
-                  </div>
-                  <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div class="h-full rounded-full bg-blue-400 transition-all duration-700 ease-out" [style.width]="item.barPct + '%'"></div>
-                  </div>
-                </div>
-              </div>
-            </ng-container>
-            <ng-template #noModalData>
-              <div class="flex flex-col items-center justify-center h-40 text-center">
-                <i class="pi pi-money-bill text-3xl text-slate-200 dark:text-slate-700 mb-2"></i>
-                <p class="text-sm text-slate-400">No disbursements in this period</p>
-              </div>
-            </ng-template>
-          </div>
+          <app-txn-flow-chart *ngSwitchCase="'loanDisbursed'" [points]="loanPoints()" [bucket]="data()?.period?.bucket ?? 'day'"
+                               [seriesNames]="[('DASH_CHART.GIVEN' | translate), ('DASH_CHART.RECOVERED' | translate)]"
+                               [colors]="['#3b82f6', '#10b981']"
+                               [countNouns]="[('DASH_CHART.LOANS_NOUN' | translate), ('DASH_CHART.PAYMENTS_NOUN' | translate)]"
+                               [loading]="loading()" [height]="420"></app-txn-flow-chart>
         </ng-container>
       </div>
     </p-dialog>

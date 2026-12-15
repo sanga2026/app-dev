@@ -6,11 +6,12 @@ import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../../features/auth/auth.service';
 import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { NotificationBellComponent } from '../../shared/components/notification-bell/notification-bell.component';
+import { WorkingDateSwitchComponent } from '../../shared/components/working-date/working-date-switch.component';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [CommonModule, TranslateModule, NotificationBellComponent],
+  imports: [CommonModule, TranslateModule, NotificationBellComponent, WorkingDateSwitchComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './header.component.html',
 })

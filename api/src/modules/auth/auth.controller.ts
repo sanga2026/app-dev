@@ -30,7 +30,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   // Strict rate limit: max 5 login attempts per minute per IP
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Throttle({ global: { ttl: 60000, limit: 5 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() loginDto: LoginDto, @Req() req: Request) {
@@ -58,7 +58,7 @@ export class AuthController {
   // link UsersService.createUser()'s passwordless branch sends; rate
   // limited the same as login since it's an unauthenticated endpoint
   // accepting a bearer-style secret.
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Throttle({ global: { ttl: 60000, limit: 5 } })
   @Post('set-initial-password')
   @HttpCode(HttpStatus.OK)
   async setInitialPassword(@Body() dto: SetInitialPasswordDto) {

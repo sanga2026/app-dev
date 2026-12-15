@@ -1,4 +1,4 @@
-import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { Entity, Column, ManyToOne, JoinColumn, Index, BeforeInsert } from 'typeorm';
 import { BaseBankingEntity } from '../../../common/entities/base-banking.entity';
 import { AccountEntity } from './account.entity';
 import { BankEntity } from '../../banks/entities/bank.entity';
@@ -33,6 +33,12 @@ export enum TransactionChannel {
 // via EXPLAIN ANALYZE on 150k+ rows: this exact query previously spilled to
 // an 11MB on-disk sort (144ms) with no index at all to avoid it.
 @Index(['createdAt'])
+// Statements and the date filters on reports read in VALUE-DATE order, so an
+// entry made today for 1 March (a back-dated working day, a cheque with a
+// value date) sits on 1 March, not at the top of the list. Every posting
+// path sets valueDate; the 2026-11 migration filled it in for older rows.
+@Index('IDX_transactions_account_value_date', ['accountId', 'valueDate', 'createdAt'])
+@Index('IDX_transactions_bank_value_date', ['bankId', 'valueDate'])
 @Entity('transactions')
 export class TransactionEntity extends BaseBankingEntity {
   @Index()
@@ -159,4 +165,23 @@ export class TransactionEntity extends BaseBankingEntity {
   // always carries a human-readable "why", not just the fact that it happened.
   @Column({ type: 'varchar', length: 255, nullable: true })
   reversalReason: string | null;
+
+  /**
+   * The real moment this row was written, strictly increasing within the
+   * process. Left to the database, created_at is the TRANSACTION's start
+   * time, so every row one request writes (an interest credit, the
+   * withdrawal it preceded, a reversal) shared one timestamp and a
+   * statement could not tell their order — which a back-dated entry, whose
+   * interest is unwound and recalculated in the same request, depends on.
+   * A caller that sets createdAt itself keeps its value.
+   */
+  @BeforeInsert()
+  stampInsertTime() {
+    if (this.createdAt) return;
+    const now = Date.now();
+    lastInsertMs = now > lastInsertMs ? now : lastInsertMs + 1;
+    this.createdAt = new Date(lastInsertMs);
+  }
 }
+
+let lastInsertMs = 0;

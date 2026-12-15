@@ -287,6 +287,29 @@ export class CustomerEntity extends BaseBankingEntity {
   @Column({ type: 'boolean', default: true })
   autoCreateShareAccount: boolean;
 
+  /**
+   * The member's name and address in the society's own script.
+   *
+   * Shaped `{ "kn": { "firstName": "ವೆಂಕಟೇಶ್", ... } }` — one jsonb rather than
+   * a firstNameKn/firstNameHi column per language per field, which would need
+   * a migration for every new language and leave most rows null. Mirrors the
+   * `labels` jsonb on reference lists and `names` on the GL catalogue.
+   *
+   * The Latin columns above stay the record of truth and are NOT replaced:
+   * they are what customer search matches, what a cheque and an NEFT
+   * beneficiary line carry, and what regulatory returns are filed in.
+   * Transliteration is lossy in both directions — ಗಿಡ್ಡಣ್ಣವರ್ could be read
+   * back as Giddannavar or Giddanavar, and a clerk may have hand-corrected the
+   * script form — so neither side can be reconstructed from the other and both
+   * are kept. A name is ~30 bytes; the duplication costs nothing next to the
+   * row, and buys a Kannada passbook and an English search at the same time.
+   *
+   * Absent (null) whenever the member was captured in one script only, which
+   * is the normal case for a society working in English.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
+
   // Bank-defined custom fields (e.g. occupation, caste, risk category) — the set of
   // keys is not hardcoded here; it's whatever the bank has registered via the
   // custom-fields module (CustomFieldDefinitionEntity), enforced server-side by

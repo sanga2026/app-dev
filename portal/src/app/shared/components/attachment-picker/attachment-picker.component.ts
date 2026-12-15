@@ -4,7 +4,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, takeUntil } from 'rxjs';
 import { UploadsService, UploadContext } from '../../services/uploads.service';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
-import { UploadedAttachment, resolveAttachmentUrl } from '../../models/attachment.model';
+import { UploadedAttachment } from '../../models/attachment.model';
 
 /** One in-flight file, so the UI can show which is uploading and how far along. */
 interface InFlightUpload {
@@ -30,10 +30,13 @@ interface InFlightUpload {
  * did nothing on the client — either waving through a file the server then
  * rejected after a full upload, or blocking one it would have accepted.
  */
+import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../directives/secure-doc.directive';
+
+import { SecureDocumentService } from '../../services/secure-document.service';
 @Component({
   selector: 'app-attachment-picker',
   standalone: true,
-  imports: [CommonModule, TranslateModule],
+  imports: [SecureDocOpenDirective, SecureDocSrcDirective, CommonModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './attachment-picker.component.html',
 })
@@ -42,19 +45,22 @@ export class AttachmentPickerComponent implements OnDestroy {
   @Output() attachmentsChange = new EventEmitter<UploadedAttachment[]>();
   /** Which server-side folder/permission-context this upload belongs to. */
   @Input() context: UploadContext = 'tickets';
-  @Input() placeholder = 'Drop a file here, or';
+  /** The dropzone's heading. A phrase that stands alone — it used to be
+   *  a fragment ending in ", or" because the old layout finished it with
+   *  an inline "browse" link. Callers should say what to attach. */
+  @Input() placeholder = 'Upload a file';
 
   private uploadsService = inject(UploadsService);
   private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
   private cdr = inject(ChangeDetectorRef);
+  private secureDocs = inject(SecureDocumentService);
   private destroy$ = new Subject<void>();
 
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
   isDragOver = false;
   uploadError: string | null = null;
-  readonly resolveUrl = resolveAttachmentUrl;
 
   /** Mirrors the API's ALLOWED_UPLOAD_MIME_TYPES (uploads.util.ts). */
   readonly acceptAttr = 'image/png,image/jpeg,image/webp,image/gif,application/pdf';
@@ -117,6 +123,9 @@ export class AttachmentPickerComponent implements OnDestroy {
               this.cdr.markForCheck();
               return;
             }
+            // Not attached to a saved record yet, so the server won't serve
+            // it back — preview it from the file still in the browser.
+            this.secureDocs.remember(ev.attachment, file);
             this.attachments = [...this.attachments, ev.attachment];
             this.attachmentsChange.emit(this.attachments);
             finish();

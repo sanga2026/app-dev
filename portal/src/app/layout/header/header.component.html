@@ -1,6 +1,9 @@
-<header class="w-full h-[64px] bg-white dark:bg-slate-900
-              border-b border-slate-100 dark:border-slate-800
-              flex items-center justify-between px-5 lg:px-7
+<!-- A rounded bar sitting ON the page rather than bordering it: the single
+     detail that most separates a current app from an admin template. The
+     shadow is navy-tinted to match every other surface. -->
+<header class="w-full h-[60px] bg-white dark:bg-slate-900
+              rounded-2xl shadow-nav
+              flex items-center justify-between px-4 lg:px-5
               transition-colors duration-300 z-20 gap-4">
 
   <!-- Left: brand OR branch name for branch users -->
@@ -14,7 +17,7 @@
     </button>
     <ng-container *ngIf="isBranchUser && branchName; else globalBrand">
       <!-- Branch users: show branch name on the left -->
-      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600
+      <div class="w-8 h-8 rounded-xl bg-primary-700
                   flex items-center justify-center shadow-sm shadow-indigo-300/40">
         <i class="pi pi-sitemap text-white text-xs"></i>
       </div>
@@ -24,7 +27,7 @@
       </div>
     </ng-container>
     <ng-template #globalBrand>
-      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600
+      <div class="w-8 h-8 rounded-xl bg-primary-600
                   flex items-center justify-center shadow-sm shadow-blue-300/40 dark:shadow-none">
         <i class="pi pi-building-columns text-white text-xs"></i>
       </div>
@@ -39,6 +42,9 @@
 
   <!-- Right actions -->
   <div class="flex items-center gap-2 shrink-0">
+    <!-- Working date: which day this sign-in posts to (branch staff can switch to a past date) -->
+    <app-working-date-switch></app-working-date-switch>
+
     <!-- Notifications -->
     <app-notification-bell *ngIf="!notificationsExcluded"></app-notification-bell>
 
@@ -61,7 +67,7 @@
           {{ currentUser?.roleName || (roleTypeLabel(currentUser?.roleType || currentUser?.role) | translate) }}
         </p>
       </div>
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600
+      <div class="w-9 h-9 rounded-xl bg-primary-600
                   text-white text-sm font-bold flex items-center justify-center
                   shadow-md shadow-blue-400/25 dark:shadow-blue-900/40
                   group-hover:shadow-lg group-hover:scale-105 transition-all shrink-0">

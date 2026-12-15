@@ -162,7 +162,7 @@
   </div>
 
   <!-- Status Confirmation -->
-  <app-modal-shell [visible]="showStatusConfirm" (visibleChange)="showStatusConfirm = $event" [dismissible]="!saving()" size="sm" contentClass="!p-6 text-center">
+  <app-modal-shell [visible]="showStatusConfirm" (visibleChange)="showStatusConfirm = $event" [dismissible]="!saving()" size="sm" contentClass="!p-6 text-center" [showFooter]="true" [headerTitle]="(product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.DEACTIVATE_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.ACTIVATE_TITLE') | translate">
     <!-- Pinned between the fixed header (none, here) and the scrollable
          body — this modal has no headerTitle input set, so it lands right
          at the top either way, but going through modal-error keeps it
@@ -176,33 +176,29 @@
       </button>
     </div>
     <ng-container *ngIf="showStatusConfirm">
-      <div class="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
-           [class.bg-amber-50]="product.isActive" [class.dark:bg-amber-900/30]="product.isActive"
-           [class.bg-emerald-50]="!product.isActive" [class.dark:bg-emerald-900/30]="!product.isActive">
-        <i class="pi text-3xl" [class.pi-ban]="product.isActive" [class.text-amber-500]="product.isActive"
-           [class.pi-check-circle]="!product.isActive" [class.text-emerald-500]="!product.isActive"></i>
-      </div>
-      <h3 class="modal-title mb-2">
-        {{ (product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.DEACTIVATE_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.ACTIVATE_TITLE') | translate }}
-      </h3>
+      
+      
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
         {{ (product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.DEACTIVATE_CONFIRM' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.ACTIVATE_CONFIRM') | translate }}
         <span class="font-bold text-slate-900 dark:text-white">{{ product.productName }}</span>?
       </p>
-      <div class="flex gap-3">
-        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="saving()" (onClick)="showStatusConfirm = false"></app-button>
+      
+    </ng-container>
+  
+  <div modal-footer *ngIf="showStatusConfirm" class="flex gap-3">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="saving()" (onClick)="showStatusConfirm = false"></app-button>
         <ng-container *appHasPermission="['account-products', 'update']">
           <!-- Deactivate is a destructive/blocking action (red, matching
                Delete) — Activate is a positive one (kept primary). -->
           <app-button [label]="(saving() ? 'COMMON.MISC.UPDATING' : (product.isActive ? 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_DEACTIVATE' : 'ACCOUNT_PRODUCT_DETAIL.STATUS_CONFIRM.YES_ACTIVATE')) | translate"
-                      [variant]="product.isActive ? 'danger' : 'primary'" [fullWidth]="true" [loading]="saving()" [disabled]="saving()" (onClick)="toggleProductStatus()"></app-button>
+                      [variant]="product.isActive ? 'danger' : 'primary'" customClass="w-full sm:w-auto" [loading]="saving()" [disabled]="saving()" (onClick)="toggleProductStatus()"></app-button>
         </ng-container>
       </div>
-    </ng-container>
-  </app-modal-shell>
+</app-modal-shell>
 
   <!-- Delete Confirmation -->
-  <app-modal-shell [visible]="showDeleteConfirm" (visibleChange)="showDeleteConfirm = $event" [dismissible]="!deleting()" size="sm" contentClass="!p-6 text-center">
+  <app-modal-shell [visible]="showDeleteConfirm" (visibleChange)="showDeleteConfirm = $event" [dismissible]="!deleting()" size="sm" contentClass="!p-6 text-center" [showFooter]="true" [headerTitle]="'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.TITLE' | translate" headerIcon="pi-exclamation-triangle">
+    <p class="text-sm text-ink-600 dark:text-slate-400 leading-relaxed">{{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.MESSAGE' | translate }} <span class='font-bold text-slate-900 dark:text-white'>{{ product.productName }}</span> ({{ product.productCode }}){{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.MESSAGE_SUFFIX' | translate }}</p>
     <div *ngIf="showDeleteConfirm && deleteError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3 mb-4 text-left">
       <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
       <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ deleteError }}</p>
@@ -211,25 +207,19 @@
       </button>
     </div>
     <ng-container *ngIf="showDeleteConfirm">
-      <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30
-                  flex items-center justify-center mx-auto mb-4">
-        <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
-      </div>
-      <h3 class="modal-title mb-2">{{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.TITLE' | translate }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-        {{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.MESSAGE' | translate }}
-        <span class="font-bold text-slate-900 dark:text-white">{{ product.productName }}</span>
-        ({{ product.productCode }}){{ 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.MESSAGE_SUFFIX' | translate }}
-      </p>
-      <div class="flex gap-3">
-        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showDeleteConfirm = false"></app-button>
+      
+      
+      
+    </ng-container>
+  
+  <div modal-footer *ngIf="showDeleteConfirm" class="flex gap-3">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showDeleteConfirm = false"></app-button>
         <ng-container *appHasPermission="['account-products', 'delete']">
           <app-button [label]="(deleting() ? 'COMMON.MISC.DELETING' : 'ACCOUNT_PRODUCT_DETAIL.DELETE_CONFIRM.BUTTON') | translate"
-                      variant="danger" [fullWidth]="true" [loading]="deleting()" [disabled]="deleting()" (onClick)="deleteProduct()"></app-button>
+                      variant="danger" customClass="w-full sm:w-auto" [loading]="deleting()" [disabled]="deleting()" (onClick)="deleteProduct()"></app-button>
         </ng-container>
       </div>
-    </ng-container>
-  </app-modal-shell>
+</app-modal-shell>
 
       <!-- ═══════════════ EDIT FORM ═══════════════ -->
       <div class="space-y-5">
@@ -786,7 +776,7 @@
 
           <!-- Hero -->
           <div class="rounded-xl overflow-hidden">
-            <div class="bg-gradient-to-r from-emerald-600 to-teal-600 p-4">
+            <div class="bg-emerald-600 p-4">
               <p class="text-emerald-100 text-[10px] font-bold uppercase tracking-widest">{{ (simResults.interestCalculationMethod === 'COMPOUND' ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.MATURITY_AMOUNT_SIMPLE') | translate }}</p>
               <p class="text-3xl font-bold text-white mt-1">{{ formatCurrencyRounded(depositHeroMaturityAmount()) }}</p>
               <p class="text-emerald-100 text-xs mt-1">
@@ -875,7 +865,7 @@
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
             <p class="field-label mb-3">{{ (simResults.interestCalculationMethod === 'COMPOUND' ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.YEAR_GROWTH_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.GROWTH_SIMPLE_TITLE') | translate }}</p>
             <app-multi-trend-chart [categories]="depositGrowthChartCategories()" [series]="depositGrowthChartSeries()"
-                                    [height]="180" emptyLabel="No growth to chart yet"></app-multi-trend-chart>
+                                    [height]="180" [emptyLabel]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.NO_GROWTH_CHART' | translate"></app-multi-trend-chart>
           </div>
 
           <!-- Per-period accrual table — real per-period growth from opening
@@ -915,7 +905,7 @@
           <!-- Renewal/Premature/At-maturity closure preview — mirrors the
                wizard's identical card (see depositClosurePreview()'s comment). -->
           <div *ngIf="isDepositWithTenure && depositClosurePreview() as closure" class="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
-            <div class="p-4 text-center" [ngClass]="closure.isMatured ? 'bg-gradient-to-r from-emerald-600 to-teal-600' : 'bg-gradient-to-r from-amber-600 to-orange-600'">
+            <div class="p-4 text-center" [ngClass]="closure.isMatured ? 'bg-emerald-600' : 'bg-amber-600'">
               <p class="text-white/80 text-[10px] font-bold uppercase tracking-widest">
                 {{ (closure.isMatured ? 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CLOSURE_AT_MATURITY_TITLE' : 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.CLOSURE_PREMATURE_TITLE') | translate: { days: closure.daysHeld } }}
               </p>
@@ -949,7 +939,7 @@
           <!-- Early-closure scenario — flexible accrual, no fixed EMI, matches
                the real disbursement/repayment engine exactly. -->
           <div class="rounded-xl overflow-hidden">
-            <div class="bg-gradient-to-r from-red-600 to-rose-600 p-4">
+            <div class="bg-red-600 p-4">
               <div class="text-center">
                 <p class="text-red-100 text-[10px] font-bold uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.TOTAL_PAYABLE_TO_CLOSE' | translate: { days: simResults.closureDays } }}</p>
                 <p class="text-2xl font-bold text-white mt-1 break-all leading-none">{{ formatCurrencyRounded(simResults.totalPayableToClose) }}</p>
@@ -1012,7 +1002,7 @@
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
             <p class="field-label mb-3">{{ 'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.PAYOFF_GROWS_TITLE' | translate }}</p>
             <app-multi-trend-chart [categories]="loanAccrualChartCategories()" [series]="loanAccrualChartSeries()"
-                                    [height]="180" emptyLabel="No accrual to chart yet"></app-multi-trend-chart>
+                                    [height]="180" [emptyLabel]="'ACCOUNT_PRODUCT_DETAIL.SIMULATOR.NO_ACCRUAL_CHART' | translate"></app-multi-trend-chart>
           </div>
           <!-- Accrual-over-time table -->
           <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">

@@ -6,7 +6,8 @@ import {
   CodedBadRequestException,
 } from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like, IsNull } from 'typeorm';
+import { Repository, Like, IsNull, DataSource } from 'typeorm';
+import { GL_RESERVED_CODE_MAX_DEFAULT } from '../general-ledger/chart-of-accounts.const';
 import {
   AccountProductEntity,
   ProductCategory,
@@ -35,6 +36,10 @@ import {
 import { AccrualTimingMode } from '../../common/utils/accrual-period.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
+import {
+  sanitizeLocalizedNames,
+  ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS,
+} from '../../common/utils/localized-names.util';
 
 // Which AccountType values belong to LOAN vs DEPOSIT
 const LOAN_TYPES: AccountType[] = [
@@ -72,6 +77,7 @@ export class AccountProductsService {
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
     private readonly changeLogService: EntityChangeLogService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /** Fire-and-forget System Log capture for high-risk rejections — mirrors the
@@ -324,17 +330,133 @@ export class AccountProductsService {
 
   /**
    * Auto-generate productCode from accountType + accountSubtype.
-   * Format: SAVINGS | PERSONAL_LOAN | PERSONAL_LOAN_SALARY | PERSONAL_LOAN_2
+   * Format: SAVINGS | LOAN | LOAN_SALARY | LOAN_2
    * Appends _2, _3 … if the base code is already taken by this bank.
+   *
+   * Every loan product codes as LOAN, not as its stand-in accountType. The
+   * wizard offers ONE Loan bucket and the society names the product itself —
+   * a vehicle loan, a gold loan, a Mahila loan — so PERSONAL_LOAN was never
+   * a statement about the product, just the enum value the bucket happened
+   * to resolve to. Printing it as the product's code said something untrue
+   * about every loan product that was not a personal loan.
    */
+
+  /**
+   * Give a new LOAN product its own line in the books.
+   *
+   * The society names its products itself — "Vehicle Loan", "Mahila Loan" —
+   * and its old system printed one line per loan under Loans and Advance.
+   * Binding a ledger head to the product is what reproduces that, and asking
+   * an operator to go and hand-make the head after every product is a step
+   * they will forget, leaving the product silently folded into the
+   * account-type head. So the head is opened with the product, named after
+   * it, and bound to it.
+   *
+   * Loans only, deliberately. A society runs a handful of loan schemes and
+   * wants each one visible; it may run many savings products it is content to
+   * see as one "Savings Bank A/c" line, exactly as the printed sheet shows.
+   * Widening this later is a one-line change; un-widening it would mean
+   * deleting heads that already carry postings.
+   *
+   * Best-effort: a bank that keeps no books yet has no group to hang it under,
+   * and a product must still be creatable. Failure is logged, never fatal —
+   * the head can be made by hand afterwards, and the product behaves exactly
+   * as it did before until then.
+   */
+  private async openLedgerHeadForProduct(
+    bankId: string,
+    productId: string,
+    productName: string,
+    accountType: string,
+    userId: string,
+  ): Promise<void> {
+    try {
+      const mgr = this.dataSource.manager;
+
+      // Hang it under whatever group this bank already files this account
+      // type in — no hardcoded group mapping, and it follows a bank that has
+      // restructured its own chart.
+      const [typeHead] = await mgr.query(
+        `SELECT "groupId" FROM gl_accounts
+          WHERE "bankId" = $1 AND "controlAccountType" = $2 AND "controlProductId" IS NULL
+            AND deleted_at IS NULL
+          LIMIT 1`,
+        [bankId, accountType],
+      );
+      if (!typeHead?.groupId) return; // no books, or no head for this type yet
+
+      // If the chart ALREADY has a head by this name, adopt it rather than
+      // opening a second one. The seeded chart ships the heads a co-operative
+      // society actually uses — "Vehicle Loan", "Cash Credit Loan" — so a
+      // society naming its product after one of them meant the name appeared
+      // twice in the trial balance, on two different numbers, which is worse
+      // than the problem this feature set out to solve.
+      //
+      // Only a head that is genuinely free: not already bound to another
+      // product, and with no accounts of its own type relying on it. A head
+      // in use keeps doing its job and the product gets its own.
+      const [existing] = await mgr.query(
+        `SELECT g.id, g.code FROM gl_accounts g
+          WHERE g."bankId" = $1 AND g.deleted_at IS NULL
+            AND g."controlProductId" IS NULL
+            AND lower(btrim(g."nameEn")) = lower(btrim($2))
+            AND NOT EXISTS (
+              SELECT 1 FROM accounts a
+               WHERE a."bankId" = g."bankId" AND a.deleted_at IS NULL
+                 AND a."accountType"::text = g."controlAccountType")
+          LIMIT 1`,
+        [bankId, productName],
+      );
+      if (existing?.id) {
+        // controlAccountType is cleared, not set: a product-bound head selects
+        // its members by product, and the table enforces one head per account
+        // type — the type head for this product's type already exists and
+        // keeps it. Naming the product is the whole of the wiring.
+        await mgr.query(
+          `UPDATE gl_accounts SET "controlProductId" = $1, "controlAccountType" = NULL,
+                                  kind = 'CONTROL', updated_by = $2
+            WHERE id = $3`,
+          [productId, userId, existing.id],
+        );
+        this.logger.log(
+          `[PRODUCT_LEDGER_HEAD] bank ${bankId}: adopted existing head ${existing.code} `
+          + `"${productName}" for product ${productId}`,
+        );
+        return;
+      }
+
+      const [{ next }] = await mgr.query(
+        `SELECT GREATEST(COALESCE(MAX(code), 0), $2) + 1 AS next
+           FROM gl_accounts WHERE "bankId" = $1`,
+        [bankId, GL_RESERVED_CODE_MAX_DEFAULT],
+      );
+
+      await mgr.query(
+        `INSERT INTO gl_accounts
+           ("bankId", "groupId", code, "nameEn", "nameKn", kind,
+            "controlAccountType", "controlProductId", "isActive", created_by, updated_by)
+         VALUES ($1, $2, $3, $4, $4, 'CONTROL', $5, $6, true, $7, $7)`,
+        [bankId, typeHead.groupId, Number(next), productName, accountType, productId, userId],
+      );
+      this.logger.log(
+        `[PRODUCT_LEDGER_HEAD] bank ${bankId}: head ${next} "${productName}" bound to product ${productId}`,
+      );
+    } catch (e: any) {
+      this.logger.error(
+        `[PRODUCT_LEDGER_HEAD_FAILED] bank ${bankId} product ${productId}: ${e?.message ?? e}`,
+      );
+    }
+  }
+
   private async generateProductCode(
     bankId: string | null,
     accountType: string,
     accountSubtype?: string,
   ): Promise<string> {
+    const stem = LOAN_TYPES.includes(accountType as AccountType) ? 'LOAN' : accountType;
     const base = accountSubtype
-      ? `${accountType}_${accountSubtype.toUpperCase().replace(/\s+/g, '_')}`
-      : accountType;
+      ? `${stem}_${accountSubtype.toUpperCase().replace(/\s+/g, '_')}`
+      : stem;
     const bankScope = bankId ? { bankId } : { bankId: IsNull() };
 
     // Check if base code is free
@@ -546,6 +668,7 @@ export class AccountProductsService {
       // coalesced here rather than trusted to always arrive as undefined.
       penaltyChargeType: rest.penaltyChargeType ?? PenaltyChargeType.NONE,
       penaltyChargeValue: rest.penaltyChargeValue ?? 0,
+      localizedNames: sanitizeLocalizedNames(rest.localizedNames, ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS),
       productCode,
       productCategory,
       bankId,
@@ -579,6 +702,14 @@ export class AccountProductsService {
     this.logger.log(
       `[PRODUCT_CREATED] ${saved.productCode} (${saved.accountType}) for bank=${bankId ?? 'PLATFORM'} by ${user.email}`,
     );
+
+    // A bank's own loan product gets its own ledger line. Platform templates
+    // do not: they belong to no bank's chart.
+    if (bankId && productCategory === ProductCategory.LOAN) {
+      await this.openLedgerHeadForProduct(
+        bankId, saved.id, saved.productName, String(saved.accountType), user.id,
+      );
+    }
     return saved;
   }
 
@@ -615,6 +746,9 @@ export class AccountProductsService {
     for (const field of trackedFields) beforeSnapshot[field] = (product as any)[field];
 
     Object.assign(product, { ...updateFields, updatedBy: user.id });
+    if (updateFields.localizedNames !== undefined) {
+      product.localizedNames = sanitizeLocalizedNames(updateFields.localizedNames, ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS);
+    }
     this.assertValidInterestRate(product);
     const saved = await this.repo.save(product);
     await this.recordLockService.release('account-products', id, user);
@@ -687,6 +821,9 @@ export class AccountProductsService {
     for (const field of trackedFields) beforeSnapshot[field] = (product as any)[field];
 
     Object.assign(product, { ...updateFields, updatedBy: user.id });
+    if (updateFields.localizedNames !== undefined) {
+      product.localizedNames = sanitizeLocalizedNames(updateFields.localizedNames, ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS);
+    }
     this.assertValidInterestRate(product);
     // findOneGlobal() above now loads the `updater` relation; left attached,
     // save() derives updated_by's FK from that STALE object instead of the

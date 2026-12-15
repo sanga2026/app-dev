@@ -52,26 +52,22 @@
           <app-button *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
                       [label]="'ACCOUNT_DETAIL.EDIT_TERMS_BTN' | translate" icon="pi-pencil" variant="secondary" size="sm"
                       (onClick)="openEditTermsModal()"></app-button>
-          <!-- Surety/guarantors — same permission tier as Edit Terms since
-               every loan reachable on this page is already DISBURSED (see
-               MakerCheckerService.updateLoanGuarantors()'s own doc comment
-               on the PENDING/APPROVED-vs-DISBURSED permission split). -->
-          <app-button *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
-                      [label]="'ACCOUNT_DETAIL.EDIT_GUARANTORS_BTN' | translate" icon="pi-users" variant="secondary" size="sm"
-                      (onClick)="openEditGuarantorsModal()"></app-button>
+          <!-- Guarantors is deliberately NOT offered here. The Guarantors
+               card below carries its own Edit link, beside the guarantors it
+               edits; a header button was a second door to the same modal,
+               placed away from the thing it changes. -->
         </ng-container>
 
-        <ng-container *appHasPermission="['accounting', 'create']">
-          <app-button *ngIf="account.loanApplicationId ? account.status !== 'CLOSED' : account.status === 'ACTIVE'"
-                      [label]="'ACCOUNT_DETAIL.CALC_APPLY_INTEREST_BTN' | translate" icon="pi-percentage" variant="success-light" size="sm"
-                      (onClick)="showInterestApplyModal = true"></app-button>
-        </ng-container>
+        <!-- Calculate & Apply Interest is deliberately NOT offered here
+             either. It lives in the Interest & Due Date panel below, next to
+             the accrual it acts on, which is where someone deciding to run
+             it is already reading. -->
         <!-- Closing/freezing an account needs Branch Manager+ authority — Staff
              can open accounts and transact, but not this (see role seed comments). -->
         <ng-container *appHasPermission="['accounting', 'update']">
-          <app-button *ngIf="account.status !== 'CLOSED'"
-                      [label]="'ACCOUNT_DETAIL.MANAGE_STATUS_BTN' | translate" icon="pi-shield" variant="secondary" size="sm"
-                      (onClick)="openStatusDialog()"></app-button>
+          <!-- Manage Status is reached from the status badge itself (see the
+               header card below) — a control that changes a value belongs at
+               the value. -->
           <app-button *ngIf="isMaturedDeposit()"
                       [label]="'ACCOUNT_DETAIL.RENEW_BTN' | translate" icon="pi-refresh" variant="primary" size="sm"
                       (onClick)="openRenewDialog()"></app-button>
@@ -173,7 +169,7 @@
          already shown as the big balance above. -->
     <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
       <div class="flex items-center gap-4">
-        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
+        <div class="w-12 h-12 rounded-2xl bg-primary-600 flex items-center justify-center text-white shrink-0">
           <i class="pi pi-wallet text-lg"></i>
         </div>
         <div>
@@ -217,9 +213,27 @@
       </div>
 
       <div class="flex flex-col items-end gap-1 shrink-0">
-        <span class="badge" [class.badge-green]="account.status === 'ACTIVE'" [class.badge-red]="account.status !== 'ACTIVE'">
+        <!-- The badge IS the control. A thing that changes a value belongs
+             at the value, not in a row of unrelated buttons at the top of
+             the page. Where the viewer cannot change it — no permission, or
+             the account is closed — it falls back to the plain badge, so
+             nothing offers an action that is not on the table. -->
+        <button *ngIf="authService.hasPermission('accounting', 'update') && account.status !== 'CLOSED'; else plainStatus"
+                type="button" (click)="openStatusDialog()"
+                [attr.aria-label]="'ACCOUNT_DETAIL.MANAGE_STATUS_BTN' | translate"
+                [title]="'ACCOUNT_DETAIL.MANAGE_STATUS_BTN' | translate"
+                class="badge group cursor-pointer transition-all hover:shadow-card-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                [class.badge-green]="account.status === 'ACTIVE'"
+                [class.badge-red]="account.status !== 'ACTIVE'">
           {{ statusLabel(account.status) }}
-        </span>
+          <i class="pi pi-pencil text-[9px] opacity-50 group-hover:opacity-100 transition-opacity"></i>
+        </button>
+        <ng-template #plainStatus>
+          <span class="badge" [class.badge-green]="account.status === 'ACTIVE'"
+                [class.badge-red]="account.status !== 'ACTIVE'">
+            {{ statusLabel(account.status) }}
+          </span>
+        </ng-template>
         <!-- Why it is in this state, right under the badge that announces it.
              It was previously only visible as one row deep in the Overview
              grid, so anyone asking "why is this frozen?" had to go looking. -->
@@ -242,8 +256,12 @@
             <p class="field-label">{{ closedHeadline.labelKey | translate }}</p>
             <p class="text-2xl font-bold text-slate-900 dark:text-white whitespace-nowrap">₹{{ closedHeadline.amount | number:'1.2-2' }}</p>
             <p class="text-[11px] text-slate-400 mt-0.5 whitespace-nowrap">
-              {{ (account.loanApplicationId ? 'ACCOUNT_DETAIL.CLOSED_NOTHING_OUTSTANDING' : 'ACCOUNT_DETAIL.CLOSED_NIL_BALANCE') | translate }}
-              <span *ngIf="account.closedAt"> &middot; {{ account.closedAt | date:'dd MMM yyyy' }}</span>
+              <!-- Plain words for what the ₹0 means: a deposit was paid out, a
+                   loan was repaid — and when. -->
+              {{ (account.loanApplicationId
+                    ? (account.closedAt ? 'ACCOUNT_DETAIL.CLOSED_REPAID_ON' : 'ACCOUNT_DETAIL.CLOSED_NOTHING_OUTSTANDING')
+                    : (account.closedAt ? 'ACCOUNT_DETAIL.CLOSED_PAID_OUT_ON' : 'ACCOUNT_DETAIL.CLOSED_NIL_BALANCE'))
+                 | translate:{ date: (account.closedAt | date:'d MMM y') } }}
             </p>
           </ng-container>
           <ng-template #liveBalance>
@@ -334,15 +352,88 @@
             </p>
           </div>
         </div>
-        <!-- Same permission the header's own Calculate & Apply Interest
-             button carries, so the alert never offers an action the viewer
-             cannot take. -->
+        <!-- The only Calculate & Apply Interest control on the page — it
+             sits here, beside the accrual it applies, rather than in the
+             header among unrelated actions. -->
         <ng-container *appHasPermission="['accounting', 'create']">
           <app-button *ngIf="account.loanApplicationId ? account.status !== 'CLOSED' : account.status === 'ACTIVE'"
                       [label]="'ACCOUNT_DETAIL.CALC_APPLY_INTEREST_BTN' | translate" icon="pi-percentage"
                       variant="primary" size="sm" (onClick)="showInterestApplyModal = true"></app-button>
         </ng-container>
       </div>
+    </div>
+
+    <!-- Loan, working on a past date: what was owed that day vs. what
+         closing costs. A loan only closes at today's amount; a smaller
+         payment is recorded on the working date as a part payment. -->
+    <div *ngIf="account.workingDateLoanView as lv" data-testid="working-date-loan-view"
+         class="card p-5 animate-fade-in-up border-l-4 border-l-amber-500">
+      <div class="flex items-center gap-2 mb-3">
+        <i class="pi pi-history text-amber-600 dark:text-amber-400"></i>
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          {{ 'WORKING_DATE.ACCOUNT_VIEW.TITLE' | translate:{ date: (lv.date | date:'mediumDate') } }}
+        </p>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <div>
+          <p class="field-label">{{ 'WORKING_DATE.LOAN_VIEW.OWED_ON_DATE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">₹{{ lv.owedOnDate | number:'1.2-2' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'WORKING_DATE.LOAN_VIEW.INTEREST_SINCE' | translate }}</p>
+          <p class="text-sm font-semibold text-amber-700 dark:text-amber-400">₹{{ lv.interestSince | number:'1.2-2' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'WORKING_DATE.LOAN_VIEW.CLOSE_TODAY' | translate }}</p>
+          <p class="text-sm font-bold text-red-600 dark:text-red-400" data-testid="working-date-loan-close">₹{{ lv.closeToday | number:'1.2-2' }}</p>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-3 leading-snug">
+        {{ 'WORKING_DATE.LOAN_VIEW.HINT' | translate:{ date: (lv.date | date:'mediumDate'), owed: (lv.owedOnDate | number:'1.0-0'), close: (lv.closeToday | number:'1.0-0') } }}
+      </p>
+    </div>
+
+    <!-- Working on a past date: the account as it stood THAT day. What a
+         back-dated closure pays out is `payableOnDate` — interest the system
+         credited after the date comes back out, interest due up to it goes
+         in. If staff have posted here since, a back-dated entry is refused,
+         and this says so before anyone tries. -->
+    <div *ngIf="account.workingDateView as v" data-testid="working-date-view"
+         class="card p-5 animate-fade-in-up border-l-4"
+         [ngClass]="v.laterEntryDate ? 'border-l-red-500' : 'border-l-amber-500'">
+      <div class="flex items-center gap-2 mb-3">
+        <i class="pi pi-history text-amber-600 dark:text-amber-400"></i>
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          {{ 'WORKING_DATE.ACCOUNT_VIEW.TITLE' | translate:{ date: (v.date | date:'mediumDate') } }}
+        </p>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div>
+          <p class="field-label">{{ 'WORKING_DATE.ACCOUNT_VIEW.BALANCE' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">₹{{ v.balance | number:'1.2-2' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'WORKING_DATE.ACCOUNT_VIEW.TAKEN_BACK' | translate }}</p>
+          <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">₹{{ v.interestTakenBack | number:'1.2-2' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'WORKING_DATE.ACCOUNT_VIEW.DUE_TO_DATE' | translate }}</p>
+          <p class="text-sm font-semibold text-emerald-600 dark:text-emerald-400">₹{{ v.interestDueToDate | number:'1.2-2' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'WORKING_DATE.ACCOUNT_VIEW.PAYABLE' | translate }}</p>
+          <p class="text-sm font-bold text-slate-900 dark:text-white" data-testid="working-date-payable">₹{{ v.payableOnDate | number:'1.2-2' }}</p>
+        </div>
+      </div>
+      <p *ngIf="v.closeValueToday != null" class="text-xs text-slate-700 dark:text-slate-200 mt-3" data-testid="working-date-close-today">
+        <i class="pi pi-lock text-[11px] mr-1"></i>{{ 'WORKING_DATE.ACCOUNT_VIEW.CLOSE_TODAY' | translate:{ amount: (v.closeValueToday | number:'1.2-2') } }}
+      </p>
+      <p *ngIf="!v.laterEntryDate" class="text-[11px] text-slate-500 dark:text-slate-400 mt-2 leading-snug">
+        {{ 'WORKING_DATE.ACCOUNT_VIEW.HINT' | translate }}
+      </p>
+      <p *ngIf="v.laterEntryDate" class="text-xs text-red-600 dark:text-red-400 mt-3 leading-snug" data-testid="working-date-blocked">
+        <i class="pi pi-ban text-[11px] mr-1"></i>{{ 'WORKING_DATE.ACCOUNT_VIEW.BLOCKED' | translate:{ latest: (v.laterEntryDate | date:'mediumDate') } }}
+      </p>
     </div>
 
     <!-- Deposit accounts only — the loan case's equivalent breakdown now
@@ -683,11 +774,140 @@
           <i class="pi pi-spin pi-spinner"></i> {{ 'ACCOUNTS.SIMULATING' | translate }}
         </div>
 
-        <div *ngIf="!projectionLoading && !projection" class="text-xs text-slate-400">
+        <!-- Only ever a DEPOSIT fallback now: a loan reads its own position
+             and never runs the simulator, so this was printing "a projection
+             needs a rate and a due date" directly above a panel full of the
+             loan's real figures. -->
+        <div *ngIf="!account.loanApplicationId && !projectionLoading && !projection"
+             class="text-xs text-slate-400">
           {{ 'ACCOUNT_DETAIL.PROJECTION.UNAVAILABLE' | translate }}
         </div>
 
-        <ng-container *ngIf="!projectionLoading && projection as pr">
+        <!-- ══ LOAN: where it actually stands ══════════════════════════════
+             Driven by the loan's own accrual state (closure-preview), NOT by
+             the product simulator. The simulator answers "what would a new
+             loan of this size cost?", so it knew nothing about the ₹5,000
+             already repaid, the interest already accrued, or a due date
+             already passed — and printed a hard-coded 30-day closure figure
+             under a heading naming a date one day out, above a schedule
+             covering three days. Three horizons on one card, none of them
+             this loan's position. -->
+        <ng-container *ngIf="account.loanApplicationId">
+          <div *ngIf="closurePreviewLoading" class="flex items-center gap-2 text-xs text-slate-500">
+            <i class="pi pi-spin pi-spinner"></i> {{ 'ACCOUNTS.SIMULATING' | translate }}
+          </div>
+
+          <ng-container *ngIf="!closurePreviewLoading && loanPosition as pos">
+            <!-- 1. The three figures that answer "where are we". -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+                <p class="field-label">{{ 'ACCOUNT_DETAIL.POSITION.DISBURSED' | translate }}</p>
+                <p class="detail-value font-mono tabular-nums">₹{{ pos.disbursedAmount | number:'1.2-2' }}</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">{{ pos.disbursedAt | date:'mediumDate' }}</p>
+              </div>
+              <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/10 px-4 py-3">
+                <p class="field-label">{{ 'ACCOUNT_DETAIL.POSITION.REPAID' | translate }}</p>
+                <p class="detail-value font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  ₹{{ pos.repaidTotal | number:'1.2-2' }}
+                </p>
+                <p class="text-[10px] text-slate-400 mt-0.5">
+                  {{ 'ACCOUNT_DETAIL.POSITION.REPAID_SPLIT' | translate: {
+                       principal: (pos.repaidPrincipal | number:'1.2-2'),
+                       interest: (pos.repaidInterest | number:'1.2-2') } }}
+                </p>
+              </div>
+              <div class="rounded-xl bg-amber-50 dark:bg-amber-900/10 px-4 py-3">
+                <p class="field-label">{{ 'ACCOUNT_DETAIL.POSITION.OUTSTANDING_NOW' | translate }}</p>
+                <p class="detail-value font-mono tabular-nums font-bold text-amber-700 dark:text-amber-400">
+                  ₹{{ pos.totalOutstandingNow | number:'1.2-2' }}
+                </p>
+                <p class="text-[10px] text-slate-400 mt-0.5">
+                  {{ 'ACCOUNT_DETAIL.POSITION.OUTSTANDING_SPLIT' | translate: {
+                       principal: (pos.principalOutstanding | number:'1.2-2'),
+                       interest: (pos.interestNow | number:'1.2-2') } }}
+                </p>
+              </div>
+            </div>
+
+            <!-- 2. The due date, and what being past it has cost. -->
+            <div class="mt-3 rounded-xl border px-4 py-3"
+                 [class.border-red-200]="pos.overdueDays > 0" [class.dark:border-red-900/40]="pos.overdueDays > 0"
+                 [class.bg-red-50/60]="pos.overdueDays > 0" [class.dark:bg-red-900/10]="pos.overdueDays > 0"
+                 [class.border-slate-200]="pos.overdueDays === 0" [class.dark:border-slate-700]="pos.overdueDays === 0">
+              <p class="text-[11px] font-bold uppercase tracking-widest mb-2"
+                 [class.text-red-600]="pos.overdueDays > 0" [class.text-slate-500]="pos.overdueDays === 0">
+                {{ (pos.overdueDays > 0
+                      ? 'ACCOUNT_DETAIL.POSITION.OVERDUE_BY'
+                      : 'ACCOUNT_DETAIL.POSITION.DUE_ON') | translate: {
+                        date: (pos.dueDate | date:'mediumDate'), days: pos.overdueDays } }}
+              </p>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.ORDINARY_INTEREST' | translate }}</p>
+                  <p class="font-semibold font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                    ₹{{ pos.ordinaryInterestNow | number:'1.2-2' }}
+                  </p>
+                  <p class="text-[10px] text-slate-400">{{ pos.interestRate }}% p.a.</p>
+                </div>
+                <div *ngIf="pos.penalInterestRate">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.PENALTY' | translate }}</p>
+                  <p class="font-semibold font-mono tabular-nums"
+                     [class.text-red-600]="pos.penaltyNow > 0" [class.text-slate-400]="pos.penaltyNow === 0">
+                    ₹{{ pos.penaltyNow | number:'1.2-2' }}
+                  </p>
+                  <p class="text-[10px] text-slate-400">+{{ pos.penalInterestRate }}% p.a.</p>
+                </div>
+                <div>
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.PER_DAY' | translate }}</p>
+                  <p class="font-semibold font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                    ₹{{ pos.perDay | number:'1.2-2' }}
+                  </p>
+                  <p class="text-[10px] text-slate-400">{{ 'ACCOUNT_DETAIL.POSITION.PER_DAY_HINT' | translate }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. What it costs to clear it, at real dates. Each figure is a
+                 genuine accrual to that date, not a daily rate multiplied
+                 out, so a non-daily frequency comes out right too. -->
+            <div class="mt-3">
+              <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">
+                {{ 'ACCOUNT_DETAIL.POSITION.IF_SETTLED' | translate }}
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div *ngFor="let q of loanQuotes"
+                     class="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+                  <p class="field-label">
+                    {{ (q.days === 0 ? 'ACCOUNT_DETAIL.POSITION.TODAY'
+                                     : 'ACCOUNT_DETAIL.POSITION.IN_DAYS') | translate: { days: q.days } }}
+                  </p>
+                  <p class="detail-value font-mono tabular-nums">₹{{ q.total | number:'1.2-2' }}</p>
+                  <p class="text-[10px] text-slate-400 mt-0.5">{{ q.date | date:'mediumDate' }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- The period-by-period table, restored — but now every row is a
+                 real accrual of THIS loan, so it agrees with the tiles above
+                 it instead of walking a hypothetical new loan of the same
+                 size. Same component the deposit side uses. -->
+            <app-accrual-schedule class="block mt-3"
+                                  mode="loan"
+                                  [milestones]="loanSchedule"
+                                  [frequencyLabel]="projectionUnitLabel"
+                                  [principal]="account.principalOutstanding"
+                                  [openedAt]="null"></app-accrual-schedule>
+
+            <p class="text-[11px] text-slate-400 mt-3">
+              {{ 'ACCOUNT_DETAIL.POSITION.FOOTNOTE' | translate }}
+            </p>
+          </ng-container>
+        </ng-container>
+
+        <!-- ══ DEPOSIT: unchanged — nothing has happened to it yet, so the
+             product simulator genuinely is the right engine. ══════════════ -->
+        <ng-container *ngIf="!account.loanApplicationId && !projectionLoading && projection as pr">
+
           <!-- Deposit: what it grows to. Loan: what it costs to carry. -->
           <div class="flex items-start justify-between gap-3 flex-wrap">
             <div>
@@ -1230,7 +1450,7 @@
 <!-- ── EDIT TERMS ── correct this ONE loan's own interestRate/penalRate/
      accrual settings/dueDate — see AccountsService.updateLoanTerms()'s doc
      comment. Bank Admin/Branch Manager only (loans:editTerms). ──────────── -->
-<app-modal-shell [visible]="showEditTermsModal" (visibleChange)="showEditTermsModal = $event" [dismissible]="!editTermsSaving" size="lg">
+<app-modal-shell [visible]="showEditTermsModal" (visibleChange)="showEditTermsModal = $event" [dismissible]="!editTermsSaving" size="lg" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.EDIT_TERMS_MODAL.TITLE' | translate" headerIcon="pi-pencil" [headerSubtitle]="account?.accountNumber">
   <div *ngIf="showEditTermsModal && editTermsError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ editTermsError }}</p>
@@ -1240,15 +1460,7 @@
   </div>
 
   <ng-container *ngIf="showEditTermsModal">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-500 to-slate-700 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-pencil"></i>
-      </div>
-      <div>
-        <h3 class="section-title">{{ 'ACCOUNT_DETAIL.EDIT_TERMS_MODAL.TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ account?.accountNumber }}</p>
-      </div>
-    </div>
+    
 
     <p class="text-sm text-slate-500 dark:text-slate-400">
       {{ 'ACCOUNT_DETAIL.EDIT_TERMS_MODAL.DESCRIPTION' | translate }}
@@ -1285,18 +1497,20 @@
              [placeholder]="'ACCOUNT_DETAIL.EDIT_TERMS_MODAL.REASON_PLACEHOLDER' | translate" maxlength="500" autofocus />
     </div>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showEditTermsModal = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showEditTermsModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showEditTermsModal = false"></app-button>
       <app-button [label]="(editTermsSaving ? 'ACCOUNT_DETAIL.EDIT_TERMS_MODAL.SAVING_BTN' : 'ACCOUNT_DETAIL.EDIT_TERMS_MODAL.SAVE_BTN') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="editTermsSaving" [disabled]="editTermsSaving || !editTermsForm.reason.trim()"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="editTermsSaving" [disabled]="editTermsSaving || !editTermsForm.reason.trim() || !editTermsChanged"
                   (onClick)="submitEditTerms()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- ── EDIT CONFIGURATION ── the deposit-side counterpart to Edit Terms,
      same shape/pattern, for every non-loan account type. -->
-<app-modal-shell [visible]="showEditConfigModal" (visibleChange)="showEditConfigModal = $event" [dismissible]="!editConfigSaving" size="lg">
+<app-modal-shell [visible]="showEditConfigModal" (visibleChange)="showEditConfigModal = $event" [dismissible]="!editConfigSaving" size="lg" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.EDIT_CONFIG_MODAL.TITLE' | translate" headerIcon="pi-sliders-h" [headerSubtitle]="account?.accountNumber">
   <div *ngIf="showEditConfigModal && editConfigError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ editConfigError }}</p>
@@ -1306,15 +1520,7 @@
   </div>
 
   <ng-container *ngIf="showEditConfigModal">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-500 to-slate-700 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-sliders-h"></i>
-      </div>
-      <div>
-        <h3 class="section-title">{{ 'ACCOUNT_DETAIL.EDIT_CONFIG_MODAL.TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ account?.accountNumber }}</p>
-      </div>
-    </div>
+    
 
     <p class="text-sm text-slate-500 dark:text-slate-400">
       {{ 'ACCOUNT_DETAIL.EDIT_CONFIG_MODAL.DESCRIPTION' | translate }}
@@ -1359,13 +1565,15 @@
       {{ 'ACCOUNTS.NOMINEES.EDIT_ELSEWHERE_HINT' | translate }}
     </p>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showEditConfigModal = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showEditConfigModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showEditConfigModal = false"></app-button>
       <app-button [label]="(editConfigSaving ? 'COMMON.SAVING' : 'COMMON.ACTIONS.SAVE') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="editConfigSaving" [disabled]="editConfigSaving"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="editConfigSaving" [disabled]="editConfigSaving"
                   (onClick)="submitEditConfig()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- ── EDIT GUARANTORS ── full-replace surety list — see
@@ -1374,7 +1582,7 @@
      here is already DISBURSED. ──────────────────────────────────────────── -->
 <!-- size="lg" for the same reason as Edit Nominees below — a guarantor row is
      three name fields wide plus a phone/amount line. -->
-<app-modal-shell [visible]="showEditGuarantorsModal" (visibleChange)="showEditGuarantorsModal = $event" size="lg" [dismissible]="!editGuarantorsSaving">
+<app-modal-shell [visible]="showEditGuarantorsModal" (visibleChange)="showEditGuarantorsModal = $event" size="lg" [dismissible]="!editGuarantorsSaving" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.EDIT_GUARANTORS_MODAL.TITLE' | translate" headerIcon="pi-users" [headerSubtitle]="account?.accountNumber">
   <div *ngIf="showEditGuarantorsModal && editGuarantorsError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ editGuarantorsError }}</p>
@@ -1384,26 +1592,20 @@
   </div>
 
   <ng-container *ngIf="showEditGuarantorsModal">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-500 to-slate-700 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-users"></i>
-      </div>
-      <div>
-        <h3 class="section-title">{{ 'ACCOUNT_DETAIL.EDIT_GUARANTORS_MODAL.TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ account?.accountNumber }}</p>
-      </div>
-    </div>
+    
 
     <app-loan-guarantors-input [formArray]="editGuarantorsForm" [totalAmount]="guarantorsLoanAmount"
                                [mandatory]="!isLoanAgainstDeposit"></app-loan-guarantors-input>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showEditGuarantorsModal = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showEditGuarantorsModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showEditGuarantorsModal = false"></app-button>
       <app-button [label]="(editGuarantorsSaving ? 'COMMON.ACTIONS.SAVING' : 'COMMON.ACTIONS.SAVE') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="editGuarantorsSaving" [disabled]="editGuarantorsSaving"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="editGuarantorsSaving" [disabled]="editGuarantorsSaving"
                   (onClick)="submitEditGuarantors()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- ── EDIT NOMINEES ── full-replace nominee list — see
@@ -1413,7 +1615,7 @@
 <!-- size="lg" — each nominee row lays out three name fields across, plus a
      phone-code/phone/relationship line; at the default max-w-md they were
      squeezed into unreadable slivers. -->
-<app-modal-shell [visible]="showEditNomineesModal" (visibleChange)="showEditNomineesModal = $event" size="lg" [dismissible]="!editNomineesSaving">
+<app-modal-shell [visible]="showEditNomineesModal" (visibleChange)="showEditNomineesModal = $event" size="lg" [dismissible]="!editNomineesSaving" [showFooter]="true" [headerTitle]="'ACCOUNTS.NOMINEES.EDIT_MODAL_TITLE' | translate" headerIcon="pi-users" [headerSubtitle]="account?.accountNumber">
   <div *ngIf="showEditNomineesModal && editNomineesError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ editNomineesError }}</p>
@@ -1423,29 +1625,23 @@
   </div>
 
   <ng-container *ngIf="showEditNomineesModal">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-500 to-slate-700 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-users"></i>
-      </div>
-      <div>
-        <h3 class="section-title">{{ 'ACCOUNTS.NOMINEES.EDIT_MODAL_TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ account?.accountNumber }}</p>
-      </div>
-    </div>
+    
 
     <app-account-nominees-input [formArray]="editNomineesForm" [mandatory]="true"></app-account-nominees-input>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showEditNomineesModal = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showEditNomineesModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showEditNomineesModal = false"></app-button>
       <app-button [label]="(editNomineesSaving ? 'COMMON.ACTIONS.SAVING' : 'COMMON.ACTIONS.SAVE') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="editNomineesSaving" [disabled]="editNomineesSaving"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="editNomineesSaving" [disabled]="editNomineesSaving"
                   (onClick)="submitEditNominees()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- ── STATUS DIALOG ── close/freeze/block/reactivate ─────────────────── -->
-<app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!statusSaving" size="lg">
+<app-modal-shell [visible]="showStatusDialog" (visibleChange)="showStatusDialog = $event" [dismissible]="!statusSaving" size="lg" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.STATUS_MODAL.TITLE' | translate">
   <!-- Pinned between the fixed header and the scrollable body — see
        modal-shell's own comment on why "right under the title" inside the
        default content slot doesn't actually escape the scrollable region. -->
@@ -1459,7 +1655,7 @@
 
   <ng-container *ngIf="showStatusDialog">
     <div>
-      <h3 class="section-title">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.TITLE' | translate }}</h3>
+      
       <p class="text-sm text-slate-500 mt-0.5">{{ 'ACCOUNT_DETAIL.STATUS_MODAL.ACCOUNT_LABEL' | translate }}: <span class="font-mono font-bold">{{ account?.accountNumber }}</span></p>
     </div>
 
@@ -1511,31 +1707,28 @@
       </p>
     </div>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'ACCOUNT_DETAIL.STATUS_MODAL.CANCEL_BTN' | translate" variant="secondary" [fullWidth]="true" (onClick)="showStatusDialog = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showStatusDialog" class="flex gap-3 pt-2">
+      <app-button [label]="'ACCOUNT_DETAIL.STATUS_MODAL.CANCEL_BTN' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showStatusDialog = false"></app-button>
       <!-- Disabled until a reason is supplied for a non-ACTIVE status; the
            server enforces the same rule, this just avoids a certain bounce. -->
       <app-button [label]="(statusSaving ? 'ACCOUNT_DETAIL.STATUS_MODAL.SAVING_BTN' : 'ACCOUNT_DETAIL.STATUS_MODAL.UPDATE_BTN') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="statusSaving"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="statusSaving"
                   [disabled]="statusSaving || !canSubmitStatus" (onClick)="submitStatus()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- ── RENEW DEPOSIT DIALOG ── -->
-<app-modal-shell [visible]="showRenewDialog" (visibleChange)="showRenewDialog = $event" [dismissible]="!renewSaving" size="lg">
+<app-modal-shell [visible]="showRenewDialog" (visibleChange)="showRenewDialog = $event" [dismissible]="!renewSaving" size="lg" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.RENEW_MODAL.TITLE' | translate" [headerSubtitle]="'ACCOUNT_DETAIL.RENEW_MODAL.DESCRIPTION' | translate: { amount: (account?.accruedInterest ?? 0 | number:'1.2-2'), date: (account?.maturityDate | date:'mediumDate') }">
   <div *ngIf="showRenewDialog && renewError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ renewError }}</p>
   </div>
 
   <ng-container *ngIf="showRenewDialog">
-    <div>
-      <h3 class="section-title">{{ 'ACCOUNT_DETAIL.RENEW_MODAL.TITLE' | translate }}</h3>
-      <p class="text-sm text-slate-500 mt-0.5">
-        {{ 'ACCOUNT_DETAIL.RENEW_MODAL.DESCRIPTION' | translate: { amount: (account?.accruedInterest ?? 0 | number:'1.2-2'), date: (account?.maturityDate | date:'mediumDate') } }}
-      </p>
-    </div>
+    
 
     <div class="grid grid-cols-2 gap-3">
       <div class="form-group">
@@ -1555,12 +1748,14 @@
       <input type="number" [(ngModel)]="renewTenureMonths" [ngModelOptions]="{standalone:true}" min="1" max="600" />
     </div>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showRenewDialog = false"></app-button>
-      <app-button [label]="(renewSaving ? 'ACCOUNT_DETAIL.RENEW_MODAL.RENEWING_BTN' : 'ACCOUNT_DETAIL.RENEW_MODAL.CONFIRM_BTN') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="renewSaving" [disabled]="renewSaving" (onClick)="submitRenew()"></app-button>
-    </div>
+    
   </ng-container>
+
+  <div modal-footer *ngIf="showRenewDialog" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showRenewDialog = false"></app-button>
+      <app-button [label]="(renewSaving ? 'ACCOUNT_DETAIL.RENEW_MODAL.RENEWING_BTN' : 'ACCOUNT_DETAIL.RENEW_MODAL.CONFIRM_BTN') | translate"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="renewSaving" [disabled]="renewSaving" (onClick)="submitRenew()"></app-button>
+    </div>
 </app-modal-shell>
 
 <!-- ── CLOSE ACCOUNT CONFIRMATION ──────────────────────────────────────
@@ -1571,7 +1766,7 @@
      but the API's own message is still what's shown if a race (a
      transaction posted elsewhere between opening this modal and
      confirming) makes it fail anyway. -->
-<app-modal-shell [visible]="showCloseAccountModal" (visibleChange)="showCloseAccountModal = $event" [dismissible]="!closeAccountSaving">
+<app-modal-shell [visible]="showCloseAccountModal" (visibleChange)="showCloseAccountModal = $event" [dismissible]="!closeAccountSaving" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.CLOSE_MODAL.TITLE' | translate" headerIcon="pi-lock" [headerSubtitle]="account?.accountNumber">
   <div *ngIf="showCloseAccountModal && closeAccountError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ closeAccountError }}</p>
@@ -1581,15 +1776,7 @@
   </div>
 
   <ng-container *ngIf="showCloseAccountModal">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-lock"></i>
-      </div>
-      <div>
-        <h3 class="section-title">{{ 'ACCOUNT_DETAIL.CLOSE_MODAL.TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ account?.accountNumber }}</p>
-      </div>
-    </div>
+    
 
     <div *ngIf="account?.availableBalance > 0" class="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
       <i class="pi pi-exclamation-triangle text-amber-500 text-sm mt-0.5 shrink-0"></i>
@@ -1601,27 +1788,21 @@
       {{ 'ACCOUNT_DETAIL.CLOSE_MODAL.PERMANENT_NOTE' | translate }}
     </p>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showCloseAccountModal = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showCloseAccountModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showCloseAccountModal = false"></app-button>
       <app-button [label]="(closeAccountSaving ? 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSING_BTN' : 'ACCOUNT_DETAIL.CLOSE_MODAL.CLOSE_BTN') | translate"
-                  variant="danger" [fullWidth]="true" [loading]="closeAccountSaving" [disabled]="closeAccountSaving || account?.availableBalance > 0"
+                  variant="danger" customClass="w-full sm:w-auto" [loading]="closeAccountSaving" [disabled]="closeAccountSaving || account?.availableBalance > 0"
                   (onClick)="confirmCloseAccount()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- ── REVERSE TRANSACTION ── undo the account's most recent Credit/Debit ── -->
-<app-modal-shell [visible]="showReverseModal" (visibleChange)="showReverseModal = $event" [dismissible]="!reverseSaving">
+<app-modal-shell [visible]="showReverseModal" (visibleChange)="showReverseModal = $event" [dismissible]="!reverseSaving" [showFooter]="true" [headerTitle]="'ACCOUNT_DETAIL.REVERSE_MODAL.TITLE' | translate" headerIcon="pi-history" [headerSubtitle]="reverseTargetTxn?.transactionNumber">
   <ng-container *ngIf="showReverseModal">
-    <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-history"></i>
-      </div>
-      <div>
-        <h3 class="section-title">{{ 'ACCOUNT_DETAIL.REVERSE_MODAL.TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5 font-mono">{{ reverseTargetTxn?.transactionNumber }}</p>
-      </div>
-    </div>
+    
 
     <div *ngIf="reverseError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
       <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
@@ -1644,13 +1825,15 @@
              [placeholder]="'ACCOUNT_DETAIL.REVERSE_MODAL.REASON_PLACEHOLDER' | translate" maxlength="255" autofocus />
     </div>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showReverseModal = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showReverseModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showReverseModal = false"></app-button>
       <app-button [label]="(reverseSaving ? 'ACCOUNT_DETAIL.REVERSE_MODAL.REVERSING_BTN' : 'ACCOUNT_DETAIL.REVERSE_MODAL.CONFIRM_BTN') | translate"
-                  variant="danger" [fullWidth]="true" [loading]="reverseSaving" [disabled]="reverseSaving || !reverseReason.trim()"
+                  variant="danger" customClass="w-full sm:w-auto" [loading]="reverseSaving" [disabled]="reverseSaving || !reverseReason.trim()"
                   (onClick)="confirmReverse()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- Every reminder ever sent/attempted for this account — "how many, what
@@ -1658,13 +1841,10 @@
      banner's "View Reminder History" link. Same infinite-scroll pagination
      shape as Settlement History's own table (reminderHistory is loaded
      once on page load and reused here, not re-fetched on open). -->
-<app-modal-shell [visible]="showReminderHistoryModal" (visibleChange)="showReminderHistoryModal = $event" size="lg">
+<app-modal-shell [visible]="showReminderHistoryModal" (visibleChange)="showReminderHistoryModal = $event" size="lg" [headerTitle]="'ACCOUNT_DETAIL.RISK.HISTORY_MODAL_TITLE' | translate" [headerSubtitle]="'ACCOUNT_DETAIL.RISK.HISTORY_MODAL_SUBTITLE' | translate">
   <ng-container *ngIf="showReminderHistoryModal">
     <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="section-title">{{ 'ACCOUNT_DETAIL.RISK.HISTORY_MODAL_TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 mt-0.5">{{ 'ACCOUNT_DETAIL.RISK.HISTORY_MODAL_SUBTITLE' | translate }}</p>
-      </div>
+      
       <app-button (onClick)="showReminderHistoryModal = false" icon="pi-times" [iconOnly]="true" [ariaLabel]="'COMMON.CLOSE' | translate" label="" variant="ghost" size="sm"></app-button>
     </div>
 

@@ -30,4 +30,12 @@ export class CreateRoleDto {
   @IsObject()
   @IsNotEmpty()
   permissions: Record<string, Record<string, boolean>>;
+
+  // The role's own name/description in the creating admin's script, keyed
+  // by language — same pattern as CreateBankDto.localizedNames. Shape is
+  // checked server-side by sanitizeLocalizedNames() against
+  // ROLE_LOCALIZABLE_NAME_FIELDS.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 }

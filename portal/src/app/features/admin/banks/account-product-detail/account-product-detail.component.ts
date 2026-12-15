@@ -20,6 +20,7 @@ import { MultiTrendChartComponent, TrendSeries } from '../../../../shared/compon
 import { getLoanTenureUnit, LoanTenureUnit, formatEnumLabel, formatCurrencyRounded, frequencyLabel } from '../../../../shared/utils/format.util';
 import { RecordLockService } from '../../../../shared/services/record-lock.service';
 import { CurrenciesService } from '../../../../shared/services/currencies.service';
+
 import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../shared/components/ui/search-select/search-select.component';
 import { enumSelectOptions } from '../../../../shared/utils/select-options.util';
@@ -44,7 +45,7 @@ import { ChangeHistoryModalComponent } from '../../../../shared/components/modal
     DecimalPipe, TitleCasePipe, BackButtonComponent,
     MultiTrendChartComponent, SearchSelectComponent, AuditTrailComponent,
     ButtonComponent, ModalShellComponent, ChangeHistoryModalComponent,
-  ],
+    ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-product-detail.component.html',
 })

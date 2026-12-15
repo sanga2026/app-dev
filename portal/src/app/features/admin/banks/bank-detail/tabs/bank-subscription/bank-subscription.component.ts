@@ -17,6 +17,7 @@ import { BILLING_CYCLE_OPTIONS } from '../../../../../../shared/constants/billin
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { UsageTrendChartComponent } from '../../../../../../shared/components/charts/usage-trend-chart/usage-trend-chart.component';
 import { formatCurrencyExact } from '../../../../../../shared/utils/format.util';
+import { SubscriptionBillsComponent } from '../../../../../../shared/components/ui/subscription-bills/subscription-bills.component';
 
 /**
  * BANK SUBSCRIPTION (BILLING) TAB
@@ -40,7 +41,7 @@ import { formatCurrencyExact } from '../../../../../../shared/utils/format.util'
 @Component({
   selector: 'app-bank-subscription',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent, AuditTrailComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent, AuditTrailComponent, SubscriptionBillsComponent],
   templateUrl: './bank-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -130,6 +131,9 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
   private paymentSearchSubject = new Subject<string>();
 
   public showRecordPaymentModal = false;
+  /** Bumped after a payment so the bills list reloads. */
+  public billsKey = 0;
+  readonly money = formatCurrencyExact;
   public recordPaymentType: SubscriptionPaymentType = 'INITIAL_DEPOSIT';
   public recordPaymentAmount: number | null = null;
   public recordPaymentDate: string = new Date().toISOString().slice(0, 10);
@@ -486,6 +490,18 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
           this.paymentOffset = 0;
           this.fetchPayments();
           this.fetchSubscription();
+          // What the payment settled, in words the person recording it can check.
+          const st = res?.settlement;
+          if (st) {
+            this.messageService.add({
+              severity: st.outstanding > 0 ? 'warn' : 'info', life: 9000,
+              summary: this.translate.instant('BILLS.SETTLED_TITLE'),
+              detail: this.translate.instant(st.outstanding > 0 ? 'BILLS.SETTLED_OWING' : 'BILLS.SETTLED_CLEAR', {
+                closed: st.advanced, outstanding: this.money(st.outstanding), credit: this.money(st.credit),
+              }) + (st.reactivated ? ' ' + this.translate.instant('BILLS.REACTIVATED') : ''),
+            });
+          }
+          this.billsKey++;
         },
         error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('BANK_DETAIL.SUBSCRIPTION.PAYMENT_RECORD_FAILED') }),
       });

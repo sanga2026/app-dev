@@ -116,7 +116,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
           // The whole-rupee figure, matching what the server will actually
           // post — pre-filling the paisa-exact one made the field disagree
           // with both the label above it and the resulting transaction.
-          this.repaymentAmount = Math.round(this.preview.totalPayableToClose);
+          this.repaymentAmount = this.closeTarget;
           this.repaymentNote = '';
           this.repaymentReason = '';
           this.interestReason = '';
@@ -139,7 +139,34 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
    * willClose below), use that instead; the two only coincide for FULL. */
   get isFullPayoff(): boolean {
     return this.mode === 'FULL' && !!this.preview && this.repaymentAmount != null
-      && this.repaymentAmount >= Math.round(this.preview.totalPayableToClose) - 0.005;
+      && this.repaymentAmount >= this.closeTarget - 0.005;
+  }
+
+  /** Working on a past date: the server sends what closing costs TODAY. */
+  get backdated(): boolean { return !!this.preview?.closeToday; }
+
+  /** What closes the loan: today's amount on a past working date, else the payoff shown. */
+  get closeTarget(): number {
+    if (!this.preview) return 0;
+    return this.preview.closeToday ? Math.round(this.preview.closeToday.rounded)
+      : Math.round(this.preview.totalPayableToClose);
+  }
+
+  /** On a past date, a part payment must stay below what was owed that day. */
+  get partLimit(): number {
+    return this.preview?.closeToday ? Math.round(this.preview.closeToday.owedOnDate) : Infinity;
+  }
+
+  /** Past date: an amount that would clear the loan that day but is short of today's figure. */
+  get repaymentInGap(): boolean {
+    return this.backdated && this.mode === 'FULL' && this.repaymentAmount != null
+      && this.repaymentAmount >= this.partLimit - 0.005 && this.repaymentAmount < this.closeTarget - 0.005;
+  }
+
+  /** Past date: the whole principal cannot be paid off. */
+  get principalClearsOnPastDate(): boolean {
+    return this.backdated && this.mode === 'PRINCIPAL_ONLY' && this.principalAmount != null
+      && this.principalAmount >= Number(this.preview.principalOutstanding) - 0.005;
   }
 
   /** True once the CURRENT mode's payment will leave both principal and
@@ -153,6 +180,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   get willClose(): boolean {
     if (!this.preview) return false;
     if (this.mode === 'FULL') return this.isFullPayoff;
+    if (this.backdated) return false;
     if (this.mode === 'INTEREST_ONLY') {
       return this.interestAmount >= Math.round(this.preview.interestOutstanding) - 0.005
         && this.preview.principalOutstanding <= 0.005;
@@ -190,7 +218,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   // server-side rule exactly — see either's own doc comment.
   get repaymentDeviates(): boolean {
     return !!this.preview && this.repaymentAmount != null
-      && this.repaymentAmount - Math.round(this.preview.totalPayableToClose) > 0.005;
+      && this.repaymentAmount - this.closeTarget > 0.005;
   }
 
   get interestDeviates(): boolean {
@@ -211,9 +239,9 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
    * step 1 — an amount deviating from the calculated figure additionally
    * needs its reason filled in before either is allowed. */
   get currentAmountInvalid(): boolean {
-    if (this.mode === 'FULL') return this.repaymentAmountInvalid || this.repaymentReasonInvalid;
+    if (this.mode === 'FULL') return this.repaymentAmountInvalid || this.repaymentReasonInvalid || this.repaymentInGap;
     if (this.mode === 'INTEREST_ONLY') return this.interestAmountInvalid || this.interestReasonInvalid;
-    return this.principalAmountInvalid || this.principalReasonInvalid;
+    return this.principalAmountInvalid || this.principalReasonInvalid || this.principalClearsOnPastDate;
   }
 
   /** The exact amount the review step shows and the same figure submit()
@@ -237,7 +265,7 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
     if (!this.preview) return 0;
     // Compared against the ROUNDED payoff: that is the quoted figure, so
     // "deviates from the calculated amount" has to mean deviating from it.
-    if (this.mode === 'FULL') return Math.round(this.preview.totalPayableToClose);
+    if (this.mode === 'FULL') return this.closeTarget;
     if (this.mode === 'INTEREST_ONLY') return Math.round(this.preview.interestOutstanding);
     return Math.round(this.preview.principalOutstanding);
   }

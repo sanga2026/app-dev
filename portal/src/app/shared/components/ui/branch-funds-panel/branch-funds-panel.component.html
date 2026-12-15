@@ -1,0 +1,41 @@
+<div *ngIf="loading" class="flex items-center gap-2 text-xs text-slate-400 py-2">
+  <i class="pi pi-spin pi-spinner text-[10px]"></i> {{ 'LOAN_APPLICATION.FUNDS.LOADING' | translate }}
+</div>
+
+<div *ngIf="!loading && funds"
+     class="rounded-2xl border p-4"
+     [class.border-slate-200]="!short" [class.dark:border-slate-700]="!short"
+     [class.bg-slate-50/60]="!short" [class.dark:bg-slate-800/30]="!short"
+     [class.border-red-200]="short" [class.dark:border-red-900/50]="short"
+     [class.bg-red-50]="short" [class.dark:bg-red-900/20]="short">
+  <p class="text-[10px] font-bold uppercase tracking-widest mb-3 flex items-center gap-2"
+     [class.text-slate-500]="!short" [class.text-red-600]="short">
+    <i class="pi pi-wallet text-[10px]"></i> {{ 'LOAN_APPLICATION.FUNDS.TITLE' | translate }}
+  </p>
+
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+    <div>
+      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.CASH_IN_HAND' | translate }}</p>
+      <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ funds.cash | number:'1.2-2' }}</p>
+    </div>
+    <div>
+      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.AT_BANK' | translate }}</p>
+      <p class="font-semibold text-slate-800 dark:text-slate-200">₹{{ funds.bank | number:'1.2-2' }}</p>
+    </div>
+    <div>
+      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.AVAILABLE' | translate }}</p>
+      <p class="font-bold text-slate-900 dark:text-slate-100">₹{{ funds.total | number:'1.2-2' }}</p>
+    </div>
+    <div *ngIf="amount">
+      <p class="text-slate-400 font-medium">{{ 'LOAN_APPLICATION.FUNDS.REMAINING_AFTER' | translate }}</p>
+      <p class="font-bold" [class.text-emerald-600]="!short" [class.text-red-500]="short">
+        ₹{{ remaining | number:'1.2-2' }}
+      </p>
+    </div>
+  </div>
+
+  <p *ngIf="short" class="text-[11px] text-red-600 dark:text-red-400 mt-3 flex items-start gap-1.5">
+    <i class="pi pi-exclamation-triangle text-[10px] mt-0.5"></i>
+    {{ 'LOAN_APPLICATION.FUNDS.SHORTFALL_NOTE' | translate }}
+  </p>
+</div>

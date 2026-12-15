@@ -30,6 +30,13 @@ import { ButtonComponent } from '../../../../../../shared/components/ui/button/b
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 import { AuthService } from '../../../../../auth/auth.service';
 import { TooltipModule } from 'primeng/tooltip';
+import { TranslitPreviewComponent } from '../../../../../../shared/components/ui/translit-preview/translit-preview.component';
+import { TransliterationService } from '../../../../../../core/services/transliteration.service';
+import { collectLocalizedNames } from '../../../../../../shared/utils/transliterable-form.util';
+
+/** Same closed field list as the branch onboarding modal — see
+ *  BRANCH_LOCALIZABLE_NAME_FIELDS on the backend. `city` stays excluded. */
+const BRANCH_TRANSLITERABLE_FIELDS = ['name', 'addressLine1', 'addressLine2'];
 
 @Component({
   selector: 'app-branch-general',
@@ -39,6 +46,7 @@ import { TooltipModule } from 'primeng/tooltip';
     InputSwitchModule, HasPermissionDirective, WeeklyScheduleEditorComponent,
     DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
     ButtonComponent, ModalShellComponent, TooltipModule,
+    TranslitPreviewComponent,
   ],
   templateUrl: './branch-general.component.html'
 })
@@ -58,6 +66,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private fb   = inject(FormBuilder);
   private cdr  = inject(ChangeDetectorRef);
+  readonly translit = inject(TransliterationService);
   private messageService = inject(MessageService);
   private globalSettings = inject(GlobalSettingsService);
   private translate = inject(TranslateService);
@@ -187,8 +196,67 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       });
   }
 
+  // ── Data entry: how this branch writes member names ────────────────────
+  //
+  // The branch manager's one setting, replacing the per-form switch. Saved on
+  // click; the server re-checks branch scope and the bank's Google consent.
+  /** Endonyms on purpose — each language named the way its readers write it. */
+  readonly dataEntryLanguages = [
+    { value: 'en', label: 'English' },
+    { value: 'kn', label: 'ಕನ್ನಡ' },
+    { value: 'hi', label: 'हिन्दी' },
+  ] as const;
+  public dataEntryBankAllowsOnline = false;
+  public isSavingDataEntry = false;
+
+  get dataEntryLanguage(): string { return this.branch?.dataEntryLanguage ?? 'en'; }
+  get transliterationEngine(): string { return this.branch?.transliterationEngine ?? 'OFFLINE'; }
+  get canEditDataEntry(): boolean { return this.authService.hasPermission('branches', 'update'); }
+
+  /** Only needed for the Google option: whether the bank allows it at all. */
+  private loadDataEntryConfig(): void {
+    if (!this.branchId) return;
+    this.http.get<{ bankAllowsOnline?: boolean }>('/transliteration/config', { params: { branchId: this.branchId } })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (cfg) => { this.dataEntryBankAllowsOnline = !!cfg?.bankAllowsOnline; this.cdr.markForCheck(); },
+        error: () => { this.dataEntryBankAllowsOnline = false; },
+      });
+  }
+
+  public saveDataEntry(language: string, engine: string): void {
+    if (!this.bankId || !this.branchId || this.isSavingDataEntry) return;
+    if (language === this.dataEntryLanguage && engine === this.transliterationEngine) return;
+    this.isSavingDataEntry = true;
+    this.http.patch<any>(`/banks/${this.bankId}/branches/${this.branchId}/data-entry`, { language, engine })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isSavingDataEntry = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          if (this.branch) {
+            this.branch.dataEntryLanguage = res?.data?.dataEntryLanguage ?? language;
+            this.branch.transliterationEngine = res?.data?.transliterationEngine ?? engine;
+          }
+          // Forms already open elsewhere pick the new rule up on their next read.
+          this.translit.invalidate(this.branchId);
+          this.messageService.add({
+            severity: 'success',
+            summary: this.translate.instant('COMMON.SUCCESS'),
+            detail: this.translate.instant('BRANCH_DETAIL.GENERAL.DATA_ENTRY.SAVED'),
+          });
+        },
+        error: (err) => {
+          this.messageService.add({
+            severity: 'error',
+            summary: this.translate.instant('COMMON.ERROR'),
+            detail: err?.error?.message ?? this.translate.instant('COMMON.ERRORS.GENERIC'),
+          });
+        },
+      });
+  }
+
   ngOnInit() {
     this.initForm();
+    this.loadDataEntryConfig();
     this.loadCountries();
     this.loadPrimaryManager();
     this.referenceListSvc.options('BRANCH_TYPE').pipe(takeUntil(this.destroy$)).subscribe((opts) => { this.branchTypes = opts; this.cdr.markForCheck(); });
@@ -421,6 +489,8 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
 
   private enterEditMode() {
     this.isEditing = true;
+    // The branch's own name/address follow its own data entry setting.
+    this.translit.useBranch(this.branchId);
     this.loadSiblingBranches();
     // Pre-fill manager autocomplete query from saved data
     this.managerQuery = this.branch.managerName || '';
@@ -517,6 +587,14 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     this.recordLockService.release('branches', this.branchId).pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
   }
 
+  /** The branch's own name/address in the clerk's script, to be saved
+   *  alongside what was typed — see BanksComponent.localizedNames() for the
+   *  same pattern (editForm here is flat, so no dotted-path remapping is
+   *  needed). */
+  private localizedNames(): Record<string, Record<string, string>> | null {
+    return collectLocalizedNames(this.translit, this.editForm, BRANCH_TRANSLITERABLE_FIELDS);
+  }
+
   public saveDetails() {
     if (this.editForm.invalid) {
       this.editForm.markAllAsTouched();
@@ -540,6 +618,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       phone: `${vals.phoneCode}${vals.phone.trim()}`,
       addressLine1: vals.addressLine1.trim(),
       addressLine2: vals.addressLine2?.trim() || null,
+      localizedNames: this.localizedNames() ?? undefined,
       // Fall back to the branch's already-stored name (not the raw, possibly-
       // empty control value) when the cascade found no matching geography
       // record — see bank-general.component.ts's saveBankDetails() for why:

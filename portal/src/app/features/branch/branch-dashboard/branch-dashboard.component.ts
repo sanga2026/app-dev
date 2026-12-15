@@ -1,5 +1,5 @@
 import {
-  Component, OnInit, OnDestroy, inject, signal, ChangeDetectorRef, ChangeDetectionStrategy,
+  Component, OnInit, OnDestroy, inject, signal, ChangeDetectorRef, ChangeDetectionStrategy, ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -20,8 +20,17 @@ import { CustomerAccountsComponent } from '../../admin/banks/branch-detail/custo
 import { TxnFlowChartComponent } from '../../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
 import { DonutChartComponent } from '../../../shared/components/charts/donut-chart/donut-chart.component';
 import { TrendAreaChartComponent } from '../../../shared/components/charts/trend-area-chart/trend-area-chart.component';
+import { PositionSummaryComponent } from '../../../shared/components/dashboard/position-summary/position-summary.component';
+import { DepositFlowComponent } from '../../../shared/components/dashboard/deposit-flow/deposit-flow.component';
 import { ChartExpandModalComponent, ExpandableChartKind } from '../../../shared/components/charts/chart-expand-modal/chart-expand-modal.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { CashFlowComponent } from '../../../shared/components/dashboard/cash-flow/cash-flow.component';
+import { NavZoneDirective } from '../../../shared/directives/nav-zone.directive';
+import { NavConfirmDialogComponent } from '../../../shared/components/nav-confirm/nav-confirm-dialog.component';
+import { formatCurrencyExact } from '../../../shared/utils/format.util';
+import { bucketDayRange, growthTotal, loanFigureFor, loanFlowPoints, loanTotals, txnTotals } from '../../../shared/utils/dashboard-chart.util';
+import { TrendPoint } from '../../../shared/components/charts/trend-area-chart/trend-area-chart.component';
+import { TxnFlowPoint } from '../../../shared/components/charts/txn-flow-chart/txn-flow-chart.component';
 
 @Component({
   selector: 'app-branch-dashboard',
@@ -30,8 +39,8 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
     CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective,
     CustomerSearchModalComponent, QuickTransactionModalComponent,
     QuickTransferModalComponent,
-    CustomerOnboardModalComponent, TxnFlowChartComponent, DonutChartComponent, TrendAreaChartComponent,
-    ChartExpandModalComponent, ButtonComponent,
+    CustomerOnboardModalComponent, TxnFlowChartComponent, DonutChartComponent, TrendAreaChartComponent, PositionSummaryComponent, DepositFlowComponent,
+    ChartExpandModalComponent, ButtonComponent, CustomerAccountsComponent, NavZoneDirective, NavConfirmDialogComponent, CashFlowComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-dashboard.component.html',
@@ -76,6 +85,13 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
   chartData       = signal<any>(null);
   chartLoading    = signal(false);
   showCustomRange = signal(false);
+  /** Period of the analytics, for the figure pages a tile opens. */
+  flowQuery(): Record<string, string> {
+    return this.activeFrom && this.activeTo
+      ? { from: this.activeFrom, to: this.activeTo }
+      : { period: this.period() };
+  }
+
   activeFrom: string | null = null;
   activeTo: string | null = null;
   customFrom = '';
@@ -140,8 +156,8 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
   expandedChart = signal<ExpandableChartKind | null>(null);
   expandedChartTitle = '';
 
-  expandChart(kind: ExpandableChartKind, title: string) {
-    this.expandedChartTitle = title;
+  expandChart(kind: ExpandableChartKind, titleKey: string) {
+    this.expandedChartTitle = this.translate.instant(titleKey);
     this.expandedChart.set(kind);
   }
 
@@ -160,9 +176,38 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
     this.router.navigate(['/branch/transactions'], { queryParams: range });
   }
 
-  formatCurrency(v: number | null | undefined): string {
-    const n = Number(v ?? 0);
-    return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  formatCurrency(v: number | null | undefined): string { return formatCurrencyExact(v); }
+  /** Every amount on this page, to the paisa. */
+  readonly money = formatCurrencyExact;
+
+  // ── Chart totals and click-through ─────────────────────────────────
+  // Navigation from here is confirmed by the page's guard (appNavZone).
+
+  growthTotal(): number { return growthTotal(this.chartData()?.customerGrowth); }
+
+  /** A day (or hour) on Customer Growth → the members who joined then. */
+  onGrowthPointClick(e: { point: TrendPoint }) {
+    const r = bucketDayRange(e.point.bucketStart, e.point.bucketEnd);
+    if (r) this.router.navigate(['/figures', 'NEW_CUSTOMERS'], { queryParams: r });
+  }
+
+  loanFlowPoints(): TxnFlowPoint[] { return loanFlowPoints(this.chartData()?.loanDisbursed); }
+  loanTotals() { return loanTotals(this.chartData()?.loanDisbursed); }
+  txnTotals() { return txnTotals(this.chartData()?.txnVolume); }
+
+  onLoanFlowClick(e: { dateFrom: string; dateTo: string; index: number }) {
+    const key = loanFigureFor(this.loanFlowPoints()[e.index]);
+    this.router.navigate(['/figures', key], { queryParams: { from: e.dateFrom, to: e.dateTo } });
+  }
+
+  onAccountTypeSliceClick(slice: { key?: string }) {
+    // The figure page lists exactly what the slice counts (accounts not closed).
+    if (slice.key) this.router.navigate(['/figures', 'ACCOUNT_MIX'], { queryParams: { type: slice.key } });
+  }
+
+  onKycSliceClick(slice: { key?: string }) {
+    // Active members only, as the donut counts them.
+    if (slice.key) this.router.navigate(['/figures', 'KYC'], { queryParams: { status: slice.key } });
   }
 
   loadStats() {
@@ -188,7 +233,7 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
       { label: t('BRANCH_DASHBOARD.STATS.TOTAL_CUSTOMERS'),   value: d?.totalCustomers    ?? '—', route: ['/branch', 'customers'] },
       { label: t('BRANCH_DASHBOARD.STATS.ACTIVE_ACCOUNTS'),   value: d?.totalAccounts     ?? '—', route: ['/branch', 'accounts']  },
       { label: t('BRANCH_DASHBOARD.STATS.PENDING_APPROVALS'), value: d?.pendingApprovals  ?? '—', route: ['/my-tasks'], urgent: (d?.pendingApprovals ?? 0) > 0 },
-      { label: t('BRANCH_DASHBOARD.STATS.LOANS'),             value: d?.totalLoans        ?? '—', route: ['/my-tasks'] },
+      { label: t('BRANCH_DASHBOARD.STATS.LOANS'),             value: d?.totalLoans        ?? '—', route: ['/branch', 'loans'] },
     ];
   }
 
@@ -201,19 +246,28 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
 
   /** Dynamic gradient based on time of day — mirrors dashboard.component.ts's
    * heroBg() so every dashboard-style page shares the same visual identity. */
+  /**
+   * The hero band, shaded by time of day.
+   *
+   * Deliberately a NARROW two-stop ramp inside one hue rather than the old
+   * blue-indigo-violet sweep: the point is a surface with some depth to it,
+   * not a display of colours. Every stop is within the navy the rest of the
+   * app now uses for its darks, so the band belongs to the same palette as
+   * the buttons and the headings instead of being its own event.
+   */
   heroBg(): string {
     const h = new Date().getHours();
-    if (h < 6)  return 'linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e40af 100%)';
-    if (h < 12) return 'linear-gradient(135deg, #1d4ed8 0%, #4f46e5 50%, #7c3aed 100%)';
-    if (h < 17) return 'linear-gradient(135deg, #4338ca 0%, #6d28d9 50%, #7c3aed 100%)';
-    return 'linear-gradient(135deg, #1e3a5f 0%, #312e81 50%, #4c1d95 100%)';
+    if (h < 6)  return 'linear-gradient(135deg, #0a1229 0%, #101c3d 100%)'; // night
+    if (h < 12) return 'linear-gradient(135deg, #16255a 0%, #1b36a8 100%)'; // morning
+    if (h < 17) return 'linear-gradient(135deg, #101c3d 0%, #1e42d6 100%)'; // afternoon
+    return 'linear-gradient(135deg, #101c3d 0%, #1c3184 100%)';             // evening
   }
 
   accountTypeChartData(): any[] {
     const raw: {type:string, count:number}[] = this.dashData?.accountTypeBreakdown || [];
     if (!raw.length) return [];
     const hexes = ['#60a5fa','#a78bfa','#34d399','#fbbf24','#fb7185','#22d3ee'];
-    return raw.map((r, i) => ({ label: r.type?.replace(/_/g,' ') || 'Unknown', count: r.count, hex: hexes[i % hexes.length] }));
+    return raw.map((r, i) => ({ key: r.type, label: r.type ? this.translate.instant('DROPDOWN_VALUES.ACCOUNT_TYPES.' + r.type) : 'Unknown', count: r.count, hex: hexes[i % hexes.length] }));
   }
 
   kycItems(): any[] {
@@ -228,16 +282,8 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
       NOT_STARTED: { label: t('BRANCH_DASHBOARD.KYC_NOT_STARTED'), hex:'#cbd5e1' },
     };
     return Object.entries(kyc)
-      .map(([s,c]:any) => ({ ...(cfg[s]||{label:s,hex:'#94a3b8'}), count:c, pct:total?(c/total)*100:0 }))
+      .map(([s,c]:any) => ({ key: s, ...(cfg[s]||{label:s,hex:'#94a3b8'}), count:c, pct:total?(c/total)*100:0 }))
       .filter(i=>i.count>0);
-  }
-
-  // ── Loans Disbursed bar chart ─────────────────────────────────────
-  loanDisbursedData(): { label: string; count: number; amount: number; barPct: number }[] {
-    const raw: { label: string; count: number; amount: number }[] = this.chartData()?.loanDisbursed || [];
-    if (!raw.length) return [];
-    const maxAmt = Math.max(...raw.map(r => r.amount), 1);
-    return raw.map(r => ({ ...r, barPct: Math.round((r.amount / maxAmt) * 100) }));
   }
 
   /** Loan Pipeline — status breakdown for loans created in the SELECTED
@@ -259,11 +305,12 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
       .filter(i => i.count > 0).sort((a,b) => b.count - a.count);
   }
 
-  /** /loans is blocked for branch-scoped users (notBranchScopedGuard), so —
-   * unlike the platform/bank level version — a slice click here can only
-   * jump to the one loan queue branch staff actually have: My Tasks. */
-  onLoanSliceClick() {
-    this.router.navigate(['/my-tasks']);
+  /** A Loan Pipeline slice → the applications made in this period with that
+   *  status, exactly as the slice counts them. (It used to open My Tasks,
+   *  which is the approval queue, not this list.) */
+  onLoanSliceClick(slice: { key?: string }) {
+    this.router.navigate(['/figures', 'LOAN_PIPELINE'],
+      { queryParams: { ...this.flowQuery(), ...(slice?.key ? { status: slice.key } : {}) } });
   }
 
   ticketChartData(): any[] {
@@ -283,17 +330,45 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
       .filter(i => i.count > 0).sort((a,b) => b.count - a.count);
   }
 
+  /** A Support Tickets slice → the tickets raised in this period with that status. */
   onTicketSliceClick(slice: { key?: string }) {
     if (!slice.key) return;
-    this.router.navigate(['/tickets'], { queryParams: { status: slice.key } });
+    this.router.navigate(['/figures', 'TICKETS'], { queryParams: { ...this.flowQuery(), status: slice.key } });
   }
 
   navigateCustomer(c: any) {
     this.router.navigate(['/branch','customers',c.id]);
   }
 
+  @ViewChild('accountForm') accountForm?: CustomerAccountsComponent;
+
+  /** The Open Account form exists only for users who may open accounts. */
+  get canOpenAccounts(): boolean { return this.authService.hasPermission('accounting', 'create'); }
+
+  openAccountForm() { this.accountForm?.openCreateDialog(); }
+
   openTxnModal(type: TxnType) { this.activeTxnType = type; this.showTxnModal = true; }
-  openAccountSearch() { this.showSearch = true; }
+  /**
+   * The account just opened from the shortcut, if any.
+   *
+   * Held rather than navigated to: the clerk asked to open an account, not to
+   * go somewhere. They are most likely opening several in a row, so the
+   * dashboard stays put and offers the new account as a link they can take or
+   * ignore. Cleared when they dismiss it or open another.
+   */
+  openedAccount: { id: string; accountNumber: string } | null = null;
+
+  onAccountOpened(account: { id: string; accountNumber: string } | null): void {
+    this.openedAccount = account ?? null;
+    // The headline counters include this account now.
+    this.loadStats();
+    this.cdr.detectChanges();
+  }
+
+  dismissOpenedAccount(): void {
+    this.openedAccount = null;
+    this.cdr.detectChanges();
+  }
   onTxnPosted() { this.loadStats(); }
   onCustomerCreated() { this.loadStats(); this.loadRecentCustomers(); }
 }

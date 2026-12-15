@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GeneralLedgerModule } from '../general-ledger/general-ledger.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   MakerCheckerController,
@@ -11,6 +12,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
+    GeneralLedgerModule,
     // Logic: This allows the MakerCheckerService to inject the 'DataSource'
     // and access the metadata of entities registered in other modules.
     TypeOrmModule,

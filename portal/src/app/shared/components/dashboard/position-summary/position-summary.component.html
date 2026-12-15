@@ -1,0 +1,117 @@
+<div class="space-y-3" data-testid="position-summary">
+  <!-- Heading + the ledger check -->
+  <div class="flex items-start justify-between gap-3 flex-wrap">
+    <div>
+      <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+        {{ (scope === 'BANK' ? 'POSITION.TITLE_BANK' : 'POSITION.TITLE_BRANCH') | translate }}
+      </p>
+      <p class="text-[11px] text-slate-400 mt-0.5" *ngIf="position">
+        {{ 'POSITION.AS_OF' | translate:{ time: (position.asOf | date:'d MMM y, h:mm a') } }}
+      </p>
+    </div>
+    <ng-container *ngIf="position?.ledger">
+      <a *ngIf="booksMatch" data-testid="position-ledger-ok" [routerLink]="['/figures', 'LEDGER']" [queryParams]="q()"
+            class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+            [pTooltip]="'POSITION.LEDGER_OK_TIP' | translate" tooltipPosition="left">
+        <i class="pi pi-check-circle text-[11px]"></i>{{ 'POSITION.LEDGER_OK' | translate }}
+      </a>
+      <a *ngIf="!booksMatch" [routerLink]="['/figures', 'LEDGER']" [queryParams]="q()" data-testid="position-ledger-diff"
+         class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300 hover:underline">
+        <i class="pi pi-exclamation-triangle text-[11px]"></i>{{ 'POSITION.LEDGER_DIFF' | translate }}
+      </a>
+    </ng-container>
+  </div>
+
+  <!-- Six headline figures -->
+  <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+    <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'DEPOSITS']" [queryParams]="q()" data-testid="position-deposits">
+      <p class="field-label">{{ 'POSITION.DEPOSITS' | translate }}</p>
+      <p class="stat-value leading-tight mt-1">{{ position ? money(position.deposits.total) : '—' }}</p>
+      <p class="text-[11px] text-slate-400 mt-1 leading-snug">
+        {{ 'POSITION.DEPOSITS_SUB' | translate:{ n: position?.deposits?.accounts ?? 0 } }}
+      </p>
+    </a>
+    <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'LOANS']" [queryParams]="q()" data-testid="position-loans">
+      <p class="field-label">{{ 'POSITION.LOANS' | translate }}</p>
+      <p class="stat-value leading-tight mt-1">{{ position ? money(position.loans.principal) : '—' }}</p>
+      <p class="text-[11px] text-slate-400 mt-1 leading-snug">
+        {{ 'POSITION.LOANS_SUB' | translate:{ n: position?.loans?.count ?? 0, interest: money(position?.loans?.interestDue ?? 0) } }}
+      </p>
+    </a>
+    <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'OVERDUE']" [queryParams]="q()" data-testid="position-overdue"
+         [ngClass]="(position?.loans?.overdue?.count ?? 0) > 0 ? 'border border-red-200 dark:border-red-900/50' : ''">
+      <p class="field-label">{{ 'POSITION.OVERDUE' | translate }}</p>
+      <p class="stat-value leading-tight mt-1"
+         [ngClass]="(position?.loans?.overdue?.count ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'">
+        {{ position ? money(position.loans.overdue.principal) : '—' }}
+      </p>
+      <p class="text-[11px] mt-1 leading-snug"
+         [ngClass]="(position?.loans?.overdue?.count ?? 0) > 0 ? 'text-red-500' : 'text-slate-400'">
+        {{ (position?.loans?.overdue?.count ?? 0) > 0
+            ? ('POSITION.OVERDUE_SUB' | translate:{ n: position?.loans?.overdue?.count })
+            : ('POSITION.OVERDUE_NONE' | translate) }}
+      </p>
+    </a>
+    <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'CASH']" [queryParams]="q()" data-testid="position-cash">
+      <p class="field-label">{{ 'POSITION.CASH' | translate }}</p>
+      <p class="stat-value leading-tight mt-1">{{ position?.cash ? money(position!.cash!.inHand) : '—' }}</p>
+      <p class="text-[11px] text-slate-400 mt-1 leading-snug">{{ 'POSITION.CASH_SUB' | translate }}</p>
+    </a>
+    <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'AT_BANKS']" [queryParams]="q()" data-testid="position-at-banks">
+      <p class="field-label">{{ 'POSITION.AT_BANKS' | translate }}</p>
+      <p class="stat-value leading-tight mt-1">{{ position?.cash ? money(position!.cash!.atBanks) : '—' }}</p>
+      <p class="text-[11px] text-slate-400 mt-1 leading-snug">{{ 'POSITION.AT_BANKS_SUB' | translate }}</p>
+    </a>
+    <a class="card p-4 block no-underline cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all" [routerLink]="['/figures', 'CD_RATIO']" [queryParams]="q()" data-testid="position-cd">
+      <p class="field-label flex items-center gap-1">{{ 'POSITION.CD_RATIO' | translate }}
+        <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help" [pTooltip]="'POSITION.CD_RATIO_TIP' | translate" tooltipPosition="top"></i>
+      </p>
+      <p class="stat-value leading-tight mt-1">{{ position?.creditDepositRatio != null ? (position!.creditDepositRatio + '%') : '—' }}</p>
+      <p class="text-[11px] text-slate-400 mt-1 leading-snug" *ngIf="position?.creditDepositRatio != null">
+        {{ 'POSITION.CD_RATIO_SUB' | translate:{ amount: '₹' + (position!.creditDepositRatio! | number:'1.0-0') } }}
+      </p>
+    </a>
+  </div>
+
+  <!-- Where the deposits are, and how healthy the loan book is -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3" *ngIf="position">
+    <div class="card p-4">
+      <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'POSITION.BY_TYPE' | translate }}</p>
+      <p class="text-[11px] text-slate-400 mb-3">{{ 'POSITION.BY_TYPE_SUB' | translate }}</p>
+      <p *ngIf="!position.deposits.byType.length" class="text-xs text-slate-400">{{ 'POSITION.NO_DEPOSITS' | translate }}</p>
+      <a *ngFor="let t of position.deposits.byType" class="block mb-2.5 no-underline cursor-pointer rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/40 -mx-1 px-1 py-0.5" [routerLink]="['/figures', 'DEPOSITS']" [queryParams]="q({ type: t.type })">
+        <div class="flex items-center justify-between text-xs mb-1">
+          <span class="font-semibold text-slate-600 dark:text-slate-300">{{ ('DROPDOWN_VALUES.ACCOUNT_TYPES.' + t.type) | translate }}
+            <span class="text-slate-400 font-normal">· {{ 'POSITION.N_ACCOUNTS' | translate:{ n: t.count } }}</span></span>
+          <span class="font-bold text-slate-800 dark:text-slate-100">{{ money(t.balance) }}</span>
+        </div>
+        <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div class="h-full rounded-full bg-primary-500" [style.width]="depositBarPct(t.balance) + '%'"></div>
+        </div>
+      </a>
+      <a *ngIf="position.shareCapital.accounts" [routerLink]="['/figures', 'SHARE_CAPITAL']" [queryParams]="q()" class="block no-underline hover:underline text-[11px] text-slate-500 dark:text-slate-400 mt-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+        {{ 'POSITION.SHARE_CAPITAL' | translate:{ amount: money(position.shareCapital.total), n: position.shareCapital.accounts } }}
+      </a>
+    </div>
+
+    <div class="card p-4" data-testid="position-loan-health">
+      <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'POSITION.HEALTH' | translate }}</p>
+      <p class="text-[11px] text-slate-400 mb-3">{{ 'POSITION.HEALTH_SUB' | translate }}</p>
+      <p *ngIf="!loanHealth.length" class="text-xs text-slate-400">{{ 'POSITION.NO_LOANS' | translate }}</p>
+      <ng-container *ngIf="loanHealth.length">
+        <div class="flex h-3 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 mb-3">
+          <div *ngFor="let r of loanHealth" [class]="r.cls" [style.width]="r.pct + '%'"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <a *ngFor="let r of loanHealth" class="flex items-start gap-2 no-underline cursor-pointer rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/40 p-1 -m-1" [routerLink]="['/figures', r.bucket ? 'OVERDUE' : 'LOANS']" [queryParams]="r.bucket ? q({ bucket: r.bucket }) : q()">
+            <span class="w-2.5 h-2.5 rounded-full mt-1 shrink-0" [class]="r.cls"></span>
+            <div>
+              <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ ('POSITION.AGE.' + r.key) | translate }}</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ money(r.amount) }} · {{ 'POSITION.N_LOANS' | translate:{ n: r.count } }} · {{ r.pct }}%</p>
+            </div>
+          </a>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+</div>

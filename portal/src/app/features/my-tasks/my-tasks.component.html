@@ -67,7 +67,9 @@
                   [class.border-l-4]="selected === item" [class.border-primary-500]="selected === item">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="badge text-[9px] shrink-0" [class.badge-blue]="item.taskType === 'LOAN'" [class.badge-purple]="item.taskType === 'CUSTOMER'">
+                <span class="badge text-[9px] shrink-0" [class.badge-blue]="item.taskType === 'LOAN'" [class.badge-purple]="item.taskType === 'CUSTOMER'"
+                      [class.badge-amber]="item.taskType === 'VOUCHER'"
+                      [class.badge-teal]="item.taskType === 'HEAD_REQUEST'">
                   {{ taskTypeLabel(item) }}
                 </span>
                 <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ subjectFor(item) }}</p>
@@ -117,7 +119,7 @@
       <!-- Message header -->
       <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-11 h-11 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600
+          <div class="w-11 h-11 rounded-full bg-primary-600
                       text-white text-sm font-bold flex items-center justify-center shrink-0 uppercase">
             {{ avatarInitials(item) }}
           </div>
@@ -147,8 +149,11 @@
           {{ messageBody(item) }}
         </p>
 
-        <!-- Key facts, kept slim rather than a boxed grid -->
-        <div class="flex flex-wrap gap-x-6 gap-y-2 mt-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+        <!-- Key facts, kept slim rather than a boxed grid. A voucher has
+             none of these — its facts are the entry itself, shown below —
+             so the strip is skipped rather than drawn empty. -->
+        <div *ngIf="item.taskType !== 'VOUCHER' && item.taskType !== 'HEAD_REQUEST'"
+             class="flex flex-wrap gap-x-6 gap-y-2 mt-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
           <ng-container *ngIf="item.taskType === 'LOAN'">
             <div>
               <p class="field-label">{{ 'MY_TASKS.AMOUNT_LABEL' | translate }}</p>
@@ -206,6 +211,67 @@
           <a *ngIf="item.taskType === 'CUSTOMER'" (click)="goToCustomerRecord(item)" class="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:underline cursor-pointer">
             <i class="pi pi-id-card text-xs"></i> {{ 'MY_TASKS.VIEW_PROFILE_LINK' | translate }}
           </a>
+        </div>
+
+        <!-- What this voucher would actually post. Approving it without
+             seeing the two sides is approving a number, not an entry. -->
+        <div *ngIf="item.taskType === 'VOUCHER'"
+             class="mt-4 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="bg-slate-50 dark:bg-slate-800/50 text-[10px] uppercase tracking-wider text-slate-400">
+                <th class="text-left font-bold px-4 py-2">{{ 'LEDGER.COL.HEAD' | translate }}</th>
+                <th class="text-right font-bold px-4 py-2">{{ 'LEDGER.COL.DEBIT' | translate }}</th>
+                <th class="text-right font-bold px-4 py-2">{{ 'LEDGER.COL.CREDIT' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              <tr *ngFor="let l of item.lines">
+                <td class="px-4 py-2">
+                  <span class="text-primary-600 font-mono text-xs mr-2">{{ l.code }}</span>{{ l.nameEn }}
+                </td>
+                <td class="px-4 py-2 text-right font-mono">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
+                <td class="px-4 py-2 text-right font-mono">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div *ngIf="item.taskType === 'HEAD_REQUEST'"
+             class="mt-4 rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+          <p class="text-sm">
+            <span class="text-slate-400 text-xs uppercase tracking-wider mr-2">{{ 'LEDGER.HR.UNDER' | translate }}</span>
+            <span class="font-semibold">{{ item.group?.nameEn }}</span>
+            <span *ngIf="item.kind && item.kind !== 'STANDARD'" class="badge text-[9px] ml-2">{{ 'LEDGER.HEAD.KIND_OPT.' + item.kind | translate }}</span>
+          </p>
+          <p *ngIf="item.names?.kn" class="text-xs text-slate-400">{{ item.names.kn }}</p>
+          <!-- The reason is the decision. Everything else is form-filling. -->
+          <p class="text-sm text-slate-600 dark:text-slate-300 italic">&ldquo;{{ item.reason }}&rdquo;</p>
+          <p class="text-[11px] text-slate-400">{{ 'LEDGER.HR.NO_CODE_HINT' | translate }}</p>
+        </div>
+
+        <div *ngIf="item.taskType === 'HEAD_REQUEST' && item.status === 'PENDING'" class="flex items-center gap-2 mt-4">
+          <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+            <app-button [label]="'MY_TASKS.REJECT_BTN' | translate" icon="pi-times" variant="secondary" size="sm"
+                        [disabled]="isActing" (onClick)="openRejectModal(item)"></app-button>
+            <app-button [label]="'MY_TASKS.APPROVE_BTN' | translate" icon="pi-check" variant="primary" size="sm"
+                        [disabled]="isActing" (onClick)="approve(item)"></app-button>
+          </ng-container>
+        </div>
+
+        <!-- Why it was sent back, where the maker will actually read it. -->
+        <p *ngIf="item.taskType === 'VOUCHER' && item.status === 'REJECTED' && item.decisionReason"
+           class="text-sm text-red-600 dark:text-red-400 mt-4 italic">&ldquo;{{ item.decisionReason }}&rdquo;</p>
+
+        <!-- The same two decisions the ledger's own queue offers, so nobody
+             has to leave the inbox to act on what it told them about. -->
+        <div *ngIf="item.taskType === 'VOUCHER' && item.status === 'PENDING'" class="flex items-center gap-2 mt-4">
+          <ng-container *appHasPermission="['general-ledger', 'approveVoucher']">
+            <app-button [label]="'MY_TASKS.REJECT_BTN' | translate" icon="pi-times" variant="secondary" size="sm"
+                        [disabled]="isActing" (onClick)="openRejectModal(item)"></app-button>
+            <app-button [label]="'MY_TASKS.APPROVE_BTN' | translate" icon="pi-check" variant="primary" size="sm"
+                        [disabled]="isActing" (onClick)="approve(item)"></app-button>
+          </ng-container>
         </div>
 
         <!-- Actions -->
@@ -275,7 +341,12 @@
 </div>
 
 <!-- Reject reason modal -->
-<app-modal-shell [visible]="!!rejectTarget" (dismissed)="closeRejectModal()" [dismissible]="!isActing">
+<app-modal-shell [visible]="!!rejectTarget" (dismissed)="closeRejectModal()" [dismissible]="!isActing" [showFooter]="true" [headerTitle]="(rejectTarget?.taskType === 'VOUCHER' ? 'MY_TASKS.REJECT_MODAL.TITLE_VOUCHER' : rejectTarget?.taskType === 'HEAD_REQUEST' ? 'MY_TASKS.REJECT_MODAL.TITLE_HEAD_REQUEST' : rejectTarget?.taskType === 'LOAN' ? 'MY_TASKS.REJECT_MODAL.TITLE_LOAN' : 'MY_TASKS.REJECT_MODAL.TITLE_CUSTOMER') | translate">
+    <!-- app-modal-shell is always in the DOM, so anything bound here is
+         evaluated on EVERY change-detection pass, open or closed. Guard on
+         the target: an unguarded rejectTarget.taskType in the header binding
+         threw on every pass and took the whole page's render down with it. -->
+    <p *ngIf="rejectTarget" class="text-sm text-ink-600 dark:text-slate-400 leading-relaxed">{{ 'MY_TASKS.REJECT_MODAL.FOR_LABEL' | translate }} <span class='font-semibold'>{{ rejectTargetName() }}</span> {{ 'MY_TASKS.REJECT_MODAL.MANDATORY_NOTE' | translate }}</p>
   <div *ngIf="rejectTarget && rejectError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ rejectError }}</p>
@@ -285,21 +356,18 @@
   </div>
 
   <ng-container *ngIf="rejectTarget">
-    <h3 class="modal-title mb-1">
-      {{ (rejectTarget.taskType === 'LOAN' ? 'MY_TASKS.REJECT_MODAL.TITLE_LOAN' : 'MY_TASKS.REJECT_MODAL.TITLE_CUSTOMER') | translate }}
-    </h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
-      {{ 'MY_TASKS.REJECT_MODAL.FOR_LABEL' | translate }} <span class="font-semibold">{{ rejectTargetName() }}</span> {{ 'MY_TASKS.REJECT_MODAL.MANDATORY_NOTE' | translate }}
-    </p>
+    
     <textarea [(ngModel)]="rejectReason" rows="3" [placeholder]="'MY_TASKS.REJECT_MODAL.PLACEHOLDER' | translate"
               class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
                      text-sm px-3 py-2.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
                      text-slate-800 dark:text-slate-100"></textarea>
-    <div class="flex gap-3 mt-5">
-      <app-button [label]="'MY_TASKS.REJECT_MODAL.CANCEL_BTN' | translate" variant="secondary" [fullWidth]="true"
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="rejectTarget" class="flex gap-3 mt-5">
+      <app-button [label]="'MY_TASKS.REJECT_MODAL.CANCEL_BTN' | translate" variant="secondary" customClass="w-full sm:w-auto"
                   [disabled]="isActing" (onClick)="closeRejectModal()"></app-button>
-      <app-button [label]="'MY_TASKS.REJECT_MODAL.CONFIRM_BTN' | translate" variant="danger" [fullWidth]="true"
+      <app-button [label]="'MY_TASKS.REJECT_MODAL.CONFIRM_BTN' | translate" variant="danger" customClass="w-full sm:w-auto"
                   [loading]="isActing" [disabled]="isActing" (onClick)="confirmReject()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>

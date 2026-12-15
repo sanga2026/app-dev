@@ -3,6 +3,7 @@
                  [headerTitle]="(modalContext === 'ADMIN' ? 'USER_ONBOARD_MODAL.HEADER_ADMIN' : 'USER_ONBOARD_MODAL.HEADER_STAFF') | translate"
                  [headerSubtitle]="'USER_ONBOARD_MODAL.SUBTITLE' | translate"
                  [showFooter]="true">
+
   <!-- Pinned between the fixed header and the scrollable body — see
        modal-shell's own comment. This form is tall enough that the toast
        alone (still shown too) can go unnoticed by someone scrolled down to
@@ -117,6 +118,7 @@
           <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="firstName" [placeholder]="'USER_DETAIL.GENERAL.FIRST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
                  [class.border-red-400]="isInvalid('firstName')" />
+          <app-translit-preview [text]="userForm.get('firstName')?.value"></app-translit-preview>
           <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
             <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', ('COMMON.FORM.FIRST_NAME' | translate)) }}
           </p>
@@ -124,11 +126,13 @@
         <div class="form-group">
           <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
           <input type="text" formControlName="middleName" [placeholder]="'USER_DETAIL.GENERAL.MIDDLE_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100" />
+          <app-translit-preview [text]="userForm.get('middleName')?.value"></app-translit-preview>
         </div>
         <div class="form-group">
           <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
           <input type="text" formControlName="lastName" [placeholder]="'USER_DETAIL.GENERAL.LAST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
                  [class.border-red-400]="isInvalid('lastName')" />
+          <app-translit-preview [text]="userForm.get('lastName')?.value"></app-translit-preview>
           <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
             <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', ('COMMON.FORM.LAST_NAME' | translate)) }}
           </p>

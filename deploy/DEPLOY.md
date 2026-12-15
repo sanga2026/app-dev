@@ -1,0 +1,149 @@
+# Deploying Banking OS
+
+One server runs everything in Docker:
+
+```
+ browser ──HTTPS──► web (Caddy) ──► api (NestJS) ──► db (PostgreSQL 18)
+                     │ portal files      │ uploads volume       ▲
+                     │ automatic HTTPS   │                      │
+                                          backup (nightly) ──────┘ → deploy/backups
+```
+
+The same files cover all three ways of running it:
+- **Our hosted test site (UAT):** where banks test before going live.
+- **Our hosted live site (SaaS):** where banks run day to day.
+- **A bank's own server:** on-premise, where internet access is optional.
+
+Give each its own server and its own `.env`, and never share a database between them.
+
+## 1. Server
+
+| | Test site (up to ~5 banks) | Live, per ~20 banks |
+|---|---|---|
+| CPU / RAM | 2 vCPU / 4 GB | 4 vCPU / 8–16 GB |
+| Disk | 60 GB SSD | 200 GB SSD + separate backup storage |
+| OS | Ubuntu 24.04 LTS | Ubuntu 24.04 LTS |
+| Location | India region (AWS Mumbai `ap-south-1`, Azure Central India, or an Indian data centre). Bank data stays in India. | same |
+
+Install Docker Engine with the Compose plugin ([docs.docker.com/engine/install/ubuntu](https://docs.docker.com/engine/install/ubuntu/)).
+
+Firewall: open only **80** and **443**, plus **22** for SSH from your office IP. The database is never exposed to the outside.
+
+## 2. First install
+
+```sh
+git clone <repo> /opt/banking-os && cd /opt/banking-os/deploy
+./scripts/new-env.sh uat.yourcompany.in    # writes .env with fresh secrets, prints the owner password
+nano .env                                  # PLATFORM_OWNER_EMAIL, MAIL_*, MSG91_* (MESSAGING.md)
+docker compose up -d --build               # first build takes ~5 minutes
+docker compose logs -f api                 # wait for "Banking OS API is live"
+```
+
+1. Point the domain's DNS **A record** at the server *before* the first start, or Caddy can't get the HTTPS certificate.
+2. Open `https://uat.yourcompany.in` and sign in as the platform owner, using the password `new-env.sh` printed. Change it straight away.
+3. Open **Platform settings → Email & SMS delivery**, then use *Check sign-in* and *Send test*.
+
+The API container applies database migrations and reference data on every start. You never run SQL by hand.
+
+## 3. Updating to a new version
+
+```sh
+cd /opt/banking-os && git pull
+cd deploy
+docker compose exec backup /scripts/backup-now.sh   # always back up first
+docker compose up -d --build
+docker compose logs --tail=50 api                   # migrations ran, API is live
+```
+
+The site is unavailable for about 30 seconds while the API restarts. Update outside banking hours, and tell the banks in advance.
+
+**Rollback:** check out the previous version and run `docker compose up -d --build`. If a migration changed the data, restore that morning's backup (section 5).
+
+## 4. Backups
+
+The `backup` container saves the full database and all uploaded documents every night at `BACKUP_HOUR` (default 01:00). Each backup is checked once to confirm it can be read, and copies are kept for `BACKUP_KEEP_DAYS` (default 30).
+
+**A backup on the same server isn't enough.** Copy `deploy/backups` somewhere else every day:
+- **AWS:** `aws s3 sync /opt/banking-os/deploy/backups s3://<bucket>/banking-os/`, run by cron after 02:00. Turn on bucket versioning and Object Lock.
+- **Bank's own server:** copy to a second machine or to a NAS in another building. Keep one weekly copy on an encrypted disk off-site.
+
+Check the date in `deploy/backups/.last-success` every day; the monitor in section 6 does this for you.
+
+### Documents in a bucket (STORAGE_DRIVER=s3)
+
+Use this for cloud hosting. A bank's own single server can stay on `local`.
+
+1. **Create a private bucket** in the same region as the server, for example AWS `ap-south-1` (Mumbai). Block all public access. Turn on **versioning**: it is the backup for documents, because the nightly backup only copies the `uploads` volume.
+2. **Create a key that can use only this bucket.** On AWS, give it an IAM policy that allows `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:ListBucket` on this one bucket.
+3. **Set the `S3_*` lines** in `deploy/.env` and `STORAGE_DRIVER=s3`, then run `docker compose up -d api`. The API log should say `Documents backed by S3 bucket "…" — bucket reachable.` If it says `Cannot reach S3`, the key, region, bucket name or endpoint is wrong.
+4. **Move the files already on the server**, if any. This is safe to run more than once, and it never deletes local files unless you add `--delete-local`:
+   ```bash
+   docker compose exec api node dist/database/scripts/move-uploads-to-s3.js --dry-run
+   docker compose exec api node dist/database/scripts/move-uploads-to-s3.js
+   ```
+   The database doesn't change. Until a file has been copied, it is still read from the server's disk. Once the copy says `failed: 0`, you may run it again with `--delete-local`.
+
+Documents are never public, even in a bucket. The browser always fetches them from `/api/v1/documents/…`, which checks who is asking, and the API reads the bucket.
+
+## 5. Restore, and practise it
+
+```sh
+cd /opt/banking-os/deploy
+./scripts/restore.sh backups/db-20270114-0100.dump backups/uploads-20270114-0100.tar.gz
+```
+
+The script:
+1. asks you to type `RESTORE`;
+2. backs up the current state first;
+3. stops the app;
+4. replaces the database and uploads;
+5. starts the app again.
+
+**Practise once a month on the test server** with a copy of the live backup, and write down how long it took. A backup you have never restored is not a backup.
+
+## 6. Watching it
+
+- **Is it up?** Use an uptime monitor (UptimeRobot, Better Stack or similar) on `https://<site>/api/v1/health` that alerts you by SMS.
+- **Logs:** `docker compose logs --since 1h api`. The app also keeps its own error log under **Platform → System logs**.
+- **Disk:** `df -h`. Alert at 80%: backups and uploads grow.
+- **Backups:** alert if `.last-success` is more than 26 hours old.
+
+## 7. A bank's own server (on-premise, offline)
+
+On our side, build one installable file per release:
+
+```sh
+cd deploy && ./scripts/package-offline.sh 1.0.0
+# → banking-os-1.0.0.tar.gz and .sha256
+```
+
+At the bank, after checking the file against its `.sha256`:
+
+```sh
+tar -xzf banking-os-1.0.0.tar.gz && cd banking-os-1.0.0
+docker load -i images.tar.gz
+./scripts/new-env.sh banking.bank.local      # first install only; set APP_VERSION=1.0.0
+docker compose up -d --no-build
+```
+
+- **HTTPS on a closed network:** in the `Caddyfile`, remove the `#` before `tls internal`. Then install Caddy's root certificate on each branch PC once; it's in the `caddy-data` volume at `/data/caddy/pki/authorities/local/root.crt`.
+- **No internet** means no email or SMS. In-app notices still work. Name a staff member to read the billing and loan reminders inside the app.
+- **Updates:** a new package file, installed the same way. Back up first.
+- **Their IT team** owns the server, the power supply and the off-site backup copies. Put this in the contract.
+
+## 8. Before real bank data goes in
+
+Fine for a test site with sample data. Each must be done before going live:
+
+- [x] **Uploaded documents are private.** There is no public `/uploads` route. Every file is read through `/api/v1/documents/…`. That route requires sign-in and checks the record the file belongs to:
+  - KYC scans and loan papers: same bank and branch, with permission to view customers or loans.
+  - Platform staff: only under an approved support-access grant.
+  - Ticket attachments: anyone who may open that ticket.
+  - Chat files: only the two people in the chat.
+- [ ] If documents are in a bucket (`STORAGE_DRIVER=s3`): it is private, versioning is on, and the key works only on this bucket (section 4).
+- [ ] Email has a real provider with SPF, DKIM and DMARC. SMS templates are DLT-approved.
+- [ ] Off-site backup copy is running, and one restore has been practised.
+- [ ] The uptime monitor alerts a person.
+- [ ] The platform owner password has been changed, and each person on our team has their own login (no shared logins).
+- [ ] `.env` is readable only by root (`chmod 600`) and is not in git.
+- [ ] Server OS updates are on (`unattended-upgrades`).

@@ -56,6 +56,49 @@ export enum BankDeploymentStatus {
  * keep whatever gate state (or lack of one) they already had. See
  * BanksService.setBranchBillingMode()'s own comment.
  */
+/**
+ * Whether a manual journal voucher needs a second pair of eyes before it
+ * touches the books.
+ *
+ * Manual vouchers are the one door into the ledger that is not driven by a
+ * member transaction — they can move money between any two heads on one
+ * person's say-so. Cooperative practice is that an officer passes them, which
+ * is why ALWAYS is the default. ABOVE_THRESHOLD lets a society wave through
+ * the small day-to-day ones (a stationery bill) while still holding the
+ * consequential ones for approval. NEVER is there for a society that runs a
+ * single-officer branch and has decided, deliberately, to carry the risk.
+ *
+ * Whatever the mode, nobody approves their own voucher.
+ */
+export enum VoucherApprovalMode {
+  ALWAYS = 'ALWAYS',
+  ABOVE_THRESHOLD = 'ABOVE_THRESHOLD',
+  NEVER = 'NEVER',
+}
+
+/**
+ * Whether this society is willing to send its members' names to Google.
+ *
+ * Staff who read Kannada but type on an English keyboard get an
+ * English-to-Kannada aid on the customer forms. OFFLINE runs it entirely
+ * inside this application — nothing leaves the server, it works in a village
+ * branch with no connectivity, and it is right for the great majority of a
+ * member roll. ONLINE_GOOGLE additionally consults Google's transliteration
+ * service, which is a trained model and so handles unusual names better than
+ * any rule can.
+ *
+ * OFFLINE is the default and must stay the default: turning this on means a
+ * member's name leaves the co-operative's own systems and reaches a third
+ * party as it is typed. That is a data-protection decision belonging to the
+ * society, not to the platform and not to a branch clerk, which is why it sits
+ * here on the bank and is enforced server-side in TransliterationService
+ * rather than trusted to the UI.
+ */
+export enum TransliterationMode {
+  OFFLINE = 'OFFLINE',
+  ONLINE_GOOGLE = 'ONLINE_GOOGLE',
+}
+
 export enum BranchBillingMode {
   BANK_ONLY = 'BANK_ONLY',
   BANK_AND_BRANCH = 'BANK_AND_BRANCH',
@@ -183,6 +226,18 @@ export class BankEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 50, default: 'India' })
   country: string;
 
+  /**
+   * The bank's registered name/address fields, in a script the onboarding
+   * clerk chose to type in (e.g. Kannada or Hindi), keyed by ISO language
+   * code — same jsonb pattern as CustomerEntity.localizedNames. The Latin
+   * columns above stay the record of truth (search, IFSC/GSTIN filings,
+   * regulatory returns); this is purely additive and never replaces them.
+   * Absent (null) whenever the bank was onboarded in one script only, which
+   * is the normal case.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
+
   // --- 4. SAAS CONFIGURATIONS ---
 
   // 🚀 ADDED: Base currency (Crucial for reporting & loan ledgers)
@@ -239,4 +294,22 @@ export class BankEntity extends BaseBankingEntity {
     default: BranchBillingMode.BANK_ONLY,
   })
   branchBillingMode: BranchBillingMode;
+
+  @Column({
+    type: 'enum',
+    enum: VoucherApprovalMode,
+    default: VoucherApprovalMode.ALWAYS,
+  })
+  voucherApprovalMode: VoucherApprovalMode;
+
+  @Column({
+    type: 'enum',
+    enum: TransliterationMode,
+    default: TransliterationMode.OFFLINE,
+  })
+  transliterationMode: TransliterationMode;
+
+  /** Only consulted when voucherApprovalMode is ABOVE_THRESHOLD. */
+  @Column('decimal', { precision: 18, scale: 2, default: 0 })
+  voucherApprovalThreshold: number;
 }

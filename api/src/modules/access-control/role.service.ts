@@ -13,6 +13,10 @@ import {
   CodedBadRequestException,
 } from '../../common/utils/coded-exception.util';
 import { CreateRoleDto } from './dto/create-role.dto';
+import {
+  sanitizeLocalizedNames,
+  ROLE_LOCALIZABLE_NAME_FIELDS,
+} from '../../common/utils/localized-names.util';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RecordLockService } from '../record-locks/record-lock.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
@@ -128,6 +132,7 @@ export class RolesService {
       ...dto,
       role: sanitizedSlug,
       bankId: targetBankId,
+      localizedNames: sanitizeLocalizedNames(dto.localizedNames, ROLE_LOCALIZABLE_NAME_FIELDS),
       // A bankId-null role IS the platform-delivered-template definition —
       // findAll()'s "global template" branches now filter on isSystemRole
       // too, so this can never be left to the caller: a bankId-null,
@@ -327,6 +332,10 @@ export class RolesService {
         role: finalSlug,
         name: dto.name || role.name,
         description: dto.description || role.description,
+        localizedNames:
+          dto.localizedNames === undefined
+            ? role.localizedNames
+            : sanitizeLocalizedNames(dto.localizedNames, ROLE_LOCALIZABLE_NAME_FIELDS),
         bankId: user.bankId,
         isSystemRole: false,
         permissions: mergedPermissions,
@@ -396,6 +405,9 @@ export class RolesService {
     for (const field of trackedFields) beforeSnapshot[field] = (role as any)[field];
 
     Object.assign(role, restDto);
+    if (restDto.localizedNames !== undefined) {
+      role.localizedNames = sanitizeLocalizedNames(restDto.localizedNames, ROLE_LOCALIZABLE_NAME_FIELDS);
+    }
     if (incomingPermissions) {
       role.permissions = this.mergePermissions(
         role.permissions,

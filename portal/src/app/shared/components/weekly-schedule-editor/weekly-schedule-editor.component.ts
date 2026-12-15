@@ -1,6 +1,7 @@
 import { Component, forwardRef, ChangeDetectorRef, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NG_VALUE_ACCESSOR, ControlValueAccessor } from '@angular/forms';
+import { TranslateModule } from '@ngx-translate/core';
 
 export interface DaySchedule {
   isOpen: boolean;
@@ -27,7 +28,7 @@ const DEFAULT_SCHEDULE: WeeklySchedule = {
 @Component({
   selector: 'app-weekly-schedule-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [{
     provide: NG_VALUE_ACCESSOR,

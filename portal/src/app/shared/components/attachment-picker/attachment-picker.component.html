@@ -1,24 +1,41 @@
     <div>
-      <div class="relative rounded-xl border-2 border-dashed transition-colors px-4 py-5 text-center cursor-pointer"
-           [class.border-primary-400]="isDragOver"
+      <!-- A filled icon tile, a real heading, and the constraints demoted to
+           a quiet third line. The dashed border alone was never what made
+           this look dated — it was that nothing on it led the eye. -->
+      <div class="relative rounded-2xl border-2 border-dashed transition-all duration-200
+                  px-6 py-8 text-center cursor-pointer group"
+           [class.border-primary-500]="isDragOver"
            [class.bg-primary-50]="isDragOver"
-           [class.dark:bg-primary-900/10]="isDragOver"
-           [class.border-slate-200]="!isDragOver"
+           [class.dark:bg-primary-900/20]="isDragOver"
+           [class.border-ink-300]="!isDragOver"
            [class.dark:border-slate-700]="!isDragOver"
+           [class.bg-ink-100]="!isDragOver"
+           [class.dark:bg-slate-800]="!isDragOver"
+           [class.hover:border-primary-400]="!isDragOver"
            (dragover)="$event.preventDefault(); isDragOver = true"
            (dragleave)="isDragOver = false"
            (drop)="onDrop($event)"
            (click)="fileInput.click()">
         <input #fileInput type="file" [accept]="acceptAttr" multiple
                class="hidden" (change)="onFilesSelected($event)" />
-        <i class="pi pi-cloud-upload text-xl text-slate-400"></i>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-          {{ placeholder }} <span class="text-primary-600 font-semibold">browse</span>
+
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-primary-600 shadow-brand-sm
+                    flex items-center justify-center transition-transform duration-200
+                    group-hover:scale-105"
+             [class.scale-110]="isDragOver">
+          <i class="pi pi-upload text-white text-lg"></i>
+        </div>
+
+        <p class="font-display text-base font-bold text-ink-900 dark:text-white
+                  tracking-[-0.01em] mt-4">
+          {{ placeholder }}
         </p>
+
         <!-- Size comes from the platform's MAX_UPLOAD_SIZE_MB, not a literal —
              the hint and the enforced cap can never disagree. -->
-        <p class="text-[10px] text-slate-400 mt-0.5">
-          {{ 'ATTACHMENTS.TYPE_SIZE_HINT' | translate: { types: typeHint, max: maxSizeLabel } }}
+        <p class="text-xs text-ink-500 dark:text-slate-400 mt-1.5">
+          {{ 'ATTACHMENTS.DROP_HINT' | translate }}
+          &middot; {{ 'ATTACHMENTS.TYPE_SIZE_HINT' | translate: { types: typeHint, max: maxSizeLabel } }}
         </p>
       </div>
 
@@ -62,9 +79,9 @@
 
       <div *ngIf="attachments.length > 0" class="flex flex-wrap gap-2 mt-3">
         <div *ngFor="let a of attachments" class="relative group">
-          <a [href]="resolveUrl(a.url)" target="_blank" rel="noopener"
+          <a [appDocOpen]="a"
              class="flex items-center gap-2 pl-2 pr-8 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs max-w-[180px]">
-            <img *ngIf="a.mimeType.startsWith('image/')" [src]="resolveUrl(a.url)" class="w-6 h-6 rounded object-cover shrink-0" />
+            <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-6 h-6 rounded object-cover shrink-0" />
             <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400 shrink-0"></i>
             <span class="truncate text-slate-700 dark:text-slate-300">{{ a.filename }}</span>
           </a>

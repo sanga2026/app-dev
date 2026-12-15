@@ -30,8 +30,9 @@ import { AuthService } from '../../../../auth/auth.service';
 import { RealtimeService } from '../../../../../core/services/realtime.service';
 import { BackButtonComponent } from '../../../../../shared/components/ui/back-button/back-button.component';
 import { AttachmentPickerComponent } from '../../../../../shared/components/attachment-picker/attachment-picker.component';
-import { UploadedAttachment, resolveAttachmentUrl } from '../../../../../shared/models/attachment.model';
+import { UploadedAttachment } from '../../../../../shared/models/attachment.model';
 import { DigitsOnlyDirective } from '../../../../../shared/directives/digits-only.directive';
+import { CUSTOMER_FIELD_LABEL_KEYS } from '../../../../../shared/utils/customer-field-labels.util';
 import { getFieldErrorMessage } from '../../../../../shared/utils/validation.util';
 import { RecordLockService } from '../../../../../shared/services/record-lock.service';
 import { CopyButtonComponent } from '../../../../../shared/components/ui/copy-button/copy-button.component';
@@ -41,17 +42,27 @@ import { CustomFieldDefinition } from '../../../../../shared/models/custom-field
 import { AuditTrailComponent } from '../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { ButtonComponent } from '../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../shared/components/ui/modal-shell/modal-shell.component';
+import { LocalizedNamePipe } from '../../../../../shared/pipes/localized-name.pipe';
+import { LocalizedTextPipe } from '../../../../../shared/pipes/localized-text.pipe';
 import { ChangeHistoryModalComponent } from '../../../../../shared/components/modals/change-history-modal/change-history-modal.component';
+import { TranslitPreviewComponent } from '../../../../../shared/components/ui/translit-preview/translit-preview.component';
+import { TransliterationService } from '../../../../../core/services/transliteration.service';
+import {
+  collectLocalizedNames,
+} from '../../../../../shared/utils/transliterable-form.util';
+
+import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../../../../shared/directives/secure-doc.directive';
 
 @Component({
   selector: 'app-customer-detail',
   standalone: true,
-  imports: [
+  imports: [SecureDocOpenDirective, SecureDocSrcDirective, 
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
     DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
     ButtonComponent, ModalShellComponent, ChangeHistoryModalComponent,
+    TranslitPreviewComponent, LocalizedNamePipe, LocalizedTextPipe,
   ],
   templateUrl: './customer-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Default,
@@ -68,6 +79,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   private masterSvc = inject(MasterDataService);
   private authService = inject(AuthService);
   private realtimeService = inject(RealtimeService);
+  public  translit = inject(TransliterationService);
   private recordLockService = inject(RecordLockService);
   private referenceListSvc = inject(ReferenceListService);
   private customFieldsSvc = inject(CustomFieldsService);
@@ -128,7 +140,19 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   ];
 
   // ── Static dropdowns ──────────────────────────────────────────────────────
-  public titles          = DROPDOWN_OPTIONS.TITLES;
+  /**
+   * Title options with their labels resolved for the current language.
+   *
+   * A getter, not a field: translate.instant() in a field initializer runs
+   * before the language files have loaded and freezes the English strings in
+   * place for the life of the component.
+   */
+  public get titles(): SearchSelectOption[] {
+    return DROPDOWN_OPTIONS.TITLES.map((t) => ({
+      value: t.value,
+      label: this.translate.instant(t.label),
+    }));
+  }
   public countryCodes    = DROPDOWN_OPTIONS.COUNTRY_CODES;
   // Bound to the Date of Birth input's [max] — see the onboarding modal's
   // identical field for why.
@@ -362,6 +386,8 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
 
   private enterEditMode() {
     this.isEditing = true;
+    // Names typed here follow this branch's data entry setting.
+    this.translit.useBranch(this.branchId);
 
     // Extract phone code
     let phone = this.customer.phoneNumber || '';
@@ -497,6 +523,26 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
 
   // ── Save ──────────────────────────────────────────────────────────────────
 
+  // ── Typing a member's name on an English keyboard ─────────────────────────
+  //
+  // The same switch, previews and commit-on-save as the onboarding modal, so a
+  // name that was captured in Kannada is also CORRECTED in Kannada. Without it
+  // this page would be the one place a Kannada book quietly filled up with
+  // English, since correcting a record is exactly when a clerk retypes a name.
+
+  /** The preview panel re-reads the form, so a flip needs a render. */
+  /**
+   * A stored title code ('Mr.') shown in the reader's language.
+   *
+   * The code is what the record holds and what every integration expects; only
+   * what appears on screen changes with the language.
+   */
+  public titleLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    const opt = DROPDOWN_OPTIONS.TITLES.find((t) => t.value === code);
+    return opt ? this.translate.instant(opt.label) + ' ' : code + ' ';
+  }
+
   public saveDetails() {
     if (this.editForm.invalid) { this.editForm.markAllAsTouched(); this.cdr.detectChanges(); scrollToFirstInvalidField(document.body); return; }
     this.isSaving = true;
@@ -508,6 +554,10 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     const selectedVillage = this.villages.find(v => v.id === val.villageId);
 
     const payload = {
+      // The script form is saved ALONGSIDE the Latin, never instead of it —
+      // see CustomerEntity.localizedNames. Sent as null rather than omitted so
+      // clearing a name in one script actually clears it.
+      localizedNames:   collectLocalizedNames(this.translit, this.editForm),
       title:            val.title,
       firstName:        val.firstName.trim(),
       middleName:       val.middleName?.trim() || null,
@@ -559,7 +609,6 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   // ── KYC documents — saved immediately on change, independent of the main
   // edit form, so a KYC approver reviewing this page can add/remove proof
   // documents without needing to enter full edit mode. ──────────────────────
-  public readonly resolveAttachmentUrl = resolveAttachmentUrl;
   public isSavingDocuments = false;
 
   public onDocumentsChange(documents: UploadedAttachment[]) {
@@ -690,14 +739,25 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     return !!(ctrl?.invalid && (ctrl.dirty || ctrl.touched));
   }
 
-  public errorMsg(field: string, label: string): string {
+  /**
+   * The validation message for a field, entirely in the user's language.
+   *
+   * The label is looked up rather than passed in: templates used to hand this
+   * an English string, which produced "Title ಅಗತ್ಯವಿದೆ." on a Kannada form.
+   */
+  public errorMsg(field: string, label?: string): string {
     const ctrl = this.editForm.get(field);
     if (!ctrl?.errors) return '';
     if (ctrl.errors['pattern'] && !ctrl.errors['required']) {
-      if (field === 'phoneNumber') return 'Enter a valid 10-digit mobile number.';
-      if (field === 'email')       return 'Enter a valid email address.';
+      if (field === 'phoneNumber' || field === 'alternatePhoneNumber') {
+        return this.translate.instant('VALIDATION.PHONE_10_DIGIT');
+      }
+      if (field === 'email') return this.translate.instant('VALIDATION.INVALID_EMAIL');
+      if (field.includes('Name')) return this.translate.instant('VALIDATION.NAME_LETTERS_ONLY');
     }
-    return getFieldErrorMessage(ctrl, label, this.translate);
+    const key = CUSTOMER_FIELD_LABEL_KEYS[field];
+    const resolved = key ? this.translate.instant(key) : (label ?? field);
+    return getFieldErrorMessage(ctrl, resolved, this.translate);
   }
 
   public getKycBadge(status: string): string {

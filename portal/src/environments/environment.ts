@@ -1,4 +1,7 @@
 export const environment = {
   production: true,
-  apiUrl: 'https://api.banking-os.com/api/v1' // Your future live server
+  // Same-site path: Caddy serves the portal and forwards /api and
+  // /socket.io to the API on the same address, so one build works on any
+  // domain (test site, live site, a bank's own server) and no CORS is needed.
+  apiUrl: '/api/v1',
 };

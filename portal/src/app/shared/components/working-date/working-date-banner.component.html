@@ -1,0 +1,17 @@
+<div *ngIf="wd.workingDate() as d" data-testid="working-date-banner"
+     class="shrink-0 z-10 mx-4 mt-2 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700/70 px-4 py-2.5">
+  <div class="max-w-[1600px] mx-auto flex items-start sm:items-center gap-3 flex-col sm:flex-row">
+    <div class="flex items-start gap-2.5 flex-1 min-w-0">
+      <i class="pi pi-history text-amber-600 dark:text-amber-400 mt-0.5"></i>
+      <p class="text-xs sm:text-[13px] text-amber-900 dark:text-amber-200 leading-snug">
+        <span class="font-bold">{{ 'WORKING_DATE.BANNER_TITLE' | translate:{ date: display(d) } }}</span>
+        <span class="block sm:inline sm:ml-1">{{ 'WORKING_DATE.BANNER_BODY' | translate }}</span>
+      </p>
+    </div>
+    <button *ngIf="wd.canSwitch()" type="button" (click)="backToToday()" [disabled]="busy"
+            data-testid="working-date-banner-today"
+            class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-60">
+      {{ 'WORKING_DATE.BACK_TO_TODAY' | translate }}
+    </button>
+  </div>
+</div>

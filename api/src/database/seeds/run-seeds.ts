@@ -32,6 +32,8 @@ import { seedSystemMessagesBatch20 } from './30-system-messages-batch20.seed';
 import { seedSystemMessagesBatch21 } from './31-system-messages-batch21.seed';
 import { seedSystemMessagesBatch22 } from './32-system-messages-batch22.seed';
 import { seedSystemMessagesBatch23 } from './33-system-messages-batch23.seed';
+import { seedSystemMessagesBatch24 } from './35-system-messages-batch24.seed';
+import { seedGlCatalogue } from './34-gl-catalogue.seed';
 
 async function runSeeds() {
   console.log('🌱 Initializing database connection...');
@@ -132,6 +134,14 @@ async function runSeeds() {
     await seedSystemMessagesBatch21();
     await seedSystemMessagesBatch22();
     await seedSystemMessagesBatch23();
+
+    console.log('▶  Running: System Messages (batch 24)');
+    await seedSystemMessagesBatch24();
+
+    // Last, because it links the banks' existing chart rows back to the
+    // catalogue and wants every other reference table already in place.
+    console.log('▶  Running: GL Catalogue');
+    await seedGlCatalogue();
 
     console.log('\n🎉 All seeds completed successfully!');
   } catch (error) {

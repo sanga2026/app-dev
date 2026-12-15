@@ -130,6 +130,20 @@ export class CreateAccountDto {
   @IsUUID('4', { message: 'Product ID must be a valid UUID v4.' })
   productId?: string;
 
+  /**
+   * PIGMY only — the agent who calls on this depositor.
+   *
+   * Whitelisted on the UPDATE DTO as well as create, and deliberately: agents
+   * leave, retire and swap rounds, so reassigning one is ordinary branch
+   * housekeeping rather than a reason to close the account. It also has to be
+   * here because the account form submits the same shape for both, and
+   * forbidNonWhitelisted would reject an edit that carried a field the update
+   * DTO had never heard of.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'Agent must be a valid user.' })
+  agentUserId?: string | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(3)
@@ -226,6 +240,20 @@ export class CreateAccountDto {
 }
 
 export class UpdateAccountDto {
+
+  /**
+   * PIGMY only — the agent who calls on this depositor.
+   *
+   * Whitelisted on the UPDATE DTO as well as create, and deliberately: agents
+   * leave, retire and swap rounds, so reassigning one is ordinary branch
+   * housekeeping rather than a reason to close the account. It also has to be
+   * here because the account form submits the same shape for both, and
+   * forbidNonWhitelisted would reject an edit that carried a field the update
+   * DTO had never heard of.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'Agent must be a valid user.' })
+  agentUserId?: string | null;
   @IsOptional()
   @IsString()
   @MaxLength(30)

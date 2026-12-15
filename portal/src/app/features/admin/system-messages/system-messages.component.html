@@ -1,4 +1,4 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
 
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
@@ -111,19 +111,10 @@
 <!-- Create Message Modal — minimal: code + category + the default language's
      text + an optional internal note. Every other language's text is added
      afterward from the Manage modal (same reasoning as Reference Data). -->
-<app-modal-shell [visible]="showCreateDialog" (visibleChange)="showCreateDialog = $event" size="sm" contentClass="!p-0">
+<app-modal-shell [visible]="showCreateDialog" (visibleChange)="showCreateDialog = $event" size="sm" contentClass="!p-0" [showFooter]="true">
   <div *ngIf="showCreateDialog && createForm"
        class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
 
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-          <i class="pi pi-plus text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <h3 class="modal-title">{{ 'SYSTEM_MESSAGES.DIALOG_CREATE_TITLE' | translate }}</h3>
-      </div>
-      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="showCreateDialog = false"></app-button>
-    </div>
 
     <form [formGroup]="createForm" (ngSubmit)="saveCreate()" class="p-6 space-y-4">
       <div class="form-group !mb-0">
@@ -153,22 +144,28 @@
         <textarea formControlName="description" rows="2"></textarea>
       </div>
 
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 -mx-6 px-6 pb-1 mt-2">
-        <app-button type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showCreateDialog = false"></app-button>
-        <app-button type="submit" [label]="(saving() ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check" variant="primary"
-                    [loading]="saving()" [disabled]="saving() || createForm.invalid"></app-button>
-      </div>
     </form>
   </div>
+
+  <ng-container modal-footer>
+        <app-button customClass="w-full sm:w-auto" type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showCreateDialog = false" (onClick)="saveCreate()"></app-button>
+        <app-button customClass="w-full sm:w-auto" type="button" [label]="(saving() ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check" variant="primary"
+                    [loading]="saving()" [disabled]="saving() || createForm.invalid"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Manage Message Modal — opened by clicking a row: category/description,
      plus a real list of this message's language texts (add/edit/remove one
      at a time), same pattern as Reference Data's identical modal. -->
-<app-modal-shell [visible]="showManageDialog" (visibleChange)="showManageDialog = $event" (dismissed)="closeManageDialog()" size="lg" contentClass="!p-0">
-  <div *ngIf="showManageDialog && managingMessage as m"
-       class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden flex flex-col"
-       style="max-height:80vh">
+<app-modal-shell [visible]="showManageDialog" (visibleChange)="closeManageDialog()" size="lg"
+                 headerIcon="pi-comments"
+                 [headerTitle]="managingMessage?.code || ''"
+                 [headerSubtitle]="'SYSTEM_MESSAGES.MANAGE_SUBTITLE' | translate"
+                 [showFooter]="true">
+  <!-- ng-container, not a div: it carries the `as m` alias the body reads
+       throughout while contributing no element, so it cannot become a second
+       scrolling or padding context the way the wrapper it replaces did. -->
+  <ng-container *ngIf="showManageDialog && managingMessage as m">
 
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
       <div class="flex items-center gap-3 min-w-0">
@@ -186,7 +183,7 @@
       <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" customClass="shrink-0" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeManageDialog()"></app-button>
     </div>
 
-    <div class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-5">
+    <div class="space-y-5">
 
       <!-- Category + internal note -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
@@ -266,10 +263,11 @@
       </div>
     </div>
 
-    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
-      <app-button [label]="'COMMON.CLOSE' | translate" variant="secondary" (onClick)="closeManageDialog()"></app-button>
-    </div>
-  </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button customClass="w-full sm:w-auto" [label]="'COMMON.CLOSE' | translate" variant="secondary" (onClick)="closeManageDialog()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Remove-one-language confirmation -->

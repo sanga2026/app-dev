@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving" [showFooter]="true" [headerTitle]="'SCHEDULE_JOB_MODAL.TITLE' | translate" [headerSubtitle]="jobTitle">
   <!-- Pinned between the fixed header and the scrollable body — see
        modal-shell's own comment on why this can't live in the default
        (scrollable) content slot below. -->
@@ -12,15 +12,7 @@
 
   <ng-container *ngIf="visible">
 
-    <div class="flex items-center gap-3 mb-1">
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-br {{ jobIconGradient }} flex items-center justify-center text-white shrink-0">
-        <i class="pi {{ jobIcon }} text-sm"></i>
-      </div>
-      <div>
-        <h3 class="modal-title">{{ 'SCHEDULE_JOB_MODAL.TITLE' | translate }}</h3>
-        <p class="text-xs text-slate-400">{{ jobTitle }}</p>
-      </div>
-    </div>
+    
 
     <p class="text-sm text-slate-500 dark:text-slate-400 mt-3 mb-4">
       {{ 'SCHEDULE_JOB_MODAL.SUBTITLE' | translate }}
@@ -121,12 +113,14 @@
       </ng-container>
     </div>
 
-    <div class="flex gap-3 mt-6">
-      <app-button [label]="'SCHEDULE_JOB_MODAL.BUTTONS.CANCEL' | translate" variant="secondary" [fullWidth]="true"
-                  [disabled]="saving" (onClick)="close()"></app-button>
-      <app-button [label]="(saving ? 'SCHEDULE_JOB_MODAL.BUTTONS.SCHEDULING' : 'SCHEDULE_JOB_MODAL.BUTTONS.CONFIRM') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="saving" [disabled]="saving || loadingCurrent" (onClick)="confirm()"></app-button>
-    </div>
+    
 
   </ng-container>
+
+  <div modal-footer *ngIf="jobKey === 'deposit-renewal'" class="flex gap-3 mt-6">
+      <app-button [label]="'SCHEDULE_JOB_MODAL.BUTTONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto"
+                  [disabled]="saving" (onClick)="close()"></app-button>
+      <app-button [label]="(saving ? 'SCHEDULE_JOB_MODAL.BUTTONS.SCHEDULING' : 'SCHEDULE_JOB_MODAL.BUTTONS.CONFIRM') | translate"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="saving" [disabled]="saving || loadingCurrent" (onClick)="confirm()"></app-button>
+    </div>
 </app-modal-shell>

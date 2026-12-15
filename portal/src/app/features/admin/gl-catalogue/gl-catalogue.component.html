@@ -1,0 +1,410 @@
+<div class="max-w-[1400px] mx-auto stagger space-y-5 h-full flex flex-col min-h-0">
+
+  <!-- Page header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div>
+      <h1 class="page-title">{{ 'GL_CATALOGUE.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-0.5 max-w-2xl">{{ 'GL_CATALOGUE.SUBTITLE' | translate }}</p>
+    </div>
+    <ng-container *appHasPermission="['gl-catalogue', 'create']">
+      <app-button [label]="(activeTab === 'heads' ? 'GL_CATALOGUE.ADD_HEAD' : 'GL_CATALOGUE.ADD_GROUP') | translate"
+                  icon="pi-plus" customClass="shrink-0"
+                  (onClick)="activeTab === 'heads' ? openNewHead() : openNewGroup()"></app-button>
+    </ng-container>
+  </div>
+
+  <!-- The rule that makes the whole arrangement work, stated where it is used -->
+  <div class="card px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in-up">
+    <p class="text-sm text-slate-600 dark:text-slate-300">
+      <i class="pi pi-info-circle text-primary-500 mr-1.5"></i>
+      {{ 'GL_CATALOGUE.BAND_EXPLAINER' | translate: { max: reservedMax(), next: reservedMax() + 1 } }}
+    </p>
+    <ng-container *appHasPermission="['gl-catalogue', 'update']">
+      <app-button [label]="'GL_CATALOGUE.CHANGE_BAND' | translate" icon="pi-sliders-h"
+                  variant="secondary" size="sm" customClass="shrink-0" (onClick)="openBandEditor()"></app-button>
+    </ng-container>
+  </div>
+
+  <!-- Tabs -->
+  <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit flex-wrap animate-fade-in-up">
+    <button type="button" (click)="activeTab = 'heads'"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="activeTab === 'heads'" [class.dark:bg-slate-700]="activeTab === 'heads'"
+            [class.shadow-sm]="activeTab === 'heads'" [class.text-slate-900]="activeTab === 'heads'"
+            [class.dark:text-white]="activeTab === 'heads'" [class.text-slate-500]="activeTab !== 'heads'">
+      {{ 'GL_CATALOGUE.TAB_HEADS' | translate }}
+    </button>
+    <button type="button" (click)="activeTab = 'groups'"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="activeTab === 'groups'" [class.dark:bg-slate-700]="activeTab === 'groups'"
+            [class.shadow-sm]="activeTab === 'groups'" [class.text-slate-900]="activeTab === 'groups'"
+            [class.dark:text-white]="activeTab === 'groups'" [class.text-slate-500]="activeTab !== 'groups'">
+      {{ 'GL_CATALOGUE.TAB_GROUPS' | translate }}
+    </button>
+  </div>
+
+  <!-- Filters -->
+  <div class="flex flex-wrap items-center gap-3 animate-fade-in-up">
+    <div class="w-48">
+      <app-search-select [(ngModel)]="filterType" [options]="typeFilterOptions"
+                         [placeholder]="'GL_CATALOGUE.ALL_TYPES' | translate"></app-search-select>
+    </div>
+    <!-- Kind is the attribute that changes what a head DOES — a control head
+         reconciles against member accounts, a standard head does not — so it
+         is worth filtering on, and only applies to the Heads tab. -->
+    <div class="w-48" *ngIf="activeTab === 'heads'">
+      <app-search-select [(ngModel)]="filterKind" [options]="kindFilterOptions"
+                         [placeholder]="'GL_CATALOGUE.ALL_KINDS' | translate"></app-search-select>
+    </div>
+    <label class="flex items-center gap-2 text-sm text-slate-500 cursor-pointer shrink-0">
+      <input type="checkbox" [(ngModel)]="showInactive"
+             class="rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
+      {{ 'GL_CATALOGUE.SHOW_RETIRED' | translate }}
+    </label>
+    <app-button *ngIf="hasFilters" [label]="'COMMON.ACTIONS.CLEAR_FILTERS' | translate"
+                icon="pi-filter-slash" variant="ghost" size="sm" customClass="shrink-0"
+                (onClick)="clearFilters()"></app-button>
+    <div class="flex-1"></div>
+    <div class="relative w-full sm:w-72">
+      <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+      <input type="text" [(ngModel)]="search"
+             [placeholder]="'GL_CATALOGUE.SEARCH_PLACEHOLDER' | translate"
+             style="padding-left: 2.5rem !important"
+             class="form-input w-full" />
+    </div>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading()" [lines]="8" class="animate-fade-in-up"></app-loading-skeleton>
+
+  <!-- ── Heads ───────────────────────────────────────────────────────── -->
+  <div *ngIf="!loading() && activeTab === 'heads'" class="card overflow-hidden animate-fade-in-up flex flex-col flex-1 min-h-0">
+    <div class="shrink-0 flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="filteredHeads().length" [total]="heads().length"
+                        (refresh)="load()" [refreshing]="loading()"></app-record-count>
+    </div>
+    <div class="flex-1 min-h-0 overflow-auto">
+      <table class="w-full data-table">
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
+          <tr>
+            <th class="w-16 text-center">{{ 'GL_CATALOGUE.COL_CODE' | translate }}</th>
+            <th class="w-[32%]">{{ 'GL_CATALOGUE.COL_NAME' | translate }}</th>
+            <th class="w-[22%]">{{ 'GL_CATALOGUE.COL_GROUP' | translate }}</th>
+            <th class="w-[14%]">{{ 'GL_CATALOGUE.COL_KIND' | translate }}</th>
+            <th class="w-20 text-center">{{ 'GL_CATALOGUE.COL_ADOPTED' | translate }}</th>
+            <th class="w-28">{{ 'GL_CATALOGUE.COL_STATUS' | translate }}</th>
+            <th class="w-24 text-right">{{ 'GL_CATALOGUE.COL_ACTIONS' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="filteredHeads().length === 0">
+            <td colspan="7" class="py-16 text-center">
+              <i class="pi pi-sitemap text-3xl text-slate-300 block mb-3"></i>
+              <p class="font-semibold text-slate-500">{{ 'GL_CATALOGUE.EMPTY_HEADS' | translate }}</p>
+            </td>
+          </tr>
+          <ng-container *ngFor="let h of filteredHeads(); let i = index">
+          <tr *ngIf="bandStart(filteredHeads(), i) as band" class="bg-slate-50/80 dark:bg-slate-800/40">
+            <td colspan="7" class="!py-2">
+              <div class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+                <span>{{ band.label }}</span>
+                <span class="font-mono font-semibold text-slate-400 dark:text-slate-500 tabular-nums">{{ band.from }}–{{ band.to }}</span>
+                <span class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">
+                  {{ 'GL_CATALOGUE.BAND_ROOM_NOTE' | translate }}
+                </span>
+              </div>
+            </td>
+          </tr>
+          <tr (click)="editHead(h)"
+              class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
+            <td class="text-center">
+              <span class="font-mono font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs tabular-nums">{{ h.code }}</span>
+            </td>
+            <td>
+              <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ nameOf(h) }}</span>
+              <i *ngIf="h.isProtected" class="pi pi-lock text-slate-400 text-[10px] ml-1.5 cursor-help"
+                 [title]="'GL_CATALOGUE.PROTECTED_HINT' | translate"></i>
+              <!-- Which languages this head is still missing. Shown because a
+                   head shipped untranslated reads as English to half the staff. -->
+              <!-- "NO HI" told a reader nothing. It is a missing translation,
+                   so it says that, with the languages in the tooltip. -->
+              <span *ngIf="missingLanguages(h).length"
+                    class="ml-2 inline-flex items-center gap-1 text-[10px] font-semibold
+                           text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20
+                           px-1.5 py-0.5 rounded cursor-help align-middle"
+                    [title]="'GL_CATALOGUE.MISSING_LANGUAGES_HINT' | translate: { codes: missingLanguages(h).join(', ') }">
+                <i class="pi pi-language text-[9px]"></i>
+                {{ 'GL_CATALOGUE.MISSING_LANGUAGES' | translate: { count: missingLanguages(h).length } }}
+              </span>
+              <span *ngIf="h.systemKey" class="block text-[10px] font-mono text-slate-400 mt-0.5">{{ h.systemKey }}</span>
+            </td>
+            <td class="text-sm text-slate-500 dark:text-slate-400">{{ groupLabel(h.groupType, h.groupCode) }}</td>
+            <td>
+              <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500">{{ 'GL_CATALOGUE.KIND.' + h.kind | translate }}</span>
+              <span *ngIf="h.controlAccountType" class="block text-[10px] font-mono text-slate-400">{{ h.controlAccountType }}</span>
+            </td>
+
+            <!-- How many societies carry this head. tabular-nums so a column
+                 of figures lines up rather than wandering. -->
+            <td class="text-center">
+              <span class="text-sm font-semibold tabular-nums"
+                    [class.text-slate-300]="!h.adoptedByBanks"
+                    [title]="(h.adoptedByBanks ? 'GL_CATALOGUE.ADOPTED_HINT' : 'GL_CATALOGUE.NOT_ADOPTED_HINT') | translate: { count: h.adoptedByBanks || 0 }">
+                {{ h.adoptedByBanks || 0 }}
+              </span>
+            </td>
+
+            <td (click)="$event.stopPropagation()">
+              <div class="flex items-center gap-2">
+                <ng-container *appHasPermission="['gl-catalogue', 'update']">
+                  <button type="button" (click)="toggleHead(h)" [disabled]="isHeadToggleLocked(h)"
+                          [title]="headToggleHint(h) | translate"
+                          class="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none enabled:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          [class.bg-green-500]="h.isActive" [class.dark:bg-green-600]="h.isActive"
+                          [class.bg-slate-300]="!h.isActive" [class.dark:bg-slate-700]="!h.isActive">
+                    <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow flex items-center justify-center transition-transform duration-200"
+                          [class.translate-x-4]="h.isActive" [class.translate-x-0]="!h.isActive">
+                      <i *ngIf="h.isUpdating" class="pi pi-spin pi-spinner text-[8px] text-primary-600"></i>
+                      <!-- Says WHY it will not move, on the control itself: a
+                           disabled button does not reliably surface a title. -->
+                      <i *ngIf="!h.isUpdating && isHeadToggleLocked(h)"
+                         class="pi pi-lock text-[7px] text-slate-400"></i>
+                    </span>
+                  </button>
+                </ng-container>
+                <span class="text-[10px] font-bold uppercase tracking-widest"
+                      [class.text-green-600]="h.isActive" [class.dark:text-green-400]="h.isActive"
+                      [class.text-slate-400]="!h.isActive">
+                  {{ (h.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+                </span>
+              </div>
+            </td>
+
+            <!-- Actions, named rather than implied. Editing used to be a
+                 click on the row with nothing to announce it, which made the
+                 whole screen read as view-only. -->
+            <td class="text-right" (click)="$event.stopPropagation()">
+              <div class="flex items-center justify-end gap-1">
+                <ng-container *appHasPermission="['gl-catalogue', 'update']">
+                  <app-button icon="pi-pencil" [iconOnly]="true" variant="ghost" size="sm" label=""
+                              customClass="shrink-0"
+                              [ariaLabel]="'COMMON.EDIT' | translate"
+                              [title]="'GL_CATALOGUE.EDIT_HINT' | translate"
+                              (onClick)="editHead(h)"></app-button>
+                </ng-container>
+                <ng-container *appHasPermission="['gl-catalogue', 'delete']">
+                  <!-- Disabled for a reason the reader can find out by hovering,
+                       rather than a grey icon that looks broken. -->
+                  <app-button icon="pi-trash" [iconOnly]="true" variant="ghost" size="sm" label=""
+                              customClass="shrink-0 hover:!text-red-500"
+                              [disabled]="(h.adoptedByBanks || 0) > 0 || h.isProtected"
+                              [ariaLabel]="'COMMON.DELETE' | translate"
+                              [title]="(h.isProtected ? 'GL_CATALOGUE.PROTECTED_HINT'
+                                        : (h.adoptedByBanks ? 'GL_CATALOGUE.DELETE_BLOCKED_HINT'
+                                        : 'GL_CATALOGUE.DELETE_HINT')) | translate: { count: h.adoptedByBanks || 0 }"
+                              (onClick)="confirmDeleteHead(h)"></app-button>
+                </ng-container>
+              </div>
+            </td>
+          </tr>
+          </ng-container>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── Groups ──────────────────────────────────────────────────────── -->
+  <div *ngIf="!loading() && activeTab === 'groups'" class="card overflow-hidden animate-fade-in-up flex flex-col flex-1 min-h-0">
+    <div class="shrink-0 flex items-center justify-end px-5 py-2 border-b border-slate-100 dark:border-slate-800">
+      <app-record-count [loaded]="filteredGroups().length" [total]="groups().length"
+                        (refresh)="load()" [refreshing]="loading()"></app-record-count>
+    </div>
+    <div class="flex-1 min-h-0 overflow-auto">
+      <table class="w-full data-table">
+        <thead class="sticky top-0 z-[5] bg-white dark:bg-slate-900">
+          <tr>
+            <th class="w-16 text-center">{{ 'GL_CATALOGUE.COL_CODE' | translate }}</th>
+            <th class="w-[40%]">{{ 'GL_CATALOGUE.COL_NAME' | translate }}</th>
+            <th class="w-[20%]">{{ 'GL_CATALOGUE.COL_TYPE' | translate }}</th>
+            <th class="w-20 text-center">{{ 'GL_CATALOGUE.COL_ORDER' | translate }}</th>
+            <th class="w-28">{{ 'GL_CATALOGUE.COL_STATUS' | translate }}</th>
+            <th class="w-24 text-right">{{ 'GL_CATALOGUE.COL_ACTIONS' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="filteredGroups().length === 0">
+            <td colspan="6" class="py-16 text-center">
+              <i class="pi pi-folder text-3xl text-slate-300 block mb-3"></i>
+              <p class="font-semibold text-slate-500">{{ 'GL_CATALOGUE.EMPTY_GROUPS' | translate }}</p>
+            </td>
+          </tr>
+          <tr *ngFor="let g of filteredGroups()" (click)="editGroup(g)"
+              class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer">
+            <td class="text-center">
+              <span class="font-mono font-bold text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 rounded text-xs tabular-nums">{{ g.code }}</span>
+            </td>
+            <td>
+              <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ nameOf(g) }}</span>
+              <i *ngIf="g.isProtected" class="pi pi-lock text-slate-400 text-[10px] ml-1.5"></i>
+              <span *ngIf="missingLanguages(g).length"
+                    class="ml-2 inline-flex items-center gap-1 text-[10px] font-semibold
+                           text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20
+                           px-1.5 py-0.5 rounded cursor-help align-middle"
+                    [title]="'GL_CATALOGUE.MISSING_LANGUAGES_HINT' | translate: { codes: missingLanguages(g).join(', ') }">
+                <i class="pi pi-language text-[9px]"></i>
+                {{ 'GL_CATALOGUE.MISSING_LANGUAGES' | translate: { count: missingLanguages(g).length } }}
+              </span>
+            </td>
+            <td class="text-sm text-slate-500">{{ 'GL_CATALOGUE.TYPE.' + g.type | translate }}</td>
+            <td class="text-center font-mono text-xs text-slate-400 tabular-nums">{{ g.displayOrder }}</td>
+            <td (click)="$event.stopPropagation()">
+              <div class="flex items-center gap-2.5">
+                <ng-container *appHasPermission="['gl-catalogue', 'update']">
+                  <button type="button" (click)="toggleGroup(g)" [disabled]="isGroupToggleLocked(g)"
+                          [title]="isGroupToggleLocked(g) ? ('GL_CATALOGUE.PROTECTED_HINT' | translate) : ''"
+                          class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+                          [class.bg-green-500]="g.isActive" [class.dark:bg-green-600]="g.isActive"
+                          [class.bg-slate-300]="!g.isActive" [class.dark:bg-slate-700]="!g.isActive">
+                    <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200"
+                          [class.translate-x-4]="g.isActive" [class.translate-x-0]="!g.isActive"></span>
+                  </button>
+                </ng-container>
+                <span class="text-[10px] font-bold uppercase tracking-widest"
+                      [class.text-green-600]="g.isActive" [class.dark:text-green-400]="g.isActive"
+                      [class.text-slate-400]="!g.isActive">
+                  {{ (g.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+                </span>
+              </div>
+            </td>
+            <td class="text-right" (click)="$event.stopPropagation()">
+              <ng-container *appHasPermission="['gl-catalogue', 'update']">
+                <app-button icon="pi-pencil" [iconOnly]="true" variant="ghost" size="sm" label=""
+                            customClass="shrink-0"
+                            [ariaLabel]="'COMMON.EDIT' | translate"
+                            [title]="'GL_CATALOGUE.EDIT_HINT' | translate"
+                            (onClick)="editGroup(g)"></app-button>
+              </ng-container>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ── Editor ─────────────────────────────────────────────────────────── -->
+<app-modal-shell [(visible)]="showEditor" [headerTitle]="(editingId
+        ? (editorKind === 'head' ? 'GL_CATALOGUE.EDIT_HEAD' : 'GL_CATALOGUE.EDIT_GROUP')
+        : (editorKind === 'head' ? 'GL_CATALOGUE.ADD_HEAD' : 'GL_CATALOGUE.ADD_GROUP')) | translate"
+                 headerIcon="pi-sitemap" size="lg" [showFooter]="true">
+  <!-- modal-shell's dedicated error slot: genuinely above the scrollable
+       body, so a refusal is visible even to someone scrolled to the bottom
+       of a long form when they pressed Save. -->
+  <div *ngIf="showEditor && editorError" modal-error
+       class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ editorError }}</p>
+    <button type="button" (click)="editorError = null" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+  <div class="space-y-5">
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="space-y-1">
+        <label class="form-label">{{ 'GL_CATALOGUE.FIELD_CODE' | translate }} <span class="text-red-500">*</span></label>
+        <input type="number" [(ngModel)]="form.code" class="form-input w-full" min="1" />
+        <p class="text-[11px] text-slate-400">{{ 'GL_CATALOGUE.FIELD_CODE_HINT' | translate: { max: reservedMax() } }}</p>
+      </div>
+
+      <div class="space-y-1">
+        <label class="form-label">{{ 'GL_CATALOGUE.COL_TYPE' | translate }} <span class="text-red-500">*</span></label>
+        <app-search-select [(ngModel)]="form.type" [options]="typeOptions" [disabled]="!!editingId"></app-search-select>
+        <p *ngIf="editingId" class="text-[11px] text-slate-400">{{ 'GL_CATALOGUE.TYPE_FIXED_HINT' | translate }}</p>
+      </div>
+
+      <ng-container *ngIf="editorKind === 'head'">
+        <div class="space-y-1">
+          <label class="form-label">{{ 'GL_CATALOGUE.COL_GROUP' | translate }} <span class="text-red-500">*</span></label>
+          <app-search-select [ngModel]="form.groupCode != null ? (form.groupCode + '') : ''"
+                             (ngModelChange)="form.groupCode = $event ? +$event : null"
+                             [options]="groupCodeOptions"></app-search-select>
+        </div>
+
+        <div class="space-y-1">
+          <label class="form-label">{{ 'GL_CATALOGUE.COL_KIND' | translate }}</label>
+          <app-search-select [(ngModel)]="form.kind" [options]="kindOptions"></app-search-select>
+        </div>
+
+        <div class="space-y-1" *ngIf="form.kind === 'CONTROL'">
+          <label class="form-label">{{ 'GL_CATALOGUE.FIELD_CONTROL_TYPE' | translate }} <span class="text-red-500">*</span></label>
+          <input type="text" [(ngModel)]="form.controlAccountType" class="form-input w-full" [placeholder]="'GL_CATALOGUE.CONTROL_TYPE_PLACEHOLDER' | translate" />
+          <p class="text-[11px] text-slate-400">{{ 'GL_CATALOGUE.FIELD_CONTROL_TYPE_HINT' | translate }}</p>
+        </div>
+
+        <div class="space-y-1" *ngIf="!editingId">
+          <label class="form-label">{{ 'GL_CATALOGUE.FIELD_SYSTEM_KEY' | translate }}</label>
+          <input type="text" [(ngModel)]="form.systemKey" class="form-input w-full" placeholder="BUILDING_FUND" />
+          <p class="text-[11px] text-slate-400">{{ 'GL_CATALOGUE.FIELD_SYSTEM_KEY_HINT' | translate }}</p>
+        </div>
+      </ng-container>
+
+      <div class="space-y-1">
+        <label class="form-label">{{ 'GL_CATALOGUE.COL_ORDER' | translate }}</label>
+        <input type="number" [(ngModel)]="form.displayOrder" class="form-input w-full" />
+      </div>
+    </div>
+
+    <!-- Names, in every language the platform supports -->
+    <div class="space-y-2">
+      <div>
+        <h3 class="section-title">{{ 'GL_CATALOGUE.NAMES_TITLE' | translate }}</h3>
+        <p class="text-[11px] text-slate-400">{{ 'GL_CATALOGUE.NAMES_HINT' | translate }}</p>
+      </div>
+      <div *ngFor="let row of nameRows"
+           class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
+        <div class="w-24 shrink-0">
+          <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ row.name }}</span>
+          <span *ngIf="row.isDefault" class="block text-[9px] font-bold text-primary-500 uppercase tracking-widest">{{ 'GL_CATALOGUE.DEFAULT_LANGUAGE' | translate }}</span>
+          <span *ngIf="!row.isDefault && row.nativeName" class="block text-[10px] text-slate-400">{{ row.nativeName }}</span>
+        </div>
+        <input type="text" [(ngModel)]="row.text" class="form-input flex-1"
+               [placeholder]="row.isDefault ? ('GL_CATALOGUE.NAME_REQUIRED_PLACEHOLDER' | translate) : ('GL_CATALOGUE.NAME_OPTIONAL_PLACEHOLDER' | translate)" />
+      </div>
+      <p *ngIf="defaultNameMissing" class="text-xs text-red-500">{{ 'GL_CATALOGUE.DEFAULT_NAME_REQUIRED' | translate }}</p>
+    </div>
+  </div>
+
+  <ng-container modal-footer>
+    <app-button customClass="w-full sm:w-auto" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="closeEditor()"></app-button>
+    <app-button customClass="w-full sm:w-auto" [label]="'COMMON.SAVE' | translate" icon="pi-check" variant="primary"
+                [loading]="saving()" [disabled]="saving() || !canSave" (onClick)="save()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ── Reserved band ──────────────────────────────────────────────────── -->
+<app-modal-shell [(visible)]="showBandEditor" [headerTitle]="'GL_CATALOGUE.BAND_TITLE' | translate"
+                 headerIcon="pi-sliders-h" size="md" [showFooter]="true">
+  <div class="space-y-4">
+    <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'GL_CATALOGUE.BAND_BODY' | translate }}</p>
+    <div class="space-y-1">
+      <label class="form-label">{{ 'GL_CATALOGUE.BAND_FIELD' | translate }}</label>
+      <input type="number" [(ngModel)]="bandValue" class="form-input w-full" min="1" />
+      <p class="text-[11px] text-slate-400">{{ 'GL_CATALOGUE.BAND_FIELD_HINT' | translate: { next: bandValue + 1 } }}</p>
+    </div>
+  </div>
+  <ng-container modal-footer>
+    <app-button customClass="w-full sm:w-auto" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showBandEditor = false"></app-button>
+    <app-button customClass="w-full sm:w-auto" [label]="'COMMON.SAVE' | translate" icon="pi-check" variant="primary"
+                [loading]="saving()" [disabled]="saving()" (onClick)="saveBand()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<app-confirm-modal
+  [(visible)]="showDeleteModal"
+  [isProcessing]="deleting()"
+  [title]="'GL_CATALOGUE.DELETE_TITLE' | translate"
+  [confirmText]="'COMMON.DELETE' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
+  (confirm)="executeDelete()">
+  {{ 'GL_CATALOGUE.DELETE_BODY' | translate: { name: deletingHead ? nameOf(deletingHead) : '', code: deletingHead?.code } }}
+</app-confirm-modal>

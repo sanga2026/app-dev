@@ -1,12 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { sanitizeLocalizedNames } from '../../common/utils/localized-names.util';
 import {
   CodedNotFoundException,
   CodedConflictException,
   CodedBadRequestException,
 } from '../../common/utils/coded-exception.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository, MoreThanOrEqual, SelectQueryBuilder } from 'typeorm';
+import { DataSource, Repository, MoreThanOrEqual, SelectQueryBuilder, EntityManager, IsNull } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
+import { LedgerPostingService, fundingHeadForChannel } from '../general-ledger/ledger-posting.service';
 import { AccountEntity, AccountStatus, AccountType } from './entities/account.entity';
 import {
   TransactionEntity,
@@ -29,6 +31,7 @@ import {
   PrematureClosureResult,
   INTEREST_BEARING_ACCOUNT_TYPES,
   RENEWABLE_DEPOSIT_TYPES,
+  MATURING_DEPOSIT_TYPES,
   NOMINEE_REQUIRED_ACCOUNT_TYPES,
 } from './deposit-interest.util';
 import {
@@ -68,6 +71,9 @@ import {
 import { UpdateAccountNomineesDto } from './dto/account-nominee.dto';
 import { TransferFundsDto } from './dto/transfer-funds.dto';
 import { AccountNomineeEntity } from './entities/account-nominee.entity';
+import { BusinessClock } from '../../common/business-date/business-clock';
+import { BackdatedPostingService } from './backdated-posting.service';
+import { loanAsOf } from './backdate.util';
 
 // INTEREST_BEARING_ACCOUNT_TYPES and RENEWABLE_DEPOSIT_TYPES now both live in
 // deposit-interest.util.ts — the ONE shared lists interest-crediting.service.ts
@@ -97,10 +103,12 @@ export class AccountsService {
     // this module to import LoansModule (which would risk a circular
     // module dependency, since loans already imports accounting entities).
     private readonly dataSource: DataSource,
+    private readonly ledger: LedgerPostingService,
     private readonly recordLockService: RecordLockService,
     private readonly notificationsService: NotificationsService,
     private readonly systemLogging: SystemLoggingService,
     private readonly changeLogService: EntityChangeLogService,
+    private readonly backdated: BackdatedPostingService,
   ) {}
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -212,7 +220,7 @@ export class AccountsService {
     if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
       const { accruedInterest, nextAccrualAt } = computeDepositAccrual(
         account,
-        new Date(),
+        BusinessClock.now(),
       );
       extras = {
         accruedInterest,
@@ -259,7 +267,7 @@ export class AccountsService {
       // rounded here (compoundToMaturity's own per-period math already
       // rounds each real credit to the paisa, matching how the money
       // actually posts) — never a re-rounding of intermediate steps.
-      if (RENEWABLE_DEPOSIT_TYPES.includes(account.accountType)) {
+      if (MATURING_DEPOSIT_TYPES.includes(account.accountType)) {
         if (account.status === AccountStatus.CLOSED) {
           if (account.finalPayoutAmount != null) {
             extras.maturityAmount = Number(Number(account.finalPayoutAmount).toFixed(2));
@@ -269,7 +277,7 @@ export class AccountsService {
             ? new Date(account.lastInterestAppliedDate)
             : account.openedAt
               ? new Date(account.openedAt)
-              : new Date();
+              : BusinessClock.now();
           const maturity = new Date(account.maturityDate);
           if (maturity.getTime() > anchor.getTime()) {
             const projection = compoundToMaturity(
@@ -329,7 +337,13 @@ export class AccountsService {
         this.dataSource.manager,
         loan.productId,
       );
-      const accrual = computeAccrual(loan, new Date());
+      // On a past working date: what was owed THAT day, not since.
+      // On a past working date every figure below is the loan as it stood
+      // THAT day — interest accrued since is taken back out (loanAsOf), so
+      // "days since last credit" counts from the right anchor instead of
+      // going negative.
+      const asOfLoan = loanAsOf(loan, BusinessClock.now());
+      const accrual = computeAccrual(asOfLoan, BusinessClock.now());
       const principalOutstanding = Number(loan.principalOutstanding);
       extras.loanApplicationId = loan.id;
       extras.loanNumber = loan.loanNumber ?? null;
@@ -350,11 +364,11 @@ export class AccountsService {
       // the persisted number, not this one.
       extras.unpostedInterest = Number(
         (
-          accrual.newInterestOutstanding - Number(loan.interestOutstanding ?? 0)
+          accrual.newInterestOutstanding - Number(asOfLoan.interestOutstanding ?? 0)
         ).toFixed(2),
       );
       extras.lastPostedAt =
-        loan.lastInterestAccrualDate ?? loan.disbursedAt ?? null;
+        asOfLoan.lastInterestAccrualDate ?? loan.disbursedAt ?? null;
       extras.totalOutstanding = Number(
         (principalOutstanding + accrual.newInterestOutstanding).toFixed(2),
       );
@@ -375,11 +389,11 @@ export class AccountsService {
       // day, which reads as "nothing has happened yet" when the opposite is
       // true. Only a loan credited THIS INSTANT (elapsed ~0) actually shows
       // 0. Purely informational, mirrors nextAccrualAt in never being persisted.
-      extras.interestAccruingSinceDays = Math.ceil(
-        (new Date().getTime() -
-          new Date(loan.lastInterestAccrualDate ?? loan.disbursedAt!).getTime()) /
+      extras.interestAccruingSinceDays = Math.max(0, Math.ceil(
+        (BusinessClock.now().getTime() -
+          new Date(asOfLoan.lastInterestAccrualDate ?? loan.disbursedAt!).getTime()) /
           86400000,
-      );
+      ));
       // Whole completed periods reflected in the interestOutstanding figure
       // just above — see AccrualResult.elapsedDays's own comment for why
       // this deliberately differs from interestAccruingSinceDays (ceil'd,
@@ -395,7 +409,7 @@ export class AccountsService {
         loanProduct?.foreclosureChargePercent ?? null;
       extras.isOverdue =
         !!loan.dueDate &&
-        new Date().getTime() > new Date(loan.dueDate).getTime();
+        BusinessClock.now().getTime() > new Date(loan.dueDate).getTime();
       // "Penalty ₹X (N day(s) overdue)" — the persisted running total
       // (accumulated by realizeLoanAccrual() every time a real posting has
       // happened — see LoanApplicationEntity.penaltyInterestAccrued's own
@@ -408,11 +422,33 @@ export class AccountsService {
       // charged. Mirrors interestOutstanding's own "persisted + live delta"
       // pattern exactly (extras.interestOutstanding above).
       extras.penaltyInterestAccrued = Number(
-        (Number(loan.penaltyInterestAccrued ?? 0) + accrual.penaltyInterestAccrued).toFixed(2),
+        (Number(asOfLoan.penaltyInterestAccrued ?? 0) + accrual.penaltyInterestAccrued).toFixed(2),
       );
+      // Working on a past date: what was owed that day vs. what closing the
+      // loan costs. A loan only closes at TODAY's amount (the society's
+      // rule) — a payment recorded on the past date is a part payment.
+      if (BusinessClock.isBackdated() && loan.status === 'DISBURSED') {
+        const todayAccrual = computeAccrual(loan, new Date());
+        const fcPct = Number(loanProduct?.foreclosureChargePercent ?? 0);
+        const fc = fcPct > 0 ? Number((principalOutstanding * fcPct / 100).toFixed(2)) : 0;
+        const closeToday = Number((principalOutstanding + todayAccrual.newInterestOutstanding + fc).toFixed(2));
+        const owedOnDate = Number((principalOutstanding + accrual.newInterestOutstanding + fc).toFixed(2));
+        extras.workingDateLoanView = {
+          date: BusinessClock.workingDate(),
+          owedOnDate,
+          interestOnDate: accrual.newInterestOutstanding,
+          closeToday,
+          interestSince: Number((closeToday - owedOnDate).toFixed(2)),
+        };
+      }
+      // FLOOR, not ceil: the penalty above is charged for COMPLETED days, so
+      // ceiling this counted a day that has not been billed — the label read
+      // "14 day(s) overdue" beside a ₹1.78 penalty that is exactly 13 days'
+      // worth, and beside a header already saying 13. Three figures, one
+      // loan, and only the amount was right.
       extras.penaltyDaysOverdue = extras.isOverdue
-        ? Math.ceil(
-            (new Date().getTime() - new Date(loan.dueDate!).getTime()) / 86400000,
+        ? Math.floor(
+            (BusinessClock.now().getTime() - new Date(loan.dueDate!).getTime()) / 86400000,
           )
         : null;
 
@@ -499,6 +535,31 @@ export class AccountsService {
         : null;
     }
 
+    // Working on a past date: what this account stood at THAT day — the
+    // figure a clerk closing it then must pay out — and whether staff have
+    // posted to it since (which blocks a back-dated entry).
+    if (BusinessClock.isBackdated() && !extras.loanApplicationId) {
+      extras.workingDateView = await this.backdated.depositViewAt(this.dataSource.manager, account);
+      // Closing pays the value as of TODAY (see closeDeposit()).
+      if (extras.workingDateView) {
+        let closeValueToday: number;
+        if (RENEWABLE_DEPOSIT_TYPES.includes(account.accountType)) {
+          const product = account.productId
+            ? await this.productRepo.findOne({ where: { id: account.productId } })
+            : null;
+          closeValueToday = computePrematureClosureInterest(
+            account, product?.prematureClosurePenaltyRate ?? null, new Date(),
+          ).payoutAmount;
+        } else if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
+          closeValueToday = Number(
+            (Number(account.currentBalance) + computeDepositAccrual(account, new Date()).accruedInterest).toFixed(2),
+          );
+        } else {
+          closeValueToday = Number(account.currentBalance);
+        }
+        extras.workingDateView.closeValueToday = closeValueToday;
+      }
+    }
     return { ...account, ...extras };
   }
 
@@ -517,11 +578,56 @@ export class AccountsService {
     user: UserEntity,
     note = 'Interest credited',
   ): Promise<number> {
-    return realizeDepositInterestCore(
+    const credited = await realizeDepositInterestCore(
       this.dataSource.manager,
       account,
       user.id,
       note,
+    );
+    await this.postRealizedInterestToLedger(account, credited, user.id, this.dataSource.manager);
+    return credited;
+  }
+
+  /**
+   * Put on-demand interest into the books.
+   *
+   * realizeDepositInterest() is a plain util — it credits the member and
+   * writes the transaction, and has no ledger dependency to give it without
+   * an import cycle. So every caller that realises interest posts the entry
+   * here instead: the same Dr Interest Paid on Deposits / Cr the account's
+   * control head that the scheduled crediting service already posts.
+   *
+   * Missing this left the subsidiary book ahead of the general ledger by
+   * exactly the interest realised, silently, on every deposit or withdrawal
+   * that happened to trigger an accrual.
+   */
+  private async postRealizedInterestToLedger(
+    account: AccountEntity,
+    credited: number,
+    userId: string | null,
+    manager: EntityManager,
+  ): Promise<void> {
+    if (!(Number(credited) > 0)) return;
+    const withCustomer = account.customer
+      ? account
+      : await manager.findOne(AccountEntity, {
+        where: { id: account.id },
+        relations: ['customer'],
+      });
+    await this.ledger.onDepositInterest(
+      {
+        bankId: account.bankId,
+        branchId: account.branchId ?? null,
+        accountId: account.id,
+        accountType: account.accountType,
+        accountNumber: account.accountNumber,
+        customerName: withCustomer?.customer
+          ? `${withCustomer.customer.firstName ?? ''} ${withCustomer.customer.lastName ?? ''}`.trim()
+          : null,
+        amount: Number(credited),
+        userId,
+      },
+      manager,
     );
   }
 
@@ -631,7 +737,7 @@ export class AccountsService {
           accrualTimingMode: raw[i]?.loanAccrualTimingMode,
           penalInterestRate: raw[i]?.loanPenalInterestRate,
         } as any;
-        const accrual = computeAccrual(loanLike, new Date());
+        const accrual = computeAccrual(loanLike, BusinessClock.now());
         totalOutstanding = Number((Number(principalOutstanding) + accrual.newInterestOutstanding).toFixed(2));
       }
 
@@ -650,7 +756,7 @@ export class AccountsService {
             ? new Date(e.lastInterestAppliedDate)
             : e.openedAt
               ? new Date(e.openedAt)
-              : new Date();
+              : BusinessClock.now();
           const maturity = new Date(e.maturityDate);
           maturityAmount =
             maturity.getTime() > anchor.getTime()
@@ -817,15 +923,16 @@ export class AccountsService {
       .where('txn.accountId = :accountId', { accountId })
       .andWhere('txn.bankId = :bankId', { bankId });
     if (filters.dateFrom)
-      query.andWhere('txn.createdAt >= :dateFrom', {
+      query.andWhere('txn.valueDate >= CAST(:dateFrom AS timestamptz)::date', {
         dateFrom: filters.dateFrom,
       });
     if (filters.dateTo)
-      query.andWhere('txn.createdAt < :dateTo', { dateTo: filters.dateTo });
+      query.andWhere('txn.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo: filters.dateTo });
 
     const REPORT_MAX_ROWS = 10000;
     const transactions = await query
-      .orderBy('txn.createdAt', 'ASC')
+      .orderBy('txn.valueDate', 'ASC')
+      .addOrderBy('txn.createdAt', 'ASC')
       .take(REPORT_MAX_ROWS)
       .getMany();
 
@@ -857,11 +964,11 @@ export class AccountsService {
 
     // dateTo is exclusive — see getBranchTransactions for the rationale.
     if (filters.dateFrom)
-      query.andWhere('txn.createdAt >= :dateFrom', {
+      query.andWhere('txn.valueDate >= CAST(:dateFrom AS timestamptz)::date', {
         dateFrom: filters.dateFrom,
       });
     if (filters.dateTo)
-      query.andWhere('txn.createdAt < :dateTo', { dateTo: filters.dateTo });
+      query.andWhere('txn.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo: filters.dateTo });
     if (filters.search) {
       const term = `%${filters.search.trim()}%`;
       query.andWhere(
@@ -871,7 +978,8 @@ export class AccountsService {
     }
 
     const [data, total] = await query
-      .orderBy('txn.createdAt', 'DESC')
+      .orderBy('txn.valueDate', 'DESC')
+      .addOrderBy('txn.createdAt', 'DESC')
       .skip(filters.offset)
       .take(filters.limit)
       .getManyAndCount();
@@ -926,14 +1034,15 @@ export class AccountsService {
       .addSelect(
         `SUM(CASE WHEN txn.type = 'CREDIT' THEN txn.amount
                   ELSE -COALESCE(txn."principalComponent", txn.amount) END)
-           OVER (ORDER BY txn.created_at ASC, txn.id ASC)`,
+           OVER (ORDER BY txn."valueDate" ASC, txn.created_at ASC, txn.id ASC)`,
         'principal_after',
       )
       .where('txn.accountId = :accountId', { accountId })
       .andWhere('txn.bankId = :bankId', { bankId })
       // The OVER clause orders the window, not the result set — the
       // reconciliation below reads the LAST row, so say so explicitly.
-      .orderBy('txn.created_at', 'ASC')
+      .orderBy('txn.valueDate', 'ASC')
+      .addOrderBy('txn.created_at', 'ASC')
       .addOrderBy('txn.id', 'ASC')
       .getRawMany<{ id: string; principal_after: string }>();
 
@@ -1152,6 +1261,30 @@ export class AccountsService {
         }),
       );
 
+      // The terms belong to the loan row, but they are presented and edited
+      // as this ACCOUNT's terms, and the change log below records them
+      // against the account. Its own audit stamp has to agree, or Record
+      // Info on that page keeps reporting the date the account was opened.
+      // update() (not save()) on purpose — see this file's updateStatus for
+      // why saving a findOne'd account writes a stale updated_by FK.
+      await manager.update(AccountEntity, account.id, { updatedBy: user.id });
+
+      // Also on the account's own change history. The dedicated terms log
+      // above is the auditor's view (it carries the mandatory reason); this
+      // is the "what has happened to this record" view that the Change
+      // History dialog on this very page reads. Without it, editing a rate
+      // and then opening Change History reported nothing had changed.
+      await this.changeLogService.record({
+        resource: 'account',
+        entityId: account.id,
+        before: Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.old])),
+        after: Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.new])),
+        trackedFields: Object.keys(changes),
+        bankId,
+        branchId,
+        userId: user.id,
+      });
+
       this.logger.warn(
         `[LOAN_TERMS_EDITED] ${Object.keys(changes).join(', ')} on loan ${loan.id} (account ${account.accountNumber}) by ${user.email} — reason: ${dto.reason}`,
       );
@@ -1232,11 +1365,11 @@ export class AccountsService {
     // chart point filters to exactly that bucket's rows, no double-counting
     // at the boundary.
     if (filters.dateFrom)
-      query.andWhere('txn.createdAt >= :dateFrom', {
+      query.andWhere('txn.valueDate >= CAST(:dateFrom AS timestamptz)::date', {
         dateFrom: filters.dateFrom,
       });
     if (filters.dateTo)
-      query.andWhere('txn.createdAt < :dateTo', { dateTo: filters.dateTo });
+      query.andWhere('txn.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo: filters.dateTo });
     if (filters.search) {
       const term = `%${filters.search.trim()}%`;
       query.andWhere(
@@ -1247,7 +1380,8 @@ export class AccountsService {
     }
 
     const [data, total] = await query
-      .orderBy('txn.createdAt', 'DESC')
+      .orderBy('txn.valueDate', 'DESC')
+      .addOrderBy('txn.createdAt', 'DESC')
       .skip(filters.offset)
       .take(filters.limit)
       .getManyAndCount();
@@ -1289,7 +1423,8 @@ export class AccountsService {
     }
 
     const [data, total] = await query
-      .orderBy('txn.createdAt', 'DESC')
+      .orderBy('txn.valueDate', 'DESC')
+      .addOrderBy('txn.createdAt', 'DESC')
       .skip(filters.offset)
       .take(filters.limit)
       .getManyAndCount();
@@ -1415,11 +1550,11 @@ export class AccountsService {
     // dateTo is exclusive — see getBranchTransactions for why (matches the
     // dashboard chart's bucketEnd boundary).
     if (filters.dateFrom)
-      query.andWhere('txn.createdAt >= :dateFrom', {
+      query.andWhere('txn.valueDate >= CAST(:dateFrom AS timestamptz)::date', {
         dateFrom: filters.dateFrom,
       });
     if (filters.dateTo)
-      query.andWhere('txn.createdAt < :dateTo', { dateTo: filters.dateTo });
+      query.andWhere('txn.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo: filters.dateTo });
     if (filters.search) {
       const term = `%${filters.search.trim()}%`;
       query.andWhere(
@@ -1430,7 +1565,8 @@ export class AccountsService {
     }
 
     const [data, total] = await query
-      .orderBy('txn.createdAt', 'DESC')
+      .orderBy('txn.valueDate', 'DESC')
+      .addOrderBy('txn.createdAt', 'DESC')
       .skip(filters.offset)
       .take(filters.limit)
       .getManyAndCount();
@@ -1593,6 +1729,30 @@ export class AccountsService {
       }
     }
 
+    // Refuse a missing nominee BEFORE an account number is taken. The same
+    // check further down used to run after numbering, so every refused
+    // opening burned a number — a bank's first savings account came out as
+    // SB001004 because three attempts without a nominee had used 001-003,
+    // and gaps in an account-number series are what an auditor asks about.
+    if (
+      NOMINEE_REQUIRED_ACCOUNT_TYPES.includes(dto.accountType) &&
+      (!dto.nominees || dto.nominees.length === 0)
+    ) {
+      throw new CodedBadRequestException(
+        'ACCOUNTS.NOMINEE_REQUIRED',
+        `${product?.productName ?? 'This product'} requires at least one nominee to be registered at opening.`,
+        { productName: product?.productName ?? 'This product' },
+      );
+    }
+    this.assertNomineeSharesTotal100(dto.nominees);
+    if (RENEWABLE_DEPOSIT_TYPES.includes(dto.accountType) && !(Number(dto.openingDeposit) > 0)) {
+      throw new CodedBadRequestException(
+        'ACCOUNTS.OPENING_DEPOSIT_REQUIRED',
+        `${product?.productName ?? 'This deposit product'} requires an opening deposit amount to be provided — a Fixed/Recurring Deposit cannot be opened without its principal.`,
+        { productName: product?.productName ?? 'This deposit product' },
+      );
+    }
+
     // Generate account number from this account type's own number range —
     // self-heal (provision it with the correct type-specific prefix) rather
     // than falling back to the generic SAVINGS/"SB" range, which used to
@@ -1671,7 +1831,7 @@ export class AccountsService {
         }
       : {};
 
-    const openedAt = dto.openedAt ? new Date(dto.openedAt) : new Date();
+    const openedAt = dto.openedAt ? new Date(dto.openedAt) : BusinessClock.now();
 
     // FD/RD only: the frontend collects a maturity DATE, not a tenure in
     // months, so this derives the term length DepositRenewalService needs to
@@ -1696,8 +1856,22 @@ export class AccountsService {
       );
     }
 
+    // A pigmy is sold as "a 24-month scheme", not as a date the teller works
+    // out, so its maturity is derived from the product's own term when the
+    // caller does not supply one. FD/RD keep demanding an explicit date -
+    // theirs is negotiated per deposit.
+    if (
+      dto.accountType === AccountType.PIGMY
+      && !dto.maturityDate
+      && product?.defaultTenureMonths
+    ) {
+      const m = new Date(openedAt);
+      m.setMonth(m.getMonth() + Number(product.defaultTenureMonths));
+      dto.maturityDate = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(m.getDate()).padStart(2, '0')}`;
+    }
+
     let tenureMonths: number | null = null;
-    if (RENEWABLE_DEPOSIT_TYPES.includes(dto.accountType) && dto.maturityDate) {
+    if (MATURING_DEPOSIT_TYPES.includes(dto.accountType) && dto.maturityDate) {
       const maturity = new Date(dto.maturityDate);
       const wholeMonths =
         (maturity.getFullYear() - openedAt.getFullYear()) * 12 +
@@ -1846,6 +2020,8 @@ export class AccountsService {
             phoneNumber: n.phoneNumber ?? null,
             relationship: n.relationship,
             sharePercentage: n.sharePercentage,
+            // The nominee's name in the society's script, alongside the Latin.
+            localizedNames: sanitizeLocalizedNames(n.localizedNames),
             createdBy: user.id,
             updatedBy: user.id,
           }),
@@ -1866,6 +2042,37 @@ export class AccountsService {
         txn.createdBy = user.id;
         txn.updatedBy = user.id;
         await manager.save(TransactionEntity, txn);
+        // Opened on a past working date: it has been earning since then.
+        await this.backdated.finishDeposit(manager, savedAccount, user.id);
+
+        // And tell the books. Every later movement reaches the ledger
+        // through postTransaction(); this one was written straight to the
+        // transactions table and announced to nobody, so a member's opening
+        // deposit sat in their account and never in the society's books —
+        // a reconciliation break that grew with every account opened.
+        //
+        // Inside the same transaction as the account and its credit, so all
+        // three commit together: books showing funding for an account that
+        // does not exist would be a worse failure than the one being fixed.
+        await this.ledger.onCounterTransaction(
+          {
+            bankId,
+            branchId: savedAccount.branchId ?? null,
+            accountId: savedAccount.id,
+            accountType: savedAccount.accountType,
+            accountNumber: savedAccount.accountNumber,
+            customerName: customer
+              ? `${customer.firstName ?? ''} ${customer.lastName ?? ''}`.trim()
+              : null,
+            type: 'CREDIT',
+            amount: openingDeposit,
+            channel: TransactionChannel.BRANCH,
+            transactionId: txn.id,
+            note: 'Opening deposit',
+            userId: user.id,
+          },
+          manager,
+        );
       }
       return savedAccount;
     });
@@ -1934,6 +2141,7 @@ export class AccountsService {
         phoneNumber: n.phoneNumber,
         relationship: n.relationship,
         sharePercentage: Number(n.sharePercentage),
+        localizedNames: n.localizedNames,
       }));
     }
     if (account.nomineeName) {
@@ -2001,6 +2209,7 @@ export class AccountsService {
           phoneNumber: n.phoneNumber ?? null,
           relationship: n.relationship,
           sharePercentage: n.sharePercentage,
+          localizedNames: sanitizeLocalizedNames(n.localizedNames),
           createdBy: user.id,
           updatedBy: user.id,
         }),
@@ -2025,6 +2234,7 @@ export class AccountsService {
       phoneNumber: n.phoneNumber,
       relationship: n.relationship,
       sharePercentage: Number(n.sharePercentage),
+      localizedNames: n.localizedNames,
     }));
   }
 
@@ -2233,6 +2443,8 @@ export class AccountsService {
     account.updatedBy = user.id;
 
     if (dto.status === AccountStatus.CLOSED) {
+      // Accounts close as of today, even on a past working date — the same
+      // rule as loans and deposits (closing never back-dates).
       account.closedAt = new Date();
       account.closedBy = user.id;
     }
@@ -2299,7 +2511,8 @@ export class AccountsService {
         { status: account.status },
       );
     }
-    const now = new Date();
+    await this.backdated.assertNoLaterEntries(this.dataSource.manager, account.id);
+    const now = BusinessClock.now();
     const maturityDate = account.maturityDate
       ? new Date(account.maturityDate)
       : null;
@@ -2313,15 +2526,22 @@ export class AccountsService {
 
     const beforeRenewal = { interestRate: account.interestRate, tenureMonths: (account as any).tenureMonths ?? null };
 
-    const result = await runInTransaction(() =>
-      renewDeposit(
+    const result = await runInTransaction(async () => {
+      // The renewal realises interest to the maturity date on its way
+      // through; that too has to reach the books, inside the same
+      // transaction as the renewal itself.
+      const r = await renewDeposit(
         this.dataSource.manager,
         account,
         dto.newInterestRate,
         dto.newTenureMonths,
         user.id,
-      ),
-    );
+      );
+      await this.postRealizedInterestToLedger(
+        account, r.interestRealized, user.id, this.dataSource.manager,
+      );
+      return r;
+    });
 
     this.logger.log(
       `[ACCOUNT_RENEWED] ${account.accountNumber} renewed at ${dto.newInterestRate}% for ${dto.newTenureMonths}mo ` +
@@ -2602,6 +2822,8 @@ export class AccountsService {
           note: `Transfer to ${destination.accountNumber}${remark ? ` — ${remark}` : ''}`,
         } as CreateTransactionDto,
         user,
+        // No cash leaves the drawer on a transfer — see onTransfer().
+        false,
       );
 
       const credit = await this.postTransactionCore(
@@ -2617,6 +2839,43 @@ export class AccountsService {
           note: `Transfer from ${source.accountNumber}${remark ? ` — ${remark}` : ''}`,
         } as CreateTransactionDto,
         user,
+      );
+
+      // One voucher when both accounts are at the same branch: the money never
+      // touches cash, so the Day Book shows a single movement between two
+      // member balances rather than a pair of unrelated postings.
+      //
+      // Across branches it has to be two, one per branch — see onTransfer.
+      // Each account's OWN branch is what decides, not the branch the teller
+      // happens to be sitting at.
+      // The Particular column of the day book names the MEMBER; the account
+      // number has its own column. Both holders are resolved here so the
+      // stored particular matches every other posting path.
+      const holderName = async (customerId: string, fallback: string) => {
+        const cu = await manager.findOne(CustomerEntity, { where: { id: customerId } });
+        return [cu?.firstName, cu?.middleName, cu?.lastName].filter(Boolean).join(' ').trim() || fallback;
+      };
+      const fromHolder = await holderName(source.customerId, source.accountNumber);
+      const toHolder = await holderName(destination.customerId, destination.accountNumber);
+
+      await this.ledger.onTransfer(
+        {
+          bankId,
+          branchId,
+          fromAccountId: source.id,
+          fromAccountType: source.accountType,
+          fromName: fromHolder,
+          fromBranchId: source.branchId ?? null,
+          toAccountId: destination.id,
+          toAccountType: destination.accountType,
+          toName: toHolder,
+          toBranchId: destination.branchId ?? null,
+          amount,
+          reference: transferReference,
+          transactionId: debit.id,
+          userId: user.id,
+        },
+        this.dataSource.manager,
       );
 
       this.logger.log(
@@ -2652,7 +2911,74 @@ export class AccountsService {
   ): Promise<TransactionEntity> {
     this.assertScope(user, bankId, branchId);
     await this.assertBranchCanTransact(bankId, branchId);
-    return this.postTransactionCore(bankId, branchId, customerId, accountId, dto, user);
+    const txn = await this.postTransactionCore(bankId, branchId, customerId, accountId, dto, user);
+
+    // Book the society's own side of it. Hooked HERE rather than inside
+    // postTransactionCore on purpose: Core is also the engine behind
+    // transfer() and loan disbursement, each of which posts its own complete
+    // composite voucher, so hooking Core would double-count every one of them.
+    const account = await this.repo.findOne({
+      where: { id: accountId },
+      relations: ['customer'],
+    });
+    if (account) {
+      await this.ledger.onCounterTransaction(
+        {
+          bankId,
+          branchId,
+          accountId,
+          accountType: account.accountType,
+          accountNumber: account.accountNumber,
+          customerName: account.customer
+            ? `${account.customer.firstName ?? ''} ${account.customer.lastName ?? ''}`.trim()
+            : null,
+          type: dto.type as 'CREDIT' | 'DEBIT',
+          amount: Number(dto.amount),
+          channel: dto.channel ?? null,
+          transactionId: txn.id,
+          note: dto.note ?? null,
+          userId: user.id,
+        },
+        this.dataSource.manager,
+      );
+
+      // A pigmy collection costs the society something to collect. Booked
+      // here rather than inside onCounterTransaction because it is a
+      // different event with a different pair of heads - the deposit is the
+      // member's money, the commission is the agent's fee - and only a
+      // CREDIT (an actual collection) earns it.
+      if (
+        account.accountType === AccountType.PIGMY
+        && dto.type === 'CREDIT'
+        && account.productId
+      ) {
+        const product = await this.dataSource
+          .getRepository(AccountProductEntity)
+          .findOne({ where: { id: account.productId } });
+        const rate = Number(product?.agentCommissionRate ?? 0);
+        if (rate > 0) {
+          const agent = account.agentUserId
+            ? await this.dataSource.getRepository(UserEntity)
+              .findOne({ where: { id: account.agentUserId } })
+            : null;
+          await this.ledger.onPigmyCommission(
+            {
+              bankId,
+              branchId,
+              accountId,
+              accountNumber: account.accountNumber,
+              collectionAmount: Number(dto.amount),
+              commissionRate: rate,
+              agentName: agent ? `${agent.firstName ?? ''} ${agent.lastName ?? ''}`.trim() : null,
+              transactionId: txn.id,
+              userId: user.id,
+            },
+            this.dataSource.manager,
+          );
+        }
+      }
+    }
+    return txn;
   }
 
   /**
@@ -2705,6 +3031,19 @@ export class AccountsService {
     accountId: string,
     dto: CreateTransactionDto,
     user: UserEntity,
+    /**
+     * Whether this posting actually takes notes out of the drawer.
+     *
+     * A counter withdrawal does; the debit leg of an account-to-account
+     * TRANSFER does not — onTransfer() posts member-head to member-head with
+     * no cash leg at all, whatever channel the transfer was tagged with. The
+     * till guard below was firing on that leg anyway and refusing a perfectly
+     * good book transfer out of a branch whose drawer happened to be empty.
+     *
+     * Defaults to true so the guard stays on unless a caller states
+     * otherwise: a new caller that forgets this gets the safe behaviour.
+     */
+    movesCash = true,
   ): Promise<TransactionEntity> {
     // Whole balance-check → balance-mutate → transaction-insert sequence
     // runs inside one DB transaction, with the account row pessimistic-write
@@ -2763,6 +3102,10 @@ export class AccountsService {
         );
       }
 
+      // Working on a past date: refuse if staff have posted here since, and
+      // take back interest the system credited after it (no-op on today).
+      await this.backdated.prepareDeposit(manager, account, user.id);
+
       const amount = Number(dto.amount);
 
       // Deposit interest is only ever computed live (no cron) — realize it
@@ -2773,7 +3116,12 @@ export class AccountsService {
       // allocating a payment. Covers every interest-bearing type (savings
       // included, not just FD/RD).
       if (INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType)) {
-        await realizeDepositInterestCore(manager, account, user.id, 'Interest credited');
+        const realized = await realizeDepositInterestCore(
+          manager, account, user.id, 'Interest credited',
+        );
+        // Inside the same manager as the transaction itself, so interest and
+        // the movement that triggered it commit or roll back together.
+        await this.postRealizedInterestToLedger(account, realized, user.id, manager);
       }
 
       const balanceBeforeTxn = Number(account.availableBalance);
@@ -2812,13 +3160,16 @@ export class AccountsService {
           Number(account.atmDailyLimit) > 0 ||
           Number(account.onlineTxnDailyLimit) > 0
         ) {
-          const todayStart = new Date();
+          const todayStart = BusinessClock.now();
           todayStart.setHours(0, 0, 0, 0);
           const todaysDebits = await manager.find(TransactionEntity, {
             where: {
               accountId,
               type: 'DEBIT' as any,
-              valueDate: MoreThanOrEqual(todayStart),
+              // A back-dated day's limit counts that day's debits only.
+              valueDate: BusinessClock.isBackdated()
+                ? (BusinessClock.today() as any)
+                : MoreThanOrEqual(todayStart),
             },
           });
           const todaysTotal = todaysDebits.reduce(
@@ -2852,6 +3203,35 @@ export class AccountsService {
                 { channel, limit: channelLimit, usedToday: todaysChannelTotal.toFixed(2), requested: amount },
               );
             }
+          }
+        }
+
+        // ── The drawer has to actually hold it ────────────────────────────
+        //
+        // Every check above asks whether the MEMBER may take the money. None
+        // asked whether the branch HAS it. Two members withdrawing ₹20,000
+        // each from a branch holding ₹33,000 both succeeded, leaving Cash in
+        // Hand at −₹7,000 — a negative quantity of banknotes, which is not a
+        // thing. The branch balance sheet then carried a negative asset.
+        //
+        // Only for money that leaves as CASH: an electronic withdrawal moves
+        // the society's bank balance instead (see fundingHeadForChannel), and
+        // a branch with an empty till can still pass one.
+        //
+        // Skipped entirely when the bank keeps no books — cashInHand returns
+        // null and nothing changes for those banks.
+        if (movesCash && fundingHeadForChannel(channel) === 'CASH_IN_HAND') {
+          const inDrawer = await this.ledger.cashInHand(
+            account.bankId, account.branchId, manager,
+          );
+          if (inDrawer !== null && amount > inDrawer + 0.005) {
+            throw new CodedBadRequestException(
+              'ACCOUNTS.BRANCH_CASH_INSUFFICIENT',
+              `This branch holds ₹${inDrawer.toFixed(2)} in cash, which is less than the `
+              + `₹${Number(amount).toFixed(2)} being paid out. Draw cash from the bank first, `
+              + 'or pay by transfer.',
+              { available: inDrawer.toFixed(2), requested: Number(amount).toFixed(2) },
+            );
           }
         }
 
@@ -2918,7 +3298,22 @@ export class AccountsService {
         }
       }
 
-      account.lastTransactionDate = new Date();
+      // On a past working date an interest-earning account may not be
+      // emptied: that is closing it, and closing pays today's value (the
+      // interest earned since would otherwise be lost to the member).
+      if (
+        dto.type === 'DEBIT' &&
+        this.backdated.workingDate() &&
+        INTEREST_BEARING_ACCOUNT_TYPES.includes(account.accountType) &&
+        Number(account.currentBalance) <= 0.005
+      ) {
+        throw new CodedBadRequestException(
+          'WORKING_DATE.DEPOSIT_EMPTY_NEEDS_TODAY',
+          `This would empty the account on ${this.backdated.workingDate()}. An account can only be emptied or closed at its value as of today — withdraw less on this date, or do it on the current date.`,
+          { date: this.backdated.workingDate()! },
+        );
+      }
+      account.lastTransactionDate = BusinessClock.now();
       account.updatedBy = user.id;
       await manager.save(account);
 
@@ -2971,7 +3366,7 @@ export class AccountsService {
             penaltyTxn.amount = penalty;
             penaltyTxn.note = `Non-maintenance penalty — balance fell below the ₹${account.minimumBalance} MAB.`;
             penaltyTxn.channel = TransactionChannel.BRANCH;
-            penaltyTxn.valueDate = new Date();
+            penaltyTxn.valueDate = BusinessClock.now();
             penaltyTxn.runningBalanceSnapshot = account.currentBalance;
             penaltyTxn.createdBy = user.id;
             penaltyTxn.updatedBy = user.id;
@@ -3002,7 +3397,7 @@ export class AccountsService {
       txn.note = dto.note ?? null;
       txn.reference = dto.reference ?? null;
       txn.channel = (dto.channel as any) ?? TransactionChannel.BRANCH;
-      txn.valueDate = dto.valueDate ? new Date(dto.valueDate) : new Date();
+      txn.valueDate = dto.valueDate ? new Date(dto.valueDate) : BusinessClock.now();
       txn.runningBalanceSnapshot = account.currentBalance;
       txn.createdBy = user.id;
       txn.updatedBy = user.id;
@@ -3011,6 +3406,9 @@ export class AccountsService {
       this.logger.log(
         `[TXN] ${dto.type} ₹${amount} on ${account.accountNumber} by ${user.email} | Bal: ${account.currentBalance}`,
       );
+      // Back-dated: interest from that date to today on the new balance,
+      // split at each year-end, then the statement's running balance.
+      await this.backdated.finishDeposit(manager, account, user.id);
       return saved;
     });
   }
@@ -3113,8 +3511,28 @@ export class AccountsService {
         );
       }
 
+      // On a past working date the reversal is dated that day, so it can
+      // only undo something dated on or before it — and the interest the
+      // system credited after that day comes back out first (and is then
+      // recalculated), so it does not count as "a newer transaction".
+      const workingDate = this.backdated.workingDate();
+      if (workingDate) {
+        const originalDate = original.valueDate
+          ? toLocalDateString(new Date(original.valueDate))
+          : toLocalDateString(new Date(original.createdAt));
+        if (originalDate > workingDate) {
+          throw new CodedBadRequestException(
+            'WORKING_DATE.REVERSAL_BEFORE_ORIGINAL',
+            `This transaction is dated ${originalDate}, after the working date ${workingDate}. Reverse it on its own date or later.`,
+            { date: workingDate, originalDate },
+          );
+        }
+        await this.backdated.prepareDeposit(manager, account, user.id);
+      }
       const mostRecent = await manager.findOne(TransactionEntity, {
-        where: { accountId },
+        where: workingDate
+          ? { accountId, reversed: false, reversalOfTransactionId: IsNull() }
+          : { accountId },
         order: { createdAt: 'DESC' },
       });
       if (!mostRecent || mostRecent.id !== original.id) {
@@ -3188,7 +3606,7 @@ export class AccountsService {
       reversal.amount = amount;
       reversal.note = `Reversal of ${original.transactionNumber ?? original.id}: ${reason.trim()}`;
       reversal.channel = original.channel;
-      reversal.valueDate = new Date();
+      reversal.valueDate = BusinessClock.now();
       reversal.runningBalanceSnapshot = account.currentBalance;
       reversal.reversalOfTransactionId = original.id;
       reversal.reversalReason = reason.trim();
@@ -3196,6 +3614,7 @@ export class AccountsService {
       reversal.updatedBy = user.id;
 
       const saved = await manager.save(reversal);
+      await this.backdated.finishDeposit(manager, account, user.id);
       this.logger.warn(
         `[TXN_REVERSED] ${original.type} ₹${amount} (${original.transactionNumber}) on ${account.accountNumber} reversed by ${user.email} — reason: ${reason.trim()}`,
       );
@@ -3299,7 +3718,12 @@ export class AccountsService {
     customerId: string,
     accountId: string,
     user: UserEntity,
-  ): Promise<PrematureClosureResult> {
+  ): Promise<PrematureClosureResult & { closesAsOfToday?: boolean }> {
+    // Closing pays today's value even on a past working date (see closeDeposit()).
+    if (BusinessClock.isBackdated()) {
+      const res = await BusinessClock.run(null, () => this.getClosurePreview(bankId, branchId, customerId, accountId, user));
+      return { ...res, closesAsOfToday: true };
+    }
     this.assertScope(user, bankId, branchId);
     const account = await this.findOne(
       bankId,
@@ -3321,7 +3745,7 @@ export class AccountsService {
     return computePrematureClosureInterest(
       account,
       product?.prematureClosurePenaltyRate ?? null,
-      new Date(),
+      BusinessClock.now(),
     );
   }
 
@@ -3344,7 +3768,16 @@ export class AccountsService {
     customerId: string,
     accountId: string,
     user: UserEntity,
-  ): Promise<{ account: AccountEntity; closure: PrematureClosureResult }> {
+  ): Promise<{ account: AccountEntity; closure: PrematureClosureResult; closedAsOfToday?: boolean; workingDate?: string | null }> {
+    // A deposit only closes at its value as of TODAY — the same rule as a
+    // loan (see MakerCheckerService.backdatedPaymentRule()). Closing on a
+    // past working date would quietly drop the interest the member has
+    // earned since. So it is done as of today, whatever date is in force.
+    if (BusinessClock.isBackdated()) {
+      const wd = BusinessClock.workingDate();
+      const res = await BusinessClock.run(null, () => this.closeDeposit(bankId, branchId, customerId, accountId, user));
+      return { ...res, closedAsOfToday: true, workingDate: wd };
+    }
     this.assertScope(user, bankId, branchId);
     const account = await this.findOne(
       bankId,
@@ -3374,7 +3807,10 @@ export class AccountsService {
       : null;
 
     const closure = await runInTransaction(async () => {
-      const now = new Date();
+      // Closing on a past working date: interest credited after it comes
+      // back out first, so the payout is what the deposit was worth THAT day.
+      await this.backdated.prepareDeposit(this.dataSource.manager, account, user.id);
+      const now = BusinessClock.now();
       const result = computePrematureClosureInterest(
         account,
         product?.prematureClosurePenaltyRate ?? null,
@@ -3429,7 +3865,79 @@ export class AccountsService {
         payoutTxn.runningBalanceSnapshot = 0;
         payoutTxn.createdBy = user.id;
         payoutTxn.updatedBy = user.id;
+
+        // The paisa the rounding left behind, as a line of its own, so the
+        // closed account's statement ends at exactly zero like its balance.
+        const roundingLeft = Number((payoutRounding.exact - payoutRounding.rounded).toFixed(2));
+        let roundingTxn: TransactionEntity | null = null;
+        if (Math.abs(roundingLeft) >= 0.01) {
+          roundingTxn = new TransactionEntity();
+          roundingTxn.accountId = account.id;
+          roundingTxn.bankId = account.bankId;
+          roundingTxn.transactionNumber = generateReference('TXN');
+          roundingTxn.type = roundingLeft > 0 ? 'DEBIT' : 'CREDIT';
+          roundingTxn.amount = Math.abs(roundingLeft);
+          roundingTxn.note = 'Rounding on closure';
+          roundingTxn.channel = TransactionChannel.SYSTEM;
+          roundingTxn.valueDate = now;
+          // Rounded down: payout leaves the paisa, this clears it to zero.
+          // Rounded up: this tops the account up to the rounded payout.
+          roundingTxn.runningBalanceSnapshot = roundingLeft > 0 ? 0 : payoutRounding.rounded;
+          payoutTxn.runningBalanceSnapshot = roundingLeft > 0 ? roundingLeft : 0;
+          roundingTxn.createdBy = user.id;
+          roundingTxn.updatedBy = user.id;
+        }
+        // Rounded UP (society pays a little more): the top-up lands first,
+        // then the payout empties the account. Rounded DOWN: the payout, then
+        // the paisa the society keeps.
+        if (roundingTxn && roundingLeft < 0) await this.dataSource.manager.save(roundingTxn);
         await this.dataSource.manager.save(payoutTxn);
+        if (roundingTxn && roundingLeft > 0) await this.dataSource.manager.save(roundingTxn);
+
+        // Into the books. Closing a deposit had no ledger entry at all — the
+        // control head kept the whole deposit (plus its closure interest)
+        // long after the member was paid, which reconciliation flagged as a
+        // break on every closed FD/RD.
+        const withCustomer = await this.dataSource.manager.findOne(AccountEntity, {
+          where: { id: account.id }, relations: ['customer'],
+        });
+        if (result.accruedInterest > 0) {
+          await this.postRealizedInterestToLedger(account, result.accruedInterest, user.id, this.dataSource.manager);
+        }
+        await this.ledger.onCounterTransaction(
+          {
+            bankId: account.bankId,
+            branchId: account.branchId ?? null,
+            accountId: account.id,
+            accountType: account.accountType,
+            accountNumber: account.accountNumber,
+            customerName: withCustomer?.customer
+              ? `${withCustomer.customer.firstName ?? ''} ${withCustomer.customer.lastName ?? ''}`.trim()
+              : null,
+            type: 'DEBIT',
+            amount: payoutRounding.rounded,
+            channel: TransactionChannel.BRANCH,
+            transactionId: payoutTxn.id,
+            note: payoutTxn.note,
+            userId: user.id,
+          },
+          this.dataSource.manager,
+        );
+        if (Math.abs(roundingLeft) >= 0.01) {
+          await this.ledger.onClosureRounding(
+            {
+              bankId: account.bankId,
+              branchId: account.branchId ?? null,
+              accountId: account.id,
+              accountType: account.accountType,
+              accountNumber: account.accountNumber,
+              amount: roundingLeft,
+              transactionId: roundingTxn?.id ?? null,
+              userId: user.id,
+            },
+            this.dataSource.manager,
+          );
+        }
 
         // loanApplicationId is null here — a deposit closure has no loan, but
         // needs the identical calculated-vs-transacted audit record, which is
@@ -3469,6 +3977,7 @@ export class AccountsService {
       delete (account as any).updater;
       delete (account as any).closer;
       await this.dataSource.manager.save(account);
+      await this.backdated.finishDeposit(this.dataSource.manager, account, user.id);
 
       return result;
     });

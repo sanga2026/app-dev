@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GeneralLedgerModule } from '../general-ledger/general-ledger.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountEntity } from './entities/account.entity';
 import { AccountNomineeEntity } from './entities/account-nominee.entity';
@@ -28,6 +29,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
+    GeneralLedgerModule,
     TypeOrmModule.forFeature([
       AccountEntity,
       AccountNomineeEntity,

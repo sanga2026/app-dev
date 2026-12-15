@@ -1,10 +1,10 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
 
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'GEOGRAPHY_PAGE.TITLE' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">{{ 'GEOGRAPHY_PAGE.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'GEOGRAPHY_PAGE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['geography', 'create']">
       <app-button [label]="'GEOGRAPHY_PAGE.ADD_BUTTON' | translate: { tab: tabLabel() }" icon="pi-plus" customClass="shrink-0"
@@ -13,12 +13,11 @@
   </div>
 
   <!-- Tab navigation -->
-  <div class="border-b border-slate-200 dark:border-slate-800 animate-fade-in-up">
-    <nav class="flex items-center overflow-x-auto no-scrollbar gap-1 px-1">
+  <div class="animate-fade-in-up">
+    <nav class="tab-strip">
       <button *ngFor="let t of tabs" type="button" (click)="loadTab(t.key)"
-              class="relative whitespace-nowrap font-semibold transition-all duration-200 flex items-center gap-2 border-b-[2px] -mb-[1px] outline-none py-3 px-4 text-sm"
-              [class.text-primary-600]="activeTab === t.key" [class.border-primary-600]="activeTab === t.key"
-              [class.text-slate-500]="activeTab !== t.key" [class.border-transparent]="activeTab !== t.key">
+              class="tab group"
+              [class.tab-active]="activeTab === t.key">
         <i class="pi {{ t.icon }} text-sm"></i>{{ t.label | translate }}
       </button>
     </nav>
@@ -170,23 +169,13 @@
 </div>
 
 <!-- Unified Create/Edit Modal -->
-<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="sm" contentClass="!p-0">
+<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="sm" contentClass="!p-0" [showFooter]="true" [headerTitle]="(editingItem ? 'GEOGRAPHY_PAGE.MODAL_EDIT_TITLE' : 'GEOGRAPHY_PAGE.MODAL_ADD_TITLE') | translate: { tab: tabLabel() }">
   <div *ngIf="showDialog"
        class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
 
     <!-- Modal header -->
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-          <i class="pi" [class]="tabIcon()"></i>
-        </div>
-        <div>
-          <h3 class="modal-title">
-            {{ (editingItem ? 'GEOGRAPHY_PAGE.MODAL_EDIT_TITLE' : 'GEOGRAPHY_PAGE.MODAL_ADD_TITLE') | translate: { tab: tabLabel() } }}
-          </h3>
-          <p *ngIf="editingItem" class="text-xs text-slate-400">{{ editingItem.name }}</p>
-        </div>
-      </div>
+      
       <app-button icon="pi-times" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.ACTIONS.CANCEL' | translate"
                   (onClick)="showDialog = false"></app-button>
     </div>
@@ -205,12 +194,12 @@
           </div>
           <div class="form-group !mb-0">
             <label>{{ 'GEOGRAPHY_PAGE.FIELD_CURRENCY_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
-            <input type="text" formControlName="currencyCode" placeholder="INR" maxlength="3" style="text-transform:uppercase" />
+            <input type="text" formControlName="currencyCode" [placeholder]="'GEOGRAPHY_PAGE.CURRENCY_CODE_PLACEHOLDER' | translate" maxlength="3" style="text-transform:uppercase" />
           </div>
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'GEOGRAPHY_PAGE.FIELD_COUNTRY_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="name" placeholder="India"
+          <input type="text" formControlName="name" [placeholder]="'GEOGRAPHY_PAGE.COUNTRY_NAME_PLACEHOLDER' | translate"
                  [class.border-red-400]="isNameInvalid()" />
         </div>
         <div class="grid grid-cols-2 gap-4">
@@ -229,11 +218,11 @@
       <ng-container *ngIf="activeTab === 'states'">
         <div class="form-group !mb-0">
           <label>{{ 'GEOGRAPHY_PAGE.FIELD_STATE_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="name" placeholder="Karnataka" />
+          <input type="text" formControlName="name" [placeholder]="'GEOGRAPHY_PAGE.STATE_NAME_PLACEHOLDER' | translate" />
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'GEOGRAPHY_PAGE.FIELD_STATE_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
-          <input type="text" formControlName="code" placeholder="IN-KA" />
+          <input type="text" formControlName="code" [placeholder]="'GEOGRAPHY_PAGE.STATE_CODE_PLACEHOLDER' | translate" />
         </div>
       </ng-container>
 
@@ -241,7 +230,7 @@
       <ng-container *ngIf="activeTab === 'towns'">
         <div class="form-group !mb-0">
           <label>{{ 'GEOGRAPHY_PAGE.FIELD_TOWN_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="name" placeholder="Bengaluru" />
+          <input type="text" formControlName="name" [placeholder]="'GEOGRAPHY_PAGE.TOWN_NAME_PLACEHOLDER' | translate" />
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'GEOGRAPHY_PAGE.FIELD_PIN_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
@@ -253,7 +242,7 @@
       <ng-container *ngIf="activeTab === 'villages'">
         <div class="form-group !mb-0">
           <label>{{ 'GEOGRAPHY_PAGE.FIELD_VILLAGE_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="name" placeholder="Koramangala" />
+          <input type="text" formControlName="name" [placeholder]="'GEOGRAPHY_PAGE.VILLAGE_NAME_PLACEHOLDER' | translate" />
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'GEOGRAPHY_PAGE.FIELD_PIN_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
@@ -270,13 +259,14 @@
         </div>
       </div>
 
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="showDialog = false"></app-button>
-        <app-button type="submit" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'GEOGRAPHY_PAGE.SAVE_BUTTON') | translate: { tab: tabLabel() }"
-                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || getActiveForm().invalid"></app-button>
-      </div>
     </form>
   </div>
+
+  <ng-container modal-footer>
+        <app-button customClass="w-full sm:w-auto" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="showDialog = false"></app-button>
+        <app-button customClass="w-full sm:w-auto" type="button" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'GEOGRAPHY_PAGE.SAVE_BUTTON') | translate: { tab: tabLabel() }"
+                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || getActiveForm().invalid" (onClick)="save()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Delete Confirmation -->

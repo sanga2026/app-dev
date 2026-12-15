@@ -1,10 +1,10 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
 
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'CURRENCIES_PAGE.TITLE' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">{{ 'CURRENCIES_PAGE.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'CURRENCIES_PAGE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['currencies', 'create']">
       <app-button [label]="'CURRENCIES_PAGE.ADD_BUTTON' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="openCreateDialog()"></app-button>
@@ -111,17 +111,12 @@
 <!-- Create Currency Modal — minimal: code/symbol/decimals + the default
      language's name only. Every other language's name is added afterward
      from the currency's own Manage modal. -->
-<app-modal-shell [visible]="showCreateDialog" (visibleChange)="showCreateDialog = $event" size="sm" contentClass="!p-0">
+<app-modal-shell [visible]="showCreateDialog" (visibleChange)="showCreateDialog = $event" size="sm" contentClass="!p-0" [showFooter]="true" [headerTitle]="'CURRENCIES_PAGE.CREATE_TITLE' | translate" headerIcon="pi-dollar">
   <div *ngIf="showCreateDialog && createForm"
        class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
 
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-          <i class="pi pi-dollar text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <h3 class="modal-title">{{ 'CURRENCIES_PAGE.CREATE_TITLE' | translate }}</h3>
-      </div>
+      
       <app-button icon="pi-times" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.ACTIONS.CANCEL' | translate"
                   (onClick)="showCreateDialog = false"></app-button>
     </div>
@@ -130,7 +125,7 @@
       <div class="grid grid-cols-3 gap-4">
         <div class="form-group !mb-0">
           <label>{{ 'CURRENCIES_PAGE.FIELD_CODE' | translate }} <span class="text-red-500">*</span> <span class="text-[10px] text-slate-400 font-normal ml-1">{{ 'CURRENCIES_PAGE.FIELD_CODE_HINT' | translate }}</span></label>
-          <input type="text" formControlName="code" placeholder="INR" maxlength="3" style="text-transform:uppercase"
+          <input type="text" formControlName="code" [placeholder]="'CURRENCIES_PAGE.CODE_PLACEHOLDER' | translate" maxlength="3" style="text-transform:uppercase"
                  [class.border-red-400]="isInvalid(createForm, 'code')" />
           <p *ngIf="isInvalid(createForm, 'code')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'code', 'Code') }}</p>
         </div>
@@ -148,44 +143,31 @@
 
       <div class="form-group !mb-0">
         <label>{{ 'CURRENCIES_PAGE.FIELD_NAME' | translate }} <span class="text-red-500">*</span></label>
-        <input type="text" formControlName="text" placeholder="Indian Rupee"
+        <input type="text" formControlName="text" [placeholder]="'CURRENCIES_PAGE.NAME_PLACEHOLDER' | translate"
                [class.border-red-400]="isInvalid(createForm, 'text')" />
         <p class="text-[11px] text-slate-400 mt-1">{{ 'CURRENCIES_PAGE.CREATE_HINT' | translate }}</p>
         <p *ngIf="isInvalid(createForm, 'text')" class="text-xs text-red-500 mt-1">{{ errorMsg(createForm, 'text', 'Name') }}</p>
       </div>
 
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 -mx-6 px-6 pb-1 mt-2">
-        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="showCreateDialog = false"></app-button>
-        <app-button type="submit" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'CURRENCIES_PAGE.SAVE_BUTTON') | translate"
-                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || createForm.invalid"></app-button>
-      </div>
     </form>
   </div>
+
+  <ng-container modal-footer>
+        <app-button customClass="w-full sm:w-auto" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="showCreateDialog = false"></app-button>
+        <app-button customClass="w-full sm:w-auto" type="button" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'CURRENCIES_PAGE.SAVE_BUTTON') | translate"
+                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || createForm.invalid" (onClick)="saveCreate()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Manage Currency Modal — opened by clicking a row. Symbol/Decimals plus
      a real list of this currency's language names (add/edit/remove one at
      a time), replacing the old one-form-single-name layout. -->
-<app-modal-shell [visible]="showManageDialog" (visibleChange)="showManageDialog = $event" (dismissed)="closeManageDialog()" size="lg" contentClass="!p-0">
-  <div *ngIf="showManageDialog && managingEntry as entry"
-       class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden flex flex-col"
-       style="max-height:80vh">
-
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
-          <i class="pi pi-dollar text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <div class="min-w-0">
-          <h3 class="font-bold text-slate-900 dark:text-white text-base font-mono">{{ entry.code }}</h3>
-          <p class="text-xs text-slate-400">{{ 'CURRENCIES_PAGE.MANAGE_SUBTITLE' | translate }}</p>
-        </div>
-      </div>
-      <app-button icon="pi-times" variant="ghost" size="sm" [iconOnly]="true" [label]="'CURRENCIES_PAGE.CLOSE_BUTTON' | translate"
-                  (onClick)="closeManageDialog()"></app-button>
-    </div>
-
-    <div class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-5">
+<app-modal-shell [visible]="showManageDialog" (visibleChange)="closeManageDialog()" size="lg"
+                 headerIcon="pi-dollar"
+                 [headerTitle]="managingEntry?.code"
+                 [headerSubtitle]="'CURRENCIES_PAGE.MANAGE_SUBTITLE' | translate"
+                 [showFooter]="true">
+    <div class="space-y-5">
 
       <!-- Symbol + Decimals -->
       <div class="flex items-end gap-2">
@@ -198,7 +180,7 @@
           <input type="number" [(ngModel)]="managingDecimalPlaces" [ngModelOptions]="{standalone:true}" min="0" max="6" />
         </div>
         <app-button [label]="'CURRENCIES_PAGE.SAVE_BASICS_BUTTON' | translate" icon="pi-check" variant="secondary" customClass="shrink-0"
-                    [loading]="savingBasics()" [disabled]="savingBasics() || (managingSymbol === entry.symbol && managingDecimalPlaces === entry.decimalPlaces)"
+                    [loading]="savingBasics()" [disabled]="savingBasics() || (managingSymbol === managingEntry?.symbol && managingDecimalPlaces === managingEntry?.decimalPlaces)"
                     (onClick)="saveBasics()"></app-button>
       </div>
 
@@ -266,10 +248,10 @@
       </div>
     </div>
 
-    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
-      <app-button [label]="'CURRENCIES_PAGE.CLOSE_BUTTON' | translate" variant="secondary" (onClick)="closeManageDialog()"></app-button>
-    </div>
-  </div>
+
+  <ng-container modal-footer>
+      <app-button customClass="w-full sm:w-auto" [label]="'CURRENCIES_PAGE.CLOSE_BUTTON' | translate" variant="secondary" (onClick)="closeManageDialog()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Remove-one-language confirmation -->

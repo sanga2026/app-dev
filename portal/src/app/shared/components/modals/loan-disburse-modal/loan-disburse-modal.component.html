@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="md" [dismissible]="!saving" [showFooter]="true" [headerTitle]="(alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' : 'LOAN_APP_DETAIL.DISBURSE_LOAN') | translate" [headerSubtitle]="(alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_MODAL_SUBTITLE' : 'LOAN_APP_DETAIL.DISBURSE_MODAL_SUBTITLE') | translate">
   <!-- Pinned between the fixed header and the scrollable body via
        modal-shell's dedicated error slot — being "right under the header"
        inside the DEFAULT content slot (the previous approach here) doesn't
@@ -14,12 +14,7 @@
   </div>
 
   <ng-container *ngIf="visible">
-    <h3 class="modal-title mb-1">
-      {{ (alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_LOAN' : 'LOAN_APP_DETAIL.DISBURSE_LOAN') | translate }}
-    </h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
-      {{ (alsoApprove ? 'LOAN_APP_DETAIL.APPROVE_AND_DISBURSE_MODAL_SUBTITLE' : 'LOAN_APP_DETAIL.DISBURSE_MODAL_SUBTITLE') | translate }}
-    </p>
+    
 
     <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
       <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_APP_DETAIL.LOADING' | translate }}
@@ -50,11 +45,31 @@
         {{ 'LOAN_APP_DETAIL.PENAL_INTEREST_NOTE' | translate: { rate: loan.product.penalInterestRate } }}
       </p>
 
-      <div class="flex gap-3 mt-5">
-        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="saving" (onClick)="close()"></app-button>
-        <app-button [label]="(alsoApprove ? 'LOAN_APP_DETAIL.CONFIRM_APPROVE_AND_DISBURSE' : 'LOAN_APP_DETAIL.CONFIRM_DISBURSEMENT') | translate"
-                    [fullWidth]="true" [loading]="saving" [disabled]="saving" (onClick)="submit()"></app-button>
+      <!-- Amounts held back into the society's own heads. Carried over from
+           the application, still editable here because the disbursed amount
+           only becomes final at this point. -->
+      <div class="pt-4 mt-4 border-t border-slate-200 dark:border-slate-700">
+        <app-loan-deductions-input [formArray]="deductionsArray" [headOptions]="headOptions"
+                                   [loanAmount]="disburseAmount" [otherHeldBack]="otherHeldBack"
+                                   [disabled]="saving" (rowsChanged)="onDeductionsChanged()">
+        </app-loan-deductions-input>
       </div>
+
+      <!-- What the branch has to lend with. The API refuses a disbursement
+           this branch cannot fund, so the figure is shown before the click
+           rather than as a surprise after it. -->
+      <div class="pt-4 mt-4 border-t border-slate-200 dark:border-slate-700">
+        <app-branch-funds-panel [funds]="funds" [loading]="fundsLoading" [amount]="disburseAmount">
+        </app-branch-funds-panel>
+      </div>
+
+      
     </ng-container>
   </ng-container>
+
+  <div modal-footer *ngIf="!loading && loan" class="flex gap-3 mt-5">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="saving" (onClick)="close()"></app-button>
+        <app-button [label]="(alsoApprove ? 'LOAN_APP_DETAIL.CONFIRM_APPROVE_AND_DISBURSE' : 'LOAN_APP_DETAIL.CONFIRM_DISBURSEMENT') | translate"
+                    customClass="w-full sm:w-auto" [loading]="saving" [disabled]="saving" (onClick)="submit()"></app-button>
+      </div>
 </app-modal-shell>

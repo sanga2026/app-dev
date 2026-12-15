@@ -5,7 +5,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { addTransactionalDataSource } from 'typeorm-transactional';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { PerUserThrottlerGuard } from './common/guards/per-user-throttler.guard';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
 import { AuthModule } from './modules/auth/auth.module';
@@ -27,6 +28,10 @@ import { GeographyModule } from './modules/geography/geography.module';
 import { CurrenciesModule } from './modules/currencies/currencies.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AccountingModule } from './modules/accounting/accounting.module';
+import { GeneralLedgerModule } from './modules/general-ledger/general-ledger.module';
+import { TransliterationModule } from './modules/transliteration/transliteration.module';
+import { WorkingDateModule } from './modules/working-date/working-date.module';
+import { InvestmentsModule } from './modules/investments/investments.module';
 import { AccountProductsModule } from './modules/account-products/account-products.module';
 import { CustomFieldsModule } from './modules/custom-fields/custom-fields.module';
 import { LoansModule } from './modules/loans/loans.module';
@@ -50,6 +55,7 @@ import { MessageTranslationInterceptor } from './common/interceptors/message-tra
 import { RealtimeModule } from './common/realtime/realtime.module';
 import { MailModule } from './common/mail/mail.module';
 import { SmsWhatsappModule } from './common/sms-whatsapp/sms-whatsapp.module';
+import { MessagingModule } from './common/messaging/messaging.module';
 import { RlsHealthService } from './common/tenant/rls-health.service';
 import { TenantTransactionInterceptor } from './common/tenant/tenant-transaction.interceptor';
 
@@ -179,7 +185,13 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
         // explicit, reviewed deploy step (`npm run migration:run`), never
         // automatically on boot.
         migrationsRun: config.get<string>('NODE_ENV') !== 'production',
-        logging: config.get<string>('NODE_ENV') !== 'production',
+        // Full SQL logging is opt-in (DB_LOGGING=true). It used to be on in
+        // every non-production run, and printing + highlighting every
+        // statement synchronously made each request 10-20x slower — a page
+        // that loads in 0.2s took 3s, and parallel calls queued behind each
+        // other. Errors, warnings and slow queries are always logged.
+        logging: config.get<string>('DB_LOGGING') === 'true' ? true : ['error', 'warn'],
+        maxQueryExecutionTime: 500,
         extra: {
           // Once RLS_ENFORCED is on, TenantTransactionInterceptor holds a
           // pooled connection for a request's full duration instead of
@@ -208,6 +220,7 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
 
     MailModule,
     SmsWhatsappModule,
+    MessagingModule,
     AuthModule,
     RolesModule,
     UsersModule,
@@ -227,6 +240,10 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     CurrenciesModule,
     DashboardModule,
     AccountingModule,
+    GeneralLedgerModule,
+    TransliterationModule,
+    WorkingDateModule,
+    InvestmentsModule,
     AccountProductsModule,
     CustomFieldsModule,
     LoansModule,
@@ -246,7 +263,8 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
   controllers: [AppController],
   providers: [
     AppService,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Per person when signed in, per IP otherwise — see PerUserThrottlerGuard.
+    { provide: APP_GUARD, useClass: PerUserThrottlerGuard },
     // Outermost of all — its response-side transform runs LAST (right
     // before the response reaches the client), after every interceptor
     // below has already seen/logged/broadcast the ORIGINAL, untranslated

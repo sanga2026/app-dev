@@ -25,7 +25,7 @@ export enum PenaltyChargeType {
 
 /** Groups products for UI display — drives which config sections are visible */
 export enum ProductCategory {
-  DEPOSIT = 'DEPOSIT', // Savings, Current, FD, RD, NRE, NRO
+  DEPOSIT = 'DEPOSIT', // Savings, Current, FD, RD, Pigmy, NRE, NRO
   LOAN = 'LOAN', // Home, Personal, Auto, Gold, Education, OD, CC
   SERVICE = 'SERVICE', // Locker, Insurance, etc. (future)
 }
@@ -60,6 +60,15 @@ export class AccountProductEntity extends BaseBankingEntity {
 
   @Column({ type: 'text', nullable: true })
   description: string | null;
+
+  /**
+   * The product's own name/description, in a script the creating admin
+   * chose to type in — same jsonb pattern as BankEntity/BranchEntity/
+   * UserEntity/RoleEntity.localizedNames. The Latin columns above stay the
+   * record of truth; this is purely additive.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
 
   @Column({ type: 'enum', enum: AccountType })
   accountType: AccountType;
@@ -163,6 +172,18 @@ export class AccountProductEntity extends BaseBankingEntity {
     default: InterestCalculationMethod.SIMPLE,
   })
   interestCalculationMethod: InterestCalculationMethod;
+
+  /**
+   * PIGMY only — what the collecting agent earns, as a percentage of each
+   * amount they bring in.
+   *
+   * A scheme term rather than a per-member arrangement, so it lives on the
+   * product. Booked as expenditure the moment a collection is posted (Dr
+   * Agent Commission, Cr Sundry Creditors), because the society owes it from
+   * that moment whether or not the agent has been paid yet.
+   */
+  @Column('decimal', { precision: 5, scale: 2, default: 0 })
+  agentCommissionRate: number;
 
   // Whether a period (the compoundingFreq/interestAccrualFrequency above)
   // completes on a fixed rolling window from the account's own anchor time

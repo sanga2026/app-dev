@@ -4,6 +4,7 @@ import {
   CodedBadRequestException,
 } from '../../common/utils/coded-exception.util';
 import { SchedulerRegistry } from '@nestjs/schedule';
+import { LedgerPostingService } from '../general-ledger/ledger-posting.service';
 import { CronJob } from 'cron';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, Repository } from 'typeorm';
@@ -142,6 +143,7 @@ export class InterestCreditingService implements OnModuleInit {
     private readonly bankScheduleRepo: Repository<BankInterestScheduleEntity>,
     private readonly dataSource: DataSource,
     private readonly schedulerRegistry: SchedulerRegistry,
+    private readonly ledger: LedgerPostingService,
     private readonly featureAccess: FeatureAccessService,
     private readonly systemLogging: SystemLoggingService,
     private readonly notifications: NotificationsService,
@@ -658,6 +660,24 @@ export class InterestCreditingService implements OnModuleInit {
                 : null,
             });
 
+            // The society's cost of holding this deposit. Every rupee of
+            // interest credited to a member has always been real expenditure;
+            // it simply had no expense head to land in.
+            await this.ledger.onDepositInterest(
+              {
+                bankId: account.bankId,
+                branchId: account.branchId ?? null,
+                accountId: account.id,
+                accountType: account.accountType,
+                accountNumber: account.accountNumber,
+                customerName: account.customer
+                  ? `${account.customer.firstName} ${account.customer.lastName}`.trim()
+                  : null,
+                amount: credited,
+              },
+              manager,
+            );
+
             if (params.notifyOnCredit && account.createdBy) {
               await this.notifications.notify(account.createdBy, {
                 type: 'INTEREST_CREDITED',
@@ -723,6 +743,26 @@ export class InterestCreditingService implements OnModuleInit {
                 ? `${loan.customer.firstName} ${loan.customer.lastName}`.trim()
                 : null,
             });
+
+            // Income recognised when EARNED, not when collected: the society
+            // holds a receivable the moment the period elapses. The later
+            // repayment clears that receivable rather than booking the income
+            // twice — which is why onLoanRepayment credits the income head
+            // only for what it actually collects. A society keeping cash-basis
+            // books would want this one hook disabled, not reinterpreted.
+            await this.ledger.onLoanInterestAccrual(
+              {
+                bankId: loan.bankId,
+                branchId: loan.branchId ?? null,
+                loanId: loan.id,
+                loanNumber: loan.loanNumber ?? null,
+                borrowerName: loan.customer
+                  ? `${loan.customer.firstName} ${loan.customer.lastName}`.trim()
+                  : null,
+                interestAccrued: result.amountApplied,
+              },
+              manager,
+            );
           }, loan.bankId);
         } catch (e: any) {
           recordError(

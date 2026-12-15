@@ -6,6 +6,7 @@ import { BankEntity } from '../banks/entities/bank.entity';
 import { CustomerEntity } from '../customers/entities/customer.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { ReferenceListService } from './reference-list.service';
+import { ReferenceValueService } from './reference-value.service';
 import { ReferenceListController } from './reference-list.controller';
 import { PlatformLanguageModule } from '../platform-languages/platform-language.module';
 
@@ -21,7 +22,9 @@ import { PlatformLanguageModule } from '../platform-languages/platform-language.
     PlatformLanguageModule,
   ],
   controllers: [ReferenceListController],
-  providers: [ReferenceListService],
-  exports: [ReferenceListService],
+  providers: [ReferenceListService, ReferenceValueService],
+  // ReferenceValueService is exported so the modules that WRITE these values
+  // (customers, branches, banks, tickets) can check them at the point of write.
+  exports: [ReferenceListService, ReferenceValueService],
 })
 export class ReferenceDataModule {}

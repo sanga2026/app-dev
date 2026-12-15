@@ -1,2 +1,6 @@
 node_modules/
 .env
+# Deployment: secrets and backups never go into git
+deploy/.env
+deploy/backups/
+deploy/banking-os-*.tar.gz*

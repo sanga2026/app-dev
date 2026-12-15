@@ -15,6 +15,7 @@ import {
   ValidateNested,
   ValidateIf,
   IsDateString,
+  IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AppValidators } from '../../../common/utils/app-validators.util';
@@ -296,4 +297,12 @@ export class CreateBranchDto {
   @ValidateNested()
   @Type(() => OnboardBranchManagerDto)
   managerUser?: OnboardBranchManagerDto;
+
+  // The branch's own name/address in the onboarding clerk's script, keyed
+  // by language — same pattern as CreateBankDto.localizedNames. Shape is
+  // checked server-side by sanitizeLocalizedNames() against
+  // BRANCH_LOCALIZABLE_NAME_FIELDS.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 }

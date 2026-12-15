@@ -34,7 +34,9 @@
             </p>
           </div>
         </div>
-        <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeModal()"></app-button>
+        <div class="flex items-center gap-2">
+          <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeModal()"></app-button>
+        </div>
       </div>
 
       <!-- API error banner — outside the scrollable body so it's visible

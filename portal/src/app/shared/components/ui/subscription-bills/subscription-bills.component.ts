@@ -1,0 +1,74 @@
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { TranslateModule } from '@ngx-translate/core';
+import { Subject, takeUntil } from 'rxjs';
+import { formatCurrencyExact } from '../../../utils/format.util';
+
+export interface SubscriptionBill {
+  id: string;
+  billNumber: string;
+  periodStart: string;
+  periodEnd: string;
+  usageFrom: string;
+  usageTo: string;
+  planName: string;
+  billingModel: string;
+  lines: { code: string; quantity: number; included: number; chargeable: number; unitPrice: number; amount: number }[];
+  totalAmount: number;
+  amountPaid: number;
+  status: 'OPEN' | 'PARTIALLY_PAID' | 'PAID';
+  paidAt: string | null;
+}
+
+/**
+ * The bills of a bank's or a branch's subscription: one per billing period,
+ * what it cost and how that was worked out, what has been paid against it,
+ * and what is still outstanding. `basePath` is the subscription's API path
+ * (…/subscription); bump `refreshKey` after recording a payment.
+ */
+@Component({
+  selector: 'app-subscription-bills',
+  standalone: true,
+  imports: [CommonModule, TranslateModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './subscription-bills.component.html',
+})
+export class SubscriptionBillsComponent implements OnChanges, OnDestroy {
+  @Input() basePath = '';
+  @Input() refreshKey = 0;
+
+  private http = inject(HttpClient);
+  private cdr = inject(ChangeDetectorRef);
+  private destroy$ = new Subject<void>();
+
+  readonly money = formatCurrencyExact;
+  bills: SubscriptionBill[] = [];
+  summary: { outstanding: number; credit: number; openBills: number } | null = null;
+  total = 0;
+  loading = false;
+  open: string | null = null;
+
+  ngOnChanges() { if (this.basePath) this.load(); }
+  ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
+
+  load(more = false) {
+    this.loading = true;
+    const offset = more ? this.bills.length : 0;
+    this.http.get<any>(`${this.basePath}/bills?limit=12&offset=${offset}`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (r) => {
+          this.bills = more ? [...this.bills, ...(r.data ?? [])] : (r.data ?? []);
+          this.summary = r.summary ?? null;
+          this.total = r.meta?.total ?? this.bills.length;
+          this.loading = false;
+          this.cdr.markForCheck();
+        },
+        error: () => { this.loading = false; this.cdr.markForCheck(); },
+      });
+  }
+
+  due(b: SubscriptionBill): number { return Math.max(0, Number(b.totalAmount) - Number(b.amountPaid)); }
+  toggle(id: string) { this.open = this.open === id ? null : id; }
+}

@@ -175,6 +175,15 @@ export class CreateCustomerDto {
   @IsObject()
   metadata?: Record<string, any>;
 
+  // The member's name in the society's own script, keyed by language:
+  // { "kn": { "firstName": "ವೆಂಕಟೇಶ್", ... } }. The Latin columns above are
+  // NOT replaced — see CustomerEntity.localizedNames for why both are kept.
+  // Shape is checked server-side by sanitizeLocalizedNames(), which enforces a
+  // closed set of languages and fields so this cannot become a free bucket.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
+
   // --- KYC Proof Documents ---
   // Optional — the same way ticket attachments are: uploaded independently via
   // POST /uploads/customers, then the resulting {url,filename,...} objects are

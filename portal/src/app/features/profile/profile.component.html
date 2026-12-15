@@ -53,8 +53,8 @@
           <div class="grid grid-cols-3 gap-2">
 
             <div class="group relative rounded-xl py-3 flex flex-col items-center gap-1.5 transition-all duration-300"
-                 [class.bg-gradient-to-br]="user.isManager" [class.from-violet-500]="user.isManager" [class.to-purple-600]="user.isManager"
-                 [class.shadow-lg]="user.isManager" [class.shadow-violet-500/25]="user.isManager"
+                 [class.bg-primary-600]="user.isManager"
+                 [class.shadow-brand-sm]="user.isManager"
                  [class.bg-slate-50]="!user.isManager" [class.dark:bg-slate-900/40]="!user.isManager">
               <i class="pi pi-sitemap text-base transition-colors"
                  [class.text-white]="user.isManager" [class.text-slate-300]="!user.isManager" [class.dark:text-slate-600]="!user.isManager"></i>
@@ -63,7 +63,7 @@
                 {{ 'PROFILE.CAPABILITIES.MANAGER' | translate }}
               </span>
               <div *ngIf="user.isManager" class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow">
-                <i class="pi pi-check text-[8px] text-violet-600"></i>
+                <i class="pi pi-check text-[8px] text-primary-600"></i>
               </div>
             </div>
 
@@ -130,22 +130,22 @@
     </div>
 
     <div class="lg:col-span-2">
-      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 h-full flex flex-col">
+      <div class="card h-full flex flex-col">
         
-        <div class="flex flex-wrap border-b border-slate-50 dark:border-slate-700 px-6 gap-x-4 gap-y-1">
-          <button (click)="setTab('profile')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'profile' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
+        <div class="tab-strip flex-wrap border-b border-ink-200/50 dark:border-slate-700 px-5 py-2.5">
+          <button (click)="setTab('profile')" class="tab" [class.tab-active]="activeTab === 'profile'">
             <i class="pi pi-user-edit"></i> {{ 'PROFILE.TABS.PROFILE_INFO' | translate }}
           </button>
-          <button (click)="setTab('security')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'security' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
+          <button (click)="setTab('security')" class="tab" [class.tab-active]="activeTab === 'security'">
             <i class="pi pi-lock"></i> {{ 'PROFILE.TABS.SECURITY' | translate }}
           </button>
-          <button (click)="setTab('notifications')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'notifications' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
+          <button (click)="setTab('notifications')" class="tab" [class.tab-active]="activeTab === 'notifications'">
             <i class="pi pi-bell"></i> {{ 'PROFILE.TABS.NOTIFICATIONS' | translate }}
           </button>
-          <button (click)="setTab('sessions')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'sessions' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
+          <button (click)="setTab('sessions')" class="tab" [class.tab-active]="activeTab === 'sessions'">
             <i class="pi pi-desktop"></i> {{ 'PROFILE.TABS.SESSIONS' | translate }}
           </button>
-          <button (click)="setTab('logs')" class="py-4 px-2 border-b-2 font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap" [ngClass]="activeTab === 'logs' ? 'border-primary-600 text-primary-600 dark:text-primary-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'">
+          <button (click)="setTab('logs')" class="tab" [class.tab-active]="activeTab === 'logs'">
             <i class="pi pi-list"></i> {{ 'PROFILE.TABS.ACCESS_LOGS' | translate }}
           </button>
         </div>
@@ -195,7 +195,7 @@
 
             <section class="pt-5 border-t border-slate-50 dark:border-slate-700">
               <div class="flex items-center gap-2 mb-3">
-                <div class="h-1.5 w-1.5 bg-purple-500 rounded-full"></div>
+                <div class="h-1.5 w-1.5 bg-primary-500 rounded-full"></div>
                 <h3 class="section-title">{{ 'PROFILE.SECTIONS.SYSTEM' | translate }}</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -340,7 +340,7 @@
                     <button type="button" (click)="showCurrentPassword = !showCurrentPassword"
                             class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary-600 transition-colors focus:outline-none"
                             [attr.aria-label]="showCurrentPassword ? 'Hide password' : 'Show password'">
-                      <i class="pi text-sm" [ngClass]="showCurrentPassword ? 'pi-eye-slash' : 'pi-eye'"></i>
+                      <i class="pi text-sm" [ngClass]="showCurrentPassword ? 'pi-eye' : 'pi-eye-slash'"></i>
                     </button>
                   </div>
                   <p *ngIf="securityErrors['currentPassword']" class="text-[10px] text-red-500 font-medium">{{ securityErrors['currentPassword'] | translate }}</p>
@@ -355,7 +355,7 @@
                     <button type="button" (click)="showNewPassword = !showNewPassword"
                             class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary-600 transition-colors focus:outline-none"
                             [attr.aria-label]="showNewPassword ? 'Hide password' : 'Show password'">
-                      <i class="pi text-sm" [ngClass]="showNewPassword ? 'pi-eye-slash' : 'pi-eye'"></i>
+                      <i class="pi text-sm" [ngClass]="showNewPassword ? 'pi-eye' : 'pi-eye-slash'"></i>
                     </button>
                   </div>
                   <p *ngIf="securityErrors['newPassword']" class="text-[10px] text-red-500 font-medium">{{ securityErrors['newPassword'] | translate }}</p>
@@ -370,7 +370,7 @@
                     <button type="button" (click)="showConfirmPassword = !showConfirmPassword"
                             class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary-600 transition-colors focus:outline-none"
                             [attr.aria-label]="showConfirmPassword ? 'Hide password' : 'Show password'">
-                      <i class="pi text-sm" [ngClass]="showConfirmPassword ? 'pi-eye-slash' : 'pi-eye'"></i>
+                      <i class="pi text-sm" [ngClass]="showConfirmPassword ? 'pi-eye' : 'pi-eye-slash'"></i>
                     </button>
                   </div>
                   <p *ngIf="securityErrors['confirmPassword']" class="text-[10px] text-red-500 font-medium">{{ securityErrors['confirmPassword'] | translate }}</p>

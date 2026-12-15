@@ -353,6 +353,34 @@
       </div>
     </div>
 
+    <!-- Data & privacy: the society's own decision about its members' data,
+         deliberately outside the edit form. It is not a profile field to be
+         corrected alongside an address — it is a consent, taken one control at
+         a time, with a confirmation before anything starts leaving. -->
+    <ng-container *appHasPermission="['banks', 'update']">
+    <div *ngIf="!isEditingBank" class="mb-6">
+      <h3 class="subsection-label flex items-center gap-2">
+        <i class="pi pi-shield text-slate-400"></i>
+        {{ 'BANK_DETAIL.GENERAL.DATA_PRIVACY' | translate }}
+      </h3>
+      <div class="flex items-start justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-slate-900 dark:text-white">
+            {{ 'BANK_DETAIL.GENERAL.TRANSLIT_ONLINE_LABEL' | translate }}
+          </p>
+          <p class="text-xs text-ink-600 dark:text-slate-400 mt-1 leading-relaxed">
+            {{ (onlineTransliteration
+                  ? 'BANK_DETAIL.GENERAL.TRANSLIT_ONLINE_ON'
+                  : 'BANK_DETAIL.GENERAL.TRANSLIT_ONLINE_OFF') | translate }}
+          </p>
+        </div>
+        <p-inputSwitch [ngModel]="onlineTransliteration" [ngModelOptions]="{ standalone: true }"
+                       [disabled]="isSavingTransliteration"
+                       (onChange)="onTransliterationToggle($event.checked)"></p-inputSwitch>
+      </div>
+    </div>
+    </ng-container>
+
     <!-- Record Info. Used to also show the bank's internal URL-safe "slug"
          here — a system-generated identifier (e.g. "hdfc-bank-mg-road") no
          bank-staff viewer has any use for; removed rather than
@@ -371,6 +399,16 @@
 
   </form>
 </div>
+
+<app-confirm-modal
+  [(visible)]="showTransliterationModal"
+  [isProcessing]="isSavingTransliteration"
+  [title]="'BANK_DETAIL.GENERAL.TRANSLIT_MODAL.TITLE' | translate"
+  [confirmText]="'BANK_DETAIL.GENERAL.TRANSLIT_MODAL.CONFIRM_TEXT' | translate"
+  [processingText]="'COMMON.ACTIONS.SAVING' | translate"
+  (confirm)="confirmEnableOnlineTransliteration()">
+  {{ 'BANK_DETAIL.GENERAL.TRANSLIT_MODAL.MESSAGE' | translate }}
+</app-confirm-modal>
 
 <app-confirm-modal
   [(visible)]="showDeleteBankModal"

@@ -1,7 +1,7 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges, ElementRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
-export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+export type ModalSize = 'sm' | 'md' | 'md-wide' | 'lg' | 'xl' | '2xl';
 
 /** Every hand-rolled modal in the app repeats the same ~8 lines of
  * boilerplate: a fixed inset-0 backdrop that closes on click, a centered
@@ -105,9 +105,24 @@ export class ModalShellComponent implements OnInit, OnChanges, OnDestroy {
     this.dismissed.emit();
   }
 
+  /**
+   * The preset widths.
+   *
+   * Note the names are one step ahead of Tailwind's — 'lg' is max-w-2xl —
+   * which leaves a wide gap between 'md' (448px) and 'lg' (672px). 'md-wide'
+   * fills it, for a modal that needs more room than a confirmation but is not
+   * a full form: the customer search sat at 'md' and read noticeably narrower
+   * than the transaction dialogs it opens beside. Added rather than widening
+   * 'lg', which 40-odd modals already depend on.
+   *
+   * 580px exactly, not Tailwind's nearest step (max-w-xl, 576px): the
+   * transaction dialogs are a hand-set 580px, and 4px out still reads as two
+   * different components sitting side by side.
+   */
   get sizeClass(): string {
     switch (this.size) {
       case 'sm': return 'max-w-sm';
+      case 'md-wide': return 'max-w-[580px]';
       case 'lg': return 'max-w-2xl';
       case 'xl': return 'max-w-4xl';
       case '2xl': return 'max-w-6xl';

@@ -19,6 +19,7 @@ import { getFieldErrorMessage } from '../../../../shared/utils/validation.util';
 import { AuditTrailComponent } from '../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../shared/components/ui/search-select/search-select.component';
 import { enumSelectOptions } from '../../../../shared/utils/select-options.util';
+
 import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 @Component({
@@ -37,7 +38,7 @@ import { ChangeHistoryModalComponent } from '../../../../shared/components/modal
     AuditTrailComponent,
     SearchSelectComponent,
     ChangeHistoryModalComponent,
-  ],
+    ],
   templateUrl: './loan-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

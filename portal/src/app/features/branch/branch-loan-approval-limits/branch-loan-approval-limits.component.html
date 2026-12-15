@@ -17,8 +17,16 @@
             [class.dark:text-white]="activeTab === 'KYC'" [class.text-slate-500]="activeTab !== 'KYC'">
       {{ 'BRANCH_DETAIL.KYC_APPROVERS.TAB_LABEL' | translate }}
     </button>
+    <button type="button" (click)="activeTab = 'VOUCHER'"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="activeTab === 'VOUCHER'" [class.dark:bg-slate-700]="activeTab === 'VOUCHER'"
+            [class.shadow-sm]="activeTab === 'VOUCHER'" [class.text-slate-900]="activeTab === 'VOUCHER'"
+            [class.dark:text-white]="activeTab === 'VOUCHER'" [class.text-slate-500]="activeTab !== 'VOUCHER'">
+      {{ 'BRANCH_DETAIL.VOUCHER_APPROVERS.TAB_LABEL' | translate }}
+    </button>
   </div>
 
   <app-branch-loan-approvals *ngIf="activeTab === 'LOAN'" [bankId]="bankId" [branchId]="branchId"></app-branch-loan-approvals>
   <app-branch-kyc-approvers *ngIf="activeTab === 'KYC'" [bankId]="bankId" [branchId]="branchId"></app-branch-kyc-approvers>
+  <app-branch-voucher-approvers *ngIf="activeTab === 'VOUCHER'" [bankId]="bankId" [branchId]="branchId"></app-branch-voucher-approvers>
 </div>

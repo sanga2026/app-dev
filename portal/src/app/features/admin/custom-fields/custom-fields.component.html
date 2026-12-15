@@ -1,9 +1,9 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
 
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'CUSTOM_FIELDS_MODULE.TITLE' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">{{ 'CUSTOM_FIELDS_MODULE.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'CUSTOM_FIELDS_MODULE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['custom-fields', 'create']">
       <app-button [label]="'CUSTOM_FIELDS_MODULE.ADD_BUTTON' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="openDialog()"></app-button>
@@ -123,17 +123,13 @@
 </div>
 
 <!-- Create / Edit Modal -->
-<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="md" contentClass="!p-0">
-  <div *ngIf="showDialog" class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
-      <div>
-        <h3 class="modal-title">{{ (editing ? 'CUSTOM_FIELDS_MODULE.EDIT_TITLE' : 'CUSTOM_FIELDS_MODULE.ADD_TITLE') | translate }}</h3>
-        <p class="text-xs text-slate-400">{{ 'CUSTOM_FIELDS_MODULE.APPLIES_TO_CUSTOMER' | translate }}</p>
-      </div>
-      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="showDialog = false"></app-button>
-    </div>
-
-    <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="md"
+                 headerIcon="pi-sliders-h"
+                 [headerTitle]="(editing ? 'CUSTOM_FIELDS_MODULE.EDIT_TITLE' : 'CUSTOM_FIELDS_MODULE.ADD_TITLE') | translate"
+                 [headerSubtitle]="'CUSTOM_FIELDS_MODULE.APPLIES_TO_CUSTOMER' | translate"
+                 [showFooter]="true">
+  <ng-container *ngIf="showDialog">
+    <form [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
       <div class="form-group !mb-0">
         <label>{{ 'CUSTOM_FIELDS_MODULE.LABEL_FIELD' | translate }} <span class="text-red-500">*</span></label>
         <input type="text" formControlName="label" [placeholder]="'CUSTOM_FIELDS_MODULE.LABEL_PLACEHOLDER' | translate" [class.border-red-400]="isInvalid('label')" />
@@ -195,13 +191,19 @@
         </div>
       </div>
 
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <app-button type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showDialog = false"></app-button>
-        <app-button type="submit" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'CUSTOM_FIELDS_MODULE.SAVE_FIELD') | translate"
-                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || form.invalid"></app-button>
-      </div>
     </form>
-  </div>
+  </ng-container>
+
+  <!-- The footer sits OUTSIDE the form, so the submit button acts through
+       save() rather than through form submission — same as the reference
+       user-onboard-modal. -->
+  <ng-container modal-footer *ngIf="showDialog">
+    <app-button type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary"
+                customClass="w-full sm:w-auto" (onClick)="showDialog = false"></app-button>
+    <app-button type="button" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'CUSTOM_FIELDS_MODULE.SAVE_FIELD') | translate"
+                icon="pi-check" variant="primary" customClass="w-full sm:w-auto"
+                [loading]="saving()" [disabled]="saving() || form.invalid" (onClick)="save()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <app-confirm-modal

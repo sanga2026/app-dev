@@ -20,9 +20,11 @@ import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
 import { AccountingModule } from '../accounting/accounting.module';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
 
 @Module({
   imports: [
+    ReferenceDataModule,
     TypeOrmModule.forFeature([CustomerEntity, UserEntity, KycApproverEntity]),
     // 2. Add them to the imports array so their services are available
     BanksModule,

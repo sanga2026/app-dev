@@ -23,6 +23,8 @@ import { GlobalSettingsService } from '../global-settings/global-settings.servic
 import { NotificationsService } from '../notifications/notifications.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
+import { ReferenceValueService } from '../reference-data/reference-value.service';
+import { ReferenceListKey } from '../reference-data/entities/reference-list-entry.entity';
 
 // Response-time commitments — the SLA clock starts the moment a ticket is
 // filed at that priority and never moves, even if priority changes later.
@@ -71,6 +73,7 @@ export class TicketsService {
     private readonly notificationsService: NotificationsService,
     private readonly systemLogging: SystemLoggingService,
     private readonly changeLogService: EntityChangeLogService,
+    private readonly referenceValues: ReferenceValueService,
   ) {}
 
   /** Fire-and-forget System Log capture — mirrors the identical helper
@@ -206,6 +209,12 @@ export class TicketsService {
   }
 
   async create(dto: CreateTicketDto, user: UserEntity): Promise<TicketEntity> {
+    // 🛡️ SUGGESTED-VALUES GUARD — the category list is platform-curated, so
+    // only a category the platform actually offers may be stored.
+    await this.referenceValues.assertValid(
+      ReferenceListKey.TICKET_CATEGORY, dto.category, { field: 'category' },
+    );
+
     if (TenantScope.canManageTickets(user)) {
       throw new CodedForbiddenException(
         'TICKETS.PLATFORM_CANNOT_RAISE',

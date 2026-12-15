@@ -8,6 +8,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../../core/service
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { MessagingStatusComponent } from './messaging-status/messaging-status.component';
 
 interface SlaHours {
   URGENT: number;
@@ -47,7 +48,7 @@ const DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK = 10;
 @Component({
   selector: 'app-platform-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ConfirmModalComponent, ButtonComponent, ModalShellComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ConfirmModalComponent, ButtonComponent, ModalShellComponent, MessagingStatusComponent],
   templateUrl: './platform-settings.component.html',
 })
 export class PlatformSettingsComponent implements OnInit {

@@ -1,4 +1,5 @@
 import { EntityManager } from 'typeorm';
+import { BusinessClock } from '../../common/business-date/business-clock';
 import { AccountEntity } from './entities/account.entity';
 import {
   TransactionEntity,
@@ -46,7 +47,7 @@ export async function realizeDepositInterest(
   account: AccountEntity,
   actorId: string | null,
   note: string,
-  asOf: Date = new Date(),
+  asOf: Date = BusinessClock.now(),
 ): Promise<number> {
   const { accruedInterest, newLastInterestAppliedDate } = computeDepositAccrual(
     account,
@@ -194,7 +195,7 @@ export async function realizeLoanAccrual(
   manager: EntityManager,
   loan: LoanApplicationEntity,
   actorId: string | null,
-  asOf: Date = new Date(),
+  asOf: Date = BusinessClock.now(),
 ): Promise<LoanAccrualResult> {
   if (loan.status !== 'DISBURSED' || loan.principalOutstanding == null) {
     return {

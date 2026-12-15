@@ -8,7 +8,7 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
 import { RealtimeService, ChatReadReceipt, ChatMessageDeletedEvent } from '../../../core/services/realtime.service';
 import { ChatService } from '../../services/chat.service';
 import { ChatContact, ChatMessage, ChatPreferences, CHAT_BACKGROUND_PRESETS, CHAT_SOUND_PRESETS } from '../../models/chat.model';
-import { UploadedAttachment, resolveAttachmentUrl } from '../../models/attachment.model';
+import { UploadedAttachment } from '../../models/attachment.model';
 import { AttachmentPickerComponent } from '../attachment-picker/attachment-picker.component';
 
 const SOUND_FREQUENCIES: Record<string, number[]> = {
@@ -32,10 +32,12 @@ const SEARCH_DEBOUNCE_MS = 300;
  * backend independently re-verifies this on every request, so this
  * component never has to be the only line of defense for the isolation rule.
  */
+import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../directives/secure-doc.directive';
+
 @Component({
   selector: 'app-chat-widget',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, AttachmentPickerComponent],
+  imports: [SecureDocOpenDirective, SecureDocSrcDirective, CommonModule, FormsModule, TranslateModule, AttachmentPickerComponent],
   templateUrl: './chat-widget.component.html',
 })
 export class ChatWidgetComponent implements OnInit, OnDestroy {
@@ -48,7 +50,6 @@ export class ChatWidgetComponent implements OnInit, OnDestroy {
 
   @ViewChild('messagesContainer') messagesContainer?: ElementRef<HTMLDivElement>;
 
-  readonly resolveAttachmentUrl = resolveAttachmentUrl;
   readonly backgroundPresets = CHAT_BACKGROUND_PRESETS;
   readonly soundPresets = CHAT_SOUND_PRESETS;
 

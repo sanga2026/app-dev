@@ -1,12 +1,19 @@
 import { Injectable, Logger, HttpException } from '@nestjs/common';
+import { sanitizeLocalizedNames } from '../../common/utils/localized-names.util';
 import {
   CodedBadRequestException,
   CodedForbiddenException,
   CodedInternalServerErrorException,
   CodedNotFoundException,
 } from '../../common/utils/coded-exception.util';
-import { DataSource, EntityManager, Brackets, In, Not } from 'typeorm';
+import { DataSource, EntityManager, Brackets, In, IsNull, Not } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
+import {
+  deductionHeadsQuery,
+  resolveLoanDeductions,
+  totalDeductions,
+} from '../loans/loan-deduction.util';
+import { LedgerPostingService } from '../general-ledger/ledger-posting.service';
 import {
   CustomerEntity,
   KycStatus,
@@ -31,6 +38,7 @@ import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BankProductEntity } from '../bank-products/entities/bank-product.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
+import { ProductCategory } from '../account-products/entities/account-product.entity';
 import { SearchLoanDto } from '../loans/dto/search-loan.dto';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
@@ -49,6 +57,11 @@ import {
   SystemLogTrail,
   SystemLoggingService,
 } from '../system-logs/system-logging.service';
+import { BusinessClock } from '../../common/business-date/business-clock';
+import { BackdatedPostingService } from '../accounting/backdated-posting.service';
+import { loanAsOf } from '../accounting/backdate.util';
+import { RENEWABLE_DEPOSIT_TYPES } from '../accounting/deposit-interest.util';
+import { InterestCalculationMethod } from '../../common/utils/accrual-period.util';
 
 @Injectable()
 export class MakerCheckerService {
@@ -58,6 +71,8 @@ export class MakerCheckerService {
     private readonly dataSource: DataSource,
     private readonly nrService: NumberRangeService,
     private readonly notificationsService: NotificationsService,
+    private readonly ledger: LedgerPostingService,
+    private readonly backdated: BackdatedPostingService,
     private readonly systemLogging: SystemLoggingService,
   ) {}
 
@@ -452,30 +467,23 @@ export class MakerCheckerService {
         // strictly redundant today, but routing decides WHO may approve real
         // money — it shouldn't depend on that invariant holding, and the
         // explicit pair matches how the rest of the app scopes tenant reads.
-        const approvalLimits = await manager.find(LoanApprovalLimitEntity, {
-          where: { bankId: dto.bankId, branchId: dto.branchId, isActive: true },
-          order: { maxApprovalAmount: 'ASC' },
-        });
-
         const requestedAmount = Number(
           dto.requestedAmount ?? dto.loanAmount ?? 0,
         );
-        let initialStatus = 'PENDING';
-        let autoApproveNote = '';
-        let assignedApproverId: string | null = null;
-
-        if (approvalLimits.length === 0) {
-          initialStatus = 'APPROVED';
-          autoApproveNote =
-            ' No approval rules are configured for this branch — auto-approved.';
-        } else {
-          const sufficientApprover = approvalLimits.find(
-            (l) => Number(l.maxApprovalAmount) >= requestedAmount,
-          );
-          assignedApproverId = sufficientApprover
-            ? sufficientApprover.approverId
-            : null;
-        }
+        // Extracted into routeForApproval() so resubmitRequest() routes a
+        // returning application by exactly the same rule — a second copy of
+        // "who approves this" is a second thing to drift.
+        const routed = await this.routeForApproval(
+          manager,
+          dto.bankId,
+          dto.branchId,
+          requestedAmount,
+        );
+        let initialStatus = routed.autoApprove ? 'APPROVED' : 'PENDING';
+        const autoApproveNote = routed.autoApprove
+          ? ' No approval rules are configured for this branch — auto-approved.'
+          : '';
+        let assignedApproverId: string | null = routed.approverId;
 
         // 3b. Human-readable reference — same sequence pattern as CIF/account/
         // transaction numbers; timestamp fallback if no 'LOAN' range is
@@ -489,6 +497,18 @@ export class MakerCheckerService {
         }
 
         // 4. Loan Application Logic
+        // Validated here as well as in LoanOnboardingController.initiateLoan()
+        // — /maker-checker/create reaches this method WITHOUT going through
+        // that controller, so a caller could otherwise seed a control head
+        // onto the application. Disbursement re-validates and would refuse it
+        // regardless, but an application should never carry an instruction
+        // that can never be honoured.
+        const resolvedDeductions = await resolveLoanDeductions(
+          manager,
+          dto.bankId,
+          dto.deductions,
+        );
+
         const newLoan = manager.create(LoanApplicationEntity, {
           bankId: dto.bankId,
           branchId: dto.branchId,
@@ -536,6 +556,15 @@ export class MakerCheckerService {
           makerId: dto.makerId || 'SYSTEM_MAKER',
           notes: dto.notes,
           documents: dto.documents ?? [],
+          // Amounts to hold back into the society's own heads. Already
+          // validated against the live chart by
+          // LoanOnboardingController.initiateLoan(); this entity is built
+          // from an explicit field list, so anything not named here is
+          // silently dropped.
+          deductions: resolvedDeductions.map((d) => ({
+            glAccountId: d.glAccountId,
+            amount: d.amount,
+          })),
           linkedDepositAccountId: dto.linkedDepositAccountId ?? null,
         });
         const savedLoan = await manager.save(newLoan);
@@ -555,6 +584,7 @@ export class MakerCheckerService {
               lastName: g.lastName,
               phoneNumber: g.phoneNumber ?? null,
               guaranteedAmount: g.guaranteedAmount,
+              localizedNames: sanitizeLocalizedNames(g.localizedNames),
             }),
           );
           await manager.save(LoanGuarantorEntity, guarantorRows);
@@ -704,6 +734,67 @@ export class MakerCheckerService {
     );
   }
 
+  /**
+   * Can this branch actually fund a loan of this size?
+   *
+   * A society lends its OWN money: the branch's cash in hand plus what it
+   * holds at its banks. Someone funds the branch, then it lends. No dummy
+   * balance is invented to get around that — a fabricated opening figure
+   * would put money on the balance sheet that does not exist.
+   *
+   * Used at every stage that commits to lending, so the answer cannot differ
+   * between them. It used to live only in disburseRequest(), which meant a
+   * clerk could raise an application and a manager could approve it, and only
+   * the third person in the chain — after the member had been told yes —
+   * discovered the branch never had the money.
+   *
+   * Returns the branch's position rather than nothing, so a caller can show it
+   * even when it passes.
+   */
+  private async assertBranchCanFund(
+    manager: EntityManager,
+    bankId: string,
+    branchId: string,
+    amount: number,
+    stage: 'APPLY' | 'APPROVE' | 'DISBURSE',
+  ): Promise<{ cash: number; bank: number; total: number } | null> {
+    const funds = await this.ledger.branchFunds(bankId, branchId, manager);
+    // null = this bank keeps no books at all; there is nothing to measure and
+    // it must go on working exactly as before.
+    if (funds === null || amount <= funds.total + 0.005) return funds;
+
+    const held =
+      `this branch holds ₹${funds.total.toFixed(2)} `
+      + `(₹${funds.cash.toFixed(2)} cash, ₹${funds.bank.toFixed(2)} at bank), `
+      + `which is less than the ₹${amount.toFixed(2)} `;
+
+    const WORDING: Record<string, { code: string; message: string }> = {
+      APPLY: {
+        code: 'LOANS.BRANCH_FUNDS_INSUFFICIENT_APPLY',
+        message: `Cannot Raise This Application: ${held}being requested. `
+          + 'Transfer funds to the branch before raising it.',
+      },
+      APPROVE: {
+        code: 'LOANS.BRANCH_FUNDS_INSUFFICIENT_APPROVE',
+        message: `Approval Blocked: ${held}approved. `
+          + 'Transfer funds to the branch before approving.',
+      },
+      DISBURSE: {
+        code: 'LOANS.BRANCH_FUNDS_INSUFFICIENT',
+        message: `Disbursement Blocked: ${held}being lent. `
+          + 'Transfer funds to the branch before disbursing.',
+      },
+    };
+
+    const { code, message } = WORDING[stage];
+    throw new CodedBadRequestException(code, message, {
+      available: funds.total.toFixed(2),
+      cash: funds.cash.toFixed(2),
+      bank: funds.bank.toFixed(2),
+      required: amount.toFixed(2),
+    });
+  }
+
   async approveRequest(id: string, body: any, requester: UserEntity) {
     let makerId: string | null = null;
     let loanNumber: string | null = null;
@@ -719,6 +810,18 @@ export class MakerCheckerService {
         // What must not happen is a SECOND approval once one is already
         // approved or paid out.
         await this.assertNoLiveSiblingLoan(manager, loan, ['APPROVED', 'DISBURSED']);
+
+        // Approving is the society saying yes. Saying yes to money the branch
+        // does not have is the failure this prevents — previously nothing
+        // checked until disbursement, by which point the member had been told
+        // their loan was approved.
+        await this.assertBranchCanFund(
+          manager,
+          loan.bankId,
+          loan.branchId,
+          Number(loan.loanAmount ?? 0),
+          'APPROVE',
+        );
 
         loan.status = 'APPROVED';
         loan.checkerId = requester.id;
@@ -818,6 +921,18 @@ export class MakerCheckerService {
         // approved or paid out.
         await this.assertNoLiveSiblingLoan(manager, loan, ['APPROVED', 'DISBURSED']);
 
+        // Approving is the society saying yes. Saying yes to money the branch
+        // does not have is the failure this prevents — previously nothing
+        // checked until disbursement, by which point the member had been told
+        // their loan was approved.
+        await this.assertBranchCanFund(
+          manager,
+          loan.bankId,
+          loan.branchId,
+          Number(loan.loanAmount ?? 0),
+          'APPROVE',
+        );
+
         loan.status = 'APPROVED';
         loan.checkerId = requester.id;
         await manager.save(loan);
@@ -907,9 +1022,558 @@ export class MakerCheckerService {
   }
 
   /**
+   * EDIT: correct an application that has not moved any money yet.
+   *
+   * Withdraw and resubmit gave an application a way back into the queue, but
+   * nothing to CHANGE on the way — so a loan turned down for the wrong amount
+   * or raised against the wrong product could only go round the same loop and
+   * be turned down again. This is the missing half.
+   *
+   * Editable only while nothing is committed: PENDING, REJECTED or WITHDRAWN.
+   * An APPROVED application is deliberately excluded — an approver agreed to a
+   * specific amount on a specific product, and quietly changing either would
+   * leave their approval standing against something they never saw. Withdraw
+   * it first, which is exactly what that action is for.
+   *
+   * Three things are re-derived rather than trusted, all for the same reason
+   * they are in initiateLoan(): the client is never the source of truth for
+   * what a product charges.
+   *   - loanType and interestRate come from the chosen product;
+   *   - the amount is re-checked against THAT product's own bounds, which may
+   *     differ from the product the application was raised under;
+   *   - the approver is re-routed, because a changed amount can cross into a
+   *     band a different person (or nobody at this branch) may approve.
+   *
+   * Guarantors come with the edit rather than being left behind: their
+   * amounts must sum to the loan, so changing the amount necessarily breaks
+   * them, and an edit that leaves the application invalid is not an edit.
+   */
+  async updateApplication(
+    id: string,
+    dto: {
+      productId?: string;
+      requestedAmount?: number;
+      termInMonths?: number;
+      notes?: string;
+      guarantors?: Array<{
+        firstName: string; middleName?: string; lastName: string;
+        phoneNumber?: string; guaranteedAmount: number;
+        /** The guarantor's name in the society's own script, keyed by language. */
+        localizedNames?: Record<string, Record<string, string>>;
+      }>;
+      deductions?: Array<{ glAccountId: string; amount: number }>;
+      /** Send it straight back for approval instead of leaving it parked. */
+      resubmit?: boolean;
+    },
+    requester: UserEntity,
+  ) {
+    let approverId: string | null = null;
+    let loanNumber: string | null = null;
+    let autoApproved = false;
+
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
+      const loan = await manager.findOne(LoanApplicationEntity, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!loan) {
+        throw new CodedNotFoundException(
+          'LOANS.RECORD_NOT_FOUND',
+          `Loan record ${id} not found.`,
+          { id },
+        );
+      }
+      this.assertLoanScope(requester, loan, 'MakerCheckerService.updateApplication');
+
+      const EDITABLE = ['PENDING', 'REJECTED', 'WITHDRAWN'];
+      if (!EDITABLE.includes(loan.status)) {
+        throw new CodedBadRequestException(
+          'LOANS.NOT_EDITABLE',
+          `An application can only be edited while it is pending, rejected or withdrawn — this one is ${loan.status}.`
+            + (loan.status === 'APPROVED'
+              ? ' Withdraw it first if the amount or product needs to change.'
+              : ''),
+          { status: loan.status },
+        );
+      }
+
+      const previous = {
+        productId: loan.productId,
+        loanAmount: Number(loan.loanAmount),
+        tenureMonths: loan.tenureMonths,
+      };
+
+      // ── The product decides the terms ─────────────────────────────────
+      // The product ENTITY, not resolveLoanProduct()'s config: the bounds and
+      // the account type this validates against live on the row itself, and
+      // the config deliberately carries only what the accrual engine needs.
+      // Scoped to this bank — or to a platform-level template, the same pair
+      // LoanOnboardingController.initiateLoan() accepts.
+      const productId = dto.productId ?? loan.productId ?? null;
+      const product = productId
+        ? await manager.findOne(AccountProductEntity, {
+            where: [
+              { id: productId, bankId: loan.bankId, productCategory: ProductCategory.LOAN },
+              { id: productId, bankId: IsNull(), productCategory: ProductCategory.LOAN },
+            ],
+          })
+        : null;
+      if (productId && !product) {
+        throw new CodedBadRequestException(
+          'LOANS.PRODUCT_NOT_FOUND',
+          'That loan product was not found for this bank.',
+        );
+      }
+
+      const amount = Number(dto.requestedAmount ?? loan.loanAmount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new CodedBadRequestException(
+          'LOANS.AMOUNT_INVALID',
+          'The requested amount must be a positive number.',
+        );
+      }
+      const tenure = dto.termInMonths ?? loan.tenureMonths ?? null;
+
+      if (product) {
+        if (product.minLoanAmount != null && amount < Number(product.minLoanAmount)) {
+          throw new CodedBadRequestException(
+            'LOANS.BELOW_MINIMUM_LABEL',
+            `${product.productName} starts at ₹${Number(product.minLoanAmount).toFixed(2)}.`,
+            { min: product.minLoanAmount },
+          );
+        }
+        if (product.maxLoanAmount != null && amount > Number(product.maxLoanAmount)) {
+          throw new CodedBadRequestException(
+            'LOANS.ABOVE_MAXIMUM_LABEL',
+            `${product.productName} goes up to ₹${Number(product.maxLoanAmount).toFixed(2)}.`,
+            { max: product.maxLoanAmount },
+          );
+        }
+        if (tenure != null && product.minTenureMonths != null && tenure < product.minTenureMonths) {
+          throw new CodedBadRequestException(
+            'LOANS.TERM_BELOW_MINIMUM_LABEL',
+            `${product.productName} runs for at least ${product.minTenureMonths}.`,
+            { min: product.minTenureMonths },
+          );
+        }
+        if (tenure != null && product.maxTenureMonths != null && tenure > product.maxTenureMonths) {
+          throw new CodedBadRequestException(
+            'LOANS.TERM_ABOVE_MAXIMUM_LABEL',
+            `${product.productName} runs for at most ${product.maxTenureMonths}.`,
+            { max: product.maxTenureMonths },
+          );
+        }
+      }
+
+      const loanType = product?.accountType ?? loan.loanType;
+
+      // Changing product can move the member onto one they already hold a
+      // live loan on — the same rule a fresh application is held to.
+      if (dto.productId && dto.productId !== previous.productId) {
+        await this.assertNoLiveSiblingLoan(
+          manager,
+          { ...loan, productId: dto.productId } as LoanApplicationEntity,
+          ['PENDING', 'APPROVED', 'DISBURSED'],
+        );
+      }
+
+      // ── Guarantors must still cover the (possibly new) amount ─────────
+      const guarantors = dto.guarantors ?? null;
+      if (loanType !== AccountType.LOAN_AGAINST_DEPOSIT) {
+        const rows = guarantors
+          ?? (await manager.find(LoanGuarantorEntity, { where: { loanApplicationId: loan.id } }))
+            .map((g) => ({
+              firstName: g.firstName, middleName: g.middleName ?? undefined,
+              lastName: g.lastName, phoneNumber: g.phoneNumber ?? undefined,
+              guaranteedAmount: Number(g.guaranteedAmount),
+              localizedNames: g.localizedNames,
+            }));
+        if (!rows.length) {
+          throw new CodedBadRequestException(
+            'LOANS.GUARANTORS_REQUIRED',
+            'At least one guarantor is required for this loan.',
+          );
+        }
+        const total = rows.reduce((sum, g) => sum + Number(g.guaranteedAmount), 0);
+        if (Math.abs(total - amount) > 0.01) {
+          throw new CodedBadRequestException(
+            'LOANS.GUARANTOR_AMOUNTS_MUST_MATCH_TOTAL',
+            `Guarantor amounts (₹${total.toFixed(2)}) must add up to the loan amount (₹${amount.toFixed(2)}).`,
+            { total: total.toFixed(2), loanAmount: amount.toFixed(2) },
+          );
+        }
+      }
+
+      const deductions = await resolveLoanDeductions(
+        manager,
+        loan.bankId,
+        dto.deductions ?? loan.deductions ?? [],
+      );
+      const deductionTotal = totalDeductions(deductions);
+      if (deductionTotal >= amount) {
+        throw new CodedBadRequestException(
+          'LOANS.DEDUCTIONS_EXCEED_AMOUNT',
+          `The deductions come to ₹${deductionTotal.toFixed(2)}, which leaves the borrower nothing from a ₹${amount.toFixed(2)} loan.`,
+          { deductionTotal: deductionTotal.toFixed(2) },
+        );
+      }
+
+      // ── Apply ─────────────────────────────────────────────────────────
+      loan.productId = productId;
+      loan.loanType = loanType;
+      loan.loanAmount = amount;
+      loan.tenureMonths = tenure;
+      if (product?.interestRate != null) loan.interestRate = Number(product.interestRate);
+      if (dto.notes !== undefined) loan.notes = dto.notes;
+      loan.deductions = deductions.map((d) => ({
+        glAccountId: d.glAccountId,
+        amount: d.amount,
+      }));
+      loan.emiAmount = computeIndicativeEmi(amount, loan.interestRate ?? null, tenure);
+
+      // Re-routed on every edit, not only on resubmit: a PENDING application
+      // whose amount just crossed a limit is now in the wrong person's queue,
+      // and leaving it there is how an approver ends up deciding something
+      // above their authority.
+      const routed = await this.routeForApproval(
+        manager,
+        loan.bankId,
+        loan.branchId,
+        amount,
+      );
+      if (dto.resubmit && (loan.status === 'REJECTED' || loan.status === 'WITHDRAWN')) {
+        loan.status = routed.autoApprove ? 'APPROVED' : 'PENDING';
+        loan.rejectionReason = null;
+        loan.checkerId = routed.autoApprove ? requester.id : null;
+        autoApproved = routed.autoApprove;
+      }
+      loan.assignedApproverId =
+        loan.status === 'PENDING' ? routed.approverId : loan.assignedApproverId;
+      loan.updatedBy = requester.id;
+      await manager.save(loan);
+
+      if (guarantors) {
+        await manager.delete(LoanGuarantorEntity, { loanApplicationId: loan.id });
+        if (guarantors.length) {
+          await manager.save(
+            LoanGuarantorEntity,
+            guarantors.map((g) =>
+              manager.create(LoanGuarantorEntity, {
+                bankId: loan.bankId,
+                branchId: loan.branchId,
+                loanApplicationId: loan.id,
+                firstName: g.firstName,
+                middleName: g.middleName ?? null,
+                lastName: g.lastName,
+                phoneNumber: g.phoneNumber ?? null,
+                guaranteedAmount: g.guaranteedAmount,
+                localizedNames: sanitizeLocalizedNames(g.localizedNames),
+              }),
+            ),
+          );
+        }
+      }
+
+      approverId = loan.assignedApproverId;
+      loanNumber = loan.loanNumber;
+
+      const changes: string[] = [];
+      if (previous.productId !== loan.productId) changes.push('product');
+      if (previous.loanAmount !== amount) {
+        changes.push(`amount ₹${previous.loanAmount.toFixed(2)} -> ₹${amount.toFixed(2)}`);
+      }
+      if (previous.tenureMonths !== tenure) changes.push('tenure');
+      await this.logAudit(
+        manager,
+        id,
+        loan.bankId,
+        'UPDATE',
+        loan.status,
+        loan.status,
+        requester.id,
+        changes.length ? `Application edited: ${changes.join(', ')}` : 'Application edited',
+      );
+
+      return {
+        success: true,
+        ...codedMessage(
+          'LOANS.APPLICATION_UPDATED',
+          dto.resubmit
+            ? (autoApproved
+              ? 'Application updated and auto-approved — no approver is configured for this branch.'
+              : 'Application updated and sent back for approval.')
+            : 'Application updated.',
+        ),
+      };
+    });
+
+    if (dto.resubmit) {
+      await this.notificationsService.notify(
+        approverId,
+        {
+          type: 'LOAN_RESUBMITTED',
+          title: 'Loan application resubmitted',
+          message: `Loan application ${loanNumber ?? id} was corrected and is back for review`,
+          link: '/my-tasks',
+        },
+        requester.id,
+      );
+    }
+
+    return result;
+  }
+
+  /**
+   * WITHDRAW: the maker takes their own application back.
+   *
+   * A member changes their mind, or the branch spots a mistake before anyone
+   * has acted. Without this the only routes out were to ask an approver to
+   * REJECT it — which records against the member's name a decision nobody
+   * actually made — or to leave it in the queue for ever. Neither is what
+   * happened.
+   *
+   * Three deliberate choices, mirroring CustomersService.resubmitKyc()'s:
+   *
+   * 1. PENDING only. Once approved, money has been committed and the way out
+   *    is the disbursement/settlement path, not a quiet retraction.
+   *
+   * 2. It does NOT go through assertCanActOnLoan(). That asks "are you an
+   *    approver for this loan" — the wrong question, since withdrawing is a
+   *    MAKER act performed by the branch that raised it. Authority comes from
+   *    the 'withdraw' permission plus the tenant scope check, so a branch can
+   *    retract its own work without holding approval rights it should not.
+   *
+   * 3. The assigned approver is notified. The task disappears from their
+   *    queue either way; being told why is the difference between a workflow
+   *    and a disappearance.
+   */
+  async withdrawRequest(id: string, reason: string | undefined, requester: UserEntity) {
+    let approverId: string | null = null;
+    let loanNumber: string | null = null;
+
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
+      const loan = await this.findAndValidateLoan(manager, id, 'PENDING');
+      this.assertLoanScope(requester, loan, 'MakerCheckerService.withdrawRequest');
+
+      // Read BEFORE it is cleared below — this is who needs telling.
+      approverId = loan.assignedApproverId ?? null;
+
+      loan.status = 'WITHDRAWN';
+      loan.rejectionReason = reason ?? null;
+      // Cleared: this loan is nobody's task now, and leaving it set would
+      // keep it in the approver's queue query.
+      loan.assignedApproverId = null;
+      loan.updatedBy = requester.id;
+      await manager.save(loan);
+      loanNumber = loan.loanNumber;
+
+      await this.logAudit(
+        manager,
+        id,
+        loan.bankId,
+        'WITHDRAW',
+        'PENDING',
+        'WITHDRAWN',
+        requester.id,
+        reason ?? 'Withdrawn by the branch',
+      );
+      return {
+        success: true,
+        ...codedMessage('LOANS.APPLICATION_WITHDRAWN', 'Loan application withdrawn.'),
+      };
+    });
+
+    await this.notificationsService.notify(
+      approverId,
+      {
+        type: 'LOAN_WITHDRAWN',
+        title: 'Loan application withdrawn',
+        message: `Loan application ${loanNumber ?? id} was withdrawn by the branch`
+          + `${reason ? `: ${reason}` : ''}`,
+        link: '/my-tasks',
+      },
+      requester.id,
+    );
+
+    return result;
+  }
+
+  /**
+   * RESUBMIT: put a REJECTED or WITHDRAWN application back into the queue.
+   *
+   * The lending twin of CustomersService.resubmitKyc(), and it exists for the
+   * same reason: without it a rejection was terminal. The maker could see
+   * exactly what the approver objected to, and could even fix it, but the
+   * application had no route back to PENDING — so one wrong figure stranded a
+   * real member, and the only workaround was to raise the whole loan again
+   * under a second number, losing the history of what happened.
+   *
+   * Gated on its own 'resubmit' action, deliberately withheld from a
+   * rejector: otherwise whoever turned the loan down could quietly reset
+   * their own decision.
+   *
+   * Routing is recomputed rather than restored. The branch's approvers, and
+   * their limits, may well have changed while this sat rejected — and a
+   * branch that has since lost every approver auto-approves, exactly as a
+   * fresh application would, rather than stranding the member all over again.
+   *
+   * The prior reason is carried into the approver's notification rather than
+   * dropped: someone picking this up needs to know it is a second look and
+   * what failed the first time. It is cleared off the loan itself, because
+   * the loan is PENDING again and a live "Rejected: ..." banner would be a
+   * lie; the before/after stays in the audit log.
+   */
+  async resubmitRequest(id: string, note: string | undefined, requester: UserEntity) {
+    let approverId: string | null = null;
+    let loanNumber: string | null = null;
+    let previousReason: string | null = null;
+
+    const result = await runInTransaction(async () => {
+      const manager = this.dataSource.manager;
+      const loan = await manager.findOne(LoanApplicationEntity, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!loan) {
+        throw new CodedNotFoundException(
+          'LOANS.RECORD_NOT_FOUND',
+          `Loan record ${id} not found.`,
+          { id },
+        );
+      }
+      this.assertLoanScope(requester, loan, 'MakerCheckerService.resubmitRequest');
+
+      if (loan.status !== 'REJECTED' && loan.status !== 'WITHDRAWN') {
+        throw new CodedBadRequestException(
+          'LOANS.NOT_RESUBMITTABLE',
+          `Workflow Violation: only a REJECTED or WITHDRAWN application can be resubmitted — this one is ${loan.status}.`,
+          { status: loan.status },
+        );
+      }
+      // The member may have taken a live loan on this product while this one
+      // sat rejected. Checked now so the branch finds out before an approver
+      // spends time on it, rather than at approval.
+      await this.assertNoLiveSiblingLoan(manager, loan, [
+        'PENDING',
+        'APPROVED',
+        'DISBURSED',
+      ]);
+
+      const previousStatus = loan.status;
+      previousReason = loan.rejectionReason ?? null;
+
+      const routed = await this.routeForApproval(
+        manager,
+        loan.bankId,
+        loan.branchId,
+        Number(loan.loanAmount),
+      );
+      loan.status = routed.autoApprove ? 'APPROVED' : 'PENDING';
+      loan.rejectionReason = null;
+      // Cleared: it points at whoever rejected this loan, and leaving it
+      // would misattribute the new review (or the auto-approval) to them.
+      loan.checkerId = routed.autoApprove ? requester.id : null;
+      loan.assignedApproverId = routed.autoApprove ? null : routed.approverId;
+      loan.updatedBy = requester.id;
+      await manager.save(loan);
+      approverId = loan.assignedApproverId;
+      loanNumber = loan.loanNumber;
+
+      await this.logAudit(
+        manager,
+        id,
+        loan.bankId,
+        'RESUBMIT',
+        previousStatus,
+        loan.status,
+        requester.id,
+        note
+          ?? (previousReason
+            ? `Resubmitted after: ${previousReason}`
+            : 'Resubmitted for another review'),
+      );
+      return {
+        success: true,
+        ...codedMessage(
+          'LOANS.APPLICATION_RESUBMITTED',
+          routed.autoApprove
+            ? 'Loan application resubmitted and auto-approved — no approver is configured for this branch.'
+            : 'Loan application resubmitted for review.',
+        ),
+      };
+    });
+
+    await this.notificationsService.notify(
+      approverId,
+      {
+        type: 'LOAN_RESUBMITTED',
+        title: 'Loan application resubmitted',
+        message: `Loan application ${loanNumber ?? id} is back for review`
+          + `${previousReason ? ` (previously rejected: ${previousReason})` : ''}`,
+        link: '/my-tasks',
+      },
+      requester.id,
+    );
+
+    return result;
+  }
+
+  /**
    * PHASE 4: DISBURSEMENT
    * Logic: Create a Loan Liability Account and verify the Savings Wallet.
    */
+  /**
+   * What the loan modals need to show before anyone commits to anything:
+   * what this branch has to lend with, and which heads a deduction may go to.
+   *
+   * One call rather than two, because both halves are opened at the same
+   * moment by the same modal, and a picker that arrives after the figure it
+   * sits next to reads as a bug.
+   *
+   * Read-only and gated on `loans:read`, which every maker and every approver
+   * already holds — deliberately NOT on a general-ledger permission, which a
+   * branch teller who can raise a loan has no reason to have. Nothing member-
+   * identifying is exposed: a branch total and the society's own head names.
+   */
+  async fundingContext(bankId: string, branchId: string, user: UserEntity) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'this branch');
+    const mgr = this.dataSource.manager;
+
+    const funds = await this.ledger.branchFunds(bankId, branchId, mgr);
+    // The group comes along so the picker can show it beneath the head, the
+    // way Post a Voucher's does — "9 — Building Fund" under "Reserves and
+    // Funds" is what tells a teller they picked the right one.
+    const heads = await deductionHeadsQuery(mgr, bankId)
+      .leftJoin('gl_groups', 'g', 'g.id = a."groupId"')
+      .addSelect(['g."nameEn" AS g_nameen', 'g."nameKn" AS g_namekn'])
+      .orderBy('a.code', 'ASC')
+      .getRawAndEntities();
+
+    const rawByIndex = heads.raw;
+    return {
+      success: true,
+      data: {
+        branchId,
+        // null when the bank keeps no books — the caller shows nothing
+        // rather than a misleading ₹0.00.
+        funds,
+        deductionHeads: heads.entities.map((h, i) => ({
+          id: h.id,
+          code: h.code,
+          name: h.nameEn,
+          nameKn: h.nameKn,
+          groupName: rawByIndex[i]?.g_nameen ?? null,
+          groupNameKn: rawByIndex[i]?.g_namekn ?? null,
+          // Every name the head is known by, so a search in either language
+          // finds it — same reason the voucher picker carries them.
+          names: h.names ?? null,
+        })),
+      },
+    };
+  }
+
   async disburseRequest(id: string, body: any, requester: UserEntity) {
     let makerId: string | null = null;
     let loanNumber: string | null = null;
@@ -1066,16 +1730,63 @@ export class MakerCheckerService {
           );
         }
 
-        if (processingFee + shareCredit > disbursedAmount) {
+        // Deductions into the society's own heads — a building fund, a
+        // welfare fund. Carried from the application unless the disburser
+        // adjusted them here, and re-validated against the LIVE chart either
+        // way: a head that was postable when the application was raised may
+        // have been retired, rebound to a product, or turned into a control
+        // head since, and it is THIS posting that has to be correct.
+        const deductions = await resolveLoanDeductions(
+          manager,
+          loan.bankId,
+          body?.deductions ?? loan.deductions ?? [],
+        );
+        const deductionTotal = totalDeductions(deductions);
+
+        if (processingFee + shareCredit + deductionTotal > disbursedAmount) {
+          const held = Number(
+            (processingFee + shareCredit + deductionTotal).toFixed(2),
+          );
           throw new CodedBadRequestException(
             'LOANS.FEES_EXCEED_DISBURSED_AMOUNT',
-            "Disbursement Blocked: this product's processing fee + share-credit exceed the disbursed amount — check the product configuration.",
+            `Disbursement Blocked: ₹${held.toFixed(2)} would be held back from a ₹${disbursedAmount.toFixed(2)} `
+              + 'disbursement, leaving the borrower nothing. Check the processing fee, share credit and deductions.',
+            { held: held.toFixed(2), disbursedAmount: disbursedAmount.toFixed(2) },
           );
         }
         trail.step('Fees computed', {
           disbursedAmount,
           processingFee,
           shareCredit,
+          deductionTotal,
+          deductionCount: deductions.length,
+        });
+
+        // A branch cannot lend money the society does not have at it.
+        //
+        // The disbursement itself moves no cash — it credits the member's
+        // savings account — so this is deliberately NOT a till check. What it
+        // measures is the funds standing behind the advance: the branch's
+        // drawer plus its balances at the banks it keeps money in. The member
+        // can draw that credit the moment it lands, and the society must be
+        // able to honour it.
+        //
+        // A newly opened branch holding nothing is therefore refused, and the
+        // remedy is the real-world one the app already supports: head office
+        // funds the branch, then it lends. No dummy balance is created to get
+        // around this — a fabricated opening figure would put money on the
+        // balance sheet that does not exist, which is the one thing the books
+        // must never say.
+        const funds = await this.assertBranchCanFund(
+          manager,
+          loan.bankId,
+          loan.branchId,
+          disbursedAmount,
+          'DISBURSE',
+        );
+        trail.step('Branch funds checked', {
+          available: funds?.total ?? null,
+          disbursedAmount,
         });
 
         // Share-credit requires an existing, active Share Account for this
@@ -1124,7 +1835,7 @@ export class MakerCheckerService {
         }
 
         const netToWallet = Number(
-          (disbursedAmount - processingFee - shareCredit).toFixed(2),
+          (disbursedAmount - processingFee - shareCredit - deductionTotal).toFixed(2),
         );
 
         let loanAccountNumber: string;
@@ -1154,6 +1865,13 @@ export class MakerCheckerService {
             branchId: loan.branchId,
             accountNumber: loanAccountNumber,
             accountType: derivedAccountType,
+            // Which product this advance was made under. Deposit accounts
+            // have always carried it; loan accounts did not, so nothing
+            // downstream could tell a Gold Loan account from a Vehicle Loan
+            // one — they were all just PERSONAL_LOAN. That is what stopped a
+            // bank giving its own loan product a line of its own in the
+            // ledger, and it left every loan account unattributable.
+            productId: loan.productId ?? null,
             currentBalance: disbursedAmount,
             availableBalance: disbursedAmount,
             lienAmount: 0,
@@ -1179,7 +1897,7 @@ export class MakerCheckerService {
             note: 'Loan disbursed',
             reference: loan.loanNumber ?? undefined,
             channel: TransactionChannel.SYSTEM,
-            valueDate: new Date(),
+            valueDate: BusinessClock.now(),
             runningBalanceSnapshot: loanAccount.currentBalance,
             createdBy: requester.id,
             updatedBy: requester.id,
@@ -1200,6 +1918,13 @@ export class MakerCheckerService {
         // traceable, and means any deduction added later just adds another
         // line here instead of silently shrinking one opaque net figure.
         // The wallet's final balance is identical either way.
+        // Disbursing on a past working date: the member's accounts must have
+        // nothing posted by staff since, and interest credited to them after
+        // that day is recalculated (no-op on today).
+        await this.backdated.prepareDeposit(manager, wallet, requester.id);
+        if (shareAccount && shareAccount.id !== wallet.id) {
+          await this.backdated.prepareDeposit(manager, shareAccount, requester.id);
+        }
         const walletMovements: { type: 'CREDIT' | 'DEBIT'; amount: number; note: string }[] = [];
         if (disbursedAmount > 0) {
           walletMovements.push({
@@ -1220,6 +1945,17 @@ export class MakerCheckerService {
             type: 'DEBIT',
             amount: shareCredit,
             note: `Share account credit deducted (LN: ${loanAccount.accountNumber})`,
+          });
+        }
+        // One line per deduction, named after the head the money went to —
+        // exactly the reason the gross-plus-deductions shape above exists.
+        // "Building Fund ₹500" on the statement is answerable at the counter;
+        // a net figure ₹500 short is not.
+        for (const d of deductions) {
+          walletMovements.push({
+            type: 'DEBIT',
+            amount: d.amount,
+            note: `${d.name} deducted (LN: ${loanAccount.accountNumber})`,
           });
         }
 
@@ -1248,6 +1984,20 @@ export class MakerCheckerService {
             wallet.availableBalance = Number(
               (Number(wallet.availableBalance) + delta).toFixed(2),
             );
+            // A SIMPLE-interest savings account earns on its interest base,
+            // which every counter deposit/withdrawal already moves (see
+            // AccountsService.postTransactionCore()). Loan proceeds landing
+            // here were the one credit that did not, so the member earned
+            // nothing on them.
+            if (
+              wallet.interestCalculationMethod === InterestCalculationMethod.SIMPLE &&
+              wallet.interestPrincipalBase != null &&
+              !RENEWABLE_DEPOSIT_TYPES.includes(wallet.accountType)
+            ) {
+              wallet.interestPrincipalBase = Number(
+                (Number(wallet.interestPrincipalBase) + delta).toFixed(2),
+              );
+            }
             await manager.save(
               manager.create(TransactionEntity, {
                 accountId: wallet.id,
@@ -1258,7 +2008,7 @@ export class MakerCheckerService {
                 note: movement.note,
                 reference: loan.loanNumber ?? undefined,
                 channel: TransactionChannel.SYSTEM,
-                valueDate: new Date(),
+                valueDate: BusinessClock.now(),
                 createdAt: (movement as any).createdAt,
                 // Snapshot AFTER this movement — each row shows the balance
                 // the customer actually had at that point in the sequence,
@@ -1269,7 +2019,7 @@ export class MakerCheckerService {
               }),
             );
           }
-          wallet.lastTransactionDate = new Date();
+          wallet.lastTransactionDate = BusinessClock.now();
           wallet.updatedBy = requester.id;
           await manager.save(wallet);
           trail.step('Wallet credited', {
@@ -1289,7 +2039,7 @@ export class MakerCheckerService {
           shareAccount.availableBalance = Number(
             (Number(shareAccount.availableBalance) + shareCredit).toFixed(2),
           );
-          shareAccount.lastTransactionDate = new Date();
+          shareAccount.lastTransactionDate = BusinessClock.now();
           shareAccount.updatedBy = requester.id;
           await manager.save(shareAccount);
           await manager.save(
@@ -1302,7 +2052,7 @@ export class MakerCheckerService {
               note: `Loan processing — share account credit (LN: ${loanAccount.accountNumber})`,
               reference: loan.loanNumber ?? undefined,
               channel: TransactionChannel.SYSTEM,
-              valueDate: new Date(),
+              valueDate: BusinessClock.now(),
               runningBalanceSnapshot: shareAccount.currentBalance,
               createdBy: requester.id,
               updatedBy: requester.id,
@@ -1352,7 +2102,7 @@ export class MakerCheckerService {
         }
 
         // 4. Update loan status + interest-accrual/fee/share-credit snapshots
-        const disbursedAt = new Date();
+        const disbursedAt = BusinessClock.now();
         loan.status = 'DISBURSED';
         loan.disbursedAmount = disbursedAmount;
         loan.disbursedAt = disbursedAt;
@@ -1363,6 +2113,13 @@ export class MakerCheckerService {
         loan.lastInterestAccrualDate = disbursedAt;
         loan.processingFeeCharged = processingFee;
         loan.shareCreditAmount = shareCredit;
+        // Snapshot what was ACTUALLY held back, which may differ from what
+        // the application asked for if the disburser adjusted it — same
+        // philosophy as processingFeeCharged/shareCreditAmount above.
+        loan.deductions = deductions.map((d) => ({
+          glAccountId: d.glAccountId,
+          amount: d.amount,
+        }));
         loan.shareAccountId = shareAccount?.id ?? null;
         // Recorded regardless of whether netToWallet ended up > 0 — `wallet`
         // is still the account this disbursement actually resolved against
@@ -1403,12 +2160,50 @@ export class MakerCheckerService {
           `Funded to LN: ${loanAccount.accountNumber}. Fee: ₹${processingFee}, Share credit: ₹${shareCredit}, Net to wallet: ₹${netToWallet}.`,
         );
 
+        // The society's own side of the disbursement, as ONE voucher: it
+        // gains a receivable for the full sanctioned amount, split across what
+        // the borrower actually received, what was kept as processing fee, and
+        // what became their shareholding. Before this, the fee was deducted
+        // from the borrower and then existed nowhere as income.
+        await this.ledger.onLoanDisbursement(
+          {
+            bankId: loan.bankId,
+            branchId: loanAccount.branchId ?? null,
+            loanId: loan.id,
+            loanAccountId: loanAccount.id,
+            loanAccountType: loanAccount.accountType,
+            loanNumber: loan.loanNumber ?? null,
+            borrowerName: wallet.accountNumber,
+            disbursedAmount,
+            processingFee,
+            shareCredit,
+            netToWallet,
+            walletAccountId: wallet.id,
+            walletAccountType: wallet.accountType,
+            shareAccountId: shareAccount?.id ?? null,
+            deductions,
+            userId: requester.id,
+          },
+          manager,
+        );
+
+        // Back-dated: the loan has been running since that day — accrue its
+        // interest up to today (split at each year-end), and recalculate the
+        // member's deposit interest on the credited balance.
+        await this.backdated.finishLoan(manager, loan, requester.id);
+        await this.backdated.finishDeposit(manager, wallet, requester.id);
+        if (shareAccount && shareAccount.id !== wallet.id) {
+          await this.backdated.finishDeposit(manager, shareAccount, requester.id);
+        }
+
         return {
           success: true,
           loanAccountNumber: loanAccount.accountNumber,
           disbursedToWallet: wallet.accountNumber,
           processingFee,
           shareCredit,
+          deductions,
+          deductionTotal,
           netToWallet,
         };
       } catch (error: any) {
@@ -1454,7 +2249,93 @@ export class MakerCheckerService {
    * the calculated figure (rounding up), which this endpoint's own
    * `amount &gt; totalOutstanding` guard below never even lets through.
    */
+  // ── Closing a loan while working on a past date ─────────────────────────
+  //
+  // The society's rule: the figures on a past date are shown as they stood
+  // that day, but a loan only CLOSES at what is owed as of TODAY. Otherwise
+  // switching to an earlier date would quietly drop the interest that has
+  // run since — nobody would pay it. So on a past date:
+  //  - a part payment is recorded on that date (interest first), and the
+  //    rest carries forward with interest up to today;
+  //  - a payment that would clear the loan on that date is refused unless it
+  //    covers today's full amount, in which case the loan is closed TODAY at
+  //    today's figures;
+  //  - principal cannot be paid off in full on a past date.
+
+  /** What closing this loan costs as of today: the stored loan, the real clock. */
+  private async closeTodayFigures(loan: LoanApplicationEntity) {
+    const product = await resolveLoanProduct(this.dataSource.manager, loan.productId);
+    const principal = Number(loan.principalOutstanding ?? 0);
+    const interest = computeAccrual(loan, new Date()).newInterestOutstanding;
+    const fcPct = Number(product?.foreclosureChargePercent ?? 0);
+    const foreclosureCharge = fcPct > 0 ? Number((principal * fcPct / 100).toFixed(2)) : 0;
+    const total = Number((principal + interest + foreclosureCharge).toFixed(2));
+    // What was owed on the working date (interest accrued since taken back).
+    const asOf = loanAsOf(loan, BusinessClock.now());
+    const interestOnDate = computeAccrual(asOf, BusinessClock.now()).newInterestOutstanding;
+    const owedOnDate = Number((principal + interestOnDate + foreclosureCharge).toFixed(2));
+    return { principal, interest, interestOnDate, foreclosureCharge, total, owedOnDate, rounded: roundToRupee(total).rounded };
+  }
+
+  private closeNeedsTodayError(f: { total: number; owedOnDate: number; rounded: number }) {
+    const wd = BusinessClock.workingDate()!;
+    return new CodedBadRequestException(
+      'WORKING_DATE.LOAN_CLOSE_NEEDS_TODAY_AMOUNT',
+      `A loan can only be closed at what is owed as of today: ₹${f.rounded.toFixed(2)}. `
+        + `On ${wd} ₹${f.owedOnDate.toFixed(2)} was owed — a payment recorded on that date must be less than that; `
+        + 'the rest stays on the loan and carries interest up to today.',
+      { date: wd, owedOnDate: f.owedOnDate.toFixed(2), closeToday: f.rounded.toFixed(2) },
+    );
+  }
+
+  /**
+   * Decide what a payment made on a past working date may do. Returns
+   * 'TODAY' when it is a full closure that covers today's amount (the caller
+   * then closes the loan as of today), 'PAST' for an allowed part payment.
+   */
+  private async backdatedPaymentRule(
+    id: string,
+    kind: 'REPAY' | 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY',
+    amount: number | null,
+  ): Promise<'TODAY' | 'PAST'> {
+    const loan = await this.dataSource.getRepository(LoanApplicationEntity).findOne({ where: { id } });
+    if (!loan || loan.status !== 'DISBURSED' || loan.principalOutstanding == null) return 'PAST';
+    const f = await this.closeTodayFigures(loan);
+    if (kind === 'INTEREST_ONLY') return 'PAST';
+    if (kind === 'PRINCIPAL_ONLY') {
+      const req = amount ?? f.principal;
+      if (req >= f.principal - 0.005) {
+        throw new CodedBadRequestException(
+          'WORKING_DATE.LOAN_PRINCIPAL_CLEAR_NEEDS_TODAY',
+          `The whole principal cannot be repaid on a past date — the loan would stop earning interest from ${BusinessClock.workingDate()} without the interest since being paid. Close the loan for ₹${f.rounded.toFixed(2)} (what is owed today), or pay less than ₹${f.principal.toFixed(2)} now.`,
+          { date: BusinessClock.workingDate()!, principal: f.principal.toFixed(2), closeToday: f.rounded.toFixed(2) },
+        );
+      }
+      return 'PAST';
+    }
+    if (kind === 'FULL') {
+      if (amount != null && amount < f.rounded - 0.005) throw this.closeNeedsTodayError(f);
+      return 'TODAY';
+    }
+    // A plain repayment: fine below what was owed that day; at or above it,
+    // it clears the loan — allowed only for today's full amount.
+    if (amount != null && amount >= roundToRupee(f.owedOnDate).rounded - 0.005) {
+      if (amount < f.rounded - 0.005) throw this.closeNeedsTodayError(f);
+      return 'TODAY';
+    }
+    return 'PAST';
+  }
+
   async recordRepayment(id: string, body: any, requester: UserEntity) {
+    if (BusinessClock.isBackdated()) {
+      const rule = await this.backdatedPaymentRule(id, 'REPAY', Number(body?.amount));
+      if (rule === 'TODAY') {
+        // Pays today's full amount: close the loan as of today.
+        const wd = BusinessClock.workingDate();
+        const res: any = await BusinessClock.run(null, () => this.settleLoan(id, { ...body, mode: 'FULL' }, requester));
+        return { ...res, closedAsOfToday: true, workingDate: wd };
+      }
+    }
     // Joins the ambient per-request transaction TenantTransactionInterceptor
     // opened (see its doc comment) rather than opening a second connection.
     const result = await runInTransaction(async () => {
@@ -1483,6 +2364,10 @@ export class MakerCheckerService {
         );
       }
 
+      // Repaying on a past working date: interest accrued after that day is
+      // taken back out first, so the split below is what was owed THAT day.
+      await this.backdated.prepareLoan(manager, loan, account.id, requester.id);
+
       const amount = Number(body?.amount);
       if (!amount || amount <= 0) {
         throw new CodedBadRequestException(
@@ -1504,7 +2389,7 @@ export class MakerCheckerService {
       if (loan.principalOutstanding != null) {
         const { newInterestOutstanding, newLastAccrualDate, penaltyInterestAccrued: freshPenalty } = computeAccrual(
           loan,
-          new Date(),
+          BusinessClock.now(),
         );
         // This call's own live delta (computed directly here, not via
         // realizeLoanAccrual()) — accumulate it into the persisted running
@@ -1600,7 +2485,7 @@ export class MakerCheckerService {
       account.availableBalance = Number(
         (Number(account.availableBalance) - principalPaid).toFixed(2),
       );
-      account.lastTransactionDate = new Date();
+      account.lastTransactionDate = BusinessClock.now();
       account.updatedBy = requester.id;
       await manager.save(account);
 
@@ -1615,7 +2500,7 @@ export class MakerCheckerService {
           reference: body?.reference ?? loan.loanNumber ?? undefined,
           channel:
             (body?.channel as TransactionChannel) ?? TransactionChannel.BRANCH,
-          valueDate: new Date(),
+          valueDate: BusinessClock.now(),
           // Same fix as settleLoan()'s identical assignment — account
           // .currentBalance is a principal-only shadow ledger, so an
           // interest-heavy repayment would otherwise show a "Balance After"
@@ -1632,6 +2517,29 @@ export class MakerCheckerService {
           updatedBy: requester.id,
         }),
       );
+
+      // Principal retires the receivable; interest is income. Split because
+      // they mean different things on the statements — one shrinks an asset,
+      // the other feeds Net Profit.
+      await this.ledger.onLoanRepayment(
+        {
+          bankId: loan.bankId,
+          branchId: account.branchId ?? null,
+          loanId: loan.id,
+          loanAccountId: account.id,
+          loanAccountType: account.accountType,
+          loanNumber: loan.loanNumber ?? null,
+          borrowerName: account.accountNumber,
+          principalPaid,
+          interestPaid,
+          userId: requester.id,
+        },
+        manager,
+      );
+
+      // Back-dated partial payment: the rest carries forward — interest
+      // from that day to today on the reduced principal.
+      await this.backdated.finishLoan(manager, loan, requester.id);
 
       return {
         success: true,
@@ -1701,6 +2609,16 @@ export class MakerCheckerService {
       );
     }
 
+    if (BusinessClock.isBackdated()) {
+      const amt = body?.amount != null && body?.amount !== '' ? Number(body.amount) : null;
+      const rule = await this.backdatedPaymentRule(id, mode, amt);
+      if (rule === 'TODAY') {
+        const wd = BusinessClock.workingDate();
+        const res: any = await BusinessClock.run(null, () => this.settleLoan(id, body, requester));
+        return { ...res, closedAsOfToday: true, workingDate: wd };
+      }
+    }
+
     const trail = new SystemLogTrail();
     // Joins the ambient per-request transaction TenantTransactionInterceptor
     // opened (see its doc comment) rather than opening a second connection.
@@ -1741,6 +2659,8 @@ export class MakerCheckerService {
           );
         }
         trail.step('Loan account verified', { loanAccountId: account.id });
+        // Settling on a past working date: as owed THAT day (see recordRepayment()).
+        await this.backdated.prepareLoan(manager, loan, account.id, requester.id);
 
         // Still resolved live — foreclosureChargePercent below is a one-time
         // settlement-time charge, unlike the accrual terms inside
@@ -1748,7 +2668,7 @@ export class MakerCheckerService {
         const product = await resolveLoanProduct(manager, loan.productId);
         const { newInterestOutstanding, newLastAccrualDate, penaltyInterestAccrued: freshPenalty } = computeAccrual(
           loan,
-          new Date(),
+          BusinessClock.now(),
         );
         // This call's own live delta (computed directly here, not via
         // realizeLoanAccrual()) — accumulate it into the persisted running
@@ -2014,11 +2934,11 @@ export class MakerCheckerService {
         account.availableBalance = Number(
           (Number(account.availableBalance) - principalPaid).toFixed(2),
         );
-        account.lastTransactionDate = new Date();
+        account.lastTransactionDate = BusinessClock.now();
         account.updatedBy = requester.id;
         if (closed) {
           account.status = AccountStatus.CLOSED;
-          account.closedAt = new Date();
+          account.closedAt = BusinessClock.now();
           account.closedBy = requester.id;
         }
         await manager.save(account);
@@ -2044,7 +2964,7 @@ export class MakerCheckerService {
             channel:
               (body?.channel as TransactionChannel) ??
               TransactionChannel.BRANCH,
-            valueDate: new Date(),
+            valueDate: BusinessClock.now(),
             // NOT account.currentBalance — that's a shadow ledger of
             // principalOutstanding ONLY (see its own assignment above), so
             // an INTEREST_ONLY settlement (principalPaid: 0) would show an
@@ -2067,6 +2987,32 @@ export class MakerCheckerService {
           }),
         );
         trail.step('Settlement transaction posted', { totalAmount });
+
+        // Settlement books four different things at once, and they are four
+        // different heads: principal retires the receivable, interest and any
+        // penal interest are income, the foreclosure charge is a fee, and the
+        // whole-rupee rounding the society keeps is income too — the last of
+        // which has never landed anywhere at all until now.
+        await this.ledger.onLoanRepayment(
+          {
+            bankId: loan.bankId,
+            branchId: account.branchId ?? null,
+            loanId: loan.id,
+            loanAccountId: account.id,
+            loanAccountType: account.accountType,
+            loanNumber: loan.loanNumber ?? null,
+            borrowerName: account.accountNumber,
+            principalPaid,
+            interestPaid,
+            foreclosureCharge,
+            roundingIncome:
+              settlementRounding && hasRoundingDifference(settlementRounding)
+                ? Math.max(0, settlementRounding.difference)
+                : 0,
+            userId: requester.id,
+          },
+          manager,
+        );
 
         // The rounding difference, recorded separately from any operator
         // override so settlement history can tell the two apart: this row is
@@ -2111,6 +3057,10 @@ export class MakerCheckerService {
           );
           trail.step('Settlement adjustment recorded', adjustment);
         }
+
+        // Back-dated partial settlement: the rest carries forward, accruing
+        // from that day to today. No-op once the loan has closed.
+        await this.backdated.finishLoan(manager, loan, requester.id);
 
         return {
           success: true,
@@ -2386,7 +3336,7 @@ export class MakerCheckerService {
       loan.productId,
     );
     if (loan.status === 'DISBURSED' && loan.principalOutstanding != null) {
-      const accrual = computeAccrual(loan, new Date());
+      const accrual = computeAccrual(loanAsOf(loan, BusinessClock.now()), BusinessClock.now());
       principalOutstanding = Number(loan.principalOutstanding);
       interestOutstanding = accrual.newInterestOutstanding;
       totalOutstanding = Number(
@@ -2429,6 +3379,7 @@ export class MakerCheckerService {
         lastName: g.lastName,
         phoneNumber: g.phoneNumber,
         guaranteedAmount: Number(g.guaranteedAmount),
+        localizedNames: g.localizedNames,
       })),
       branch: raw[0]?.branch_id
         ? { id: raw[0].branch_id, name: raw[0].branch_name }
@@ -2507,7 +3458,14 @@ export class MakerCheckerService {
    */
   async updateLoanGuarantors(
     id: string,
-    dto: { guarantors: { firstName: string; middleName?: string; lastName: string; phoneNumber?: string; guaranteedAmount: number }[] },
+    dto: {
+      guarantors: {
+        firstName: string; middleName?: string; lastName: string;
+        phoneNumber?: string; guaranteedAmount: number;
+        /** The guarantor's name in the society's own script, keyed by language. */
+        localizedNames?: Record<string, Record<string, string>>;
+      }[];
+    },
     user: UserEntity,
   ) {
     const loan = await this.dataSource
@@ -2564,6 +3522,7 @@ export class MakerCheckerService {
             lastName: g.lastName,
             phoneNumber: g.phoneNumber ?? null,
             guaranteedAmount: g.guaranteedAmount,
+            localizedNames: sanitizeLocalizedNames(g.localizedNames),
           }),
         );
         await manager.save(LoanGuarantorEntity, rows);
@@ -2606,8 +3565,8 @@ export class MakerCheckerService {
       this.dataSource.manager,
       loan.productId,
     );
-    const asOfDate = new Date(Date.now() + Math.max(0, days) * 86400000);
-    const accrual = computeAccrual(loan, asOfDate);
+    const asOfDate = new Date(BusinessClock.now().getTime() + Math.max(0, days) * 86400000);
+    const accrual = computeAccrual(loanAsOf(loan, BusinessClock.now()), asOfDate);
 
     const principalOutstanding = Number(loan.principalOutstanding);
     const interestOutstanding = accrual.newInterestOutstanding;
@@ -2625,9 +3584,146 @@ export class MakerCheckerService {
     const isOverdue =
       !!loan.dueDate && asOfDate.getTime() > new Date(loan.dueDate).getTime();
 
+    // ── Where this loan actually stands ──────────────────────────────────
+    //
+    // The projection card used to be driven by the PRODUCT simulator, which
+    // answers a different question: "what would a brand-new loan of this size
+    // cost?" It therefore ignored everything that had already happened —
+    // money repaid, interest already accrued, a due date already passed — and
+    // printed a 30-day closure figure under a heading naming a date one day
+    // away, with a schedule underneath it covering three days. Three horizons,
+    // one card, none of them this loan's real position.
+    //
+    // Everything below is computed from the loan itself so the card can say
+    // what was borrowed, what has been paid, what is owed now, and what each
+    // further day adds.
+    const disbursedAmount = Number(loan.disbursedAmount ?? loan.loanAmount ?? 0);
+
+    // The split lives on the repayment transactions themselves
+    // (principalComponent / interestComponent), which is the only place that
+    // knows how a payment was apportioned. Principal also has a definitional
+    // cross-check: disbursed less still-outstanding.
+    const repaidRows: Array<{ principal: string | null; interest: string | null }> =
+      loan.loanAccountId
+        ? await this.dataSource.query(
+            `SELECT COALESCE(SUM("principalComponent"), 0) AS principal,
+                    COALESCE(SUM("interestComponent"), 0) AS interest
+               FROM transactions
+              WHERE "accountId" = $1 AND type = 'DEBIT' AND deleted_at IS NULL`,
+            [loan.loanAccountId],
+          )
+        : [];
+    const repaidInterest = Number(repaidRows?.[0]?.interest ?? 0);
+    const repaidPrincipal = Number(
+      (disbursedAmount - principalOutstanding).toFixed(2),
+    );
+
+    const now = BusinessClock.now();
+    const due = loan.dueDate ? new Date(loan.dueDate) : null;
+    const DAY = 86400000;
+    const overdueDays = due && now.getTime() > due.getTime()
+      ? Math.floor((now.getTime() - due.getTime()) / DAY)
+      : 0;
+
+    // What is owed RIGHT NOW, and how much of it is the overdue surcharge
+    // rather than ordinary interest — the single most asked question about an
+    // overdue loan, and until now nowhere on this card.
+    // AccrualResult.penaltyInterestAccrued is the penalty inside THIS call's
+    // delta, not the running total — so it reads 0 whenever no whole period
+    // has closed since the last posting. The cumulative figure is the
+    // persisted column PLUS that delta, exactly as AccountsService assembles
+    // it for the "Includes ₹x penalty" line on the loan header. Using the
+    // delta alone reported ₹0.00 penalty on a loan 13 days overdue.
+    const accruedPenaltyBefore = Number(loanAsOf(loan, now).penaltyInterestAccrued ?? 0);
+    const accrualNow = computeAccrual(loanAsOf(loan, now), now);
+    const interestNow = accrualNow.newInterestOutstanding;
+    const penaltyNow = Number(
+      (accruedPenaltyBefore + (accrualNow.penaltyInterestAccrued ?? 0)).toFixed(2),
+    );
+
+    // ── The period-by-period schedule ────────────────────────────────────
+    //
+    // Same shape the product simulator's accrualOverTime returns, so the
+    // existing AccrualScheduleComponent renders it unchanged — but every row
+    // is a REAL accrual of THIS loan to that date, not a walk over a
+    // hypothetical new one. That is the whole difference: the simulator's
+    // version started from a clean principal on day zero and knew nothing
+    // about money already repaid, interest already accrued, or a due date
+    // already behind us.
+    //
+    // The due date earns a row of its own whenever it is still ahead, because
+    // "what does it cost if they pay on time" is the question the borrower
+    // actually asks — and the rows past it show the penalty starting to bite.
+    // Once it is behind us every row is past due, and the table simply says
+    // what each further week costs.
+    const dueInDays = due
+      ? Math.ceil((due.getTime() - now.getTime()) / DAY)
+      : null;
+    const offsets = new Set<number>([0, 7, 14, 30, 60, 90]);
+    if (dueInDays != null && dueInDays > 0) offsets.add(dueInDays);
+    const ordered = [...offsets].filter((d) => d >= 0).sort((a, b) => a - b);
+
+    let previousPenalty: number | null = null;
+    const schedule = ordered.map((d) => {
+      const at = new Date(now.getTime() + d * DAY);
+      const a = computeAccrual(loanAsOf(loan, now), at);
+      const interest = a.newInterestOutstanding;
+      const cumulativePenalty = Number(
+        (accruedPenaltyBefore + (a.penaltyInterestAccrued ?? 0)).toFixed(2),
+      );
+      // The component wants penalty PER PERIOD (interest it treats as
+      // cumulative) — see AccrualMilestone's own comment on the asymmetry.
+      const periodPenalty = previousPenalty === null
+        ? cumulativePenalty
+        : Number((cumulativePenalty - previousPenalty).toFixed(2));
+      previousPenalty = cumulativePenalty;
+      return {
+        days: d,
+        label:
+          d === 0 ? 'Today'
+            : dueInDays != null && d === dueInDays ? 'Due Date'
+              : `${d} Days`,
+        date: at,
+        interest,
+        penalty: periodPenalty,
+        cumulativePenalty,
+        total: Number((principalOutstanding + interest + foreclosureCharge).toFixed(2)),
+        pastDue: !!due && at.getTime() > due.getTime(),
+      };
+    });
+
+    // The three headline tiles are just rows of the same schedule, so they can
+    // never disagree with the table underneath them — which is exactly how the
+    // old card went wrong.
+    const quotes = [0, 7, 30]
+      .map((d) => schedule.find((r) => r.days === d))
+      .filter(Boolean);
+    // Derived from two real quotes rather than assuming principal x rate /
+    // 365: that assumption is only true for DAILY accrual, and this figure is
+    // shown for every frequency.
+    const sevenDay = schedule.find((qq) => qq.days === 7);
+    const today = schedule.find((qq) => qq.days === 0);
+    const perDay = sevenDay && today
+      ? Number(((sevenDay.total - today.total) / 7).toFixed(2))
+      : 0;
+
+    // Working on a past date: the figures above are that day's; closing
+    // costs today's amount (see backdatedPaymentRule()).
+    const closeToday = BusinessClock.isBackdated() ? await this.closeTodayFigures(loan) : null;
+
     return {
       days: Math.max(0, days),
       asOfDate,
+      workingDate: BusinessClock.workingDate(),
+      closeToday: closeToday
+        ? {
+            total: closeToday.total,
+            rounded: closeToday.rounded,
+            interest: closeToday.interest,
+            owedOnDate: closeToday.owedOnDate,
+            interestSince: Number((closeToday.total - closeToday.owedOnDate).toFixed(2)),
+          }
+        : null,
       principalOutstanding,
       interestOutstanding,
       foreclosureChargePercent,
@@ -2635,6 +3731,29 @@ export class MakerCheckerService {
       totalPayableToClose,
       isOverdue,
       nextAccrualAt: accrual.nextAccrualAt,
+      /** The loan's real position — see the comment block above. */
+      position: {
+        disbursedAmount,
+        disbursedAt: loan.disbursedAt ?? null,
+        repaidPrincipal,
+        repaidInterest,
+        repaidTotal: Number((repaidPrincipal + repaidInterest).toFixed(2)),
+        principalOutstanding,
+        interestNow,
+        // Ordinary interest and the overdue surcharge, separated.
+        penaltyNow: Number(penaltyNow.toFixed(2)),
+        ordinaryInterestNow: Number((interestNow - penaltyNow).toFixed(2)),
+        totalOutstandingNow: Number((principalOutstanding + interestNow).toFixed(2)),
+        dueDate: due,
+        overdueDays,
+        perDay,
+        interestRate: loan.interestRate != null ? Number(loan.interestRate) : null,
+        penalInterestRate:
+          loan.penalInterestRate != null ? Number(loan.penalInterestRate) : null,
+      },
+      quotes,
+      /** Period-by-period, for the schedule table. */
+      schedule,
     };
   }
 
@@ -2872,6 +3991,39 @@ export class MakerCheckerService {
   }
 
   // --- PRIVATE SYSTEM HELPERS ---
+
+  /**
+   * Who approves a loan of this size at this branch — and whether anyone does.
+   *
+   * The rule, unchanged from where it used to sit inline in createRequest():
+   * a branch with NO approval limits configured has nobody to review loans,
+   * so one is auto-approved rather than stranded for ever; otherwise it goes
+   * to the cheapest approver whose limit covers the amount, and if it exceeds
+   * even the highest, the approver is left null and it escalates to bank-wide
+   * staff.
+   *
+   * Shared with resubmitRequest(), which must route a returning application
+   * by the same rule — the branch's approvers may well have changed while it
+   * sat rejected.
+   */
+  private async routeForApproval(
+    manager: EntityManager,
+    bankId: string,
+    branchId: string,
+    amount: number,
+  ): Promise<{ autoApprove: boolean; approverId: string | null }> {
+    const approvalLimits = await manager.find(LoanApprovalLimitEntity, {
+      where: { bankId, branchId, isActive: true },
+      order: { maxApprovalAmount: 'ASC' },
+    });
+    if (approvalLimits.length === 0) {
+      return { autoApprove: true, approverId: null };
+    }
+    const sufficient = approvalLimits.find(
+      (l) => Number(l.maxApprovalAmount) >= amount,
+    );
+    return { autoApprove: false, approverId: sufficient ? sufficient.approverId : null };
+  }
 
   private async findAndValidateLoan(
     manager: EntityManager,

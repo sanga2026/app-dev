@@ -109,8 +109,8 @@ export class ReportsService {
       query.andWhere('t.bankId = :bankId', { bankId: scope.bankId });
     if (scope.branchId)
       query.andWhere('a.branchId = :branchId', { branchId: scope.branchId });
-    if (dateFrom) query.andWhere('t.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) query.andWhere('t.createdAt < :dateTo', { dateTo });
+    if (dateFrom) query.andWhere('t.valueDate >= CAST(:dateFrom AS timestamptz)::date', { dateFrom });
+    if (dateTo) query.andWhere('t.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo });
 
     const txns = await query.getMany();
 
@@ -183,8 +183,8 @@ export class ReportsService {
       .andWhere(
         '(t.interestComponent IS NOT NULL OR t.principalComponent IS NOT NULL)',
       );
-    if (dateFrom) txnQuery.andWhere('t.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) txnQuery.andWhere('t.createdAt < :dateTo', { dateTo });
+    if (dateFrom) txnQuery.andWhere('t.valueDate >= CAST(:dateFrom AS timestamptz)::date', { dateFrom });
+    if (dateTo) txnQuery.andWhere('t.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo });
     const txns = await txnQuery.getMany();
 
     const totalsByAccount = new Map<
@@ -275,8 +275,8 @@ export class ReportsService {
       .andWhere(
         '(t.interestComponent IS NOT NULL OR t.principalComponent IS NOT NULL)',
       );
-    if (dateFrom) txnQuery.andWhere('t.createdAt >= :dateFrom', { dateFrom });
-    if (dateTo) txnQuery.andWhere('t.createdAt < :dateTo', { dateTo });
+    if (dateFrom) txnQuery.andWhere('t.valueDate >= CAST(:dateFrom AS timestamptz)::date', { dateFrom });
+    if (dateTo) txnQuery.andWhere('t.valueDate < CAST(:dateTo AS timestamptz)::date', { dateTo });
     const txns = await txnQuery.getMany();
 
     const interestPaid = Number(
@@ -386,8 +386,11 @@ export class ReportsService {
     const lastTxn = await this.txnRepo
       .createQueryBuilder('t')
       .where('t.accountId = :accountId', { accountId })
-      .andWhere('t.createdAt <= :asOf', { asOf })
-      .orderBy('t.createdAt', 'DESC')
+      // Value-date order: an entry made later for an earlier date counts on
+      // the date it is for (see the back-dated working day).
+      .andWhere('t.valueDate <= :asOfDate', { asOfDate })
+      .orderBy('t.valueDate', 'DESC')
+      .addOrderBy('t.createdAt', 'DESC')
       .getOne();
 
     const balance = lastTxn

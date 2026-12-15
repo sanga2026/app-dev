@@ -26,7 +26,7 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
   imports: [
     CommonModule, ReactiveFormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent,
     HasPermissionDirective, ToastModule, TooltipModule, AuditTrailComponent, PermissionMatrixComponent,
-  ],
+    ],
   templateUrl: './role-general.component.html'
 })
 export class RoleGeneralComponent implements OnInit, OnChanges, OnDestroy {
@@ -167,6 +167,7 @@ private initForm() {
   });
 }
 
+
   public toggleEdit() {
     this.serverError = null;
     if (!this.isEditing) {
@@ -213,7 +214,9 @@ private initForm() {
     this.showEscalationConfirm = false;
 
     this.isSaving = true;
-    const payload = this.roleForm.getRawValue();
+    const payload = {
+      ...this.roleForm.getRawValue(),
+    };
 
     this.http.patch(`/roles/${this.role.id}`, payload)
       .pipe(takeUntil(this.destroy$), finalize(() => this.isSaving = false))

@@ -27,6 +27,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { RecordLockModule } from '../record-locks/record-lock.module';
 import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 import { NumberRangeModule } from '../number-ranges/number-range.module';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
 
 // BillingReminderService now schedules itself via the same
 // SchedulerRegistry/dynamic-CronJob infrastructure InterestCreditingService/
@@ -36,8 +37,12 @@ import { NumberRangeModule } from '../number-ranges/number-range.module';
 // further wiring here. The module itself no longer owns any timer directly
 // — it previously ran a plain setInterval sweep here, which this migration
 // replaced.
+import { SubscriptionBillEntity } from './entities/subscription-bill.entity';
+import { SubscriptionBillingService } from './subscription-billing.service';
+
 @Module({
   imports: [
+    ReferenceDataModule,
     TypeOrmModule.forFeature([
       BankEntity,
       BankSubscriptionEntity,
@@ -46,6 +51,7 @@ import { NumberRangeModule } from '../number-ranges/number-range.module';
       PromotionEntity,
       UsageLogEntity,
       BillingReminderRunEntity,
+      SubscriptionBillEntity,
       BranchEntity,
       BranchSubscriptionEntity,
       UserEntity,
@@ -71,8 +77,10 @@ import { NumberRangeModule } from '../number-ranges/number-range.module';
     SubscriptionPlansService,
     PromotionsService,
     BillingReminderService,
+    SubscriptionBillingService,
   ],
   exports: [
+    SubscriptionBillingService,
     BanksService,
     BankSubscriptionService,
     SubscriptionPlansService,

@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
@@ -60,9 +60,20 @@ export interface UserSession {
   isCurrent: boolean;
 }
 
+import { SecureDocumentService } from '../../shared/services/secure-document.service';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private router = inject(Router);
+  // Not injected eagerly as a field: constructing AuthService is the very
+  // first thing to happen during bootstrap (via apiInterceptor's own
+  // inject(AuthService) call on the first outgoing HTTP request), and if
+  // THAT is also the first time Router gets constructed, Router's initial
+  // navigation can synchronously run guestGuard/authGuard — which inject
+  // AuthService right back — before this constructor has even returned,
+  // tripping Angular's own re-entrancy guard (NG0200 "Circular dependency
+  // detected for `_AuthService`"). Router is fetched lazily via Injector
+  // instead, so its first construction never happens mid-AuthService-
+  // construction. See logout()'s sole use site below.
+  private injector = inject(Injector);
   private http = inject(HttpClient);
   private translate = inject(TranslateService);
   private realtimeService = inject(RealtimeService);
@@ -149,7 +160,9 @@ export class AuthService {
     }
     this.clearAllStorage();
     this.realtimeService.disconnect();
-    this.router.navigate(['/login']);
+    // Documents viewed in this tab stay in memory until released.
+    this.injector.get(SecureDocumentService).clear();
+    this.injector.get(Router).navigate(['/login']);
   }
 
   private clearAllStorage() {

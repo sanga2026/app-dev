@@ -126,7 +126,9 @@
     "ENABLE_CONFIRM": "Yes, Activate",
     "STATUS_UPDATING": "Updating...",
     "DISABLE_MESSAGE": "Are you sure you want to deactivate {{code}} ({{name}})?",
-    "ENABLE_MESSAGE": "Are you sure you want to activate {{code}} ({{name}})?"
+    "ENABLE_MESSAGE": "Are you sure you want to activate {{code}} ({{name}})?",
+    "CODE_PLACEHOLDER": "INR",
+    "NAME_PLACEHOLDER": "Indian Rupee"
   },
   "MASTER_DATA_PAGE": {
     "TITLE": "Document Types",
@@ -164,7 +166,10 @@
     "DISABLE_TITLE": "Deactivate Document Type?",
     "ENABLE_TITLE": "Activate Document Type?",
     "DISABLE_MESSAGE": "Are you sure you want to deactivate document type {{code}} ({{name}})?",
-    "ENABLE_MESSAGE": "Are you sure you want to activate document type {{code}} ({{name}})?"
+    "ENABLE_MESSAGE": "Are you sure you want to activate document type {{code}} ({{name}})?",
+    "CODE_PLACEHOLDER": "PAN",
+    "NAME_PLACEHOLDER": "Permanent Account Number",
+    "COUNTRY_PLACEHOLDER": "INDIA"
   },
   "GEOGRAPHY_PAGE": {
     "TITLE": "Geography",
@@ -220,18 +225,27 @@
     "DISABLE_ENTRY_TITLE": "Deactivate Entry?",
     "ENABLE_ENTRY_TITLE": "Activate Entry?",
     "DISABLE_ENTRY_MESSAGE": "Are you sure you want to deactivate {{name}}?",
-    "ENABLE_ENTRY_MESSAGE": "Are you sure you want to activate {{name}}?"
+    "ENABLE_ENTRY_MESSAGE": "Are you sure you want to activate {{name}}?",
+    "CURRENCY_CODE_PLACEHOLDER": "INR",
+    "COUNTRY_NAME_PLACEHOLDER": "India",
+    "STATE_NAME_PLACEHOLDER": "Karnataka",
+    "STATE_CODE_PLACEHOLDER": "IN-KA",
+    "TOWN_NAME_PLACEHOLDER": "Bengaluru",
+    "VILLAGE_NAME_PLACEHOLDER": "Koramangala"
   },
   "BANK_FILTER": {
     "ALL_BANKS": "All Banks",
     "SEARCHING": "Searching...",
-    "NO_RESULTS": "No banks found."
+    "NO_RESULTS": "No banks found.",
+    "ALL_BANKS_DRILLDOWN": "Platform (all banks)"
   },
   "BRANCH_FILTER": {
     "ALL_BRANCHES": "All Branches",
     "SELECT_BANK_FIRST": "Select a bank first",
     "SEARCHING": "Searching...",
-    "NO_RESULTS": "No branches found."
+    "NO_RESULTS": "No branches found.",
+    "ALL_BRANCHES_PLATFORM": "All branches",
+    "WHOLE_BANK": "Whole bank (all branches)"
   },
   "APP": {
     "BRAND_HTML": "Banking<span class='text-blue-600'>OS</span>",
@@ -287,7 +301,8 @@
     "SEARCH_SELECT": {
       "PLACEHOLDER": "Search...",
       "NO_DATA": "No options available",
-      "NO_RESULTS": "No matches found"
+      "NO_RESULTS": "No matches found",
+      "MORE": "{{count}} more — keep typing to narrow it down"
     },
     "TENURE_INPUT": {
       "DURATION_MODE": "Duration",
@@ -322,7 +337,8 @@
       "CHANGE": "Change",
       "VIEW": "View",
       "REFRESH": "Refresh",
-      "HIDE": "Hide"
+      "HIDE": "Hide",
+      "RESET": "Reset"
     },
     "STATUS": {
       "ACTIVE": "Active",
@@ -380,7 +396,8 @@
       "SYSTEM_ERROR_TITLE": "System Error",
       "SYSTEM_ERROR_DETAIL": "An unexpected error occurred. Please contact support.",
       "VALIDATION_ERROR": "Validation Error",
-      "CHECK_FORM_ERRORS": "Please correct the highlighted fields before proceeding."
+      "CHECK_FORM_ERRORS": "Please correct the highlighted fields before proceeding.",
+      "GENERIC": "Something went wrong. Please try again."
     },
     "PERMISSIONS": {
       "READ": "Read",
@@ -431,7 +448,9 @@
       "MINUTES": "in {{count}}m",
       "HOURS": "in {{hours}}h {{minutes}}m",
       "DAYS": "in {{days}}d {{hours}}h"
-    }
+    },
+    "SAVE_FAILED": "Could not save. Please check the details and try again.",
+    "CHANGE_STATUS": "Change Status"
   },
   "NAV": {
     "DASHBOARD": "Dashboard",
@@ -474,15 +493,19 @@
     "ABOUT": "About",
     "PROFILE": "My Profile",
     "PLATFORM_OWNER": "Administration",
-    "SETTINGS": "Settings"
+    "SETTINGS": "Settings",
+    "LEDGER": "General Ledger",
+    "INVESTMENTS": "Investments",
+    "GL_CATALOGUE": "GL Catalogue"
   },
   "ATTACHMENTS": {
     "UPLOADING_ONE": "Uploading document, please wait...",
     "UPLOADING_MANY": "Uploading {{count}} documents, please wait...",
-    "TYPE_SIZE_HINT": "{{types}} — up to {{max}} each",
+    "TYPE_SIZE_HINT": "{{types}} · up to {{max}} each",
     "TOO_LARGE": "{{name}} is larger than {{max}}.",
     "UPLOAD_FAILED": "Failed to upload {{name}}.",
-    "REMOVE_FILE": "Remove {{name}}"
+    "REMOVE_FILE": "Remove {{name}}",
+    "DROP_HINT": "Drop it here or click to browse"
   },
   "CHAT": {
     "TITLE": "Messages",
@@ -493,7 +516,7 @@
     "ATTACHMENT": "Sent an attachment",
     "DRAFT_PREFIX": "Draft: ",
     "TYPE_MESSAGE": "Type a message...",
-    "DROP_FILE": "Drop a file here, or",
+    "DROP_FILE": "Attach a file",
     "SOUND": "Notification Sound",
     "BACKGROUND": "Chat Background",
     "SETTINGS": "Chat Settings",
@@ -881,7 +904,9 @@
       "COL_BALANCE": "Balance",
       "MATURITY_BADGE": "MATURITY",
       "DAYS_FROM_OPENING": "{{days}} days from opening",
-      "DEPOSIT_ACCRUAL_FOOTNOTE": "Every real accrual period from opening through maturity — thinned to a manageable number of rows for a fine-grained frequency over a long tenure, always ending exactly at maturity."
+      "DEPOSIT_ACCRUAL_FOOTNOTE": "Every real accrual period from opening through maturity — thinned to a manageable number of rows for a fine-grained frequency over a long tenure, always ending exactly at maturity.",
+      "NO_GROWTH_CHART": "No growth to chart yet",
+      "NO_ACCRUAL_CHART": "No accrual to chart yet"
     },
     "PRODUCT_CODE_READONLY_HINT": "(auto-generated, read-only)"
   },
@@ -1088,7 +1113,9 @@
       "COL_INTEREST_EARNED": "Interest Earned",
       "COL_BALANCE": "Balance",
       "MATURITY_BADGE": "MATURITY",
-      "DEPOSIT_ACCRUAL_FOOTNOTE": "Every real accrual period from opening through maturity — thinned to a manageable number of rows for a fine-grained frequency over a long tenure, always ending exactly at maturity."
+      "DEPOSIT_ACCRUAL_FOOTNOTE": "Every real accrual period from opening through maturity — thinned to a manageable number of rows for a fine-grained frequency over a long tenure, always ending exactly at maturity.",
+      "NO_GROWTH_CHART": "No growth to chart yet",
+      "NO_ACCRUAL_CHART": "No accrual to chart yet"
     }
   },
   "BRANCH_ONBOARD_MODAL": {
@@ -1312,7 +1339,10 @@
       "LOAN_DONE": "This is a summary of a loan application from {{customer}} for ₹{{amount}}, which is now {{status}}.",
       "KYC_PENDING": "This is to inform you that {{customer}} has completed onboarding and is awaiting your KYC verification. Please review their profile below and verify or reject at your earliest convenience.",
       "KYC_REJECTED": "This is a summary of {{customer}}'s KYC verification, which was rejected. See the reason below.",
-      "KYC_DONE": "This is a summary of {{customer}}'s KYC verification, which has been completed."
+      "KYC_DONE": "This is a summary of {{customer}}'s KYC verification, which has been completed.",
+      "VOUCHER_PENDING": "{{maker}} raised voucher {{number}} for ₹{{amount}}. It needs a second pair of eyes before it enters the books.",
+      "VOUCHER_REJECTED": "Voucher {{number}} for ₹{{amount}}, raised by {{maker}}, was sent back.",
+      "VOUCHER_DONE": "Voucher {{number}} for ₹{{amount}}, raised by {{maker}}, is in the books."
     },
     "REJECT_MODAL": {
       "TITLE_LOAN": "Reject Loan Application",
@@ -1324,7 +1354,9 @@
       "CONFIRM_BTN": "Confirm Rejection",
       "THIS_CUSTOMER": "this customer",
       "MIN_LENGTH_ERROR": "A rejection reason (at least 5 characters) is mandatory.",
-      "REJECTION_FAILED": "Rejection failed."
+      "REJECTION_FAILED": "Rejection failed.",
+      "TITLE_VOUCHER": "Send this voucher back",
+      "TITLE_HEAD_REQUEST": "Send this request back"
     },
     "TOASTS": {
       "LOAD_FAILED": "Failed to load tasks.",
@@ -1332,8 +1364,11 @@
       "KYC_VERIFIED": "KYC Verified",
       "REJECTED": "Rejected",
       "DONE": "Done.",
-      "ACTION_FAILED": "Action failed."
-    }
+      "ACTION_FAILED": "Action failed.",
+      "VOUCHER_APPROVED": "Voucher approved"
+    },
+    "TASK_TYPE_VOUCHER": "Voucher",
+    "TASK_TYPE_HEAD_REQUEST": "Ledger head"
   },
   "HEADER": {
     "TENANT": "Tenant",
@@ -1517,7 +1552,13 @@
       "SHRI": "Shri",
       "SMT.": "Smt.",
       "KUM.": "Kum.",
-      "DR.": "Dr."
+      "DR.": "Dr.",
+      "MR": "Mr.",
+      "MRS": "Mrs.",
+      "MS": "Ms.",
+      "SMT": "Smt.",
+      "KUM": "Kum.",
+      "DR": "Dr."
     },
     "ID_TYPES": {
       "PAN": "PAN Card",
@@ -1596,7 +1637,8 @@
       "TRADE_FINANCE": "Trade Finance",
       "SYNDICATED_LOAN": "Syndicated Loan",
       "BILL_DISCOUNTING": "Bill Discounting",
-      "LOAN_AGAINST_DEPOSIT": "Loan Against Deposit"
+      "LOAN_AGAINST_DEPOSIT": "Loan Against Deposit",
+      "PIGMY": "Pigmy Deposit"
     },
     "ACCOUNT_STATUSES": {
       "ACTIVE": "Active",
@@ -1710,7 +1752,8 @@
       "REJECTED": "Rejected",
       "DISBURSED": "Disbursed",
       "CLOSED": "Closed",
-      "DRAFT": "Draft"
+      "DRAFT": "Draft",
+      "WITHDRAWN": "Withdrawn"
     },
     "PLATFORM_OWNER": {
       "TITLE": "Platform Overview",
@@ -1742,6 +1785,64 @@
       "ACCOUNTS_SUB": "active",
       "BRANCH_OPERATIONS": "Branch Operations",
       "FULL_WORKSPACE": "Full workspace"
+    },
+    "VIEWING_LABEL": "Viewing",
+    "CHARTS": {
+      "LIVE": "Live",
+      "LIVE_TOOLTIP": "Live — this dashboard updates automatically as new activity happens across the platform, no manual refresh needed",
+      "WELCOME": "Welcome",
+      "HAPPENING_PREFIX": "Here's what's happening",
+      "HAPPENING_SUFFIX": "today.",
+      "PLATFORM_PULSE": "Platform Pulse",
+      "TICKET_FLOW": "Ticket Flow",
+      "CLICK_SLICE_FILTER": "Click a slice to filter",
+      "VIEW_LINK": "View →",
+      "OPEN": "Open",
+      "UNASSIGNED": "Unassigned",
+      "NO_TICKETS_YET": "No tickets yet",
+      "TICKETS_LABEL": "Tickets",
+      "REVENUE": "Revenue",
+      "THIS_MONTH": "This month",
+      "ACTUALLY_COLLECTED": "Actually collected",
+      "MRR_RUNRATE": "MRR run-rate",
+      "PLATFORM_REVENUE": "Platform Revenue",
+      "QUICK_ACTIONS": "Quick Actions",
+      "PERIOD": "Period",
+      "CUSTOM": "Custom",
+      "APPLY": "Apply",
+      "ANALYTICS": "Analytics",
+      "CUSTOMER_GROWTH": "Customer Growth",
+      "LOANS_DISBURSED": "Loans Disbursed",
+      "NO_DISBURSEMENTS": "No disbursements in this period",
+      "DEPOSITS_VS_WITHDRAWALS": "Deposits vs Withdrawals",
+      "CLICK_POINT_FILTER": "Money members brought in and took out of their deposit accounts (by entry date) — click a day to see its entries",
+      "LOAN_PIPELINE": "Loan Pipeline",
+      "NO_LOAN_APPS_PERIOD": "No loan applications in this period",
+      "LOANS_LABEL": "Loans",
+      "SUPPORT_TICKETS": "Support Tickets",
+      "NO_TICKETS_PERIOD": "No tickets in this period",
+      "ACCOUNT_MIX": "Account Mix",
+      "BY_PRODUCT_TYPE": "By product type",
+      "NO_ACCOUNTS_YET": "No accounts opened yet",
+      "ACCOUNTS_LABEL": "Accounts",
+      "KYC_HEALTH": "KYC Health",
+      "NO_KYC_DATA": "No KYC data yet",
+      "TOTAL_LABEL": "Total",
+      "BRANCH_ACTIVITY": "Branch Activity",
+      "CUSTOMER_DISTRIBUTION": "Customer distribution",
+      "NO_BRANCH_DATA": "No branch data",
+      "NO_PAYMENTS_WINDOW": "No payments recorded in this window yet",
+      "CURRENT_TOTAL": "Current total",
+      "CREDITS_IN_PERIOD": "Credits in period",
+      "DEBITS_IN_PERIOD": "Debits in period",
+      "VIEW_LARGER_TOOLTIP": "View larger, choose your own period",
+      "CLOSING_BALANCE": "Closing Balance",
+      "TOTAL_DEPOSITS": "Total Deposits",
+      "TOTAL_WITHDRAWALS": "Total Withdrawals",
+      "VIEW_LARGER": "View larger",
+      "VIEW_ALL_LINK": "View all →",
+      "AMOUNT_DISBURSED_PREFIX": "Amount disbursed",
+      "LOANS_COUNT": "{{count}} loans"
     }
   },
   "BANKS": {
@@ -1809,7 +1910,11 @@
       "ADMIN_PHONE": "Admin Phone Number",
       "ADMIN_PASSWORD": "Temporary Password",
       "ADMIN_PASSWORD_HINT": "8-25 characters, with uppercase, lowercase, a number, and a special character. The admin will be required to change it on first login.",
-      "ADMIN_SETUP_LINK_NOTICE": "No password needed here — once this bank is provisioned, we'll email the admin a one-time link to set their own password and activate the account."
+      "ADMIN_SETUP_LINK_NOTICE": "No password needed here — once this bank is provisioned, we'll email the admin a one-time link to set their own password and activate the account.",
+      "ADDRESS_1_PLACEHOLDER": "Building / Street / Area",
+      "ADDRESS_2_PLACEHOLDER": "Landmark, Area, Floor etc.",
+      "SUBSCRIPTION_TIER_HINT": "Choose the subscription tier for this bank. You can upgrade at any time.",
+      "LOADING_PLANS": "Loading plans..."
     },
     "PLAN_FEATS": {
       "BRANCHES": "Branches",
@@ -1906,7 +2011,8 @@
       "COLLECTED": "Collected",
       "CHARGED_SO_FAR": "Accrued (Est.)",
       "PROJECTED": "Projected (Est.)",
-      "STATUS": "Status"
+      "STATUS": "Status",
+      "OUTSTANDING": "Outstanding (bills)"
     }
   },
   "SUBSCRIPTION_PLANS": {
@@ -1964,7 +2070,9 @@
       "OVERAGE_RATES": "Overage Rates (per unit beyond the cap)",
       "OVERAGE_HINT": "Charged automatically once a subscribed bank's usage exceeds the included caps above. Rates are per single call — a 'Reads' rate of ₹0.02 means two paise for each read call over the cap, not ₹0.02 total per month.",
       "PAYG_RATE_HINT": "Every call is billed at this rate from the very first one — there's no included cap for Pay As You Go. Rates are per single call (e.g. ₹0.03 per read call), not a flat monthly amount.",
-      "NAME_PLACEHOLDER": "e.g. Gold"
+      "NAME_PLACEHOLDER": "Gold",
+      "CODE_PLACEHOLDER": "GOLD",
+      "CODE_PATTERN_ERROR": "Uppercase letters, numbers and underscores only (2-50 chars)."
     },
     "ESTIMATOR": {
       "TITLE": "Plan Comparison Simulator",
@@ -2029,7 +2137,7 @@
       "VALIDITY_HINT": "Mandatory — an indefinite promotion isn't allowed. Even a standing incentive should come up for conscious renewal rather than running forever unreviewed.",
       "EXPIRED_HINT": "Expired — no longer applies to new subscriptions, even though it's still marked Active. Extend the window or disable it.",
       "UPCOMING_HINT": "Not active yet — starts on the date above.",
-      "NAME_PLACEHOLDER": "e.g. Annual Commitment Discount"
+      "NAME_PLACEHOLDER": "Annual Commitment Discount"
     }
   },
   "FEATURE_ACCESS": {
@@ -2064,7 +2172,8 @@
     "HEADER": {
       "TENANT_ID": "Tenant ID",
       "ONBOARDED_ON": "Onboarded",
-      "EXPORT": "Download Registry"
+      "EXPORT": "Download Registry",
+      "IFSC_LABEL": "IFSC"
     },
     "TOASTS": {
       "SYNC_FAILED": "Sync Failed",
@@ -2145,6 +2254,15 @@
         "RESET_BTN": "Reset Password",
         "RESET_TITLE": "Password Reset",
         "RESET_DETAIL": "A new temporary password has been emailed."
+      },
+      "DATA_PRIVACY": "Data & Privacy",
+      "TRANSLIT_ONLINE_LABEL": "Allow branches to use Google to convert names",
+      "TRANSLIT_ONLINE_OFF": "Branches convert names typed in English inside this application. Nothing a member tells you leaves your systems.",
+      "TRANSLIT_ONLINE_ON": "Each branch manager can choose Google in their branch's Data entry setting. Names typed at those branches are sent to Google to be converted.",
+      "TRANSLIT_MODAL": {
+        "TITLE": "Allow branches to send member names to Google?",
+        "CONFIRM_TEXT": "Yes, allow it",
+        "MESSAGE": "Branch managers will be able to choose Google for converting names. At branches that do, names typed on member forms are sent to Google as they are typed. Nothing else about the member is sent. You can withdraw this at any time, and every branch goes back to converting inside this application."
       }
     },
     "SUBSCRIPTION": {
@@ -2309,7 +2427,8 @@
         "CONTACT": "Contact Info",
         "JOINED_AT": "Joined At",
         "STATUS": "Status",
-        "ACTIONS": "Actions"
+        "ACTIONS": "Actions",
+        "USERNAME": "Username"
       }
     },
     "BRANCHES": {
@@ -2687,7 +2806,9 @@
       "ONBOARDED_WITH_NUMBER": "Customer #{{number}} created successfully.",
       "ONBOARDED": "Customer created successfully.",
       "FAILED": "Failed to onboard customer.",
-      "ACCOUNTS_AUTO_OPENED": "{{types}} account(s) opened automatically."
+      "ACCOUNTS_AUTO_OPENED": "{{types}} account(s) opened automatically.",
+      "ACCOUNTS_NOT_OPENED_TITLE": "Some accounts were not opened",
+      "ACCOUNT_NOT_OPENED": "{{type}} not opened: {{reason}} Open it from New Account."
     },
     "SECTIONS": {
       "PERSONAL": "Personal Details",
@@ -2782,7 +2903,9 @@
       "AUTO_SAVINGS_LABEL": "Auto-open Savings Account",
       "AUTO_SAVINGS_DESC": "Opens a default Savings account for this customer automatically as soon as KYC is verified — no manual step needed.",
       "AUTO_SHARE_LABEL": "Auto-open Share Account",
-      "AUTO_SHARE_DESC": "Opens a default Share account for this customer automatically as soon as KYC is verified — no manual step needed."
+      "AUTO_SHARE_DESC": "Opens a default Share account for this customer automatically as soon as KYC is verified — no manual step needed.",
+      "C_KYC_PLACEHOLDER": "C-KYC number",
+      "E_KYC_PLACEHOLDER": "E-KYC number"
     },
     "BUTTONS": {
       "SAVE": "Save Customer"
@@ -2965,7 +3088,8 @@
       "SUSPENDED": "Sequence deactivated.",
       "OPERATION_FAILED": "Operation failed. Please try again."
     },
-    "SELECT_BANK_ERROR": "Select which bank this sequence belongs to."
+    "SELECT_BANK_ERROR": "Select which bank this sequence belongs to.",
+    "PREFIX_PLACEHOLDER": "CUS, LOAN, ACC..."
   },
   "ROLE_DETAIL": {
     "CHANGE_LOG": {
@@ -3027,7 +3151,9 @@
       "BANNER_TITLE": "This branch isn't live yet",
       "BANNER_SUBTITLE": "Complete the checklist below, then activate to let this branch start real banking activity.",
       "GO_TO_SUBSCRIPTION": "Go to Subscription",
-      "MANAGE_ONLY_NOTE": "Your Bank Admin will activate this branch once every item above is ready."
+      "MANAGE_ONLY_NOTE": "Your Bank Admin will activate this branch once every item above is ready.",
+      "IFSC_LABEL": "IFSC",
+      "CODE_LABEL": "Code"
     },
     "TOASTS": {
       "SYNC_FAILED": "Sync Failed",
@@ -3162,6 +3288,19 @@
         "RESET_BTN": "Reset Password",
         "RESET_TITLE": "Password Reset",
         "RESET_DETAIL": "A new temporary password has been emailed."
+      },
+      "DATA_ENTRY": {
+        "TITLE": "Data entry",
+        "LANGUAGE_LABEL": "Keep member names in",
+        "LANGUAGE_HINT": "Applies to every form at this branch: new customers, profile edits, nominees, guarantors, staff and the branch's own address. Staff type in English; when you pick ಕನ್ನಡ or हिन्दी, each name is also saved in that script, and the converted name is shown under the field as they type. The English is always kept, because search, cheques and returns use it.",
+        "ENGINE_LABEL": "How names are converted",
+        "OFFLINE": "Inside this application",
+        "OFFLINE_HINT": "Nothing a member tells you leaves your systems, and it works without an internet connection.",
+        "GOOGLE": "Google",
+        "GOOGLE_HINT": "More accurate for unusual names. Names are sent to Google as they are typed.",
+        "GOOGLE_NOT_ALLOWED": "Your bank has not allowed member names to be sent to Google. A Bank Admin can allow it on the bank profile.",
+        "GOOGLE_WITHDRAWN": "Your bank has stopped allowing Google, so names are being converted inside this application until it is allowed again.",
+        "SAVED": "Data entry setting saved."
       }
     },
     "DELETE_MODAL": {
@@ -3288,6 +3427,45 @@
         "CONFIRM_BTN": "Remove Approver",
         "PROCESSING": "Removing..."
       }
+    },
+    "VOUCHER_APPROVERS": {
+      "TAB_LABEL": "Voucher Approvers",
+      "TITLE": "Voucher Approval Table",
+      "SUBTITLE": "Designate which staff at this branch can pass a hand-entered ledger voucher into the books.",
+      "SUBTITLE_EMPHASIS": "If this table is empty, every voucher raised at this branch posts straight away.",
+      "ADD_BTN": "Add Voucher Approver",
+      "EMPTY_TITLE": "No voucher approvers configured",
+      "EMPTY_DESC": "Vouchers raised at this branch go straight into the books. Add an approver to hold them for a second pair of eyes instead.",
+      "ACTIVATE_TITLE": "Resume this approver",
+      "DEACTIVATE_TITLE": "Pause this approver",
+      "REMOVE_TITLE": "Remove this approver",
+      "MODAL": {
+        "TITLE": "Add Voucher Approver",
+        "SUBTITLE": "Only this branch's staff whose role allows approving vouchers can be designated.",
+        "SEARCH_PLACEHOLDER": "Search by name, email or staff ID...",
+        "NO_ELIGIBLE_TITLE": "No eligible staff at this branch",
+        "NO_ELIGIBLE_DESC": "Grant “Approve Voucher” on a staff member's role first, then add them here.",
+        "NO_MATCH": "No one matches “{{term}}”.",
+        "SELECT_APPROVER_ERROR": "Select a staff member to designate.",
+        "ADD_BTN": "Add Approver"
+      },
+      "TOASTS": {
+        "LOAD_FAILED": "Could not load this branch's voucher approvers.",
+        "ADDED": "Added",
+        "APPROVER_ADDED": "Voucher approver added for this branch.",
+        "ADD_FAILED": "Could not add that voucher approver.",
+        "UPDATE_FAILED": "Could not update that voucher approver.",
+        "REMOVED": "Removed",
+        "APPROVER_REMOVED": "Voucher approver removed from this branch.",
+        "REMOVE_FAILED": "Could not remove that voucher approver."
+      },
+      "REMOVE_CONFIRM": {
+        "TITLE": "Remove this voucher approver?",
+        "MESSAGE": "<b>{{name}}</b> will no longer be able to pass vouchers at this branch, and pending vouchers will stop being routed to them.",
+        "LAST_APPROVER_WARNING": "This is the branch's last active approver — removing them means every voucher raised here posts straight into the books.",
+        "CONFIRM_BTN": "Remove Approver",
+        "PROCESSING": "Removing..."
+      }
     }
   },
   "CUSTOMER_DETAIL": {
@@ -3318,7 +3496,7 @@
     "DOCUMENTS": {
       "TITLE": "KYC Proof Documents",
       "EMPTY": "No documents uploaded yet — optional, but recommended for KYC review.",
-      "PLACEHOLDER": "Drop an ID/address proof scan here, or"
+      "PLACEHOLDER": "Attach an ID or address proof"
     },
     "TOASTS": {
       "LOAD_FAILED": "Customer profile unavailable.",
@@ -3367,7 +3545,10 @@
       "REGISTERED": "Registered At",
       "KYC_VERIFIED_BY": "Verified By",
       "CUSTOM_FIELDS": "Additional Details",
-      "RECORD_INFO": "Record Info"
+      "RECORD_INFO": "Record Info",
+      "DOC_TYPE": "Document Type",
+      "DOC_NUMBER": "Document Number",
+      "VERIFIED_AT": "Verified At"
     },
     "TRANSACTIONS_TAB": {
       "TITLE": "Transaction History",
@@ -3401,6 +3582,15 @@
       "CONFIRM_BTN": "Resubmit for KYC",
       "TOAST_TITLE": "Resubmitted",
       "TOAST_DETAIL": "This customer has been sent back for KYC verification."
+    },
+    "ACCOUNTS_TAB": {
+      "DEPOSIT_TITLE": "Deposit Accounts",
+      "LOAN_TITLE": "Loan Facilities",
+      "DEPOSIT_SUBTITLE": "All savings, current and deposit accounts linked to this customer.",
+      "LOAN_SUBTITLE": "All loan accounts and credit facilities for this customer.",
+      "OPEN_BTN": "Open Account",
+      "EMPTY_TITLE": "No Accounts",
+      "EMPTY_MESSAGE": "This customer has no bank accounts. Open one using the button above."
     }
   },
   "ACCOUNTS": {
@@ -3538,7 +3728,24 @@
     "FIRST_INTEREST": "First Interest",
     "COMPOUNDING_ADVANTAGE": "Compounding adds ₹{{advantage}} over simple interest, which would earn ₹{{simple}}.",
     "SIMPLE_METHOD_NOTE": "Simple interest — calculated on the opening principal every period and never compounded. Credited {{payout}}.",
-    "FORECLOSURE_CHARGE": "Foreclosure Charge"
+    "FORECLOSURE_CHARGE": "Foreclosure Charge",
+    "COLLECTING_AGENT": "Collecting agent",
+    "COLLECTING_AGENT_PH": "Who calls on this depositor",
+    "COLLECTING_AGENT_HINT": "Optional. Leave blank if the member pays in at the counter — the scheme's commission is only earned on what an agent collects.",
+    "EDIT_TITLE": "Edit Account",
+    "OPEN_TITLE": "Open New Account",
+    "PRODUCT_LABEL": "Account Product",
+    "OPENING_DEPOSIT": "Opening Deposit Amount",
+    "IRREVERSIBLE": "This action cannot be undone.",
+    "TOASTS": {
+      "OPENED_TITLE": "Account Opened",
+      "OPENED_DETAIL": "Account {{number}} opened.",
+      "UPDATED_TITLE": "Updated",
+      "UPDATED_DETAIL": "Account updated."
+    },
+    "LOAN_HINT": "Opening a loan? Loans are not opened here — they go through a loan application, which needs approval before the money moves.",
+    "LOAN_HINT_ACTION": "Apply for a loan instead",
+    "NO_PRODUCTS": "No active products defined for this bank. Ask your Bank Admin or Platform Admin to create one first."
   },
   "LOAN_APPLICATION": {
     "APPLY_BTN": "Apply for Loan",
@@ -3577,7 +3784,7 @@
     "NOTES": "Notes",
     "NOTES_PLACEHOLDER": "Purpose of the loan...",
     "DOCUMENTS": "Supporting Documents",
-    "DOCUMENTS_PLACEHOLDER": "Drop income proof/collateral papers here, or",
+    "DOCUMENTS_PLACEHOLDER": "Attach income proof or collateral papers",
     "INFO_BANNER": "If this branch has no approval rules configured, the loan will auto-approve. Otherwise it goes to the branch's designated approver(s) via My Tasks.",
     "CANCEL_BTN": "Cancel",
     "SUBMITTING": "Submitting...",
@@ -3613,7 +3820,31 @@
     "INTEREST_COST": "Interest Cost",
     "IF_REPAID_LATE": "IF STILL UNPAID {{days}} DAYS AFTER THE DUE DATE",
     "PENALTY_PORTION": "Penalty included",
-    "PENAL_RATE_NOTE": "An extra {{rate}}% p.a. applies from the day after the due date until the loan is cleared."
+    "PENAL_RATE_NOTE": "An extra {{rate}}% p.a. applies from the day after the due date until the loan is cleared.",
+    "DEDUCTIONS": {
+      "TITLE": "Other Deductions",
+      "ADD_BTN": "Add Deduction",
+      "HELP_TEXT": "Amounts held back from this loan and credited to the society’s own heads — a building fund, a welfare fund, an admission fee. The processing fee and share credit above are already accounted for separately.",
+      "HEAD_PLACEHOLDER": "Search ledger heads",
+      "AMOUNT": "Amount (₹)",
+      "EMPTY_STATE": "No deductions. Add one if this loan carries a fund or fee beyond the product’s own.",
+      "NO_HEADS": "This bank has no ledger heads a deduction can be credited to yet.",
+      "TOTAL_LABEL": "Total deductions",
+      "NET_LABEL": "Reaches the borrower",
+      "DUPLICATE_HEAD": "This head is already on another line — combine them into one.",
+      "OVERDRAWN": "The deductions leave the borrower nothing. Reduce them, or raise the loan amount.",
+      "INCOMPLETE_ROW": "Every deduction needs both a ledger head and an amount."
+    },
+    "FUNDS": {
+      "TITLE": "Branch funds",
+      "LOADING": "Checking what this branch holds…",
+      "CASH_IN_HAND": "Cash in hand",
+      "AT_BANK": "At bank",
+      "AVAILABLE": "Available to lend",
+      "REMAINING_AFTER": "Remaining after this loan",
+      "SHORTFALL_NOTE": "This branch does not hold enough to fund this loan. Transfer funds to the branch before disbursing."
+    },
+    "FUNDS_SHORT_BANNER": "This branch holds ₹{{available}} — less than the ₹{{requested}} being requested. The application can still be raised, but it cannot be approved or disbursed until the branch is funded."
   },
   "LOAN_DETAIL": {
     "TOASTS": {
@@ -3779,7 +4010,9 @@
     "INVALID_CIN": "Invalid CIN format.",
     "INVALID_BRANCH_CODE": "Invalid branch code.",
     "INVALID_CURRENCY_CODE": "Currency code must be 3 letters.",
-    "INVALID_COUNTRY_CODE": "Country code must be 2 letters."
+    "INVALID_COUNTRY_CODE": "Country code must be 2 letters.",
+    "PHONE_10_DIGIT": "Enter a valid 10-digit mobile number.",
+    "NAME_LETTERS_ONLY": "Letters only — no digits or symbols."
   },
   "MESSAGES": {
     "SUCCESS_TITLE": "Success",
@@ -4214,8 +4447,8 @@
     "TOTAL_REPAID": "Total Repaid",
     "FINAL_PAYOUT": "Final Payout",
     "BALANCE_AT_CLOSURE": "Balance at Closure",
-    "CLOSED_NOTHING_OUTSTANDING": "Closed — nothing outstanding",
-    "CLOSED_NIL_BALANCE": "Closed — nil balance",
+    "CLOSED_NOTHING_OUTSTANDING": "Repaid in full — nothing owed",
+    "CLOSED_NIL_BALANCE": "Paid out in full — nothing left in the account",
     "AVAILABLE_BALANCE": "Available Balance",
     "NOT_YET_CREDITED_NOTE": "Not yet credited to the balance — use \"Calculate & Apply Interest\" below, or wait for the scheduled job.",
     "NO_INTEREST_RATE_NOTE": "No interest rate is configured for this account, so it will not accrue any interest. Set a rate on the account or its product to start earning.",
@@ -4406,7 +4639,7 @@
       "TITLE_DEPOSIT": "What this account will earn",
       "TITLE_LOAN": "What this loan will cost",
       "SUBTITLE_DEPOSIT": "Projected from today to maturity, using this account’s own rate and frequency.",
-      "SUBTITLE_LOAN": "Projected from today to the due date, using this loan’s own rate and frequency.",
+      "SUBTITLE_LOAN": "What was lent, what has been repaid, what is owed today — and what each further day adds.",
       "SHOW_BTN": "Show projection",
       "UNAVAILABLE": "A projection needs a rate and a maturity or due date on this account.",
       "PAYABLE_BY": "PAYABLE BY {{date}}",
@@ -4423,7 +4656,26 @@
       "LAST_POSTED": "Last posted {{ago}}.",
       "JOB_STALE": "Automatic posting has not run in a while — it last ran {{ago}}.",
       "ACCOUNT_SKIPPED": "The automatic run ({{ago}}) did not post this account."
-    }
+    },
+    "POSITION": {
+      "DISBURSED": "Disbursed",
+      "REPAID": "Repaid so far",
+      "REPAID_SPLIT": "principal ₹{{principal}} · interest ₹{{interest}}",
+      "OUTSTANDING_NOW": "Outstanding now",
+      "OUTSTANDING_SPLIT": "principal ₹{{principal}} · interest ₹{{interest}}",
+      "OVERDUE_BY": "Due {{date}} — {{days}} day(s) overdue",
+      "DUE_ON": "Due {{date}}",
+      "ORDINARY_INTEREST": "Interest accrued",
+      "PENALTY": "Penalty so far",
+      "PER_DAY": "Growing by",
+      "PER_DAY_HINT": "per day, interest and penalty",
+      "IF_SETTLED": "If settled",
+      "TODAY": "Today",
+      "IN_DAYS": "In {{days}} days",
+      "FOOTNOTE": "Every figure is this loan’s own accrual, not an estimate: what was lent, what has been repaid, what is owed today, and what each further day adds. Settling sooner costs less."
+    },
+    "CLOSED_PAID_OUT_ON": "Paid out in full on {{date}} — nothing left in the account",
+    "CLOSED_REPAID_ON": "Repaid in full on {{date}} — nothing owed"
   },
   "UNAUTHORIZED": {
     "TITLE": "Access Denied",
@@ -4569,7 +4821,10 @@
       "ALL_CUSTOMERS": "All Customers",
       "ALL_CUSTOMERS_SUB": "Browse list",
       "TRANSFER": "Transfer",
-      "TRANSFER_SUB": "Account to account"
+      "TRANSFER_SUB": "Account to account",
+      "OPENED_BANNER": "Account {{number}} opened.",
+      "OPENED_VIEW": "View account",
+      "OPENED_DISMISS": "Dismiss"
     },
     "RECENT_CUSTOMERS": "Recent Customers",
     "LATEST_ONBOARDED": "Latest onboarded",
@@ -4586,7 +4841,7 @@
       "TOTAL_CUSTOMERS": "Total Customers",
       "ACTIVE_ACCOUNTS": "Active Accounts",
       "PENDING_APPROVALS": "Pending Approvals",
-      "LOANS": "Loans"
+      "LOANS": "Live Loans"
     }
   },
   "BRANCH_ACCOUNTS": {
@@ -4675,7 +4930,9 @@
       "PENDING": "Applied",
       "APPROVED": "Approved",
       "DISBURSED": "Disbursed",
-      "CLOSED": "Closed"
+      "CLOSED": "Closed",
+      "REJECTED": "Rejected",
+      "WITHDRAWN": "Withdrawn"
     },
     "OVERVIEW_TAB": "Overview",
     "TRANSACTIONS_TAB": "Loan Account & Transactions",
@@ -4731,7 +4988,8 @@
       "APPROVED": "Approved. Next step: disburse the loan to create the loan account.",
       "DISBURSED": "Fully disbursed — view the Loan Account below for balance, transactions and repayment.",
       "REJECTED": "This application was rejected and will not proceed further.",
-      "CLOSED": "Settled and closed — the loan account is paid off and no longer active."
+      "CLOSED": "Settled and closed — the loan account is paid off and no longer active.",
+      "WITHDRAWN": "This application was withdrawn by the branch. It can be corrected and sent back for approval."
     },
     "TOASTS": {
       "APPROVE_SUCCESS": "Loan application approved.",
@@ -4742,8 +5000,48 @@
       "DISBURSE_SUCCESS": "Loan account {{account}} created.",
       "DISBURSE_FAILED": "Could not disburse this loan.",
       "REPAYMENT_SUCCESS": "Repayment recorded.",
-      "REPAYMENT_FAILED": "Could not record this repayment."
-    }
+      "REPAYMENT_FAILED": "Could not record this repayment.",
+      "WITHDRAWN": "Withdrawn",
+      "WITHDRAW_SUCCESS": "The application has been withdrawn.",
+      "WITHDRAW_FAILED": "The application could not be withdrawn.",
+      "RESUBMITTED": "Resubmitted",
+      "RESUBMIT_SUCCESS": "The application is back in the approval queue.",
+      "RESUBMIT_FAILED": "The application could not be resubmitted.",
+      "APPLICATION_UPDATED": "Application updated",
+      "APPLICATION_UPDATED_DETAIL": "The changes have been saved."
+    },
+    "WITHDRAW_LOAN": "Withdraw",
+    "RESUBMIT_LOAN": "Resubmit for Approval",
+    "WITHDRAW_MODAL": {
+      "TITLE": "Withdraw this application?",
+      "SUBTITLE": "Takes it out of the approval queue. Nothing is recorded against the member — this is not a rejection.",
+      "PLACEHOLDER": "Why is it being withdrawn? (optional)",
+      "CONFIRM_BTN": "Withdraw Application"
+    },
+    "RESUBMIT_MODAL": {
+      "TITLE": "Send back for approval?",
+      "SUBTITLE": "Puts this application back in the queue and routes it to whoever approves this amount now.",
+      "PREVIOUS_REASON": "Previously rejected because",
+      "PLACEHOLDER": "What has been corrected? (optional)",
+      "CONFIRM_BTN": "Resubmit"
+    },
+    "EDIT_APPLICATION": "Edit Application",
+    "EDIT_MODAL": {
+      "TITLE": "Edit this application",
+      "SUBTITLE": "Change the product, the amount or the term, then send it back for approval.",
+      "PRODUCT": "Loan product",
+      "PRODUCT_PLACEHOLDER": "Search loan products",
+      "AMOUNT": "Requested amount (₹)",
+      "TERM": "Term",
+      "NOTES": "Notes",
+      "GUARANTOR_TOTAL": "Guaranteed",
+      "GUARANTOR_MISMATCH": "Guarantor amounts must add up to the requested amount.",
+      "GUARANTORS_INCOMPLETE": "Complete every guarantor field before saving.",
+      "SAVE": "Save changes",
+      "SAVE_AND_RESUBMIT": "Save & send for approval",
+      "PRODUCT_BOUNDS": "This product allows {{min}} to {{max}}."
+    },
+    "LOAN_ACCOUNT_HINT": "Balance, transactions and repayment live on the account page"
   },
   "CUSTOMER_SEARCH_MODAL": {
     "SUBTITLE": "Search by name, phone, CIF or document number",
@@ -4907,6 +5205,13 @@
     "ERRORS": {
       "LOAD_FAILED": "Could not load closure figures.",
       "SETTLE_FAILED": "Could not settle this loan."
+    },
+    "BACKDATED": {
+      "TITLE": "Working on {{date}}: {{owed}} was owed that day.",
+      "CLOSE": "To close the loan, collect {{amount}} — what is owed as of today (including {{since}} interest since then).",
+      "PART": "Any amount below {{limit}} is recorded on {{date}} as a part payment; the loan stays open.",
+      "GAP": "This amount would clear the loan on the working date. Enter less than {{limit}} for a part payment, or {{amount}} to close it.",
+      "PRINCIPAL": "The whole principal cannot be repaid on a past date. Pay less, or close the loan for {{amount}} with Repayment."
     }
   },
   "SYSTEM_LOGS": {
@@ -5213,7 +5518,9 @@
     "COL_CONTACT": "Contact",
     "COL_BANK_BRANCH": "Bank / Branch",
     "COL_STATUS": "Status",
-    "SYSTEM": "System"
+    "SYSTEM": "System",
+    "ALL_BRANCHES_PLACEHOLDER": "All Branches",
+    "SEARCH_PLACEHOLDER": "Search by name, email or username..."
   },
   "ACCOUNT_PRODUCT_FIELDS": {
     "NONE_OPTION": "None",
@@ -5464,5 +5771,1388 @@
     "COL_PENALTY": "Penalty",
     "ROW_COUNT_SAMPLED": "{{shown}} of {{total}} periods",
     "SAMPLED_NOTE": "Showing {{shown}} of {{total}} periods to keep this table readable. Every period is still calculated and compounded — each row’s figure covers the whole span since the row above it, so the totals and closing balance are exact."
+  },
+  "LEDGER": {
+    "TITLE": "General Ledger",
+    "SUBTITLE": "The society's own books — every rupee, where it came from and where it sits.",
+    "NEW_VOUCHER": "New Voucher",
+    "OPEN_BOOKS": "Opening Balances",
+    "NOT_SET_UP": "This bank does not keep books yet",
+    "NOT_SET_UP_BODY": "Setting up creates the chart of accounts — the balance-sheet groups and ledger heads your statements are built from. Nothing else changes: transactions carry on exactly as they do today, and start posting to the ledger once the books are open.",
+    "SETUP_BTN": "Set up chart of accounts",
+    "SETUP_DONE": "Chart of accounts ready",
+    "SETUP_DONE_DETAIL": "{{groups}} groups and {{accounts}} ledger heads created.",
+    "OPENING_POSTED": "Books opened",
+    "VOUCHER_POSTED": "Voucher posted",
+    "VOUCHER_FAILED": "The voucher could not be posted.",
+    "LOAD_FAILED": "Could not load the ledger.",
+    "IN_BALANCE": "In balance",
+    "OUT_OF_BALANCE": "Out of balance",
+    "TOTAL": "Total",
+    "AS_ON": "As on",
+    "FROM": "From",
+    "DATE": "Date",
+    "CONTROL": "Control",
+    "SUSPENSE": "Suspense",
+    "TAB": {
+      "BALANCE_SHEET": "Balance Sheet",
+      "PROFIT_LOSS": "Profit & Loss",
+      "TRIAL_BALANCE": "Trial Balance",
+      "DAY_BOOK": "Day Book",
+      "CHART": "Chart of Accounts",
+      "RECONCILIATION": "Reconciliation",
+      "PERIODS": "Closing",
+      "VOUCHERS": "Approvals",
+      "SCHEDULES": "Schedules",
+      "CASH_BANK": "Cash & Bank"
+    },
+    "GROUP_TYPE": {
+      "LIABILITY": "Liabilities",
+      "ASSET": "Assets",
+      "INCOME": "Income",
+      "EXPENDITURE": "Expenditure"
+    },
+    "COL": {
+      "CODE": "Code",
+      "HEAD": "Ledger head",
+      "GROUP": "Group",
+      "DEBIT": "Debit",
+      "CREDIT": "Credit",
+      "LEDGER_CODE": "Code",
+      "PARTICULAR": "Particular",
+      "DOC_NO": "Doc no.",
+      "ACCOUNTS": "Accounts",
+      "LEDGER_BAL": "Ledger",
+      "MEMBER_BAL": "Members",
+      "DIFFERENCE": "Difference",
+      "BALANCE": "Balance",
+      "DATE": "Date",
+      "ACNO": "A/c No.",
+      "RECEIPT": "Receipt",
+      "PAYMENT": "Payment",
+      "C": "Cash / Contra",
+      "CONTRA_HINT": "Cash means the money passed through the drawer. Contra means it moved between the society’s own accounts and never did.",
+      "MODE_CASH": "Cash",
+      "MODE_CONTRA": "Contra"
+    },
+    "BS": {
+      "HEADING": "Balance sheet as on {{date}}",
+      "LIABILITIES": "Liabilities",
+      "ASSETS": "Assets",
+      "SINCE": "everything since the books opened on {{opened}}"
+    },
+    "PL": {
+      "HEADING": "Profit & loss from {{from}} to {{to}}",
+      "INCOME": "Income",
+      "EXPENDITURE": "Expenditure",
+      "NET_PROFIT": "Net profit",
+      "NET_LOSS": "Net loss"
+    },
+    "TB": {
+      "HEADING": "Trial balance",
+      "HEADING_RANGE": "Trial balance from {{from}} to {{to}}"
+    },
+    "DB": {
+      "HEADING": "Day book for {{date}}",
+      "VOUCHERS": "{{count}} voucher(s)",
+      "SUBTOTAL": "Subtotal",
+      "TOTAL_CF": "Total c/f",
+      "EMPTY": "Nothing was posted on this date.",
+      "CASH_TITLE": "Cash for the day",
+      "CASH_OPENING": "Opening cash",
+      "CASH_RECEIPTS": "Received today",
+      "CASH_PAYMENTS": "Paid out today",
+      "CASH_CLOSING": "Closing cash",
+      "CASH_HINT": "Closing cash is what should be in the drawer at the end of the day. If the count differs, the difference is real — find it before closing.",
+      "THROUGH_CASH": "Through the cash drawer",
+      "CONTRA_TOTAL": "Contra — between our own accounts",
+      "HINT_OPENING": "What was in the drawer when the day started — yesterday’s closing cash, carried forward.",
+      "HINT_RECEIPTS": "Cash taken in over the counter today: deposits, repayments, fees. Only real notes and coins — a transfer between the society’s own accounts is not counted here.",
+      "HINT_PAYMENTS": "Cash handed out over the counter today: withdrawals, expenses paid in cash. If a correction is posted for an earlier day’s error, it appears on the day the cash actually moved, not today.",
+      "HINT_CLOSING": "Opening + received − paid. This is what should physically be in the drawer at close. If the count differs, the difference is real — find it before closing.",
+      "HINT_THROUGH_CASH": "Of today’s movement, the part that genuinely passed through the drawer. Each amount names the head the cash went to or came from, not the cash head itself, so one payment is never counted as a receipt as well.",
+      "HINT_CONTRA": "Money moved between the society’s own accounts — cash to the bank, one head to another. Nothing was earned, owed, or handed to a member, and no note left the drawer, so it is kept out of the cash figures above."
+    },
+    "RC": {
+      "CLEAN": "Every control head ties to its member accounts.",
+      "BREAKS": "{{count}} control head(s) do not tie to their member accounts.",
+      "EXPLAIN": "Each control head's ledger balance is compared against the sum of the member accounts beneath it. They should always agree.",
+      "UNMAPPED_TITLE": "{{count}} account type(s) are not being checked",
+      "UNMAPPED_BODY": "These account types have no control head, so reconciliation cannot check them and their postings go to Suspense. Add a control head for each.",
+      "LEDGER_VS": "ledger ₹{{ledger}} · members ₹{{members}}",
+      "OPEN_HINT": "Open one to see the member accounts behind it.",
+      "SHOWING": "Showing {{shown}} of {{total}}",
+      "SHOW_BREAKS": "Only the ones that disagree",
+      "SHOW_ALL": "Show all heads"
+    },
+    "VOUCHER": {
+      "TITLE": "Post a voucher",
+      "TYPE": "Type",
+      "DATE": "Value date",
+      "RECEIPT": "Receipt",
+      "PAYMENT": "Payment",
+      "JOURNAL": "Journal",
+      "CONTRA": "Contra",
+      "NARRATION": "Narration",
+      "NARRATION_PH": "e.g. Office rent for September",
+      "LINES": "Entries",
+      "ADD_LINE": "Add line",
+      "PICK_HEAD": "Search ledger heads...",
+      "BALANCED": "Balanced",
+      "OUT_BY": "Out by ₹{{amount}}",
+      "POST": "Post voucher",
+      "POSTING": "Posting..."
+    },
+    "OPENING": {
+      "TITLE": "Open the books",
+      "BODY": "This posts one balanced entry bringing the ledger up to the position your member records already describe — deposits, share capital and loans. It can only be done once.",
+      "DIFFERENCE_NOTE": "₹{{amount}} could not be derived from member records and will be parked under Opening Balance Difference. That is the society’s cash, investments and reserves, which the app does not hold — reclassify it from there once the books are open.",
+      "POST": "Open the books",
+      "POSTING": "Opening...",
+      "HOLDINGS": "What the society holds",
+      "HOLDINGS_BODY": "The figures above are read from member records. Cash in hand, balances at other banks, investments and fixed assets are not — enter them here, or they will land in Opening Balance Difference.",
+      "ADD_LINE": "Add a figure",
+      "PICK_HEAD": "Choose a head",
+      "NO_DIFFERENCE": "The two sides agree. Nothing will be parked in Opening Balance Difference.",
+      "FOR_BRANCH": "Opening {{branch}}'s books — only that branch's members are counted.",
+      "FOR_HEAD_OFFICE": "Opening head office's own books — what the society holds, against what it owes the branches.",
+      "ALREADY": "Books opened {{date}}",
+      "ALREADY_HINT": "Opened by entry {{entry}}. This is a status, not a button — reverse that entry from Approvals if the books genuinely need re-opening.",
+      "CANNOT_OPEN": "These books cannot be opened yet"
+    },
+    "COMPARE": "Compare",
+    "PERIOD": {
+      "LOCKED_TO": "The books are closed to {{date}}",
+      "NOT_LOCKED": "The books are open",
+      "LOCK_EXPLAIN": "Nothing dated on or before the closing date can be posted, altered or reversed. Corrections for a closed period go into the open one with their value date recorded, or the period is reopened first — on the record, with a reason.",
+      "CLOSE_DAY": "Close Day",
+      "CLOSE_MONTH": "Close Month",
+      "CLOSE_YEAR": "Close Year",
+      "HISTORY": "Closing history",
+      "NONE": "No period has been closed yet.",
+      "COL_TYPE": "Period",
+      "COL_RANGE": "Covering",
+      "COL_SURPLUS": "Surplus",
+      "COL_BY": "Closed by",
+      "COL_STATUS": "Status",
+      "TYPE": {
+        "DAY": "Day",
+        "MONTH": "Month",
+        "YEAR": "Year"
+      },
+      "CLOSED_BADGE": "Closed",
+      "REOPENED_BADGE": "Reopened",
+      "REOPEN": "Reopen",
+      "CLOSE_TITLE": {
+        "DAY": "Close the day",
+        "MONTH": "Close the month",
+        "YEAR": "Close the financial year"
+      },
+      "CLOSE_BODY": {
+        "DAY": "Locks every entry up to and including this date. The day's cash and transfers stay exactly as posted; nothing further can be added to them.",
+        "MONTH": "Locks the month. Used once the month has been reconciled and the statements agreed.",
+        "YEAR": "Works out the year's surplus, distributes it into the reserves you direct, brings every income and expenditure head to zero, and locks the year."
+      },
+      "CLOSE_UPTO": "Close up to and including",
+      "SURPLUS": "Surplus",
+      "DEFICIT": "Deficit",
+      "NO_SURPLUS_NOTE": "This year did not end in a surplus, so there is nothing to appropriate. The year can still be closed — the result carries into Retained Surplus.",
+      "APPROPRIATE": "Distribute the surplus",
+      "APPROPRIATE_BODY": "Enter what each reserve takes. Whatever is left stays in Retained Surplus rather than being swept somewhere nobody chose.",
+      "RETAINED": "Left in Retained Surplus",
+      "ALLOCATED": "Distributed",
+      "OVER_APPROPRIATED": "That is more than the year earned. Reduce the amounts before closing.",
+      "NOTES": "Note",
+      "NOTES_PH": "Optional — e.g. approved at the AGM of 12 June",
+      "CONFIRM_CLOSE": "Close the period",
+      "CLOSING": "Closing…",
+      "CLOSED": "Period closed",
+      "CLOSE_FAILED": "The period could not be closed.",
+      "REOPEN_TITLE": "Reopen a closed period",
+      "REOPEN_WARN": "Reopening lets entries be posted back into a period that was declared final. The close is kept and marked reopened — it is never deleted — and your reason stays on the record.",
+      "REOPEN_REASON": "Reason",
+      "REOPEN_REASON_PH": "e.g. auditor found an unrecorded expense voucher",
+      "REOPEN_REASON_HINT": "Shown beside this period from now on, and written to the audit log.",
+      "CONFIRM_REOPEN": "Reopen",
+      "REOPENED": "Period reopened",
+      "REOPEN_ENTRY_NOTE": "Last year's closing entry is still standing. Reverse it before closing the year again, or the surplus will be distributed twice."
+    },
+    "VR": {
+      "TITLE": "Vouchers waiting for a second pair of eyes",
+      "EXPLAIN": "Every other route into the books carries its own authority — a disbursement has been approved, a counter transaction is a member instruction. A hand-entered voucher has none, so somebody other than the person who raised it passes it.",
+      "NONE": "Nothing waiting.",
+      "FILTER": {
+        "PENDING": "Pending",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected",
+        "CANCELLED": "Withdrawn",
+        "ALL": "All",
+        "DIRECT": "Posted directly"
+      },
+      "STATUS": {
+        "PENDING": "Awaiting approval",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected",
+        "CANCELLED": "Withdrawn"
+      },
+      "RAISED_BY": "Raised by",
+      "APPROVED_BY": "Approved by",
+      "REJECTED_BY": "Rejected by",
+      "APPROVE": "Approve",
+      "REJECT": "Reject",
+      "WITHDRAW": "Withdraw",
+      "YOURS": "You raised this one — someone else has to pass it.",
+      "QUEUED": "Sent for approval",
+      "CANCELLED": "Voucher withdrawn",
+      "REJECT_TITLE": "Send this voucher back",
+      "REASON": "Reason",
+      "REASON_PH": "e.g. wrong head — this belongs under Audit Fees",
+      "REASON_HINT": "Shown to whoever raised it, so they know what to change.",
+      "WILL_QUEUE": "This voucher goes to a colleague for approval rather than straight into the books. You will not be able to approve it yourself.",
+      "APPROVED": "Voucher approved and posted",
+      "REJECTED": "Voucher rejected",
+      "WAITING_ON": "Waiting on",
+      "WAITING_ON_NOBODY": "Nobody at this branch can approve this — grant Approve Voucher to someone, or withdraw it.",
+      "NOT_YOURS": "Somebody with approval rights will pass this.",
+      "NONE_HINT": "Only vouchers that needed a second pair of eyes appear here. One that posted directly is already in the books — see the",
+      "QUEUED_DETAIL": "Waiting as {{number}}. It stays out of the books until somebody passes it.",
+      "POSTED_AS": "Posted as"
+    },
+    "SCH": {
+      "VIEW": {
+        "SUMMARY": "Schedule Summary",
+        "SCHEDULE": "Schedule",
+        "DAY_BOOK": "Subsidiary Day Book",
+        "INSTITUTIONS": "By institution",
+        "DETAILS": "Ledger Details"
+      },
+      "PICK_HEAD": "Choose a ledger head",
+      "CHOOSE_FIRST": "Choose a ledger head to see the member accounts behind it.",
+      "SUMMARY_HEADING": "Every head and the figure its schedule must prove",
+      "ALL_PROVED": "Every schedule proves its line",
+      "SOME_BREAK": "{{count}} schedule(s) disagree with the ledger",
+      "MEMBER_TOTAL": "Member total",
+      "OPEN": "Open schedule",
+      "COUNT": "{{count}} member account(s)",
+      "SEARCH_PH": "Account number or member name",
+      "INCLUDE_ZERO": "Include nil balances",
+      "PROVES": "This schedule adds up to the ledger balance it supports.",
+      "DOES_NOT_PROVE": "This schedule does NOT add up to the ledger balance it supports.",
+      "ACCOUNT_NO": "Account No.",
+      "MEMBER": "Member",
+      "BRANCH": "Branch",
+      "STATUS": "Status",
+      "BALANCE": "Balance",
+      "BALANCE_AFTER": "Balance after",
+      "NO_ROWS": "No member accounts match.",
+      "NO_MOVEMENT": "No movement on this head that day.",
+      "PAGE_OF": "Page {{page}} of {{pages}}"
+    },
+    "SUSPENSE_ALERT": {
+      "TITLE": "₹{{amount}} is sitting in Suspense",
+      "BODY": "{{count}} posting(s) could not be matched to a ledger head and were parked rather than dropped, the oldest on {{since}}. Until they are reclassified, that amount is unexplained on the balance sheet. Open the Suspense head in Chart of Accounts to see them."
+    },
+    "HEAD": {
+      "MANAGE_TITLE": "The chart is yours to shape",
+      "MANAGE_BODY": "Add a head for a new product, rename one, or retire one you no longer use. A product with no head has nowhere to post and its entries land in Suspense, so a new product usually needs a new control head.",
+      "NEW": "New head",
+      "NEW_TITLE": "Add a ledger head",
+      "EDIT_TITLE": "Edit ledger head",
+      "GROUP": "Group",
+      "GROUP_PH": "Which part of the balance sheet or P&L",
+      "CODE_PH": "e.g. 17",
+      "CODE_LOCKED": "The code is printed on your day book and read out, so it stays fixed once a head exists.",
+      "KIND": "Kind",
+      "KIND_OPT": {
+        "STANDARD": "Standard — an ordinary head",
+        "CONTROL": "Control — backed by member accounts",
+        "CASH": "Cash — the cash in hand head"
+      },
+      "NAME_EN": "Name (English)",
+      "NAME_KN": "Name (Kannada)",
+      "CONTROLS": "What this head controls",
+      "CONTROLS_BODY": "A control head's balance must equal the sum of the member accounts beneath it — that is what reconciliation checks and what the schedule proves.",
+      "ACCOUNT_TYPE": "Account type",
+      "ACCOUNT_TYPE_PH": "Which type of member account",
+      "PRODUCT": "Product (optional)",
+      "PRODUCT_PH": "All products of this type",
+      "PRODUCT_HINT": "Leave blank to cover every product of that type. Choose one to give a single product its own head.",
+      "ACTIVE": "Active — available for posting",
+      "CREATE_FOR_TYPE": "Create a head for this",
+      "CREATED": "Ledger head added",
+      "UPDATED": "Ledger head updated",
+      "DELETED": "Ledger head removed",
+      "SAVE_FAILED": "The ledger head could not be saved.",
+      "BAND_HINT": "Numbers {{from}}–{{to}} belong to this part of the books.",
+      "CODE_TAKEN": "Already used by \"{{name}}\".",
+      "OUT_OF_BAND": "Outside this group’s usual range of {{from}}–{{to}}. It will still print in the right place — the number just won’t read as one.",
+      "USE_NEXT_FREE": "use the next free one",
+      "BAND_FULL": "Every number from {{from}} to {{to}} is already in use, so this head takes one from outside the usual range. It will still print in the right place.",
+      "DELETE_TITLE": "Remove this head from the chart?",
+      "DELETE_CONFIRM": "Remove head",
+      "DELETE_BODY": "Head {{code}} “{{name}}” will be removed from this society’s chart of accounts.",
+      "DELETE_SAFE": "Nothing has been posted to it, so no entry or statement changes. A head that carries postings cannot be removed at all — retire it instead.",
+      "N_PRODUCTS": "{{count}} product(s)",
+      "N_ACCOUNTS": "{{count}} account(s)",
+      "OTHER_TYPES": "Not offered here yet",
+      "TYPE_UNUSED": "This society has no product or account of this type yet, so the head will reconcile against nothing until one exists. That is fine if you are setting up ahead of a launch.",
+      "CONTROLS_PLACEHOLDER": "SAVINGS"
+    },
+    "BRANCH": "Branch",
+    "ALL_BRANCHES": "All branches (consolidated)",
+    "VOUCHER_POSTED_DETAIL": "In the books as {{number}}. It needed no approval, so it will not appear under Approvals.",
+    "DIRECT": {
+      "NONE": "No vouchers have been posted without approval here.",
+      "EXPLAIN": "These went straight into the books because this branch keeps no voucher approver. Each one is attributed to whoever entered it, and can be reversed. To have them reviewed first, name an approver on the Voucher Approvers tab.",
+      "NO_APPROVAL": "Posted directly",
+      "REVERSED": "Reversed",
+      "POSTED_BY": "Posted by"
+    },
+    "REVERSE": {
+      "BTN": "Reverse",
+      "TITLE": "Reverse this entry",
+      "BODY": "This writes the opposite entry and marks the original reversed. Nothing is edited or deleted — the books keep both, so the correction is on the record. The balances return to where they were.",
+      "PLACEHOLDER": "Why is this being reversed?",
+      "REASON_REQUIRED": "Give a reason of at least 5 characters — it is what the books will show.",
+      "CONFIRM": "Reverse entry",
+      "WORKING": "Reversing...",
+      "DONE": "Entry reversed",
+      "DONE_DETAIL": "Posted as {{number}}. The balances are back to where they were.",
+      "FAILED": "That entry could not be reversed."
+    },
+    "IMPORT": {
+      "BTN": "Import chart",
+      "TITLE": "Import a chart of accounts",
+      "BODY": "Paste the society's own index — one head per line. It reports what it would do before anything is written, and a head that already carries postings is never quietly overwritten.",
+      "FORMAT": "code, name in English, name in Kannada, side    ·    side is one of Liability / Asset / Income / Expenditure",
+      "PLACEHOLDER": "1, Member Share A/c, ಶೇರ ಖಾತೆ, Liability\n50, Cash in Hand, ಕೈ ಶಿಲ್ಕ, Asset\n100, Interest Received on Deposit, ಬಡ್ಡಿ, Income",
+      "RENAME": "Adopt our names where a number already exists here under a different name (only where it has no postings)",
+      "PREVIEW": "Check it",
+      "CHECKING": "Checking...",
+      "RECHECK": "Check again",
+      "CONFIRM": "Import",
+      "WORKING": "Importing...",
+      "DONE": "Chart imported",
+      "DONE_DETAIL": "{{created}} head(s) added, {{skipped}} left as they were.",
+      "UNREADABLE": "Some lines could not be read — each needs a number, a name and a side. {{lines}}",
+      "NOTHING": "Nothing to import yet.",
+      "V": {
+        "create": "New",
+        "rename": "Renamed",
+        "unchanged": "Already there",
+        "skipped": "Left alone",
+        "refused": "Refused"
+      }
+    },
+    "CP": {
+      "BTN": "Institutions",
+      "TITLE": "Banks and societies you deal with",
+      "BODY": "Every institution opens the same handful of heads — what you hold at them, what you have placed with them, the shares you hold in them, the interest they pay, and anything you have borrowed. Record the institution once and those heads are opened and named for you, instead of made one at a time.",
+      "ADD": "Record an institution",
+      "NAME": "Name",
+      "NAME_PH": "Shri Mahalaxmi Urban Co-op Credit Society Ltd",
+      "SHORT": "Short name (used in head names)",
+      "SHORT_PH": "Shri Mahalaxmi",
+      "PLACE": "Place (optional)",
+      "PLACE_PH": "Hallur",
+      "TYPE": "Kind",
+      "BALANCE_KIND": "Account",
+      "T": {
+        "SOCIETY": "Co-op society",
+        "BANK": "Bank"
+      },
+      "OPEN_WHICH": "Which heads to open",
+      "R": {
+        "BALANCE": "Balance held there",
+        "DEPOSIT": "Deposit placed",
+        "SHARE": "Shares held",
+        "INTEREST": "Interest received",
+        "LOAN": "Loan borrowed"
+      },
+      "SAVE": "Record and open heads",
+      "SAVING": "Recording...",
+      "RECORDED": "Institution recorded",
+      "HEADS_OPENED": "{{count}} ledger head(s) opened for {{name}}.",
+      "NAME_REQUIRED": "Give the institution a name.",
+      "NONE": "No institutions recorded yet.",
+      "HEADS": "head(s)",
+      "NONE_HINT": "Record one on the Chart of Accounts tab, under Institutions.",
+      "POSITION_AS_ON": "Position as on {{date}}",
+      "HELD": "Held there",
+      "OWED": "Borrowed",
+      "EARNED": "Interest earned",
+      "NET": "Net",
+      "ADOPT": "Adopt a head",
+      "ADOPT_TITLE": "Attach an existing head",
+      "ADOPT_BODY": "Point a head that already exists at {{name}}. Nothing is created or moved — the head keeps its number, its name and every entry that cites it, and simply becomes attributed to this institution.",
+      "ADOPT_HEAD": "Which head",
+      "ADOPT_PICK_HEAD": "Choose a ledger head...",
+      "ADOPT_ROLE": "What it represents",
+      "ADOPT_CONFIRM": "Attach",
+      "ADOPTING": "Attaching...",
+      "ADOPT_PICK": "Choose a head and what it represents."
+    },
+    "DET": {
+      "RANGE": "From {{from}} to {{to}}",
+      "OPENING": "Opening",
+      "CLOSING": "Closing",
+      "EMPTY": "No entries on this head in that range."
+    },
+    "SYNC_TRANSLATIONS": "Sync translations",
+    "SYNC_TRANSLATIONS_HINT": "Fill in names from the platform catalogue for every language this chart has none of its own for. Never replaces a name your society has chosen.",
+    "SYNC_TRANSLATIONS_DONE": "Filled in {{count}} head(s) from the catalogue.",
+    "SYNC_TRANSLATIONS_NONE": "Every adopted head already has a name in each language.",
+    "OWN_CODE_HINT": "Your own heads are numbered from {{next}} upwards. Numbers 1–{{max}} belong to the standard chart every society receives.",
+    "HR": {
+      "ASK": "Request a head",
+      "ASK_TITLE": "Ask the bank for a ledger head",
+      "ASK_BODY": "The chart of accounts belongs to the society, so a head added here would appear in every branch. Describe what this branch needs and why; the bank decides and gives it a number.",
+      "SEND": "Send request",
+      "REASON": "Why this head is needed",
+      "REASON_PLACEHOLDER": "e.g. The branch collects a festival contribution each year and it currently lands in Suspense.",
+      "REASON_HINT": "In five years this is the only thing that will explain why the head exists, so be specific.",
+      "NO_CODE_HINT": "You do not choose the number. The bank assigns it, because head numbers have to mean the same thing across the whole society.",
+      "RAISED": "Request {{number}} sent to the bank.",
+      "TITLE": "Ledger head requests",
+      "EXPLAIN": "Branches asking for a head they need. Approving one creates the head and gives it the next free number in this bank’s own range.",
+      "EMPTY": "Nothing here.",
+      "UNDER": "under",
+      "APPROVE": "Approve",
+      "REJECT": "Send back",
+      "WITHDRAW": "Withdraw",
+      "SENT_BACK": "Sent back",
+      "BECAME": "Created as head {{code}}.",
+      "APPROVED": "Created as head {{code}}.",
+      "REJECTED": "Sent back to the branch.",
+      "REJECT_TITLE": "Send this request back",
+      "REJECT_BODY": "The branch asked for “{{name}}”. Tell them why it is not being created — they see this word for word.",
+      "REJECT_REASON": "Reason",
+      "REJECT_PLACEHOLDER": "e.g. Post this to the existing Contribution A/c instead.",
+      "FILTER": {
+        "PENDING": "Waiting",
+        "APPROVED": "Created",
+        "REJECTED": "Sent back",
+        "ALL": "All"
+      },
+      "STATUS": {
+        "PENDING": "Waiting",
+        "APPROVED": "Created",
+        "REJECTED": "Sent back",
+        "CANCELLED": "Withdrawn"
+      }
+    },
+    "HELP": {
+      "OPEN": "What am I looking at? — {{tab}}",
+      "BALANCE_SHEET": {
+        "WHAT": "A snapshot of the society on one date. The left column is what it OWES — members’ share capital, their deposits, its own reserves and funds. The right is what it HOLDS — cash, balances at other banks, loans lent to members, investments, fixed assets. The two columns must come to the same figure; that equality is the whole point of double-entry bookkeeping.",
+        "SOURCE": "Built from the daily balance rollup, which is re-derived from the journal itself. Balances here accumulate from the very first entry in the books — not just this year.",
+        "F": {
+          "LIABILITIES": "Liabilities",
+          "LIABILITIES_D": "What the society owes. Share capital, every kind of deposit, reserves, funds and anything payable. These heads carry a credit balance.",
+          "ASSETS": "Assets",
+          "ASSETS_D": "What the society holds. Cash in hand, balances with apex and scheduled banks, loans lent to members, investments and fixed assets. These heads carry a debit balance.",
+          "NET_PROFIT": "Net Profit / Loss",
+          "NET_PROFIT_D": "Not a ledger head anyone can post to — it is this year’s income minus expenditure, taken from the Profit & Loss tab. It appears on the liabilities side because a surplus is owed back to the members. It is printed without a code for exactly that reason.",
+          "AS_ON": "As on",
+          "AS_ON_D": "The date of the snapshot. Every entry posted up to and including this date is counted; nothing after it is.",
+          "IN_BALANCE": "In balance",
+          "IN_BALANCE_D": "Liabilities total equals Assets total. If it ever does not, the Reconciliation tab is where to look first."
+        }
+      },
+      "PROFIT_LOSS": {
+        "WHAT": "What the society earned and what it spent over a stretch of time. Unlike the balance sheet this does not accumulate forever — it starts fresh on 1 April each year, because income and expenditure are closed out into the reserves at year end.",
+        "SOURCE": "The same daily rollup, restricted to income and expenditure heads, from the start of the financial year to the date chosen.",
+        "F": {
+          "INCOME": "Income",
+          "INCOME_D": "Interest received on member loans and on investments, fees, and any other income.",
+          "EXPENDITURE": "Expenditure",
+          "EXPENDITURE_D": "Interest paid on deposits, establishment and administrative costs, provisions and write-offs.",
+          "NET_PROFIT": "Net Profit",
+          "NET_PROFIT_D": "Income total minus expenditure total. A positive figure is a surplus for the year; a negative one is a loss.",
+          "YEAR": "Financial year",
+          "YEAR_D": "Runs 1 April to 31 March. Choosing a date in, say, November shows 1 April to that November date."
+        }
+      },
+      "TRIAL_BALANCE": {
+        "WHAT": "Every ledger head that moved, with its total debits and its total credits side by side. The two grand totals must be equal — this is the arithmetic proof that every entry had two matching sides.",
+        "SOURCE": "Read from the journal lines themselves rather than from the rollup, for the current financial year up to the date chosen.",
+        "F": {
+          "DEBIT_CREDIT": "Debit and Credit",
+          "DEBIT_CREDIT_D": "The two sides of every entry. Money always comes from somewhere (credit) and goes somewhere (debit), so both columns must fill equally.",
+          "TOTALS": "Grand totals",
+          "TOTALS_D": "These must match to the paisa. If they do not, an entry somewhere is unbalanced, and the books cannot be trusted until it is found.",
+          "VS_BALANCE_SHEET": "Why it differs from the Balance Sheet",
+          "VS_BALANCE_SHEET_D": "Deliberately, not by fault: the trial balance covers THIS financial year, while the balance sheet accumulates from the first day the books were opened."
+        }
+      },
+      "DAY_BOOK": {
+        "WHAT": "Everything passed on one day, laid out the way the society’s old register does it: each line names the head OPPOSITE the cash. So money taken at the counter shows as a credit on the head it was received for, and money paid out shows as a debit.",
+        "SOURCE": "The journal entries dated that day, at the branch selected above.",
+        "F": {
+          "RECEIPT": "Receipt",
+          "RECEIPT_D": "Money the society received. Shown as a credit on the head named on that line.",
+          "PAYMENT": "Payment",
+          "PAYMENT_D": "Money the society paid out. Shown as a debit on the head named.",
+          "CONTRA": "C (contra)",
+          "CONTRA_D": "Marks an entry that never passed through the cash drawer — money moved between the society’s own accounts. These are totalled separately so the cash figures stay true.",
+          "CASH_PANEL": "The cash panel",
+          "CASH_PANEL_D": "Opening + receipts − payments = closing, and that closing figure must equal the cash head’s own balance in the ledger. It is a daily proof of the drawer.",
+          "LF_ACNO": "Ledg. Code and A/c No.",
+          "LF_ACNO_D": "The ledger head’s number, and — where the line concerns one member — that member’s account number. Head-level lines have no account number."
+        }
+      },
+      "SCHEDULES": {
+        "WHAT": "The detail sitting behind a single line of the balance sheet. Five views of the same evidence, depending on the question being asked.",
+        "SOURCE": "The same postings as every other tab, grouped differently. Nothing here is a separate set of figures.",
+        "F": {
+          "SUMMARY": "Summary",
+          "SUMMARY_D": "Every head with its balance — the quickest way to find which head a figure lives on.",
+          "SCHEDULE": "Schedule",
+          "SCHEDULE_D": "The member accounts sitting under one control head, which is what proves that head’s balance.",
+          "DETAILS": "Ledger Details",
+          "DETAILS_D": "One head’s own statement: opening balance, every movement in order, closing balance. This is the view to use when asked \"where did this figure come from\".",
+          "SUB_DAY_BOOK": "Subsidiary Day Book",
+          "SUB_DAY_BOOK_D": "One head’s movements on one day, rather than the whole society’s.",
+          "INSTITUTIONS": "By institution",
+          "INSTITUTIONS_D": "Everything held with, or owed to, one other bank or society — the balance, the deposit placed, the shares held and the interest, gathered in one place.",
+          "NATURAL_SIDE": "Natural side (DR / CR)",
+          "NATURAL_SIDE_D": "Each head is shown in its natural direction: assets and expenditure are debit-natured, liabilities and income are credit-natured. So a positive number always means \"more of whatever this head is\", never a minus sign to decode."
+        }
+      },
+      "CHART": {
+        "WHAT": "The list of ledger heads themselves — the society’s own chart of accounts. Every figure anywhere else in this screen sits on one of these heads.",
+        "SOURCE": "Adopted from the platform’s shared catalogue, plus whatever the society has added for itself.",
+        "F": {
+          "CODE": "Code",
+          "CODE_D": "The head’s number. It is printed on the day book and read aloud by staff, so once a head has been posted to, its number is fixed.",
+          "HEADING": "Heading",
+          "HEADING_D": "The balance-sheet grouping a head sits under — Deposits, Loans and Advance, and so on. The heading decides where the head prints.",
+          "KIND": "Kind",
+          "KIND_D": "Standard is an ordinary head. Control means its balance must equal the member accounts beneath it. Cash is the drawer itself. Suspense is where an entry goes when its head cannot be worked out — so nothing is ever silently dropped.",
+          "BANDS": "Numbers 1–199 and 200 upwards",
+          "BANDS_D": "Numbers up to 199 belong to the shared catalogue and arrive identically at every society. The society numbers its own heads from 200 upwards."
+        }
+      },
+      "RECONCILIATION": {
+        "WHAT": "The check that catches money going astray. For every control head it sets the ledger’s balance against the sum of the member accounts beneath it. They should be the same figure, arrived at two completely different ways.",
+        "SOURCE": "Ledger balance = the sum of (credit − debit) on that head’s journal lines. Member balance = the sum of the current balances on member accounts of that type. Loans are sign-flipped, being assets.",
+        "F": {
+          "LEDGER_BALANCE": "Ledger balance",
+          "LEDGER_BALANCE_D": "What the general ledger says the head holds, built up from the postings.",
+          "MEMBER_BALANCE": "Member balance",
+          "MEMBER_BALANCE_D": "What the member accounts themselves add up to, read from the accounts rather than the ledger.",
+          "DIFFERENCE": "Difference",
+          "DIFFERENCE_D": "Ledger balance minus member balance. It should be nil. Anything else is real money sitting somewhere it should not be.",
+          "UNMAPPED": "Unmapped account types",
+          "UNMAPPED_D": "An account type with no control head at all. It is not reconciled — it cannot be — and its postings land in Suspense meanwhile. Listed here so that \"no breaks\" never reads as assurance about a product line nobody is checking."
+        }
+      },
+      "VOUCHERS": {
+        "WHAT": "The things on this screen that are waiting on a person. Hand-entered vouchers needing a second pair of eyes, and branches asking the bank for a new ledger head.",
+        "SOURCE": "Nothing here has touched the books yet. A voucher becomes a journal entry only when somebody approves it.",
+        "F": {
+          "VOUCHER": "Voucher request",
+          "VOUCHER_D": "An entry somebody keyed by hand — rent, salaries, an apex-bank movement — held until a second person passes it. Nobody can approve their own.",
+          "HEAD_REQUEST": "Head request",
+          "HEAD_REQUEST_D": "A branch asking for a ledger head it needs. The branch describes what and why; the bank decides and assigns the number, because numbering is bank-wide policy.",
+          "WAITING_ON": "Waiting on",
+          "WAITING_ON_D": "Who the item is with. A branch routes its vouchers to the people named in its own approval table."
+        }
+      },
+      "PERIODS": {
+        "WHAT": "Locking the books. Closing a day, a month or a year declares it final: after that, nothing can be posted on or before that date without deliberately reopening it — on the record.",
+        "SOURCE": "A close writes a lock at its end date. Every posting path in the app checks that lock before it writes anything.",
+        "F": {
+          "CLOSING": "Closing a period",
+          "CLOSING_D": "Says \"these books are final up to here\". A period can only be closed once it has actually ended.",
+          "LOCK": "What the lock does",
+          "LOCK_D": "Refuses any entry dated on or before the closed date — from the counter, from a voucher, and from the automatic jobs alike. A correction is posted into the OPEN period instead, with its value date recorded, which is what an auditor expects to see.",
+          "YEAR_END": "Year end",
+          "YEAR_END_D": "Closing a YEAR also works out the net profit and posts the appropriation entry that carries it into the reserves.",
+          "REOPEN": "Reopening",
+          "REOPEN_D": "Possible, and deliberately conspicuous: it is recorded with a reason and shown as reopened thereafter."
+        }
+      },
+      "CASH_BANK": {
+        "WHAT": "Where the society's own money physically sits: the notes in the drawer, and the balances it holds with the apex or district central bank. Moving money between the two is a contra voucher — nothing is earned and no member is involved, which is why the day book counts it apart from money taken over the counter.",
+        "SOURCE": "The journal itself: Cash in Hand and every bank head, at the branch selected above.",
+        "F": {
+          "CASH": "Cash in hand",
+          "CASH_D": "What the drawer should hold right now. Every counter receipt in cash adds to it and every cash payment takes from it, so it is the figure a branch counts against at close of day.",
+          "BANK": "At the bank",
+          "BANK_D": "The society's balance with each institution it banks with. Money reaches it when cash is deposited, when a member pays in by NEFT/RTGS/UPI, or when an investment matures back into the account.",
+          "DEPOSIT": "Bank the cash",
+          "DEPOSIT_D": "Cash leaves the drawer for the bank. Posts Dr the bank head, Cr Cash in Hand. Refused if the drawer does not hold it — cash cannot go below nothing.",
+          "WITHDRAW": "Draw cash",
+          "WITHDRAW_D": "Cash comes back from the bank for the counter. Posts Dr Cash in Hand, Cr the bank head. Refused if the bank head does not hold it: an overdrawn bank balance is a borrowing, and belongs under its own head on the other side of the balance sheet.",
+          "REFERENCE": "Challan / slip number",
+          "REFERENCE_D": "The bank's own reference for the deposit or withdrawal. It is what somebody matches against the bank statement later, so it is worth entering."
+        }
+      }
+    },
+    "BALANCE_CHECK": {
+      "TITLE": "Where is the difference?",
+      "HINT": "Find out where this difference is coming from",
+      "DIFFERENCE": "Liabilities minus assets",
+      "SCOPE_NOTE": "Checked for the same date and branch this sheet is showing.",
+      "NOTHING_FOUND": "Every entry balances and the rollup agrees with the journal. Nothing in the books explains this difference.",
+      "CAUSE": {
+        "UNBALANCED_ENTRY": {
+          "TITLE": "A voucher whose two sides disagree",
+          "BODY": "One entry was saved with debits and credits that do not match. Reverse it and post it again with both sides equal.",
+          "STEPS": [
+            "Open each voucher listed and compare its debit and credit lines.",
+            "Reverse the voucher (Vouchers tab → Reverse) — the original is kept for audit.",
+            "Post it again with both sides equal, then reopen this check."
+          ]
+        },
+        "ROLLUP_DRIFT": {
+          "TITLE": "The balance rollup has drifted from the journal",
+          "BODY": "This sheet is built from a daily summary that no longer agrees with the entries behind it. Rebuilding the rollup re-derives it from the journal, which is always the source of truth.",
+          "STEPS": [
+            "Note the heads listed and their difference.",
+            "Ask the platform support team to rebuild the ledger rollup for this bank; it is re-derived from the journal and changes no entry.",
+            "Reopen this check; the difference should be gone."
+          ]
+        },
+        "ORPHANED_HEAD": {
+          "TITLE": "Money on a head that belongs to no section",
+          "BODY": "These heads hold a balance but sit outside every group on the sheet, so their money is in the journal and on neither side here. Give each one a group, or move its balance to a head that has one.",
+          "STEPS": [
+            "Open Chart of Accounts and find each head listed.",
+            "Give it a group (or reactivate it), or move its balance to a proper head with a journal voucher.",
+            "Reopen this check."
+          ]
+        },
+        "SUSPENSE_BALANCE": {
+          "TITLE": "Money sitting in Suspense",
+          "BODY": "Entries whose head could not be worked out are parked here. This does not unbalance the sheet, but it is usually what someone chasing a figure is actually looking for.",
+          "STEPS": [
+            "Open the Suspense head in Schedules → Details to see each parked entry.",
+            "For each one, find the right head and post a journal voucher moving it out of Suspense."
+          ]
+        },
+        "REPORT_ONLY": {
+          "TITLE": "The books are consistent, this report is not",
+          "BODY": "Every entry balances and the summary agrees with the journal, so the difference is in how this sheet is assembled rather than in the data.",
+          "STEPS": [
+            "Check the Trial Balance for the same date — if debits equal credits, the books themselves are sound.",
+            "Take a screenshot of this sheet with its date and branch, and send it to the platform support team.",
+            "No entry needs to be changed to fix this."
+          ]
+        },
+        "EARLIER_YEAR_NOT_CLOSED": {
+          "TITLE": "An earlier financial year is still open",
+          "BODY": "Its profit is in neither the reserves nor this year's figure, so the sheet carries it as “Surplus of earlier years”. Closing the year moves it into reserves.",
+          "STEPS": [
+            "Check that year's Profit & Loss with the button above.",
+            "Ask a bank admin to close the year: General Ledger → Closing → Close year, year end 31 Mar.",
+            "Direct the surplus to Statutory Reserve and other funds as the board decided; the rest stays as Retained Surplus."
+          ]
+        }
+      },
+      "HINT_OK": "Check the books for anything that needs attention",
+      "WHAT_TO_DO": "What to do"
+    },
+    "OUT_OF_SCOPE": {
+      "SHOW_ALL": "See all branches",
+      "HELD": "A further {{amount}} is held for the society as a whole, outside any branch, and is not counted in this view."
+    },
+    "SEARCH_ROWS": "Find a head by name or code",
+    "COMPARE_WITH": "with",
+    "COMPARE_BEFORE_BOOKS": "The comparison is drawn at {{date}}, before these books opened on {{opened}}, so that column is empty. Pick a later date to compare against.",
+    "CASH_BANK": {
+      "AMOUNT": "Amount",
+      "AT_BANK": "At the bank",
+      "BANK_ACCOUNT": "Bank account",
+      "CASH_NOTE": "What the drawer should hold right now",
+      "CONFIRM": "Record it",
+      "CONTRA_NOTE": "Moving money between the society's own cash and its own bank posts a contra voucher. Nothing is earned and no member is involved, so the day book counts it separately from money taken over the counter.",
+      "DEPOSITED": "Cash banked",
+      "DEPOSIT_BODY": "Cash leaves the drawer and lands in the society's bank account. Posts Dr the bank head, Cr Cash in Hand.",
+      "DEPOSIT_BTN": "Bank the cash",
+      "DEPOSIT_TITLE": "Bank the cash",
+      "NARRATION": "Narration",
+      "NONE_YET": "Nothing has moved between cash and the bank yet.",
+      "NOTE_PH": "Left blank, one is written for you",
+      "NO_BANK_HEAD": "No bank head is set up yet, so there is nowhere to bank the cash. Add one to the chart of accounts, or record the institutions the society deals with.",
+      "RECENT": "Recent movements between cash and bank",
+      "REFERENCE": "Challan / slip number",
+      "REFERENCE_PH": "e.g. 44213",
+      "REMAINING": "{{head}} holds ₹{{before}}. After this it will hold ₹{{after}}.",
+      "SHORT": "{{head}} holds only ₹{{available}}, so ₹{{amount}} cannot be moved out of it. Neither cash nor a bank balance can go below nothing.",
+      "TAB": "Cash & Bank",
+      "VOUCHER_NO": "Voucher",
+      "WITHDRAWN": "Cash drawn",
+      "WITHDRAW_BODY": "Cash comes out of the society's bank account and into the drawer. Posts Dr Cash in Hand, Cr the bank head.",
+      "WITHDRAW_BTN": "Draw cash",
+      "WITHDRAW_TITLE": "Draw cash from the bank"
+    },
+    "SUM": {
+      "HOW_IT_ADDS_UP": "How this statement adds up",
+      "LIAB_FUNDS": "Liabilities & funds",
+      "THIS_YEAR": "Profit this year (from {{from}})",
+      "THIS_YEAR_LOSS": "Loss this year (from {{from}})",
+      "EARLIER": "Earlier years' surplus",
+      "TOTAL_LIAB": "Total liabilities",
+      "TOTAL_ASSETS": "Total assets",
+      "VS": "vs",
+      "BALANCED": "Balanced — difference",
+      "DIFF": "Difference",
+      "INCOME": "Total income",
+      "EXPENDITURE": "Total expenditure",
+      "PL_NOTE": "Net profit is what is carried to the balance sheet for this year.",
+      "DEBITS": "Total debits",
+      "CREDITS": "Total credits",
+      "TB_NOTE": "Every head that moved in the period ({{count}}) is listed below; debits and credits must be equal.",
+      "RECEIPTS": "Total receipts",
+      "PAYMENTS": "Total payments",
+      "VOUCHERS": "Vouchers",
+      "DB_NOTE": "The cash position for the day is just below; the entries follow, head by head.",
+      "MEMBER_TOTAL": "Total in member accounts"
+    },
+    "EARLIER": {
+      "TITLE": "An earlier financial year has not been closed",
+      "BODY": "Its profit has not been moved into reserves yet, and this year's profit only counts from 1 April. So the sheet shows it on its own line, “Surplus of earlier years”, to keep both sides equal. The entries are fine; the year just needs to be closed.",
+      "FY": "FY {{fy}}",
+      "CALC": "Income ₹{{income}} − Expenditure ₹{{exp}} = {{word}} ₹{{net}}",
+      "SEE_PL": "Check that year's Profit & Loss",
+      "CLOSE": "Close this year",
+      "STEPS": [
+        "Open that year's Profit & Loss and check that the income and expenditure are complete and correct, especially any entries posted with a back-dated working date.",
+        "A bank admin (anyone allowed to close periods) then opens General Ledger → Closing → Close year and picks the year end (31 Mar).",
+        "Choose how much of the surplus goes to Statutory Reserve and the other funds; whatever is not appropriated stays as Retained Surplus.",
+        "After the close, this line disappears and the amount shows under Reserves / Retained Surplus. Note: once a year is closed, nobody can back-date entries into it."
+      ],
+      "CLOSED_BRANCH": "This branch's earlier-year surplus of ₹{{amount}} is shown as “Surplus of earlier years”. Those years have been closed for the society as a whole, so the reserves they went into are held at bank level, not in this branch's books."
+    }
+  },
+  "INVESTMENTS": {
+    "TITLE": "Investments",
+    "SUBTITLE": "Where the society's own money is placed — and what it is earning.",
+    "PLACE": "Place investment",
+    "PLACE_TITLE": "Place money with an institution",
+    "PLACE_BODY": "This posts to the books straight away: the Investments head is debited and the money leaves whichever head you pay it out of. It is the society's own money, not a member's — so it cannot exceed what that head actually holds.",
+    "HELD": "Currently placed",
+    "ACROSS": "across {{count}} investment(s)",
+    "EARNED": "Interest received",
+    "EARNED_NOTE": "Cash basis — money that has arrived",
+    "MATURING": "Maturing soon",
+    "MATURING_NOTE": "Within the next 90 days",
+    "NONE": "Nothing placed at the moment. When the society puts money into a term deposit with another bank, a government security or shares in the apex bank, record it here so the Investments line on the balance sheet has something behind it.",
+    "STATUS": {
+      "ACTIVE": "Active",
+      "MATURED": "Matured",
+      "CLOSED_EARLY": "Encashed early",
+      "ALL": "All"
+    },
+    "INSTRUMENT": {
+      "BANK_DEPOSIT": "Term deposit with a bank",
+      "GOVERNMENT_SECURITY": "Government security",
+      "INSTITUTIONAL_SHARES": "Shares in an institution",
+      "MUTUAL_FUND": "Mutual fund",
+      "OTHER": "Other"
+    },
+    "COL": {
+      "REF": "Reference",
+      "COUNTERPARTY": "Held with",
+      "INSTRUMENT": "Instrument",
+      "PRINCIPAL": "Principal",
+      "RATE": "Rate",
+      "MATURES": "Matures",
+      "EARNED": "Earned",
+      "STATUS": "Status",
+      "BRANCH": "Branch"
+    },
+    "COUNTERPARTY_PH": "e.g. Belagavi District Central Co-op Bank",
+    "REFERENCE": "Their reference",
+    "REFERENCE_PH": "FD receipt or certificate number",
+    "INVESTED_ON": "Placed on",
+    "FUNDED_FROM": "Paid out of",
+    "SOURCE": {
+      "BANK": "The society's bank account",
+      "CASH": "Cash in hand"
+    },
+    "NOTES": "Note",
+    "CONFIRM_PLACE": "Place it",
+    "MATURITY_BEFORE": "Maturity cannot fall before the date the money was placed.",
+    "IN_DAYS": "in {{days}} days",
+    "OVERDUE": "{{days}} days overdue",
+    "ADD_INTEREST": "Interest received",
+    "REALISE": "Money back",
+    "REALISED_ON": "Realised {{date}}",
+    "INTEREST_TITLE": "Record interest received",
+    "AMOUNT_RECEIVED": "Amount received",
+    "RECEIVED_ON": "Received on",
+    "RECEIVED_INTO": "Received into",
+    "INTEREST_NOTE": "Booked as income (Interest on Investments). The principal is untouched — it is still placed.",
+    "INTEREST_RECORDED": "Interest recorded",
+    "REALISE_TITLE": "The money comes back",
+    "PLACED_AMOUNT": "Placed:",
+    "TOTAL_RECEIVED": "Total received",
+    "PREMIUM_NOTE": "The principal returns against Investments; ₹{{amount}} above it is booked as income.",
+    "EXACT_NOTE": "Exactly the principal comes back — nothing to book as income.",
+    "SHORTFALL_NOTE": "₹{{amount}} less than was placed. The shortfall is booked as an expense rather than netted quietly against the asset.",
+    "EARLY": "Encashed before maturity",
+    "CONFIRM_REALISE": "Record it",
+    "PLACED": "Investment placed",
+    "CLOSED": "Investment realised",
+    "SAVE_FAILED": "The investment could not be saved.",
+    "LOAD_FAILED": "Investments could not be loaded.",
+    "ALL_BRANCHES": "All branches",
+    "HEAD_OFFICE": "Head office",
+    "BRANCH_HINT": "Leave this empty to hold the investment at head office. A branch places its own.",
+    "UPDATED": "Investment updated",
+    "WITHDRAWN": "Investment withdrawn",
+    "WITHDRAW": "Withdraw",
+    "WITHDRAW_TITLE": "Withdraw this investment",
+    "CONFIRM_WITHDRAW": "Withdraw investment",
+    "WITHDRAW_BODY": "Use this only for a record that should never have existed — a mistyped amount, a duplicate, money booked against the wrong branch. The entry that placed it is reversed rather than erased, so the books keep both halves. If the money genuinely came back, use Money back instead.",
+    "WITHDRAW_REASON": "Why",
+    "WITHDRAW_REASON_PH": "Entered twice by mistake",
+    "EDIT_TITLE": "Correct this investment",
+    "EDIT_BODY": "Corrects what the register says about the instrument. It posts nothing to the books.",
+    "LOCKED_NOTE": "The amount and the date it was placed are what the ledger posted, so they cannot be edited here. If either is wrong, withdraw this investment and place it again.",
+    "AWAITED": "Interest awaited",
+    "AWAITED_NOTE": "Earned on paper, not yet received",
+    "AWAITED_ROW": "₹{{amount}} awaited",
+    "EXPECTED_EXPLAIN": "At this rate it has earned about ₹{{expected}} over {{days}} days, and ₹{{received}} has been received — so roughly ₹{{awaited}} is outstanding. Confirm against their advice before saving.",
+    "FUNDED_FROM_HINT": "Bank account is the society's balance with the apex or district central bank. Cash in hand is the drawer itself. Whichever you choose is credited by this amount, so it has to hold it.",
+    "REMAINING_AFTER": "{{head}} holds ₹{{before}}. After this placement it will hold ₹{{after}}.",
+    "NOT_ENOUGH": "{{head}} holds only ₹{{available}}, so ₹{{amount}} cannot be placed out of it. Paying out more than a head holds would drive it negative — the books would say the society owes its own cash. Record the money coming in first, choose the other source, or place less.",
+    "MORE_ACTIONS": "More actions"
+  },
+  "GL_CATALOGUE": {
+    "TITLE": "GL Catalogue",
+    "SUBTITLE": "The chart of accounts every society inherits. Curate the headings and ledger heads here, in every language, and each bank adopts them instead of retyping them.",
+    "BAND_EXPLAINER": "Head numbers 1–{{max}} are the platform’s and arrive identically at every society. A bank numbers its own heads from {{next}} upwards.",
+    "CHANGE_BAND": "Change boundary",
+    "BAND_TITLE": "Where the platform’s numbers stop",
+    "BAND_BODY": "Everything at or below this number belongs to the shared catalogue and is handed to every bank unchanged. Everything above it is a bank’s own. Raising the boundary is always safe; lowering it is refused below the highest head the catalogue already ships.",
+    "BAND_FIELD": "Highest reserved head number",
+    "BAND_FIELD_HINT": "Banks will number their own heads from {{next}} upwards.",
+    "TAB_HEADS": "Ledger Heads",
+    "TAB_GROUPS": "Headings",
+    "ADD_HEAD": "New head",
+    "ADD_GROUP": "New heading",
+    "EDIT_HEAD": "Edit ledger head",
+    "EDIT_GROUP": "Edit heading",
+    "ALL_TYPES": "All sides",
+    "SHOW_RETIRED": "Show retired",
+    "SEARCH_PLACEHOLDER": "Search by number, name or key",
+    "COL_CODE": "Code",
+    "COL_NAME": "Name",
+    "COL_GROUP": "Heading",
+    "COL_TYPE": "Side",
+    "COL_KIND": "Kind",
+    "COL_ADOPTED": "Banks",
+    "COL_ORDER": "Order",
+    "COL_STATUS": "Status",
+    "EMPTY_HEADS": "No ledger heads match.",
+    "EMPTY_GROUPS": "No headings match.",
+    "PROTECTED_HINT": "Automatic posting resolves to this one, so it cannot be retired or removed.",
+    "MISSING_LANGUAGES": "{{count}} missing",
+    "MISSING_LANGUAGES_HINT": "No name yet in: {{codes}}. Staff reading in those languages will see the English name instead.",
+    "FIELD_CODE": "Head number",
+    "FIELD_CODE_HINT": "Must be 1–{{max}}. Numbers above that belong to the banks.",
+    "TYPE_FIXED_HINT": "Fixed once created — changing it would move every head beneath it to the other side of the balance sheet.",
+    "FIELD_CONTROL_TYPE": "Account type it controls",
+    "FIELD_CONTROL_TYPE_HINT": "The customer account type whose balances roll up here, e.g. SAVINGS or GOLD_LOAN. A control head without one can never be reconciled.",
+    "FIELD_SYSTEM_KEY": "System key",
+    "FIELD_SYSTEM_KEY_HINT": "How automatic posting finds this head, whatever a bank later renames it to. Set once, at creation — changing it on a live head would redirect real money.",
+    "NAMES_TITLE": "Name in each language",
+    "NAMES_HINT": "A bank adopting this head receives all of these. Anything left blank falls back to the default language, so a head is never a blank cell on somebody’s screen.",
+    "DEFAULT_LANGUAGE": "Default",
+    "NAME_REQUIRED_PLACEHOLDER": "Required",
+    "NAME_OPTIONAL_PLACEHOLDER": "Optional",
+    "DEFAULT_NAME_REQUIRED": "A name in the default language is required — it is what every other language falls back to.",
+    "CREATED": "Added to the catalogue.",
+    "DELETED": "Removed from the catalogue.",
+    "LOAD_FAILED": "The catalogue could not be loaded.",
+    "DELETE_TITLE": "Remove from the catalogue?",
+    "DELETE_BODY": "Head {{code}} “{{name}}” will be removed from the shared catalogue. No society has adopted it, so nothing already in use is affected.",
+    "TYPE": {
+      "LIABILITY": "Liabilities",
+      "ASSET": "Assets",
+      "INCOME": "Income",
+      "EXPENDITURE": "Expenditure"
+    },
+    "KIND": {
+      "STANDARD": "Standard",
+      "CONTROL": "Control",
+      "CASH": "Cash",
+      "SUSPENSE": "Suspense"
+    },
+    "ALL_KINDS": "All kinds",
+    "ADOPTED_HINT": "Carried by {{count}} society/societies. Its number and meaning are fixed while any of them hold it.",
+    "NOT_ADOPTED_HINT": "No society has taken this head yet, so it can still be renumbered or removed.",
+    "EDIT_HINT": "Edit this entry and its names in every language",
+    "DELETE_HINT": "Remove from the catalogue",
+    "DELETE_BLOCKED_HINT": "{{count}} society/societies already carry this head. Retire it instead — that stops it being offered without disturbing books already using it.",
+    "RETIRE_HINT": "Retire — stops being offered to new banks, changes nothing for banks already carrying it",
+    "REACTIVATE_HINT": "Offer this to banks again",
+    "COL_ACTIONS": "Actions",
+    "BAND_ROOM_NOTE": "unused numbers in this range are kept free for heads added later",
+    "SIDE": {
+      "LIABILITY": "Liabilities",
+      "ASSET": "Assets",
+      "INCOME": "Income",
+      "EXPENDITURE": "Expenditure"
+    },
+    "CONTROL_TYPE_PLACEHOLDER": "SAVINGS"
+  },
+  "SYSTEM_JOBS_PAGE": {
+    "PAGE_TITLE": "System Jobs",
+    "SUBTITLE_PLATFORM": "Background automation running across the whole platform — schedules and on-demand runs. View a job's recent-runs history from its card below.",
+    "SUBTITLE_BANK": "Background automation for your bank — schedules and on-demand runs, covering every branch under you. View a job's recent-runs history from its card below.",
+    "EXCLUDED_TITLE": "Bank-level job scheduling isn't available for your institution",
+    "VIEW_RECENT_RUNS": "View Recent Runs",
+    "RUN_NOW": "Run Now",
+    "RUNNING": "Running…",
+    "SCHEDULE_LABEL": "Schedule",
+    "LOADING": "Loading…",
+    "RUNS_AT": "Runs {{freq}}, {{time}} (server time)",
+    "PAUSED_AT": "Paused — configured {{freq}}, {{time}}, not currently firing",
+    "EDIT_SCHEDULE": "Edit Schedule",
+    "SCHEDULE_JOB": "Schedule Job",
+    "RESUME": "Resume",
+    "PAUSE": "Pause",
+    "CANCEL": "Cancel",
+    "INTEREST_TITLE": "Automatic Interest Crediting",
+    "INTEREST_DESC": "Credits real interest transactions on every deposit account whose configured frequency has come due, and keeps every disbursed loan's accrued interest current — across every branch in your bank.",
+    "INTEREST_NOT_SCHEDULED": "Not scheduled — your accounts fall back to manual crediting via each account's own detail page.",
+    "RENEWAL_TITLE": "Automatic Deposit Renewal",
+    "RENEWAL_DESC": "Renews matured Fixed/Recurring Deposits whose account product has auto-renewal enabled — across every branch in your bank. Products without auto-renewal, and any matured deposit this job skips, are always still renewable manually from account-detail.",
+    "RENEWAL_NOT_SCHEDULED": "Not scheduled — your matured deposits fall back to manual renewal via account-detail.",
+    "BILLING_TITLE": "Billing Reminders",
+    "BILLING_DESC": "Nudges each bank's own Bank Admins/Branch Managers as their subscription payment due date approaches (configurable lead time in Platform Settings), on the day it's due, and then daily once overdue — always platform-wide, across every deployed bank in one sweep.",
+    "BILLING_NOT_SCHEDULED": "Not scheduled — banks will not be notified of upcoming payments until rescheduled.",
+    "LOAN_REMINDER_TITLE": "Loan Overdue Reminders",
+    "LOAN_REMINDER_DESC": "Emails the customer directly and notifies that loan's own branch staff for every disbursed loan past its due date — classified SMA-0 through NPA Doubtful, same ladder as the account page's own risk banner — always platform-wide, across every bank in one sweep.",
+    "LOAN_REMINDER_NOT_SCHEDULED": "Not scheduled — overdue customers will not be nudged until rescheduled."
+  },
+  "CUSTOMER_TRANSACTIONS_TAB": {
+    "EMPTY_TITLE": "No Transactions",
+    "EMPTY_MESSAGE": "This customer has no transactions on record yet."
+  },
+  "CHARTS_COMMON": {
+    "NOT_ENOUGH_DATA": "Not enough data in this range yet.",
+    "NO_TXN_ACTIVITY": "No transaction activity in this range.",
+    "NO_USAGE_ACTIVITY": "No usage activity in this range."
+  },
+  "DATE_RANGE_FILTER": {
+    "CLEAR_TOOLTIP": "Clear date filter"
+  },
+  "WEEKLY_SCHEDULE_EDITOR": {
+    "CLOSED": "Closed"
+  },
+  "WORKING_DATE": {
+    "CHIP_TITLE": "The date your entries are recorded on",
+    "TODAY": "Today",
+    "WORKING_ON": "Working on",
+    "PANEL_TITLE": "Working date",
+    "PANEL_HINT": "Pick a past date to post entries for that day — for example to close an account or record a repayment missed before the year ended. Everything you do is dated that day, and interest after it is recalculated.",
+    "PICK_LABEL": "Work on",
+    "RANGE": "You can choose from {{from}} to {{to}}.",
+    "FLOOR_PREVIOUS_YEAR": "You can go back to the start of the previous financial year.",
+    "FLOOR_BOOKS_CLOSED": "The books are closed up to {{lockedUpTo}} — reopen that period to work before {{date}}.",
+    "FLOOR_BOOKS_OPENED": "These books open on {{date}}.",
+    "NO_FUTURE": "You cannot work on a future date.",
+    "APPLY": "Switch date",
+    "BACK_TO_TODAY": "Back to today",
+    "READ_ONLY": "This sign-in is working on a past date. Ask your branch manager to switch it back.",
+    "SWITCHED_TITLE": "Working on a past date",
+    "SWITCHED_DETAIL": "Everything you do now is dated {{date}}.",
+    "RESET_TITLE": "Back to today",
+    "RESET_DETAIL": "Entries are dated today again.",
+    "BANNER_TITLE": "You are working on {{date}}.",
+    "BANNER_BODY": "Deposits, withdrawals and part payments you make now are recorded on that day, and interest after it is recalculated up to today. Accounts and loans still close at today's amount. The real time of every entry is kept in the audit trail.",
+    "ACCOUNT_VIEW": {
+      "TITLE": "On {{date}}",
+      "BALANCE": "Balance that day",
+      "TAKEN_BACK": "Interest credited after it",
+      "DUE_TO_DATE": "Interest due up to that day",
+      "PAYABLE": "Payable on that day",
+      "HINT": "Entries made now are dated the working date. Interest credited after that date is reversed and, while the account stays open, recalculated up to today on the new balance. On this date the account cannot be emptied or closed.",
+      "BLOCKED": "Staff have already posted to this account on {{latest}}, after the working date. Back-dated entries are not allowed here — make the entry on the current date instead.",
+      "CLOSE_TODAY": "Closing this account pays its value as of today: ₹{{amount}}."
+    },
+    "LOAN_VIEW": {
+      "OWED_ON_DATE": "Owed that day",
+      "INTEREST_SINCE": "Interest since then",
+      "CLOSE_TODAY": "To close the loan (today)",
+      "HINT": "A payment below ₹{{owed}} is recorded on {{date}} as a part payment — interest is cleared first, the rest reduces the principal, and interest from then on is recalculated up to today. The loan closes only when ₹{{close}}, what is owed as of today, is paid."
+    }
+  },
+  "POSITION": {
+    "TITLE_BRANCH": "Where the branch stands today",
+    "TITLE_BANK": "Where the bank stands today",
+    "AS_OF": "As of {{time}} — these figures do not change with the period buttons below",
+    "LEDGER_OK": "Matches the ledger",
+    "LEDGER_OK_TIP": "Deposits and loans shown here agree to the paisa with the deposit and loan heads in the general ledger.",
+    "LEDGER_DIFF": "Differs from the ledger — open the ledger",
+    "DEPOSITS": "Members' deposits",
+    "DEPOSITS_SUB": "{{n}} accounts · what we owe our members",
+    "LOANS": "Loans outstanding",
+    "LOANS_SUB": "{{n}} live loans · plus {{interest}} interest due",
+    "OVERDUE": "Overdue loans",
+    "OVERDUE_SUB": "{{n}} loan(s) past their due date",
+    "OVERDUE_NONE": "No loan is past its due date",
+    "CASH": "Cash in hand",
+    "CASH_SUB": "In the drawer, as per the ledger",
+    "AT_BANKS": "Balance at banks",
+    "AT_BANKS_SUB": "Held with other banks, as per the ledger",
+    "CD_RATIO": "Loans to deposits",
+    "CD_RATIO_TIP": "Credit–deposit ratio: loan principal outstanding divided by members' deposits. Higher means more of the deposits are lent out.",
+    "CD_RATIO_SUB": "{{amount}} lent for every ₹100 deposited",
+    "BY_TYPE": "Deposits by type",
+    "BY_TYPE_SUB": "Where members keep their money with us",
+    "NO_DEPOSITS": "No deposits yet.",
+    "N_ACCOUNTS": "{{n}} accounts",
+    "SHARE_CAPITAL": "Share capital: {{amount}} in {{n}} share account(s) — owned by members, shown separately from deposits.",
+    "HEALTH": "Loan book health",
+    "HEALTH_SUB": "Principal outstanding, by how late the loan is",
+    "NO_LOANS": "No live loans.",
+    "N_LOANS": "{{n}} loans",
+    "AGE": {
+      "CURRENT": "On time",
+      "D1_30": "1–30 days late",
+      "D31_90": "31–90 days late",
+      "D90PLUS": "Over 90 days late"
+    }
+  },
+  "DEPOSIT_FLOW": {
+    "START": "Opening deposits",
+    "START_SUB": "Members' balances when the period began",
+    "PAID_IN": "Paid in",
+    "PAID_IN_SUB": "Cash and transfers into deposit accounts",
+    "PAID_IN_SUB_LOANS": "Includes {{amount}} of loan money credited",
+    "INTEREST": "Interest credited",
+    "INTEREST_SUB": "Interest added to members' deposits",
+    "TAKEN_OUT": "Taken out",
+    "TAKEN_OUT_SUB": "Withdrawals and transfers out",
+    "END": "Closing deposits",
+    "CHANGE": "{{amount}} over the period",
+    "EQUATION": "Deposits at start + paid in + interest − taken out = deposits now ({{period}}, by the date each entry is for). Loans are not included here.",
+    "CUSTOM": "chosen dates"
+  },
+  "LOAN_FLOW": {
+    "TITLE": "Loans given and recovered",
+    "SUB": "Blue: paid out to members · Green: repaid by members",
+    "GIVEN": "Given {{amount}} ({{n}})",
+    "RECOVERED": "Recovered {{amount}}"
+  },
+  "BRANCH_COMPARE": {
+    "TITLE": "Branches compared",
+    "SUB": "Deposits held, loans out and overdue — click a branch to look inside",
+    "LINE": "{{members}} members · {{loans}} lent in {{n}} loans",
+    "OVERDUE": "{{amount}} overdue"
+  },
+  "BREAKDOWN": {
+    "BACK": "Back to dashboard",
+    "HOW_MADE_UP": "How this figure is made up",
+    "TITLE": {
+      "DEPOSITS": "Members' deposits",
+      "DEPOSITS_OF_TYPE": "{{type}} — deposits",
+      "SHARE_CAPITAL": "Share capital",
+      "LOANS": "Loans outstanding",
+      "OVERDUE": "Overdue loans",
+      "OVERDUE_D1_30": "Loans 1–30 days late",
+      "OVERDUE_D31_90": "Loans 31–90 days late",
+      "OVERDUE_D90PLUS": "Loans over 90 days late",
+      "CASH": "Cash in hand",
+      "AT_BANKS": "Balance at banks",
+      "CD_RATIO": "Loans to deposits",
+      "LEDGER": "Member accounts vs the ledger",
+      "FLOW_START": "Deposits at the start of the period",
+      "FLOW_PAID_IN": "Paid in during the period",
+      "FLOW_INTEREST": "Interest credited during the period",
+      "FLOW_TAKEN_OUT": "Taken out during the period",
+      "LOANS_GIVEN": "Loans given in the period",
+      "LOANS_RECOVERED": "Loan repayments in the period",
+      "NEW_CUSTOMERS": "New customers",
+      "LOAN_PIPELINE": "Loan applications in the period",
+      "LOAN_PIPELINE_OF": "Loan applications in the period — {{status}}",
+      "TICKETS": "Support tickets raised in the period",
+      "TICKETS_OF": "Support tickets — {{status}}",
+      "ACCOUNT_MIX": "Open accounts by type",
+      "ACCOUNT_MIX_OF": "Open accounts — {{type}}",
+      "KYC": "Members by KYC status",
+      "KYC_OF": "Members with KYC — {{status}}"
+    },
+    "EXPLAIN": {
+      "DEPOSITS": "Every open deposit account (savings, current, FD, RD, pigmy) and its balance today. Their total is the figure on the dashboard; the same amount sits in the deposit heads of the general ledger.",
+      "SHARE_CAPITAL": "Members' share accounts and their balances. Shares belong to the members and are kept apart from deposits.",
+      "LOANS": "Every live loan and the principal still owed on it. Interest due is shown alongside but is not part of this total.",
+      "OVERDUE": "Live loans whose due date has passed, with the principal still owed and how many days late each one is.",
+      "CASH": "Every ledger entry that moved cash in or out of the drawer, newest first, with the balance after each. The latest balance is the figure on the dashboard.",
+      "AT_BANKS": "The bank accounts kept in the ledger and the balance in each.",
+      "CD_RATIO": "Principal of loans outstanding divided by members' deposits, times 100. Click either amount to see what it is made of.",
+      "LEDGER": "For each control head: the total of the member accounts beneath it and the balance in the general ledger. A difference of ₹0 everywhere means the books agree.",
+      "FLOW_START": "There is no snapshot of the past, so this is worked out from today: deposits now, less what came in during the period, plus what went out. Click any line to see its entries.",
+      "FLOW_PAID_IN": "Every credit to a deposit account in the period (cash, transfers, and loan money credited to savings), by the date each entry is for.",
+      "FLOW_INTEREST": "Interest credited to deposit accounts in the period. Reversals of interest (when a back-dated entry recalculated it) show as minus.",
+      "FLOW_TAKEN_OUT": "Every withdrawal and transfer out of a deposit account in the period, by the date each entry is for.",
+      "LOANS_GIVEN": "Loans paid out in the period — the amount actually disbursed, on the day it was disbursed. Closed loans are included.",
+      "LOANS_RECOVERED": "Every repayment received on a loan in the period, split into principal and interest.",
+      "NEW_CUSTOMERS": "Every member who joined in this period, newest first — the points on the Customer Growth chart, one by one.",
+      "LOAN_PIPELINE": "Every loan application made in this period, with its status today — the Loan Pipeline slices, one by one. Click a row to open the application.",
+      "TICKETS": "Every support ticket raised in this period, with its status today — the Support Tickets slices, one by one.",
+      "ACCOUNT_MIX": "Every account that is not closed, of this type — the Account Mix slice, one by one. Today, not tied to the period.",
+      "KYC": "Every active member with this KYC status — the KYC Overview slice, one by one. Today, not tied to the period."
+    },
+    "PERIOD": "Period: {{period}}",
+    "PERIOD_RANGE": "From {{from}} to {{to}}",
+    "AS_OF_NOW": "As of now — not tied to the period buttons",
+    "ON_DASHBOARD": "Figure on the dashboard",
+    "FROM_N_RECORDS": "Total of {{n}} records below",
+    "WORKED_OUT": "How it is worked out",
+    "TERM": {
+      "LOANS": "Loans outstanding (principal)",
+      "DEPOSITS": "Members' deposits",
+      "TIMES_100": "Times 100",
+      "DEPOSITS_NOW": "Deposits now",
+      "LESS_PAID_IN": "Less: paid in during the period",
+      "LESS_INTEREST": "Less: interest credited in the period",
+      "ADD_TAKEN_OUT": "Add back: taken out in the period",
+      "LESS_FUTURE_DATED": "Less: entries dated after today"
+    },
+    "RESULT": "Result",
+    "CONFIRM": "Confirm the same figure elsewhere",
+    "CONFIRM_SUB": "These places in the app show the same amount — open them to check for yourself.",
+    "CHECK": {
+      "LEDGER_HEAD": "Ledger head: {{head}}",
+      "LEDGER_TOTAL": "General ledger — total of these heads",
+      "CASH_BANK_TAB": "Ledger → Cash & Bank",
+      "RECONCILIATION_TAB": "Ledger → Reconciliation",
+      "LOAN_LIST": "Manage Loans (all dates)",
+      "TICKET_LIST": "Support tickets (all dates)",
+      "ACCOUNT_LIST": "Accounts list",
+      "CUSTOMER_LIST": "Customers list"
+    },
+    "OPEN": "Same — open",
+    "DIFFERS": "Differs — open",
+    "RECORDS": "{{n}} records",
+    "RECORDS_SUB": "Click a row to open the account or loan.",
+    "SEARCH": "Search these records",
+    "COL": {
+      "ACCOUNT": "Account",
+      "MEMBER": "Member",
+      "TYPE": "Type",
+      "PRODUCT": "Product",
+      "OPENED": "Opened",
+      "BALANCE": "Balance",
+      "LOAN": "Loan",
+      "DISBURSED_ON": "Disbursed on",
+      "DISBURSED": "Disbursed",
+      "DUE_ON": "Due on",
+      "DAYS_LATE": "Days late",
+      "INTEREST_DUE": "Interest due",
+      "PRINCIPAL": "Principal",
+      "DATE": "Date",
+      "ENTRY": "Entry",
+      "NARRATION": "Narration",
+      "IN": "In",
+      "OUT": "Out",
+      "BALANCE_AFTER": "Balance after",
+      "CODE": "Code",
+      "LEDGER_HEAD": "Ledger head",
+      "MEMBER_ACCOUNTS": "Member accounts",
+      "LEDGER": "Ledger",
+      "DIFFERENCE": "Difference",
+      "REF": "Reference",
+      "NOTE": "Note",
+      "CHANNEL": "Channel",
+      "AMOUNT": "Amount",
+      "STATUS": "Status",
+      "INTEREST": "Interest",
+      "JOINED_ON": "Joined on",
+      "CUSTOMER_NO": "Customer no.",
+      "KYC": "KYC",
+      "ROUNDING": "Rounding",
+      "APPLIED_ON": "Applied on",
+      "AMOUNT_ASKED": "Amount asked",
+      "RAISED_ON": "Raised on",
+      "TICKET": "Ticket",
+      "SUBJECT": "Subject",
+      "PRIORITY": "Priority",
+      "VERIFIED_ON": "Verified on"
+    },
+    "NO_RECORDS": "No records.",
+    "TOTAL_FILTERED": "Total of the {{n}} records shown",
+    "TOTAL_ALL": "Total of all {{n}} records",
+    "MATCHES": "Matches the dashboard",
+    "TRUNCATED": "Showing the first {{shown}} of {{n}} records — the total above covers all of them.",
+    "OPEN_LIST": "Open the full list"
+  },
+  "DASH_CHART": {
+    "GROWTH_LABEL": "New customers in this period",
+    "GROWTH_TOTAL": "{{n}} new customers in this period",
+    "GROWTH_HINT": "Click a point to see who joined then",
+    "NEW_CUSTOMERS": "New customers",
+    "NEW_CUSTOMERS_NOUN": "new customers",
+    "GIVEN": "Given",
+    "RECOVERED": "Recovered",
+    "N_LOANS": "{{n}} loans paid out",
+    "RECOVERED_SPLIT": "{{n}} payments · principal {{p}} + interest {{i}}",
+    "LOANS_NOUN": "loans",
+    "PAYMENTS_NOUN": "payments",
+    "LOAN_HINT": "Click a point to see the loans paid out (or repayments taken) that day.",
+    "DEPOSITS": "Paid in",
+    "WITHDRAWALS": "Taken out",
+    "ENTRIES_NOUN": "entries",
+    "PAID_IN": "Paid in",
+    "TAKEN_OUT": "Taken out",
+    "NET": "Net",
+    "NET_SUB": "paid in − taken out",
+    "N_ENTRIES": "{{n}} entries",
+    "ROUNDING": " + rounding {{r}}"
+  },
+  "NAV_CONFIRM": {
+    "TITLE": "Open this page?",
+    "YOU_CLICKED": "You clicked",
+    "OPENS": "This opens",
+    "HINT": "You can come back to the dashboard with the Back button.",
+    "STAY": "Stay on dashboard",
+    "OPEN": "Open",
+    "DEST": {
+      "FIGURES": "The records behind this figure",
+      "TRANSACTIONS": "Transactions",
+      "ACCOUNTING": "Accounts & transactions",
+      "CUSTOMER": "A customer's details",
+      "CUSTOMERS": "Customers",
+      "ACCOUNT": "An account's details",
+      "ACCOUNTS": "Accounts",
+      "MY_TASKS": "My Tasks",
+      "TICKETS": "Support tickets",
+      "LOANS": "Loans",
+      "LEDGER": "General Ledger",
+      "BRANCH": "Branch details",
+      "BANK": "Bank details",
+      "BILLING": "Billing overview",
+      "SYSTEM_LOGS": "System logs",
+      "SYSTEM_JOBS": "System jobs",
+      "OTHER": "Another page",
+      "LOAN_APP": "A loan application",
+      "TICKET": "A support ticket",
+      "BRANCH_LOANS": "Manage Loans"
+    },
+    "F": {
+      "RANGE": "{{from}} – {{to}}",
+      "PERIOD": "Period: {{period}}",
+      "TYPE": "Type",
+      "ACCOUNTTYPE": "Type",
+      "STATUS": "Status",
+      "KYCSTATUS": "KYC",
+      "BUCKET": "Days late"
+    }
+  },
+  "CASH_FLOW": {
+    "TITLE": "Cash & bank — opening and closing balance",
+    "SUB": "From {{from}} to {{to}}, as per the ledger",
+    "ADDS_UP": "Adds up to the paisa",
+    "OPENING": "Opening ({{from}})",
+    "RECEIVED": "Received",
+    "PAID_OUT": "Paid out",
+    "CLOSING": "Closing ({{to}})",
+    "ROW": {
+      "CASH": "Cash in hand",
+      "AT_BANKS": "Balance at banks",
+      "TOTAL": "Total"
+    },
+    "N_ENTRIES": "{{n}} entries in the period",
+    "NOTE": "Opening + received − paid out = closing. Moving cash to a bank shows as paid out of cash and received at the bank, so the total closing is unchanged by it. Click a row to see every entry with its running balance.",
+    "SUB_DAY": "The day book of {{from}}: start of the day, what came in and went out, end of the day"
+  },
+  "BILLS": {
+    "TITLE": "Bills",
+    "SUBTITLE": "One bill per billing period, raised when the period ends (or early, when a payment is taken for it). Click a bill to see how it was worked out. Payments are applied to the oldest unpaid bill first.",
+    "OUTSTANDING": "Outstanding",
+    "OPEN_N": "{{n}} bill(s) not fully paid",
+    "ADVANCE": "Paid in advance",
+    "ADVANCE_SUB": "Applied to the next bill automatically",
+    "COUNT": "Bills raised",
+    "COUNT_SUB": "Every period billed so far",
+    "NONE": "No bills yet — the first is raised when the current period ends.",
+    "MORE": "Show older bills",
+    "COL": {
+      "NUMBER": "Bill",
+      "PERIOD": "Period",
+      "PLAN": "Plan",
+      "TOTAL": "Total",
+      "PAID": "Paid",
+      "DUE": "Outstanding",
+      "STATUS": "Status"
+    },
+    "STATUS": {
+      "OPEN": "Unpaid",
+      "PARTIALLY_PAID": "Part paid",
+      "PAID": "Paid"
+    },
+    "USAGE_WINDOW": "Usage counted from {{from}} to {{to}}",
+    "LINE": {
+      "ITEM": "Charge",
+      "USED": "Used",
+      "INCLUDED": "Included",
+      "CHARGED": "Charged",
+      "RATE": "Rate",
+      "AMOUNT": "Amount"
+    },
+    "CODE": {
+      "BASE": "Plan price (months)",
+      "DISCOUNT": "Promotion discount",
+      "BRANCHES": "Branches",
+      "USERS": "Users",
+      "READS": "Reads (views)",
+      "WRITES": "Writes (changes)",
+      "WORKFLOW": "Workflow actions (approvals)"
+    },
+    "SETTLED_TITLE": "Payment applied to bills",
+    "SETTLED_OWING": "{{closed}} period(s) closed. Still outstanding: {{outstanding}}. Advance held: {{credit}}.",
+    "SETTLED_CLEAR": "{{closed}} period(s) closed. Nothing outstanding. Advance held: {{credit}}.",
+    "REACTIVATED": "The suspension for non-payment has been lifted."
+  },
+  "MESSAGING_STATUS": {
+    "TITLE": "Email & SMS delivery",
+    "DESC": "Whether messages actually reach people — welcome logins, billing reminders, loan reminders. The switches above turn each channel on or off; this shows the provider behind it.",
+    "REFRESH": "Refresh",
+    "LOADING": "Checking…",
+    "CHANNEL": {
+      "EMAIL": "Email",
+      "SMS": "SMS",
+      "WHATSAPP": "WhatsApp"
+    },
+    "HEALTH": {
+      "OK": "Working",
+      "FAILING": "Failing",
+      "UNCHECKED": "Not checked",
+      "NOT_SET": "Not set up",
+      "OFF": "Switched off"
+    },
+    "EMAIL_VIA": "Sent through {{host}} as {{from}}",
+    "CHECKED_AT": "Last checked {{at}}",
+    "EMAIL_NOT_SET": "No mail server configured (MAIL_HOST / MAIL_USER on the server).",
+    "SMS_NOT_SET": "No SMS provider configured (MSG91 settings on the server).",
+    "WHATSAPP_NOT_SET": "No WhatsApp provider configured (MSG91 settings on the server).",
+    "TEMPLATES": "Own templates:",
+    "NONE": "none",
+    "FALLBACK": "catch-all template",
+    "CHECK_SIGN_IN": "Check sign-in",
+    "SEND_TEST": "Send test",
+    "TEST_EMAIL": "Test email to",
+    "TEST_PHONE": "Test SMS / WhatsApp to",
+    "TEST_TO_ME": "Leave empty to send to yourself",
+    "TEST_SENT": "Test message sent",
+    "TEST_FAILED": "Test message not delivered",
+    "RESULT_SENT": "{{channel}} test accepted for {{to}}. Check that it arrived.",
+    "RESULT_FAILED": "{{channel}} test to {{to}} failed",
+    "HELP": "Accepted by the provider is not the same as delivered — open the inbox or phone to confirm. Provider settings live in the server's environment file; see deploy/MESSAGING.md."
+  },
+  "DOCUMENTS": {
+    "OPENING": "Opening document…",
+    "NOT_AVAILABLE": "Document not available",
+    "NOT_AVAILABLE_DETAIL": "It may have been removed, or you may not have access to it.",
+    "POPUP_BLOCKED": "New tab was blocked",
+    "POPUP_BLOCKED_DETAIL": "Allow pop-ups for this site in your browser, then click the document again."
   }
 }

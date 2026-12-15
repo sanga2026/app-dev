@@ -7,41 +7,50 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { DataSource } from 'typeorm';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { UserEntity } from '../../modules/users/entities/user.entity';
 import { CodedNotFoundException } from '../utils/coded-exception.util';
+import { TenantScope } from '../utils/tenant-scope.util';
+import { SystemLoggingService } from '../../modules/system-logs/system-logging.service';
 import { StorageService } from './storage.service';
 
 const KNOWN_CONTEXTS = ['customers', 'loans', 'chat', 'tickets'] as const;
+type DocumentContext = (typeof KNOWN_CONTEXTS)[number];
+
+/** Generated upload names only: <uuid>.<ext>. Anything else is not ours. */
+const FILENAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,8}$/i;
+
+interface GrantLike {
+  bankId: string;
+  branchId?: string | null;
+  resources?: string[];
+}
 
 /**
- * Authenticated document download.
+ * THE way an uploaded document (KYC scan, loan paper, ticket or chat
+ * attachment) is read. There is no public /uploads route any more: every
+ * download is signed in AND checked against the record the document belongs
+ * to, with the same rules that guard that record:
  *
- * Uploaded documents are currently ALSO served as static files straight off
- * disk (main.ts's useStaticAssets on /uploads) with no auth at all — anyone
- * holding a URL can fetch a customer's KYC scan. This route is the replacement
- * for that, and it exists now for two reasons:
+ *  - customers / loans: the caller's role can read customers / loans, and the
+ *    record is in their bank and (for branch staff) their branch. Platform
+ *    staff only under an approved support-access grant covering that bank's
+ *    customers / loans (and branch, if the grant is branch-limited).
+ *  - tickets: the ticket is one the caller may open (same bank; branch staff
+ *    only their branch's or their own tickets; platform ticket staff all).
+ *    Attachments on internal notes: platform ticket staff only.
+ *  - chat: only the two people in that conversation.
  *
- * 1. Object storage needs it regardless. Once files live in a private bucket
- *    there is nothing on the API's filesystem to serve statically; a request
- *    has to be authorised and then either streamed through here or redirected
- *    to a short-lived pre-signed URL. Building it now means the storage cutover
- *    is not also a re-plumbing of how documents are fetched.
- * 2. It closes the unauthenticated-read hole whenever you choose to flip it.
+ * The owning record is found by the attachment inside its jsonb documents /
+ * attachments array (GIN-indexed). A document no record owns yet — just
+ * uploaded, form not saved — is not readable by anyone: the portal previews
+ * those from the file still in the browser.
  *
- * DELIBERATELY ADDITIVE FOR NOW: static serving is left in place so existing
- * URLs and in-flight testing keep working unchanged. To make documents private,
- * delete the `useStaticAssets` line in main.ts and point
- * resolveAttachmentUrl() at this route — both are one-liners, and every
- * attachment record already carries the storageKey this route takes.
- *
- * NOT YET ENFORCED: per-record authorisation. Right now this proves the caller
- * is a signed-in user of the platform, which is already far stronger than the
- * static route's "anyone at all". Tying a document to the customer/loan/ticket
- * it belongs to needs an owner lookup per context and is the natural next step
- * — see assertMayRead() below.
+ * Not permitted and not found both answer 404, so the route never confirms
+ * that a document exists to someone who may not see it.
  */
 @ApiTags('Documents')
 @ApiBearerAuth()
@@ -50,33 +59,49 @@ const KNOWN_CONTEXTS = ['customers', 'loans', 'chat', 'tickets'] as const;
 export class DocumentsController {
   private readonly logger = new Logger(DocumentsController.name);
 
-  constructor(private readonly storage: StorageService) {}
+  constructor(
+    private readonly storage: StorageService,
+    private readonly dataSource: DataSource,
+    private readonly systemLogging: SystemLoggingService,
+  ) {}
 
   @Get(':context/:filename')
-  @ApiOperation({ summary: 'Download an uploaded document (authenticated)' })
+  @ApiOperation({ summary: 'Download an uploaded document (signed in, and only if you may see its record)' })
   async download(
     @Param('context') context: string,
     @Param('filename') filename: string,
     @CurrentUser() user: UserEntity,
     @Res() res: Response,
   ): Promise<void> {
-    if (!KNOWN_CONTEXTS.includes(context as any)) {
-      throw new CodedNotFoundException('UPLOADS.OBJECT_NOT_FOUND', 'Document not found.');
+    if (!KNOWN_CONTEXTS.includes(context as DocumentContext) || !FILENAME.test(filename)) {
+      throw this.notFound();
     }
-    // Two path segments only, both matched against a whitelist / a generated
-    // filename — a key can never be assembled to escape its context folder.
-    // The local driver re-checks this independently (see resolvePath).
     const key = `${context}/${filename}`;
 
-    await this.assertMayRead(user, context, key);
+    if (!(await this.mayRead(user, context as DocumentContext, key))) {
+      this.logger.warn(`[DOCUMENTS] ${user.email} refused '${key}'`);
+      this.systemLogging
+        .logError({
+          message: `${user.email} tried to open a document they may not see (${context}).`,
+          severity: 'WARNING',
+          category: 'SYSTEM',
+          operation: 'DocumentsController.download',
+          userId: user.id,
+          bankId: user.bankId ?? null,
+        })
+        .catch(() => undefined);
+      throw this.notFound();
+    }
 
-    const { stream, mimeType, size } = await this.storage.read(key);
-    if (mimeType) res.setHeader('Content-Type', mimeType);
+    const { stream, mimeType, size } = await this.storage.readAny(key);
+    res.setHeader('Content-Type', mimeType || this.mimeFor(filename));
     if (size) res.setHeader('Content-Length', String(size));
     // inline: these are scans and statements meant to be viewed, not forced
-    // downloads. nosniff stops a mislabelled file being interpreted as script.
+    // downloads. nosniff stops a mislabelled file being interpreted as script;
+    // the sandbox CSP stops an uploaded HTML/SVG running in our origin.
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
     res.setHeader('Cache-Control', 'private, max-age=0, no-store');
 
     stream.on('error', () => {
@@ -87,22 +112,130 @@ export class DocumentsController {
     stream.pipe(res);
   }
 
+  private notFound() {
+    return new CodedNotFoundException('UPLOADS.OBJECT_NOT_FOUND', 'Document not found.');
+  }
+
+  private mimeFor(filename: string): string {
+    const ext = filename.split('.').pop()?.toLowerCase();
+    return ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' } as Record<string, string>)[ext ?? ''] ?? 'application/octet-stream';
+  }
+
+  /** Both shapes a stored attachment can carry its location in: records
+   * from before storageKey existed only have the /uploads/… url. */
+  private matchers(key: string): [string, string] {
+    return [JSON.stringify([{ storageKey: key }]), JSON.stringify([{ url: `/uploads/${key}` }])];
+  }
+
+  private canRead(user: UserEntity, resource: string): boolean {
+    return (user.role?.permissions as any)?.[resource]?.read === true;
+  }
+
+  private grants(user: UserEntity): GrantLike[] {
+    return ((user as any).activeSupportGrants as GrantLike[] | undefined) ?? [];
+  }
+
+  private async mayRead(user: UserEntity, context: DocumentContext, key: string): Promise<boolean> {
+    const [byKey, byUrl] = this.matchers(key);
+    const platform = TenantScope.isPlatformUser(user);
+
+    if (context === 'customers' || context === 'loans') {
+      const table = context === 'customers' ? 'customers' : 'loan_applications';
+      const column = 'documents';
+      const find = async () =>
+        (await this.dataSource.query(
+          `SELECT "bankId", "branchId" FROM "${table}" WHERE "${column}" @> $1::jsonb OR "${column}" @> $2::jsonb LIMIT 1`,
+          [byKey, byUrl],
+        ))[0] as { bankId: string; branchId: string | null } | undefined;
+
+      if (platform) {
+        // Tier A data: visible only inside one bank's scope, and only for a
+        // bank an approved grant covers.
+        for (const g of this.grants(user).filter((g) => g.resources?.includes(context))) {
+          const owner = await this.inBankScope(g.bankId, find);
+          if (owner && (!g.branchId || g.branchId === owner.branchId)) return true;
+        }
+        return false;
+      }
+      if (!this.canRead(user, context)) return false;
+      // The request already runs scoped to the caller's bank (RLS), so a
+      // record of another bank is simply not found.
+      const owner = await find();
+      if (!owner) return false;
+      return this.allowed(() => TenantScope.assertBranchAccess(user, owner.bankId, owner.branchId));
+    }
+
+    if (context === 'tickets') {
+      const findTicket = async () =>
+        (await this.dataSource.query(
+          `SELECT "bankId", "branchId", "created_by" AS "createdBy", false AS "internal"
+             FROM support_tickets WHERE attachments @> $1::jsonb OR attachments @> $2::jsonb
+           UNION ALL
+           SELECT t."bankId", t."branchId", t."created_by", c."isInternalNote"
+             FROM support_ticket_comments c JOIN support_tickets t ON t.id = c."ticketId"
+            WHERE c.attachments @> $1::jsonb OR c.attachments @> $2::jsonb
+           LIMIT 1`,
+          [byKey, byUrl],
+        ))[0] as { bankId: string; branchId: string | null; createdBy: string | null; internal: boolean } | undefined;
+
+      if (TenantScope.canManageTickets(user)) {
+        if (!platform) return !!(await findTicket());
+        // Tickets are visible platform-wide; their comments are kept per
+        // bank, so look in each bank that has tickets.
+        if (await findTicket()) return true;
+        const banks: { bankId: string }[] = await this.dataSource.query(`SELECT DISTINCT "bankId" FROM support_tickets`);
+        for (const b of banks) if (await this.inBankScope(b.bankId, findTicket)) return true;
+        return false;
+      }
+      if (!this.canRead(user, 'tickets')) return false;
+      const owner = await findTicket();
+      if (!owner || owner.internal) return false;
+      if (!this.allowed(() => TenantScope.assertBankAccess(user, owner.bankId))) return false;
+      return !user.branchId || owner.branchId === user.branchId || owner.createdBy === user.id;
+    }
+
+    // chat: the two people in the conversation, nobody else.
+    if (platform) return false;
+    const rows: unknown[] = await this.dataSource.query(
+      `SELECT 1 FROM chat_messages
+        WHERE ("senderId" = $3 OR "recipientId" = $3)
+          AND (attachments @> $1::jsonb OR attachments @> $2::jsonb)
+        LIMIT 1`,
+      [byKey, byUrl, user.id],
+    );
+    return rows.length > 0;
+  }
+
+  private allowed(check: () => void): boolean {
+    try {
+      check();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /**
-   * Placeholder for per-record authorisation, kept as its own method so the
-   * check has one obvious home when it is implemented.
-   *
-   * What it should do: resolve the owning record from the key (the customer /
-   * loan / ticket whose `documents` array contains it), then apply the same
-   * tenant and permission rules that guard that record — a Branch Staff member
-   * at branch A must not read a KYC scan belonging to branch B, exactly as
-   * they cannot open that customer.
-   *
-   * Doing it properly needs an index from storageKey back to its owner;
-   * scanning every jsonb documents array per download would not scale. The
-   * clean version is a small `document_index` table (storageKey, ownerType,
-   * ownerId, bankId, branchId) written at upload time.
+   * Runs one lookup scoped to a single bank inside this request's
+   * transaction, then puts the request's own scope back — set_config(…, true)
+   * lasts for the whole transaction, so leaving it changed would widen or
+   * narrow everything after it.
    */
-  private async assertMayRead(_user: UserEntity, _context: string, _key: string): Promise<void> {
-    // Authenticated-only for now — see the class doc comment.
+  private async inBankScope<T>(bankId: string, fn: () => Promise<T>): Promise<T> {
+    const [prev] = await this.dataSource.query(
+      `SELECT current_setting('app.current_bank_id', true) AS b, current_setting('app.platform_scope', true) AS p`,
+    );
+    await this.dataSource.query(
+      `SELECT set_config('app.current_bank_id', $1, true), set_config('app.platform_scope', 'off', true)`,
+      [bankId],
+    );
+    try {
+      return await fn();
+    } finally {
+      await this.dataSource.query(
+        `SELECT set_config('app.current_bank_id', $1, true), set_config('app.platform_scope', $2, true)`,
+        [prev?.b ?? '', prev?.p ?? ''],
+      );
+    }
   }
 }

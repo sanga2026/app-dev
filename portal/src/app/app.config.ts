@@ -9,16 +9,20 @@ import { MessageService } from 'primeng/api';
 import { catchError, map, Observable, of } from 'rxjs';
 import { GlobalSettingsService } from './core/services/global-settings.service';
 import { PlatformLanguageService } from './core/services/platform-language.service';
+import { AuthService } from './features/auth/auth.service';
 
 // 🌐 Factory for Translation (NOW OFFLINE-PROOF)
 export function HttpLoaderFactory(http: HttpClient): TranslateLoader {
   return {
     getTranslation: (lang: string): Observable<any> => {
       return http.get(`assets/i18n/${lang}.json`).pipe(
-        catchError(() => {
-          console.warn(`⚠️ Could not load translations for ${lang} (Offline). Booting anyway.`);
+        catchError((err) => {
+          console.warn(`⚠️ Could not load translations for ${lang} (Offline). Booting anyway.`, err);
           // Return an empty object so the app finishes booting and the Offline Modal can show!
-          return of({}); 
+          // (err is logged deliberately — a swallowed error here is the
+          // hardest kind of bug to diagnose, since it's misreported as a
+          // generic "Offline" state regardless of the real cause.)
+          return of({});
         })
       );
     }
@@ -73,10 +77,28 @@ export function initializePlatformLanguages(
 export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(routes),
-    provideHttpClient(withInterceptors([apiInterceptor])), 
+    provideHttpClient(withInterceptors([apiInterceptor])),
     provideAnimationsAsync(),
-    MessageService, 
-    
+    MessageService,
+
+    // 🛡️ Pre-warms AuthService before anything else runs. Both HTTP-driven
+    // initializers below fire in parallel and go through apiInterceptor,
+    // which does inject(AuthService) — and the router's initial navigation
+    // guards (guestGuard/authGuard) do the same. If AuthService's very
+    // first construction happens to get re-entered from two of these call
+    // sites in the same tick, Angular's own re-entrancy guard throws
+    // NG0200 "Circular dependency detected for `_AuthService`" — not a
+    // real graph cycle, just concurrent first-time resolution of the same
+    // singleton. This initializer is listed first specifically so
+    // AuthService is fully constructed and cached before any of the
+    // others get a chance to request it.
+    {
+      provide: APP_INITIALIZER,
+      useFactory: (auth: AuthService) => () => { void auth; },
+      deps: [AuthService],
+      multi: true
+    },
+
     // 🛡️ Global Settings Initializer
     {
       provide: APP_INITIALIZER,
@@ -99,9 +121,15 @@ export const appConfig: ApplicationConfig = {
 
     importProvidersFrom(
       TranslateModule.forRoot({
-        // 🚀 FIXED: Replaced the deprecated 'defaultLanguage' with 'defaultLanguage' removed. 
-        // We now use 'defaultLanguage' removed to fix the console warning. 
-        // (If you still get warnings, you can set `fallbackLang: 'en'` instead)
+        // Hindi is still a small fraction of English's key count (most of the
+        // app has only ever been translated into English and Kannada). With
+        // no fallback configured, ngx-translate showed the raw dotted KEY
+        // ("DASHBOARD.CHARTS.LIVE") for anything missing in Hindi — worse for
+        // a Hindi-reading user than seeing it in English. fallbackLang makes
+        // any missing key resolve to English instead, so an incomplete
+        // language degrades gracefully rather than leaking implementation
+        // detail onto the screen.
+        fallbackLang: 'en',
         loader: {
           provide: TranslateLoader,
           useFactory: HttpLoaderFactory,

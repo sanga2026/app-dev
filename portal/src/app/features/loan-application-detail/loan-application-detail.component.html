@@ -16,6 +16,30 @@
           <app-button [label]="'MY_TASKS.REJECT_BTN' | translate" icon="pi-times" variant="secondary" size="sm"
                       [disabled]="isActing" (onClick)="openRejectModal()"></app-button>
         </ng-container>
+        <!-- The branch taking its own application back — a withdrawal, not a
+             rejection recorded against the member. -->
+        <ng-container *appHasPermission="['loans', 'update']">
+          <app-button [label]="'LOAN_APP_DETAIL.EDIT_APPLICATION' | translate" icon="pi-pencil" variant="secondary" size="sm"
+                      [disabled]="isActing" (onClick)="openEditModal()"></app-button>
+        </ng-container>
+        <ng-container *appHasPermission="['loans', 'withdraw']">
+          <app-button [label]="'LOAN_APP_DETAIL.WITHDRAW_LOAN' | translate" icon="pi-undo" variant="secondary" size="sm"
+                      [disabled]="isActing" (onClick)="openWithdrawModal()"></app-button>
+        </ng-container>
+      </ng-container>
+      <!-- Rejected and withdrawn are no longer dead ends: correct it and send
+           it back for another review. -->
+      <ng-container *ngIf="loan.status === 'REJECTED' || loan.status === 'WITHDRAWN'">
+        <!-- Correcting comes before resubmitting: an application turned down
+             for the wrong amount only goes round the same loop otherwise. -->
+        <ng-container *appHasPermission="['loans', 'update']">
+          <app-button [label]="'LOAN_APP_DETAIL.EDIT_APPLICATION' | translate" icon="pi-pencil" variant="secondary" size="sm"
+                      [disabled]="isActing" (onClick)="openEditModal()"></app-button>
+        </ng-container>
+        <ng-container *appHasPermission="['loans', 'resubmit']">
+          <app-button [label]="'LOAN_APP_DETAIL.RESUBMIT_LOAN' | translate" icon="pi-refresh" variant="primary" size="sm"
+                      [disabled]="isActing" (onClick)="openResubmitModal()"></app-button>
+        </ng-container>
       </ng-container>
       <ng-container *ngIf="loan.status === 'APPROVED'">
         <ng-container *appHasPermission="['loans', 'disburse']">
@@ -56,7 +80,7 @@
     <!-- Header -->
     <div class="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
       <div class="flex items-center gap-4">
-        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shrink-0">
+        <div class="w-12 h-12 rounded-2xl bg-primary-600 flex items-center justify-center text-white shrink-0">
           <i class="pi pi-file text-lg"></i>
         </div>
         <div>
@@ -69,7 +93,8 @@
             <span class="badge" [class.badge-amber]="loan.status === 'PENDING'"
                   [class.badge-green]="loan.status === 'APPROVED' || loan.status === 'DISBURSED'"
                   [class.badge-gray]="loan.status === 'CLOSED'"
-                  [class.badge-red]="loan.status === 'REJECTED'">
+                  [class.badge-red]="loan.status === 'REJECTED'"
+                  [class.badge-gray]="loan.status === 'WITHDRAWN'">
               {{ 'DASHBOARD.LOAN_STATUS.' + loan.status | translate }}
             </span>
             <span class="badge badge-blue text-[10px]">{{ loanTypeLabel() }}</span>
@@ -103,11 +128,16 @@
     <!-- Workflow stepper -->
     <div class="card p-5 animate-fade-in-up">
       <div class="flex items-center">
+        <!-- A stopped application shows two steps, not four: Applied, then how
+             it ended. Rejected is red; Withdrawn is slate, because the branch
+             changing its own mind is not a judgement against the member. -->
         <ng-container *ngFor="let step of steps; let i = index; let last = last">
           <div class="flex flex-col items-center gap-1.5" [class.opacity-40]="!stepReached(step.key)">
             <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold"
-                 [class.bg-emerald-500]="stepReached(step.key) && step.key !== 'REJECTED'"
+                 [class.bg-emerald-500]="stepReached(step.key) && step.key !== 'REJECTED' && step.key !== 'WITHDRAWN'"
                  [class.bg-red-500]="step.key === 'REJECTED' && loan.status === 'REJECTED'"
+                 [class.bg-slate-400]="step.key === 'WITHDRAWN' && loan.status === 'WITHDRAWN'"
+                 [class.dark:bg-slate-500]="step.key === 'WITHDRAWN' && loan.status === 'WITHDRAWN'"
                  [class.text-white]="stepReached(step.key)"
                  [class.bg-slate-100]="!stepReached(step.key)" [class.dark:bg-slate-800]="!stepReached(step.key)"
                  [class.text-slate-400]="!stepReached(step.key)">
@@ -115,7 +145,11 @@
             </div>
             <span class="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ 'LOAN_APP_DETAIL.STEPS.' + step.key | translate }}</span>
           </div>
-          <div *ngIf="!last" class="flex-1 h-0.5 mx-2 rounded-full" [class.bg-emerald-500]="stepReached(steps[i+1].key)" [class.bg-slate-100]="!stepReached(steps[i+1].key)" [class.dark:bg-slate-800]="!stepReached(steps[i+1].key)"></div>
+          <div *ngIf="!last" class="flex-1 h-0.5 mx-2 rounded-full"
+               [class.bg-emerald-500]="stepReached(steps[i+1].key) && steps[i+1].key !== 'REJECTED' && steps[i+1].key !== 'WITHDRAWN'"
+               [class.bg-red-400]="steps[i+1].key === 'REJECTED'"
+               [class.bg-slate-300]="steps[i+1].key === 'WITHDRAWN'"
+               [class.bg-slate-100]="!stepReached(steps[i+1].key)" [class.dark:bg-slate-800]="!stepReached(steps[i+1].key)"></div>
         </ng-container>
       </div>
       <p class="text-sm text-slate-500 dark:text-slate-400 mt-4">{{ nextStepMessage() }}</p>
@@ -216,7 +250,8 @@
             <p class="field-label">{{ 'LOAN_APPLICATION.NOTES' | translate }}</p>
             <p class="text-sm text-slate-600 dark:text-slate-400">{{ loan.notes }}</p>
           </div>
-          <div class="md:col-span-4" *ngIf="loan.status === 'REJECTED' && loan.rejectionReason">
+          <div class="md:col-span-4"
+               *ngIf="(loan.status === 'REJECTED' || loan.status === 'WITHDRAWN') && loan.rejectionReason">
             <p class="text-[10px] font-bold text-red-400 uppercase tracking-widest mb-1">{{ 'LOAN_APP_DETAIL.REJECTION_REASON' | translate }}</p>
             <p class="text-sm text-red-600 dark:text-red-400">{{ loan.rejectionReason }}</p>
           </div>
@@ -246,12 +281,12 @@
            of duplicating it here. -->
       <div class="card p-5 flex items-center justify-between gap-4 animate-fade-in-up" *ngIf="loan.status === 'DISBURSED' && loan.loanAccountId">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
+          <div class="w-10 h-10 rounded-xl bg-primary-600 flex items-center justify-center text-white shrink-0">
             <i class="pi pi-wallet text-base"></i>
           </div>
           <div>
             <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'LOAN_APP_DETAIL.LOAN_ACCOUNT' | translate }}</p>
-            <p class="text-xs text-slate-400">Balance, transactions and repayment live on the account page</p>
+            <p class="text-xs text-slate-400">{{ 'LOAN_APP_DETAIL.LOAN_ACCOUNT_HINT' | translate }}</p>
           </div>
         </div>
         <app-button [label]="'View Loan Account'" icon="pi-arrow-right" iconPos="right" variant="primary" size="sm"
@@ -262,9 +297,9 @@
       <div class="card p-5 animate-fade-in-up" *ngIf="loan.documents?.length">
         <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'LOAN_APPLICATION.DOCUMENTS' | translate }}</p>
         <div class="flex flex-wrap gap-2">
-          <a *ngFor="let doc of loan.documents" [href]="resolveAttachmentUrl(doc.url)" target="_blank" rel="noopener"
+          <a *ngFor="let doc of loan.documents" [appDocOpen]="doc"
              class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
-            <img *ngIf="doc.mimeType.startsWith('image/')" [src]="resolveAttachmentUrl(doc.url)" class="w-6 h-6 rounded object-cover" />
+            <img *ngIf="doc.mimeType.startsWith('image/')" [appDocSrc]="doc" class="w-6 h-6 rounded object-cover" />
             <i *ngIf="!doc.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400"></i>
             <span class="text-slate-700 dark:text-slate-300">{{ doc.filename }}</span>
           </a>
@@ -290,7 +325,7 @@
 </div>
 
 <!-- Reject reason modal -->
-<app-modal-shell [visible]="showRejectModal" (visibleChange)="showRejectModal = $event" [dismissible]="!isActing">
+<app-modal-shell [visible]="showRejectModal" (visibleChange)="showRejectModal = $event" [dismissible]="!isActing" [showFooter]="true" [headerTitle]="'MY_TASKS.REJECT_MODAL.TITLE_LOAN' | translate" [headerSubtitle]="'LOAN_APP_DETAIL.REJECT_MODAL_SUBTITLE' | translate">
   <div *ngIf="showRejectModal && rejectError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ rejectError }}</p>
@@ -300,19 +335,154 @@
   </div>
 
   <ng-container *ngIf="showRejectModal">
-    <div>
-      <h3 class="section-title">{{ 'MY_TASKS.REJECT_MODAL.TITLE_LOAN' | translate }}</h3>
-      <p class="page-subtitle">{{ 'LOAN_APP_DETAIL.REJECT_MODAL_SUBTITLE' | translate }}</p>
-    </div>
+    
     <textarea [(ngModel)]="rejectReason" rows="3" [placeholder]="'MY_TASKS.REJECT_MODAL.PLACEHOLDER' | translate"
               class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
                      text-sm px-3 py-2.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
                      text-slate-800 dark:text-slate-100"></textarea>
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="isActing" (onClick)="showRejectModal = false"></app-button>
-      <app-button [label]="'MY_TASKS.REJECT_MODAL.CONFIRM_BTN' | translate" variant="danger" [fullWidth]="true" [loading]="isActing" [disabled]="isActing" (onClick)="confirmReject()"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showRejectModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="isActing" (onClick)="showRejectModal = false"></app-button>
+      <app-button [label]="'MY_TASKS.REJECT_MODAL.CONFIRM_BTN' | translate" variant="danger" customClass="w-full sm:w-auto" [loading]="isActing" [disabled]="isActing" (onClick)="confirmReject()"></app-button>
+    </div>
+</app-modal-shell>
+
+<!-- Edit application modal — product, amount, term and guarantors together,
+     because guarantor amounts must sum to the loan and changing the amount
+     necessarily breaks them. Editing one without the other would just produce
+     an application the server is bound to refuse. -->
+<app-modal-shell [visible]="showEditModal" (visibleChange)="showEditModal = $event" [dismissible]="!isActing"
+                  size="lg" [showFooter]="true" headerIcon="pi-pencil"
+                  [headerTitle]="'LOAN_APP_DETAIL.EDIT_MODAL.TITLE' | translate"
+                  [headerSubtitle]="'LOAN_APP_DETAIL.EDIT_MODAL.SUBTITLE' | translate">
+  <div *ngIf="showEditModal && editError" modal-error
+       class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ editError }}</p>
+    <button type="button" (click)="editError = ''" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+
+  <ng-container *ngIf="showEditModal">
+    <div class="space-y-4">
+      <div class="form-group">
+        <label>{{ 'LOAN_APP_DETAIL.EDIT_MODAL.PRODUCT' | translate }}</label>
+        <app-search-select [(ngModel)]="editProductId" [ngModelOptions]="{ standalone: true }"
+                            [options]="editProductOptions"
+                            [placeholder]="'LOAN_APP_DETAIL.EDIT_MODAL.PRODUCT_PLACEHOLDER'"></app-search-select>
+        <!-- The bounds belong to the product, and the product can change in
+             this very modal — so they are shown against whichever is chosen
+             now, not the one the application was raised under. -->
+        <p *ngIf="editSelectedProduct as p" class="text-[11px] text-slate-400 mt-1">
+          {{ p.interestRate }}% p.a.
+          <span *ngIf="p.minLoanAmount != null || p.maxLoanAmount != null">
+            &middot; ₹{{ p.minLoanAmount | number:'1.0-0' }} – ₹{{ p.maxLoanAmount | number:'1.0-0' }}
+          </span>
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="form-group !mb-0">
+          <label>{{ 'LOAN_APP_DETAIL.EDIT_MODAL.AMOUNT' | translate }}</label>
+          <input type="number" min="1" [(ngModel)]="editAmount" [ngModelOptions]="{ standalone: true }" />
+        </div>
+        <div class="form-group !mb-0">
+          <label>{{ 'LOAN_APP_DETAIL.EDIT_MODAL.TERM' | translate }}</label>
+          <input type="number" min="1" [(ngModel)]="editTermInMonths" [ngModelOptions]="{ standalone: true }" />
+        </div>
+      </div>
+
+      <app-loan-guarantors-input [formArray]="editGuarantors" [totalAmount]="editAmount"
+                                 [mandatory]="loan.loanType !== 'LOAN_AGAINST_DEPOSIT'"
+                                 [disabled]="isActing"
+                                 (rowsChanged)="onEditGuarantorsChanged()"></app-loan-guarantors-input>
+
+      <div class="form-group !mb-0">
+        <label>{{ 'LOAN_APP_DETAIL.EDIT_MODAL.NOTES' | translate }}</label>
+        <textarea [(ngModel)]="editNotes" [ngModelOptions]="{ standalone: true }" rows="2" maxlength="2000"></textarea>
+      </div>
     </div>
   </ng-container>
+
+  <div modal-footer *ngIf="showEditModal" class="flex flex-wrap gap-3 pt-2">
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto"
+                [disabled]="isActing" (onClick)="showEditModal = false"></app-button>
+    <app-button [label]="'LOAN_APP_DETAIL.EDIT_MODAL.SAVE' | translate" variant="secondary"
+                customClass="w-full sm:w-auto" [loading]="isActing" [disabled]="isActing"
+                (onClick)="submitEdit(false)"></app-button>
+    <!-- Only a stopped application has somewhere to be sent back TO; a pending
+         one is already in the queue. -->
+    <app-button *ngIf="loan.status === 'REJECTED' || loan.status === 'WITHDRAWN'"
+                [label]="'LOAN_APP_DETAIL.EDIT_MODAL.SAVE_AND_RESUBMIT' | translate" icon="pi-refresh"
+                variant="primary" customClass="w-full sm:w-auto" [loading]="isActing" [disabled]="isActing"
+                (onClick)="submitEdit(true)"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- Withdraw modal — the reason is optional, so nothing gates the confirm. -->
+<app-modal-shell [visible]="showWithdrawModal" (visibleChange)="showWithdrawModal = $event" [dismissible]="!isActing"
+                  [showFooter]="true" [headerTitle]="'LOAN_APP_DETAIL.WITHDRAW_MODAL.TITLE' | translate"
+                  [headerSubtitle]="'LOAN_APP_DETAIL.WITHDRAW_MODAL.SUBTITLE' | translate">
+  <div *ngIf="showWithdrawModal && withdrawError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ withdrawError }}</p>
+    <button type="button" (click)="withdrawError = ''" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+  <ng-container *ngIf="showWithdrawModal">
+    <textarea [(ngModel)]="withdrawReason" rows="3" maxlength="500"
+              [placeholder]="'LOAN_APP_DETAIL.WITHDRAW_MODAL.PLACEHOLDER' | translate"
+              class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
+                     text-sm px-3 py-2.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
+                     text-slate-800 dark:text-slate-100"></textarea>
+  </ng-container>
+  <div modal-footer *ngIf="showWithdrawModal" class="flex gap-3 pt-2">
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto"
+                [disabled]="isActing" (onClick)="showWithdrawModal = false"></app-button>
+    <app-button [label]="'LOAN_APP_DETAIL.WITHDRAW_MODAL.CONFIRM_BTN' | translate" variant="danger"
+                customClass="w-full sm:w-auto" [loading]="isActing" [disabled]="isActing"
+                (onClick)="confirmWithdraw()"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- Resubmit modal -->
+<app-modal-shell [visible]="showResubmitModal" (visibleChange)="showResubmitModal = $event" [dismissible]="!isActing"
+                  [showFooter]="true" [headerTitle]="'LOAN_APP_DETAIL.RESUBMIT_MODAL.TITLE' | translate"
+                  [headerSubtitle]="'LOAN_APP_DETAIL.RESUBMIT_MODAL.SUBTITLE' | translate">
+  <div *ngIf="showResubmitModal && resubmitError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ resubmitError }}</p>
+    <button type="button" (click)="resubmitError = ''" class="text-red-400 hover:text-red-600 shrink-0">
+      <i class="pi pi-times text-xs"></i>
+    </button>
+  </div>
+  <ng-container *ngIf="showResubmitModal">
+    <!-- What the approver objected to, so the maker can see it while writing
+         the note that goes back with it. -->
+    <div *ngIf="loan?.rejectionReason"
+         class="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/15 px-3 py-2.5 mb-3">
+      <p class="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-widest mb-1">
+        {{ 'LOAN_APP_DETAIL.RESUBMIT_MODAL.PREVIOUS_REASON' | translate }}
+      </p>
+      <p class="text-xs text-amber-800 dark:text-amber-300">{{ loan.rejectionReason }}</p>
+    </div>
+    <textarea [(ngModel)]="resubmitNote" rows="3" maxlength="500"
+              [placeholder]="'LOAN_APP_DETAIL.RESUBMIT_MODAL.PLACEHOLDER' | translate"
+              class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
+                     text-sm px-3 py-2.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
+                     text-slate-800 dark:text-slate-100"></textarea>
+  </ng-container>
+  <div modal-footer *ngIf="showResubmitModal" class="flex gap-3 pt-2">
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto"
+                [disabled]="isActing" (onClick)="showResubmitModal = false"></app-button>
+    <app-button [label]="'LOAN_APP_DETAIL.RESUBMIT_MODAL.CONFIRM_BTN' | translate" variant="primary"
+                customClass="w-full sm:w-auto" [loading]="isActing" [disabled]="isActing"
+                (onClick)="confirmResubmit()"></app-button>
+  </div>
 </app-modal-shell>
 
 <!-- Disburse modal -->

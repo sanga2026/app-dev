@@ -1,5 +1,5 @@
 <app-modal-shell [visible]="visible" (visibleChange)="onModalVisibleChange($event)" [dismissible]="!isSubmitting"
-                 [closeOnBackdrop]="false" [closeOnEscape]="false" size="lg">
+                 [closeOnBackdrop]="false" [closeOnEscape]="false" size="lg" [showFooter]="true" [headerTitle]="'SUPPORT_ACCESS.REQUEST_TITLE' | translate" [headerSubtitle]="'SUPPORT_ACCESS.REQUEST_SUBTITLE' | translate">
   <!-- API error banner — genuinely pinned above the scrollable body now, via
        modal-shell's dedicated error slot. The previous "outside/above"
        claim (this used to sit in the default content slot instead) didn't
@@ -19,10 +19,7 @@
         <div class="w-10 h-10 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
           <i class="pi pi-shield text-primary-600 dark:text-primary-400"></i>
         </div>
-        <div>
-          <h3 class="modal-title leading-none">{{ 'SUPPORT_ACCESS.REQUEST_TITLE' | translate }}</h3>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">{{ 'SUPPORT_ACCESS.REQUEST_SUBTITLE' | translate }}</p>
-        </div>
+        
       </div>
       <button type="button" (click)="close()" [disabled]="isSubmitting"
               class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 animate-fade-in-up disabled:opacity-40 disabled:pointer-events-none">
@@ -121,7 +118,11 @@
         </div>
       </div>
 
-      <div class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800 animate-fade-in-up">
+      
+    </form>
+  </ng-container>
+
+  <div modal-footer *ngIf="visible" class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800 animate-fade-in-up">
         <app-button type="button" variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="isSubmitting" (onClick)="close()"></app-button>
         <app-button type="submit" variant="primary" icon="pi-send"
           [label]="isSubmitting ? ('SUPPORT_ACCESS.REQUEST_SUBMITTING' | translate) : ('SUPPORT_ACCESS.REQUEST_SUBMIT' | translate)"
@@ -129,6 +130,4 @@
           [disabled]="isSubmitting">
         </app-button>
       </div>
-    </form>
-  </ng-container>
 </app-modal-shell>

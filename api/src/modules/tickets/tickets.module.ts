@@ -7,9 +7,11 @@ import { TicketsService } from './tickets.service';
 import { TicketsController } from './tickets.controller';
 import { GlobalSettingsModule } from '../global-settings/global-settings.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ReferenceDataModule } from '../reference-data/reference-data.module';
 
 @Module({
   imports: [
+    ReferenceDataModule,
     TypeOrmModule.forFeature([TicketEntity, TicketCommentEntity, UserEntity]),
     GlobalSettingsModule,
     NotificationsModule,

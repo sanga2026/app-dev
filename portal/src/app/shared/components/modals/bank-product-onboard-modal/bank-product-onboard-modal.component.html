@@ -6,7 +6,9 @@
         <i class="pi pi-briefcase text-blue-600 text-lg"></i>
         {{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.TITLE' | translate }}
       </h3>
-      <button (click)="closeModal()" class="text-slate-400 hover:text-red-500 transition-colors focus:outline-none"><i class="pi pi-times text-lg"></i></button>
+      <div class="flex items-center gap-2">
+        <button (click)="closeModal()" class="text-slate-400 hover:text-red-500 transition-colors focus:outline-none"><i class="pi pi-times text-lg"></i></button>
+      </div>
     </div>
 
     <form [formGroup]="loanForm" class="p-6 space-y-5 overflow-y-auto modal-scrollbar stagger">

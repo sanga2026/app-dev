@@ -34,6 +34,13 @@ export class SessionEntity {
   @Column({ default: true })
   isActive: boolean;
 
+  // The past date this sign-in is working on, or null for today. Held on the
+  // session rather than the user so it ends with the sign-in: logging in
+  // again always starts on today, and a back-dated day never leaks into a
+  // second device. See BusinessClock / WorkingDateService.
+  @Column({ type: 'date', nullable: true })
+  workingDate: string | null;
+
   @ManyToOne(() => UserEntity, (user) => user.id, { onDelete: 'CASCADE' })
   user: UserEntity;
 }

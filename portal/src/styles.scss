@@ -23,10 +23,17 @@
   --surface-800: #1e293b;
   --surface-900: #0f172a;
 
-  --radius-card: 1rem;
-  --radius-btn:  0.75rem;
-  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / .04), 0 1px 2px -1px rgb(0 0 0 / .04);
-  --shadow-elevated: 0 4px 20px -4px rgb(37 99 235 / .12), 0 2px 8px -2px rgb(0 0 0 / .06);
+  --ink-900: #101c3d;   // headings, primary dark
+  --ink-600: #3f4a66;   // secondary body text
+  --ink-400: #8b96b3;   // muted labels
+  --ink-200: #e8ecf6;   // hairlines, where one is still wanted
+  --ink-100: #f4f6fb;   // tinted panel fill
+  --accent:  #2952ff;
+
+  --radius-card: 1rem;    // 16px
+  --radius-btn:  9999px;  // pill
+  --shadow-card: 0 1px 2px 0 rgb(16 28 61 / .04), 0 4px 12px -6px rgb(16 28 61 / .08);
+  --shadow-elevated: 0 12px 32px -12px rgb(16 28 61 / .18), 0 4px 10px -4px rgb(16 28 61 / .08);
 
   // Overrides PrimeNG's lara-light-blue theme.css, which hardcodes
   // `--font-family: "Inter var", sans-serif` with no further fallback.
@@ -43,6 +50,7 @@
   // modal in the app. This makes every PrimeNG component resolve to the
   // exact same stack Tailwind's own font-sans already uses.
   --font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Instrument Sans', 'Inter', system-ui, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   font-family: var(--font-family);
 }
 
@@ -116,9 +124,17 @@
 @layer components {
   .card {
     @apply bg-white dark:bg-slate-900
-           border border-slate-200/80 dark:border-slate-700/80
-           rounded-2xl shadow-[var(--shadow-card)]
+           border border-ink-200/70 dark:border-slate-700/60
+           rounded-2xl shadow-card
            transition-all duration-300;
+  }
+
+  /* A panel that groups content without claiming to be a separate object:
+     pale tinted fill, no border, no shadow. The reference uses this far
+     more than it uses a bordered card, and it is most of why its sections
+     read as composed rather than boxed. */
+  .panel {
+    @apply bg-ink-100/70 dark:bg-slate-800/40 rounded-2xl;
   }
 
   .card-header {
@@ -132,7 +148,7 @@
 
   .btn {
     @apply inline-flex items-center justify-center gap-2
-           px-4 py-3.5 rounded-xl text-sm font-semibold leading-none
+           px-5 py-3 rounded-full text-sm font-semibold leading-none
            transition-all duration-200 active:scale-95
            focus:outline-none focus:ring-2 focus:ring-offset-1
            disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none
@@ -141,27 +157,36 @@
 
   .btn-primary {
     @apply btn text-white
-           bg-gradient-to-r from-blue-600 to-blue-500
-           hover:from-blue-700 hover:to-blue-600
-           shadow-md shadow-blue-500/20
-           focus:ring-blue-500
+           bg-primary-600 hover:bg-primary-700
+           shadow-brand-sm hover:shadow-brand
+           focus:ring-primary-600
+           hover:-translate-y-px;
+  }
+
+  /* The reference's own highest-emphasis button is the navy, not the blue —
+     it reserves the electric accent for highlights. Available for the one
+     action on a page that should outrank even btn-primary. */
+  .btn-ink {
+    @apply btn text-white
+           bg-ink-900 hover:bg-ink-800
+           shadow-card-md
+           focus:ring-ink-900
            hover:-translate-y-px;
   }
 
   .btn-secondary {
-    @apply btn text-slate-700 dark:text-slate-200
+    @apply btn text-ink-700 dark:text-slate-200
            bg-white dark:bg-slate-800
-           border border-slate-200 dark:border-slate-700
-           hover:bg-slate-50 dark:hover:bg-slate-700
-           focus:ring-slate-400
-           shadow-sm;
+           border border-ink-200 dark:border-slate-700
+           hover:bg-ink-100 dark:hover:bg-slate-700
+           focus:ring-ink-400
+           shadow-card;
   }
 
   .btn-danger {
     @apply btn text-white
-           bg-gradient-to-r from-red-600 to-red-500
-           hover:from-red-700 hover:to-red-600
-           shadow-md shadow-red-500/20
+           bg-red-600 hover:bg-red-700
+           shadow-md shadow-red-500/25
            focus:ring-red-500
            hover:-translate-y-px;
   }
@@ -180,9 +205,8 @@
 
   .btn-success {
     @apply btn text-white
-           bg-gradient-to-r from-emerald-600 to-emerald-500
-           hover:from-emerald-700 hover:to-emerald-600
-           shadow-md shadow-emerald-500/20
+           bg-emerald-600 hover:bg-emerald-700
+           shadow-md shadow-emerald-500/25
            focus:ring-emerald-500
            hover:-translate-y-px;
   }
@@ -205,8 +229,8 @@
            focus:ring-emerald-500;
   }
 
-  .btn-sm  { @apply btn px-3 py-2 text-xs; }
-  .btn-lg  { @apply btn px-6 py-3.5 text-base; }
+  .btn-sm  { @apply btn px-4 py-2 text-xs; }
+  .btn-lg  { @apply btn px-7 py-3.5 text-base; }
   .btn-icon{ @apply btn p-2 aspect-square; }
 
   /* ButtonComponent renders <a> instead of <button> when [routerLink] is
@@ -223,8 +247,49 @@
   }
   .btn-anim-pulse  { animation: btnPulse 2.2s ease-in-out infinite; }
   @keyframes btnPulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgb(37 99 235 / .35); }
-    50%      { box-shadow: 0 0 0 6px rgb(37 99 235 / 0); }
+    0%, 100% { box-shadow: 0 0 0 0 rgb(41 82 255 / .35); }
+    50%      { box-shadow: 0 0 0 6px rgb(41 82 255 / 0); }
+  }
+
+  /* ── ACCENT EMPHASIS ────────────────────────────
+     One coloured span inside a heading or a sentence, marking the part
+     the reader is actually looking for: a count, a figure, the name of
+     the record being acted on. Never applied for decoration — a
+     highlight that marks nothing teaches the reader to ignore
+     highlights. */
+  .hl {
+    @apply text-primary-600 dark:text-primary-400 font-bold;
+  }
+
+  /* The same device on a dark surface — the hero band, the login canvas.
+     primary-600 is too close in value to the navy to separate from it. */
+  .hl-dark {
+    @apply text-primary-300 font-bold;
+  }
+
+  /* ── TABS ───────────────────────────────────── */
+  /* A tab strip sits inside a page the sidebar has already marked, so its
+     current state is a TINTED pill rather than the filled accent one the
+     sidebar uses — present, but a tier quieter. */
+  .tab {
+    @apply relative whitespace-nowrap font-semibold transition-all duration-200
+           flex items-center gap-2 outline-none shrink-0
+           py-2 px-3.5 rounded-full text-sm
+           text-ink-500 dark:text-slate-400
+           hover:bg-ink-100 dark:hover:bg-slate-800
+           hover:text-ink-900 dark:hover:text-slate-200;
+  }
+
+  .tab-active {
+    @apply bg-primary-50 dark:bg-primary-900/25;
+    color: #2952ff !important;
+  }
+  .tab-active:hover { @apply bg-primary-100 dark:bg-primary-900/35; }
+
+  /* The strip itself — no hairline rule under it any more; the pills carry
+     the structure on their own. */
+  .tab-strip {
+    @apply flex items-center gap-1 overflow-x-auto no-scrollbar p-1;
   }
 
   /* ── STATUS BADGES ──────────────────────────── */
@@ -242,19 +307,30 @@
   /* ── TABLE ──────────────────────────────────── */
   .data-table th {
     @apply text-[10px] font-bold uppercase tracking-widest
-           text-slate-400 dark:text-slate-500
-           py-3 px-4 bg-slate-50/80 dark:bg-slate-800/60
-           border-b border-slate-100 dark:border-slate-800
+           text-ink-400 dark:text-slate-500
+           py-3.5 px-4 bg-ink-100/60 dark:bg-slate-800/60
+           border-b border-ink-200/60 dark:border-slate-800
            whitespace-nowrap;
   }
 
+  /* <th> defaults to CENTER in every browser while <td> defaults to left,
+     so a header floated centred over a column of left-aligned values — the
+     commonest table misalignment there is. `:where()` contributes NO
+     specificity, so this is a default that any explicit text-right /
+     text-center utility still overrides. Writing it inside `.data-table th`
+     instead would score (0,1,1) and beat those utilities, which is exactly
+     what happened on the first attempt. */
+  :where(.data-table) th { text-align: left; }
+
+  /* tabular-nums so a column of rupee figures lines up on the decimal
+     rather than drifting by digit width. */
   .data-table td {
-    @apply py-3 px-4 text-sm text-slate-700 dark:text-slate-300
-           border-b border-slate-100/70 dark:border-slate-800/70;
+    @apply py-3.5 px-4 text-sm text-ink-700 dark:text-slate-300 tabular-nums
+           border-b border-ink-200/50 dark:border-slate-800/70;
   }
 
   .data-table tbody tr {
-    @apply hover:bg-blue-50/40 dark:hover:bg-blue-900/10
+    @apply hover:bg-primary-50/70 dark:hover:bg-primary-900/10
            transition-colors duration-150 cursor-pointer;
   }
 
@@ -265,8 +341,17 @@
            cursor-default;
   }
 
+  /* A headline figure sitting on the tinted app ground: white, no border,
+     the shadow alone separating it. Distinct from .card, which keeps a
+     hairline for the cases where a card sits on white and needs an edge. */
+  .stat-tile {
+    @apply bg-white dark:bg-slate-900 rounded-2xl shadow-card
+           p-4 flex flex-col gap-1 transition-all duration-300
+           hover:shadow-card-md;
+  }
+
   .stat-icon {
-    @apply w-12 h-12 rounded-xl flex items-center justify-center
+    @apply w-12 h-12 rounded-2xl flex items-center justify-center
            text-xl shrink-0;
   }
 
@@ -277,11 +362,12 @@
   }
 
   .page-title {
-    @apply text-xl font-bold text-slate-900 dark:text-white leading-tight;
+    @apply font-display text-[1.75rem] font-bold tracking-[-0.02em]
+           text-ink-900 dark:text-white leading-[1.15];
   }
 
   .page-subtitle {
-    @apply text-sm text-slate-500 dark:text-slate-400 mt-0.5;
+    @apply text-sm text-ink-500 dark:text-slate-400 mt-1;
   }
 
   /* A modal's own heading — one tier above .section-title (a modal is its
@@ -290,7 +376,8 @@
      dark:text-white` by convention across every modal before this, just
      copy-pasted rather than shared. */
   .modal-title {
-    @apply text-lg font-bold text-slate-900 dark:text-white;
+    @apply font-display text-xl font-bold tracking-[-0.015em]
+           text-ink-900 dark:text-white;
   }
 
   /* Sub-heading inside a card/tab — one tier below .page-title, for section
@@ -299,7 +386,8 @@
      bold; every tier below it steps down in weight, not just size, so the
      hierarchy reads clearly instead of everything shouting at once. */
   .section-title {
-    @apply text-base font-semibold text-slate-900 dark:text-white;
+    @apply font-display text-[1.0625rem] font-bold tracking-[-0.01em]
+           text-ink-900 dark:text-white;
   }
 
   /* Small-caps label above a single field's value on a detail page —
@@ -308,11 +396,11 @@
      one shared class now. Distinct from .form-label (an editable form
      input's label, which uses a different weight/size). */
   .field-label {
-    @apply text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1;
+    @apply text-[10px] font-bold text-ink-400 dark:text-slate-500 uppercase tracking-widest mb-1;
   }
 
   .field-value {
-    @apply text-xs font-medium text-slate-600 dark:text-slate-400;
+    @apply text-xs font-medium text-ink-600 dark:text-slate-400;
   }
 
   /* The primary value under a .field-label on any detail page — was
@@ -325,7 +413,7 @@
      after @layer components, so the utility wins over this class's own
      color without needing !important. */
   .detail-value {
-    @apply text-sm font-semibold text-slate-900 dark:text-white;
+    @apply text-sm font-semibold text-ink-900 dark:text-white tabular-nums;
   }
 
   /* A headline stat figure (dashboard tiles, subscription/billing usage
@@ -334,7 +422,8 @@
      field value. Was fragmented between .text-lg/.text-xl and
      font-bold/font-semibold across dashboards and modals before this. */
   .stat-value {
-    @apply text-lg font-bold text-slate-900 dark:text-white;
+    @apply font-display text-[1.5rem] font-bold tracking-[-0.02em]
+           text-ink-900 dark:text-white tabular-nums leading-none;
   }
 
   /* Groups several fields under one heading within a card (e.g. "Corporate
@@ -348,19 +437,20 @@
   }
 
   /* ── SIDEBAR ACTIVE LINK ─────────────────────── */
+  /* The current page in the sidebar. One filled pill in the accent, rather
+     than the old 3px rail plus a pale wash — two weak signals competing
+     where one strong one reads instantly. */
   .active-link {
-    @apply bg-blue-50 dark:bg-blue-500/10
-           text-blue-700 dark:text-blue-400 !important;
+    @apply bg-primary-600 font-semibold shadow-brand-sm;
+    color: #fff !important;
   }
-  .active-link .indicator {
-    @apply scale-y-100 !important;
-  }
-  .active-link i { @apply text-blue-600 dark:text-blue-400; }
+  .active-link:hover { @apply bg-primary-700; color: #fff !important; }
+  .active-link i { color: #fff !important; }
+  .active-link .indicator { @apply scale-y-100; }
 
-  /* ── SECTION DIVIDER ─────────────────────────── */
   .section-label {
-    @apply text-[10px] font-bold uppercase tracking-widest
-           text-slate-400 dark:text-slate-600 px-3 py-2;
+    @apply text-[10px] font-bold text-ink-400 dark:text-slate-500
+           uppercase tracking-widest px-3 mb-1.5;
   }
 
   /* ── INPUT ICON WRAPPER ──────────────────────── */
@@ -373,6 +463,19 @@
   .input-icon-wrap input,
   .input-icon-wrap input.p-inputtext {
     padding-left: 2.5rem !important;
+  }
+
+  /* A trailing control inside the same wrap — a password reveal, a clear
+     button — is NOT the leading adornment the rule above styles. Without
+     this, its icon is pulled out of flow, its button collapses to zero
+     width, and the control becomes impossible to click while its glyph
+     drifts outside the field. Plain declarations, so this beats the
+     single-class rule above on specificity without !important. */
+  .input-icon-wrap button i {
+    position: static;
+    transform: none;
+    left: auto;
+    pointer-events: auto;
   }
 }
 
@@ -739,6 +842,24 @@ aside:hover .custom-scrollbar::-webkit-scrollbar-thumb {
 
 /* Pulse ring on active indicators */
 .pulse-ring { animation: pulse-ring 2s cubic-bezier(.455,.03,.515,.955) infinite; }
+
+/* ── ApexCharts legend: no scrollbar for a rounding error ────────────────
+   ApexCharts gives `.apexcharts-legend` `overflow: auto` and then measures a
+   box a few pixels shorter than the items it holds once they wrap to a second
+   row. On the dashboard's donut that came out as 105px of visible space for
+   108px of legend — a real, painted scrollbar for 3px of overflow, sitting
+   beside the page's own and reading as a bug.
+
+   The overflow stays scrollable rather than hidden, so a genuinely long
+   legend is still fully reachable by wheel or drag; only the scrollbar chrome
+   goes. Hiding the overflow instead would silently drop legend entries, which
+   is worse than an ugly scrollbar. Targeted at the legend alone — Apex builds
+   it dynamically, so a component style would never reach it. */
+.apexcharts-legend {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.apexcharts-legend::-webkit-scrollbar { width: 0; height: 0; }
 
 /* ── Smooth page transition ──────────────────
    fill-mode is intentionally `backwards`, not `both`: the "to" keyframe

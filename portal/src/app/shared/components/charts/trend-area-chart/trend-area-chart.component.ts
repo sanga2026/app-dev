@@ -1,8 +1,9 @@
 import {
-  Component, Input, OnChanges, OnDestroy, AfterViewInit, SimpleChanges,
+  Component, Input, Output, EventEmitter, OnChanges, OnDestroy, AfterViewInit, SimpleChanges,
   ElementRef, ViewChild, inject, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslateModule } from '@ngx-translate/core';
 import { Subject, takeUntil } from 'rxjs';
 import ApexCharts from 'apexcharts';
 import { AuthService } from '../../../../features/auth/auth.service';
@@ -10,6 +11,9 @@ import { AuthService } from '../../../../features/auth/auth.service';
 export interface TrendPoint {
   label: string;
   count: number;
+  /** The bucket's span, when the series carries it — needed for click-through. */
+  bucketStart?: string;
+  bucketEnd?: string;
 }
 
 /**
@@ -23,7 +27,7 @@ export interface TrendPoint {
 @Component({
   selector: 'app-trend-area-chart',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './trend-area-chart.component.html',
 })
@@ -35,6 +39,11 @@ export class TrendAreaChartComponent implements AfterViewInit, OnChanges, OnDest
   @Input() seriesName = 'Count';
   @Input() loading = false;
   @Input() height = 200;
+  /** Word after the number in the tooltip ("3 new customers"). */
+  @Input() countNoun = '';
+
+  /** The clicked point's index; the parent decides where it leads. */
+  @Output() pointClick = new EventEmitter<{ index: number; point: TrendPoint }>();
 
   private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
@@ -90,6 +99,15 @@ export class TrendAreaChartComponent implements AfterViewInit, OnChanges, OnDest
         toolbar: { show: false },
         sparkline: { enabled: false },
         animations: { enabled: true, easing: 'easeinout', speed: 500, animateGradually: { enabled: true, delay: 60 }, dynamicAnimation: { enabled: true, speed: 300 } },
+        // Whole-plot click resolved to the nearest point — see TxnFlowChart
+        // for why markers alone are not a reliable hit target.
+        events: {
+          click: (_e: any, _ctx: any, cfg: any) => {
+            const idx = Number(cfg?.dataPointIndex);
+            const p = Number.isInteger(idx) && idx >= 0 ? this.points[idx] : null;
+            if (p) this.pointClick.emit({ index: idx, point: p });
+          },
+        },
       },
       series: [{ name: this.seriesName, data: this.points.map(p => p.count) }],
       xaxis: {
@@ -99,14 +117,14 @@ export class TrendAreaChartComponent implements AfterViewInit, OnChanges, OnDest
         axisBorder: { show: false },
         axisTicks: { show: false },
       },
-      yaxis: { labels: { style: { fontSize: '11px' } } },
+      yaxis: { labels: { style: { fontSize: '11px' }, formatter: (v: number) => String(Math.round(v)) }, forceNiceScale: true, min: 0 },
       colors: [this.color],
       stroke: { curve: 'smooth', width: 2.5 },
       fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.02, stops: [0, 90, 100] } },
       dataLabels: { enabled: false },
       markers: { size: 3, strokeWidth: 2, hover: { size: 6 } },
       grid: { borderColor: isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.25)', strokeDashArray: 4, padding: { left: 8, right: 8 } },
-      tooltip: { y: { formatter: (val: number) => `${val}` } },
+      tooltip: { intersect: false, shared: true, y: { formatter: (val: number) => `${val}${this.countNoun ? ' ' + this.countNoun : ''}` } },
       theme: { mode: isDark ? 'dark' : 'light' },
     };
 

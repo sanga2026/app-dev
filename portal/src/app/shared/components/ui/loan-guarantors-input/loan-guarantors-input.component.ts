@@ -7,6 +7,9 @@ import { DigitsOnlyDirective } from '../../../directives/digits-only.directive';
 import { AppValidators } from '../../../../core/utils/app-validators.util';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { DROPDOWN_OPTIONS } from '../../../constants/dropdown-options.constant';
+import { TranslitPreviewComponent } from '../translit-preview/translit-preview.component';
+import { TransliterationService } from '../../../../core/services/transliteration.service';
+import { localizedNamesFor } from '../account-nominees-input/account-nominees-input.component';
 
 /**
  * Surety/guarantor editor for a loan — shared across the loan-application
@@ -29,7 +32,7 @@ import { DROPDOWN_OPTIONS } from '../../../constants/dropdown-options.constant';
 @Component({
   selector: 'app-loan-guarantors-input',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TranslateModule, SearchSelectComponent, DigitsOnlyDirective],
+  imports: [TranslitPreviewComponent, CommonModule, ReactiveFormsModule, TranslateModule, SearchSelectComponent, DigitsOnlyDirective],
   templateUrl: './loan-guarantors-input.component.html',
 })
 export class LoanGuarantorsInputComponent {
@@ -144,8 +147,13 @@ export function buildGuarantorRow(fb: FormBuilder, g?: any): FormGroup {
  * `${val.phoneCode}${val.phoneNumber.trim()}` combine exactly. An empty
  * phoneNumber stays empty/omitted (it's an optional field) rather than
  * becoming a dangling "+91" with no digits after it. */
-export function mapGuarantorRowsForSubmit(rows: any[]): {
-  firstName: string; middleName?: string; lastName: string; phoneNumber?: string; guaranteedAmount: number;
+export function mapGuarantorRowsForSubmit(
+  rows: any[],
+  translit?: TransliterationService,
+): {
+  firstName: string; middleName?: string; lastName: string; phoneNumber?: string;
+  guaranteedAmount: number;
+  localizedNames?: Record<string, Record<string, string>>;
 }[] {
   return rows.map((r) => {
     const digits = (r.phoneNumber ?? '').trim();
@@ -155,6 +163,9 @@ export function mapGuarantorRowsForSubmit(rows: any[]): {
       lastName: r.lastName,
       phoneNumber: digits ? `${r.phoneCode ?? '+91'}${digits}` : undefined,
       guaranteedAmount: r.guaranteedAmount,
+      // Saved beside the Latin, never instead of it — a guarantor is pursued
+      // by name on a legal notice, which is written in the Latin form.
+      localizedNames: localizedNamesFor(r, translit),
     };
   });
 }

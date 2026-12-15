@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, Max, MaxLength, IsArray, ValidateNested } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, Max, MaxLength, IsArray, ValidateNested, IsObject } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsBankName, IsBankMobile } from '../../../common/decorators/is-bank-validated.decorator';
 
@@ -50,6 +50,14 @@ export class AccountNomineeDto {
   @Min(0.01, { message: "Nominee's Share % must be greater than zero." })
   @Max(100, { message: "Nominee's Share % cannot exceed 100." })
   sharePercentage: number;
+
+  // This nominee's name in the society's own script, keyed by language.
+  // Shape is checked server-side by sanitizeLocalizedNames(), so a browser
+  // cannot park arbitrary keys here.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
+
 }
 
 // Full-replace payload — see AccountNomineeEntity's own doc comment on why

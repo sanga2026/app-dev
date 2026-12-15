@@ -10,6 +10,7 @@ import {
   Max,
   MaxLength,
   IsIn,
+  IsObject,
 } from 'class-validator';
 
 // Must mirror the portal's bank-product-onboard-modal `loanTypes` list exactly —
@@ -55,6 +56,11 @@ export class CreateBankProductDto {
   @IsString()
   @MaxLength(2000)
   description?: string;
+
+  // Name/description in the admin's script, keyed by language — sanitized server-side against ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 
   // --- 3. FINANCIAL SPECIFICATIONS ---
 

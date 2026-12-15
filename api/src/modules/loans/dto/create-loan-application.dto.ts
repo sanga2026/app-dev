@@ -12,6 +12,7 @@ import {
 import { Type } from 'class-transformer';
 import { AttachmentDto } from '../../../common/uploads/attachment.dto';
 import { LoanGuarantorDto } from './loan-guarantor.dto';
+import { LoanDeductionDto } from './loan-deduction.dto';
 
 export class CreateLoanApplicationDto {
   @IsString()
@@ -110,4 +111,17 @@ export class CreateLoanApplicationDto {
   @ValidateNested({ each: true })
   @Type(() => LoanGuarantorDto)
   guarantors?: LoanGuarantorDto[];
+
+  // Amounts to hold back from the payout and credit to the society's own
+  // ledger heads (building fund, welfare fund, ...). The heads themselves are
+  // validated against the bank's live chart in
+  // LoanOnboardingController.initiateLoan() via resolveLoanDeductions() — a
+  // class-validator decorator cannot reach the database, and the rule that
+  // matters most (never a member-account control head) can only be answered
+  // there.
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LoanDeductionDto)
+  deductions?: LoanDeductionDto[];
 }

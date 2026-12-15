@@ -2,16 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { environment } from '../../../environments/environment';
 import { AuditActor } from '../../shared/models/audit-actor.model';
-
-// Attachment URLs come back API-relative ("/uploads/tickets/xyz.png") since
-// they're served as static files, not through the "/api/v1" JSON API prefix —
-// strip that prefix off environment.apiUrl to get the file host to resolve against.
-const FILE_ORIGIN = environment.apiUrl.replace(/\/api\/v1\/?$/, '');
-export function ticketAttachmentUrl(path: string): string {
-  return path.startsWith('http') ? path : `${FILE_ORIGIN}${path}`;
-}
 
 export type TicketCategory = 'TECHNICAL_ISSUE' | 'ACCOUNT_ACCESS' | 'DATA_CORRECTION' | 'BILLING' | 'COMPLIANCE' | 'FEATURE_REQUEST' | 'OTHER';
 export type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';

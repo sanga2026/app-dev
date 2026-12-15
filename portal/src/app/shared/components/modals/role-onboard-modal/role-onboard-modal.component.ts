@@ -20,6 +20,7 @@ import { PermissionMatrixComponent } from '../../ui/permission-matrix/permission
 import { AuthService } from '../../../../features/auth/auth.service';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { uniqueNavSequenceValidator } from '../../../utils/unique-sequence.validator';
+
 import {
   PERMISSION_RESOURCES, NAVIGATION_RESOURCES, getSensitiveGrantLabels,
 } from '../../../models/role.model';
@@ -31,7 +32,7 @@ import {
     CommonModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputTextModule,
     ButtonComponent, ModalShellComponent, ConfirmModalComponent, PermissionMatrixComponent,
-  ],
+    ],
   templateUrl: './role-onboard-modal.component.html',
 })
 export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
@@ -189,7 +190,9 @@ export class RoleOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
     this.serverError = null;
     this.isSubmitting = true;
-    const payload = this.roleForm.getRawValue(); // includes disabled controls
+    const payload = {
+      ...this.roleForm.getRawValue(), // includes disabled controls
+    };
 
     const request$ = this.isEditMode && this.roleData?.id
       ? this.http.patch(`/roles/${this.roleData.id}`, payload)

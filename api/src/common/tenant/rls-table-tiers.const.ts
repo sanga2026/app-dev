@@ -47,6 +47,27 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   loan_guarantors: 'A',
   account_nominees: 'A',
   loan_reminder_logs: 'A',
+  // The society's own books. Tier A without hesitation: a bank's general
+  // ledger is the most sensitive tenant data there is, and the platform has
+  // no legitimate standing reason to read one — support access still reaches
+  // it under a grant, which is exactly the intended door.
+  gl_groups: 'A',
+  gl_accounts: 'A',
+  journal_entries: 'A',
+  journal_lines: 'A',
+  ledger_period_closes: 'A',
+  voucher_requests: 'A',
+  // Who may pass a voucher at a branch. Tier A with the rest of the books:
+  // it decides who can move money, so it is as sensitive as the entries.
+  voucher_approvers: 'A',
+  // Who a society banks with, and what it holds there. As sensitive as the
+  // entries themselves, so Tier A with the rest of the books.
+  gl_counterparties: 'A',
+  // A branch asking the bank for a head. Tier A with the rest of the
+  // books: it names heads, branches and the people who asked.
+  gl_head_requests: 'A',
+  gl_daily_balances: 'A',
+  investments: 'A',
   support_ticket_comments: 'A',
 
   // ── Tier B ──────────────────────────────────────────────────────────
@@ -55,6 +76,7 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   bank_subscriptions: 'B',
   branch_subscriptions: 'B',
   subscription_payments: 'B',
+  subscription_bills: 'B',
   number_ranges: 'B',
   loan_approval_limits: 'B',
   // Same tier as loan_approval_limits — its KYC twin (see KycApproverEntity).
@@ -89,6 +111,16 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   global_settings: 'D',
   subscription_plans: 'D',
   promotions: 'D',
+  // The platform's own chart of accounts. No bankId to scope by -- it is
+  // deliberately the SAME rows for every society, which is the entire point
+  // of curating it centrally. Tier D alongside reference_list_entries, whose
+  // shape it copies.
+  gl_catalogue_groups: 'D',
+  // Which societies carry which catalogue head. Platform-owned metadata
+  // ABOUT the catalogue, not about anybody's books -- which is exactly why
+  // it can live here while gl_accounts stays Tier A.
+  gl_catalogue_adoptions: 'D',
+  gl_catalogue_heads: 'D',
   reference_list_entries: 'D',
   platform_languages: 'D',
   system_messages: 'D',

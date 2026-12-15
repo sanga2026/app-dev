@@ -8,6 +8,7 @@ import { branchGuard } from './core/guards/branch.guard';
 import { notBranchScopedGuard } from './core/guards/not-branch-scoped.guard';
 import { platformOnlyGuard } from './core/guards/platform-only.guard';
 import { branchDashboardRedirectGuard } from './core/guards/branch-dashboard-redirect.guard';
+import { confirmDashboardLeaveGuard } from './core/guards/confirm-dashboard-leave.guard';
 
 export const routes: Routes = [
   // ─── Public (guest-only) ──────────────────────────────────────────────────
@@ -54,6 +55,7 @@ export const routes: Routes = [
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
         canActivate: [branchDashboardRedirectGuard, permissionGuard],
+        canDeactivate: [confirmDashboardLeaveGuard],
         data: { resource: 'dashboard' },
       },
 
@@ -124,10 +126,19 @@ export const routes: Routes = [
       },
 
       // ─── BRANCH STAFF / MANAGER PANEL (PBAC-gated, no hardcoded roles) ────
+      // "How was this figure made?" - every dashboard tile opens here, for
+      // branch and bank users alike (the API scopes it to what they may see).
+      {
+        path: 'figures/:key',
+        loadComponent: () => import('./features/dashboard/figure-breakdown/figure-breakdown.component').then(m => m.FigureBreakdownComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'dashboard' },
+      },
       {
         path: 'branch/dashboard',
         loadComponent: () => import('./features/branch/branch-dashboard/branch-dashboard.component').then(m => m.BranchDashboardComponent),
         canActivate: [authGuard, branchGuard],
+        canDeactivate: [confirmDashboardLeaveGuard],
       },
       {
         path: 'branch/customers',
@@ -152,6 +163,21 @@ export const routes: Routes = [
         loadComponent: () => import('./features/branch/account-detail/account-detail.component').then(m => m.AccountDetailComponent),
         canActivate: [authGuard, permissionGuard],
         data: { resource: 'accounting' },
+      },
+      // The society's own books. One route with tabs rather than six, because
+      // in the legacy system every one of these statements lives under a
+      // single Accounts > Reports menu and staff move between them constantly.
+      {
+        path: 'ledger',
+        loadComponent: () => import('./features/ledger/ledger.component').then(m => m.LedgerComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'general-ledger' },
+      },
+      {
+        path: 'investments',
+        loadComponent: () => import('./features/investments/investments.component').then(m => m.InvestmentsComponent),
+        canActivate: [authGuard, permissionGuard],
+        data: { resource: 'investments' },
       },
       {
         path: 'branch/transactions',
@@ -416,6 +442,15 @@ export const routes: Routes = [
         loadComponent: () => import('./features/admin/reference-data/reference-data.component').then(m => m.ReferenceDataComponent),
         canActivate: [permissionGuard],
         data: { resource: 'master-data' },
+      },
+      {
+        // The shared chart of accounts every society inherits. Its own
+        // resource, not 'general-ledger' -- that one is platform-restricted
+        // because a bank's books must be unreachable from the platform tier.
+        path: 'gl-catalogue',
+        loadComponent: () => import('./features/admin/gl-catalogue/gl-catalogue.component').then(m => m.GlCatalogueComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'gl-catalogue' },
       },
       {
         path: 'system-messages',

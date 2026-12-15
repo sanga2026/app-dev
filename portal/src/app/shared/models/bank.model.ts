@@ -364,6 +364,7 @@ export interface PlatformBankBillingRow {
   // REAL money — all-time sum of every recorded SubscriptionPaymentEntity
   // for this bank. The only field here backed by an actual payment.
   collectedToDate: number;
+  outstanding: number;
   usage: BankSubscriptionUsage;
 }
 

@@ -29,7 +29,7 @@
   <div class="card animate-fade-in-up" [ngClass]="currentLayout === 'compact' ? 'p-4' : 'p-5'">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div class="flex items-center gap-4">
-        <div class="bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center
+        <div class="bg-sky-500 flex items-center justify-center
                     text-white font-bold shadow-md uppercase shrink-0 transition-transform duration-300 hover:scale-105"
              [ngClass]="currentLayout === 'compact' ? 'h-10 w-10 rounded-xl text-base' : 'h-14 w-14 rounded-2xl text-xl'">
           {{ user.firstName?.charAt(0) }}{{ user.lastName?.charAt(0) }}
@@ -67,22 +67,13 @@
   </div>
 
   <!-- Tab navigation -->
-  <div class="border-b border-slate-200 dark:border-slate-800 animate-fade-in-up">
-    <nav class="flex items-center overflow-x-auto no-scrollbar gap-1 px-1">
+  <div class="animate-fade-in-up">
+    <nav class="tab-strip">
       <button *ngFor="let tab of userTabs"
               (click)="setTab(tab.id)"
               type="button"
-              class="relative whitespace-nowrap font-semibold transition-all duration-200
-                     flex items-center gap-2 border-b-[2px] -mb-[1px] outline-none group
-                     py-3 px-4 text-sm"
-              [class.text-primary-600]="activeTab === tab.id"
-              [class.dark:text-primary-400]="activeTab === tab.id"
-              [class.border-primary-600]="activeTab === tab.id"
-              [class.text-slate-500]="activeTab !== tab.id"
-              [class.dark:text-slate-400]="activeTab !== tab.id"
-              [class.border-transparent]="activeTab !== tab.id"
-              [class.hover:text-slate-700]="activeTab !== tab.id"
-              [class.dark:hover:text-slate-200]="activeTab !== tab.id">
+              class="tab"
+              [class.tab-active]="activeTab === tab.id">
         <i class="pi {{ tab.icon }} group-hover:scale-110 transition-transform"></i>
         <span>{{ tab.label | translate }}</span>
       </button>

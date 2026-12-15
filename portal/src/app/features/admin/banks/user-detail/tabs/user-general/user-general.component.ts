@@ -30,6 +30,13 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { TranslitPreviewComponent } from '../../../../../../shared/components/ui/translit-preview/translit-preview.component';
+import { TransliterationService } from '../../../../../../core/services/transliteration.service';
+import { collectLocalizedNames } from '../../../../../../shared/utils/transliterable-form.util';
+
+/** Same closed field list as the user onboarding modal — see
+ *  USER_LOCALIZABLE_NAME_FIELDS on the backend. */
+const USER_TRANSLITERABLE_FIELDS = ['firstName', 'middleName', 'lastName'];
 
 interface RoleOption {
   id: string;
@@ -80,6 +87,7 @@ function computeClientHierarchyLevel(
     DropdownModule, InputSwitchModule, HasPermissionDirective,
     DigitsOnlyDirective, CopyButtonComponent, AuditTrailComponent,
     ButtonComponent, ModalShellComponent, SearchSelectComponent,
+    TranslitPreviewComponent,
   ],
   templateUrl: './user-general.component.html',
 })
@@ -91,6 +99,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
   private http    = inject(HttpClient);
   private fb      = inject(FormBuilder);
   private cdr     = inject(ChangeDetectorRef);
+  readonly translit = inject(TransliterationService);
   private messageService = inject(MessageService);
   private globalSettings = inject(GlobalSettingsService);
   private router  = inject(Router);
@@ -338,6 +347,9 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       .subscribe({
         next: () => {
           this.isEditing = true;
+          // Branch staff names follow their branch's data entry setting;
+          // bank-level staff (no branch) are kept in English only.
+          this.translit.useBranch(this.user?.branchId ?? null);
           this.populateForm();
           // Always refetch when entering edit for a different bank than whatever
           // availableRoles was last loaded for — SPA navigation between two users'
@@ -415,6 +427,13 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
     this.recordLockService.release('users', this.user.id).pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
   }
 
+  /** The user's own name in the clerk's script, to be saved alongside what
+   *  was typed — see BanksComponent.localizedNames() for the same pattern
+   *  (editForm here is flat, so no dotted-path remapping is needed). */
+  private localizedNames(): Record<string, Record<string, string>> | null {
+    return collectLocalizedNames(this.translit, this.editForm, USER_TRANSLITERABLE_FIELDS);
+  }
+
   public saveDetails() {
     if (this.editForm.invalid) {
       this.editForm.markAllAsTouched();
@@ -436,6 +455,7 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       roleId:      vals.roleId,
       roleType:    selectedRole?.role ?? null,
       reportsToUserId: this.resolvedReportsTo?.id ?? null,
+      localizedNames: this.localizedNames() ?? undefined,
       isLoanApprover: !!vals.isLoanApprover,
       isKycApprover: !!vals.isKycApprover,
       isManager: !!vals.isManager,

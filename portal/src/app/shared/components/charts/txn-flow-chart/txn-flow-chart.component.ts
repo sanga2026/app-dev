@@ -3,10 +3,11 @@ import {
   ElementRef, ViewChild, inject, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslateModule } from '@ngx-translate/core';
 import { Subject, takeUntil } from 'rxjs';
 import ApexCharts from 'apexcharts';
 import { AuthService } from '../../../../features/auth/auth.service';
-import { formatCurrencyExact } from '../../../utils/format.util';
+import { formatCurrencyExact, formatCurrencyRounded } from '../../../utils/format.util';
 
 export interface TxnFlowPoint {
   label: string;
@@ -43,7 +44,7 @@ function istDateOnly(iso: string): string {
 @Component({
   selector: 'app-txn-flow-chart',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './txn-flow-chart.component.html',
 })
@@ -54,10 +55,15 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
   @Input() bucket: string = 'day';
   @Input() loading = false;
   @Input() height = 320;
+  /** Names, colours and count words of the two lines — Deposits/Withdrawals
+   *  by default; the loans chart passes Given/Recovered. */
+  @Input() seriesNames: [string, string] = ['Deposits', 'Withdrawals'];
+  @Input() colors: [string, string] = ['#10b981', '#ef4444'];
+  @Input() countNouns: [string, string] = ['entries', 'entries'];
 
   /** Emits the calendar-day range (IST) the clicked bucket covers — ready to
    * drop straight into the transactions table's dateFrom/dateTo filter. */
-  @Output() pointClick = new EventEmitter<{ dateFrom: string; dateTo: string }>();
+  @Output() pointClick = new EventEmitter<{ dateFrom: string; dateTo: string; index: number }>();
 
   private authService = inject(AuthService);
   private destroy$ = new Subject<void>();
@@ -81,7 +87,7 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
 
   ngOnChanges(changes: SimpleChanges) {
     if (!this.viewReady) return;
-    if (changes['points'] || changes['loading']) this.render();
+    if (changes['points'] || changes['loading'] || changes['seriesNames'] || changes['colors']) this.render();
   }
 
   ngOnDestroy() {
@@ -117,8 +123,10 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
         // Transparent, not ApexCharts' opaque-white default — see
         // DonutChartComponent's identical fix for why.
         background: 'transparent',
-        toolbar: { show: true, tools: { download: false, selection: false, zoom: true, zoomin: true, zoomout: true, pan: true, reset: true } },
-        zoom: { enabled: true, type: 'x', autoScaleYaxis: true },
+        // Same clean look as Customer Growth: no zoom toolbar — the period
+        // buttons above choose the range, and a click opens the entries.
+        toolbar: { show: false },
+        zoom: { enabled: false },
         animations: { enabled: true, easing: 'easeinout', speed: 500, animateGradually: { enabled: true, delay: 80 }, dynamicAnimation: { enabled: true, speed: 300 } },
         events: {
           // Not dataPointSelection: ApexCharts disables marker pointer-events
@@ -144,16 +152,16 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
             const dateFrom = istDateOnly(p.bucketStart);
             const inclusiveEnd = new Date(new Date(p.bucketEnd).getTime() - 1);
             const dateTo = istDateOnly(inclusiveEnd.toISOString());
-            this.pointClick.emit({ dateFrom, dateTo });
+            this.pointClick.emit({ dateFrom, dateTo, index: idx });
           },
         },
       },
       series: [
-        { name: 'Deposits', data: seriesCredit },
-        { name: 'Withdrawals', data: seriesDebit },
+        { name: this.seriesNames[0], data: seriesCredit },
+        { name: this.seriesNames[1], data: seriesDebit },
       ],
-      colors: ['#10b981', '#ef4444'],
-      stroke: { curve: 'smooth', width: 3 },
+      colors: [...this.colors],
+      stroke: { curve: 'smooth', width: 2.5 },
       fill: {
         type: 'gradient',
         gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.02, stops: [0, 90, 100] },
@@ -164,7 +172,7 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
       // disables pointer-events on size:0 markers entirely (no hit target to
       // click at all until a hover first swaps them to their hover size),
       // which made every point effectively unclickable on the first try.
-      markers: { size: 4, strokeWidth: 2, hover: { size: 7 } },
+      markers: { size: 3, strokeWidth: 2, hover: { size: 6 } },
       grid: { borderColor: isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.25)', strokeDashArray: 4, padding: { left: 8, right: 8 } },
       xaxis: {
         type: 'datetime',
@@ -173,7 +181,10 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
         axisTicks: { show: false },
       },
       yaxis: {
-        labels: { formatter: (v: number) => formatCurrencyExact(v), style: { fontSize: '11px' } },
+        // Axis in whole rupees (it is a scale); every exact figure, paise
+        // included, is in the tooltip and the totals above the chart.
+        labels: { formatter: (v: number) => formatCurrencyRounded(v), style: { fontSize: '11px' } },
+        min: 0, forceNiceScale: true,
       },
       legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px', markers: { size: 6 } },
       tooltip: {
@@ -185,7 +196,7 @@ export class TxnFlowChartComponent implements AfterViewInit, OnChanges, OnDestro
             const p = this.points[opts.dataPointIndex];
             if (!p) return formatCurrencyExact(val);
             const count = opts.seriesIndex === 0 ? p.credit : p.debit;
-            return `${formatCurrencyExact(val)} (${count} txn${count === 1 ? '' : 's'})`;
+            return `${formatCurrencyExact(val)} · ${count} ${this.countNouns[opts.seriesIndex === 0 ? 0 : 1]}`;
           },
         },
       },

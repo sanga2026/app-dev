@@ -100,6 +100,70 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
+    key: 'general-ledger', label: 'General Ledger', group: 'Banking Operations',
+    actions: [
+      { key: 'read', label: 'View', icon: 'pi-eye',
+        description: "View the chart of accounts, the day book, and the society's own statements — trial balance, profit & loss and balance sheet." },
+      { key: 'manageChart', label: 'Manage Chart of Accounts', icon: 'pi-sitemap', sensitive: true,
+        description: 'Create, rename and retire ledger groups and heads, and decide which customer account types roll up to which head. Changing this changes what every future statement says, so it sits well above ordinary posting rights.' },
+      { key: 'requestHead', label: 'Request a Ledger Head', icon: 'pi-inbox',
+        description: "Ask the bank for a ledger head this branch needs — a name, which heading it belongs under, and why. It creates nothing by itself: someone holding Manage Chart of Accounts decides, and the BANK assigns the number, because numbering is bank policy. This is the counterpart of a branch not holding Manage Chart of Accounts, so the person who finds a head missing at the counter has something to do about it." },
+      { key: 'postVoucher', label: 'Post Voucher', icon: 'pi-file-edit',
+        description: 'Enter receipt, payment, journal and contra vouchers by hand — the things software cannot know, such as rent, salaries and apex-bank movements.' },
+      { key: 'approveVoucher', label: 'Approve Voucher', icon: 'pi-verified', sensitive: true,
+        description: "Pass somebody else's hand-entered voucher into the books, or send it back with a reason. Separate from Post Voucher because raising a voucher and passing one are different levels of trust. This grants eligibility only: a branch routes its vouchers to the people named in its Voucher Approval Table, so someone holding this still receives nothing until a branch designates them. Nobody can approve their own voucher, whatever this grants." },
+      { key: 'bankTransfer', label: 'Bank / Draw Cash', icon: 'pi-arrow-right-arrow-left',
+        description: "Bank the day's surplus cash, or draw cash from the society's bank account for the counter. Posts a contra voucher between Cash in Hand and a bank head — no member is involved and nothing is earned, which is why the day book counts it separately from money taken over the counter. Deliberately separate from Post Voucher: this touches only the society's own two cash heads, whereas a free-form voucher can touch any head in the chart." },
+      { key: 'reverseEntry', label: 'Reverse Journal Entry', icon: 'pi-replay', sensitive: true,
+        description: 'Correct a posted entry by writing its reversal. The journal is append-only, so this never edits or deletes the original — it records a second entry that cites it.' },
+      { key: 'reconcile', label: 'Run Reconciliation', icon: 'pi-check-square',
+        description: 'Compare each control head against the member accounts beneath it and see where the two disagree.' },
+      { key: 'openBooks', label: 'Open the Books', icon: 'pi-book',
+        description: "State what a set of books started with — the balances the ledger begins from. A branch user opening the books can only ever open their OWN branch. Separate from Manage Chart of Accounts because stating an opening position is not the same as being allowed to restructure the chart itself." },
+      { key: 'closePeriod', label: 'Close Accounting Period', icon: 'pi-lock', sensitive: true,
+        description: 'Lock a day, month or financial year so nothing can be posted into it afterwards. Irreversible without a fresh opening entry, and the point at which the books become the audited record.' },
+    ],
+  },
+  {
+    // Platform-native template data, NOT a bank's books -- which is why it is
+    // its own resource rather than an action on 'general-ledger'. That
+    // resource is platform-restricted precisely because a society's books
+    // must be unreachable from the platform tier; the shared chart everybody
+    // inherits is the opposite kind of thing and has to be reachable.
+    key: 'gl-catalogue', label: 'GL Catalogue (shared chart)', group: 'Platform Administration',
+    actions: [
+      { key: 'read', label: 'View', icon: 'pi-eye',
+        description: 'Browse the standard chart of accounts the platform ships — the groups and ledger heads every society inherits, in every language they are maintained in. A bank needs this to see what it is adopting.' },
+      { key: 'create', label: 'Add Head or Group', icon: 'pi-plus-circle', sensitive: true,
+        description: 'Add a ledger head or balance-sheet heading to the shared chart. Anything added here reaches every society that adopts from the catalogue, so it is a decision about all of them at once, not one of them.' },
+      { key: 'update', label: 'Edit and Translate', icon: 'pi-pencil', sensitive: true,
+        description: 'Rename a shared head in any language, move it between headings, retire it, and set where the platform-reserved number band stops. Renaming never overwrites wording a society has chosen for itself — a bank that renamed a head keeps its own name and only receives languages it has no name for yet.' },
+      { key: 'delete', label: 'Remove from Catalogue', icon: 'pi-trash', sensitive: true,
+        description: 'Delete a shared head outright. Only possible while no society has adopted it; after that the honest operation is to retire it, which stops it being offered without disturbing books already using it.' },
+    ],
+  },
+  {
+    key: 'investments', label: 'Investments', group: 'Banking Operations',
+    actions: [
+      { key: 'read', label: 'View', icon: 'pi-eye',
+        description: "See where the society's own funds are placed — with which institution, on what terms, maturing when, and what they have earned." },
+      { key: 'create', label: 'Place Investment', icon: 'pi-plus-circle', sensitive: true,
+        description: "Commit the society's own money to another institution. Posts to the books immediately (Dr Investments, Cr Bank or Cash), so this is a treasury decision rather than a bookkeeping one." },
+      { key: 'update', label: 'Record Interest & Maturity', icon: 'pi-check-circle',
+        description: 'Record interest received on an investment, and the money coming back at maturity or on early encashment.' },
+      { key: 'delete', label: 'Remove', icon: 'pi-trash', sensitive: true,
+        description: 'Withdraw an investment record. Anything already posted to the ledger stays there — corrections are reversing entries.' },
+    ],
+  },
+  {
+    key: 'working-date', label: 'Back-dated Working Date', group: 'Banking Operations',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye', description: 'See which date the current sign-in is working on.' },
+      { key: 'update', label: 'Switch to a past date', icon: 'pi-calendar', sensitive: true,
+        description: "Work on an earlier date — e.g. to close an account or post a repayment that was missed before the year ended. Everything done is dated that day, interest after it is recalculated, and every switch is logged. Branch staff only; never a future date, never inside closed books." },
+    ],
+  },
+  {
     key: 'account-products', label: 'Account Products', group: 'Banking Operations',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: "View the bank's deposit/savings account product catalog." },
@@ -118,6 +182,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'reject',   label: 'Reject',   icon: 'pi-times-circle', description: 'Reject a pending loan application.' },
       { key: 'disburse', label: 'Disburse', icon: 'pi-send',         description: "Release approved loan funds to the customer's account." },
       { key: 'repay',    label: 'Repay',    icon: 'pi-replay',       description: 'Record a loan repayment or process a full/partial settlement.' },
+      { key: 'withdraw', label: 'Withdraw', icon: 'pi-undo',         description: 'Take a pending application back before anyone acts on it — for a member who changed their mind, or a mistake caught at the branch. Records a withdrawal, not a rejection against the member.' },
+      { key: 'resubmit', label: 'Resubmit', icon: 'pi-refresh',      description: 'Send a rejected or withdrawn application back for another review once it has been corrected — without this, a rejection is permanent and the only way forward is to raise the whole loan again under a new number.' },
       {
         key: 'bankWideApprover', label: 'Bank-Wide Approver', icon: 'pi-verified', sensitive: true,
         description: 'Grants blanket loan-approval authority across the WHOLE bank, overriding the normal per-branch approval-limit configuration — e.g. Bank Admin. Powerful; use sparingly.',
@@ -414,6 +480,9 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'customers',            label: 'Customers',                     order: 10 },
   { key: 'loans',                label: 'Loans / My Tasks',               order: 20 },
   { key: 'accounting',           label: 'Accounting',                    order: 30 },
+  { key: 'general-ledger',       label: 'General Ledger',                order: 35 },
+  { key: 'gl-catalogue',         label: 'GL Catalogue (shared chart)',   order: 37 },
+  { key: 'investments',          label: 'Investments',                   order: 36 },
   { key: 'tickets',               label: 'Support Tickets',              order: 40 },
   { key: 'users',                label: 'Manage Users',                  order: 50 },
   { key: 'loan-approval-limits', label: 'Loan Approval Limits',          order: 60 },

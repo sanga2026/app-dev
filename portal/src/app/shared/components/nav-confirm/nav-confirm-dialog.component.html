@@ -1,0 +1,21 @@
+<app-modal-shell [visible]="!!req()" (visibleChange)="!$event && answer(false)" size="sm"
+                 [headerTitle]="'NAV_CONFIRM.TITLE' | translate" headerIcon="pi-external-link" [showFooter]="true">
+  <div *ngIf="view() as v" class="space-y-3" data-nav-confirm-dialog data-testid="nav-confirm">
+    <p *ngIf="v.label" class="text-sm text-ink-700 dark:text-slate-300">
+      {{ 'NAV_CONFIRM.YOU_CLICKED' | translate }}
+      <span class="font-semibold text-ink-900 dark:text-white">“{{ v.label }}”</span>
+    </p>
+    <div class="rounded-xl bg-primary-50 dark:bg-primary-900/20 px-4 py-3">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-primary-700 dark:text-primary-300">{{ 'NAV_CONFIRM.OPENS' | translate }}</p>
+      <p class="text-sm font-bold text-ink-900 dark:text-white mt-0.5">{{ ('NAV_CONFIRM.DEST.' + v.dest) | translate }}</p>
+      <div *ngIf="v.filters.length" class="flex flex-wrap gap-1.5 mt-2">
+        <span *ngFor="let f of v.filters" class="badge badge-blue text-[10px]">{{ f }}</span>
+      </div>
+    </div>
+    <p class="text-[11px] text-ink-500">{{ 'NAV_CONFIRM.HINT' | translate }}</p>
+  </div>
+  <div modal-footer class="flex gap-2 justify-end w-full" data-nav-confirm-dialog>
+    <app-button [label]="'NAV_CONFIRM.STAY' | translate" variant="secondary" (onClick)="answer(false)" data-testid="nav-confirm-stay"></app-button>
+    <app-button [label]="'NAV_CONFIRM.OPEN' | translate" icon="pi-arrow-right" (onClick)="answer(true)" data-testid="nav-confirm-open"></app-button>
+  </div>
+</app-modal-shell>

@@ -146,6 +146,16 @@ export class CreateAccountProductDto {
   @Max(10)
   prematureClosurePenaltyRate?: number;
 
+  // PIGMY only — what the collecting agent earns on each amount they bring
+  // in. Capped at 10%: a scheme paying more than that in commission costs
+  // more to collect than the 3% it pays the depositor, which is a data-entry
+  // slip rather than a business decision.
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(10)
+  agentCommissionRate?: number;
+
   // ── Loan ──────────────────────────────────────────────────────────────────
   @IsOptional()
   @IsNumber()
@@ -250,6 +260,14 @@ export class CreateAccountProductDto {
   @IsOptional()
   @IsObject()
   features?: Record<string, any>;
+
+  // The product's own name/description in the creating admin's script,
+  // keyed by language — same pattern as CreateBankDto.localizedNames.
+  // Shape is checked server-side by sanitizeLocalizedNames() against
+  // ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 }
 
 // PartialType (not a bare `extends`) — an update must be able to touch just

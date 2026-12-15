@@ -1,4 +1,4 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
 
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
@@ -93,19 +93,12 @@
 
 <!-- Create Value Modal — minimal: code + the default language's text only.
      Every other language's text is added afterward from the Manage modal. -->
-<app-modal-shell [visible]="showCreateDialog" (visibleChange)="showCreateDialog = $event" size="sm" contentClass="!p-0">
+<app-modal-shell [visible]="showCreateDialog" (visibleChange)="showCreateDialog = $event" size="sm" contentClass="!p-0" [showFooter]="true" [headerTitle]="'REFERENCE_DATA.DIALOG_CREATE_TITLE' | translate: { list: ('REFERENCE_DATA.LISTS.' + activeListKey | translate) }" headerIcon="pi-plus">
   <div *ngIf="showCreateDialog && createForm"
        class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
 
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-          <i class="pi pi-plus text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <h3 class="modal-title">
-          {{ 'REFERENCE_DATA.DIALOG_CREATE_TITLE' | translate: { list: ('REFERENCE_DATA.LISTS.' + activeListKey | translate) } }}
-        </h3>
-      </div>
+      
       <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="showCreateDialog = false"></app-button>
     </div>
 
@@ -130,41 +123,26 @@
         <input type="number" formControlName="displayOrder" />
       </div>
 
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 -mx-6 px-6 pb-1 mt-2">
-        <app-button type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showCreateDialog = false"></app-button>
-        <app-button type="submit" [label]="(saving() ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check" variant="primary"
-                    [loading]="saving()" [disabled]="saving() || createForm.invalid"></app-button>
-      </div>
     </form>
   </div>
+
+  <ng-container modal-footer>
+        <app-button customClass="w-full sm:w-auto" type="button" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showCreateDialog = false"></app-button>
+        <app-button customClass="w-full sm:w-auto" type="button" [label]="(saving() ? 'COMMON.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check" variant="primary"
+                    [loading]="saving()" [disabled]="saving() || createForm.invalid" (onClick)="saveCreate()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Manage Value Modal — opened by clicking a row. Order + a real list of
      this value's language texts (add/edit/remove one at a time), replacing
      the old one-form-with-every-language-column layout, which didn't scale
      past a couple of languages. -->
-<app-modal-shell [visible]="showManageDialog" (visibleChange)="showManageDialog = $event" (dismissed)="closeManageDialog()" size="lg" contentClass="!p-0">
-  <div *ngIf="showManageDialog && managingEntry as entry"
-       class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden flex flex-col"
-       style="max-height:80vh">
-
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
-          <i class="pi pi-language text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <div class="min-w-0">
-          <h3 class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
-            <span class="font-mono">{{ entry.value }}</span>
-            <i *ngIf="entry.isProtected" class="pi pi-lock text-slate-400 text-xs cursor-help" [title]="'REFERENCE_DATA.PROTECTED_HINT' | translate"></i>
-          </h3>
-          <p class="text-xs text-slate-400">{{ 'REFERENCE_DATA.MANAGE_SUBTITLE' | translate }}</p>
-        </div>
-      </div>
-      <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" customClass="shrink-0" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeManageDialog()"></app-button>
-    </div>
-
-    <div class="overflow-y-auto flex-1 modal-scrollbar p-6 space-y-5">
+<app-modal-shell [visible]="showManageDialog" (visibleChange)="closeManageDialog()" size="lg"
+                 headerIcon="pi-language"
+                 [headerTitle]="managingEntry?.value"
+                 [headerSubtitle]="'REFERENCE_DATA.MANAGE_SUBTITLE' | translate"
+                 [showFooter]="true">
+    <div class="space-y-5">
 
       <!-- Display order -->
       <div class="flex items-end gap-2">
@@ -173,7 +151,7 @@
           <input type="number" [(ngModel)]="managingOrder" [ngModelOptions]="{standalone:true}" />
         </div>
         <app-button [label]="'COMMON.SAVE' | translate" icon="pi-check" variant="secondary" customClass="shrink-0"
-                    [loading]="savingOrder()" [disabled]="savingOrder() || managingOrder === entry.displayOrder" (onClick)="saveOrder()"></app-button>
+                    [loading]="savingOrder()" [disabled]="savingOrder() || managingOrder === managingEntry?.displayOrder" (onClick)="saveOrder()"></app-button>
       </div>
 
       <!-- Language texts -->
@@ -236,10 +214,10 @@
       </div>
     </div>
 
-    <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
-      <app-button [label]="'COMMON.CLOSE' | translate" variant="secondary" (onClick)="closeManageDialog()"></app-button>
-    </div>
-  </div>
+
+  <ng-container modal-footer>
+      <app-button customClass="w-full sm:w-auto" [label]="'COMMON.CLOSE' | translate" variant="secondary" (onClick)="closeManageDialog()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Remove-one-language confirmation -->

@@ -26,6 +26,7 @@ import {
   classifyAction,
 } from './constants/api-call-tiers.constant';
 import { PromotionsService } from './promotion.service';
+import { SubscriptionBillingService, SettleResult } from './subscription-billing.service';
 import { PromotionDiscountType } from './entities/promotion.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
@@ -111,6 +112,8 @@ export interface PlatformBankBillingRow {
   // separate from chargedSoFar/projectedTotal rather than netted against
   // them into a single "outstanding" figure.
   collectedToDate: number;
+  /** Unpaid total across this bank's bills (bank and branch) — real money owed. */
+  outstanding: number;
   usage: UsageCounts;
 }
 
@@ -172,6 +175,7 @@ export class BankSubscriptionService {
     @InjectRepository(BankEntity)
     private readonly bankRepo: Repository<BankEntity>,
     private readonly promotionsService: PromotionsService,
+    private readonly billing: SubscriptionBillingService,
   ) {}
 
   private async assertActivePlan(
@@ -368,6 +372,7 @@ export class BankSubscriptionService {
         updatedBy: requesterId,
       });
       const savedPayment = await this.paymentRepo.save(payment);
+      let settlement: SettleResult | null = null;
 
       if (
         dto.paymentType === SubscriptionPaymentType.INITIAL_DEPOSIT &&
@@ -377,41 +382,18 @@ export class BankSubscriptionService {
         subscription.updatedBy = requesterId;
         await this.subscriptionRepo.save(subscription);
       } else if (dto.paymentType === SubscriptionPaymentType.RECURRING) {
-        // 🛡️ nextBillingDate now ONLY advances here, on a confirmed
-        // payment — never unconditionally on the calendar date passing
-        // (BillingReminderService's DUE_TODAY reminder used to auto-roll it
-        // regardless of payment, which silently hid a bank that never paid
-        // after one cycle; see the 2026-08 deployment redesign). Advancing
-        // from the CURRENT nextBillingDate (not from today) means a late/
-        // catch-up payment while overdue still lands on the correct next
-        // cycle boundary, not "today + 1 cycle".
-        subscription.nextBillingDate = addBillingCycleMonths(
-          subscription.nextBillingDate,
-          subscription.billingCycle,
+        // Allocated against BILLS, not taken as proof the cycle is paid: the
+        // cycle moves forward (and a non-payment suspension lifts) only once
+        // the period's bill is fully paid. Before this, any amount — even
+        // ₹1 — advanced a whole cycle and reactivated a suspended bank.
+        settlement = await this.billing.settle(
+          { kind: 'BANK', sub: subscription },
+          new Date(),
+          requesterId,
+          async (sub) => Object.assign(sub, await this.resolvePromotionSnapshot(sub, sub.billingCycle)),
         );
-        subscription.lastReminderStage = null;
-        subscription.lastReminderSentAt = null;
-        const promotionSnapshot = await this.resolvePromotionSnapshot(
-          subscription,
-          subscription.billingCycle,
-        );
-        Object.assign(subscription, promotionSnapshot);
-        subscription.updatedBy = requesterId;
-        await this.subscriptionRepo.save(subscription);
-
-        // 🛡️ Auto-reactivation — only if THIS mechanism caused the
-        // suspension (suspendedForNonPaymentAt set); a platform admin's own
-        // manual for-cause suspension (that column stays null) is never
-        // silently undone by an unrelated payment.
-        const bank = await this.bankRepo.findOne({ where: { id: bankId } });
-        if (bank?.suspendedForNonPaymentAt) {
-          bank.isActive = true;
-          bank.suspendedForNonPaymentAt = null;
-          bank.updatedBy = requesterId;
-          await this.bankRepo.save(bank);
-          this.logger.log(
-            `[BANK_REACTIVATED_ON_PAYMENT]: bank ${bankId} reactivated after a recurring payment resolved its arrears.`,
-          );
+        if (settlement.reactivated) {
+          this.logger.log(`[BANK_REACTIVATED_ON_PAYMENT]: bank ${bankId} reactivated — its overdue bills are paid.`);
         }
       }
 
@@ -423,6 +405,7 @@ export class BankSubscriptionService {
         success: true,
         ...codedMessage('BILLING.PAYMENT_RECORDED', 'Payment recorded.'),
         data: savedPayment,
+        settlement,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -446,7 +429,10 @@ export class BankSubscriptionService {
     const query = this.paymentRepo
       .createQueryBuilder('payment')
       .leftJoinAndSelect('payment.creator', 'creator')
-      .where('payment.bankId = :bankId', { bankId });
+      .where('payment.bankId = :bankId', { bankId })
+      // The bank's own subscription only — a branch's payments are listed on
+      // that branch's subscription tab (they used to appear here too).
+      .andWhere('payment.branchId IS NULL');
 
     if (search?.trim()) {
       query.andWhere(
@@ -515,7 +501,11 @@ export class BankSubscriptionService {
    * the old per-feature counters this replaced.
    */
   private async getCurrentMonthUsage(bankId: string): Promise<UsageCounts> {
-    const monthStart = this.monthStart();
+    // The CURRENT BILLING PERIOD, not the calendar month: from where the
+    // last bill stopped counting (or the period's start). A calendar month
+    // never matched a cycle that starts mid-month, and its usage vanished
+    // from the estimate when the month turned.
+    const monthStart = await this.billing.currentUsageFrom(bankId).catch(() => this.monthStart());
 
     const [branches, users, tierCounts] = await Promise.all([
       this.branchRepo.count({ where: { bankId } }),
@@ -804,7 +794,22 @@ export class BankSubscriptionService {
     const months = BILLING_CYCLE_MONTHS[subscription.billingCycle];
 
     const chargedSoFar = this.computeChargedSoFar(subscription, usage);
-    const projectedTotal = charge.total;
+    // Projected = the period's usage so far, extended at the same daily
+    // rate to the period end (fixed parts unchanged).
+    const msLeftRatio = (() => {
+      const end = new Date(subscription.nextBillingDate).getTime();
+      const start = new Date(end); start.setMonth(start.getMonth() - months);
+      const total = end - start.getTime();
+      const done = Math.max(1, Date.now() - start.getTime());
+      return Math.max(1, total / done);
+    })();
+    const projectedUsage = {
+      ...usage,
+      reads: Math.round(usage.reads * msLeftRatio),
+      writes: Math.round(usage.writes * msLeftRatio),
+      workflowActions: Math.round(usage.workflowActions * msLeftRatio),
+    };
+    const projectedTotal = Math.max(chargedSoFar, this.calculateCharge(subscription, projectedUsage).total);
     const pendingAdditional = Math.max(0, projectedTotal - chargedSoFar);
 
     const cycleEnd = subscription.nextBillingDate;
@@ -869,17 +874,17 @@ export class BankSubscriptionService {
     const unprojectedUsageOverage =
       overageFor(
         usage.reads,
-        subscription.includedReadsPerMonth,
+        subscription.includedReadsPerMonth * BILLING_CYCLE_MONTHS[subscription.billingCycle],
         subscription.overagePricePerRead,
       ) +
       overageFor(
         usage.writes,
-        subscription.includedWritesPerMonth,
+        subscription.includedWritesPerMonth * BILLING_CYCLE_MONTHS[subscription.billingCycle],
         subscription.overagePricePerWrite,
       ) +
       overageFor(
         usage.workflowActions,
-        subscription.includedWorkflowActionsPerMonth,
+        subscription.includedWorkflowActionsPerMonth * BILLING_CYCLE_MONTHS[subscription.billingCycle],
         subscription.overagePricePerWorkflowAction,
       );
     return charge.base + branchUserOverage + unprojectedUsageOverage;
@@ -1001,6 +1006,8 @@ export class BankSubscriptionService {
     let mrr = 0;
     let banksWithSubscription = 0;
 
+    // What each bank actually owes, from its bills (bank + branch).
+    const owedByBank = await this.billing.outstandingByBank();
     const rows: PlatformBankBillingRow[] = banks.map((bank) => {
       const tiers = usageTiersByBank.get(bank.id) ?? {
         reads: 0,
@@ -1032,6 +1039,7 @@ export class BankSubscriptionService {
           chargedSoFar: 0,
           projectedTotal: 0,
           collectedToDate,
+          outstanding: owedByBank.get(bank.id) ?? 0,
           usage,
         };
       }
@@ -1058,6 +1066,7 @@ export class BankSubscriptionService {
         chargedSoFar,
         projectedTotal: charge.total,
         collectedToDate,
+        outstanding: owedByBank.get(bank.id) ?? 0,
         usage,
       };
     });
@@ -1267,20 +1276,23 @@ export class BankSubscriptionService {
     const monthlyUsageOverage =
       overageFor(
         usage.reads,
-        subscription.includedReadsPerMonth,
+        subscription.includedReadsPerMonth * months,
         subscription.overagePricePerRead,
       ) +
       overageFor(
         usage.writes,
-        subscription.includedWritesPerMonth,
+        subscription.includedWritesPerMonth * months,
         subscription.overagePricePerWrite,
       ) +
       overageFor(
         usage.workflowActions,
-        subscription.includedWorkflowActionsPerMonth,
+        subscription.includedWorkflowActionsPerMonth * months,
         subscription.overagePricePerWorkflowAction,
       );
-    const projectedUsageOverage = monthlyUsageOverage * months;
+    // `usage` is the current period's own usage and the allowance is the
+    // period's (monthly × months) — no more multiplying one month's
+    // overage up to the cycle, which overstated a quarter by up to 3x.
+    const projectedUsageOverage = monthlyUsageOverage;
 
     const totalOverage = branchUserOverage + projectedUsageOverage;
 

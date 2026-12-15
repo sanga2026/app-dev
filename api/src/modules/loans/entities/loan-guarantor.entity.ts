@@ -52,6 +52,18 @@ export class LoanGuarantorEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 100 })
   lastName: string;
 
+  /**
+   * This person's name in the society's own script, keyed by language.
+   *
+   * The Latin columns above are NOT replaced — they are what search matches
+   * and what a claim form or a legal notice carries. See the member's own
+   * CustomerEntity.localizedNames for the full reasoning; the shape is
+   * identical so one sanitizer serves both.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
+
+
   // Optional — a name alone isn't enough to actually reach a guarantor
   // later if the borrower defaults, but this app has no independent KYC
   // step for a guarantor (they're not a customer), so it's collected

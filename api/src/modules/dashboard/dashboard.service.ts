@@ -54,15 +54,22 @@ const PERIOD_CONFIG: Record<
  * expression to compare (different series alias the transactions table
  * differently — `created_at` vs `t.created_at`).
  */
-interface RangeCfg {
+/** Member deposit accounts - what the society OWES its members. */
+export const DEPOSIT_TYPES = ['SAVINGS', 'SAVINGS_BASIC', 'CURRENT', 'FIXED_DEPOSIT', 'RECURRING_DEPOSIT', 'PIGMY', 'NRE_SAVINGS', 'NRO_SAVINGS'];
+export const DEPOSIT_TYPES_SQL = DEPOSIT_TYPES.map((t) => `'${t}'`).join(', ');
+
+export interface RangeCfg {
   bucket: string;
   labelFmt: string;
   points: number;
   dateWhere: (col: string) => string;
+  /** SQL for the range's first and last instant (uses dateParams). */
+  startSql: string;
+  endSql: string;
   dateParams: string[];
 }
 
-function resolveRangeCfg(period: string, from?: string, to?: string): RangeCfg {
+export function resolveRangeCfg(period: string, from?: string, to?: string): RangeCfg {
   if (from && to) {
     const fromDate = new Date(from);
     const toDate = new Date(to);
@@ -105,6 +112,8 @@ function resolveRangeCfg(period: string, from?: string, to?: string): RangeCfg {
         labelFmt,
         points,
         dateWhere: (col: string) => `${col} >= $1 AND ${col} <= $2`,
+        startSql: '$1::timestamptz',
+        endSql: '$2::timestamptz',
         dateParams: [fromDate.toISOString(), endOfDay.toISOString()],
       };
     }
@@ -124,7 +133,12 @@ function resolveRangeCfg(period: string, from?: string, to?: string): RangeCfg {
       bucket: 'hour',
       labelFmt: 'HH24:MI',
       points: 24,
-      dateWhere: (col: string) => `${col} >= $1`,
+      // Cast, not text: compared with a DATE column (valueDate) the bare
+      // ISO string "…T18:30Z" was read as yesterday's date, so "today"
+      // quietly included all of yesterday.
+      dateWhere: (col: string) => `${col} >= $1::timestamptz`,
+      startSql: '$1::timestamptz',
+      endSql: 'NOW()',
       dateParams: [todayStart.toISOString()],
     };
   }
@@ -135,6 +149,8 @@ function resolveRangeCfg(period: string, from?: string, to?: string): RangeCfg {
     labelFmt: cfg.labelFmt,
     points: cfg.points,
     dateWhere: (col: string) => `${col} >= NOW() - INTERVAL '${cfg.interval}'`,
+    startSql: `NOW() - INTERVAL '${cfg.interval}'`,
+    endSql: 'NOW()',
     dateParams: [],
   };
 }
@@ -318,7 +334,7 @@ export class DashboardService {
    * tier, any override is ignored). Returns `{bankId:null, branchId:null}`
    * only for a Platform Owner's own default (platform-wide aggregate) view.
    */
-  private async resolveViewScope(
+  async resolveViewScope(
     user: UserEntity,
     viewBankId?: string,
     viewBranchId?: string,
@@ -415,8 +431,14 @@ export class DashboardService {
       this.loanPipelineSeries(cfg, bankId, null),
       this.ticketBreakdownSeries(cfg, bankId, null),
     ]);
+    const [position, cashFlow] = await Promise.all([
+      this.positionSummary(bankId, null),
+      this.cashFlowSummary(cfg, bankId, null),
+    ]);
     return {
       period: this.serializeRange(cfg),
+      position,
+      cashFlow,
       customerGrowth,
       loanDisbursed,
       txnVolume,
@@ -446,14 +468,86 @@ export class DashboardService {
       this.loanPipelineSeries(cfg, bankId, branchId),
       this.ticketBreakdownSeries(cfg, bankId, branchId),
     ]);
+    const [position, cashFlow] = await Promise.all([
+      this.positionSummary(bankId, branchId),
+      this.cashFlowSummary(cfg, bankId, branchId),
+    ]);
     return {
       period: this.serializeRange(cfg),
+      position,
+      cashFlow,
       customerGrowth,
       loanDisbursed,
       txnVolume,
       balanceSummary,
       loanPipeline,
       ticketBreakdown,
+    };
+  }
+
+  /**
+   * Opening and closing balance of the society's own money — cash in the
+   * drawer and money held at other banks — for the selected period, read
+   * from the ledger:
+   *
+   *     opening (everything dated before the period)
+   *   + received (debits to the head in the period)
+   *   − paid out (credits to the head in the period)
+   *   = closing (the balance now — the same figure as the position tiles)
+   *
+   * By entry date, so a back-dated entry moves the opening of a period that
+   * starts after it, exactly as the ledger reads. Null before the books are
+   * opened, or with no single bank in view.
+   */
+  async cashFlowSummary(cfg: RangeCfg, bankId: string | null, branchId: string | null) {
+    if (!bankId) return null;
+    const params: any[] = [...cfg.dateParams, bankId];
+    const bankArg = `$${params.length}`;
+    let eb = '';
+    if (branchId) { params.push(branchId); eb = `AND e."branchId" = $${params.length}`; }
+    // A custom range arrives as UTC midnight / UTC end-of-day (see
+    // resolveRangeCfg), so its days are read in UTC — in IST the "to" bound
+    // (23:59:59Z) is already the next morning. Presets are instants of local
+    // time (midnight today, NOW()) and are read locally.
+    const custom = cfg.dateParams.length === 2;
+    const asDay = (sql: string) => (custom ? `((${sql}) AT TIME ZONE 'UTC')::date` : `(${sql})::date`);
+    const start = asDay(cfg.startSql);
+    // The period's last day: today for the presets, the chosen "to" day for
+    // a custom range — so a single past day reads as that day's own book.
+    const end = asDay(cfg.endSql);
+    const rows = await this.dataSource.query(
+      `SELECT CASE WHEN g."systemKey" = 'CASH_IN_HAND' THEN 'CASH' ELSE 'BANKS' END AS head,
+              COALESCE(SUM(CASE WHEN e."entryDate" < ${start} THEN l.debit - l.credit END), 0) AS opening,
+              COALESCE(SUM(CASE WHEN e."entryDate" BETWEEN ${start} AND ${end} THEN l.debit END), 0) AS received,
+              COALESCE(SUM(CASE WHEN e."entryDate" BETWEEN ${start} AND ${end} THEN l.credit END), 0) AS paid_out,
+              COUNT(DISTINCT CASE WHEN e."entryDate" BETWEEN ${start} AND ${end} THEN e.id END) AS entries,
+              COALESCE(SUM(CASE WHEN e."entryDate" <= ${end} THEN l.debit - l.credit END), 0) AS closing
+         FROM journal_lines l
+         JOIN journal_entries e ON e.id = l."entryId" AND e.deleted_at IS NULL
+         JOIN gl_accounts g ON g.id = l."glAccountId"
+        WHERE e."bankId" = ${bankArg} ${eb} AND l.deleted_at IS NULL
+          AND (g."systemKey" IN ('CASH_IN_HAND', 'BANK_BALANCE') OR g."counterpartyRole" = 'BALANCE')
+        GROUP BY 1`,
+      params,
+    );
+    if (!rows.length) return null;
+    const r2 = (n: number) => Number(Number(n).toFixed(2));
+    const line = (k: string) => {
+      const r = rows.find((x: any) => x.head === k);
+      return {
+        opening: r2(r?.opening ?? 0), received: r2(r?.received ?? 0), paidOut: r2(r?.paid_out ?? 0),
+        closing: r2(r?.closing ?? 0), entries: Number(r?.entries ?? 0),
+      };
+    };
+    const cash = line('CASH');
+    const banks = line('BANKS');
+    const sum = (k: 'opening' | 'received' | 'paidOut' | 'closing') => r2(cash[k] + banks[k]);
+    const [d] = await this.dataSource.query(`SELECT ${start}::text AS d, ${end}::text AS e`, cfg.dateParams);
+    return {
+      from: d.d,
+      to: d.e,
+      cash, banks,
+      total: { opening: sum('opening'), received: sum('received'), paidOut: sum('paidOut'), closing: sum('closing') },
     };
   }
 
@@ -474,142 +568,182 @@ export class DashboardService {
       params.push(branchId);
     }
 
-    const bucketExpr =
-      cfg.bucket === 'quarter'
-        ? `DATE_TRUNC('quarter', created_at)`
-        : `DATE_TRUNC('${cfg.bucket}', created_at)`;
-
+    // Every bucket in the range, zero where nobody joined — so one busy day
+    // still draws as a line against the quiet ones around it, instead of
+    // "not enough data".
+    const step = cfg.bucket === 'quarter' ? '3 months' : `1 ${cfg.bucket}`;
     const rows = await this.dataSource.query(
-      `SELECT TO_CHAR(${bucketExpr}, '${cfg.labelFmt}') as label,
-              ${bucketExpr} as bucket_ts,
-              COUNT(*) as count
-       FROM customers
-       WHERE ${where.join(' AND ')}
-       GROUP BY bucket_ts ORDER BY bucket_ts`,
+      `WITH b AS (
+         SELECT generate_series(DATE_TRUNC('${cfg.bucket}', ${cfg.startSql}),
+                                DATE_TRUNC('${cfg.bucket}', ${cfg.endSql}),
+                                INTERVAL '${step}') AS bucket_ts
+       ), c AS (
+         SELECT DATE_TRUNC('${cfg.bucket}', created_at) AS bucket_ts, COUNT(*) AS count
+           FROM customers WHERE ${where.join(' AND ')} GROUP BY 1
+       )
+       SELECT TO_CHAR(b.bucket_ts, '${cfg.labelFmt}') AS label, b.bucket_ts,
+              b.bucket_ts + INTERVAL '${step}' AS bucket_end, COALESCE(c.count, 0) AS count
+         FROM b LEFT JOIN c ON c.bucket_ts = b.bucket_ts ORDER BY b.bucket_ts`,
       params,
     );
-    return rows.map((r: any) => ({ label: r.label, count: +r.count }));
+    return rows.map((r: any) => ({
+      label: r.label, count: +r.count,
+      bucketStart: new Date(r.bucket_ts).toISOString(), bucketEnd: new Date(r.bucket_end).toISOString(),
+    }));
   }
 
-  /** Loan amount disbursed per bucket */
+  /**
+   * Every bucket of the range, as SQL, so a chart draws one point per hour /
+   * day / month with zeros where nothing happened — a line you can read,
+   * not scattered dots (one busy day used to draw as a lone point).
+   */
+  /** `sql` written against $1/$2 of the range, moved onto fresh copies appended to `params`. */
+  private renumbered(cfg: RangeCfg, params: any[], sql: string): string {
+    if (!cfg.dateParams.length) return sql;
+    const base = params.length;
+    params.push(...cfg.dateParams);
+    return sql.replace(/\$(\d+)/g, (_m: string, n: string) => '$' + (base + Number(n)));
+  }
+
+  private bucketSeriesSql(cfg: RangeCfg, params: any[]): { step: string; sql: string } {
+    const step = cfg.bucket === 'quarter' ? '3 months' : `1 ${cfg.bucket}`;
+    // Its OWN copies of the range parameters. Postgres gives a parameter one
+    // type per query: sharing $1 with "valueDate >= $1" made it a timestamp
+    // there too (05:30 IST for a custom day), so every entry dated on the
+    // first day of a custom range silently fell out of the chart.
+    const base = params.length;
+    params.push(...cfg.dateParams);
+    const renum = (sql: string) => sql.replace(/\$(\d+)/g, (_m: string, n: string) => '$' + (base + Number(n)));
+    return {
+      step,
+      sql: `SELECT generate_series(DATE_TRUNC('${cfg.bucket}', ${renum(cfg.startSql)}),
+                                   DATE_TRUNC('${cfg.bucket}', ${renum(cfg.endSql)}),
+                                   INTERVAL '${step}') AS bucket_ts`,
+    };
+  }
+
+  /**
+   * Loans given and recovered per bucket. Given = the amount actually paid
+   * out (disbursedAmount), on the day it was paid out (disbursedAt) - closed
+   * loans included, they were still lent. Recovered = what members repaid
+   * on their loan accounts, by the date each payment was for. In the
+   * one-day view a payment sits at the hour it was entered, since every
+   * payment that day carries the same date.
+   */
   private async loanDisbursedSeries(
     cfg: RangeCfg,
     bankId: string | null,
     branchId: string | null,
   ) {
     const params: any[] = [...cfg.dateParams];
-    const where: string[] = [
-      cfg.dateWhere('created_at'),
-      `status = 'DISBURSED'`,
-      `deleted_at IS NULL`,
-    ];
-    if (bankId) {
-      where.push(`"bankId" = $${params.length + 1}`);
-      params.push(bankId);
-    }
-    if (branchId) {
-      where.push(`"branchId" = $${params.length + 1}`);
-      params.push(branchId);
-    }
-
-    const bucketExpr =
-      cfg.bucket === 'quarter'
-        ? `DATE_TRUNC('quarter', created_at)`
-        : `DATE_TRUNC('${cfg.bucket}', created_at)`;
-
+    const lw: string[] = [cfg.dateWhere('l."disbursedAt"'), `l.status IN ('DISBURSED', 'CLOSED')`, `l.deleted_at IS NULL`];
+    // Repayments are compared on a DATE column, loans paid out on a
+    // timestamp. One shared $1 gets one type for the whole query, so the
+    // repayments get their own copy of the range (see bucketSeriesSql).
+    const tw: string[] = [this.renumbered(cfg, params, cfg.dateWhere('t."valueDate"')), `t.deleted_at IS NULL`, `t.type = 'DEBIT'`,
+      `t."reversalOfTransactionId" IS NULL`, `t.reversed = false`];
+    if (bankId) { params.push(bankId); lw.push(`l."bankId" = $${params.length}`); tw.push(`l."bankId" = $${params.length}`); }
+    if (branchId) { params.push(branchId); lw.push(`l."branchId" = $${params.length}`); tw.push(`l."branchId" = $${params.length}`); }
+    const paidAt = cfg.bucket === 'hour' ? 't.created_at' : 't."valueDate"';
+    const { step, sql: series } = this.bucketSeriesSql(cfg, params);
     const rows = await this.dataSource.query(
-      `SELECT TO_CHAR(${bucketExpr}, '${cfg.labelFmt}') as label,
-              ${bucketExpr} as bucket_ts,
-              COUNT(*) as count,
-              COALESCE(SUM("loanAmount"), 0) as amount
-       FROM loan_applications
-       WHERE ${where.join(' AND ')}
-       GROUP BY bucket_ts ORDER BY bucket_ts`,
+      `WITH b AS (${series}),
+       g AS (SELECT DATE_TRUNC('${cfg.bucket}', l."disbursedAt") AS bucket_ts,
+                    COUNT(*) AS count, COALESCE(SUM(l."disbursedAmount"), 0) AS amount
+               FROM loan_applications l WHERE ${lw.join(' AND ')} GROUP BY 1),
+       r AS (SELECT DATE_TRUNC('${cfg.bucket}', ${paidAt}) AS bucket_ts, COUNT(*) AS count,
+                    COALESCE(SUM(t.amount), 0) AS amount,
+                    COALESCE(SUM(t."principalComponent"), 0) AS principal,
+                    COALESCE(SUM(t."interestComponent"), 0) AS interest
+               FROM transactions t JOIN loan_applications l ON l."loanAccountId" = t."accountId"
+              WHERE ${tw.join(' AND ')} GROUP BY 1)
+       SELECT TO_CHAR(b.bucket_ts, '${cfg.labelFmt}') AS label, b.bucket_ts,
+              b.bucket_ts + INTERVAL '${step}' AS bucket_end,
+              COALESCE(g.count, 0) AS count, COALESCE(g.amount, 0) AS amount,
+              COALESCE(r.count, 0) AS repaid_count, COALESCE(r.amount, 0) AS repaid,
+              COALESCE(r.principal, 0) AS principal, COALESCE(r.interest, 0) AS interest
+         FROM b LEFT JOIN g ON g.bucket_ts = b.bucket_ts LEFT JOIN r ON r.bucket_ts = b.bucket_ts
+        ORDER BY b.bucket_ts`,
       params,
     );
     return rows.map((r: any) => ({
       label: r.label,
-      count: +r.count,
-      amount: +r.amount,
+      bucketStart: new Date(r.bucket_ts).toISOString(),
+      bucketEnd: new Date(r.bucket_end).toISOString(),
+      count: +r.count, amount: +r.amount,
+      repaidCount: +r.repaid_count, repaid: +r.repaid,
+      repaidPrincipal: +r.principal, repaidInterest: +r.interest,
     }));
   }
 
-  /** Credit vs Debit transaction volume per bucket */
+  /**
+   * Money members paid in and took out of their deposit accounts, per
+   * bucket, by the date each entry is for (a back-dated entry counts on its
+   * own date). Staff-posted movements only: interest the system credits is
+   * reported separately in the deposit summary, and loan accounts are not
+   * deposits at all - mixing either in made this chart meaningless. In the
+   * one-day view an entry sits at the hour it was entered.
+   */
   private async txnVolumeSeries(
     cfg: RangeCfg,
     bankId: string | null,
     branchId: string | null,
   ) {
     const params: any[] = [...cfg.dateParams];
-    const whereBase: string[] = [
-      cfg.dateWhere('t.created_at'),
+    const where: string[] = [
+      cfg.dateWhere('t."valueDate"'),
       `t.deleted_at IS NULL`,
+      // Exactly the deposit-flow tiles' rule (balanceSummary): interest
+      // postings are their own tile, everything else is paid in / taken
+      // out. Using a different rule here made the chart and the tile above
+      // it disagree by the interest-related entries.
+      `t."interestComponent" IS NULL`,
+      `a.deleted_at IS NULL`,
+      `a."accountType" IN (${DEPOSIT_TYPES_SQL})`,
     ];
-
-    let joinClause = '';
-    if (bankId || branchId) {
-      joinClause = `JOIN accounts a ON t."accountId" = a.id JOIN customers c ON a."customerId" = c.id`;
-      if (bankId) {
-        whereBase.push(`c."bankId" = $${params.length + 1}`);
-        params.push(bankId);
-      }
-      if (branchId) {
-        whereBase.push(`c."branchId" = $${params.length + 1}`);
-        params.push(branchId);
-      }
-    }
-
-    const bucketExpr =
-      cfg.bucket === 'quarter'
-        ? `DATE_TRUNC('quarter', t.created_at)`
-        : `DATE_TRUNC('${cfg.bucket}', t.created_at)`;
-    // One bucket-width step past the start — the exclusive upper bound a
-    // click-through filter uses to select exactly this bucket's rows, no
-    // matter which granularity (hour/day/week/month/quarter) is active.
-    const bucketEndExpr = `${bucketExpr} + INTERVAL '1 ${cfg.bucket}'`;
-
+    if (bankId) { where.push(`a."bankId" = $${params.length + 1}`); params.push(bankId); }
+    if (branchId) { where.push(`a."branchId" = $${params.length + 1}`); params.push(branchId); }
+    const at = cfg.bucket === 'hour' ? 't.created_at' : 't."valueDate"';
+    const { step, sql: series } = this.bucketSeriesSql(cfg, params);
     const rows = await this.dataSource.query(
-      `SELECT TO_CHAR(${bucketExpr}, '${cfg.labelFmt}') as label,
-              ${bucketExpr} as bucket_ts,
-              ${bucketEndExpr} as bucket_end,
-              t.type,
-              COUNT(*) as count,
-              COALESCE(SUM(t.amount), 0) as amount
-       FROM transactions t ${joinClause}
-       WHERE ${whereBase.join(' AND ')}
-       GROUP BY bucket_ts, bucket_end, t.type ORDER BY bucket_ts, t.type`,
+      `WITH b AS (${series}),
+       m AS (SELECT DATE_TRUNC('${cfg.bucket}', ${at}) AS bucket_ts,
+                    COUNT(*) FILTER (WHERE t.type = 'CREDIT') AS credit,
+                    COUNT(*) FILTER (WHERE t.type = 'DEBIT') AS debit,
+                    COALESCE(SUM(t.amount) FILTER (WHERE t.type = 'CREDIT'), 0) AS credit_amt,
+                    COALESCE(SUM(t.amount) FILTER (WHERE t.type = 'DEBIT'), 0) AS debit_amt
+               FROM transactions t JOIN accounts a ON a.id = t."accountId"
+              WHERE ${where.join(' AND ')} GROUP BY 1)
+       SELECT TO_CHAR(b.bucket_ts, '${cfg.labelFmt}') AS label, b.bucket_ts,
+              b.bucket_ts + INTERVAL '${step}' AS bucket_end,
+              COALESCE(m.credit, 0) AS credit, COALESCE(m.debit, 0) AS debit,
+              COALESCE(m.credit_amt, 0) AS credit_amt, COALESCE(m.debit_amt, 0) AS debit_amt
+         FROM b LEFT JOIN m ON m.bucket_ts = b.bucket_ts ORDER BY b.bucket_ts`,
       params,
     );
+    return rows.map((r: any) => ({
+      label: r.label,
+      bucketStart: new Date(r.bucket_ts).toISOString(),
+      bucketEnd: new Date(r.bucket_end).toISOString(),
+      credit: +r.credit, debit: +r.debit, creditAmt: +r.credit_amt, debitAmt: +r.debit_amt,
+    }));
+  }
 
-    // Merge CREDIT/DEBIT into the same bucket entry — keyed by the actual
-    // timestamp (not the formatted label), since two different buckets can
-    // legitimately render the same label text at coarser granularities.
-    const merged: Record<string, any> = {};
-    for (const r of rows) {
-      const key = r.bucket_ts;
-      if (!merged[key]) {
-        merged[key] = {
-          label: r.label,
-          bucketStart: new Date(r.bucket_ts).toISOString(),
-          bucketEnd: new Date(r.bucket_end).toISOString(),
-          credit: 0,
-          debit: 0,
-          creditAmt: 0,
-          debitAmt: 0,
-        };
-      }
-      if (r.type === 'CREDIT') {
-        merged[key].credit = +r.count;
-        merged[key].creditAmt = +r.amount;
-      }
-      if (r.type === 'DEBIT') {
-        merged[key].debit = +r.count;
-        merged[key].debitAmt = +r.amount;
-      }
-    }
-    return Object.values(merged).sort((a: any, b: any) =>
-      a.bucketStart.localeCompare(b.bucketStart),
-    );
+  private addBucket(d: Date, bucket: string): Date {
+    const x = new Date(d);
+    if (bucket === 'day') x.setDate(x.getDate() + 1);
+    else if (bucket === 'week') x.setDate(x.getDate() + 7);
+    else if (bucket === 'month') x.setMonth(x.getMonth() + 1);
+    else if (bucket === 'quarter') x.setMonth(x.getMonth() + 3);
+    else x.setHours(x.getHours() + 1);
+    return x;
+  }
+
+  private bucketLabel(d: Date | string, bucket: string): string {
+    const x = new Date(d);
+    const mon = x.toLocaleString('en-IN', { month: 'short' });
+    if (bucket === 'month' || bucket === 'quarter') return `${mon} ${String(x.getFullYear()).slice(2)}`;
+    return `${String(x.getDate()).padStart(2, '0')} ${mon}`;
   }
 
   /** Loan status breakdown for loans CREATED within the selected period —
@@ -672,72 +806,166 @@ export class DashboardService {
     }, {});
   }
 
-  /** Opening and closing balance for the period */
-  private async balanceSummary(
+  /**
+   * Members' deposits over the period, so the tiles always add up:
+   * opening + paid in + interest credited - taken out = closing. Deposit
+   * accounts only (savings, current, FD, RD, pigmy); loans and share capital
+   * are reported in the position summary instead - adding a loan balance to
+   * a savings balance was the old figure's mistake.
+   */
+  async balanceSummary(
     cfg: RangeCfg,
     bankId: string | null,
     branchId: string | null,
   ) {
-    const whereAcc: string[] = [`a.deleted_at IS NULL`];
-    const params: any[] = [];
-    if (bankId) {
-      whereAcc.push(`a."bankId" = $${params.length + 1}`);
-      params.push(bankId);
-    }
-    if (branchId) {
-      whereAcc.push(`a."branchId" = $${params.length + 1}`);
-      params.push(branchId);
-    }
-
-    // Closing balance = sum of all current balances
+    const scope: string[] = [`a.deleted_at IS NULL`, `a."accountType" IN (${DEPOSIT_TYPES_SQL})`];
+    const sp: any[] = [];
+    if (bankId) { scope.push(`a."bankId" = $${sp.length + 1}`); sp.push(bankId); }
+    if (branchId) { scope.push(`a."branchId" = $${sp.length + 1}`); sp.push(branchId); }
     const [closing] = await this.dataSource.query(
-      `SELECT COALESCE(SUM(a."currentBalance"), 0) as total FROM accounts a WHERE ${whereAcc.join(' AND ')}`,
+      `SELECT COALESCE(SUM(a."currentBalance"), 0) AS total FROM accounts a WHERE ${scope.join(' AND ')}`,
+      sp,
+    );
+    const params: any[] = [...cfg.dateParams];
+    const where: string[] = [cfg.dateWhere('t."valueDate"'), `t.deleted_at IS NULL`, `a."accountType" IN (${DEPOSIT_TYPES_SQL})`];
+    if (bankId) { where.push(`a."bankId" = $${params.length + 1}`); params.push(bankId); }
+    if (branchId) { where.push(`a."branchId" = $${params.length + 1}`); params.push(branchId); }
+    const [m] = await this.dataSource.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN t.type = 'CREDIT' AND t."interestComponent" IS NULL THEN t.amount END), 0) AS paid_in,
+         COALESCE(SUM(CASE WHEN t.type = 'CREDIT' AND t."interestComponent" IS NULL AND t.channel = 'SYSTEM' THEN t.amount END), 0) AS loan_in,
+         COALESCE(SUM(CASE WHEN t.type = 'DEBIT'  AND t."interestComponent" IS NULL THEN t.amount END), 0) AS taken_out,
+         COALESCE(SUM(CASE WHEN t."interestComponent" IS NOT NULL
+                           THEN CASE WHEN t.type = 'CREDIT' THEN t.amount ELSE -t.amount END END), 0) AS interest
+         FROM transactions t JOIN accounts a ON a.id = t."accountId"
+        WHERE ${where.join(' AND ')}`,
       params,
     );
-
-    // Net change in period = sum of CREDIT - sum of DEBIT in period
-    const txnParams: any[] = [...cfg.dateParams];
-    const txnWhere: string[] = [
-      cfg.dateWhere('t.created_at'),
-      `t.deleted_at IS NULL`,
-    ];
-    let joinClause = '';
-    if (bankId || branchId) {
-      joinClause = `JOIN accounts a ON t."accountId" = a.id JOIN customers c ON a."customerId" = c.id`;
-      if (bankId) {
-        txnWhere.push(`c."bankId" = $${txnParams.length + 1}`);
-        txnParams.push(bankId);
-      }
-      if (branchId) {
-        txnWhere.push(`c."branchId" = $${txnParams.length + 1}`);
-        txnParams.push(branchId);
-      }
-    }
-
-    const netRows = await this.dataSource.query(
-      `SELECT t.type, COALESCE(SUM(t.amount), 0) as total
-       FROM transactions t ${joinClause}
-       WHERE ${txnWhere.join(' AND ')}
-       GROUP BY t.type`,
-      txnParams,
+    // Entries dated after today (cheque value dates) are in the balance but
+    // not yet in any period; take them out so opening + movements = closing.
+    const [future] = await this.dataSource.query(
+      `SELECT COALESCE(SUM(CASE WHEN t.type = 'CREDIT' THEN t.amount ELSE -t.amount END), 0) AS net
+         FROM transactions t JOIN accounts a ON a.id = t."accountId"
+        WHERE t."valueDate" > CURRENT_DATE AND t.deleted_at IS NULL AND ${scope.join(' AND ')}`,
+      sp,
     );
-
-    let creditInPeriod = 0,
-      debitInPeriod = 0;
-    for (const r of netRows) {
-      if (r.type === 'CREDIT') creditInPeriod = +r.total;
-      if (r.type === 'DEBIT') debitInPeriod = +r.total;
-    }
+    const paidIn = +m.paid_in;
+    const takenOut = +m.taken_out;
+    const interest = +m.interest;
     const closingBalance = +closing.total;
-    const netChange = creditInPeriod - debitInPeriod;
-    const openingBalance = closingBalance - netChange;
-
+    const netChange = paidIn - takenOut + interest;
+    const openingBalance = Number((closingBalance - (+future.net) - netChange).toFixed(2));
     return {
       openingBalance,
       closingBalance,
-      creditInPeriod,
-      debitInPeriod,
-      netChange,
+      creditInPeriod: paidIn,
+      /** Of creditInPeriod: loan proceeds credited by the system, not money a member brought in. */
+      loanProceedsInPeriod: +m.loan_in,
+      debitInPeriod: takenOut,
+      interestInPeriod: Number(interest.toFixed(2)),
+      netChange: Number(netChange.toFixed(2)),
+    };
+  }
+
+  /**
+   * Where the branch (or bank) stands right now, from the member accounts
+   * AND the general ledger side by side - the figures a manager is asked
+   * about first: deposits held, loans out, what is overdue, cash on hand.
+   * `ledger` says whether the books agree with the member accounts.
+   */
+  async positionSummary(bankId: string, branchId: string | null) {
+    const p: any[] = [bankId];
+    if (branchId) p.push(branchId);
+    const br = branchId ? `AND a."branchId" = $2` : '';
+    const byType = await this.dataSource.query(
+      `SELECT a."accountType" AS type, COUNT(*) AS count, COALESCE(SUM(a."currentBalance"), 0) AS balance
+         FROM accounts a
+        WHERE a."bankId" = $1 ${br} AND a.deleted_at IS NULL AND a.status <> 'CLOSED'
+        GROUP BY 1 ORDER BY 3 DESC`,
+      p,
+    );
+    const deposits = byType.filter((r: any) => DEPOSIT_TYPES.includes(r.type));
+    const shares = byType.filter((r: any) => r.type === 'SHARE');
+    const lb = branchId ? `AND l."branchId" = $2` : '';
+    const loans = await this.dataSource.query(
+      `SELECT l."principalOutstanding" AS p, l."interestOutstanding" AS i, l."dueDate" AS due
+         FROM loan_applications l
+        WHERE l."bankId" = $1 ${lb} AND l.status = 'DISBURSED' AND l.deleted_at IS NULL`,
+      p,
+    );
+    const now = Date.now();
+    const DAY = 86400000;
+    const buckets = {
+      d1_30: { count: 0, amount: 0 },
+      d31_90: { count: 0, amount: 0 },
+      d90plus: { count: 0, amount: 0 },
+    };
+    let overdueCount = 0;
+    let overduePrincipal = 0;
+    let principal = 0;
+    let interest = 0;
+    for (const l of loans) {
+      const pr = +l.p || 0;
+      principal += pr;
+      interest += +l.i || 0;
+      if (l.due && new Date(l.due).getTime() < now && pr > 0) {
+        const days = Math.floor((now - new Date(l.due).getTime()) / DAY);
+        overdueCount++;
+        overduePrincipal += pr;
+        const b = days <= 30 ? buckets.d1_30 : days <= 90 ? buckets.d31_90 : buckets.d90plus;
+        b.count++;
+        b.amount = Number((b.amount + pr).toFixed(2));
+      }
+    }
+    const eb = branchId ? `AND e."branchId" = $2` : '';
+    const gl = await this.dataSource.query(
+      `SELECT g."systemKey" AS key, g."controlAccountType" AS ctl, g."counterpartyRole" AS role,
+              COALESCE(SUM(l.debit - l.credit), 0) AS bal
+         FROM journal_lines l
+         JOIN journal_entries e ON e.id = l."entryId" AND e.deleted_at IS NULL
+         JOIN gl_accounts g ON g.id = l."glAccountId"
+        WHERE e."bankId" = $1 ${eb} AND l.deleted_at IS NULL
+        GROUP BY 1, 2, 3`,
+      p,
+    );
+    const r2 = (n: number) => Number(n.toFixed(2));
+    const hasBooks = gl.length > 0;
+    const sumGl = (f: (r: any) => boolean) =>
+      r2(gl.filter(f).reduce((s: number, r: any) => s + Number(r.bal), 0));
+    const cash = sumGl((r) => r.key === 'CASH_IN_HAND');
+    const atBanks = sumGl((r) => r.key === 'BANK_BALANCE' || r.role === 'BALANCE');
+    const depositTotal = r2(deposits.reduce((s: number, r: any) => s + Number(r.balance), 0));
+    const shareTotal = r2(shares.reduce((s: number, r: any) => s + Number(r.balance), 0));
+    const glDeposits = r2(-sumGl((r) => DEPOSIT_TYPES.includes(r.ctl)));
+    const glLoans = sumGl((r) => !!r.ctl && !DEPOSIT_TYPES.includes(r.ctl) && r.ctl !== 'SHARE');
+    return {
+      asOf: new Date().toISOString(),
+      deposits: {
+        total: depositTotal,
+        accounts: deposits.reduce((s: number, r: any) => s + Number(r.count), 0),
+        byType: deposits.map((r: any) => ({ type: r.type, count: +r.count, balance: r2(+r.balance) })),
+      },
+      shareCapital: {
+        total: shareTotal,
+        accounts: shares.reduce((s: number, r: any) => s + Number(r.count), 0),
+      },
+      loans: {
+        count: loans.length,
+        principal: r2(principal),
+        interestDue: r2(interest),
+        total: r2(principal + interest),
+        overdue: { count: overdueCount, principal: r2(overduePrincipal), buckets },
+      },
+      cash: hasBooks ? { inHand: cash, atBanks, total: r2(cash + atBanks) } : null,
+      creditDepositRatio: depositTotal > 0 ? Number(((principal / depositTotal) * 100).toFixed(1)) : null,
+      ledger: hasBooks
+        ? {
+            deposits: glDeposits,
+            loans: glLoans,
+            depositsMatch: Math.abs(glDeposits - depositTotal) < 0.01,
+            loansMatch: Math.abs(glLoans - principal) < 0.01,
+          }
+        : null,
     };
   }
 
@@ -857,7 +1085,7 @@ export class DashboardService {
         [bankId],
       ),
       this.dataSource.query(
-        `SELECT COUNT(*) as count FROM accounts a JOIN customers c ON a."customerId" = c.id WHERE c."bankId" = $1`,
+        `SELECT COUNT(*) as count FROM accounts a WHERE a."bankId" = $1 AND a.status = 'ACTIVE' AND a.deleted_at IS NULL`,
         [bankId],
       ),
       this.dataSource.query(
@@ -865,10 +1093,18 @@ export class DashboardService {
         [bankId],
       ),
       this.dataSource.query(
+        // Per branch: members, what it holds for them, what it has lent out
+        // and how much of that is overdue — the comparison a bank admin
+        // actually makes between branches.
         `SELECT br.id, br.name,
           (SELECT COUNT(*) FROM customers c WHERE c."branchId" = br.id AND c.is_active) as customers,
-          (SELECT COUNT(*) FROM loan_applications l WHERE l."branchId" = br.id) as loans
-         FROM branches br WHERE br."bankId" = $1 AND br."isActive" = true ORDER BY customers DESC LIMIT 8`,
+          (SELECT COUNT(*) FROM loan_applications l WHERE l."branchId" = br.id AND l.status = 'DISBURSED') as loans,
+          (SELECT COALESCE(SUM(a."currentBalance"), 0) FROM accounts a WHERE a."branchId" = br.id AND a.deleted_at IS NULL
+             AND a."accountType" IN (${DEPOSIT_TYPES_SQL})) as deposits,
+          (SELECT COALESCE(SUM(l."principalOutstanding"), 0) FROM loan_applications l WHERE l."branchId" = br.id AND l.status = 'DISBURSED') as "loansOutstanding",
+          (SELECT COALESCE(SUM(l."principalOutstanding"), 0) FROM loan_applications l WHERE l."branchId" = br.id AND l.status = 'DISBURSED'
+             AND l."dueDate" < NOW()) as overdue
+         FROM branches br WHERE br."bankId" = $1 AND br."isActive" = true ORDER BY deposits DESC LIMIT 20`,
         [bankId],
       ),
       // Scoped to is_active = true to match totalCustomers above — same reasoning as the platform-scope query.
@@ -877,7 +1113,7 @@ export class DashboardService {
         [bankId],
       ),
       this.dataSource.query(
-        `SELECT a."accountType", COUNT(*) as count FROM accounts a JOIN customers c ON a."customerId" = c.id WHERE c."bankId" = $1 GROUP BY a."accountType" ORDER BY count DESC`,
+        `SELECT a."accountType", COUNT(*) as count FROM accounts a WHERE a."bankId" = $1 AND a.status <> 'CLOSED' AND a.deleted_at IS NULL GROUP BY a."accountType" ORDER BY count DESC`,
         [bankId],
       ),
       this.dataSource.query(
@@ -902,6 +1138,9 @@ export class DashboardService {
         name: b.name,
         customers: +b.customers,
         loans: +b.loans,
+        deposits: +b.deposits,
+        loansOutstanding: +b.loansOutstanding,
+        overdue: +b.overdue,
       })),
       kycBreakdown: kycBreakdown.reduce((a: any, r: any) => {
         a[r.kycStatus] = +r.count;
@@ -938,11 +1177,14 @@ export class DashboardService {
         [bankId, branchId],
       ),
       this.dataSource.query(
-        `SELECT COUNT(*) as count FROM accounts a JOIN customers c ON a."customerId" = c.id WHERE c."branchId" = $1`,
+        // Open accounts only — the tile reads "Active accounts".
+        `SELECT COUNT(*) as count FROM accounts a WHERE a."branchId" = $1 AND a.status = 'ACTIVE' AND a.deleted_at IS NULL`,
         [branchId],
       ),
       this.dataSource.query(
-        `SELECT COUNT(*) as count FROM loan_applications WHERE "bankId" = $1 AND "branchId" = $2`,
+        // Live loans — money actually out with members. Closed and rejected
+        // applications are history, not part of today's book.
+        `SELECT COUNT(*) as count FROM loan_applications WHERE "bankId" = $1 AND "branchId" = $2 AND status = 'DISBURSED'`,
         [bankId, branchId],
       ),
       this.dataSource.query(
@@ -964,7 +1206,7 @@ export class DashboardService {
         [branchId],
       ),
       this.dataSource.query(
-        `SELECT a."accountType", COUNT(*) as count FROM accounts a JOIN customers c ON a."customerId" = c.id WHERE c."branchId" = $1 GROUP BY a."accountType" ORDER BY count DESC`,
+        `SELECT a."accountType", COUNT(*) as count FROM accounts a WHERE a."branchId" = $1 AND a.status <> 'CLOSED' AND a.deleted_at IS NULL GROUP BY a."accountType" ORDER BY count DESC`,
         [branchId],
       ),
       this.dataSource.query(

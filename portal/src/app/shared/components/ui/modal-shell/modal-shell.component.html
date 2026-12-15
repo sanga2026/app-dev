@@ -1,9 +1,9 @@
 <div
   *ngIf="visible"
-  class="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-fade-in"
+  class="fixed inset-0 z-[1200] flex items-center justify-center bg-ink-900/50 backdrop-blur-md p-4 animate-fade-in"
   (click)="onBackdropClick()">
   <div
-    class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700 w-full flex flex-col max-h-[90vh] animate-scale-in {{ sizeClass }} {{ contentClass }}"
+    class="bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-lift border border-ink-200/50 dark:border-slate-700/60 w-full flex flex-col max-h-[90vh] animate-scale-in {{ sizeClass }} {{ contentClass }}"
     (click)="$event.stopPropagation()">
 
     <!-- Header — fixed at the top; the body below it scrolls independently
@@ -11,24 +11,32 @@
          the same visual "stays put while scrolling" effect as CSS `sticky`
          without sticky's containing-block pitfalls inside an animated/
          transformed modal card). -->
-    <div *ngIf="headerTitle" class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
+    <div *ngIf="headerTitle" class="px-6 py-4 border-b border-ink-200/50 dark:border-slate-800 flex items-center justify-between gap-3 bg-ink-100/50 dark:bg-slate-800/30 shrink-0">
       <div class="flex items-center gap-3 min-w-0">
-        <div *ngIf="headerIcon" class="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+        <div *ngIf="headerIcon" class="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
              [ngClass]="headerIconTone === 'danger'
-               ? 'bg-red-50 dark:bg-red-900/30 border-red-100 dark:border-red-800/50'
-               : 'bg-primary-50 dark:bg-primary-900/30 border-primary-100 dark:border-primary-800/50'">
+               ? 'bg-red-50 dark:bg-red-900/30'
+               : 'bg-primary-50 dark:bg-primary-900/30'">
           <i class="pi {{ headerIcon }} text-base"
              [ngClass]="headerIconTone === 'danger' ? 'text-red-600 dark:text-red-400' : 'text-primary-600 dark:text-primary-400'"></i>
         </div>
         <div class="min-w-0">
           <h3 class="modal-title leading-none truncate">{{ headerTitle }}</h3>
-          <p *ngIf="headerSubtitle" class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">{{ headerSubtitle }}</p>
+          <p *ngIf="headerSubtitle" class="text-[11px] text-ink-400 dark:text-slate-500 mt-0.5 truncate">{{ headerSubtitle }}</p>
         </div>
       </div>
-      <button *ngIf="dismissible" type="button" (click)="close()"
-              class="h-8 w-8 shrink-0 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none">
-        <i class="pi pi-times"></i>
-      </button>
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Controls that belong to the whole modal rather than to any one
+             field — the "type in English" switch is the first of them. Put
+             beside the close button so it sits in the same place in every
+             modal that offers one, instead of each form inventing a spot.
+             Project with the `modal-header-actions` attribute. -->
+        <ng-content select="[modal-header-actions]"></ng-content>
+        <button *ngIf="dismissible" type="button" (click)="close()"
+                class="h-8 w-8 shrink-0 rounded-full flex items-center justify-center text-ink-400 hover:bg-ink-100 dark:hover:bg-slate-800 focus:outline-none">
+          <i class="pi pi-times"></i>
+        </button>
+      </div>
     </div>
 
     <!-- Error banner — pinned here, between the fixed header and the
@@ -57,7 +65,7 @@
          stacks full-width, reversed so the primary action ends up on top,
          on a narrow viewport — each button should carry
          customClass="w-full sm:w-auto" to complete the stacking). -->
-    <div *ngIf="showFooter" class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 shrink-0">
+    <div *ngIf="showFooter" class="px-6 py-4 border-t border-ink-200/50 dark:border-slate-800 bg-ink-100/50 dark:bg-slate-800/30 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 shrink-0">
       <ng-content select="[modal-footer]"></ng-content>
     </div>
 

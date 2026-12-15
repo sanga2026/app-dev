@@ -5,7 +5,7 @@
        covers this corner, and its own header close button takes over. -->
   <button *ngIf="!open" (click)="toggleOpen()"
           class="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full
-                 bg-gradient-to-br from-primary-600 to-indigo-600
+                 bg-primary-600
                  shadow-lg shadow-primary-500/40 dark:shadow-primary-900/50
                  flex items-center justify-center text-white
                  hover:scale-105 active:scale-95 transition-transform duration-200">
@@ -32,7 +32,7 @@
           <i class="pi pi-arrow-left text-sm"></i>
         </button>
         <div *ngIf="!showCustomize && view === 'thread' && activeContact" class="flex items-center gap-2 min-w-0">
-          <div class="w-8 h-8 shrink-0 rounded-full bg-gradient-to-br from-primary-500 to-indigo-500 text-white text-xs font-bold flex items-center justify-center">
+          <div class="w-8 h-8 shrink-0 rounded-full bg-primary-600 text-white text-xs font-bold flex items-center justify-center">
             {{ initials(activeContact) }}
           </div>
           <div class="min-w-0 leading-tight">
@@ -177,7 +177,7 @@
       <div (click)="openThread(contact)" role="button" tabindex="0" (keydown.enter)="openThread(contact)"
            class="group w-full flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-left border-b border-slate-50 dark:border-slate-800/60">
         <div class="relative shrink-0">
-          <div class="w-10 h-10 rounded-full bg-gradient-to-br from-primary-500 to-indigo-500 text-white text-sm font-bold flex items-center justify-center">
+          <div class="w-10 h-10 rounded-full bg-primary-600 text-white text-sm font-bold flex items-center justify-center">
             {{ initials(contact) }}
           </div>
           <span *ngIf="contact.unreadCount > 0"
@@ -232,7 +232,7 @@
           <div class="group/msg flex items-end gap-1.5"
                [ngClass]="[msg.senderId === currentUserId ? 'justify-end' : 'justify-start', isFirstInGroup(i) ? 'mt-3' : 'mt-0.5']">
             <!-- Avatar — received messages only, shown once per consecutive run, bottom-aligned. -->
-            <div *ngIf="msg.senderId !== currentUserId" class="w-6 h-6 shrink-0 rounded-full bg-gradient-to-br from-primary-500 to-indigo-500 text-white text-[9px] font-bold flex items-center justify-center"
+            <div *ngIf="msg.senderId !== currentUserId" class="w-6 h-6 shrink-0 rounded-full bg-primary-600 text-white text-[9px] font-bold flex items-center justify-center"
                  [ngClass]="isLastInGroup(i) ? '' : 'invisible'">
               {{ initials(activeContact) }}
             </div>
@@ -275,13 +275,13 @@
                 <div *ngIf="!msg.isDeleted" class="px-3 py-2 text-sm break-words shadow-sm transition-transform"
                      [ngClass]="[bubbleCornerClass(i, msg.senderId === currentUserId),
                        msg.senderId === currentUserId
-                         ? 'bg-gradient-to-br from-primary-600 to-primary-700 text-white'
+                         ? 'bg-primary-600 text-white'
                          : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-700']">
                   <p *ngIf="msg.message" class="leading-relaxed">{{ msg.message }}</p>
                   <div *ngIf="msg.attachments.length" class="flex flex-col gap-1.5" [ngClass]="msg.message ? 'mt-1.5' : ''">
-                    <a *ngFor="let a of msg.attachments" [href]="resolveAttachmentUrl(a.url)" target="_blank" rel="noopener"
+                    <a *ngFor="let a of msg.attachments" [appDocOpen]="a"
                        class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/10 dark:bg-white/10 text-xs hover:bg-black/20 dark:hover:bg-white/20 transition-colors">
-                      <img *ngIf="a.mimeType.startsWith('image/')" [src]="resolveAttachmentUrl(a.url)" class="w-6 h-6 rounded object-cover shrink-0" />
+                      <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-6 h-6 rounded object-cover shrink-0" />
                       <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf shrink-0"></i>
                       <span class="truncate max-w-[140px]">{{ a.filename }}</span>
                     </a>

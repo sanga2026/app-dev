@@ -3,13 +3,24 @@ import {
   ChangeDetectorRef, ChangeDetectionStrategy, OnChanges, OnDestroy, SimpleChanges,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormArray, FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 import { ButtonComponent } from '../../ui/button/button.component';
+import {
+  BranchFundsPanelComponent,
+  BranchFunds,
+} from '../../ui/branch-funds-panel/branch-funds-panel.component';
+import {
+  LoanDeductionsInputComponent,
+  buildDeductionRow,
+  collectDeductions,
+  mapDeductionHeadOptions,
+} from '../../ui/loan-deductions-input/loan-deductions-input.component';
+import { SearchSelectOption } from '../../ui/search-select/search-select.component';
 
 /**
  * "Disburse Loan" — extracted out of loan-application-detail.component.ts so
@@ -22,7 +33,11 @@ import { ButtonComponent } from '../../ui/button/button.component';
 @Component({
   selector: 'app-loan-disburse-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ModalShellComponent, ButtonComponent],
+  imports: [
+    CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
+    ModalShellComponent, ButtonComponent,
+    BranchFundsPanelComponent, LoanDeductionsInputComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './loan-disburse-modal.component.html',
 })
@@ -39,6 +54,7 @@ export class LoanDisburseModalComponent implements OnChanges, OnDestroy {
   @Output() disbursed = new EventEmitter<any>();
 
   private http = inject(HttpClient);
+  private fb = inject(FormBuilder);
   private cdr = inject(ChangeDetectorRef);
   private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
@@ -52,6 +68,14 @@ export class LoanDisburseModalComponent implements OnChanges, OnDestroy {
   disburseShareCredit: number | null = null;
   private computedProcessingFee = 0;
   private computedShareCredit = 0;
+
+  // What the branch has to lend with, and the heads a deduction may credit —
+  // both from one /funding-context call, fired once the loan tells us which
+  // branch it belongs to.
+  funds: BranchFunds | null = null;
+  fundsLoading = false;
+  headOptions: SearchSelectOption[] = [];
+  deductionsArray: FormArray = this.fb.array([]);
 
   ngOnChanges(changes: SimpleChanges) {
     if (changes['visible'] && this.visible) {
@@ -82,12 +106,57 @@ export class LoanDisburseModalComponent implements OnChanges, OnDestroy {
           this.computedShareCredit = this.computeCharge(this.loan.product?.shareCreditType, this.loan.product?.shareCreditValue, amount);
           this.disburseProcessingFee = this.computedProcessingFee;
           this.disburseShareCredit = this.computedShareCredit;
+          // Carried over from the application so the approver sees what the
+          // maker asked for — and can still change it, since the amount only
+          // becomes final here.
+          this.deductionsArray = this.fb.array(
+            (this.loan.deductions ?? []).map((d: any) =>
+              buildDeductionRow(this.fb, { glAccountId: d.glAccountId, amount: Number(d.amount) }),
+            ),
+          );
+          this.loadFundingContext();
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
           this.error = m || this.translate.instant('LOAN_APP_DETAIL.COULD_NOT_LOAD_LOAN');
         },
       });
+  }
+
+  /**
+   * The branch's position and the postable heads. Failure is deliberately
+   * silent: this is context around the disbursement, and losing it must never
+   * stop someone paying out a loan they are entitled to pay out. The API
+   * enforces both rules regardless of what this call returned.
+   */
+  private loadFundingContext() {
+    const bankId = this.loan?.bankId;
+    const branchId = this.loan?.branchId;
+    if (!bankId || !branchId) return;
+    this.fundsLoading = true;
+    this.http.get<any>(`/banks/${bankId}/branches/${branchId}/loans/funding-context`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.fundsLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          const data = r.data ?? r;
+          this.funds = data.funds ?? null;
+          this.headOptions = mapDeductionHeadOptions(
+            data.deductionHeads,
+            this.translate.currentLang,
+          );
+        },
+        error: () => { this.funds = null; this.headOptions = []; },
+      });
+  }
+
+  /** Everything held back by the product's own rules, so the deductions
+   *  editor can show what actually reaches the borrower. */
+  get otherHeldBack(): number {
+    return (Number(this.disburseProcessingFee) || 0) + (Number(this.disburseShareCredit) || 0);
+  }
+
+  onDeductionsChanged() {
+    this.cdr.detectChanges();
   }
 
   submit() {
@@ -105,6 +174,10 @@ export class LoanDisburseModalComponent implements OnChanges, OnDestroy {
     if (this.disburseShareCredit != null && this.disburseShareCredit !== this.computedShareCredit) {
       body.shareCreditOverride = this.disburseShareCredit;
     }
+    // Always sent, never conditionally: an empty list is a real instruction
+    // here ("the approver removed the maker's deductions"), and omitting it
+    // would silently fall back to what the application asked for.
+    body.deductions = collectDeductions(this.deductionsArray);
     // One atomic server call when the loan still needs approving, instead of
     // the old approve-then-disburse pair of requests: if the disbursement
     // half fails, the approval half rolls back with it, so a retry starts

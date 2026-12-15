@@ -1,10 +1,10 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
 
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'MASTER_DATA_PAGE.TITLE' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">{{ 'MASTER_DATA_PAGE.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'MASTER_DATA_PAGE.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['master-data', 'create']">
       <app-button [label]="'MASTER_DATA_PAGE.ADD_BUTTON' | translate" icon="pi-plus" customClass="shrink-0" (onClick)="openDialog()"></app-button>
@@ -144,21 +144,13 @@
 </div>
 
 <!-- Create / Edit Modal -->
-<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg" contentClass="!p-0">
+<app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg" contentClass="!p-0" [showFooter]="true" [headerTitle]="(editing ? 'MASTER_DATA_PAGE.EDIT_TITLE' : 'MASTER_DATA_PAGE.CREATE_TITLE') | translate" headerIcon="pi-file-edit">
   <div *ngIf="showDialog"
        class="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden flex flex-col"
        style="max-height:80vh">
 
     <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-          <i class="pi pi-file-edit text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <div>
-          <h3 class="modal-title">{{ (editing ? 'MASTER_DATA_PAGE.EDIT_TITLE' : 'MASTER_DATA_PAGE.CREATE_TITLE') | translate }}</h3>
-          <p *ngIf="editing" class="text-xs text-slate-400">{{ editing.id }}</p>
-        </div>
-      </div>
+      
       <app-button icon="pi-times" variant="ghost" size="sm" [iconOnly]="true" [label]="'COMMON.ACTIONS.CANCEL' | translate"
                   (onClick)="showDialog = false"></app-button>
     </div>
@@ -168,7 +160,7 @@
       <div class="grid grid-cols-2 gap-4">
         <div class="form-group !mb-0">
           <label>{{ 'MASTER_DATA_PAGE.FIELD_CODE' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="id" placeholder="PAN"
+          <input type="text" formControlName="id" [placeholder]="'MASTER_DATA_PAGE.CODE_PLACEHOLDER' | translate"
                  style="text-transform:uppercase"
                  [class.border-red-400]="isInvalid('id')"
                  [attr.readonly]="!!editing ? true : null" [class.!opacity-50]="!!editing" />
@@ -185,7 +177,7 @@
 
       <div class="form-group !mb-0">
         <label>{{ 'MASTER_DATA_PAGE.FIELD_NAME' | translate }} <span class="text-red-500">*</span></label>
-        <input type="text" formControlName="name" placeholder="Permanent Account Number"
+        <input type="text" formControlName="name" [placeholder]="'MASTER_DATA_PAGE.NAME_PLACEHOLDER' | translate"
                [class.border-red-400]="isInvalid('name')" />
         <p *ngIf="isInvalid('name')" class="text-xs text-red-500 mt-1">{{ errorMsg('name', 'Display Name') }}</p>
       </div>
@@ -205,7 +197,7 @@
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'MASTER_DATA_PAGE.FIELD_COUNTRY' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
-          <input type="text" formControlName="country" placeholder="INDIA" style="text-transform:uppercase" />
+          <input type="text" formControlName="country" [placeholder]="'MASTER_DATA_PAGE.COUNTRY_PLACEHOLDER' | translate" style="text-transform:uppercase" />
         </div>
       </div>
 
@@ -226,13 +218,14 @@
         </label>
       </div>
 
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 bg-white dark:bg-slate-900 -mx-6 px-6 pb-1 mt-2">
-        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="showDialog = false"></app-button>
-        <app-button type="submit" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'COMMON.ACTIONS.SAVE') | translate"
-                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || form.invalid"></app-button>
-      </div>
     </form>
   </div>
+
+  <ng-container modal-footer>
+        <app-button customClass="w-full sm:w-auto" [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" (onClick)="showDialog = false"></app-button>
+        <app-button customClass="w-full sm:w-auto" type="button" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'COMMON.ACTIONS.SAVE') | translate"
+                    icon="pi-check" variant="primary" [loading]="saving()" [disabled]="saving() || form.invalid" (onClick)="save()"></app-button>
+  </ng-container>
 </app-modal-shell>
 
 <!-- Delete Confirmation -->

@@ -8,10 +8,14 @@ import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subject, takeUntil } from 'rxjs';
 import { DialogModule } from 'primeng/dialog';
+import { TranslateModule } from '@ngx-translate/core';
 import { TrendAreaChartComponent } from '../trend-area-chart/trend-area-chart.component';
-import { TxnFlowChartComponent } from '../txn-flow-chart/txn-flow-chart.component';
+import { TxnFlowChartComponent, TxnFlowPoint } from '../txn-flow-chart/txn-flow-chart.component';
+import { loanFlowPoints } from '../../../utils/dashboard-chart.util';
+import { NavZoneDirective } from '../../../directives/nav-zone.directive';
 import { DonutChartComponent, DonutSlice } from '../donut-chart/donut-chart.component';
 import { formatCurrencyExact } from '../../../utils/format.util';
+import { AuthService } from '../../../../features/auth/auth.service';
 
 export type ExpandableChartKind = 'customerGrowth' | 'loanDisbursed' | 'txnVolume' | 'loanPipeline' | 'ticketBreakdown';
 
@@ -57,7 +61,7 @@ function toSlices(breakdown: Record<string, number> | undefined, cfg: Record<str
 @Component({
   selector: 'app-chart-expand-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, DialogModule, TrendAreaChartComponent, TxnFlowChartComponent, DonutChartComponent],
+  imports: [CommonModule, FormsModule, DatePipe, DialogModule, TranslateModule, TrendAreaChartComponent, TxnFlowChartComponent, DonutChartComponent, NavZoneDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './chart-expand-modal.component.html',
 })
@@ -82,6 +86,7 @@ export class ChartExpandModalComponent implements OnChanges, OnDestroy {
 
   private http = inject(HttpClient);
   private router = inject(Router);
+  private auth = inject(AuthService);
   private destroy$ = new Subject<void>();
   /** Cancels the in-flight /dashboard/charts fetch — fires on close, unlike
    * destroy$ which only fires once, when the whole modal component (a
@@ -160,24 +165,41 @@ export class ChartExpandModalComponent implements OnChanges, OnDestroy {
       });
   }
 
-  loanDisbursedData(): { label: string; count: number; amount: number; barPct: number }[] {
-    const raw: { label: string; count: number; amount: number }[] = this.data()?.loanDisbursed || [];
-    if (!raw.length) return [];
-    const maxAmt = Math.max(...raw.map(r => r.amount), 1);
-    return raw.map(r => ({ ...r, barPct: Math.round((r.amount / maxAmt) * 100) }));
-  }
+  loanPoints(): TxnFlowPoint[] { return loanFlowPoints(this.data()?.loanDisbursed); }
 
   loanSlices(): DonutSlice[] { return toSlices(this.data()?.loanPipeline, LOAN_STATUS_CFG); }
   ticketSlices(): DonutSlice[] { return toSlices(this.data()?.ticketBreakdown, TICKET_STATUS_CFG); }
 
+  /** The modal's own period plus the page's scope, for a figure page. */
+  private figureQuery(extra: Record<string, string>): Record<string, string> {
+    const q: Record<string, string> = this.activeFrom && this.activeTo
+      ? { from: this.activeFrom, to: this.activeTo } : { period: this.period() };
+    new URLSearchParams(this.scopeParams.replace(/^&/, '')).forEach((v, k) => { if (v) q[k] = v; });
+    return { ...q, ...extra };
+  }
+
+  private get canOpenFigures(): boolean {
+    return this.branchScoped || !!this.auth.getUserProfile()?.bankId || /bankId=/.test(this.scopeParams);
+  }
+
   onLoanSliceClick(slice: DonutSlice) {
-    if (this.branchScoped) { this.router.navigate(['/my-tasks']); return; }
+    // Close first, so the "open this page?" question is not hidden behind this dialog.
+    this.onVisibleChange(false);
     if (!slice.key) return;
+    if (this.canOpenFigures) {
+      this.router.navigate(['/figures', 'LOAN_PIPELINE'], { queryParams: this.figureQuery({ status: slice.key }) });
+      return;
+    }
     this.router.navigate(['/loans'], { queryParams: { status: slice.key } });
   }
 
   onTicketSliceClick(slice: DonutSlice) {
     if (!slice.key) return;
+    this.onVisibleChange(false);
+    if (this.canOpenFigures) {
+      this.router.navigate(['/figures', 'TICKETS'], { queryParams: this.figureQuery({ status: slice.key }) });
+      return;
+    }
     this.router.navigate(['/tickets'], { queryParams: { status: slice.key } });
   }
 }

@@ -1,0 +1,189 @@
+/* ═══════════════════════════════════════════════════════════════════
+   LOGIN — one canvas, not two panels.
+
+   The old split (a coloured half butted against a white half) is the
+   admin-template signature: a hard vertical seam down the middle of the
+   viewport, with the form marooned on a blank field. This replaces it
+   with a single dark canvas that everything floats ON — the brand, the
+   spotlight and the form card alike — so there is no seam to read.
+
+   Deliberately single-theme. A login screen is one moment, not a
+   workspace, and committing to one dramatic look is the right call
+   where committing the whole app would not be. Every colour is
+   therefore painted explicitly rather than left to a dark: variant.
+   ═══════════════════════════════════════════════════════════════════ */
+
+:host {
+  --canvas:     #0a1229;
+  --canvas-2:   #101c3d;
+  --accent:     #2952ff;
+  --glass:      rgba(255, 255, 255, .07);
+  --glass-line: rgba(255, 255, 255, .12);
+  --text-dim:   #8b96b3;
+  display: block;
+}
+
+.login-canvas {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;   /* the viewport actually on screen, URL bar included */
+  background: radial-gradient(ellipse 120% 80% at 50% 0%, #16224a 0%, var(--canvas) 62%);
+
+  /* Horizontal only. The washes are what needed clipping, and they are
+     clipped by their own wrapper below — clipping the page as well made
+     an overflowing card unreachable on a short viewport. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* The decoration layer clips itself, so the washes cannot widen the page. */
+.aurora-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Centres the card, but yields to the top edge rather than pushing it out
+   of reach once the card is taller than the viewport. */
+.login-center {
+  position: relative;
+  z-index: 10;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+}
+
+/* ── Ambient drift ───────────────────────────────────────────────────
+   Three slow radial washes moving on different periods, so the field
+   never repeats visibly. Very slow on purpose: this screen is opened
+   every working morning by the same people, and anything lively enough
+   to notice twice becomes something to resent by the hundredth time. */
+.aurora {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  will-change: transform;
+}
+
+.aurora-1 {
+  width: 52rem; height: 52rem;
+  top: -18rem; left: -14rem;
+  background: radial-gradient(circle, rgba(41, 82, 255, .85), transparent 66%);
+  animation: drift-1 34s ease-in-out infinite;
+}
+
+.aurora-2 {
+  width: 44rem; height: 44rem;
+  bottom: -16rem; right: -10rem;
+  background: radial-gradient(circle, rgba(30, 66, 214, .75), transparent 68%);
+  animation: drift-2 44s ease-in-out infinite;
+}
+
+.aurora-3 {
+  width: 34rem; height: 34rem;
+  top: 8%; right: 6%;
+  background: radial-gradient(circle, rgba(74, 109, 255, .5), transparent 70%);
+  animation: drift-3 52s ease-in-out infinite;
+}
+
+@keyframes drift-1 {
+  0%, 100% { transform: translate3d(0, 0, 0)            scale(1);    }
+  50%      { transform: translate3d(6rem, 4rem, 0)      scale(1.12); }
+}
+@keyframes drift-2 {
+  0%, 100% { transform: translate3d(0, 0, 0)            scale(1.08); }
+  50%      { transform: translate3d(-5rem, -3rem, 0)    scale(1);    }
+}
+@keyframes drift-3 {
+  0%, 100% { transform: translate3d(0, 0, 0)            scale(1);    }
+  50%      { transform: translate3d(-4rem, 3rem, 0)     scale(1.18); }
+}
+
+/* A faint ruled field, so the canvas has some structure behind the blur
+   rather than reading as an empty gradient. */
+.canvas-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: radial-gradient(ellipse 85% 65% at 50% 40%, #000 35%, transparent 100%);
+}
+
+/* ── Glass ───────────────────────────────────────────────────────────
+   The form sits in a frosted panel rather than on the page, which is
+   what lets it read as an object on the canvas instead of a hole in it.
+   The inner highlight along the top edge is what sells the material —
+   without it a translucent panel just looks like reduced opacity. */
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  box-shadow:
+    0 24px 64px -16px rgba(0, 0, 0, .55),
+    inset 0 1px 0 0 rgba(255, 255, 255, .14);
+}
+
+/* ── Inputs ──────────────────────────────────────────────────────────
+   The app's global .input-icon-wrap styling is built for a white page,
+   so on this canvas it has to be restated. Scoped to :host, so nothing
+   outside this screen is affected. */
+:host ::ng-deep {
+  .form-group label {
+    color: #c8d0e4 !important;
+    font-weight: 600;
+  }
+
+  .input-icon-wrap input,
+  .input-icon-wrap input.p-inputtext {
+    background: rgba(255, 255, 255, .06) !important;
+    border: 1px solid rgba(255, 255, 255, .14) !important;
+    color: #fff !important;
+    border-radius: 0.875rem !important;
+    transition: border-color .2s, background .2s, box-shadow .2s;
+
+    &::placeholder { color: #6b7794 !important; }
+
+    &:hover { border-color: rgba(255, 255, 255, .24) !important; }
+
+    &:focus {
+      background: rgba(255, 255, 255, .09) !important;
+      border-color: var(--accent) !important;
+      box-shadow: 0 0 0 3px rgba(41, 82, 255, .28) !important;
+    }
+
+    /* Chrome paints its own near-white fill over autofilled inputs,
+       which on a dark card is a white block with white text in it.
+       A long inset shadow is the only way to repaint it. */
+    &:-webkit-autofill,
+    &:-webkit-autofill:hover,
+    &:-webkit-autofill:focus {
+      -webkit-text-fill-color: #fff !important;
+      -webkit-box-shadow: 0 0 0 1000px #18224a inset !important;
+      caret-color: #fff;
+    }
+  }
+
+  .input-icon-wrap i { color: #6b7794 !important; }
+}
+
+/* ── Short viewports ─────────────────────────────────────────────────
+   Below ~700px of height the card cannot fit whole, so the parts that are
+   courtesy rather than function give way first: the role chips, then some
+   of the card's own breathing room. The form itself never changes. */
+@media (max-height: 700px) {
+  :host ::ng-deep .login-roles { display: none; }
+
+  .glass { padding: 1.25rem !important; }
+}
+
+/* Someone who has asked the OS for less motion gets a still canvas —
+   the washes stay exactly where they are rather than merely slowing. */
+@media (prefers-reduced-motion: reduce) {
+  .aurora-1, .aurora-2, .aurora-3 { animation: none; }
+}

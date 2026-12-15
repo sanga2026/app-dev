@@ -7,7 +7,7 @@
     <!-- Header -->
     <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-red-50 dark:bg-red-900/10">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white">
+        <div class="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center text-white">
           <i class="pi pi-lock-open"></i>
         </div>
         <div>
@@ -45,6 +45,15 @@
       </div>
 
       <ng-container *ngIf="!loading && preview && step === 0">
+        <!-- Working on a past date: the day's figures, and the rule that a
+             loan only closes at what is owed as of today. -->
+        <div *ngIf="backdated" data-testid="settle-backdated-note"
+             class="rounded-2xl border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-900/20 p-3.5 mb-3 text-xs text-amber-900 dark:text-amber-200 leading-snug">
+          <p class="font-bold flex items-center gap-1.5"><i class="pi pi-history"></i>
+            {{ 'LOAN_SETTLE_MODAL.BACKDATED.TITLE' | translate:{ date: (preview.workingDate | date:'mediumDate'), owed: formatCurrencyRounded(preview.closeToday.owedOnDate) } }}</p>
+          <p class="mt-1">{{ 'LOAN_SETTLE_MODAL.BACKDATED.CLOSE' | translate:{ amount: formatCurrencyRounded(preview.closeToday.rounded), since: formatCurrencyRounded(preview.closeToday.interestSince) } }}</p>
+          <p class="mt-1">{{ 'LOAN_SETTLE_MODAL.BACKDATED.PART' | translate:{ limit: formatCurrencyRounded(partLimit), date: (preview.workingDate | date:'mediumDate') } }}</p>
+        </div>
 
         <!-- FULL ("Repayment") — a free-editable amount up to the full
              payoff figure. Paying the full amount closes the account
@@ -62,15 +71,16 @@
                 <p class="text-[11px] text-slate-400">{{ (preview.foreclosureChargePercent ? 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_DESC_WITH_FORECLOSURE' : 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_DESC') | translate }}</p>
               </div>
             </div>
-            <p class="stat-value text-red-600 shrink-0">{{ formatCurrencyRounded(preview.totalPayableToClose) }}</p>
+            <p class="stat-value text-red-600 shrink-0">{{ formatCurrencyRounded(closeTarget) }}</p>
           </div>
           <div *ngIf="mode === 'FULL'" class="mt-3 pt-3 border-t border-red-200 dark:border-red-800/40 space-y-3" (click)="$event.stopPropagation()">
             <div>
-              <label class="text-[11px] font-bold text-red-700 dark:text-red-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_AMOUNT_LABEL' | translate: { amount: formatCurrencyRounded(preview.totalPayableToClose) } }}</label>
+              <label class="text-[11px] font-bold text-red-700 dark:text-red-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_AMOUNT_LABEL' | translate: { amount: formatCurrencyRounded(closeTarget) } }}</label>
               <input type="number" [(ngModel)]="repaymentAmount" [ngModelOptions]="{standalone:true}"
                      [min]="0.01" (click)="$event.stopPropagation()"
                      class="mt-1 w-full" [class.border-red-400]="repaymentAmountInvalid" />
               <p *ngIf="repaymentAmountInvalid" class="text-[11px] text-red-500 mt-1">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_AMOUNT_INVALID' | translate }}</p>
+              <p *ngIf="repaymentInGap" class="text-[11px] text-red-500 mt-1" data-testid="settle-gap-error">{{ 'LOAN_SETTLE_MODAL.BACKDATED.GAP' | translate:{ limit: formatCurrencyRounded(partLimit), amount: formatCurrencyRounded(closeTarget) } }}</p>
             </div>
             <div>
               <label class="text-[11px] font-bold text-red-700 dark:text-red-400 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_NOTE_LABEL' | translate }}</label>
@@ -146,6 +156,7 @@
               <input type="number" [(ngModel)]="principalAmount" [ngModelOptions]="{standalone:true}"
                      [min]="0.01" (click)="$event.stopPropagation()"
                      class="mt-1 w-full" [class.border-red-400]="principalAmountInvalid" />
+              <p *ngIf="principalClearsOnPastDate" class="text-[11px] text-red-500 mt-1">{{ 'LOAN_SETTLE_MODAL.BACKDATED.PRINCIPAL' | translate:{ amount: formatCurrencyRounded(closeTarget) } }}</p>
             </div>
             <div *ngIf="principalDeviates" class="rounded-xl bg-white dark:bg-slate-900/60 border border-blue-200 dark:border-blue-800/40 p-2.5">
               <label class="text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-widest flex items-center gap-1">

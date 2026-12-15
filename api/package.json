@@ -22,9 +22,12 @@
     "migration:revert": "npm run typeorm -- migration:revert -d src/config/data-source.ts",
     "migration:generate": "npm run typeorm -- migration:generate -d ./src/config/data-source.ts",
     "migration:run": "npm run typeorm -- migration:run -d ./src/config/data-source.ts",
-    "seed": "ts-node -r tsconfig-paths/register src/database/seeds/run-seeds.ts"
+    "seed": "ts-node -r tsconfig-paths/register src/database/seeds/run-seeds.ts",
+    "migration:run:prod": "typeorm migration:run -d dist/config/data-source.js",
+    "seed:prod": "node dist/database/seeds/run-seeds.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1190.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.3",
     "@nestjs/core": "^11.0.1",

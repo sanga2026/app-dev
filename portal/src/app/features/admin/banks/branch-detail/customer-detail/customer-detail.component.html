@@ -70,7 +70,7 @@
 
       <!-- Left: avatar + name + CIF -->
       <div class="flex items-center gap-4">
-        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600
+        <div class="w-14 h-14 rounded-2xl bg-primary-600
                     text-white text-xl font-bold flex items-center justify-center
                     shadow-md shadow-indigo-400/25 shrink-0 uppercase">
           {{ customer.firstName?.charAt(0) }}{{ customer.lastName?.charAt(0) }}
@@ -79,8 +79,9 @@
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
                 [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">
-              {{ customer.title ? customer.title + ' ' : '' }}{{ customer.firstName }}
-              {{ customer.middleName ? customer.middleName + ' ' : '' }}{{ customer.lastName }}
+              <!-- Shown in the language this user works in, falling back to the
+                   Latin name — see LocalizedNamePipe. -->
+              {{ titleLabel(customer.title) }}{{ customer | localizedName }}
             </h1>
             <span class="badge" [class]="getCategoryBadge(customer.customerCategory)">
               {{ categoryLabel(customer.customerCategory) }}
@@ -105,8 +106,8 @@
             </span>
             <span *ngIf="customer.governmentId" class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <i class="pi pi-id-card text-[10px]"></i>
-              {{ docTypeLabel(customer.governmentIdType) }}: <span class="font-mono font-bold text-slate-800 dark:text-slate-200 ml-1">{{ customer.governmentId }}</span>
-              <app-copy-button [value]="customer.governmentId" [label]="docTypeLabel(customer.governmentIdType)"></app-copy-button>
+              {{ (docTypeLabel(customer.governmentIdType) | localizedText) }}: <span class="font-mono font-bold text-slate-800 dark:text-slate-200 ml-1">{{ customer.governmentId }}</span>
+              <app-copy-button [value]="customer.governmentId" [label]="(docTypeLabel(customer.governmentIdType) | localizedText)"></app-copy-button>
             </span>
           </div>
           <p *ngIf="customer.kycStatus === 'REJECTED' && customer.kycRejectionReason"
@@ -125,15 +126,11 @@
   </div>
 
   <!-- Tab navigation -->
-  <div class="border-b border-slate-200 dark:border-slate-800 animate-fade-in-up">
-    <nav class="flex items-center overflow-x-auto gap-1 px-1">
+  <div class="animate-fade-in-up">
+    <nav class="tab-strip">
       <button *ngFor="let tab of customerTabs" (click)="setTab(tab.id)" type="button"
-              class="relative whitespace-nowrap font-semibold transition-all duration-200
-                     flex items-center gap-2 border-b-[2px] -mb-[1px] outline-none py-3 px-4 text-sm"
-              [class.text-primary-600]="activeTab === tab.id"
-              [class.dark:text-primary-400]="activeTab === tab.id"
-              [class.border-primary-600]="activeTab === tab.id"
-              [class.text-slate-500]="activeTab !== tab.id"
+              class="tab group"
+              [class.tab-active]="activeTab === tab.id"
               [class.border-transparent]="activeTab !== tab.id">
         <i class="pi {{ tab.icon }} text-sm"></i>
         {{ tab.label | translate }}
@@ -184,28 +181,28 @@
         <div>
           <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
             <i class="pi pi-user text-primary-500 text-sm"></i>
-            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Personal Details</span>
+            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">{{ 'CUSTOMER_DETAIL.PROFILE.PERSONAL' | translate }}</span>
           </div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
-              <p class="field-label">Title</p>
-              <p class="detail-value">{{ customer.title || '—' }}</p>
+              <p class="field-label">{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.TITLE_LABEL' | translate }}</p>
+              <p class="detail-value">{{ titleLabel(customer.title) || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'COMMON.FORM.FIRST_NAME' | translate }}</p>
-              <p class="detail-value">{{ customer.firstName }}</p>
+              <p class="detail-value">{{ (customer | localizedName:'firstName') }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'COMMON.FORM.MIDDLE_NAME' | translate }}</p>
-              <p class="detail-value">{{ customer.middleName || '—' }}</p>
+              <p class="detail-value">{{ (customer | localizedName:'middleName') || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'COMMON.FORM.LAST_NAME' | translate }}</p>
-              <p class="detail-value">{{ customer.lastName }}</p>
+              <p class="detail-value">{{ (customer | localizedName:'lastName') }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.GUARDIAN_LABEL' | translate }}</p>
-              <p class="detail-value">{{ customer.guardianName || '—' }}</p>
+              <p class="detail-value">{{ (customer | localizedName:'guardianName') || '—' }}</p>
             </div>
             <div>
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.DOB' | translate }}</p>
@@ -226,7 +223,7 @@
         <div>
           <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
             <i class="pi pi-map-marker text-primary-500 text-sm"></i>
-            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Contact & Address</span>
+            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">{{ 'CUSTOMER_DETAIL.PROFILE.CONTACT' | translate }}</span>
           </div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
@@ -244,12 +241,12 @@
             <div class="md:col-span-4">
               <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.ADDRESS' | translate }}</p>
               <p class="detail-value leading-relaxed">
-                {{ customer.addressLine1 }}
-                <span *ngIf="customer.addressLine2">, {{ customer.addressLine2 }}</span>
-                <span *ngIf="customer.village">, {{ customer.village }}</span>
-                <span *ngIf="customer.city">, {{ customer.city }}</span>
-                <span *ngIf="customer.state">, {{ customer.state }}</span>
-                <span *ngIf="customer.country"> — {{ customer.country }}</span>
+                {{ (customer | localizedName:'addressLine1') }}
+                <span *ngIf="customer.addressLine2">, {{ (customer | localizedName:'addressLine2') }}</span>
+                <span *ngIf="customer.village">, {{ customer.village | localizedText }}</span>
+                <span *ngIf="customer.city">, {{ customer.city | localizedText }}</span>
+                <span *ngIf="customer.state">, {{ customer.state | localizedText }}</span>
+                <span *ngIf="customer.country"> — {{ customer.country | localizedText }}</span>
                 <span *ngIf="customer.pinCode"> — {{ customer.pinCode }}</span>
               </p>
             </div>
@@ -260,15 +257,15 @@
         <div>
           <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
             <i class="pi pi-id-card text-primary-500 text-sm"></i>
-            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Identity & KYC</span>
+            <span class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">{{ 'CUSTOMER_DETAIL.PROFILE.KYC' | translate }}</span>
           </div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-5">
             <div>
-              <p class="field-label">Document Type</p>
-              <p class="detail-value">{{ docTypeLabel(customer.governmentIdType) || '—' }}</p>
+              <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.DOC_TYPE' | translate }}</p>
+              <p class="detail-value">{{ (docTypeLabel(customer.governmentIdType) | localizedText) || '—' }}</p>
             </div>
             <div>
-              <p class="field-label">Document Number</p>
+              <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.DOC_NUMBER' | translate }}</p>
               <p class="detail-value font-mono uppercase">{{ customer.governmentId || '—' }}</p>
             </div>
             <div>
@@ -280,7 +277,7 @@
               <p class="detail-value font-mono">{{ customer.eKycNumber || '—' }}</p>
             </div>
             <div *ngIf="customer.gstin">
-              <p class="field-label">GSTIN</p>
+              <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.GSTIN' | translate }}</p>
               <p class="detail-value font-mono uppercase">{{ customer.gstin }}</p>
             </div>
             <div>
@@ -300,7 +297,7 @@
               </span>
             </div>
             <div *ngIf="customer.kycVerifiedAt">
-              <p class="field-label">Verified At</p>
+              <p class="field-label">{{ 'CUSTOMER_DETAIL.PROFILE.VERIFIED_AT' | translate }}</p>
               <p class="detail-value">{{ customer.kycVerifiedAt | date:'mediumDate' }}</p>
             </div>
             <div *ngIf="customer.kycVerifiedAt" class="md:col-span-2">
@@ -360,9 +357,9 @@
               {{ 'CUSTOMER_DETAIL.DOCUMENTS.EMPTY' | translate }}
             </div>
             <div *ngIf="customer.documents?.length" class="flex flex-wrap gap-2 mb-3">
-              <a *ngFor="let doc of customer.documents" [href]="resolveAttachmentUrl(doc.url)" target="_blank" rel="noopener"
+              <a *ngFor="let doc of customer.documents" [appDocOpen]="doc"
                  class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
-                <img *ngIf="doc.mimeType.startsWith('image/')" [src]="resolveAttachmentUrl(doc.url)" class="w-6 h-6 rounded object-cover" />
+                <img *ngIf="doc.mimeType.startsWith('image/')" [appDocSrc]="doc" class="w-6 h-6 rounded object-cover" />
                 <i *ngIf="!doc.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400"></i>
                 <span class="text-slate-700 dark:text-slate-300">{{ doc.filename }}</span>
               </a>
@@ -388,15 +385,15 @@
           <div>
             <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
               <i class="pi pi-user text-primary-500 text-sm"></i>
-              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">Personal Details</span>
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'CUSTOMER_DETAIL.PROFILE.PERSONAL' | translate }}</span>
             </div>
 
             <div class="grid grid-cols-12 gap-3 mb-3">
               <div class="form-group col-span-2">
-                <label>Title <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.TITLE_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="title" [options]="titles" [class.border-red-400]="isInvalid('title')"></app-search-select>
                 <p *ngIf="isInvalid('title')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('title', 'Title') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('title') }}
                 </p>
               </div>
               <div class="form-group col-span-3">
@@ -404,62 +401,66 @@
                 <input type="text" formControlName="firstName" maxlength="100"
                        [class.border-red-400]="isInvalid('firstName')" />
                 <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', 'First Name') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName') }}
                 </p>
+                <app-translit-preview [text]="editForm.get('firstName')?.value"></app-translit-preview>
               </div>
               <div class="form-group col-span-3">
                 <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <input type="text" formControlName="middleName" maxlength="100" />
+                <app-translit-preview [text]="editForm.get('middleName')?.value"></app-translit-preview>
               </div>
               <div class="form-group col-span-4">
                 <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
                 <input type="text" formControlName="lastName" maxlength="100"
                        [class.border-red-400]="isInvalid('lastName')" />
                 <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', 'Last Name') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName') }}
                 </p>
+                <app-translit-preview [text]="editForm.get('lastName')?.value"></app-translit-preview>
               </div>
             </div>
 
             <div class="grid grid-cols-2 gap-4 mb-3">
               <div class="form-group">
-                <label>Guardian / Spouse <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+                <label>{{ 'CUSTOMER_DETAIL.PROFILE.GUARDIAN_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <input type="text" formControlName="guardianName" maxlength="150" />
+                <app-translit-preview [text]="editForm.get('guardianName')?.value"></app-translit-preview>
               </div>
               <div class="form-group">
                 <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.DOB_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <input type="date" formControlName="dateOfBirth" [max]="maxDob"
                        [class.border-red-400]="isInvalid('dateOfBirth')" />
                 <p *ngIf="isInvalid('dateOfBirth')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('dateOfBirth', 'Date of Birth') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('dateOfBirth') }}
                 </p>
               </div>
             </div>
 
             <div class="grid grid-cols-4 gap-3">
               <div class="form-group">
-                <label>Gender <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_DETAIL.PROFILE.GENDER' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="gender" [options]="genders" [class.border-red-400]="isInvalid('gender')"></app-search-select>
                 <p *ngIf="isInvalid('gender')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('gender', 'Gender') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('gender') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Marital Status <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_DETAIL.PROFILE.MARITAL' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="maritalStatus" [options]="maritalStatuses" [class.border-red-400]="isInvalid('maritalStatus')"></app-search-select>
                 <p *ngIf="isInvalid('maritalStatus')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('maritalStatus', 'Marital Status') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('maritalStatus') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Marriage Date <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+                <label>{{ 'CUSTOMER_DETAIL.PROFILE.MARRIAGE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <input type="date" formControlName="marriageDate" />
               </div>
               <div class="form-group">
-                <label>Category <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.CATEGORY_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="customerCategory" [options]="categories" [class.border-red-400]="isInvalid('customerCategory')"></app-search-select>
                 <p *ngIf="isInvalid('customerCategory')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('customerCategory', 'Category') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('customerCategory') }}
                 </p>
               </div>
             </div>
@@ -469,41 +470,41 @@
           <div>
             <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
               <i class="pi pi-map-marker text-primary-500 text-sm"></i>
-              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">Contact & Address</span>
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'CUSTOMER_DETAIL.PROFILE.CONTACT' | translate }}</span>
             </div>
 
             <div class="grid grid-cols-3 gap-3 mb-3">
               <div class="form-group">
-                <label>Phone <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_DETAIL.PROFILE.MOBILE' | translate }} <span class="text-red-500">*</span></label>
                 <div class="flex gap-2">
                   <app-search-select formControlName="phoneCode" [options]="countryCodes" class="w-32 flex-shrink-0"></app-search-select>
                   <input type="tel" inputmode="numeric" appDigitsOnly formControlName="phoneNumber" maxlength="10"
                          [class.border-red-400]="isInvalid('phoneNumber')" />
                 </div>
                 <p *ngIf="isInvalid('phoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phoneNumber', 'Phone Number') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phoneNumber') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Alt Phone <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+                <label>{{ 'CUSTOMER_DETAIL.PROFILE.ALT_PHONE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <input type="tel" formControlName="alternatePhoneNumber" maxlength="20" />
               </div>
               <div class="form-group">
-                <label>Email <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+                <label>{{ 'CUSTOMER_DETAIL.PROFILE.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <div class="input-icon-wrap">
                   <i class="pi pi-envelope"></i>
                   <input type="email" formControlName="email" maxlength="150"
                          [class.border-red-400]="isInvalid('email')" />
                 </div>
                 <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email', 'Email') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email') }}
                 </p>
               </div>
             </div>
 
             <div class="grid grid-cols-2 gap-4 mb-3">
               <div class="form-group">
-                <label>Address Line 1 <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_1' | translate }} <span class="text-red-500">*</span></label>
                 <div class="input-icon-wrap">
                   <i class="pi pi-map-marker"></i>
                   <input type="text" formControlName="addressLine1" maxlength="255"
@@ -512,58 +513,60 @@
                 <p *ngIf="isInvalid('addressLine1')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                   <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('addressLine1', 'Address Line 1') }}
                 </p>
+                <app-translit-preview [text]="editForm.get('addressLine1')?.value"></app-translit-preview>
               </div>
               <div class="form-group">
-                <label>Address Line 2 <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.ADDRESS_2_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <input type="text" formControlName="addressLine2" maxlength="255" />
+                <app-translit-preview [text]="editForm.get('addressLine2')?.value"></app-translit-preview>
               </div>
             </div>
 
             <!-- Country → State → Town → Village cascade -->
             <div class="grid grid-cols-2 gap-3 mb-3">
               <div class="form-group">
-                <label>Country <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.COUNTRY_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
                         [class.border-red-400]="isInvalid('countryCode')"></app-search-select>
                 <p *ngIf="isInvalid('countryCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'Country') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>State <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.STATE_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
                         [class.border-red-400]="isInvalid('stateId')"></app-search-select>
                 <p *ngIf="isInvalid('stateId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'State') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Town / City <span class="text-red-500">*</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.TOWN_LABEL' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="townId" [options]="townOptions" [loading]="isLoadingTowns"
                         [class.border-red-400]="isInvalid('townId')"></app-search-select>
                 <p *ngIf="isInvalid('townId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('townId', 'Town / City') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('townId') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>Village / Locality <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+                <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.VILLAGE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
                 <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
                         [class.border-red-400]="isInvalid('villageId')"></app-search-select>
                 <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('villageId', 'Village / Locality') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('villageId') }}
                 </p>
               </div>
             </div>
 
             <div class="form-group">
-              <label>PIN / Postal Code <span class="text-red-500">*</span></label>
+              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.PIN_CODE_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-hashtag"></i>
                 <input type="text" inputmode="numeric" appDigitsOnly formControlName="pinCode" maxlength="6"
                        [class.border-red-400]="isInvalid('pinCode')" />
               </div>
               <p *ngIf="isInvalid('pinCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('pinCode', 'PIN / Postal Code') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('pinCode') }}
               </p>
             </div>
           </div>
@@ -634,71 +637,53 @@
 </div>
 
 <!-- Delete Confirmation -->
-<app-modal-shell [visible]="showDeleteModal" (visibleChange)="showDeleteModal = $event" [dismissible]="!isDeleting" size="sm">
+<app-modal-shell [visible]="showDeleteModal" (visibleChange)="showDeleteModal = $event" [dismissible]="!isDeleting" size="sm" [showFooter]="true" [headerTitle]="'CUSTOMER_DETAIL.DELETE_MODAL.TITLE' | translate" headerIcon="pi-exclamation-triangle">
+    <p class="text-sm text-ink-600 dark:text-slate-400 leading-relaxed">{{ 'CUSTOMER_DETAIL.DELETE_MODAL.BODY' | translate }} <span class='font-bold text-slate-900 dark:text-white'> {{ customer?.firstName }} {{ customer?.lastName }} </span> {{ 'CUSTOMER_DETAIL.DELETE_MODAL.CIF_SUFFIX' | translate: { cif: customer?.customerNumber } }}</p>
   <ng-container *ngIf="showDeleteModal">
     <div class="text-center">
-      <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
-        <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
-      </div>
-      <h3 class="section-title mb-2">{{ 'CUSTOMER_DETAIL.DELETE_MODAL.TITLE' | translate }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-        {{ 'CUSTOMER_DETAIL.DELETE_MODAL.BODY' | translate }}
-        <span class="font-bold text-slate-900 dark:text-white">
-          {{ customer?.firstName }} {{ customer?.lastName }}
-        </span>
-        {{ 'CUSTOMER_DETAIL.DELETE_MODAL.CIF_SUFFIX' | translate: { cif: customer?.customerNumber } }}
-      </p>
-      <div class="flex gap-3 pt-2">
-        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showDeleteModal = false"></app-button>
-        <app-button [label]="'CUSTOMER_DETAIL.DELETE_MODAL.CONFIRM_BTN' | translate" variant="danger" [fullWidth]="true" [loading]="isDeleting" [disabled]="isDeleting" (onClick)="executeDelete()"></app-button>
-      </div>
+      
+      
+      
     </div>
   </ng-container>
+
+  <div modal-footer *ngIf="showDeleteModal" class="flex gap-3 pt-2">
+        <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showDeleteModal = false"></app-button>
+        <app-button [label]="'CUSTOMER_DETAIL.DELETE_MODAL.CONFIRM_BTN' | translate" variant="danger" customClass="w-full sm:w-auto" [loading]="isDeleting" [disabled]="isDeleting" (onClick)="executeDelete()"></app-button>
+      </div>
 </app-modal-shell>
 
 <!-- Status Toggle Confirmation -->
-<app-modal-shell [visible]="showStatusConfirm" (visibleChange)="showStatusConfirm = $event" [dismissible]="!isUpdatingStatus" size="sm">
+<app-modal-shell [visible]="showStatusConfirm" (visibleChange)="showStatusConfirm = $event" [dismissible]="!isUpdatingStatus" size="sm" [showFooter]="true" [headerTitle]="(customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('CUSTOMER_DETAIL.HEADER.CUSTOMER_ENTITY' | translate) }" headerIcon="pi-exclamation-triangle">
   <ng-container *ngIf="showStatusConfirm">
     <div class="text-center">
-      <div class="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-4">
-        <i class="pi pi-exclamation-triangle text-3xl text-amber-500"></i>
-      </div>
-      <h3 class="section-title mb-2">
-        {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_TITLE' : 'COMMON.CONFIRM.ACTIVATE_TITLE') | translate: { entity: ('CUSTOMER_DETAIL.HEADER.CUSTOMER_ENTITY' | translate) } }}
-      </h3>
+      
+      
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
         {{ (customer?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }}
         <span class="font-bold text-slate-900 dark:text-white">{{ customer?.firstName }} {{ customer?.lastName }}</span>?
       </p>
-      <div class="flex gap-3 pt-2">
-        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showStatusConfirm = false"></app-button>
+      
+    </div>
+  </ng-container>
+
+  <div modal-footer *ngIf="showStatusConfirm" class="flex gap-3 pt-2">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showStatusConfirm = false"></app-button>
         <!-- Destructive half red, restorative half blue — the same dialog
              serves both directions, and a blue "Yes, Deactivate" reads as safe. -->
         <app-button [label]="(customer?.isActive ? 'COMMON.CONFIRM.YES_DEACTIVATE' : 'COMMON.CONFIRM.YES_ACTIVATE') | translate"
-                    [variant]="customer?.isActive ? 'danger' : 'primary'" [fullWidth]="true"
+                    [variant]="customer?.isActive ? 'danger' : 'primary'" customClass="w-full sm:w-auto"
                     [loading]="isUpdatingStatus" [disabled]="isUpdatingStatus" (onClick)="confirmToggleCustomerStatus()"></app-button>
       </div>
-    </div>
-  </ng-container>
 </app-modal-shell>
 
 
 <!-- Resubmit-for-KYC confirmation. Wider than the plain confirm modals because
      it carries three things, not one question: what was rejected, an optional
      note for the approver, and the confirmation itself. -->
-<app-modal-shell [visible]="showResubmitModal" (visibleChange)="showResubmitModal = $event" [dismissible]="!isResubmitting" size="lg">
+<app-modal-shell [visible]="showResubmitModal" (visibleChange)="showResubmitModal = $event" [dismissible]="!isResubmitting" size="lg" [showFooter]="true" [headerTitle]="'CUSTOMER_DETAIL.RESUBMIT_KYC.MODAL_TITLE' | translate" headerIcon="pi-replay" [headerSubtitle]="'CUSTOMER_DETAIL.RESUBMIT_KYC.MODAL_SUBTITLE' | translate: { name: customer?.firstName + ' ' + customer?.lastName }">
   <ng-container *ngIf="showResubmitModal">
-    <div class="flex items-center gap-3 mb-4">
-      <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
-        <i class="pi pi-replay text-emerald-600 dark:text-emerald-400"></i>
-      </div>
-      <div>
-        <h3 class="modal-title">{{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.MODAL_TITLE' | translate }}</h3>
-        <p class="text-sm text-slate-500 dark:text-slate-400">
-          {{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.MODAL_SUBTITLE' | translate: { name: customer?.firstName + ' ' + customer?.lastName } }}
-        </p>
-      </div>
-    </div>
+    
 
     <!-- The reason is shown right here so nobody resubmits without seeing what
          the approver actually objected to — it disappears from the record the
@@ -731,11 +716,13 @@
       <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'CUSTOMER_DETAIL.RESUBMIT_KYC.EFFECT_NOTE' | translate }}</p>
     </div>
 
-    <div class="flex gap-3">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true"
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showResubmitModal" class="flex gap-3">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto"
                   [disabled]="isResubmitting" (onClick)="showResubmitModal = false"></app-button>
-      <app-button [label]="'CUSTOMER_DETAIL.RESUBMIT_KYC.CONFIRM_BTN' | translate" icon="pi-replay" variant="primary" [fullWidth]="true"
+      <app-button [label]="'CUSTOMER_DETAIL.RESUBMIT_KYC.CONFIRM_BTN' | translate" icon="pi-replay" variant="primary" customClass="w-full sm:w-auto"
                   [loading]="isResubmitting" [disabled]="isResubmitting" (onClick)="confirmResubmitKyc()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>

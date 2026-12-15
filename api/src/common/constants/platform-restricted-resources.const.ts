@@ -16,6 +16,11 @@
 export const PLATFORM_RESTRICTED_RESOURCES = new Set([
   'customers',
   'accounting',
+  // A bank's own books. There is no platform-native general ledger the way
+  // there are platform-native account-product templates, so this is not
+  // dual-use — it is the single most sensitive tenant dataset in the schema
+  // and the platform reaches it only under an explicit support grant.
+  'general-ledger',
   'loans',
   'reports',
   'bank-products',

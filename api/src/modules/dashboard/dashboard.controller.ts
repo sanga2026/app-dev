@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -11,13 +11,43 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { DashboardService } from './dashboard.service';
+import { DashboardBreakdownService } from './dashboard-breakdown.service';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('dashboard')
 export class DashboardController {
-  constructor(private readonly service: DashboardService) {}
+  constructor(
+    private readonly service: DashboardService,
+    private readonly breakdowns: DashboardBreakdownService,
+  ) {}
+
+  /**
+   * How a dashboard figure is made up: the exact rows behind it, a total
+   * equal to the tile, and where else in the app it can be confirmed.
+   * Same scoping as /charts (branch users see their branch only).
+   */
+  @Get('breakdown/:key')
+  @RequirePermissions('dashboard', 'read')
+  @ApiOperation({ summary: 'The rows behind one dashboard figure, with matching total and cross-checks' })
+  getBreakdown(
+    @CurrentUser() user: UserEntity,
+    @Param('key') key: string,
+    @Query('period') period?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('bankId') bankId?: string,
+    @Query('branchId') branchId?: string,
+    @Query('type') type?: string,
+    @Query('bucket') bucket?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.breakdowns.breakdown(user, String(key).toUpperCase(), { period, from, to, bankId, branchId, type, bucket, limit, offset, search, status });
+  }
 
   @Get('stats')
   @RequirePermissions('dashboard', 'read')

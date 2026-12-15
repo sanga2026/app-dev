@@ -75,4 +75,9 @@ export class SubscriptionPaymentEntity extends BaseBankingEntity {
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   notes: string | null;
+
+  /** Which bills this payment paid, and how much of each (RECURRING only).
+   * What is not allocated is an advance held for the next bill. */
+  @Column({ type: 'jsonb', nullable: true })
+  allocations: { billId: string; billNumber: string; amount: number }[] | null;
 }

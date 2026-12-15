@@ -18,6 +18,8 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { WithdrawLoanDto, ResubmitLoanDto } from './dto/loan-workflow.dto';
+import { UpdateLoanApplicationDto } from './dto/update-loan-application.dto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { MakerCheckerService } from './maker-checker.service';
@@ -133,6 +135,67 @@ export class MakerCheckerController {
     @CurrentUser() user: UserEntity,
   ) {
     return await this.makerCheckerService.rejectRequest(id, body.reason, user);
+  }
+
+  /**
+   * The branch taking its own PENDING application back.
+   *
+   * Gated on 'withdraw', NOT on 'approve'/'reject': this is a maker act, done
+   * by the people who raised it, and a branch must be able to retract its own
+   * work without holding authority over anybody else's.
+   */
+  @Patch('withdraw/:id')
+  @RequirePermissions('loans', 'withdraw')
+  @ApiOperation({
+    summary: 'Withdraw a pending loan application (Maker) — a reason is optional',
+  })
+  async withdraw(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: WithdrawLoanDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.withdrawRequest(id, body?.reason, user);
+  }
+
+  /**
+   * A rejected or withdrawn application going back for another look.
+   *
+   * Its own action, deliberately withheld from the roles that reject: letting
+   * a rejector reset their own rejection would make the decision meaningless.
+   */
+  @Patch('resubmit/:id')
+  @RequirePermissions('loans', 'resubmit')
+  @ApiOperation({
+    summary:
+      'Resubmit a rejected or withdrawn loan application for approval (Maker) — re-routes to whoever approves it now',
+  })
+  async resubmit(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ResubmitLoanDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.resubmitRequest(id, body?.note, user);
+  }
+
+  /**
+   * Correcting an application before it goes back for approval.
+   *
+   * Gated on 'loans:update' — the same action that already governs editing an
+   * application's guarantors. Deliberately NOT 'approve': changing what is
+   * being asked for is maker work, and the approver's job is to decide on it.
+   */
+  @Patch('application/:id')
+  @RequirePermissions('loans', 'update')
+  @ApiOperation({
+    summary:
+      'Edit a pending, rejected or withdrawn application — product, amount, tenure, guarantors — and optionally send it straight back for approval',
+  })
+  async updateApplication(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateLoanApplicationDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.makerCheckerService.updateApplication(id, body, user);
   }
 
   @Patch('disburse/:id')
@@ -319,6 +382,24 @@ export class LoansGlobalController {
 @Controller('banks/:bankId/branches/:branchId/loans')
 export class BranchLoansController {
   constructor(private readonly makerCheckerService: MakerCheckerService) {}
+
+  /**
+   * What this branch has to lend with, and which ledger heads a disbursement
+   * deduction may credit — read by the Apply for Loan and Approve & Disburse
+   * modals so the figures are on screen before anyone commits.
+   */
+  @Get('funding-context')
+  @RequirePermissions('loans', 'read')
+  @ApiOperation({
+    summary: "This branch's lendable funds and the heads a loan deduction may credit",
+  })
+  async fundingContext(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.makerCheckerService.fundingContext(bankId, branchId, user);
+  }
 
   @Get()
   @RequirePermissions('loans', 'read')

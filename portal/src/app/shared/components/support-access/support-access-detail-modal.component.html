@@ -1,21 +1,7 @@
-<app-modal-shell [visible]="visible" (visibleChange)="visibleChange.emit($event)" (dismissed)="close()" size="lg">
+<app-modal-shell [visible]="visible" (visibleChange)="visibleChange.emit($event)" (dismissed)="close()" size="lg" [headerTitle]="'SUPPORT_ACCESS.DETAIL_TITLE' | translate" headerIcon="pi-shield">
   <ng-container *ngIf="visible && grant as g">
     <div class="flex items-start justify-between gap-3 stagger">
-      <div class="flex items-center gap-3 animate-fade-in-up">
-        <div class="w-10 h-10 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
-          <i class="pi pi-shield text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <div>
-          <h3 class="section-title">{{ 'SUPPORT_ACCESS.DETAIL_TITLE' | translate }}</h3>
-          <span class="badge mt-1" [class.badge-amber]="statusLabel(g) === 'PENDING'"
-                [class.badge-green]="statusLabel(g) === 'ACTIVE'"
-                [class.badge-gray]="statusLabel(g) === 'EXPIRED'"
-                [class.badge-red]="statusLabel(g) === 'REVOKED' || statusLabel(g) === 'DENIED'">
-            {{ ('SUPPORT_ACCESS.STATUS_' + statusLabel(g)) | translate }}
-          </span>
-          <span class="badge badge-blue ml-1" *ngIf="g.scope === 'READ_WRITE'">{{ 'SUPPORT_ACCESS.SCOPE_READ_WRITE' | translate }}</span>
-        </div>
-      </div>
+      
       <button type="button" (click)="close()"
               class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 animate-fade-in-up">
         <i class="pi pi-times text-sm"></i>

@@ -21,13 +21,14 @@ import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank
 import { BranchFilterComponent } from '../../shared/components/ui/branch-filter/branch-filter.component';
 import { accountTypeLabel } from '../../shared/constants/account-type-options.constant';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
-import { UploadedAttachment, resolveAttachmentUrl } from '../../shared/models/attachment.model';
+import { UploadedAttachment } from '../../shared/models/attachment.model';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 import { TenureOrDateInputComponent } from '../../shared/components/ui/tenure-or-date-input/tenure-or-date-input.component';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit } from '../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
+import { TransliterationService } from '../../core/services/transliteration.service';
 
 /**
  * "Manage Loans" — backs the "Manage Loans" sidebar item for platform (Super
@@ -48,6 +49,9 @@ import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit } from '../../s
   templateUrl: './global-loans.component.html',
 })
 export class GlobalLoansComponent implements OnInit, OnDestroy {
+  /** Supplies the script form of a nominee/guarantor name on submit. */
+  private readonly translit = inject(TransliterationService);
+
   // Set when embedded as Branch Detail's "Loans" tab (see
   // BranchDetailComponent) instead of routed at /loans — pins the view to
   // one specific branch and hides the bank/branch pickers, reusing the same
@@ -100,6 +104,10 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     { label: 'DASHBOARD.LOAN_STATUS.APPROVED', value: 'APPROVED' },
     { label: 'DASHBOARD.LOAN_STATUS.DISBURSED', value: 'DISBURSED' },
     { label: 'DASHBOARD.LOAN_STATUS.REJECTED', value: 'REJECTED' },
+    // A branch taking its own application back, which is NOT a rejection —
+    // see MakerCheckerService.withdrawRequest(). Its own filter because
+    // "what did we withdraw and why" is a question a manager actually asks.
+    { label: 'DASHBOARD.LOAN_STATUS.WITHDRAWN', value: 'WITHDRAWN' },
   ];
 
   // app-search-select renders opt.label verbatim (no translate pipe inside
@@ -487,6 +495,8 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
   selectCustomer(c: any) {
     this.selectedCustomer = c;
     this.customerResults = [];
+    // Guarantor names follow the customer's branch's data entry setting.
+    this.translit.useBranch(c.branchId ?? null);
     this.loadLoanProducts(c.bankId);
     this.cdr.markForCheck();
   }
@@ -632,7 +642,7 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
       notes: this.notes?.trim() || undefined,
       productId: this.productId,
       documents: this.documents,
-      guarantors: this.loanGuarantors.length ? mapGuarantorRowsForSubmit(this.loanGuarantors.getRawValue()) : undefined,
+      guarantors: this.loanGuarantors.length ? mapGuarantorRowsForSubmit(this.loanGuarantors.getRawValue(), this.translit) : undefined,
     };
 
     this.http.post<any>('/loans/onboarding/initiate', payload)

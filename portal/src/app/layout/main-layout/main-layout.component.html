@@ -1,4 +1,4 @@
-<div class="flex h-screen w-full bg-slate-50 dark:bg-slate-950 overflow-hidden transition-colors duration-300">
+<div class="flex h-screen w-full bg-ink-100 dark:bg-slate-950 overflow-hidden transition-colors duration-300">
 
   <!-- ─── MOBILE BACKDROP ─── tap-outside-to-close for the drawer below `md` ─── -->
   <div *ngIf="isMobileMenuOpen" (click)="closeMobileMenu()"
@@ -10,8 +10,7 @@
        reverts to the original always-in-flow rail with its own
        collapsed/expanded width toggle. -->
   <aside class="flex flex-col shrink-0 bg-white dark:bg-slate-900
-                border-r border-slate-100 dark:border-slate-800
-                shadow-[4px_0_24px_-4px_rgb(0_0_0/.06)]
+                border-r border-ink-200/50 dark:border-slate-800
                 transition-all duration-300 ease-[cubic-bezier(.16,1,.3,1)]
                 fixed inset-y-0 left-0 z-40 md:relative md:inset-auto md:z-30"
          [ngClass]="[
@@ -47,18 +46,18 @@
     </button>
 
     <!-- Brand -->
-    <div class="h-[72px] flex items-center border-b border-slate-100 dark:border-slate-800 shrink-0 px-4">
+    <div class="h-[76px] flex items-center border-b border-ink-200/50 dark:border-slate-800 shrink-0 px-4">
       <div class="flex items-center gap-3 w-full overflow-hidden">
         <div class="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center
-                    bg-gradient-to-br from-blue-600 to-indigo-600
+                    bg-primary-600
                     shadow-lg shadow-blue-500/30 dark:shadow-blue-900/40">
           <i class="pi pi-building-columns text-white text-base"></i>
         </div>
         <div class="overflow-hidden transition-all duration-300"
              [ngClass]="effectiveCollapsed ? 'w-0 opacity-0' : 'w-auto opacity-100'">
-          <h1 class="text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap"
+          <h1 class="font-display text-[1.0625rem] font-bold tracking-[-0.02em] text-ink-900 dark:text-white whitespace-nowrap"
               [innerHTML]="'APP.BRAND_HTML' | translate"></h1>
-          <p class="text-[10px] text-slate-400 dark:text-slate-500 font-medium tracking-widest uppercase whitespace-nowrap">
+          <p class="text-[10px] text-ink-400 dark:text-slate-500 font-semibold tracking-widest uppercase whitespace-nowrap">
             {{ 'APP.PORTAL_TYPE' | translate }}
           </p>
         </div>
@@ -72,25 +71,25 @@
       <div class="space-y-0.5">
         <ng-container *ngFor="let item of filteredMenuItems; let i = index">
 
-          <!-- Section divider if first of group -->
+          <!-- Section heading. Collapsed there is no room for the words,
+               so a hairline carries the grouping instead — without it the
+               rail is one undivided column of twenty icons. -->
           <p *ngIf="!effectiveCollapsed && item.group && item.group !== filteredMenuItems[i-1]?.group"
              class="section-label mt-3">
             {{ item.group }}
           </p>
+          <div *ngIf="effectiveCollapsed && i > 0 && item.group && item.group !== filteredMenuItems[i-1]?.group"
+               class="h-px bg-ink-200 dark:bg-slate-700/70 mx-3 my-2.5"></div>
 
           <a [routerLink]="item.route"
              [class.active-link]="isItemActive(item)"
-             class="flex items-center gap-3 px-3 py-2.5 rounded-xl
-                    text-slate-500 dark:text-slate-400
-                    hover:bg-blue-50 dark:hover:bg-blue-500/10
-                    hover:text-blue-700 dark:hover:text-blue-400
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-full
+                    text-ink-600 dark:text-slate-400 font-medium
+                    hover:bg-ink-100 dark:hover:bg-slate-800
+                    hover:text-ink-900 dark:hover:text-white
                     transition-all duration-200 group relative"
-             [ngClass]="effectiveCollapsed ? 'justify-center' : ''"
+             [ngClass]="effectiveCollapsed ? 'justify-center w-11 h-11 mx-auto !px-0 !gap-0' : ''"
              [title]="effectiveCollapsed ? (item.label | translate) : ''">
-
-            <!-- Active indicator bar -->
-            <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-blue-600 dark:bg-blue-400
-                         rounded-r-full scale-y-0 transition-transform duration-200 origin-center indicator"></span>
 
             <i class="pi {{ item.icon }} text-base shrink-0
                       transition-all duration-200 group-hover:scale-110"></i>
@@ -127,7 +126,9 @@
        it and covering whatever's underneath. -->
   <div class="flex-1 flex flex-col overflow-hidden min-w-0 transition-[margin] duration-300 ease-[cubic-bezier(.16,1,.3,1)]"
        [ngClass]="chatWidget.open ? 'md:mr-[400px]' : ''">
-    <app-header class="shrink-0 z-20" (menuClick)="toggleMobileMenu()"></app-header>
+    <app-header class="shrink-0 z-20 px-4 pt-4 pb-1" (menuClick)="toggleMobileMenu()"></app-header>
+    <!-- Working on a past date: a persistent reminder on every page. -->
+    <app-working-date-banner></app-working-date-banner>
 
     <!-- ─── HORIZONTAL TOP NAV ──────────────────────────────────────── -->
     <!-- Desktop-only alternative to the sidebar (navLayoutMode === 'topbar',
@@ -138,25 +139,16 @@
          Reuses filteredMenuItems/isItemActive() verbatim; visual language
          mirrors the existing bank/branch-detail tab strip for consistency. -->
     <nav *ngIf="navLayoutMode === 'topbar'"
-         class="hidden md:flex shrink-0 z-10 items-center gap-1 px-3
-                bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800
-                shadow-sm overflow-x-auto no-scrollbar animate-fade-in-up">
+         class="hidden md:flex shrink-0 z-10 items-center gap-1 mx-4 mt-2 px-2 py-1.5
+                bg-white dark:bg-slate-900 rounded-2xl shadow-nav
+                overflow-x-auto no-scrollbar animate-fade-in-up">
       <ng-container *ngFor="let item of filteredMenuItems; let i = index">
         <span *ngIf="i > 0 && item.group && item.group !== filteredMenuItems[i-1]?.group"
               class="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-1 shrink-0"></span>
 
         <a [routerLink]="item.route"
-           class="relative whitespace-nowrap font-semibold transition-all duration-200
-                  flex items-center gap-2 border-b-[2px] -mb-[1px] outline-none group
-                  py-3 px-4 text-sm shrink-0"
-           [class.text-primary-600]="isItemActive(item)"
-           [class.dark:text-primary-400]="isItemActive(item)"
-           [class.border-primary-600]="isItemActive(item)"
-           [class.text-slate-500]="!isItemActive(item)"
-           [class.dark:text-slate-400]="!isItemActive(item)"
-           [class.border-transparent]="!isItemActive(item)"
-           [class.hover:text-slate-700]="!isItemActive(item)"
-           [class.dark:hover:text-slate-200]="!isItemActive(item)">
+           class="tab group shrink-0"
+           [class.active-link]="isItemActive(item)">
           <i class="pi {{ item.icon }} text-sm shrink-0 transition-transform duration-200 group-hover:scale-110"></i>
           <span>{{ item.label | translate }}</span>
         </a>
@@ -182,7 +174,14 @@
 
     <main class="flex-1 overflow-y-auto bg-slate-50/50 dark:bg-slate-950 scroll-smooth"
           [ngClass]="currentLayout === 'compact' ? 'p-3 sm:p-4 md:p-5' : 'p-4 sm:p-6 md:p-8'">
-      <div class="max-w-[1600px] mx-auto">
+      <!-- h-full lets a page OPT IN to filling the viewport instead of growing
+           past it — a table page that wants its own scroller (and a sticky
+           header that actually sticks) needs a definite height to size
+           against, and <main> is the only element on this path that has one.
+           A page that does not ask for h-full is unaffected: its content
+           simply overflows this box visibly, which is what <main>'s own
+           overflow-y-auto has always scrolled. -->
+      <div class="max-w-[1600px] mx-auto h-full">
         <router-outlet></router-outlet>
       </div>
     </main>

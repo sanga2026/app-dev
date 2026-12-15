@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { StorageDriver, StoredObject } from './storage.types';
 import { LocalDiskStorageDriver } from './local-disk.driver';
 import { ObjectStorageDriver } from './object-storage.driver';
+import { CodedNotFoundException } from '../utils/coded-exception.util';
 
 export type StorageDriverName = 'local' | 's3';
 
@@ -9,9 +10,8 @@ export type StorageDriverName = 'local' | 's3';
  * The single entry point for storing and retrieving documents.
  *
  * Everything that touches an uploaded file goes through here, so moving to
- * object storage is a configuration change (STORAGE_DRIVER=s3) plus filling in
- * ObjectStorageDriver's four SDK calls — no controller, service, entity or
- * frontend change anywhere.
+ * object storage is a configuration change (STORAGE_DRIVER=s3 plus the S3_*
+ * variables) — no controller, service, entity or frontend change anywhere.
  *
  * The part that makes a live migration safe is `driverFor()`. Reads are routed
  * by the driver named ON THE RECORD, not by whatever is configured right now.
@@ -48,6 +48,17 @@ export class StorageService implements OnModuleInit {
       );
       return;
     }
+    if (driver === this.object) {
+      // Reach the bucket once at startup so a wrong key, region or bucket name
+      // shows in the log now rather than on a customer's first upload. Not
+      // awaited: a slow store must not hold up the API starting.
+      void this.object.checkConnection().then((r) =>
+        r.ok
+          ? this.logger.log(`[STORAGE] Documents backed by S3 ${this.object.describe()} — bucket reachable.`)
+          : this.logger.error(`[STORAGE] Cannot reach S3 ${this.object.describe()}: ${r.error}. Uploads and downloads will fail.`),
+      );
+      return;
+    }
     this.logger.log(`[STORAGE] Documents backed by '${driver.name}' storage.`);
   }
 
@@ -68,6 +79,24 @@ export class StorageService implements OnModuleInit {
 
   async read(key: string, driver?: string | null) {
     return this.driverFor(driver).read(key);
+  }
+
+  /**
+   * Read when the caller does not know which backend holds the object (the
+   * download route only has the key). Tries the active driver first, then the
+   * other one if it is usable — so during a move to S3 a file that has not been
+   * copied yet still opens from disk, and after the move nothing depends on
+   * the storageDriver field on old records being rewritten.
+   */
+  async readAny(key: string): ReturnType<StorageDriver["read"]> {
+    const first = this.active;
+    const second = first === this.object ? this.local : this.object;
+    try {
+      return await first.read(key);
+    } catch (e) {
+      if (!(e instanceof CodedNotFoundException) || !second.isConfigured()) throw e;
+      return second.read(key);
+    }
   }
 
   async delete(key: string, driver?: string | null): Promise<void> {

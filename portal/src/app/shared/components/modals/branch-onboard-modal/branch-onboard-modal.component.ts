@@ -31,6 +31,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-selec
 import { ButtonComponent } from '../../ui/button/button.component';
 import { PlatformLanguageService, PlatformLanguage } from '../../../../core/services/platform-language.service';
 
+
 @Component({
   selector: 'app-branch-onboard-modal',
   standalone: true,
@@ -38,7 +39,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../../../core/serv
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, ToastModule,
     WeeklyScheduleEditorComponent, DigitsOnlyDirective, SearchSelectComponent, ButtonComponent,
-  ],
+    ],
   changeDetection: ChangeDetectionStrategy.Default,
   templateUrl: './branch-onboard-modal.component.html',
 })
@@ -138,6 +139,12 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
           }
           this.cdr.detectChanges();
         },
+        // A caller without permission to list plans (e.g. a role scoped
+        // below platform level) gets a 403 here — this step only shows up
+        // at all when branchBillingMode is BANK_AND_BRANCH, so leaving
+        // availablePlans empty just means an empty picker rather than an
+        // uncaught HttpErrorResponse crashing the modal.
+        error: () => { this.availablePlans = []; },
       });
   }
   public selectPlan(planId: string) {

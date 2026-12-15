@@ -1,0 +1,63 @@
+<!-- Shown to branch staff who may switch, and to anyone currently working on
+     a past date (so nobody forgets which day they are posting to). -->
+<div *ngIf="wd.state() as s" class="relative">
+  <ng-container *ngIf="s.canSwitch || s.workingDate">
+    <button type="button" (click)="toggle()"
+            data-testid="working-date-chip"
+            class="flex items-center gap-1.5 sm:gap-2 h-9 px-2 sm:px-3 rounded-xl text-xs font-semibold border transition-all"
+            [ngClass]="s.workingDate
+              ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-200 dark:border-amber-700'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800'"
+            [title]="'WORKING_DATE.CHIP_TITLE' | translate">
+      <i class="pi pi-calendar text-sm"></i>
+      <span class="hidden sm:inline">{{ (s.workingDate ? 'WORKING_DATE.WORKING_ON' : 'WORKING_DATE.TODAY') | translate }}</span>
+      <span class="font-bold hidden sm:inline">{{ display(s.workingDate ?? s.today) }}</span>
+      <!-- Phones: day and month only, so the header keeps room for the profile button. -->
+      <span class="font-bold sm:hidden">{{ displayShort(s.workingDate ?? s.today) }}</span>
+      <i *ngIf="s.canSwitch" class="pi pi-chevron-down text-[10px] opacity-70 hidden sm:inline"></i>
+    </button>
+
+    <div *ngIf="isOpen"
+         class="fixed left-4 right-4 top-20 sm:absolute sm:left-auto sm:right-0 sm:top-auto mt-2 sm:w-80 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl
+                border border-slate-100 dark:border-slate-800 z-50 overflow-hidden animate-fade-in-up">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+        <p class="font-bold text-sm text-slate-800 dark:text-white">{{ 'WORKING_DATE.PANEL_TITLE' | translate }}</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{{ 'WORKING_DATE.PANEL_HINT' | translate }}</p>
+      </div>
+
+      <div class="p-4 space-y-3">
+        <ng-container *ngIf="s.canSwitch; else readOnly">
+          <label class="form-label" for="working-date-input">{{ 'WORKING_DATE.PICK_LABEL' | translate }}</label>
+          <input id="working-date-input" type="date" class="form-input w-full"
+                 data-testid="working-date-input"
+                 [min]="s.minDate" [max]="s.maxDate"
+                 [(ngModel)]="picked" (ngModelChange)="error = ''" />
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+            {{ 'WORKING_DATE.RANGE' | translate:{ from: display(s.minDate), to: display(s.maxDate) } }}
+            <span class="block mt-0.5">{{ floorHintKey | translate:{ date: display(s.minDate), lockedUpTo: display(s.lockedUpTo) } }}</span>
+          </p>
+
+          <p *ngIf="pickedProblem" class="text-xs text-red-600 dark:text-red-400">
+            {{ pickedProblem | translate:{ date: display(s.minDate), lockedUpTo: display(s.lockedUpTo) } }}
+          </p>
+          <p *ngIf="error" class="text-xs text-red-600 dark:text-red-400" data-testid="working-date-error">{{ error }}</p>
+
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" class="btn-secondary flex-1" (click)="backToToday()"
+                    [disabled]="isSaving || !s.workingDate" data-testid="working-date-today">
+              {{ 'WORKING_DATE.BACK_TO_TODAY' | translate }}
+            </button>
+            <button type="button" class="btn-primary flex-1" (click)="apply()"
+                    [disabled]="isSaving || !picked || !!pickedProblem" data-testid="working-date-apply">
+              <i *ngIf="isSaving" class="pi pi-spinner pi-spin text-xs"></i>
+              {{ 'WORKING_DATE.APPLY' | translate }}
+            </button>
+          </div>
+        </ng-container>
+        <ng-template #readOnly>
+          <p class="text-xs text-slate-600 dark:text-slate-300">{{ 'WORKING_DATE.READ_ONLY' | translate }}</p>
+        </ng-template>
+      </div>
+    </div>
+  </ng-container>
+</div>

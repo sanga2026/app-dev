@@ -63,12 +63,15 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // Ticket attachments (images/PDFs) — served back at the same /uploads path
-  // TicketsController hands out in each attachment's `url`. multer's
-  // diskStorage doesn't create missing destination folders itself, so this
-  // makes a fresh checkout/deploy self-healing instead of 500ing on the first upload.
-  mkdirSync(join(process.cwd(), 'uploads', 'tickets'), { recursive: true });
-  app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads' });
+  // Uploaded documents are NOT served as static files: KYC scans and loan
+  // papers are read only through GET /api/v1/documents/:context/:file, which
+  // checks the caller may see the record the document belongs to (see
+  // DocumentsController). multer's diskStorage doesn't create missing
+  // folders itself, so a fresh deploy creates them here instead of 500ing
+  // on the first upload.
+  for (const folder of ['tickets', 'customers', 'loans', 'chat']) {
+    mkdirSync(join(process.cwd(), 'uploads', folder), { recursive: true });
+  }
 
   // HTTP security headers — prevents clickjacking, MIME sniffing, XSS, etc.
   // This API only ever serves JSON plus static ticket-attachment uploads
@@ -77,6 +80,14 @@ async function bootstrap() {
   // (e.g. hitting an endpoint directly in a browser to eyeball a response)
   // can trip strict directives in ways that aren't worth chasing locally.
   const isProduction = process.env.NODE_ENV === 'production';
+  // Behind a reverse proxy (nginx, a load balancer) every request arrives
+  // from the proxy's address; TRUST_PROXY tells Express how many proxy hops
+  // to trust so req.ip is the real client (used for sign-in rate limits and
+  // the audit trail). Unset = trust none, the safe default when exposed directly.
+  const trustProxy = process.env.TRUST_PROXY;
+  if (trustProxy) {
+    (app as any).set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy);
+  }
   app.use(
     helmet({
       contentSecurityPolicy: isProduction

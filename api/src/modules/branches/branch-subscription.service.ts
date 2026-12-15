@@ -1,4 +1,5 @@
 import { Injectable, Logger, HttpException } from '@nestjs/common';
+import { SubscriptionBillingService, SettleResult } from '../banks/subscription-billing.service';
 import {
   CodedNotFoundException,
   CodedInternalServerErrorException,
@@ -55,6 +56,7 @@ export class BranchSubscriptionService {
     @InjectRepository(BranchEntity)
     private readonly branchRepo: Repository<BranchEntity>,
     private readonly bankSubscriptionService: BankSubscriptionService,
+    private readonly billing: SubscriptionBillingService,
   ) {}
 
   private async assertActivePlan(
@@ -173,6 +175,7 @@ export class BranchSubscriptionService {
         updatedBy: requesterId,
       });
       const savedPayment = await this.paymentRepo.save(payment);
+      let settlement: SettleResult | null = null;
 
       if (
         dto.paymentType === SubscriptionPaymentType.INITIAL_DEPOSIT &&
@@ -182,36 +185,16 @@ export class BranchSubscriptionService {
         subscription.updatedBy = requesterId;
         await this.subscriptionRepo.save(subscription);
       } else if (dto.paymentType === SubscriptionPaymentType.RECURRING) {
-        // Same "advance only on confirmed payment" fix as
-        // BankSubscriptionService.recordPayment() — see that method's own
-        // comment.
-        subscription.nextBillingDate = addBillingCycleMonths(
-          subscription.nextBillingDate,
-          subscription.billingCycle,
+        // Allocated against the branch's bills — see
+        // BankSubscriptionService.recordPayment().
+        settlement = await this.billing.settle(
+          { kind: 'BRANCH', sub: subscription },
+          new Date(),
+          requesterId,
+          async (sub) => Object.assign(sub, await this.bankSubscriptionService.resolvePromotionSnapshot(sub, sub.billingCycle)),
         );
-        subscription.lastReminderStage = null;
-        subscription.lastReminderSentAt = null;
-        const promotionSnapshot =
-          await this.bankSubscriptionService.resolvePromotionSnapshot(
-            subscription,
-            subscription.billingCycle,
-          );
-        Object.assign(subscription, promotionSnapshot);
-        subscription.updatedBy = requesterId;
-        await this.subscriptionRepo.save(subscription);
-
-        // 🛡️ Auto-reactivation — only if THIS mechanism suspended this
-        // branch (suspendedForNonPaymentAt set); a manual suspension via
-        // BranchesService.updateStatus() is never silently undone.
-        const branch = await this.branchRepo.findOne({ where: { id: branchId } });
-        if (branch?.suspendedForNonPaymentAt) {
-          branch.isActive = true;
-          branch.suspendedForNonPaymentAt = null;
-          branch.updatedBy = requesterId;
-          await this.branchRepo.save(branch);
-          this.logger.log(
-            `[BRANCH_REACTIVATED_ON_PAYMENT]: branch ${branchId} reactivated after a recurring payment resolved its arrears.`,
-          );
+        if (settlement.reactivated) {
+          this.logger.log(`[BRANCH_REACTIVATED_ON_PAYMENT]: branch ${branchId} reactivated — its overdue bills are paid.`);
         }
       }
 
@@ -223,6 +206,7 @@ export class BranchSubscriptionService {
         success: true,
         ...codedMessage('BILLING.PAYMENT_RECORDED', 'Payment recorded.'),
         data: savedPayment,
+        settlement,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;

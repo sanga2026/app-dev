@@ -4,7 +4,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="page-title">{{ 'NAV.CUSTOMERS' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">{{ 'BRANCH_CUSTOMERS.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'BRANCH_CUSTOMERS.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['customers', 'create']">
       <app-button [label]="'BRANCH_DASHBOARD.ACTIONS.NEW_CUSTOMER' | translate" icon="pi-user-plus"
@@ -77,12 +77,12 @@
 
           <td>
             <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+              <div class="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
                 {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
               </div>
               <div>
                 <p class="text-sm font-semibold text-slate-900 dark:text-white">
-                  {{ c.title ? c.title + ' ' : '' }}{{ c.firstName }} {{ c.lastName }}
+                  {{ titleLabel(c.title) }}{{ c | localizedName }}
                 </p>
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
                       [class.bg-blue-100]="c.customerCategory === 'CORPORATE'"

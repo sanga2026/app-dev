@@ -185,6 +185,7 @@
             <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
             <input type="text" formControlName="firstName" [placeholder]="'USER_DETAIL.GENERAL.FIRST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
                    [class.border-red-400]="isInvalid('firstName')" />
+            <app-translit-preview [text]="editForm.get('firstName')?.value"></app-translit-preview>
             <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
               <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', 'First Name') }}
             </p>
@@ -196,12 +197,14 @@
               <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
             </label>
             <input type="text" formControlName="middleName" [placeholder]="'USER_DETAIL.GENERAL.MIDDLE_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100" />
+            <app-translit-preview [text]="editForm.get('middleName')?.value"></app-translit-preview>
           </div>
 
           <div class="form-group">
             <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
             <input type="text" formControlName="lastName" [placeholder]="'USER_DETAIL.GENERAL.LAST_NAME_PLACEHOLDER' | translate" autocomplete="off" maxlength="100"
                    [class.border-red-400]="isInvalid('lastName')" />
+            <app-translit-preview [text]="editForm.get('lastName')?.value"></app-translit-preview>
             <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
               <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', 'Last Name') }}
             </p>
@@ -434,12 +437,10 @@
 </div>
 
 <!-- ── Reset Password Dialog ─────────────────────────────────── -->
-<app-modal-shell [visible]="showResetPasswordModal" (visibleChange)="showResetPasswordModal = $event" [dismissible]="!isResettingPassword">
+<app-modal-shell [visible]="showResetPasswordModal" (visibleChange)="showResetPasswordModal = $event" [dismissible]="!isResettingPassword" [showFooter]="true" [headerTitle]="'USER_DETAIL.RESET_MODAL.TITLE' | translate" headerIcon="pi-key">
   <ng-container *ngIf="showResetPasswordModal">
-    <div class="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-4">
-      <i class="pi pi-key text-3xl text-amber-500"></i>
-    </div>
-    <h3 class="modal-title mb-2 text-center">{{ 'USER_DETAIL.RESET_MODAL.TITLE' | translate }}</h3>
+    
+    
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed text-center">
       {{ 'USER_DETAIL.RESET_MODAL.MESSAGE' | translate }} <span class="font-semibold text-slate-800 dark:text-slate-200">{{ user?.firstName }} {{ user?.lastName }}</span>.
       <span *ngIf="user?.isLocked" class="block mt-2 text-amber-600 dark:text-amber-400 font-medium">
@@ -452,41 +453,34 @@
       <p class="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300 break-all">{{ generatedTemporaryPassword }}</p>
     </div>
 
-    <div class="flex gap-3 pt-2">
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showResetPasswordModal" class="flex gap-3 pt-2">
       <app-button [label]="(generatedTemporaryPassword ? 'COMMON.CLOSE' : 'COMMON.ACTIONS.CANCEL') | translate"
-                  variant="secondary" [fullWidth]="true" (onClick)="showResetPasswordModal = false"></app-button>
+                  variant="secondary" customClass="w-full sm:w-auto" (onClick)="showResetPasswordModal = false"></app-button>
       <app-button *ngIf="!generatedTemporaryPassword" [label]="'USER_DETAIL.RESET_MODAL.GENERATE_BTN' | translate"
-                  icon="pi-key" variant="primary" [fullWidth]="true" [loading]="isResettingPassword" [disabled]="isResettingPassword"
+                  icon="pi-key" variant="primary" customClass="w-full sm:w-auto" [loading]="isResettingPassword" [disabled]="isResettingPassword"
                   (onClick)="resetPassword()"></app-button>
     </div>
-  </ng-container>
 </app-modal-shell>
 
 <!-- ── Delete Confirmation Dialog ─────────────────────────────── -->
-<app-modal-shell [visible]="showDeleteModal" (visibleChange)="showDeleteModal = $event" [dismissible]="!isDeleting">
+<app-modal-shell [visible]="showDeleteModal" (visibleChange)="showDeleteModal = $event" [dismissible]="!isDeleting" [showFooter]="true" [headerTitle]="'USER_DETAIL.DELETE_MODAL.TITLE' | translate" headerIcon="pi-exclamation-triangle">
+    <p class="text-sm text-ink-600 dark:text-slate-400 leading-relaxed">{{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }} <span class='font-bold text-slate-900 dark:text-white'> {{ user?.firstName }} {{ user?.lastName }} </span> {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}</p>
   <ng-container *ngIf="showDeleteModal">
     <div class="text-center">
-      <div class="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-900/30
-                  flex items-center justify-center mx-auto mb-4">
-        <i class="pi pi-exclamation-triangle text-3xl text-red-500"></i>
-      </div>
-      <h3 class="modal-title mb-2">
-        {{ 'USER_DETAIL.DELETE_MODAL.TITLE' | translate }}
-      </h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-        {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P1' | translate }}
-        <span class="font-bold text-slate-900 dark:text-white">
-          {{ user?.firstName }} {{ user?.lastName }}
-        </span>
-        {{ 'USER_DETAIL.DELETE_MODAL.MESSAGE_P2' | translate }}
-      </p>
+      
+      
     </div>
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showDeleteModal = false"></app-button>
+    
+  </ng-container>
+
+  <div modal-footer *ngIf="showDeleteModal" class="flex gap-3 pt-2">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showDeleteModal = false"></app-button>
       <ng-container *appHasPermission="['users', 'delete']">
-        <app-button [label]="'USER_DETAIL.DELETE_MODAL.BTN_TERMINATE' | translate" variant="danger" [fullWidth]="true"
+        <app-button [label]="'USER_DETAIL.DELETE_MODAL.BTN_TERMINATE' | translate" variant="danger" customClass="w-full sm:w-auto"
                     [loading]="isDeleting" [disabled]="isDeleting" (onClick)="executeDelete()"></app-button>
       </ng-container>
     </div>
-  </ng-container>
 </app-modal-shell>

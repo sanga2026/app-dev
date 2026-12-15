@@ -12,6 +12,7 @@ import {
   MinLength,
   IsUrl,
   Matches, // 🚀 Added Matches for E.164 phone validation
+  IsObject,
 } from 'class-validator';
 
 // 🚀 Removed IsBankMobile from imports since we are switching to global E.164 regex
@@ -178,6 +179,17 @@ export class CreateBankDto {
   @IsString()
   @MaxLength(50, { message: 'Timezone cannot exceed 50 characters.' })
   timezone?: string;
+
+  // The bank's own name/address in the onboarding clerk's script, keyed by
+  // language: { "kn": { "name": "...", "addressLine1": "...", ... } }. The
+  // Latin columns above are NOT replaced — see BankEntity.localizedNames.
+  // Shape is checked server-side by sanitizeLocalizedNames() against
+  // BANK_LOCALIZABLE_NAME_FIELDS, a closed field list, so this cannot become
+  // a free bucket the way the metadata/settings fields below deliberately
+  // are NOT allowed to be.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 
   // NOTE: no `metadata`/`settings` catch-all JSON fields here on purpose.
   // BankEntity used to carry both as untyped JSONB "for future

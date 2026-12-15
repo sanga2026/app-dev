@@ -23,14 +23,22 @@ export class AppValidators {
   // Bound to 100 chars to mirror the backend's IsBankName decorator
   // (FIRST_NAME_REGEX/LAST_NAME_REGEX in api/src/common/utils/app-validators.util.ts)
   // and UserEntity/CustomerEntity's varchar(100) name columns.
-  static readonly FIRST_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{1,99}$/;
-  static readonly LAST_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{0,99}$/;
+  //
+  // Letters in ANY script (\p{L}), not a-z: these societies keep their books in
+  // Kannada, and a member's NAME is data, so translating the interface does
+  // nothing for it. The old a-zA-Z rejected ರಾಜೇಶ್ outright — a Kannada
+  // keyboard could not save a name, nor could the English->Kannada switch.
+  // \p{M} goes with it because in an abugida the vowels are combining marks,
+  // so ರಾಜೇಶ್ is letters and marks interleaved; a letters-only test fails it.
+  // Still no digits and no punctuation beyond hyphen and apostrophe.
+  static readonly FIRST_NAME_REGEX = /^\p{L}[\p{L}\p{M}\s\-']{1,99}$/u;
+  static readonly LAST_NAME_REGEX = /^\p{L}[\p{L}\p{M}\s\-']{0,99}$/u;
   // Mirrors the backend's own middleName rule exactly — IsBankName('middle')
   // in is-bank-validated.decorator.ts, which resolves to this same pattern
   // via the backend's AppValidators.MIDDLE_NAME_REGEX. Used identically by
   // CreateUserDto, UpdateProfileDto, and UpdateOwnProfileDto now, so both
   // the onboarding modal and the Detail edit form must match it exactly too.
-  static readonly MIDDLE_NAME_REGEX = /^[a-zA-Z][a-zA-Z\s\-']{0,99}$/;
+  static readonly MIDDLE_NAME_REGEX = /^\p{L}[\p{L}\p{M}\s\-']{0,99}$/u;
   static readonly USERNAME_REGEX = /^[a-zA-Z]{2}[0-9]{8}$/;
 
   /* =========================================================================

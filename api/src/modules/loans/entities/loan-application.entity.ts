@@ -41,7 +41,10 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   makerId: string; // The staff who created the loan (e.g., Nisarga)
 
   @Column({ type: 'uuid', nullable: true })
-  checkerId: string; // The supervisor who approved (e.g., Sagar)
+  // Nullable in the type as well as the column: resubmitRequest() CLEARS this
+  // when an application goes back for review, so it does not misattribute the
+  // new decision to whoever rejected it.
+  checkerId: string | null; // The supervisor who approved (e.g., Sagar)
 
   // The staff member who actually pressed "Disburse" — deliberately separate
   // from checkerId: approval and disbursement are two different maker-checker
@@ -373,10 +376,13 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // it, since none of them accept 'CLOSED').
   @Index()
   @Column({ type: 'varchar', length: 20, default: 'PENDING' })
-  status: string; // PENDING, APPROVED, REJECTED, DISBURSED, CLOSED
+  status: string; // PENDING, APPROVED, REJECTED, WITHDRAWN, DISBURSED, CLOSED
 
   @Column({ type: 'text', nullable: true })
-  rejectionReason: string;
+  // Also carries the reason a WITHDRAWN application was taken back, and is
+  // cleared again on resubmission — the loan is PENDING once more, so a live
+  // "Rejected: ..." banner would be a lie.
+  rejectionReason: string | null;
 
   @Column({ type: 'text', nullable: true })
   notes: string;
@@ -384,6 +390,20 @@ export class LoanApplicationEntity extends BaseBankingEntity {
   // Supporting documents (income proof, collateral papers, etc.) — optional
   // at application time, reviewable by whoever approves/rejects/disburses.
   // Same UploadedAttachment shape as tickets/customers/chat (see common/uploads).
+  // Amounts held back from the disbursement and credited to ledger heads the
+  // society chose — a building fund, a welfare fund, an admission fee. Set at
+  // application time and adjustable at disbursement, exactly like the
+  // processing fee and share credit it sits alongside.
+  //
+  // The head's name is NOT stored, only its id: names are read back live so a
+  // renamed head does not leave old loans quoting a name that no longer
+  // exists. `amount` is the snapshot, and that is the part that must not move.
+  @Column({ type: 'jsonb', default: [] })
+  deductions: Array<{
+    glAccountId: string;
+    amount: number;
+  }>;
+
   @Column({ type: 'jsonb', default: [] })
   documents: Array<{
     url: string;

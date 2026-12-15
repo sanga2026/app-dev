@@ -30,6 +30,15 @@ export class UserEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 100, nullable: true }) // Standard Last Name limit
   lastName: string;
 
+  /**
+   * The user's own first/middle/last name, in a script the onboarding
+   * clerk chose to type in — same jsonb pattern as BankEntity/
+   * BranchEntity/CustomerEntity.localizedNames. The Latin columns above
+   * stay the record of truth; this is purely additive.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
+
   @Index({ unique: true, where: '"email" IS NOT NULL' })
   @Column({ type: 'varchar', length: 100, nullable: true })
   email?: string; // Add the '?' so TypeScript knows it's optional

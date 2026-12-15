@@ -162,6 +162,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // POST /auth/logout can revoke THIS specific session without needing a
     // second strategy just to read the JWT payload's sessionId claim.
     (user as any).sessionId = sessionId;
+    // The past day this sign-in is working on (null = today). Only honoured
+    // later, by TenantTransactionInterceptor, for a branch user whose role
+    // still allows it — see BusinessClock / WorkingDateService.
+    (user as any).workingDate = session.workingDate ?? null;
 
     // 🛡️ Break-glass grants — same "real-time enforcement, not cached in the
     // JWT" reasoning as excludedFeatures above: revoking or letting a grant

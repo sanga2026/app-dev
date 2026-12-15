@@ -33,8 +33,8 @@
 
   <app-empty-state *ngIf="!isLoading && transactions.length === 0"
                    icon="pi-receipt"
-                   title="No Transactions"
-                   message="This customer has no transactions on record yet.">
+                   title="CUSTOMER_TRANSACTIONS_TAB.EMPTY_TITLE"
+                   message="CUSTOMER_TRANSACTIONS_TAB.EMPTY_MESSAGE">
   </app-empty-state>
 
   <div *ngIf="transactions.length > 0" class="border border-slate-100 dark:border-slate-800 rounded-2xl overflow-hidden">

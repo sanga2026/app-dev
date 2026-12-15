@@ -12,6 +12,20 @@ export interface SearchSelectOption {
   value: string;
   label: string;
   sublabel?: string;
+  /**
+   * Extra text this option should also match on — a ledger head's Kannada
+   * name, an account's holder, a code spelled another way. Never displayed;
+   * purely to make the thing findable by what the reader actually knows.
+   * Optional, so every existing caller behaves exactly as it did.
+   */
+  searchText?: string;
+  /**
+   * Renders this entry as a non-selectable section heading rather than a
+   * choice — for a list that is really two lists, like "the types this
+   * society runs" followed by "everything else". Optional: an option without
+   * it behaves exactly as it always did.
+   */
+  heading?: boolean;
 }
 
 /**
@@ -126,7 +140,11 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
   }
 
   get resolvedOption(): SearchSelectOption | null {
-    return this.options.find((o) => o.value === this.value) ?? null;
+    // Never a heading. A heading carries no meaningful value, so one with an
+    // empty value matched the nothing-is-chosen state and displayed itself as
+    // the current selection — which is how "Not offered here yet" turned up
+    // in the box as though somebody had picked it.
+    return this.options.find((o) => !o.heading && o.value === this.value) ?? null;
   }
 
   /** OnPush + ControlValueAccessor gotcha: writeValue() is an imperative
@@ -201,16 +219,59 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     setTimeout(() => { this.showDropdown = false; this.cdr.detectChanges(); }, 200);
   }
 
+  /**
+   * Best match first.
+   *
+   * A chart of accounts is the case that forced this: typing a head's number
+   * matched every longer number containing those digits just as strongly, so
+   * "13" could bury Fixed Deposit under Printing & Stationery (113). Rank by
+   * how the match was made — the whole label, then the leading word, which
+   * for a ledger head is its code — and the thing you named comes first.
+   */
+  private rank(option: SearchSelectOption, q: string): number {
+    const label = option.label.toLowerCase();
+    const lead = label.split(/[\s·]+/)[0] ?? '';
+    if (lead === q) return 0;                       // the code, exactly
+    if (label === q) return 1;                      // the whole label
+    if (lead.startsWith(q)) return 2;               // the code, begun
+    if (label.startsWith(q)) return 3;              // the label, begun
+    if (label.includes(q)) return 4;                // somewhere in the label
+    return 5;                                       // only in the hidden text
+  }
+
+  /** How many rows the dropdown will show. Beyond this it says how many
+   *  more matched rather than silently truncating. */
+  private static readonly MAX_SUGGESTIONS = 20;
+  /** How many matched in total, so the list can admit it is not showing all. */
+  public matchCount = 0;
+
   private filterSuggestions() {
     const q = this.query.trim().toLowerCase();
-    this.suggestions = !q
-      ? this.options.slice(0, 20)
-      : this.options
-          .filter((o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q))
-          .slice(0, 20);
+    if (!q) {
+      // Headings are furniture: they label the sections but are not choices,
+      // so they must not inflate the "N more" tally either.
+      this.matchCount = this.options.filter((o) => !o.heading).length;
+      this.suggestions = this.options.slice(0, SearchSelectComponent.MAX_SUGGESTIONS);
+      return;
+    }
+    const hits = this.options.filter((o) => !o.heading && (
+      o.label.toLowerCase().includes(q)
+      || o.value.toLowerCase().includes(q)
+      || (o.searchText ?? '').toLowerCase().includes(q)));
+    // Stable within a rank, so an equally-good match keeps the caller's order.
+    const ranked = hits
+      .map((o, i) => ({ o, r: this.rank(o, q), i }))
+      .sort((a, b) => (a.r - b.r) || (a.i - b.i))
+      .map((x) => x.o);
+    this.matchCount = ranked.length;
+    this.suggestions = ranked.slice(0, SearchSelectComponent.MAX_SUGGESTIONS);
   }
 
   select(opt: SearchSelectOption) {
+    // A heading is furniture, not a choice. Clicking it must do nothing at
+    // all — including not closing the dropdown, which would read as the
+    // click having been accepted.
+    if (opt.heading) return;
     this.value = opt.value;
     this.query = opt.label;
     this.onChange(this.value);

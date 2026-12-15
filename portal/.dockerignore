@@ -1,0 +1,9 @@
+node_modules
+dist
+.angular
+coverage
+*.mjs
+*.log
+.env
+.env.*
+README.md

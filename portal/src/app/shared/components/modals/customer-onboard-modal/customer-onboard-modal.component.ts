@@ -28,9 +28,16 @@ import { HasPermissionDirective } from '../../../directives/has-permission.direc
 import { DigitsOnlyDirective } from '../../../directives/digits-only.directive';
 import { AttachmentPickerComponent } from '../../attachment-picker/attachment-picker.component';
 import { UploadedAttachment } from '../../../models/attachment.model';
+import { CUSTOMER_FIELD_LABEL_KEYS } from '../../../utils/customer-field-labels.util';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../../components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../../components/ui/button/button.component';
+import { TranslitPreviewComponent } from '../../ui/translit-preview/translit-preview.component';
+import { TransliterationService } from '../../../../core/services/transliteration.service';
+import { canTransliterateTo, transliterate } from '../../../utils/transliterate.util';
+import {
+  collectLocalizedNames,
+} from '../../../utils/transliterable-form.util';
 
 @Component({
   selector: 'app-customer-onboard-modal',
@@ -39,6 +46,7 @@ import { ButtonComponent } from '../../../components/ui/button/button.component'
     CommonModule, ReactiveFormsModule, TranslateModule,
     DialogModule, InputSwitchModule, TooltipModule, HasPermissionDirective, AttachmentPickerComponent,
     DigitsOnlyDirective, SearchSelectComponent, ButtonComponent,
+    TranslitPreviewComponent,
   ],
   templateUrl: './customer-onboard-modal.component.html',
 })
@@ -62,6 +70,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   private msg  = inject(MessageService);
   private translate = inject(TranslateService);
   private cdr  = inject(ChangeDetectorRef);
+  readonly translit = inject(TransliterationService);
   private geoSvc  = inject(GeographyService);
   private masterSvc = inject(MasterDataService);
   private customFieldsSvc = inject(CustomFieldsService);
@@ -97,7 +106,19 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   public documents: UploadedAttachment[] = [];
 
   // ── Static dropdowns ──────────────────────────────────────────────────────
-  public titles         = DROPDOWN_OPTIONS.TITLES;
+  /**
+   * Title options with their labels resolved for the current language.
+   *
+   * A getter, not a field: translate.instant() in a field initializer runs
+   * before the language files have loaded and freezes the English strings in
+   * place for the life of the component.
+   */
+  public get titles(): SearchSelectOption[] {
+    return DROPDOWN_OPTIONS.TITLES.map((t) => ({
+      value: t.value,
+      label: this.translate.instant(t.label),
+    }));
+  }
   public countryCodes   = DROPDOWN_OPTIONS.COUNTRY_CODES;
   // Bound to the Date of Birth input's [max] so the native picker itself
   // can't even offer a future date — belt-and-suspenders alongside
@@ -113,8 +134,28 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   // ── Dynamic from API ─────────────────────────────────────────────────────
   public documentTypes: any[] = [];
   public isLoadingDocs = false;
+  /**
+   * Reference text stored only in English, shown in the reader's script.
+   *
+   * Document types and geography live in tables with one English `name`
+   * column, so a Kannada branch was reading a Kannada form with "Aadhaar Card"
+   * and "Bangalore" scattered through it. Until those tables carry curated
+   * labels per language, sounding the name out is far better than leaving it
+   * unreadable — and for the names that matter it is not a guess, because
+   * their real Kannada names are in the engine's dictionary.
+   *
+   * The stored VALUE is untouched; only the label changes.
+   */
+  private inReadersScript(text: string): string {
+    const lang = this.translate.currentLang || this.translate.getDefaultLang();
+    return canTransliterateTo(lang) ? transliterate(text, lang) : text;
+  }
+
   public get documentTypeOptions(): SearchSelectOption[] {
-    return this.documentTypes.map((d) => ({ value: d.id, label: d.isMandatory ? `${d.name} ✦` : d.name }));
+    return this.documentTypes.map((d) => {
+      const name = this.inReadersScript(d.name);
+      return { value: d.id, label: d.isMandatory ? `${name} ✦` : name };
+    });
   }
 
   // Geography — full cascade
@@ -127,16 +168,16 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   public isLoadingTowns     = false;
   public isLoadingVillages  = false;
   public get countryOptions(): SearchSelectOption[] {
-    return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
+    return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${this.inReadersScript(c.name)}` }));
   }
   public get stateOptions(): SearchSelectOption[] {
-    return this.states.map((s) => ({ value: s.id, label: s.name }));
+    return this.states.map((s) => ({ value: s.id, label: this.inReadersScript(s.name) }));
   }
   public get townOptions(): SearchSelectOption[] {
-    return this.towns.map((t) => ({ value: t.id, label: t.name }));
+    return this.towns.map((t) => ({ value: t.id, label: this.inReadersScript(t.name) }));
   }
   public get villageOptions(): SearchSelectOption[] {
-    return this.villages.map((v) => ({ value: v.id, label: v.name }));
+    return this.villages.map((v) => ({ value: v.id, label: this.inReadersScript(v.name) }));
   }
   public get fatcaCrsStatusOptions(): SearchSelectOption[] {
     return ['PENDING', 'NOT_REPORTABLE', 'REPORTABLE_US', 'REPORTABLE_OTHER'].map((v) => ({
@@ -208,6 +249,8 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   ngOnChanges(changes: SimpleChanges) {
     if (changes['visible']?.currentValue === true) {
       this.currentStep = 0;
+      // Names typed here follow this branch's data entry setting.
+      this.translit.useBranch(this.branchId);
       if (this.customerForm) this.resetForm();
     }
   }
@@ -315,6 +358,17 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     const selectedVillage = this.villages.find(v => v.id === val.villageId);
     const selectedDoc     = this.documentTypes.find(d => d.id === val.governmentIdType);
 
+    // The review is the last thing a clerk reads before committing, so it has
+    // to show what will actually be SAVED — which, for a name typed in
+    // English with the aid on, is the script form. Showing the Latin here and
+    // the Kannada afterwards on the profile would look like the save changed
+    // the data.
+    const script = this.translit.script;
+    const asSaved = (field: string, raw: string): string => {
+      if (!script || !raw) return raw;
+      return this.translit.preview(raw) ?? raw;
+    };
+
     const t = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params);
     const yn = (v: boolean) => (v ? this.translate.instant('COMMON.YES') : this.translate.instant('COMMON.NO'));
 
@@ -322,8 +376,13 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       {
         title: t('CUSTOMER_ONBOARD_MODAL.SECTIONS.PERSONAL'),
         rows: [
-          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.NAME'), value: [val.title, val.firstName, val.middleName, val.lastName].filter(Boolean).join(' ') },
-          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GUARDIAN'), value: val.guardianName || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.NAME'), value: [
+              label(this.titles, val.title),
+              asSaved('firstName', val.firstName),
+              asSaved('middleName', val.middleName),
+              asSaved('lastName', val.lastName),
+            ].filter(Boolean).join(' ') },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GUARDIAN'), value: asSaved('guardianName', val.guardianName) || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.DOB'), value: val.dateOfBirth || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.GENDER'), value: translated(this.genders, val.gender) },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.MARITAL_STATUS'), value: translated(this.maritalStatuses, val.maritalStatus) },
@@ -339,16 +398,17 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.PHONE'), value: val.phoneNumber ? `${val.phoneCode} ${val.phoneNumber}` : '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ALT_PHONE'), value: val.alternatePhoneNumber || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.EMAIL'), value: val.email || '—' },
-          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_1'), value: val.addressLine1 || '—' },
-          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_2'), value: val.addressLine2 || '—' },
-          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.LOCATION'), value: [selectedVillage?.name, selectedTown?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_1'), value: asSaved('addressLine1', val.addressLine1) || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_2'), value: asSaved('addressLine2', val.addressLine2) || '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.LOCATION'), value: [selectedVillage?.name, selectedTown?.name, selectedState?.name, selectedCountry?.name]
+              .filter(Boolean).map((n) => this.inReadersScript(String(n))).join(', ') },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.PIN_CODE'), value: val.pinCode || '—' },
         ],
       },
       {
         title: t('CUSTOMER_ONBOARD_MODAL.SECTIONS.KYC'),
         rows: [
-          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ID_TYPE'), value: selectedDoc?.name ?? '—' },
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ID_TYPE'), value: selectedDoc ? this.inReadersScript(selectedDoc.name) : '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ID_NUMBER'), value: val.governmentId || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.CKYC'), value: val.cKycNumber || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.EKYC'), value: val.eKycNumber || '—' },
@@ -377,6 +437,18 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     return sections;
   }
 
+  /**
+   * The name in the society's script, to be saved alongside what was typed.
+   *
+   * Nothing is overwritten: the Latin the clerk typed stays in the form and in
+   * the Latin columns, because that is what customer search matches and what a
+   * cheque, an NEFT line and a regulatory return carry.
+   */
+  private localizedNames(): Record<string, Record<string, string>> | null {
+    return collectLocalizedNames(this.translit, this.customerForm);
+  }
+
+  
   nextStep() {
     const fields = this.stepFields[this.currentStep];
     let invalid = false;
@@ -539,20 +611,14 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     this.apiError = null;
     this.isSubmitting = true;
 
-    // Step 1: Try to get a customer number from the bank's number range
-    this.masterSvc.getNextNumber(this.bankId, 'CUSTOMER')
-      .pipe(
-        takeUntil(this.destroy$),
-        // If number range fails, continue without it (API will handle or generate)
-        switchMap(customerNumber => of(customerNumber)),
-      )
-      .subscribe({
-        next: (customerNumber) => this._doCreate(customerNumber || null),
-        error: () => this._doCreate(null), // No range configured — proceed anyway
-      });
+    // The server assigns the customer number (CIF) from the bank's range.
+    // Reserving one here first used to burn a number per customer — a gap
+    // in the CIF sequence every time — and the toast then announced the
+    // reserved number while the member was saved under the next one.
+    this._doCreate();
   }
 
-  private _doCreate(customerNumber: string | null) {
+  private _doCreate() {
     const val = this.customerForm.getRawValue();
 
     const selectedCountry = this.countries.find(c => c.code === val.countryCode);
@@ -561,6 +627,9 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     const selectedVillage = this.villages.find(v => v.id === val.villageId);
 
     const payload: any = {
+      // Absent unless the aid actually produced something, so a society
+      // working in English stores a null column rather than an empty object.
+      localizedNames:   this.localizedNames() ?? undefined,
       title:            val.title,
       firstName:        val.firstName.trim(),
       middleName:       val.middleName?.trim() || null,
@@ -599,11 +668,6 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       documents:        this.documents,
     };
 
-    // Attach pre-generated customer number if available
-    if (customerNumber) {
-      payload.customerNumber = customerNumber;
-    }
-
     // Bank-defined custom fields — validated server-side against this bank's own definitions
     if (this.hasCustomFields && val.customFields) {
       payload.metadata = val.customFields;
@@ -613,12 +677,26 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSubmitting = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (res: any) => {
+          // The number the member was actually saved under.
+          const customerNumber = res?.data?.customerNumber ?? null;
           let detail = customerNumber
             ? this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED_WITH_NUMBER', { number: customerNumber })
             : this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ONBOARDED');
           // KYC auto-verified immediately (no approver configured for this
           // branch) — the requested default accounts were opened right away
           // rather than waiting for a manual "New Account" click.
+          // Requested default accounts that could not be opened — say which
+          // and why, so nobody believes they exist.
+          const skipped: { type: string; reason: string }[] = res.accountsSkipped || [];
+          if (skipped.length) {
+            this.msg.add({
+              severity: 'warn', life: 12000,
+              summary: this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ACCOUNTS_NOT_OPENED_TITLE'),
+              detail: skipped.map((x) => this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ACCOUNT_NOT_OPENED', {
+                type: this.translate.instant('DROPDOWN_VALUES.ACCOUNT_TYPES.' + x.type), reason: x.reason,
+              })).join(' '),
+            });
+          }
           const opened: string[] = res.accountsAutoOpened || [];
           if (opened.length) {
             detail += ' ' + this.translate.instant('CUSTOMER_ONBOARD_MODAL.TOASTS.ACCOUNTS_AUTO_OPENED', { types: opened.join(' & ') });
@@ -648,14 +726,24 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     return !!(ctrl?.invalid && (ctrl.dirty || ctrl.touched));
   }
 
-  public errorMsg(field: string, label: string): string {
+  /**
+   * The validation message for a field, entirely in the user's language.
+   *
+   * The label is looked up rather than passed in: templates used to hand this
+   * an English string, which produced "Title ಅಗತ್ಯವಿದೆ." on a Kannada form.
+   */
+  public errorMsg(field: string, label?: string): string {
     const ctrl = this.customerForm.get(field);
     if (!ctrl?.errors) return '';
     if (ctrl.errors['pattern'] && !ctrl.errors['required']) {
-      if (field === 'phoneNumber') return 'Enter a valid 10-digit mobile number.';
-      if (field === 'email')       return 'Enter a valid email address.';
-      if (field.includes('Name'))  return 'Letters only, 2–50 characters.';
+      if (field === 'phoneNumber' || field === 'alternatePhoneNumber') {
+        return this.translate.instant('VALIDATION.PHONE_10_DIGIT');
+      }
+      if (field === 'email') return this.translate.instant('VALIDATION.INVALID_EMAIL');
+      if (field.includes('Name')) return this.translate.instant('VALIDATION.NAME_LETTERS_ONLY');
     }
-    return getFieldErrorMessage(ctrl, label, this.translate);
+    const key = CUSTOMER_FIELD_LABEL_KEYS[field];
+    const resolved = key ? this.translate.instant(key) : (label ?? field);
+    return getFieldErrorMessage(ctrl, resolved, this.translate);
   }
 }

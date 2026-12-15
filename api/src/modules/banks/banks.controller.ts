@@ -1,3 +1,4 @@
+import { SubscriptionBillingService } from './subscription-billing.service';
 // src/modules/banks/banks.controller.ts
 
 import {
@@ -29,7 +30,9 @@ import {
   CodedBadRequestException,
 } from '../../common/utils/coded-exception.util';
 import { BanksService } from './banks.service';
-import { BankDeploymentStatus, BranchBillingMode } from './entities/bank.entity';
+import {
+  BankDeploymentStatus, BranchBillingMode, TransliterationMode,
+} from './entities/bank.entity';
 import { BankSubscriptionService } from './bank-subscription.service';
 import { BillingReminderService } from './billing-reminder.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -61,6 +64,7 @@ export class BanksController {
     private readonly bankService: BanksService,
     private readonly subscriptionService: BankSubscriptionService,
     private readonly billingReminderService: BillingReminderService,
+    private readonly billing: SubscriptionBillingService,
     @Inject(forwardRef(() => UsersService)) // 👈 Prevents Circular Dependency
     private readonly usersService: UsersService,
   ) {}
@@ -529,6 +533,36 @@ export class BanksController {
     return await this.bankService.setBranchBillingMode(id, mode, user);
   }
 
+  /**
+   * Turn the online transliteration aid on or off for this society.
+   *
+   * Unlike branch-billing-mode above this is deliberately NOT platform-only:
+   * whether member names may be sent to Google is the co-operative's own
+   * decision about its own members, and a platform operator should not be
+   * making it on their behalf. It is gated on `banks.update`, which a society's
+   * own Bank Admin holds for its own institution — and on the tenant check
+   * below, so no bank can ever set it for another.
+   */
+  @Patch(':id/transliteration-mode')
+  @RequirePermissions('banks', 'update')
+  @ApiOperation({
+    summary:
+      'Choose whether English-to-Kannada typing help runs offline only, or may also consult Google',
+  })
+  async setTransliterationMode(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('mode', new ParseEnumPipe(TransliterationMode)) mode: TransliterationMode,
+    @CurrentUser() user: UserEntity,
+  ) {
+    if (!TenantScope.isPlatformUser(user) && user.bankId !== id) {
+      throw new CodedForbiddenException(
+        'BANKS.CROSS_TENANT_SETTING',
+        'You can only change this setting for your own institution.',
+      );
+    }
+    return await this.bankService.setTransliterationMode(id, mode, user);
+  }
+
   // ── BILLING / SUBSCRIPTION ────────────────────────────────────────────
   // Deliberately reuses the `banks` read/update permissions rather than
   // introducing new matrix actions (keeps the permission-matrix UI's
@@ -608,6 +642,27 @@ export class BanksController {
       );
     }
     return await this.subscriptionService.recordPayment(id, dto, user.id);
+  }
+
+  @Get(':id/subscription/bills')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: "A bank's bills: each billing period, what it cost, what's paid and what's outstanding" })
+  async listBills(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(12), ParseIntPipe) limit?: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId)
+      throw new CodedForbiddenException('BANKS.NO_INSTITUTIONAL_LINK', 'Access Denied: No institutional link found.');
+    const r = await this.billing.listBills(targetBankId, null, limit, offset);
+    return {
+      success: true,
+      data: r.bills,
+      summary: r.summary,
+      meta: { total: r.total, limit, offset, hasMore: (offset ?? 0) + r.bills.length < r.total },
+    };
   }
 
   @Get(':id/subscription/payments')

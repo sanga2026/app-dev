@@ -29,6 +29,21 @@ export type PermissionAction =
   // 'banks' resource only — identity-only lookup/resend of a bank's own
   // original admin, see BanksService.getPrimaryAdmin()'s doc comment for
   // why this is a dedicated action rather than folded into 'read'.
+  // 'general-ledger' only — a BRANCH asking the bank for a ledger head it
+  // needs. Its own action rather than part of manageChart, because the two
+  // are opposites: manageChart changes the chart, requestHead cannot. The
+  // chart is bank-wide (gl_accounts has a bankId and no branchId), so a
+  // branch may only ask; the bank decides and assigns the number. Approving
+  // a request is gated on manageChart, not on this.
+  | 'requestHead'
+  // 'general-ledger' only — banking the day's surplus cash, or drawing cash
+  // for the counter. Its own action rather than part of postVoucher because
+  // the two differ in reach, not just in name: this moves money between the
+  // society's OWN two cash heads and can touch nothing else, whereas a
+  // free-form voucher can touch any head in the chart. Granting postVoucher
+  // to let a teller bank the takings would widen what they can reach far
+  // beyond the job. See CashBankService.
+  | 'bankTransfer'
   | 'viewAdmin'
   // 'branches' resource only — identity-only lookup + resend-welcome/
   // reset-password for a branch's own original manager, see
@@ -63,6 +78,29 @@ export type PermissionAction =
   // does the reviewing — that would let a rejector quietly reset their own
   // rejection.
   | 'resubmitKyc'
+  // 'loans' resource only — the two ways an application leaves, or re-enters,
+  // the approval queue without an approver deciding anything.
+  //
+  //  withdraw — the branch takes its own PENDING application back, because
+  //             the member changed their mind or the branch spotted a
+  //             mistake. Its own action rather than folded into 'create': a
+  //             teller who may raise an application is not automatically
+  //             someone who may make one disappear from an approver's queue.
+  //             Never folded into 'reject' either — recording a decision
+  //             nobody made, against a member's name, is exactly what this
+  //             exists to avoid.
+  //
+  //  resubmit — a REJECTED or WITHDRAWN application goes back for another
+  //             look once the maker has corrected it. Granted alongside
+  //             'create', exactly as customers.resubmitKyc is: correcting a
+  //             turned-down application and re-raising it is maker work, and
+  //             without it a rejection is terminal — one wrong figure strands
+  //             a real member. It is still its OWN action, so a bank that
+  //             wants the person who fixes the data to be a different person
+  //             from the one who re-opens the decision can revoke it on its
+  //             own, without touching create or update.
+  | 'withdraw'
+  | 'resubmit'
   // 'accounting' resource only — moving money between two customer accounts
   // in one operation (AccountsService.transfer()). Deliberately its own
   // action rather than folded into 'create' (which posts a single teller
@@ -70,7 +108,43 @@ export type PermissionAction =
   // other reason to be near — a stranger's, at another branch — and a bank
   // may well want counter staff who can take a deposit without also being
   // able to push money out of one customer's account into another's.
-  | 'transfer';
+  | 'transfer'
+  // 'general-ledger' resource only. The society's books are split by
+  // consequence rather than by CRUD shape, because the people who do these
+  // things are genuinely different people: a teller posts counter
+  // transactions all day and must never restructure the chart of accounts,
+  // while the bookkeeper who does has no business opening customer accounts.
+  //
+  //  manageChart  — change what every FUTURE statement will say.
+  //  postVoucher  — hand-enter the things software cannot know (rent,
+  //                 salaries, apex-bank movements).
+  //  reverseEntry — correct a posted entry. Separate from postVoucher for
+  //                 the same reason 'reverse' is separate on accounting:
+  //                 posting and un-posting are different levels of trust.
+  //  reconcile    — run the control-vs-members check.
+  //  closePeriod  — lock a day/month/year so nothing can be posted into it
+  //                 again. The moment the books become the audited record.
+  //  approveVoucher — pass somebody ELSE's manual voucher into the books.
+  //                 Separate from postVoucher for the reason maker-checker
+  //                 exists at all: raising a voucher and passing one are two
+  //                 different levels of trust, and a role holding only
+  //                 postVoucher has every voucher it raises queued for
+  //                 someone else. Nobody approves their own, whatever this
+  //                 grants — see VoucherApprovalService.approve().
+  | 'manageChart'
+  | 'postVoucher'
+  | 'reverseEntry'
+  | 'reconcile'
+  //  openBooks    — state what a set of books started with. Their own
+    //                 software puts this under the branch's General master
+    //                 ("Opening Setup"), because a branch opens its own
+    //                 books; ours had it behind manageChart, which is the
+    //                 far larger right to restructure the chart itself. A
+    //                 branch user opening the books can only ever open their
+    //                 OWN branch — the scope resolver sees to that.
+  | 'closePeriod'
+  | 'approveVoucher'
+  | 'openBooks';
 
 export type ResourcePermissions = Partial<Record<PermissionAction, boolean>>;
 
@@ -148,6 +222,16 @@ export class RoleEntity extends BaseBankingEntity {
 
   @Column({ type: 'text', nullable: true })
   description: string;
+
+  /**
+   * The role's own name/description, in a script the creating admin chose
+   * to type in — same jsonb pattern as BankEntity/BranchEntity/UserEntity.
+   * localizedNames. Only meaningful for a bank-custom role (a system
+   * role's name is effectively a fixed platform label); the Latin columns
+   * above stay the record of truth.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
 
   // NULL = Global Template (Platform Owner). UUID = Bank Custom Role.
   @Index()

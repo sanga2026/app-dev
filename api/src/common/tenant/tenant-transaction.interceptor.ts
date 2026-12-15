@@ -7,8 +7,11 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
+import { AfterCommit } from './after-commit';
 import { Observable, from } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
+import { BusinessClock } from '../business-date/business-clock';
+import { effectiveWorkingDate } from '../business-date/working-date.policy';
 
 /**
  * Wraps every authenticated HTTP request in a single database transaction
@@ -86,8 +89,12 @@ export class TenantTransactionInterceptor implements NestInterceptor {
       return firstValueFrom(next.handle(), { defaultValue: undefined });
     };
 
+    // Everything this request writes is dated the user's working date when
+    // they have switched to a past day (see BusinessClock); null = today.
+    const workingDate = effectiveWorkingDate(user);
+
     return from(
-      runInTransaction(run).catch((err) => {
+      BusinessClock.run(workingDate, () => AfterCommit.run(() => runInTransaction(run))).catch((err) => {
         // runInTransaction already rolled back and released the connection
         // on error (typeorm-transactional's own contract) — just let the
         // original error continue up Nest's normal exception pipeline.

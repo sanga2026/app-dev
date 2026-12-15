@@ -49,14 +49,16 @@ export function formatCurrencyCompact(val: number | null | undefined): string {
   return sign + '₹' + abs.toFixed(0);
 }
 
-/** 9385 -> "₹9,385", 1250000 -> "₹12,50,000" — the full, exact rupee amount
+/** 9385 -> "₹9,385.00", 1250000.5 -> "₹12,50,000.50" — the full, exact amount
  * with proper Indian digit grouping (lakh/crore comma placement, not the
  * Western thousands-only grouping `toLocaleString('en-US')` would give).
  * This is the one balances/deposits/withdrawals/chart tooltips should use —
  * a banking user needs the real number, not a rounded-off approximation. */
 export function formatCurrencyExact(val: number | null | undefined): string {
-  const v = val ?? 0;
-  return (v < 0 ? '-₹' : '₹') + Math.round(Math.abs(v)).toLocaleString('en-IN');
+  const v = Number(val ?? 0);
+  // To the paisa: in banking every paisa is reconciled, and a figure shown
+  // rounded to the rupee cannot be matched against the ledger it came from.
+  return (v < 0 ? '-₹' : '₹') + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /** 5432.87 -> "₹5,433", 5000 -> "₹5,000" — for a FINAL money figure someone

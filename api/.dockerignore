@@ -1,0 +1,15 @@
+# Only package files, tsconfig and src/ go into the image.
+node_modules
+dist
+uploads
+test
+coverage
+logs
+*.log
+.env
+.env.*
+!.env.example
+*.mjs
+*.txt
+scripts
+README.md

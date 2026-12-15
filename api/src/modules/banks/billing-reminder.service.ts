@@ -17,6 +17,7 @@ import {
 } from './entities/billing-reminder-run.entity';
 import { BankEntity } from './entities/bank.entity';
 import { BankSubscriptionService } from './bank-subscription.service';
+import { SubscriptionBillingService } from './subscription-billing.service';
 import { BranchSubscriptionEntity } from '../branches/entities/branch-subscription.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
@@ -30,6 +31,9 @@ import {
 } from '../../common/utils/cron-frequency.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { Propagation, runInTransaction } from 'typeorm-transactional';
+import { NoticeDeliveryService, OutboundNotice } from '../../common/messaging/notice-delivery.service';
+import { AfterCommit } from '../../common/tenant/after-commit';
 
 // Fallback until a Platform Owner configures BILLING_REMINDER_LEAD_DAYS in
 // Platform Settings — matches this service's original hardcoded behavior,
@@ -122,10 +126,12 @@ export class BillingReminderService implements OnModuleInit {
     private readonly branchRepo: Repository<BranchEntity>,
     private readonly notificationsService: NotificationsService,
     private readonly bankSubscriptionService: BankSubscriptionService,
+    private readonly billing: SubscriptionBillingService,
     private readonly globalSettings: GlobalSettingsService,
     private readonly schedulerRegistry: SchedulerRegistry,
     private readonly dataSource: DataSource,
     private readonly systemLogging: SystemLoggingService,
+    private readonly noticeDelivery: NoticeDeliveryService,
   ) {}
 
   async onModuleInit() {
@@ -366,7 +372,8 @@ export class BillingReminderService implements OnModuleInit {
    * still true), so a second call on an already-suspended bank is
    * impossible from this service's own call site, but the write itself is
    * still safe to repeat. */
-  private async suspendBankForNonPayment(bank: BankEntity, now: Date): Promise<void> {
+  private async suspendBankForNonPayment(bank: BankEntity, now: Date, outbox: OutboundNotice[]): Promise<void> {
+    const owedBank = await this.billing.outstanding(bank.id, null);
     bank.isActive = false;
     bank.suspendedForNonPaymentAt = now;
     await this.bankRepo.save(bank);
@@ -383,20 +390,20 @@ export class BillingReminderService implements OnModuleInit {
       .andWhere('user.isActive = true')
       .andWhere('user.branchId IS NULL')
       .getMany();
+    const title = 'Bank suspended — payment overdue';
+    const message = `'${bank.name}' has been automatically suspended because its subscription payment is overdue.${owedBank > 0 ? ` Amount outstanding: ${this.rupees(owedBank)}.` : ''} Contact the platform team to arrange payment and reactivate.`;
+    const link = `/banks/${bank.id}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, {
-        type: 'BILLING_REMINDER',
-        title: 'Bank suspended — payment overdue',
-        message: `'${bank.name}' has been automatically suspended because its subscription payment is overdue. Contact the platform team to arrange payment and reactivate.`,
-        link: `/banks/${bank.id}?tab=subscription`,
-      });
+      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
     }
+    this.queueNotices(outbox, managers, title, message, link, [bank.name, 'suspended', this.rupees(owedBank, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })]);
     this.logger.warn(`[BANK_SUSPENDED_NONPAYMENT]: bank ${bank.id} (${bank.name}) auto-suspended.`);
   }
 
   /** Same for a branch's own subscription (BranchBillingMode
    * .BANK_AND_BRANCH only). */
-  private async suspendBranchForNonPayment(branch: BranchEntity, bankId: string, now: Date): Promise<void> {
+  private async suspendBranchForNonPayment(branch: BranchEntity, bankId: string, now: Date, outbox: OutboundNotice[]): Promise<void> {
+    const owedBranch = await this.billing.outstanding(bankId, branch.id);
     branch.isActive = false;
     branch.suspendedForNonPaymentAt = now;
     await this.branchRepo.save(branch);
@@ -419,14 +426,13 @@ export class BillingReminderService implements OnModuleInit {
         { branchId: branch.id, bankId },
       )
       .getMany();
+    const title = 'Branch suspended — payment overdue';
+    const message = `'${branch.name}' has been automatically suspended because its subscription payment is overdue.${owedBranch > 0 ? ` Amount outstanding: ${this.rupees(owedBranch)}.` : ''} Contact the platform team to arrange payment and reactivate.`;
+    const link = `/banks/${bankId}/branches/${branch.id}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, {
-        type: 'BILLING_REMINDER',
-        title: 'Branch suspended — payment overdue',
-        message: `'${branch.name}' has been automatically suspended because its subscription payment is overdue. Contact the platform team to arrange payment and reactivate.`,
-        link: `/banks/${bankId}/branches/${branch.id}?tab=subscription`,
-      });
+      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
     }
+    this.queueNotices(outbox, managers, title, message, link, [branch.name, 'suspended', this.rupees(owedBranch, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })]);
     this.logger.warn(`[BRANCH_SUSPENDED_NONPAYMENT]: branch ${branch.id} (${branch.name}) auto-suspended.`);
   }
 
@@ -448,6 +454,7 @@ export class BillingReminderService implements OnModuleInit {
     sub: BankSubscriptionEntity,
     stage: ReminderStage,
     leadDays: number,
+    outbox: OutboundNotice[],
   ): Promise<number> {
     // "Managers" here means bank-level staff (branchId null — Bank Admin's
     // tier) OR anyone carrying the `hierarchy.managerTier` matrix flag
@@ -469,16 +476,57 @@ export class BillingReminderService implements OnModuleInit {
       return 0;
     }
 
-    const { title, message } = this.composeMessage(sub, stage, leadDays);
+    const { title, message: base } = this.composeMessage(sub, stage, leadDays);
+    const owed = await this.billing.outstanding(sub.bankId, null);
+    const message = owed > 0 ? `${base} Amount outstanding: ${this.rupees(owed)}.` : base;
+    const link = `/banks/${sub.bankId}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, {
-        type: 'BILLING_REMINDER',
-        title,
-        message,
-        link: `/banks/${sub.bankId}?tab=subscription`,
+      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
+    }
+    this.queueNotices(outbox, managers, title, message, link,
+      this.smsVars(stage, sub.bank?.name ?? 'Your bank', owed, sub.nextBillingDate));
+    return managers.length;
+  }
+
+  /** ₹ for the app and email. SMS uses "Rs" instead (smsVars) — the ₹ sign
+   * forces a text into Unicode, halving its length, and some phones show a box. */
+  private rupees(amount: number, forSms = false): string {
+    return `${forSms ? 'Rs ' : '₹'}${Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  /** SMS/WhatsApp only when action is needed now (due today, overdue,
+   * suspended) — the earlier "coming up" reminders go by email and in-app
+   * only. Variables of the BILLING template, in order: bank or branch name,
+   * status (due today / overdue / suspended), amount outstanding, date. */
+  private smsVars(stage: ReminderStage, name: string, owed: number, due: Date): string[] | null {
+    if (stage !== 'DUE_TODAY' && stage !== 'OVERDUE') return null;
+    const dueText = new Date(due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    return [name, stage === 'DUE_TODAY' ? 'due today' : 'overdue', this.rupees(owed, true), dueText];
+  }
+
+  /** Email (and, when smsVars is given, SMS/WhatsApp) copies of an in-app
+   * billing notice. Only queued here — run() sends them after its database
+   * work, outside any transaction. */
+  private queueNotices(
+    outbox: OutboundNotice[],
+    recipients: UserEntity[],
+    subject: string,
+    text: string,
+    link: string,
+    smsVars: string[] | null,
+  ) {
+    for (const u of recipients) {
+      outbox.push({
+        userId: u.id,
+        bankId: u.bankId ?? null,
+        email: u.email ?? null,
+        phone: u.phoneNumber ?? null,
+        subject,
+        text,
+        link,
+        ...(smsVars ? { sms: { purpose: 'BILLING' as const, vars: smsVars.map((v) => v.slice(0, 30)) } } : {}),
       });
     }
-    return managers.length;
   }
 
   private composeMessage(
@@ -527,6 +575,7 @@ export class BillingReminderService implements OnModuleInit {
     sub: BranchSubscriptionEntity,
     stage: ReminderStage,
     leadDays: number,
+    outbox: OutboundNotice[],
   ): Promise<number> {
     const managers = await this.userRepo
       .createQueryBuilder('user')
@@ -547,15 +596,15 @@ export class BillingReminderService implements OnModuleInit {
       return 0;
     }
 
-    const { title, message } = this.composeBranchMessage(sub, stage, leadDays);
+    const { title, message: base } = this.composeBranchMessage(sub, stage, leadDays);
+    const owed = await this.billing.outstanding(sub.bankId, sub.branchId);
+    const message = owed > 0 ? `${base} Amount outstanding: ${this.rupees(owed)}.` : base;
+    const link = `/banks/${sub.bankId}/branches/${sub.branchId}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, {
-        type: 'BILLING_REMINDER',
-        title,
-        message,
-        link: `/banks/${sub.bankId}/branches/${sub.branchId}?tab=subscription`,
-      });
+      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
     }
+    this.queueNotices(outbox, managers, title, message, link,
+      this.smsVars(stage, sub.branch?.name ?? 'Your branch', owed, sub.nextBillingDate));
     return managers.length;
   }
 
@@ -657,6 +706,7 @@ export class BillingReminderService implements OnModuleInit {
       const leadDays = await this.resolveLeadDays();
       const gracePeriodDays = await this.resolveGracePeriodDays();
       const runBatchId = randomUUID();
+      const outbox: OutboundNotice[] = [];
 
       let subscriptionsChecked = 0;
       let remindersSent = 0;
@@ -678,6 +728,16 @@ export class BillingReminderService implements OnModuleInit {
         try {
           if (!sub.bank || sub.bank.deploymentStatus !== 'ACTIVE') continue;
 
+          // A period that has ended gets its bill now — from the usage
+          // actually logged in it — and any money already paid in advance
+          // is applied, which may close the cycle before a reminder is due.
+          if (now >= new Date(sub.nextBillingDate)) {
+            await runAsPlatform(this.dataSource, () => this.billing.settle(
+              { kind: 'BANK', sub }, now, null,
+              async (s) => Object.assign(s, await this.bankSubscriptionService.resolvePromotionSnapshot(s, s.billingCycle)),
+            ), sub.bankId);
+          }
+
           const stage = this.determineStage(sub.nextBillingDate, now, leadDays);
           if (!stage) continue;
 
@@ -692,7 +752,7 @@ export class BillingReminderService implements OnModuleInit {
             if (daysOverdue >= gracePeriodDays) {
               await runAsPlatform(
                 this.dataSource,
-                () => this.suspendBankForNonPayment(sub.bank, now),
+                () => this.suspendBankForNonPayment(sub.bank, now, outbox),
                 sub.bankId,
               );
             }
@@ -711,7 +771,7 @@ export class BillingReminderService implements OnModuleInit {
           // variables under a CRON trigger, so scope it explicitly.
           const recipientCount = await runAsPlatform(
             this.dataSource,
-            () => this.notifyManagers(sub, stage, leadDays),
+            () => this.notifyManagers(sub, stage, leadDays, outbox),
             sub.bankId,
           );
           if (recipientCount > 0) {
@@ -779,6 +839,13 @@ export class BillingReminderService implements OnModuleInit {
         try {
           if (!sub.branch) continue; // orphaned row (branch hard-deleted) — nothing to notify about
 
+          if (now >= new Date(sub.nextBillingDate)) {
+            await runAsPlatform(this.dataSource, () => this.billing.settle(
+              { kind: 'BRANCH', sub }, now, null,
+              async (s) => Object.assign(s, await this.bankSubscriptionService.resolvePromotionSnapshot(s, s.billingCycle)),
+            ), sub.bankId);
+          }
+
           const stage = this.determineStage(sub.nextBillingDate, now, leadDays);
           if (!stage) continue;
 
@@ -791,7 +858,7 @@ export class BillingReminderService implements OnModuleInit {
             if (daysOverdue >= gracePeriodDays) {
               await runAsPlatform(
                 this.dataSource,
-                () => this.suspendBranchForNonPayment(sub.branch, sub.bankId, now),
+                () => this.suspendBranchForNonPayment(sub.branch, sub.bankId, now, outbox),
                 sub.bankId,
               );
             }
@@ -807,7 +874,7 @@ export class BillingReminderService implements OnModuleInit {
           // ambient session variables under a CRON trigger.
           const recipientCount = await runAsPlatform(
             this.dataSource,
-            () => this.notifyBranchAndBankManagers(sub, stage, leadDays),
+            () => this.notifyBranchAndBankManagers(sub, stage, leadDays, outbox),
             sub.bankId,
           );
           if (recipientCount > 0) {
@@ -872,6 +939,17 @@ export class BillingReminderService implements OnModuleInit {
           ),
         ),
       );
+
+      // Email/SMS copies go out only now — after every database write above,
+      // and outside any transaction (a manual "Run now" is inside the
+      // request's), so a slow mail server never holds one open.
+      if (outbox.length > 0) {
+        AfterCommit.add(() => {
+          runInTransaction(() => this.noticeDelivery.deliver(outbox, 'Billing reminders'), {
+            propagation: Propagation.NOT_SUPPORTED,
+          }).catch((e) => this.logger.error(`[BILLING_REMINDER] email/SMS delivery failed: ${getErrorMessage(e)}`));
+        });
+      }
 
       return { subscriptionsChecked, remindersSent, errors: platformErrors };
     } catch (error) {

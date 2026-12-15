@@ -3,6 +3,7 @@ import {
   Component, Input, OnInit, OnDestroy, OnChanges, SimpleChanges,
   inject, signal, ChangeDetectorRef, ViewChild, ElementRef
 } from '@angular/core';
+
 import { CommonModule, DecimalPipe, TitleCasePipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { RouterLink, Router } from '@angular/router';
@@ -45,7 +46,7 @@ import { enumSelectOptions } from '../../../../../../shared/utils/select-options
     DialogModule, TooltipModule, DecimalPipe, TitleCasePipe,
     HasPermissionDirective, EmptyStateComponent, LoadingSkeletonComponent, BankFilterComponent, RecordCountComponent,
     MultiTrendChartComponent, InfiniteScrollDirective, SearchSelectComponent, ButtonComponent,
-  ],
+    ],
   providers: [MessageService],
   templateUrl: './bank-account-products.component.html',
 })
@@ -805,10 +806,16 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
       const sub    = this.form.get('accountSubtype')?.value || '';
       return sub ? `${prefix}_${sub.toUpperCase()}` : prefix;
     }
-    // Predefined type: prefix = accountType enum, suffix = subtype
+    // Predefined type: prefix = accountType enum, suffix = subtype — except
+    // for loans, which all code as LOAN. The wizard offers one Loan bucket
+    // and the society names the product, so the stand-in enum value
+    // (PERSONAL_LOAN) is an implementation detail, not the product's code.
+    // Mirrors generateProductCode() on the server, which is what actually
+    // persists; this preview has to agree with it or it misleads.
     const type = this.form.get('accountType')?.value || '';
+    const stem = LOAN_TYPES.includes(type) ? 'LOAN' : type;
     const sub  = this.form.get('accountSubtype')?.value || '';
-    return sub ? `${type}_${sub.toUpperCase()}` : type || 'SELECT_TYPE';
+    return sub ? `${stem}_${sub.toUpperCase()}` : stem || 'SELECT_TYPE';
   }
 
   getCategoryCount(cat: string): number {
@@ -833,7 +840,20 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
     this.cdr.detectChanges();
   }
 
+  /**
+   * What to call a product's type in a list.
+   *
+   * Every loan reads simply "Loan". The wizard offers one Loan bucket and
+   * the society names the product itself, so the stand-in enum the bucket
+   * resolves to (PERSONAL_LOAN) is an implementation detail — printing it
+   * told a society that its Gold Loan product was a personal loan. The
+   * product's own name, right beside this column, is the real identity; the
+   * subtype after it carries any distinction the society typed.
+   */
   getTypeLabel(type: string): string {
+    if (LOAN_TYPES.includes(type)) {
+      return this.translate.instant('BANK_ACCOUNT_PRODUCTS.WIZARD.CATEGORIES.LOAN');
+    }
     const key = ACCOUNT_TYPES.find(t => t.value === type)?.label;
     return key ? this.translate.instant(key) : type;
   }

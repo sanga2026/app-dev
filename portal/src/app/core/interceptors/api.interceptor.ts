@@ -8,15 +8,30 @@ import { AuthService } from '../../features/auth/auth.service';
 import { NetworkService } from '../services/network.service';
 
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
+  // Allow local assets through untouched — checked BEFORE any inject() call
+  // below, deliberately. The very first HTTP request the app ever makes is
+  // ngx-translate's own fetch of assets/i18n/en.json, fired from inside an
+  // APP_INITIALIZER; if this branch injected AuthService/Router/
+  // NetworkService/TranslateService first (none of which an asset request
+  // needs), that first-ever resolution of those services could still be
+  // in flight from another concurrent initializer, and Angular's injector
+  // throws NG0200 "Circular dependency detected" — not a real graph cycle,
+  // just two consumers racing to construct the same singleton for the
+  // first time. Bypassing before touching DI at all removes the race for
+  // this path entirely, and it's the one path where none of those
+  // services were ever needed anyway.
+  // The /health probe itself (NetworkService) must never be blocked by the
+  // "Block outgoing calls when offline" check below — that check reads the
+  // very isOnline flag this probe exists to set, so routing it through that
+  // gate would make the app unable to ever detect recovery.
+  if (req.url.includes('/i18n/') || req.url.includes('/assets/') || req.url.endsWith('/health')) {
+    return next(req);
+  }
+
   const authService = inject(AuthService);
   const router = inject(Router);
   const networkService = inject(NetworkService);
   const translate = inject(TranslateService);
-
-  // Allow local assets through without modification
-  if (req.url.includes('/i18n/') || req.url.includes('/assets/')) {
-    return next(req);
-  }
 
   // Block outgoing calls when offline
   if (!networkService.isOnline) {
@@ -25,7 +40,10 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
 
   // Prepend base API URL for relative paths
   let modifiedReq = req;
-  if (!req.url.startsWith('http://') && !req.url.startsWith('https://')) {
+  // A URL some service already built from environment.apiUrl is left alone —
+  // in production apiUrl is the same-site path "/api/v1" (no "http"), and
+  // without this check those URLs would get it twice.
+  if (!req.url.startsWith('http://') && !req.url.startsWith('https://') && !req.url.startsWith(environment.apiUrl)) {
     modifiedReq = req.clone({ url: `${environment.apiUrl}${req.url}` });
   }
 

@@ -2,6 +2,9 @@ import { DataSource } from 'typeorm';
 import { config } from 'dotenv';
 
 import { UserEntity } from '../modules/users/entities/user.entity';
+import { GlCatalogueGroupEntity } from '../modules/general-ledger/entities/gl-catalogue-group.entity';
+import { GlCatalogueHeadEntity } from '../modules/general-ledger/entities/gl-catalogue-head.entity';
+import { GlCatalogueAdoptionEntity } from '../modules/general-ledger/entities/gl-catalogue-adoption.entity';
 import { RoleEntity } from '../modules/access-control/entities/role.entity';
 import { BankEntity } from '../modules/banks/entities/bank.entity';
 import { BankSubscriptionEntity } from '../modules/banks/entities/bank-subscription.entity';
@@ -112,7 +115,16 @@ export const AppDataSource = new DataSource({
     TicketEntity,
     SupportAccessGrantEntity,
     SystemMessageEntity,
+    // The platform's shared chart of accounts. Registered here (unlike the
+    // bank-scoped GL entities, which the seed never touches) because
+    // 34-gl-catalogue.seed.ts loads it -- both reference only UserEntity,
+    // so no bank-side GL chain comes with them.
+    GlCatalogueGroupEntity,
+    GlCatalogueHeadEntity,
+    GlCatalogueAdoptionEntity,
   ],
-  migrations: ['src/database/migrations/*{.ts,.js}'],
+  // Relative to this file, so it works from src/ (ts-node) and from dist/
+  // (the production image runs migrations from compiled JS).
+  migrations: [__dirname + '/../database/migrations/*{.ts,.js}'],
   synchronize: false,
 });

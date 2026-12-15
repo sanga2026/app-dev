@@ -3,7 +3,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="page-title">{{ 'SUBSCRIPTION_PLANS.TITLE' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">{{ 'SUBSCRIPTION_PLANS.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'SUBSCRIPTION_PLANS.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['subscription-plans', 'create']">
       <app-button [label]="'SUBSCRIPTION_PLANS.ADD_BTN' | translate" icon="pi-plus"
@@ -149,25 +149,13 @@
 
 <!-- Create / Edit Modal -->
 <app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg"
-                 [dismissible]="!saving()" contentClass="!p-0 !space-y-0 overflow-hidden">
+                 [dismissible]="!saving()" headerIcon="pi-credit-card"
+                 [headerTitle]="(editing ? 'SUBSCRIPTION_PLANS.EDIT_TITLE' : 'SUBSCRIPTION_PLANS.ADD_TITLE') | translate"
+                 [headerSubtitle]="editing ? (editing.code + ' · ' + editing.name) : ('SUBSCRIPTION_PLANS.ADD_SUBTITLE' | translate)"
+                 [showFooter]="true">
   <ng-container *ngIf="showDialog">
 
-    <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-          <i class="pi pi-credit-card text-primary-600 dark:text-primary-400"></i>
-        </div>
-        <div>
-          <h3 class="modal-title">{{ (editing ? 'SUBSCRIPTION_PLANS.EDIT_TITLE' : 'SUBSCRIPTION_PLANS.ADD_TITLE') | translate }}</h3>
-          <p class="text-xs text-slate-400">{{ editing ? (editing.code + ' · ' + editing.name) : ('SUBSCRIPTION_PLANS.ADD_SUBTITLE' | translate) }}</p>
-        </div>
-      </div>
-      <button (click)="showDialog = false" class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-        <i class="pi pi-times text-sm"></i>
-      </button>
-    </div>
-
-    <form [formGroup]="form" (ngSubmit)="save()" class="p-6 space-y-5 max-h-[70vh] overflow-y-auto modal-scrollbar">
+    <form [formGroup]="form" (ngSubmit)="save()" class="space-y-5">
 
       <div>
         <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'SUBSCRIPTION_PLANS.FORM.BILLING_MODEL' | translate }}</label>
@@ -187,18 +175,18 @@
       <div class="grid grid-cols-2 gap-4">
         <div class="form-group !mb-0">
           <label>{{ 'SUBSCRIPTION_PLANS.FORM.NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="name" placeholder="Gold" [class.border-red-400]="isInvalid('name')" />
+          <input type="text" formControlName="name" [placeholder]="'SUBSCRIPTION_PLANS.FORM.NAME_PLACEHOLDER' | translate" [class.border-red-400]="isInvalid('name')" />
           <p *ngIf="isInvalid('name')" class="text-xs text-red-500 mt-1">{{ errorMsg('name', 'Name') }}</p>
         </div>
         <div class="form-group !mb-0">
           <label>{{ 'SUBSCRIPTION_PLANS.FORM.CODE' | translate }} <span class="text-red-500">*</span>
             <span class="text-[10px] text-slate-400 font-normal ml-1">{{ 'SUBSCRIPTION_PLANS.FORM.CODE_HINT' | translate }}</span>
           </label>
-          <input type="text" formControlName="code" placeholder="GOLD" style="text-transform:uppercase"
+          <input type="text" formControlName="code" [placeholder]="'SUBSCRIPTION_PLANS.FORM.CODE_PLACEHOLDER' | translate" style="text-transform:uppercase"
                  [class.!opacity-50]="!!editing" [attr.readonly]="!!editing ? true : null"
                  [class.border-red-400]="isInvalid('code')" />
           <p *ngIf="isInvalid('code')" class="text-xs text-red-500 mt-1">
-            {{ form.get('code')?.errors?.['required'] ? errorMsg('code', 'Code') : 'Uppercase letters, numbers and underscores only (2-50 chars).' }}
+            {{ form.get('code')?.errors?.['required'] ? errorMsg('code', 'Code') : ('SUBSCRIPTION_PLANS.FORM.CODE_PATTERN_ERROR' | translate) }}
           </p>
         </div>
       </div>
@@ -271,12 +259,16 @@
         {{ 'SUBSCRIPTION_PLANS.CUSTOM_HINT' | translate }}
       </p>
 
-      <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <app-button variant="secondary" [label]="'COMMON.ACTIONS.CANCEL' | translate" (onClick)="showDialog = false"></app-button>
-        <app-button type="submit" icon="pi-check" [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'SUBSCRIPTION_PLANS.SAVE_BTN') | translate"
-                    [loading]="saving()" [disabled]="saving() || form.invalid"></app-button>
-      </div>
     </form>
+  </ng-container>
+
+  <!-- Outside the form, so the primary button acts through save() rather than
+       through form submission — same as the reference user-onboard-modal. -->
+  <ng-container modal-footer *ngIf="showDialog">
+    <app-button customClass="w-full sm:w-auto" variant="secondary" [label]="'COMMON.ACTIONS.CANCEL' | translate" (onClick)="showDialog = false"></app-button>
+    <app-button customClass="w-full sm:w-auto" type="button" icon="pi-check"
+                [label]="(saving() ? 'COMMON.ACTIONS.SAVING' : 'SUBSCRIPTION_PLANS.SAVE_BTN') | translate"
+                [loading]="saving()" [disabled]="saving() || form.invalid" (onClick)="save()"></app-button>
   </ng-container>
 </app-modal-shell>
 

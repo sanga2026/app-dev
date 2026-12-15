@@ -14,6 +14,10 @@ export enum AccountType {
   CURRENT = 'CURRENT',
   FIXED_DEPOSIT = 'FIXED_DEPOSIT',
   RECURRING_DEPOSIT = 'RECURRING_DEPOSIT',
+  // Agent-collected daily deposit. Separate from RECURRING_DEPOSIT
+  // because it carries a cost of collection (agent commission) and its
+  // own control head - see migration 1787150000000.
+  PIGMY = 'PIGMY',
   NRE_SAVINGS = 'NRE_SAVINGS',
   NRO_SAVINGS = 'NRO_SAVINGS',
   CASH_CREDIT = 'CASH_CREDIT',
@@ -130,6 +134,16 @@ export class AccountEntity extends BaseBankingEntity {
   @Index()
   @Column({ type: 'uuid', nullable: true })
   productId: string | null;
+
+  /**
+   * PIGMY only — the agent who calls on this depositor.
+   *
+   * Nullable on purpose: a member may pay in at the counter instead, and a
+   * pigmy account with no agent is an ordinary daily-deposit account that
+   * simply costs the society nothing to collect.
+   */
+  @Column({ type: 'uuid', nullable: true })
+  agentUserId: string | null;
 
   // ── 4. OPERATIONAL BALANCES ──────────────────────────────────────────
   @Column({

@@ -24,6 +24,8 @@ import { TenureOrDateInputComponent } from '../../../../../../../shared/componen
 import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit } from '../../../../../../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
 import { AccountNomineesInputComponent, buildNomineeRow, mapNomineeRowsForSubmit } from '../../../../../../../shared/components/ui/account-nominees-input/account-nominees-input.component';
 import { AccrualScheduleComponent } from '../../../../../../../shared/components/ui/accrual-schedule/accrual-schedule.component';
+import { BranchFundsPanelComponent, BranchFunds } from '../../../../../../../shared/components/ui/branch-funds-panel/branch-funds-panel.component';
+import { LoanDeductionsInputComponent, collectDeductions, mapDeductionHeadOptions } from '../../../../../../../shared/components/ui/loan-deductions-input/loan-deductions-input.component';
 import { enumSelectOptions } from '../../../../../../../shared/utils/select-options.util';
 import { TimeAgoPipe } from '../../../../../../../shared/pipes/time-ago.pipe';
 
@@ -35,6 +37,8 @@ import {
   LOAN_TYPE_VALUES,
   NOMINEE_REQUIRED_TYPES,
 } from '../../../../../../../shared/constants/account-type-options.constant';
+import { TransliterationService } from '../../../../../../../core/services/transliteration.service';
+import { LocalizedNamePipe } from '../../../../../../../shared/pipes/localized-name.pipe';
 
 const STATUS_BADGE: Record<string, string> = {
   ACTIVE: 'active', DORMANT: 'pending', INOPERATIVE: 'pending',
@@ -62,12 +66,12 @@ export interface CardField {
 @Component({
   selector: 'app-customer-accounts',
   standalone: true,
-  imports: [
-    CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
+  imports: [LocalizedNamePipe, CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     TooltipModule, DecimalPipe,
     HasPermissionDirective, StatusBadgeComponent, EmptyStateComponent, LoadingSkeletonComponent,
     ConfirmModalComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TenureOrDateInputComponent,
     LoanGuarantorsInputComponent, AccountNomineesInputComponent,
+    LoanDeductionsInputComponent, BranchFundsPanelComponent,
     AccrualScheduleComponent,
     TimeAgoPipe,
   ],
@@ -75,6 +79,10 @@ export interface CardField {
   templateUrl: './customer-accounts.component.html',
 })
 export class CustomerAccountsComponent implements OnInit, OnDestroy {
+  /** Supplies the script form of a nominee/guarantor name on submit, per
+   *  this branch's data entry setting. */
+  private readonly translit = inject(TransliterationService);
+
   @Input() bankId!: string;
   @Input() branchId!: string;
   /**
@@ -96,7 +104,16 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
    */
   @Input() standalone = false;
   /** Standalone hosts own the list being refreshed, so tell them. */
-  @Output() accountCreated = new EventEmitter<void>();
+  /**
+   * The account that was just opened.
+   *
+   * Emitted with the record rather than as a bare signal so a host can offer a
+   * link straight to it. The dashboard shortcut needs that: it deliberately
+   * does NOT navigate on success — a clerk opening an account for a queue of
+   * members should land back where they were, with the new account one click
+   * away if they want it.
+   */
+  @Output() accountCreated = new EventEmitter<any>();
   /** When set, pre-filters the account list and hides the category tabs (e.g. 'LOAN' for Loan Facilities tab) */
   @Input() filterCategory: string | null = null;
 
@@ -179,10 +196,18 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     linkedDepositAccountId: [null as string | null],
     notes:            [''],
     guarantors:       this.fb.array([]),
+    // Amounts to hold back into the society's own heads (building fund,
+    // welfare fund, ...). Optional — no validator, an empty array is the
+    // normal case.
+    deductions:       this.fb.array([]),
   });
 
   get loanGuarantorsArray(): FormArray {
     return this.loanForm.get('guarantors') as FormArray;
+  }
+
+  get loanDeductionsArray(): FormArray {
+    return this.loanForm.get('deductions') as FormArray;
   }
 
   /** Today+1 in the yyyy-MM-dd shape a native `<input type="date">` needs for
@@ -278,6 +303,39 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       });
   }
 
+  // What the branch has to lend with, and which heads a deduction may credit.
+  // One call, opened with the Apply for Loan dialog.
+  loanFunds: BranchFunds | null = null;
+  loanFundsLoading = false;
+  loanDeductionHeadOptions: SearchSelectOption[] = [];
+
+  /**
+   * The branch's position and the postable heads.
+   *
+   * Failure is deliberately silent: this is context around the application,
+   * and losing it must never stop staff raising one. Both rules are enforced
+   * at the API regardless of what this returned — and at application time the
+   * funds figure is only a heads-up anyway, since the amount that finally
+   * matters is the one approved.
+   */
+  private loadLoanFundingContext() {
+    if (!this.bankId || !this.branchId) return;
+    this.loanFundsLoading = true;
+    this.http.get<any>(`/banks/${this.bankId}/branches/${this.branchId}/loans/funding-context`)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.loanFundsLoading = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => {
+          const data = r.data ?? r;
+          this.loanFunds = data.funds ?? null;
+          this.loanDeductionHeadOptions = mapDeductionHeadOptions(
+            data.deductionHeads,
+            this.translate.currentLang,
+          );
+        },
+        error: () => { this.loanFunds = null; this.loanDeductionHeadOptions = []; },
+      });
+  }
+
   /** Product selected — this is the sole source of loanType/interestRate; the
    * bank's configured products are the only loan types offered, and their
    * amount/tenure bounds are enforced authoritatively by the backend too. */
@@ -341,9 +399,31 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     return x?.accountType === 'FIXED_DEPOSIT' || x?.accountType === 'RECURRING_DEPOSIT';
   }
 
+  /** What the branch chose to hold back into its own heads, on top of the
+   *  product's own processing fee and share credit. */
+  computedDeductionTotal(): number {
+    return Number(
+      this.loanDeductionsArray.controls
+        .reduce((sum, c) => sum + (Number(c.get('amount')?.value) || 0), 0)
+        .toFixed(2),
+    );
+  }
+
   computedNetToWallet(): number {
     const amount = Number(this.loanForm.get('requestedAmount')?.value) || 0;
-    return Number((amount - this.computedProcessingFee() - this.computedShareCredit()).toFixed(2));
+    return Number(
+      (amount - this.computedProcessingFee() - this.computedShareCredit() - this.computedDeductionTotal()).toFixed(2),
+    );
+  }
+
+  /** Everything the product itself holds back — what the deductions editor
+   *  has to add to its own rows to show the true net. */
+  get loanOtherHeldBack(): number {
+    return this.computedProcessingFee() + this.computedShareCredit();
+  }
+
+  onLoanDeductionsChanged() {
+    this.cdr.detectChanges();
   }
 
 
@@ -411,6 +491,11 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     // for every other type (still creatable at ₹0 and funded later, same as
     // before this field existed).
     openingDeposit:      [null],
+    // PIGMY only — the agent who calls on this depositor. Whitelisted on the
+    // API's UPDATE DTO as well as create, because getRawValue() carries every
+    // control into the edit PATCH and forbidNonWhitelisted would reject a
+    // field the update DTO had never heard of.
+    agentUserId:         [null],
     minimumBalance:      [0],
     dailyWithdrawalLimit:  [25000],
     atmDailyLimit:         [10000],
@@ -466,6 +551,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    // Every name typed in this tab (nominees, guarantors) belongs to this branch.
+    this.translit.useBranch(this.branchId);
     // Standalone renders no list, so loading one would be pure waste. Products
     // are still needed - they drive the form itself.
     if (!this.standalone) {
@@ -817,19 +904,77 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
           // progress" again. Excluding only DISBURSED left a settled loan
           // reappearing here after closure — CLOSED is a terminal status
           // just as much as DISBURSED is, just reached one step later.
-          this.loanApplications.set(apps.filter((a: any) => a.status !== 'DISBURSED' && a.status !== 'CLOSED'));
+          // WITHDRAWN joins DISBURSED/CLOSED as "no longer in flight". It is
+          // still reachable from the loans list, where it can be resubmitted;
+          // leaving it on the customer's live panel would read as an
+          // application still going through, which is the opposite of what
+          // withdrawing it meant.
+          this.loanApplications.set(apps.filter(
+            (a: any) => a.status !== 'DISBURSED' && a.status !== 'CLOSED' && a.status !== 'WITHDRAWN'));
           this.cdr.detectChanges();
         },
       });
   }
 
+  /**
+   * Is the branch short for the amount currently typed?
+   *
+   * Drives the banner pinned at the top of the application form. The same
+   * figures already appear in the funds panel further down, but that panel is
+   * below the guarantor and deduction sections on a long scrolling form — far
+   * enough that a clerk can fill the whole thing in without ever seeing it.
+   */
+  get loanFundsShort(): boolean {
+    const requested = Number(this.loanForm?.get('requestedAmount')?.value ?? 0);
+    const available = Number(this.loanFunds?.total ?? 0);
+    return !!this.loanFunds && requested > 0 && requested > available + 0.005;
+  }
+
   openApplyLoanDialog() {
     this.loanForm.reset({ loanType: '', productId: null, requestedAmount: null, termInMonths: null, dueDate: null, linkedDepositAccountId: null, notes: '' });
     this.loanGuarantorsArray.clear();
+    this.loanDeductionsArray.clear();
     this.selectedLoanProduct = null;
     this.loanSaveError = null;
     this.loadLoanProducts();
+    this.loadLoanFundingContext();
     this.showApplyLoanDialog = true;
+  }
+
+  /** Whether this product needs a collecting agent at all. */
+  get isPigmyProduct(): boolean {
+    return this.selectedProduct?.accountType === 'PIGMY'
+      || this.form.get('accountType')?.value === 'PIGMY';
+  }
+
+  agents = signal<any[]>([]);
+
+  /**
+   * Who can collect: active staff at this branch.
+   *
+   * Loaded only when a pigmy product is chosen — every other account opening
+   * would be paying for a user lookup it never shows.
+   */
+  private loadAgents() {
+    if (this.agents().length || !this.branchId) return;
+    this.http.get<any>(`/users?branchId=${this.branchId}&limit=200`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (r) => {
+          const rows = r?.data ?? r?.items ?? r ?? [];
+          this.agents.set(Array.isArray(rows) ? rows.filter((u: any) => u.isActive !== false) : []);
+          this.cdr.detectChanges();
+        },
+        error: () => this.agents.set([]),
+      });
+  }
+
+  get agentOptions(): SearchSelectOption[] {
+    return this.agents().map((u: any) => ({
+      value: u.id,
+      label: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username,
+      sublabel: u.username ?? '',
+    }));
   }
 
   get isNomineeRequired(): boolean {
@@ -881,6 +1026,20 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Deductions — a pre-check only, mirroring resolveLoanDeductions() on the
+    // server so staff catch it before the round-trip, never the actual gate.
+    if (this.loanDeductionsArray.invalid) {
+      this.loanDeductionsArray.markAllAsTouched();
+      this.loanSaveError = this.translate.instant('LOAN_APPLICATION.DEDUCTIONS.INCOMPLETE_ROW');
+      this.cdr.detectChanges();
+      return;
+    }
+    if (this.computedNetToWallet() < 0) {
+      this.loanSaveError = this.translate.instant('LOAN_APPLICATION.DEDUCTIONS.OVERDRAWN');
+      this.cdr.detectChanges();
+      return;
+    }
+
     this.isApplyingLoan = true;
     this.loanSaveError = null;
     const vals = this.loanForm.getRawValue();
@@ -894,7 +1053,12 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       notes:           vals.notes || undefined,
       customerId:      this.activeCustomerId,
       branchId:        this.branchId,
-      guarantors:      vals.guarantors?.length ? mapGuarantorRowsForSubmit(vals.guarantors) : undefined,
+      guarantors:      vals.guarantors?.length ? mapGuarantorRowsForSubmit(vals.guarantors, this.translit) : undefined,
+      // Omitted rather than sent empty: at application time an empty list
+      // carries no instruction, and the DTO treats the field as optional.
+      deductions:      collectDeductions(this.loanDeductionsArray).length
+        ? collectDeductions(this.loanDeductionsArray)
+        : undefined,
     };
 
     this.http.post(`/loans/onboarding/initiate`, payload)
@@ -942,6 +1106,15 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       onlineTxnDailyLimit:  product.onlineTxnDailyLimit  ?? 200000,
       overdraftLimit:       product.overdraftLimit       ?? null,
     });
+
+    // A pigmy needs somebody to collect it; nothing else does.
+    if (product.accountType === 'PIGMY') {
+      this.loadAgents();
+    } else if (this.form.get('agentUserId')?.value) {
+      // Switching away from pigmy must not smuggle a stale agent onto a
+      // savings account.
+      this.form.patchValue({ agentUserId: null }, { emitEvent: false });
+    }
 
     // Maturity date's own default-tenure seed is handled by
     // app-tenure-or-date-input itself now (via [initialDurationValue] bound
@@ -1218,8 +1391,36 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
   // directly. Showing them in this picker was dead-end UX: picking one would
   // open a zero-balance account with no interest accrual, no maker-checker
   // approval, and no connection to the actual loan machinery.
+  /**
+   * The products this form can actually open.
+   *
+   * Loans are excluded deliberately: a loan is not opened by filling in a
+   * form. It goes through a loan application — approval, guarantors,
+   * disbursement — and listing one here would let a clerk create loan money
+   * without any of it. See switchToLoanApplication() for where they are sent
+   * instead.
+   */
   getFilteredProducts(): any[] {
     return this.products().filter((p: any) => p.productCategory !== 'LOAN');
+  }
+
+  /** Does this bank offer loans at all? Drives the hint, so a society with no
+   *  loan products is not told about a flow it does not use. */
+  get hasLoanProducts(): boolean {
+    return this.products().some((p: any) => p.productCategory === 'LOAN');
+  }
+
+  /**
+   * Swap the account form for the loan application, keeping the customer.
+   *
+   * The clerk has already said who this is for; making them pick again would
+   * be the sort of small re-work that makes a counter queue longer.
+   */
+  switchToLoanApplication(): void {
+    if (!this.activeCustomerId) return;
+    this.showFormDialog = false;
+    this.openApplyLoanDialog();
+    this.cdr.detectChanges();
   }
 
   /** Account Product as a search-with-suggestions field — see
@@ -1261,6 +1462,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       this.customerQuery = '';
       this.customerResults = [];
     }
+    // Nominee names follow this branch's data entry setting.
+    this.translit.useBranch(this.branchId);
     this.showFormDialog = true;
   }
 
@@ -1270,6 +1473,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     this.form.patchValue({ ...acc });
     this.form.get('accountType')?.disable();
     this.saveError = null;
+    this.translit.useBranch(this.branchId);
     this.showFormDialog = true;
   }
 
@@ -1362,7 +1566,7 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     const { productId, openingDeposit, nominees, ...val } = this.form.getRawValue();
     const createVal: any = { ...val, productId, openingDeposit };
     if (Array.isArray(nominees) && nominees.length) {
-      createVal.nominees = mapNomineeRowsForSubmit(nominees);
+      createVal.nominees = mapNomineeRowsForSubmit(nominees, this.translit);
     }
     const base = `/banks/${this.bankId}/branches/${this.branchId}/customers/${this.activeCustomerId}/accounts`;
 
@@ -1373,21 +1577,33 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     req.pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
       .subscribe({
         next: (r: any) => {
-          this.msg.add({ severity: 'success', summary: this.editing ? 'Updated' : 'Account Opened',
-            detail: this.editing ? 'Account updated.' : `Account ${(r.data ?? r).accountNumber} opened.` });
+          const openedAccount = r.data ?? r;
+          this.msg.add({
+            severity: 'success',
+            summary: this.translate.instant(
+              this.editing ? 'ACCOUNTS.TOASTS.UPDATED_TITLE' : 'ACCOUNTS.TOASTS.OPENED_TITLE'),
+            detail: this.editing
+              ? this.translate.instant('ACCOUNTS.TOASTS.UPDATED_DETAIL')
+              : this.translate.instant('ACCOUNTS.TOASTS.OPENED_DETAIL',
+                  { number: openedAccount.accountNumber }),
+          });
           this.showFormDialog = false;
           if (this.standalone) {
             this.pickedCustomer = null;
-            this.accountCreated.emit();
+            this.accountCreated.emit(r.data ?? r);
           } else {
             this.loadAccounts();
           }
         },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
-          const errorText: string = m || 'Operation failed.';
+          const errorText: string = m || this.translate.instant('COMMON.ERRORS.GENERIC');
           this.saveError = errorText;
-          this.msg.add({ severity: 'error', summary: 'Error', detail: errorText });
+          this.msg.add({
+            severity: 'error',
+            summary: this.translate.instant('COMMON.ERROR'),
+            detail: errorText,
+          });
         },
       });
   }
@@ -1435,7 +1651,13 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
 
   isInvalid(f: string) { const c = this.form.get(f); return !!(c?.invalid && (c.dirty || c.touched)); }
 
+  /** Every loan reads simply "Loan": the stand-in enum a loan product
+   *  resolves to says nothing true about the society's own product, whose
+   *  name is shown above this. Deposits keep their distinct names. */
   getTypeLabel(type: string)  {
+    if (LOAN_TYPE_VALUES.includes(type)) {
+      return this.translate.instant('BANK_ACCOUNT_PRODUCTS.WIZARD.CATEGORIES.LOAN');
+    }
     const key = ACCOUNT_TYPES.find(t => t.value === type)?.label;
     return key ? this.translate.instant(key) : type;
   }

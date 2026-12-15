@@ -31,11 +31,13 @@
           </p>
         </div>
       </div>
-      <button type="button" (click)="closeModal()"
-              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700
-                     dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
-        <i class="pi pi-times text-sm"></i>
-      </button>
+      <div class="flex items-center gap-2">
+        <button type="button" (click)="closeModal()"
+                class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700
+                       dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
+          <i class="pi pi-times text-sm"></i>
+        </button>
+      </div>
     </div>
 
     <!-- ── API error banner — outside the scrollable body so it's visible
@@ -98,27 +100,30 @@
               <app-search-select formControlName="title" [options]="titles"
                       [class.border-red-400]="isInvalid('title')"></app-search-select>
               <p *ngIf="isInvalid('title')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('title', 'Title') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('title') }}
               </p>
             </div>
             <div class="form-group col-span-3">
               <label>{{ 'COMMON.FORM.FIRST_NAME' | translate }} <span class="text-red-500">*</span></label>
               <input type="text" formControlName="firstName" placeholder="Rajesh" maxlength="100"
                      [class.border-red-400]="isInvalid('firstName')" />
+              <app-translit-preview [text]="customerForm.get('firstName')?.value"></app-translit-preview>
               <p *ngIf="isInvalid('firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName', 'First Name') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('firstName') }}
               </p>
             </div>
             <div class="form-group col-span-3">
               <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="middleName" placeholder="Kumar" maxlength="100" />
+              <app-translit-preview [text]="customerForm.get('middleName')?.value"></app-translit-preview>
             </div>
             <div class="form-group col-span-4">
               <label>{{ 'COMMON.FORM.LAST_NAME' | translate }} <span class="text-red-500">*</span></label>
               <input type="text" formControlName="lastName" placeholder="Sharma" maxlength="100"
                      [class.border-red-400]="isInvalid('lastName')" />
+              <app-translit-preview [text]="customerForm.get('lastName')?.value"></app-translit-preview>
               <p *ngIf="isInvalid('lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName', 'Last Name') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('lastName') }}
               </p>
             </div>
           </div>
@@ -132,13 +137,14 @@
                 <input type="text" formControlName="guardianName"
                        placeholder="Father / Husband / Proprietor" maxlength="150" />
               </div>
+              <app-translit-preview [text]="customerForm.get('guardianName')?.value"></app-translit-preview>
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.DOB_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <input type="date" formControlName="dateOfBirth" [max]="maxDob"
                      [class.border-red-400]="isInvalid('dateOfBirth')" />
               <p *ngIf="isInvalid('dateOfBirth')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('dateOfBirth', 'Date of Birth') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('dateOfBirth') }}
               </p>
             </div>
           </div>
@@ -149,14 +155,14 @@
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.GENDER_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="gender" [options]="genders" [class.border-red-400]="isInvalid('gender')"></app-search-select>
               <p *ngIf="isInvalid('gender')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('gender', 'Gender') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('gender') }}
               </p>
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.MARITAL_STATUS_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="maritalStatus" [options]="maritalStatuses" [class.border-red-400]="isInvalid('maritalStatus')"></app-search-select>
               <p *ngIf="isInvalid('maritalStatus')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('maritalStatus', 'Marital Status') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('maritalStatus') }}
               </p>
             </div>
           </div>
@@ -175,7 +181,7 @@
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.PERSONAL.CATEGORY_LABEL' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="customerCategory" [options]="categories" [class.border-red-400]="isInvalid('customerCategory')"></app-search-select>
               <p *ngIf="isInvalid('customerCategory')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('customerCategory', 'Category') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('customerCategory') }}
               </p>
             </div>
           </div>
@@ -210,7 +216,7 @@
                        [class.border-red-400]="isInvalid('phoneNumber')" />
               </div>
               <p *ngIf="isInvalid('phoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phoneNumber', 'Phone Number') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('phoneNumber') }}
               </p>
             </div>
             <div class="form-group">
@@ -218,7 +224,7 @@
               <input type="tel" inputmode="numeric" appDigitsOnly formControlName="alternatePhoneNumber" placeholder="Landline/Other" maxlength="15"
                      [class.border-red-400]="isInvalid('alternatePhoneNumber')" />
               <p *ngIf="isInvalid('alternatePhoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('alternatePhoneNumber', 'Alternate Phone') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('alternatePhoneNumber') }}
               </p>
             </div>
             <div class="form-group">
@@ -229,7 +235,7 @@
                        [class.border-red-400]="isInvalid('email')" />
               </div>
               <p *ngIf="isInvalid('email')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email', 'Email') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('email') }}
               </p>
             </div>
           </div>
@@ -241,16 +247,18 @@
               <div class="input-icon-wrap">
                 <i class="pi pi-map-marker"></i>
                 <input type="text" formControlName="addressLine1"
-                       placeholder="Flat, Building, Street" maxlength="255"
+                       [placeholder]="'CUSTOMER_ONBOARD_MODAL.CONTACT.ADDRESS_1_PLACEHOLDER' | translate" maxlength="255"
                        [class.border-red-400]="isInvalid('addressLine1')" />
               </div>
               <p *ngIf="isInvalid('addressLine1')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('addressLine1', 'Address Line 1') }}
               </p>
+              <app-translit-preview [text]="customerForm.get('addressLine1')?.value"></app-translit-preview>
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.ADDRESS_2_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
-              <input type="text" formControlName="addressLine2" placeholder="Landmark, Locality" maxlength="255" />
+              <input type="text" formControlName="addressLine2" [placeholder]="'CUSTOMER_ONBOARD_MODAL.CONTACT.ADDRESS_2_PLACEHOLDER' | translate" maxlength="255" />
+              <app-translit-preview [text]="customerForm.get('addressLine2')?.value"></app-translit-preview>
             </div>
           </div>
 
@@ -261,7 +269,7 @@
               <app-search-select formControlName="countryCode" [options]="countryOptions" [loading]="isLoadingCountries"
                       [class.border-red-400]="isInvalid('countryCode')"></app-search-select>
               <p *ngIf="isInvalid('countryCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode', 'Country') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('countryCode') }}
               </p>
             </div>
             <div class="form-group">
@@ -269,7 +277,7 @@
               <app-search-select formControlName="stateId" [options]="stateOptions" [loading]="isLoadingStates"
                       [class.border-red-400]="isInvalid('stateId')"></app-search-select>
               <p *ngIf="isInvalid('stateId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId', 'State / Province') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('stateId') }}
               </p>
             </div>
             <div class="form-group">
@@ -277,7 +285,7 @@
               <app-search-select formControlName="townId" [options]="townOptions" [loading]="isLoadingTowns"
                       [class.border-red-400]="isInvalid('townId')"></app-search-select>
               <p *ngIf="isInvalid('townId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('townId', 'Town / City') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('townId') }}
               </p>
             </div>
             <div class="form-group">
@@ -285,7 +293,7 @@
               <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
                       [class.border-red-400]="isInvalid('villageId')"></app-search-select>
               <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('villageId', 'Village / Locality') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('villageId') }}
               </p>
             </div>
           </div>
@@ -299,7 +307,7 @@
                      [class.border-red-400]="isInvalid('pinCode')" />
             </div>
             <p *ngIf="isInvalid('pinCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('pinCode', 'PIN / Postal Code') }}
+              <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('pinCode') }}
             </p>
           </div>
 
@@ -317,7 +325,7 @@
               <app-search-select formControlName="governmentIdType" [options]="documentTypeOptions" [loading]="isLoadingDocs"
                       [class.border-red-400]="isInvalid('governmentIdType')"></app-search-select>
               <p *ngIf="isInvalid('governmentIdType')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('governmentIdType', 'ID Type') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('governmentIdType') }}
               </p>
             </div>
             <div class="form-group">
@@ -334,7 +342,7 @@
                      [class.border-red-400]="isInvalid('governmentId')" />
               <p *ngIf="isInvalid('governmentId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>
-                <span *ngIf="customerForm.get('governmentId')?.errors?.['required']">{{ errorMsg('governmentId', 'ID Number') }}</span>
+                <span *ngIf="customerForm.get('governmentId')?.errors?.['required']">{{ errorMsg('governmentId') }}</span>
                 <span *ngIf="customerForm.get('governmentId')?.errors?.['pattern']">
                   {{ 'CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_INVALID_FORMAT' | translate: { format: selectedDocPlaceholder || ('CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_CHECK_TYPE' | translate) } }}
                 </span>
@@ -348,12 +356,12 @@
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.C_KYC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="cKycNumber" maxlength="50"
-                     placeholder="C-KYC number" class="font-mono" />
+                     [placeholder]="'CUSTOMER_ONBOARD_MODAL.KYC.C_KYC_PLACEHOLDER' | translate" class="font-mono" />
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.KYC.E_KYC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="eKycNumber" maxlength="50"
-                     placeholder="E-KYC number" class="font-mono" />
+                     [placeholder]="'CUSTOMER_ONBOARD_MODAL.KYC.E_KYC_PLACEHOLDER' | translate" class="font-mono" />
             </div>
           </div>
 

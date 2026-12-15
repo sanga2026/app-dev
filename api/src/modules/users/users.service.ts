@@ -1,3 +1,5 @@
+import { Propagation, runInTransaction } from 'typeorm-transactional';
+import { AfterCommit } from '../../common/tenant/after-commit';
 import {
   Injectable,
   HttpException,
@@ -28,10 +30,14 @@ import { PlatformLanguageService } from '../platform-languages/platform-language
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { MailService } from '../../common/mail/mail.service';
-import { SmsWhatsappService } from '../../common/sms-whatsapp/sms-whatsapp.service';
+import { SmsWhatsappService, TemplatedMessage } from '../../common/sms-whatsapp/sms-whatsapp.service';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { codedMessage } from '../../common/utils/coded-message.util';
+import {
+  sanitizeLocalizedNames,
+  USER_LOCALIZABLE_NAME_FIELDS,
+} from '../../common/utils/localized-names.util';
 import {
   CodedBadRequestException,
   CodedConflictException,
@@ -178,6 +184,20 @@ export class UsersService {
    * swallowed, exactly like the mail-delivery branch of
    * resetPasswordForUser() does today.
    */
+  /**
+   * Sends the welcome message with NO transaction open: talking to a mail
+   * server can take a minute, and a transaction left waiting that long is
+   * closed by the database (idle_in_transaction_session_timeout), which is
+   * how onboarding a bank once failed outright. Each read and log write
+   * inside runs and commits on its own.
+   */
+  private deliverOutsideTransaction(user: UserEntity, password: string | null, setupToken: string | null): void {
+    runInTransaction(
+      () => this.deliverNewAccountCredentials(user, password, setupToken),
+      { propagation: Propagation.NOT_SUPPORTED },
+    ).catch((e) => this.logger.warn(`Welcome delivery for ${user.username} failed: ${e?.message ?? e}`));
+  }
+
   private async deliverNewAccountCredentials(
     saved: UserEntity,
     plaintextPassword: string | null,
@@ -195,6 +215,9 @@ export class UsersService {
     let emailMessage: string;
     let emailHtml: string;
     let channelMessage: string;
+    // SMS/WhatsApp use each purpose's own pre-approved template (DLT) —
+    // variables in order, see SmsWhatsappService / deploy/MESSAGING.md.
+    let templated: TemplatedMessage;
 
     if (setupToken) {
       const setupUrl = `${loginUrl}/set-password?token=${setupToken}`;
@@ -205,6 +228,7 @@ export class UsersService {
         `This link expires in 72 hours.`;
       emailMessage = linkMessage;
       channelMessage = linkMessage;
+      templated = { purpose: 'WELCOME_LINK', vars: [saved.username, setupUrl] };
       emailHtml = htmlWrap(
         `<p>Welcome to Banking OS! Your account has been created.</p>` +
           `<p>Login ID: <strong>${username}</strong></p>` +
@@ -229,6 +253,7 @@ export class UsersService {
       channelMessage =
         `Welcome to Banking OS. Login ID: ${saved.username}. Temporary password: ${plaintextPassword}. ` +
         `You will be required to set a new password on first login. Sign in at ${loginUrl}`;
+      templated = { purpose: 'WELCOME_PASSWORD', vars: [saved.username, plaintextPassword ?? '', loginUrl] };
     }
 
     const logSkipped = (channel: string, reason: string) => {
@@ -269,7 +294,7 @@ export class UsersService {
       } else if (excluded.includes('sms-notifications')) {
         logSkipped('SMS', 'bank excluded from sms-notifications');
       } else {
-        const delivered = await this.smsWhatsappService.sendSms(saved.phoneNumber, channelMessage);
+        const delivered = await this.smsWhatsappService.sendSms(saved.phoneNumber, channelMessage, templated);
         if (!delivered) logSkipped('SMS', 'not configured or send failed');
       }
 
@@ -278,7 +303,7 @@ export class UsersService {
       } else if (excluded.includes('whatsapp-notifications')) {
         logSkipped('WhatsApp', 'bank excluded from whatsapp-notifications');
       } else {
-        const delivered = await this.smsWhatsappService.sendWhatsapp(saved.phoneNumber, channelMessage);
+        const delivered = await this.smsWhatsappService.sendWhatsapp(saved.phoneNumber, channelMessage, templated);
         if (!delivered) logSkipped('WhatsApp', 'not configured or send failed');
       }
     } else {
@@ -323,7 +348,8 @@ export class UsersService {
     targetUser.updatedBy = requester.id;
     await this.userRepo.save(targetUser);
 
-    await this.deliverNewAccountCredentials(targetUser, null, setupToken);
+    // After commit, never inside the request — see createUser().
+    AfterCommit.add(() => this.deliverOutsideTransaction(targetUser, null, setupToken));
   }
 
   /**
@@ -628,6 +654,7 @@ export class UsersService {
         roleId: targetRole.id, // Foreign Key to the Role entity
         roleType: targetRole.role, // String identifier for Guards
         hierarchyLevel: computedLevel,
+        localizedNames: sanitizeLocalizedNames(dto.localizedNames, USER_LOCALIZABLE_NAME_FIELDS),
         isActive: true,
         password: effectivePassword,
         initialPasswordSet,
@@ -647,7 +674,13 @@ export class UsersService {
       // link) over whichever channels are available — see
       // deliverNewAccountCredentials()'s own comment for why this never
       // blocks/fails account creation.
-      await this.deliverNewAccountCredentials(saved, initialPasswordSet ? dto.password : null, setupToken);
+      // After the account is COMMITTED, and outside the request: mail and
+      // SMS are slow, external and allowed to fail. Awaited here, a mail
+      // server that took a minute to refuse kept the request's transaction
+      // idle past the database's 30s limit — the connection was closed and
+      // onboarding a whole bank failed with a 500 for want of an email.
+      const deliverPw = initialPasswordSet ? dto.password : null;
+      AfterCommit.add(() => this.deliverOutsideTransaction(saved, deliverPw, setupToken));
 
       // 9. Rich Audit Response
       const auditInfo = {
@@ -1368,6 +1401,7 @@ export class UsersService {
           isKycApprover: true,
           isManager: true,
           preferences: true,
+          localizedNames: true,
           createdAt: true,
           updatedAt: true,
           role: {
@@ -1940,6 +1974,16 @@ export class UsersService {
     // 6. Update Audit Metadata
     user.updatedBy = requester.id;
     user.updatedAt = new Date();
+
+    // Sanitize localizedNames the same way as create() — dto.localizedNames
+    // is undefined for most calls (this route serves every profile-field
+    // update, not just name corrections), in which case the existing value
+    // is preserved rather than wiped.
+    if (dto.localizedNames !== undefined) {
+      dto.localizedNames = sanitizeLocalizedNames(dto.localizedNames, USER_LOCALIZABLE_NAME_FIELDS);
+    } else {
+      delete dto.localizedNames;
+    }
 
     // 7. Merge & Save
     const updatedUser = this.userRepo.merge(user, dto);

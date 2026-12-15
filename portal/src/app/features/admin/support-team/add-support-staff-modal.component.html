@@ -73,7 +73,7 @@
             <button type="button" (click)="showPassword = !showPassword"
                     class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200
                            rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-all focus:outline-none">
-              <i class="pi text-sm" [class.pi-eye]="!showPassword" [class.pi-eye-slash]="showPassword"></i>
+              <i class="pi text-sm" [class.pi-eye]="showPassword" [class.pi-eye-slash]="!showPassword"></i>
             </button>
             <button type="button" (click)="copyPassword()"
                     class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200

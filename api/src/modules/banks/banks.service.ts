@@ -12,7 +12,9 @@ import { Repository } from 'typeorm';
 import slugify from 'slugify';
 
 // Entities & Enums
-import { BankEntity, BankDeploymentStatus, BranchBillingMode } from './entities/bank.entity';
+import {
+  BankEntity, BankDeploymentStatus, BranchBillingMode, TransliterationMode,
+} from './entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { AccountProductEntity, ProductCategory } from '../account-products/entities/account-product.entity';
@@ -47,6 +49,12 @@ import {
   getErrorMessage,
   parseDuplicateKeyMessage,
 } from '../../common/utils/error-handler.util';
+import { ReferenceValueService } from '../reference-data/reference-value.service';
+import { ReferenceListKey } from '../reference-data/entities/reference-list-entry.entity';
+import {
+  sanitizeLocalizedNames,
+  BANK_LOCALIZABLE_NAME_FIELDS,
+} from '../../common/utils/localized-names.util';
 
 // Human-readable labels for BanksService.immutableFields, keyed the same —
 // used to turn a validation error like "taxIdentifier, panNumber" (meaningful
@@ -134,6 +142,7 @@ export class BanksService {
     private readonly usersService: UsersService,
     @Inject(forwardRef(() => NumberRangeService))
     private readonly numberRangeService: NumberRangeService,
+    private readonly referenceValues: ReferenceValueService,
   ) {}
 
   /**
@@ -143,6 +152,13 @@ export class BanksService {
   // src/modules/banks/banks.service.ts
 
   async onboardTenant(dto: OnboardBankDto, requester: UserEntity) {
+    // 🛡️ SUGGESTED-VALUES GUARD — see update() above.
+    await this.referenceValues.assertValid(
+      ReferenceListKey.BANK_CATEGORY,
+      (dto as { bankCategory?: string }).bankCategory,
+      { field: 'bankCategory' },
+    );
+
     try {
       // 1. Normalize Inputs — IFSC Prefix and Tax ID (GSTIN) are both
       // optional: many cooperative banks/credit societies aren't NEFT/RTGS
@@ -244,7 +260,7 @@ export class BanksService {
       // BankSubscriptionEntity, not columns on BankEntity itself —
       // destructured out here so they're never accidentally spread onto the
       // bank row.
-      const { planId, billingCycle, promoCode, ...bankFields } = dto;
+      const { planId, billingCycle, promoCode, localizedNames, ...bankFields } = dto;
       const bank = this.bankRepo.create({
         ...bankFields,
         slug: bankSlug,
@@ -256,6 +272,7 @@ export class BanksService {
         baseCurrency: dto.baseCurrency
           ? dto.baseCurrency.trim().toUpperCase()
           : 'INR',
+        localizedNames: sanitizeLocalizedNames(localizedNames, BANK_LOCALIZABLE_NAME_FIELDS),
         isActive: true,
         deploymentStatus: BankDeploymentStatus.DRAFT,
         createdBy: requester.id,
@@ -636,6 +653,14 @@ export class BanksService {
       const result = await this.findOne(id);
       const bank = result.data;
 
+      // 🛡️ SUGGESTED-VALUES GUARD — the category list is platform-curated, so
+      // the list itself is the whitelist. Passes what this bank already holds,
+      // so a category since retired cannot block an unrelated correction.
+      await this.referenceValues.assertValid(
+        ReferenceListKey.BANK_CATEGORY, (dto as { bankCategory?: string }).bankCategory,
+        { currentValue: bank.bankCategory, field: 'bankCategory' },
+      );
+
       // 🛡️ EDIT-LOCK GUARD: someone else has this bank's profile open for
       // editing right now.
       await this.recordLockService.checkLock('banks', id, requester, bank.name);
@@ -697,6 +722,10 @@ export class BanksService {
 
       const merged = this.bankRepo.merge(bank, {
         ...dto,
+        localizedNames:
+          dto.localizedNames === undefined
+            ? bank.localizedNames
+            : sanitizeLocalizedNames(dto.localizedNames, BANK_LOCALIZABLE_NAME_FIELDS),
         updatedBy: requester.id,
       });
 
@@ -1048,6 +1077,43 @@ export class BanksService {
         { name: saved.name },
       ),
       data: { branchBillingMode: saved.branchBillingMode },
+    };
+  }
+
+  /**
+   * Record this society's decision about the online transliteration aid.
+   *
+   * Logged like the other tenant-level settings, because "when did member
+   * names start leaving our systems, and who agreed to it" is exactly the
+   * question an auditor asks afterwards.
+   */
+  async setTransliterationMode(
+    id: string,
+    mode: TransliterationMode,
+    user: UserEntity,
+  ) {
+    const result = await this.findOne(id, user);
+    const bank = result.data;
+
+    bank.transliterationMode = mode;
+    bank.updatedBy = user.id;
+    const saved = await this.bankRepo.save(bank);
+
+    this.logger.log(
+      `[BANK_TRANSLITERATION_MODE]: '${saved.name}' set to ${mode} by ${user.email}`,
+    );
+
+    const online = mode === TransliterationMode.ONLINE_GOOGLE;
+    return {
+      success: true,
+      ...codedMessage(
+        online ? 'BANKS.TRANSLITERATION_MODE_ONLINE' : 'BANKS.TRANSLITERATION_MODE_OFFLINE',
+        online
+          ? `Branches of '${saved.name}' may now choose Google to convert names. At branches that do, names typed on member forms leave your systems.`
+          : `Every branch of '${saved.name}' now converts names entirely within this application. Nothing a member tells you leaves your systems.`,
+        { name: saved.name },
+      ),
+      data: { transliterationMode: saved.transliterationMode },
     };
   }
 

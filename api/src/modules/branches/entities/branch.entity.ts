@@ -48,6 +48,14 @@ export type WeeklySchedule = Record<DayOfWeek, DaySchedule>;
 
 export type BranchTier = 'METRO' | 'URBAN' | 'SEMI-URBAN' | 'RURAL';
 
+/** Scripts a branch can keep its member records in. 'en' = Latin only. */
+export const BRANCH_DATA_ENTRY_LANGUAGES = ['en', 'kn', 'hi'] as const;
+export type BranchDataEntryLanguage = (typeof BRANCH_DATA_ENTRY_LANGUAGES)[number];
+
+/** How a branch converts typed English into its script. */
+export const BRANCH_TRANSLITERATION_ENGINES = ['OFFLINE', 'ONLINE_GOOGLE'] as const;
+export type BranchTransliterationEngine = (typeof BRANCH_TRANSLITERATION_ENGINES)[number];
+
 /**
  * THE BRANCH ENTITY
  * Represents a physical or virtual operational unit of a Bank.
@@ -184,6 +192,38 @@ export class BranchEntity extends BaseBankingEntity {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   addressLine2: string;
+
+  /**
+   * The branch's own name/address fields, in a script the onboarding clerk
+   * chose to type in — same jsonb pattern as BankEntity.localizedNames and
+   * CustomerEntity.localizedNames. The Latin columns above stay the record
+   * of truth; this is purely additive.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  localizedNames: Record<string, Record<string, string>> | null;
+
+  // ==========================================
+  // DATA ENTRY (the branch manager's choice)
+  // ==========================================
+
+  /**
+   * The script this branch keeps member names and addresses in, besides the
+   * Latin record of truth: 'en' (Latin only), 'kn' or 'hi'. When it is not
+   * 'en', every name typed on this branch's forms is also saved converted
+   * into `localizedNames`. One setting for the branch rather than a switch on
+   * every form, so the book reads the same whichever clerk filled it in.
+   */
+  @Column({ type: 'varchar', length: 5, default: 'en' })
+  dataEntryLanguage: BranchDataEntryLanguage;
+
+  /**
+   * How that conversion is done: OFFLINE (inside this application) or
+   * ONLINE_GOOGLE. Google is only actually used while the bank's own
+   * `transliterationMode` also allows it — the society's consent caps the
+   * branch's choice, see TransliterationService.
+   */
+  @Column({ type: 'varchar', length: 20, default: 'OFFLINE' })
+  transliterationEngine: BranchTransliterationEngine;
 
   @Index() // 🚀 Keeps queries fast when filtering branches by city
   @Column({ type: 'varchar', length: 100 })

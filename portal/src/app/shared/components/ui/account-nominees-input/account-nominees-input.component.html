@@ -31,6 +31,7 @@
         <p *ngIf="isInvalid(row, 'firstName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
           <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg(row, 'firstName', ('ACCOUNTS.NOMINEES.FIRST_NAME' | translate)) }}
         </p>
+        <app-translit-preview [text]="row.get('firstName')?.value"></app-translit-preview>
       </div>
       <div class="form-group !mb-0">
         <input type="text" formControlName="middleName" maxlength="100" [placeholder]="'ACCOUNTS.NOMINEES.MIDDLE_NAME' | translate"
@@ -38,6 +39,7 @@
         <p *ngIf="isInvalid(row, 'middleName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
           <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg(row, 'middleName', ('ACCOUNTS.NOMINEES.MIDDLE_NAME' | translate)) }}
         </p>
+        <app-translit-preview [text]="row.get('middleName')?.value"></app-translit-preview>
       </div>
       <div class="form-group !mb-0">
         <input type="text" formControlName="lastName" maxlength="100" [placeholder]="'ACCOUNTS.NOMINEES.LAST_NAME' | translate"
@@ -45,6 +47,7 @@
         <p *ngIf="isInvalid(row, 'lastName')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
           <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg(row, 'lastName', ('ACCOUNTS.NOMINEES.LAST_NAME' | translate)) }}
         </p>
+        <app-translit-preview [text]="row.get('lastName')?.value"></app-translit-preview>
       </div>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pr-8">

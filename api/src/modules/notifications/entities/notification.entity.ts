@@ -8,6 +8,14 @@ export type NotificationType =
   | 'LOAN_APPROVED'
   | 'LOAN_REJECTED'
   | 'LOAN_DISBURSED'
+  // The branch taking its own application back before anyone acted, and the
+  // same application coming back for a second look after a rejection or a
+  // withdrawal. Both are distinct from LOAN_PENDING_APPROVAL so an approver
+  // can tell at a glance that a task has vanished, or that this is not a
+  // fresh application (see MakerCheckerService.withdrawRequest/
+  // resubmitRequest).
+  | 'LOAN_WITHDRAWN'
+  | 'LOAN_RESUBMITTED'
   | 'KYC_PENDING'
   | 'KYC_VERIFIED'
   | 'KYC_REJECTED'
@@ -16,6 +24,18 @@ export type NotificationType =
   // KYC_PENDING so the approver can see at a glance that this is a second
   // look, not a fresh onboarding.
   | 'KYC_RESUBMITTED'
+  // A hand-entered voucher waiting for a second pair of eyes, and the two
+  // decisions that end that wait. Addressed to the people the queue names as
+  // waiting on it, and the decision ones back to whoever raised it.
+  | 'VOUCHER_PENDING_APPROVAL'
+  | 'VOUCHER_APPROVED'
+  | 'VOUCHER_REJECTED'
+  // A branch asking the bank for a ledger head, and the two decisions that
+  // end that wait. Raised to whoever holds manageChart at bank level; the
+  // decisions go back to the branch person who asked.
+  | 'GL_HEAD_REQUEST_PENDING'
+  | 'GL_HEAD_REQUEST_APPROVED'
+  | 'GL_HEAD_REQUEST_REJECTED'
   | 'BILLING_REMINDER'
   | 'LOAN_OVERDUE_REMINDER'
   | 'DEPOSIT_RENEWED'

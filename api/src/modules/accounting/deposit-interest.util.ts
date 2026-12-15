@@ -22,6 +22,9 @@ export const INTEREST_BEARING_ACCOUNT_TYPES: AccountType[] = [
   AccountType.NRO_SAVINGS,
   AccountType.FIXED_DEPOSIT,
   AccountType.RECURRING_DEPOSIT,
+  // Pigmy earns too — modestly, typically 3% simple, which is the whole
+  // bargain: the society bears the cost of collecting it.
+  AccountType.PIGMY,
 ];
 
 // Same rationale as INTEREST_BEARING_ACCOUNT_TYPES above — the ONE shared
@@ -34,6 +37,22 @@ export const RENEWABLE_DEPOSIT_TYPES: AccountType[] = [
   AccountType.RECURRING_DEPOSIT,
 ];
 
+/**
+ * Deposits that run to a maturity date — which is NOT the same thing as being
+ * renewable, though FD and RD happen to be both.
+ *
+ * A pigmy scheme has a term (12, 24, 36 months) and pays its interest at the
+ * end of it, so it needs a maturity date and a tenure. It is not renewable:
+ * nobody rolls a pigmy over at a fresh rate, the member simply takes the
+ * money and, if they like, starts another. Keeping the two lists apart means
+ * adding pigmy to the maturity rules cannot accidentally enrol it in the
+ * renewal job, or in the FD/RD withdrawal locks that use the other list.
+ */
+export const MATURING_DEPOSIT_TYPES: AccountType[] = [
+  ...RENEWABLE_DEPOSIT_TYPES,
+  AccountType.PIGMY,
+];
+
 // Which types require a nominee to be captured at opening — every personal
 // deposit/share holding a member could otherwise lose access to on death,
 // same real-world reasoning cooperative banks apply nominee facility to.
@@ -44,6 +63,7 @@ export const RENEWABLE_DEPOSIT_TYPES: AccountType[] = [
 // (loan-onboarding.controller.ts + disbursement) that never touches
 // nominee fields — see AccountsService.create()'s own gate below.
 export const NOMINEE_REQUIRED_ACCOUNT_TYPES: AccountType[] = [
+  AccountType.PIGMY,
   AccountType.SAVINGS,
   AccountType.SAVINGS_BASIC,
   AccountType.NRE_SAVINGS,
@@ -63,7 +83,7 @@ export const NOMINEE_REQUIRED_ACCOUNT_TYPES: AccountType[] = [
 // select it, but any product actually configured with DAILY compounding
 // silently fell through the `?? PERIOD_DAYS.QUARTERLY` fallback below and
 // accrued on a 90-day cycle instead of daily. Real money, real bug.
-const PERIOD_DAYS: Record<string, number> = {
+export const DEPOSIT_PERIOD_DAYS: Record<string, number> = {
   DAILY: 1,
   WEEKLY: 7,
   MONTHLY: 30,
@@ -142,7 +162,7 @@ export function computeDepositAccrual(
     : account.compoundingFreq ??
       account.interestPayoutFreq ??
       InterestPayoutFreq.QUARTERLY;
-  const periodDays = PERIOD_DAYS[frequency] ?? PERIOD_DAYS.QUARTERLY;
+  const periodDays = DEPOSIT_PERIOD_DAYS[frequency] ?? DEPOSIT_PERIOD_DAYS.QUARTERLY;
   const mode: AccrualTimingMode =
     (account.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H';
   const annualRate = Number(account.interestRate ?? 0);

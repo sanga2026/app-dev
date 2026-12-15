@@ -6,6 +6,7 @@ import {
   MaxLength,
   IsUUID,
   ValidateNested,
+  IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -120,4 +121,11 @@ export class UpdateProfileDto {
   @ValidateNested()
   @Type(() => UserPreferencesDto)
   preferences?: UserPreferencesDto;
+
+  // The user's own name in the clerk's script, keyed by language — same
+  // pattern as CreateUserDto.localizedNames. Shape is checked server-side
+  // by sanitizeLocalizedNames() against USER_LOCALIZABLE_NAME_FIELDS.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 }

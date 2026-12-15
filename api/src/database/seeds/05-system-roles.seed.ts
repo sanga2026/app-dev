@@ -124,6 +124,7 @@ const NAV_PLATFORM = {
   geography: true,
   currencies: true,
   'master-data': true,
+  'gl-catalogue': true,
   messages: true,
   'custom-fields': true,
   'account-products': true,
@@ -146,6 +147,8 @@ const NAV_PLATFORM = {
 // full CRUD there (bank-scoped custom fields are actually theirs to manage).
 const NAV_BANK = {
   banks: true,
+  'general-ledger': true,
+  investments: true,
   'bank-management': false,
   'bank-profile': true,
   branches: true,
@@ -158,6 +161,7 @@ const NAV_BANK = {
   geography: false,
   currencies: false,
   'master-data': false,
+  'gl-catalogue': false,
   'custom-fields': true,
   'account-products': true,
   tickets: true,
@@ -178,6 +182,8 @@ const NAV_BANK = {
 // plus disburse — see the `loans` permission block on the STAFF role below).
 const NAV_BRANCH_MGR = {
   banks: false,
+  'general-ledger': true,
+  investments: true,
   'bank-management': false,
   'bank-profile': false,
   customers: true,
@@ -189,6 +195,7 @@ const NAV_BRANCH_MGR = {
   geography: false,
   currencies: false,
   'master-data': false,
+  'gl-catalogue': false,
   'custom-fields': false,
   tickets: true,
   billing: true,
@@ -200,6 +207,8 @@ const NAV_BRANCH_MGR = {
 };
 const NAV_BRANCH_STAFF = {
   banks: false,
+  'general-ledger': true,
+  investments: true,
   'bank-management': false,
   'bank-profile': false,
   customers: true,
@@ -211,6 +220,7 @@ const NAV_BRANCH_STAFF = {
   geography: false,
   currencies: false,
   'master-data': false,
+  'gl-catalogue': false,
   'custom-fields': false,
   tickets: true,
   billing: false,
@@ -234,6 +244,7 @@ const NAV_AUDITOR = {
   geography: false,
   currencies: false,
   'master-data': false,
+  'gl-catalogue': false,
   'custom-fields': false,
   tickets: true,
   billing: false,
@@ -253,6 +264,7 @@ const NAV_LOAN_OFFICER = {
   geography: false,
   currencies: false,
   'master-data': false,
+  'gl-catalogue': false,
   'custom-fields': false,
   tickets: true,
   billing: false,
@@ -271,6 +283,7 @@ const NAV_KYC_OFFICER = {
   geography: false,
   currencies: false,
   'master-data': false,
+  'gl-catalogue': false,
   'custom-fields': false,
   tickets: true,
   billing: false,
@@ -292,6 +305,7 @@ const NAV_SUPPORT = {
   geography: true,
   currencies: true,
   'master-data': true,
+  'gl-catalogue': true,
   messages: true,
   'custom-fields': true,
   'account-products': false,
@@ -329,6 +343,7 @@ export async function seedSystemRoles() {
         'system-jobs': FULL_ACCESS,
         'system-logs': { read: true, update: true },
         'record-locks': { read: true, update: true },
+        'working-date': NO_ACCESS,
         // Every branch belongs to exactly one bank — no platform-wide
         // template concept — so this is walled off the same way
         // customers/loans/accounting are. Onboarding a bank atomically
@@ -385,6 +400,10 @@ export async function seedSystemRoles() {
         geography: FULL_ACCESS,
         currencies: FULL_ACCESS,
         'master-data': FULL_ACCESS,
+        // The shared chart of accounts every society inherits. Curated here
+        // and nowhere else: a head added to it reaches every bank that
+        // adopts from it, so it is the Platform Owner's alone to shape.
+        'gl-catalogue': FULL_ACCESS,
         // The platform-managed, multi-language message catalog (see
         // SystemMessageEntity) — same platform-infra tier as master-data/
         // currencies/geography above.
@@ -455,6 +474,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'record-locks': NO_ACCESS,
+        'working-date': NO_ACCESS,
         branches: NO_ACCESS,
         customers: NO_ACCESS,
         loans: NO_ACCESS,
@@ -467,6 +487,11 @@ export async function seedSystemRoles() {
         geography: FULL_ACCESS,
         currencies: FULL_ACCESS,
         'master-data': FULL_ACCESS,
+        // Read-only deliberately, unlike master-data beside it: Support
+        // curates classification lists, but the shared chart decides what
+        // every society's balance sheet says, and that stays with the
+        // Platform Owner.
+        'gl-catalogue': READ_ONLY,
         messages: FULL_ACCESS,
         'number-ranges': NO_ACCESS,
         'custom-fields': FULL_ACCESS,
@@ -516,6 +541,7 @@ export async function seedSystemRoles() {
         // only, logs are system-generated, never manually created/deleted.
         'system-logs': { read: true, update: true },
         'record-locks': { read: true, update: true },
+        'working-date': NO_ACCESS,
         branches: { read: true, create: true, update: true, delete: false },
         customers: {
           read: true,
@@ -548,6 +574,16 @@ export async function seedSystemRoles() {
           delete: false,
           bankWideApprover: true,
           editTerms: true,
+          // withdraw — a maker may take their own PENDING application
+          // back before anyone has acted on it.
+          withdraw: true,
+          // resubmit — send a rejected/withdrawn application back for
+          // another look once it has been corrected. Granted wherever
+          // 'create' is, exactly as customers.resubmitKyc is: correcting and
+          // re-raising is maker work. It stays its OWN action so a bank that
+          // wants the corrector and the re-raiser to be different people can
+          // revoke it without touching anything else.
+          resubmit: true,
         },
         'loan-approval-limits': FULL_ACCESS,
         'bank-products': {
@@ -567,6 +603,7 @@ export async function seedSystemRoles() {
         geography: READ_ONLY,
         currencies: READ_ONLY,
         'master-data': READ_ONLY,
+        'gl-catalogue': READ_ONLY,
         // Bank-specific numbering sequences (customer/account/transaction IDs)
         // are the bank's own configuration to set up — previously incorrectly
         // gated on the platform-only 'master-data' permission, which silently
@@ -589,6 +626,23 @@ export async function seedSystemRoles() {
         // reverse: true — Bank Admin is one of the two roles trusted to undo a
         // mistakenly-posted transaction (see reverseTransaction()'s doc comment).
         accounting: { read: true, create: true, update: true, delete: true, reverse: true, editConfig: true, transfer: true },
+        // The society's own books. Bank Admin holds the lot, including the two
+        // that decide what every future statement says (manageChart) and when
+        // the books stop being editable (closePeriod) — both squarely a bank
+        // officer's call, not a branch one.
+        'general-ledger': {
+          read: true, manageChart: true, postVoucher: true,
+          reverseEntry: true, reconcile: true, closePeriod: true,
+          approveVoucher: true, openBooks: true,
+          // Banking the cash is a branch job, but a bank officer needs it
+          // to correct or stand in for one.
+          bankTransfer: true,
+          // Little use to someone who can simply create the head, but it
+          // costs nothing and lets a bank officer raise one on a branch's
+          // behalf while they are on the telephone with them.
+          requestHead: true,
+        },
+        investments: { read: true, create: true, update: true, delete: true },
         audit: { read: true, create: false, update: false, delete: false },
         'global-settings': NO_ACCESS,
         reports: { read: true, export: true },
@@ -612,6 +666,9 @@ export async function seedSystemRoles() {
     },
     {
       role: UserRole.AUDITOR,
+      // Read-only lookups (branch, product catalogue, reference lists,
+      // geography, currencies) — every screen this role opens loads them;
+      // without them each page logged 403s and threw in the browser.
       name: 'Auditor',
       description:
         'Bank-wide read-only oversight for compliance/audit review — no create, update, delete, or approval authority anywhere.',
@@ -627,6 +684,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'record-locks': NO_ACCESS,
+        'working-date': NO_ACCESS,
         branches: READ_ONLY,
         customers: READ_ONLY,
         loans: READ_ONLY,
@@ -635,9 +693,10 @@ export async function seedSystemRoles() {
         'account-products': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
-        geography: NO_ACCESS,
-        currencies: NO_ACCESS,
-        'master-data': NO_ACCESS,
+        geography: READ_ONLY,
+        currencies: READ_ONLY,
+        'master-data': READ_ONLY,
+        'gl-catalogue': NO_ACCESS,
         'number-ranges': NO_ACCESS,
         'custom-fields': NO_ACCESS,
         accounting: READ_ONLY,
@@ -684,6 +743,8 @@ export async function seedSystemRoles() {
         // mark-resolved only, same as Bank Admin.
         'system-logs': { read: true, update: true },
         'record-locks': { read: true, update: true },
+        // Work on a past date (back-dated entries, e.g. a missed year-end closure). Branch-tier only — see working-date.policy.ts.
+        'working-date': { read: true, update: true },
         branches: { read: true, create: false, update: true, delete: false },
         customers: {
           read: true,
@@ -712,6 +773,16 @@ export async function seedSystemRoles() {
           reject: true,
           delete: false,
           editTerms: true,
+          // withdraw — a maker may take their own PENDING application
+          // back before anyone has acted on it.
+          withdraw: true,
+          // resubmit — send a rejected/withdrawn application back for
+          // another look once it has been corrected. Granted wherever
+          // 'create' is, exactly as customers.resubmitKyc is: correcting and
+          // re-raising is maker work. It stays its OWN action so a bank that
+          // wants the corrector and the re-raiser to be different people can
+          // revoke it without touching anything else.
+          resubmit: true,
         },
         // Branch Manager actively configures this for their own branch
         // (TenantScope.assertBranchAccess in LoanApprovalLimitsService still
@@ -728,6 +799,7 @@ export async function seedSystemRoles() {
         geography: READ_ONLY,
         currencies: READ_ONLY,
         'master-data': READ_ONLY,
+        'gl-catalogue': READ_ONLY,
         'number-ranges': READ_ONLY,
         'custom-fields': READ_ONLY,
         // Branch Manager can close/freeze accounts (status changes) — the
@@ -737,6 +809,40 @@ export async function seedSystemRoles() {
         // NOT granted to Branch Staff/Teller, since they're often the one who
         // posts the mistake in the first place.
         accounting: { read: true, create: true, update: true, delete: false, reverse: true, editConfig: true, transfer: true },
+        // Branch Manager runs the branch's books day to day: enters the
+        // vouchers software cannot know, corrects them, and proves the branch
+        // ties. Restructuring the chart of accounts and closing a period are
+        // withheld — both are bank-wide decisions whose blast radius extends
+        // well past one branch.
+        // manageChart stays with the BANK, not the branch. The chart is the
+        // society's: gl_accounts has a bankId and no branchId, so a head
+        // added at one branch silently appears in every other branch's
+        // chart and on the consolidated statement. A change with
+        // bank-wide effect is a bank-level decision, and a branch that
+        // needs a new head asks for one. Branches reuse the chart; they do
+        // not shape it.
+        'general-ledger': {
+          read: true, manageChart: false, postVoucher: true,
+          reverseEntry: true, reconcile: true, closePeriod: false,
+          approveVoucher: true, openBooks: true,
+          bankTransfer: true,
+          // The other half of not having manageChart. A branch that finds a
+          // head missing describes what it needs and why; the bank decides
+          // and assigns the number. Without this the rule above just means
+          // "telephone head office".
+          requestHead: true,
+        },
+        // Investments are made AT the branch, not only at head office: a
+        // society's branch places its own surplus with the district central
+        // bank and collects the interest itself. Scoped server-side to this
+        // branch's own instruments.
+        //
+        // delete is Withdraw — it REVERSES the placing entry, for a record
+        // that should never have existed. Granted here for the same reason
+        // this role has reverseEntry on the books: correcting a posted entry
+        // is a manager's act. The server still refuses it once interest has
+        // been received or the money has come back.
+        investments: { read: true, create: true, update: true, delete: true },
         audit: READ_ONLY,
         'global-settings': NO_ACCESS,
         reports: { read: true, export: false },
@@ -762,6 +868,9 @@ export async function seedSystemRoles() {
     },
     {
       role: UserRole.LOAN_OFFICER,
+      // Read-only lookups (branch, product catalogue, reference lists,
+      // geography, currencies) — every screen this role opens loads them;
+      // without them each page logged 403s and threw in the browser.
       name: 'Loan Officer',
       description:
         "Reviews and acts on loan applications for their branch. Approval/disbursal authority is still gated by the branch's configured loan approval limits, same as Branch Manager/Staff — this role only grants the ability to reach those actions in the first place.",
@@ -777,7 +886,8 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'record-locks': NO_ACCESS,
-        branches: NO_ACCESS,
+        'working-date': NO_ACCESS,
+        branches: READ_ONLY,
         customers: READ_ONLY,
         loans: {
           read: true,
@@ -788,17 +898,28 @@ export async function seedSystemRoles() {
           repay: true,
           reject: true,
           delete: false,
+          // withdraw — a maker may take their own PENDING application
+          // back before anyone has acted on it.
+          withdraw: true,
+          // resubmit — send a rejected/withdrawn application back for
+          // another look once it has been corrected. Granted wherever
+          // 'create' is, exactly as customers.resubmitKyc is: correcting and
+          // re-raising is maker work. It stays its OWN action so a bank that
+          // wants the corrector and the re-raiser to be different people can
+          // revoke it without touching anything else.
+          resubmit: true,
         },
         // A specialist processor of loan applications, not a configurer of
         // the branch's approval structure — that stays Branch Manager's job.
         'loan-approval-limits': NO_ACCESS,
         'bank-products': READ_ONLY,
-        'account-products': NO_ACCESS,
+        'account-products': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
-        geography: NO_ACCESS,
-        currencies: NO_ACCESS,
-        'master-data': NO_ACCESS,
+        geography: READ_ONLY,
+        currencies: READ_ONLY,
+        'master-data': READ_ONLY,
+        'gl-catalogue': NO_ACCESS,
         'number-ranges': NO_ACCESS,
         'custom-fields': NO_ACCESS,
         accounting: READ_ONLY,
@@ -819,6 +940,9 @@ export async function seedSystemRoles() {
     },
     {
       role: UserRole.KYC_OFFICER,
+      // Read-only lookups (branch, product catalogue, reference lists,
+      // geography, currencies) — every screen this role opens loads them;
+      // without them each page logged 403s and threw in the browser.
       name: 'KYC Officer',
       description:
         "Reviews and approves/rejects customer KYC for their branch. Only actually routed KYC tasks (customers at a branch with no other approver, or where this user is flagged isKycApprover) reach them, same gating every other role's KYC approval authority already uses.",
@@ -834,7 +958,8 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'record-locks': NO_ACCESS,
-        branches: NO_ACCESS,
+        'working-date': NO_ACCESS,
+        branches: READ_ONLY,
         customers: {
           read: true,
           create: false,
@@ -846,12 +971,13 @@ export async function seedSystemRoles() {
         loans: NO_ACCESS,
         'loan-approval-limits': NO_ACCESS,
         'bank-products': NO_ACCESS,
-        'account-products': NO_ACCESS,
+        'account-products': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
-        geography: NO_ACCESS,
-        currencies: NO_ACCESS,
-        'master-data': NO_ACCESS,
+        geography: READ_ONLY,
+        currencies: READ_ONLY,
+        'master-data': READ_ONLY,
+        'gl-catalogue': NO_ACCESS,
         'number-ranges': NO_ACCESS,
         'custom-fields': NO_ACCESS,
         accounting: NO_ACCESS,
@@ -887,6 +1013,8 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'record-locks': NO_ACCESS,
+        // Work on a past date (back-dated entries, e.g. a missed year-end closure). Branch-tier only — see working-date.policy.ts.
+        'working-date': { read: true, update: true },
         branches: READ_ONLY,
         // Spelled out rather than READ_WRITE purely to add resubmitKyc: Branch
         // Staff are the makers who correct a rejected customer's details, so
@@ -917,6 +1045,16 @@ export async function seedSystemRoles() {
           repay: true,
           reject: false,
           delete: false,
+          // withdraw — a maker may take their own PENDING application
+          // back before anyone has acted on it.
+          withdraw: true,
+          // resubmit — send a rejected/withdrawn application back for
+          // another look once it has been corrected. Granted wherever
+          // 'create' is, exactly as customers.resubmitKyc is: correcting and
+          // re-raising is maker work. It stays its OWN action so a bank that
+          // wants the corrector and the re-raiser to be different people can
+          // revoke it without touching anything else.
+          resubmit: true,
         },
         // NO_ACCESS is the actual fix here: previously this page was gated
         // by `loans:update` (Staff needs that to edit their OWN loan
@@ -938,6 +1076,7 @@ export async function seedSystemRoles() {
         geography: READ_ONLY,
         currencies: READ_ONLY,
         'master-data': READ_ONLY,
+        'gl-catalogue': READ_ONLY,
         'number-ranges': READ_ONLY,
         'custom-fields': READ_ONLY,
         // Staff run the counter end-to-end: open accounts, post transactions,
@@ -952,6 +1091,47 @@ export async function seedSystemRoles() {
         // the loan side. `delete` likewise stays off — permanently deleting an
         // account record remains manager-and-above.
         accounting: { read: true, create: true, update: true, delete: false, editConfig: false, transfer: true },
+        // Branch Staff can read the books — "where did this money go" is a
+        // question a teller legitimately has to answer at the counter — and
+        // may RAISE a voucher for the things software cannot know: a rent
+        // payment, a stationery bill, an apex-bank movement. Raising is not
+        // posting. Without approveVoucher every voucher they raise waits for
+        // somebody else, which is precisely the point of the split, and their
+        // manager approves it or sends it back with a reason.
+        //
+        // reverseEntry stays off: correcting a posted entry is a different act
+        // from recording a new one, and it stays with the manager, exactly as
+        // transaction reversal does. reconcile is granted because it only
+        // compares control heads against member accounts and writes nothing —
+        // it is how someone checks their own work before asking for a review.
+        'general-ledger': {
+          read: true, manageChart: false, postVoucher: true,
+          reverseEntry: false, reconcile: true, closePeriod: false,
+          approveVoucher: false, openBooks: false,
+          // The person who counts the drawer at close of day is the one
+          // who walks the surplus to the bank, so this is theirs. It moves
+          // money between two of the society's OWN heads and can reach no
+          // other head in the chart, which is why it is not the same grant
+          // as postVoucher and why neither side may be driven negative.
+          bankTransfer: true,
+          // The teller is usually the one who meets the missing head, and
+          // asking for one changes nothing by itself -- it is a structured
+          // message, and two people above them still have to agree.
+          requestHead: true,
+        },
+        // The full set, by product decision: the person at the counter is the
+        // one doing the work, the same reason Staff can open an account or
+        // raise a voucher.
+        //
+        // delete is Withdraw, which REVERSES the placing entry. It is the one
+        // action here that undoes something already in the books, so it sits
+        // apart from this role's reverseEntry: false on the general ledger —
+        // granted deliberately rather than by oversight. The server still
+        // refuses it once interest has been received or the money has come
+        // back, so the blast radius is a record raised in error and nothing
+        // else. A society that wants the stricter split unticks Withdraw on
+        // this role and the menu item disappears on its own.
+        investments: { read: true, create: true, update: true, delete: true },
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
         reports: NO_ACCESS,
@@ -996,6 +1176,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'record-locks': NO_ACCESS,
+        'working-date': NO_ACCESS,
         branches: READ_ONLY,
         customers: { read: true, create: false, update: true, delete: false },
         loans: {
@@ -1007,6 +1188,16 @@ export async function seedSystemRoles() {
           repay: false,
           reject: false,
           delete: false,
+          // withdraw — a maker may take their own PENDING application
+          // back before anyone has acted on it.
+          withdraw: true,
+          // resubmit — send a rejected/withdrawn application back for
+          // another look once it has been corrected. Granted wherever
+          // 'create' is, exactly as customers.resubmitKyc is: correcting and
+          // re-raising is maker work. It stays its OWN action so a bank that
+          // wants the corrector and the re-raiser to be different people can
+          // revoke it without touching anything else.
+          resubmit: true,
         },
         'loan-approval-limits': NO_ACCESS,
         'bank-products': READ_ONLY,
@@ -1016,6 +1207,8 @@ export async function seedSystemRoles() {
         geography: READ_ONLY,
         currencies: READ_ONLY,
         'master-data': READ_ONLY,
+        // A member never sees a chart of accounts, theirs or ours.
+        'gl-catalogue': NO_ACCESS,
         'number-ranges': NO_ACCESS,
         'custom-fields': NO_ACCESS,
         accounting: { read: true, create: false, update: false, delete: false },

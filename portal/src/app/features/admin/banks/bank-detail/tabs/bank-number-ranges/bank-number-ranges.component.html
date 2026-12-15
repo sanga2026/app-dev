@@ -100,7 +100,7 @@
     </div>
 
     <!-- Create / Edit Dialog -->
-    <app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg" [dismissible]="!saving()">
+    <app-modal-shell [visible]="showDialog" (visibleChange)="showDialog = $event" size="lg" [dismissible]="!saving()" [showFooter]="true" [headerTitle]="(editing ? 'NUMBER_RANGES.EDIT_SEQUENCE' : 'NUMBER_RANGES.NEW_SEQUENCE') | translate" headerIcon="pi-hashtag">
       <!-- Pinned between the fixed header and the scrollable body — see
            modal-shell's own comment. -->
       <div *ngIf="showDialog && saveError" modal-error class="flex items-start gap-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl px-3.5 py-2.5 text-sm text-red-700 dark:text-red-400">
@@ -111,14 +111,7 @@
       <ng-container *ngIf="showDialog">
 
         <div class="flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center">
-              <i class="pi pi-hashtag text-primary-600 dark:text-primary-400"></i>
-            </div>
-            <h3 class="section-title">
-              {{ (editing ? 'NUMBER_RANGES.EDIT_SEQUENCE' : 'NUMBER_RANGES.NEW_SEQUENCE') | translate }}
-            </h3>
-          </div>
+          
           <button type="button" (click)="showDialog = false"
                   class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
             <i class="pi pi-times text-sm"></i>
@@ -191,7 +184,7 @@
                           class="w-full flex items-center gap-3 px-4 py-2.5 text-left
                                  hover:bg-primary-50 dark:hover:bg-primary-900/20
                                  border-b border-slate-100 dark:border-slate-800 last:border-0 transition-colors">
-                    <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-primary-500 to-indigo-600
+                    <div class="w-7 h-7 rounded-lg bg-primary-600
                                 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                       {{ b.name?.slice(0,2)?.toUpperCase() }}
                     </div>
@@ -227,7 +220,7 @@
           <div class="grid grid-cols-2 gap-4">
             <div class="form-group">
               <label>{{ 'NUMBER_RANGES.PREFIX_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
-              <input type="text" formControlName="prefix" placeholder="CUS, LOAN, ACC..."
+              <input type="text" formControlName="prefix" [placeholder]="'NUMBER_RANGES.PREFIX_PLACEHOLDER' | translate"
                      style="text-transform:uppercase" maxlength="10" />
               <p class="text-[11px] text-slate-400 mt-1">{{ 'NUMBER_RANGES.PREFIX_HINT' | translate }}</p>
             </div>
@@ -267,14 +260,15 @@
             </span>
           </div>
 
-          <div class="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <app-button variant="secondary" [label]="'NUMBER_RANGES.CANCEL' | translate" [disabled]="saving()" (onClick)="showDialog = false"></app-button>
-            <app-button type="submit" variant="primary" icon="pi-check" [loading]="saving()" [disabled]="saving()"
-                        [label]="(saving() ? 'NUMBER_RANGES.SAVING' : 'NUMBER_RANGES.SAVE_SEQUENCE') | translate"></app-button>
-          </div>
         </form>
       </ng-container>
-    </app-modal-shell>
+    
+  <ng-container modal-footer>
+            <app-button customClass="w-full sm:w-auto" variant="secondary" [label]="'NUMBER_RANGES.CANCEL' | translate" [disabled]="saving()" (onClick)="showDialog = false"></app-button>
+            <app-button customClass="w-full sm:w-auto" type="button" variant="primary" icon="pi-check" [loading]="saving()" [disabled]="saving()"
+                        [label]="(saving() ? 'NUMBER_RANGES.SAVING' : 'NUMBER_RANGES.SAVE_SEQUENCE') | translate" (onClick)="save()"></app-button>
+  </ng-container>
+</app-modal-shell>
 
     <app-confirm-modal
       [visible]="showStatusConfirm"

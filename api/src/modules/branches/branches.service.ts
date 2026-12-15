@@ -13,7 +13,8 @@ import { NumberRangeService } from '../number-ranges/number-range.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { BranchSubscriptionService } from './branch-subscription.service';
-import { BranchBillingMode } from '../banks/entities/bank.entity';
+import { BankEntity, BranchBillingMode, TransliterationMode } from '../banks/entities/bank.entity';
+import { UpdateBranchDataEntryDto } from './dto/update-branch-data-entry.dto';
 import {
   getErrorMessage,
   parseDuplicateKeyMessage,
@@ -27,6 +28,12 @@ import {
   CodedConflictException,
 } from '../../common/utils/coded-exception.util';
 import { RecordLockService } from '../record-locks/record-lock.service';
+import { ReferenceValueService } from '../reference-data/reference-value.service';
+import { ReferenceListKey } from '../reference-data/entities/reference-list-entry.entity';
+import {
+  sanitizeLocalizedNames,
+  BRANCH_LOCALIZABLE_NAME_FIELDS,
+} from '../../common/utils/localized-names.util';
 
 @Injectable()
 export class BranchesService {
@@ -51,6 +58,7 @@ export class BranchesService {
     private readonly systemLogging: SystemLoggingService,
     private readonly branchSubscriptionService: BranchSubscriptionService,
     private readonly changeLogService: EntityChangeLogService,
+    private readonly referenceValues: ReferenceValueService,
   ) {}
 
   // 403s aren't in the global exception filter's NOTEWORTHY_4XX set
@@ -91,6 +99,14 @@ export class BranchesService {
    */
   async create(bankId: string, dto: any, user: UserEntity) {
     try {
+      // 🛡️ SUGGESTED-VALUES GUARD
+      // The form offers exactly the values the platform curates; nothing used
+      // to stop a direct call storing something else. The list is the
+      // whitelist — see ReferenceValueService.
+      await this.referenceValues.assertValid(
+        ReferenceListKey.BRANCH_TYPE, dto.branchType, { field: 'branchType' },
+      );
+
       // 🛡️ 1. TENANT RESOLUTION & RBAC
       this.assertBankAccessLogged(
         user,
@@ -252,6 +268,7 @@ export class BranchesService {
         branchCode: generatedBranchCode, // 🚀 Inject the auto-generated code
         micrCode: normalizedMicr,
         swiftCode: normalizedSwift,
+        localizedNames: sanitizeLocalizedNames(dto.localizedNames, BRANCH_LOCALIZABLE_NAME_FIELDS),
         isActive: false,
         activatedAt: null,
         // managerId/managerName can only ever be set by the atomic
@@ -678,6 +695,14 @@ export class BranchesService {
     const result = await this.findOne(bankId, branchId, user);
     const branch = result.data;
 
+    // 🛡️ SUGGESTED-VALUES GUARD — passing what this branch already holds, so a
+    // type the platform has since retired cannot make an existing branch
+    // uneditable for someone correcting an unrelated field.
+    await this.referenceValues.assertValid(
+      ReferenceListKey.BRANCH_TYPE, dto.branchType,
+      { currentValue: branch.branchType, field: 'branchType' },
+    );
+
     // 🛡️ EDIT-LOCK GUARD: someone else has this branch's profile open for
     // editing right now.
     await this.recordLockService.checkLock(
@@ -813,6 +838,10 @@ export class BranchesService {
 
     const updated = this.branchRepo.merge(branch, {
       ...safeDto,
+      localizedNames:
+        safeDto.localizedNames === undefined
+          ? branch.localizedNames
+          : sanitizeLocalizedNames(safeDto.localizedNames, BRANCH_LOCALIZABLE_NAME_FIELDS),
       updatedBy: user.id,
       updatedAt: new Date(),
     });
@@ -916,6 +945,77 @@ export class BranchesService {
       success: true,
       ...codedMessage('BRANCHES.STATUS_UPDATED', `Branch status updated.`),
       data: { id: saved.id, isActive: saved.isActive },
+    };
+  }
+
+  /**
+   * The branch manager's data entry choice: which script member names are kept
+   * in, and whether Google may help convert them.
+   *
+   * Google is refused unless the bank itself allows it — the society's consent
+   * caps every branch's choice, so a branch cannot opt its members' names into
+   * a third party on its own. (If the bank later withdraws that consent, the
+   * stored ONLINE_GOOGLE simply stops having any effect; see
+   * TransliterationService.configFor.)
+   */
+  async updateDataEntry(
+    bankId: string,
+    branchId: string,
+    dto: UpdateBranchDataEntryDto,
+    user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, 'this branch');
+    const { data: branch } = await this.findOne(bankId, branchId, user);
+
+    if (dto.engine === 'ONLINE_GOOGLE') {
+      const bank = await this.branchRepo.manager.findOne(BankEntity, {
+        where: { id: bankId },
+        select: { id: true, transliterationMode: true },
+      });
+      if (bank?.transliterationMode !== TransliterationMode.ONLINE_GOOGLE) {
+        throw new CodedBadRequestException(
+          'BRANCHES.ONLINE_TRANSLITERATION_NOT_ALLOWED',
+          'Your bank has not allowed member names to be sent to Google. Ask your Bank Admin to allow it on the bank profile first.',
+        );
+      }
+    }
+
+    const before = {
+      dataEntryLanguage: branch.dataEntryLanguage,
+      transliterationEngine: branch.transliterationEngine,
+    };
+    branch.dataEntryLanguage = dto.language;
+    branch.transliterationEngine = dto.engine;
+    branch.updatedBy = user.id;
+    branch.updater = user;
+    const saved = await this.branchRepo.save(branch);
+
+    await this.changeLogService.record({
+      resource: 'branch',
+      entityId: branchId,
+      before,
+      after: {
+        dataEntryLanguage: saved.dataEntryLanguage,
+        transliterationEngine: saved.transliterationEngine,
+      },
+      trackedFields: ['dataEntryLanguage', 'transliterationEngine'],
+      bankId,
+      branchId,
+      userId: user.id,
+    });
+
+    this.logger.log(
+      `[BRANCH_DATA_ENTRY] ${saved.ifsc} set to ${saved.dataEntryLanguage}/${saved.transliterationEngine} by ${user.email}`,
+    );
+
+    return {
+      success: true,
+      ...codedMessage('BRANCHES.DATA_ENTRY_UPDATED', 'Data entry setting saved.'),
+      data: {
+        id: saved.id,
+        dataEntryLanguage: saved.dataEntryLanguage,
+        transliterationEngine: saved.transliterationEngine,
+      },
     };
   }
 

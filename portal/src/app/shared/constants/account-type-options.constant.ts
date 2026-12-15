@@ -19,6 +19,9 @@ export const ACCOUNT_TYPE_OPTIONS: AccountTypeOption[] = [
   { value: 'SAVINGS_BASIC',        label: 'DROPDOWN_VALUES.ACCOUNT_TYPES.SAVINGS_BASIC',        category: 'DEPOSIT' },
   { value: 'CURRENT',              label: 'DROPDOWN_VALUES.ACCOUNT_TYPES.CURRENT',              category: 'DEPOSIT' },
   { value: 'FIXED_DEPOSIT',        label: 'DROPDOWN_VALUES.ACCOUNT_TYPES.FIXED_DEPOSIT',        category: 'DEPOSIT' },
+  // Agent-collected daily deposit. Its own type, not a flavour of RD - it
+  // carries a cost of collection and its own ledger head.
+  { value: 'PIGMY',                label: 'DROPDOWN_VALUES.ACCOUNT_TYPES.PIGMY',                category: 'DEPOSIT' },
   { value: 'RECURRING_DEPOSIT',    label: 'DROPDOWN_VALUES.ACCOUNT_TYPES.RECURRING_DEPOSIT',    category: 'DEPOSIT' },
   { value: 'NRE_SAVINGS',          label: 'DROPDOWN_VALUES.ACCOUNT_TYPES.NRE_SAVINGS',          category: 'DEPOSIT' },
   { value: 'NRO_SAVINGS',          label: 'DROPDOWN_VALUES.ACCOUNT_TYPES.NRO_SAVINGS',          category: 'DEPOSIT' },

@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="sm" [dismissible]="!closing">
+<app-modal-shell [visible]="visible" (visibleChange)="onVisibleChange($event)" size="sm" [dismissible]="!closing" [showFooter]="true" [headerTitle]="'CLOSE_DEPOSIT_MODAL.TITLE' | translate" headerIcon="pi-lock-open">
   <!-- Pinned between the fixed header and the scrollable body — see
        modal-shell's own comment on why this can't live in the default
        (scrollable) content slot below. -->
@@ -12,12 +12,7 @@
 
   <ng-container *ngIf="visible">
 
-    <div class="flex items-center gap-3 mb-1">
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white shrink-0">
-        <i class="pi pi-lock-open text-sm"></i>
-      </div>
-      <h3 class="modal-title">{{ 'CLOSE_DEPOSIT_MODAL.TITLE' | translate }}</h3>
-    </div>
+    
 
     <div *ngIf="loading" class="flex items-center justify-center gap-2 py-10 text-slate-400">
       <i class="pi pi-spin pi-spinner"></i> {{ 'CLOSE_DEPOSIT_MODAL.LOADING' | translate }}
@@ -91,12 +86,14 @@
         <i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'CLOSE_DEPOSIT_MODAL.IRREVERSIBLE_WARNING' | translate }}
       </p>
 
-      <div class="flex gap-3 mt-5">
-        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [fullWidth]="true" [disabled]="closing" (onClick)="close()"></app-button>
-        <app-button [label]="(closing ? 'CLOSE_DEPOSIT_MODAL.CLOSING' : 'CLOSE_DEPOSIT_MODAL.CONFIRM_CLOSE') | translate"
-                    variant="danger" [fullWidth]="true" [loading]="closing" [disabled]="closing" (onClick)="confirmClose()"></app-button>
-      </div>
+      
     </ng-container>
 
   </ng-container>
+
+  <div modal-footer *ngIf="!loading && !result && preview as p" class="flex gap-3 mt-5">
+        <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="closing" (onClick)="close()"></app-button>
+        <app-button [label]="(closing ? 'CLOSE_DEPOSIT_MODAL.CLOSING' : 'CLOSE_DEPOSIT_MODAL.CONFIRM_CLOSE') | translate"
+                    variant="danger" customClass="w-full sm:w-auto" [loading]="closing" [disabled]="closing" (onClick)="confirmClose()"></app-button>
+      </div>
 </app-modal-shell>

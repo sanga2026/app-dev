@@ -1,0 +1,2893 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="page-title">{{ 'LEDGER.TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ 'LEDGER.SUBTITLE' | translate }}</p>
+      <!-- Whose books these are, stated the way their own software states it
+           in its title bar. A branch user has no choice to make here — the
+           server fixes their branch — so this is a fact, not a control. -->
+      <p *ngIf="!canChooseBranch && viewingBranchName"
+         class="text-xs font-semibold text-primary-600 dark:text-primary-400 mt-1">
+        <i class="pi pi-map-marker text-[10px] mr-1"></i>{{ viewingBranchName }}
+      </p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <ng-container *appHasPermission="['general-ledger', 'postVoucher']">
+        <app-button *ngIf="enabled" [label]="'LEDGER.NEW_VOUCHER' | translate" icon="pi-file-edit"
+                    size="sm" (onClick)="openVoucher()"></app-button>
+      </ng-container>
+      <ng-container *appHasPermission="['general-ledger', 'openBooks']">
+        <!-- Opening happens once. After that the control stops inviting the
+             action and states the fact instead, naming the entry that did
+             it, so nobody fills in the form only to be refused on submit. -->
+        <app-button *ngIf="enabled && !booksAlreadyOpen" [label]="'LEDGER.OPEN_BOOKS' | translate" icon="pi-book"
+                    variant="secondary" size="sm" (onClick)="openOpeningDialog()"></app-button>
+        <!-- A statement, not a control. It previously carried a pill
+             background and sat right beside a real button, which made it read
+             as a disabled one — people waited for it to become clickable.
+             Plain text with a tick cannot be mistaken for something to press. -->
+        <span *ngIf="enabled && booksAlreadyOpen"
+              class="inline-flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500"
+              [title]="'LEDGER.OPENING.ALREADY_HINT' | translate: { entry: openingPosted?.entryNumber }">
+          <i class="pi pi-check-circle text-emerald-500 text-[11px]"></i>
+          {{ 'LEDGER.OPENING.ALREADY' | translate: { date: openingPosted?.entryDate } }}
+        </span>
+      </ng-container>
+    </div>
+  </div>
+
+  <!-- Books not kept yet. Deliberately an explanation and one button rather
+       than an empty table: nothing is wrong, this bank simply has not adopted
+       the ledger, and every posting path stays exactly as it is until it does. -->
+  <div *ngIf="enabled === false" class="card p-8 text-center space-y-3">
+    <div class="w-14 h-14 rounded-2xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center mx-auto">
+      <i class="pi pi-book text-primary-600 dark:text-primary-400 text-xl"></i>
+    </div>
+    <h2 class="section-title">{{ 'LEDGER.NOT_SET_UP' | translate }}</h2>
+    <p class="text-sm text-slate-500 max-w-xl mx-auto leading-relaxed">{{ 'LEDGER.NOT_SET_UP_BODY' | translate }}</p>
+    <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+      <app-button [label]="'LEDGER.SETUP_BTN' | translate" icon="pi-sitemap" [loading]="loading"
+                  (onClick)="setupChart()" customClass="mx-auto"></app-button>
+    </ng-container>
+  </div>
+
+  <!-- Suspense, raised rather than logged. A posting whose head could not be
+       resolved is parked instead of dropped — right, but only half the
+       promise: money sitting here is unexplained money on the balance sheet,
+       and it should be impossible to visit the ledger without seeing it. -->
+  <div *ngIf="enabled && hasSuspense"
+       class="card p-4 border-l-4 border-l-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="flex items-start gap-3">
+      <i class="pi pi-exclamation-triangle text-amber-600 mt-0.5 text-base"></i>
+      <div>
+        <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">
+          {{ 'LEDGER.SUSPENSE_ALERT.TITLE' | translate: { amount: (suspense.balance < 0 ? -suspense.balance : suspense.balance) | number:'1.2-2' } }}
+        </p>
+        <p class="text-xs text-slate-500 mt-0.5 max-w-3xl leading-relaxed">
+          {{ 'LEDGER.SUSPENSE_ALERT.BODY' | translate: { count: suspense.lineCount, since: (suspense.oldest | date:'dd MMM yyyy') } }}
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <ng-container *ngIf="enabled">
+    <!-- Tabs + the date the statements are read at. Kept together because
+         changing the date is the same gesture as changing the view. -->
+    <div class="card p-2 flex flex-wrap items-center gap-1">
+      <button *ngFor="let t of tabs" type="button" (click)="setTab(t)"
+              class="tab"
+              [class.tab-active]="activeTab === t">
+        {{ 'LEDGER.TAB.' + t | translate }}
+        <!-- Something waiting for a decision is the one thing on this screen
+             that needs chasing, so it is shown on the tab rather than only
+             once you open it. -->
+        <span *ngIf="t === 'VOUCHERS' && pendingVouchers"
+              class="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold">
+          {{ pendingVouchers }}
+        </span>
+      </button>
+
+    </div>
+
+    <!-- ── Filters ─────────────────────────────────────────────────────
+         One row, the same shape as every other list page in the app:
+         filters packed left, search flush right. They used to share the tab
+         strip's row and wrap into a vertical stack, which cost a third of
+         the screen before any figure appeared. Each control appears only on
+         the tabs it means anything for. -->
+    <div *ngIf="hasFilterBar" class="card p-4 flex flex-wrap items-center gap-2">
+
+      <!-- Bank-level users pick; a branch user never sees this because
+           their scope is not theirs to change. -->
+      <div *ngIf="canChooseBranch" class="w-52 shrink-0">
+        <app-search-select [(ngModel)]="viewBranchId" (ngModelChange)="onBranchChange()"
+                           name="viewBranch" [options]="branchOptions"
+                           [placeholder]="'LEDGER.ALL_BRANCHES' | translate"></app-search-select>
+      </div>
+
+      <!-- Day Book reads one day; everything else reads up to a date. -->
+      <div *ngIf="activeTab === 'DAY_BOOK'" class="flex items-center gap-1.5 shrink-0">
+        <label class="field-label mb-0">{{ 'LEDGER.DATE' | translate }}</label>
+        <input type="date" [(ngModel)]="dayBookDate" (ngModelChange)="loadTab()"
+               class="rounded-xl border border-ink-200 dark:border-slate-700 bg-ink-100/60 dark:bg-slate-800
+                      text-sm px-3 py-2 outline-none focus:border-primary-500" />
+      </div>
+
+      <div *ngIf="showsFrom" class="flex items-center gap-1.5 shrink-0">
+        <label class="field-label mb-0">{{ 'LEDGER.FROM' | translate }}</label>
+        <input type="date" [(ngModel)]="fromDate" (ngModelChange)="loadTab()"
+               class="rounded-xl border border-ink-200 dark:border-slate-700 bg-ink-100/60 dark:bg-slate-800
+                      text-sm px-3 py-2 outline-none focus:border-primary-500" />
+      </div>
+
+      <div *ngIf="showsAsOn" class="flex items-center gap-1.5 shrink-0">
+        <label class="field-label mb-0">{{ 'LEDGER.AS_ON' | translate }}</label>
+        <input type="date" [(ngModel)]="asOn" (ngModelChange)="loadTab()"
+               class="rounded-xl border border-ink-200 dark:border-slate-700 bg-ink-100/60 dark:bg-slate-800
+                      text-sm px-3 py-2 outline-none focus:border-primary-500" />
+      </div>
+
+      <!-- Their printed sheet carries last year beside this year. Off by
+           default because it doubles the figures on screen. -->
+      <ng-container *ngIf="activeTab === 'BALANCE_SHEET' || activeTab === 'PROFIT_LOSS'">
+        <label class="flex items-center gap-2 cursor-pointer select-none shrink-0 pl-1">
+          <input type="checkbox" [(ngModel)]="compare" (ngModelChange)="onCompareToggle()"
+                 class="w-4 h-4 rounded accent-primary-600 cursor-pointer" />
+          <span class="field-label mb-0">{{ 'LEDGER.COMPARE' | translate }}</span>
+        </label>
+        <!-- Which date to compare against. Defaults to a year back, their
+             statutory format, but a society eight days into its books needs
+             to be able to pick something its books actually cover. -->
+        <div *ngIf="compare" class="flex items-center gap-1.5 shrink-0">
+          <label class="field-label mb-0">{{ 'LEDGER.COMPARE_WITH' | translate }}</label>
+          <input type="date" [(ngModel)]="compareTo" (ngModelChange)="loadTab()"
+                 class="rounded-xl border border-ink-200 dark:border-slate-700 bg-ink-100/60 dark:bg-slate-800
+                        text-sm px-3 py-2 outline-none focus:border-primary-500" />
+        </div>
+      </ng-container>
+
+      <button *ngIf="hasLedgerFilters" type="button" (click)="clearLedgerFilters()"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold
+                     text-ink-500 dark:text-slate-400 hover:text-primary-600
+                     hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
+        <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
+      </button>
+
+      <!-- Narrows what is already on screen, by head name or code. The
+           reports return whole statements, so this is a reader's filter
+           rather than a query — which is also why it needs no round trip. -->
+      <div *ngIf="searchableTab" class="relative w-full sm:w-64 sm:ml-auto">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400 text-sm pointer-events-none z-10"></i>
+        <input type="text" [(ngModel)]="rowFilter" (ngModelChange)="onRowFilter()"
+               [placeholder]="'LEDGER.SEARCH_ROWS' | translate"
+               style="padding-left: 2.5rem !important"
+               class="w-full rounded-xl border border-ink-200 dark:border-slate-700
+                      bg-ink-100/60 dark:bg-slate-800 text-sm py-2 pr-3 outline-none
+                      focus:border-primary-500" />
+      </div>
+    </div>
+
+    <!-- ── What am I looking at? ──────────────────────────────────────────
+         A ledger is the one screen here where a correct figure can still be
+         unreadable: nothing otherwise says whether a balance runs from the
+         first day of the books or restarts each April, or what "contra"
+         means. Collapsed by default, and the choice is remembered. -->
+    <div class="card overflow-hidden">
+      <button type="button" (click)="toggleHelp()"
+              class="w-full flex items-center justify-between gap-3 px-5 py-3 text-left
+                     hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+        <span class="flex items-center gap-2.5 min-w-0">
+          <i class="pi pi-info-circle text-primary-500 text-sm shrink-0"></i>
+          <span class="text-sm font-semibold truncate">
+            {{ 'LEDGER.HELP.OPEN' | translate: { tab: ('LEDGER.TAB.' + activeTab | translate) } }}
+          </span>
+        </span>
+        <i class="pi text-xs text-slate-400 shrink-0" [class.pi-chevron-down]="!showHelp" [class.pi-chevron-up]="showHelp"></i>
+      </button>
+
+      <div *ngIf="showHelp" class="px-5 pb-5 pt-1 border-t border-slate-100 dark:border-slate-800 space-y-4">
+        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-4xl">
+          {{ 'LEDGER.HELP.' + activeTab + '.WHAT' | translate }}
+        </p>
+
+        <!-- Where the figures are read from. Worth its own line: the balance
+             sheet and the trial balance genuinely disagree about scope, and
+             that is by design rather than a fault. -->
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-4xl flex items-start gap-2">
+          <i class="pi pi-database text-[10px] mt-1 shrink-0"></i>
+          <span>{{ 'LEDGER.HELP.' + activeTab + '.SOURCE' | translate }}</span>
+        </p>
+
+        <dl class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-2.5 pt-1">
+          <div *ngFor="let f of helpFields[activeTab] || []" class="flex flex-col gap-0.5">
+            <dt class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+              {{ 'LEDGER.HELP.' + activeTab + '.F.' + f | translate }}
+            </dt>
+            <dd class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {{ 'LEDGER.HELP.' + activeTab + '.F.' + f + '_D' | translate }}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+
+    <app-loading-skeleton *ngIf="loading" [lines]="6"></app-loading-skeleton>
+
+    <!-- ══════════════ BALANCE SHEET ══════════════ -->
+    <!-- The society's own two-column form: liabilities left, assets right,
+         numbered groups with their heads indented beneath. Not the RBI
+         Schedule I-XII layout, which is for scheduled commercial banks. -->
+    <div *ngIf="!loading && activeTab === 'BALANCE_SHEET' && balanceSheet" class="card overflow-hidden">
+      <!-- The final figure and how it is reached, first — before any detail. -->
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30" data-testid="bs-sum">
+        <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'LEDGER.SUM.HOW_IT_ADDS_UP' | translate }}</p>
+        <div class="flex flex-wrap items-stretch gap-2">
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.LIAB_FUNDS' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.computation?.liabilitiesExclProfit | number:'1.2-2' }}</p>
+          </div>
+          <span class="self-center text-base font-bold text-slate-400 px-0.5">+</span>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ (balanceSheet.netProfit < 0 ? 'LEDGER.SUM.THIS_YEAR_LOSS' : 'LEDGER.SUM.THIS_YEAR') | translate: { from: (balanceSheet.computation?.fyFrom | date:'dd MMM yyyy') } }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 " [class.text-emerald-700]="balanceSheet.netProfit > 0" [class.text-red-600]="balanceSheet.netProfit < 0">₹{{ balanceSheet.netProfit | number:'1.2-2' }}</p>
+          </div>
+          <ng-container *ngIf="balanceSheet.earlierYears?.total">
+          <span class="self-center text-base font-bold text-slate-400 px-0.5">+</span>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] !border-amber-300 dark:!border-amber-700">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.EARLIER' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">₹{{ balanceSheet.earlierYears.total | number:'1.2-2' }}</p>
+          </div>
+          </ng-container>
+          <span class="self-center text-base font-bold text-slate-400 px-0.5">=</span>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] !border-primary-300 dark:!border-primary-700">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.TOTAL_LIAB' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.liabilitiesTotal | number:'1.2-2' }}</p>
+          </div>
+          <span class="self-center text-xs font-bold text-slate-400 px-1">{{ 'LEDGER.SUM.VS' | translate }}</span>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] !border-primary-300 dark:!border-primary-700">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.TOTAL_ASSETS' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.assetsTotal | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl px-3 py-2 min-w-[8.5rem] flex flex-col justify-center"
+               [class.bg-emerald-50]="balanceSheet.inBalance" [class.dark:bg-emerald-900/20]="balanceSheet.inBalance"
+               [class.bg-red-50]="!balanceSheet.inBalance" [class.dark:bg-red-900/20]="!balanceSheet.inBalance">
+            <p class="text-[10px] font-semibold uppercase tracking-wider"
+               [class.text-emerald-700]="balanceSheet.inBalance" [class.text-red-600]="!balanceSheet.inBalance">
+              {{ (balanceSheet.inBalance ? 'LEDGER.SUM.BALANCED' : 'LEDGER.SUM.DIFF') | translate }}
+            </p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5"
+               [class.text-emerald-700]="balanceSheet.inBalance" [class.text-red-600]="!balanceSheet.inBalance">
+              <i *ngIf="balanceSheet.inBalance" class="pi pi-check-circle text-xs"></i>
+              ₹{{ (balanceSheet.difference < 0 ? -balanceSheet.difference : balanceSheet.difference) | number:'1.2-2' }}
+            </p>
+          </div>
+        </div>
+      </div>
+      <!-- A year nobody has closed. Its profit is carried as its own line so
+           the sheet balances, and this says what to do about it. -->
+      <div *ngIf="openEarlierYears.length" data-testid="bs-earlier"
+           class="mx-5 mt-4 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
+        <div class="flex items-start gap-3">
+          <i class="pi pi-exclamation-circle text-amber-600 text-sm mt-0.5 shrink-0"></i>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-bold text-ink-900 dark:text-white">{{ 'LEDGER.EARLIER.TITLE' | translate }}</p>
+            <p class="text-xs text-ink-700 dark:text-slate-300 mt-1 leading-relaxed">{{ 'LEDGER.EARLIER.BODY' | translate }}</p>
+            <ng-container *ngTemplateOutlet="earlierYearRows; context: { $implicit: openEarlierYears }"></ng-container>
+            <p class="text-[11px] font-bold text-ink-600 dark:text-slate-300 uppercase tracking-wider mt-3">{{ 'LEDGER.BALANCE_CHECK.WHAT_TO_DO' | translate }}</p>
+            <ol class="list-decimal pl-5 mt-1 space-y-0.5 text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
+              <li *ngFor="let st of stepsFor('LEDGER.EARLIER.STEPS')">{{ st }}</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div *ngIf="!openEarlierYears.length && closedEarlierYears.length"
+           class="mx-5 mt-4 rounded-2xl bg-primary-50 dark:bg-primary-900/20 px-4 py-3 flex items-start gap-3">
+        <i class="pi pi-info-circle text-primary-600 text-sm mt-0.5 shrink-0"></i>
+        <p class="text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
+          {{ 'LEDGER.EARLIER.CLOSED_BRANCH' | translate: { amount: (balanceSheet.earlierYears.total | number:'1.2-2') } }}
+        </p>
+      </div>
+
+      <!-- What this branch view is NOT showing. Most often the opening
+           balances, which are entered for the society as a whole and so
+           belong to no branch — the commonest reason two correct totals
+           look wildly different. -->
+      <!-- An empty comparative column is nearly always a date before the
+           society had books, not a fault. Saying so beats a column of
+           dashes the reader has to interpret. -->
+      <div *ngIf="compare && balanceSheet.previous?.beforeBooksOpened"
+           class="mx-5 mt-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 px-4 py-3 flex items-start gap-3">
+        <i class="pi pi-info-circle text-amber-600 text-sm mt-0.5 shrink-0"></i>
+        <p class="text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
+          {{ 'LEDGER.COMPARE_BEFORE_BOOKS' | translate: {
+               date: (balanceSheet.previous.asOn | date:'dd MMM yyyy'),
+               opened: (balanceSheet.previous.booksOpenedOn | date:'dd MMM yyyy') } }}
+        </p>
+      </div>
+
+      <div *ngIf="balanceSheet.outOfScope as oos"
+           class="mx-5 mt-4 rounded-2xl bg-primary-50 dark:bg-primary-900/20 px-4 py-3
+                  flex items-start gap-3 flex-wrap">
+        <i class="pi pi-info-circle text-primary-600 dark:text-primary-400 text-sm mt-0.5 shrink-0"></i>
+        <div class="flex-1 min-w-[16rem]">
+          <p class="text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
+            {{ 'LEDGER.OUT_OF_SCOPE.HELD' | translate: { amount: (oos.total | number:'1.2-2') } }}
+          </p>
+          <!-- Named, not characterised: the reader can see exactly what it is
+               instead of being told what it mostly is. -->
+          <p *ngIf="oos.heads?.length" class="text-[11px] text-ink-500 dark:text-slate-400 mt-1">
+            <span *ngFor="let h of oos.heads; let last = last">
+              {{ h.nameEn }} {{ h.amount < 0 ? '-' : '' }}₹{{ (h.amount < 0 ? -h.amount : h.amount) | number:'1.2-2' }}{{ last ? '' : ' · ' }}
+            </span>
+          </p>
+        </div>
+        <!-- Only for someone who can actually change the scope. A branch
+             user is pinned to their own branch by the server, so this
+             button would clear the parameter, get the branch reapplied, and
+             appear to do nothing. -->
+        <button *ngIf="canChooseBranch" type="button" (click)="viewWholeBank()"
+                class="text-xs font-bold text-primary-600 hover:text-primary-700 shrink-0">
+          {{ 'LEDGER.OUT_OF_SCOPE.SHOW_ALL' | translate }} &rarr;
+        </button>
+      </div>
+
+      <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          {{ 'LEDGER.BS.HEADING' | translate: { date: (balanceSheet.asOn | date:'dd MMM yyyy') } }}
+          <!-- A balance sheet has no "from": it accumulates from the first
+               entry in the books. Saying so answers "since when" without
+               pretending it is a period statement. -->
+          <span *ngIf="booksOpenedOn" class="font-normal normal-case tracking-normal text-ink-400">
+            &middot; {{ 'LEDGER.BS.SINCE' | translate: { opened: (booksOpenedOn | date:'dd MMM yyyy') } }}
+          </span>
+        </p>
+        <!-- In balance this is a statement; out of balance it is a way in.
+             The amount is shown either way, because "out of balance" without
+             a figure leaves you subtracting the two totals by hand. -->
+        <button *ngIf="balanceSheet.inBalance" type="button" (click)="openBalanceCheck()"
+                class="badge badge-green text-[10px] cursor-pointer hover:shadow-card-md transition-all"
+                [title]="'LEDGER.BALANCE_CHECK.HINT_OK' | translate">
+          <i class="pi pi-check-circle"></i>
+          {{ 'LEDGER.IN_BALANCE' | translate }}
+          <i class="pi pi-search text-[9px] opacity-70"></i>
+        </button>
+        <button *ngIf="!balanceSheet.inBalance" type="button" (click)="openBalanceCheck()"
+                class="badge badge-red text-[10px] cursor-pointer hover:shadow-card-md transition-all"
+                [title]="'LEDGER.BALANCE_CHECK.HINT' | translate">
+          <i class="pi pi-exclamation-triangle"></i>
+          {{ 'LEDGER.OUT_OF_BALANCE' | translate }}
+          <span class="tabular-nums font-bold">₹{{ (balanceSheet.difference < 0 ? -balanceSheet.difference : balanceSheet.difference) | number:'1.2-2' }}</span>
+          <i class="pi pi-search text-[9px] opacity-70"></i>
+        </button>
+      </div>
+      <!-- The two sides are ruled to the same depth and their totals sit on
+           one baseline, as on the printed sheet. The columns rarely hold the
+           same number of heads, so the body flexes and pushes each Total to
+           the foot of its own column instead of letting it float up under
+           the shorter side. -->
+      <div class="grid grid-cols-1 md:grid-cols-2 md:items-stretch">
+        <div class="md:border-r border-slate-100 dark:border-slate-800 flex flex-col">
+          <div class="px-5 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-baseline justify-between gap-3">
+            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{{ 'LEDGER.BS.LIABILITIES' | translate }}</p>
+            <div *ngIf="compare && balanceSheet.previous" class="flex items-baseline gap-4 shrink-0">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider w-28 text-right">{{ balanceSheet.previous.asOn | date:'dd MMM yyyy' }}</span>
+              <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ balanceSheet.asOn | date:'dd MMM yyyy' }}</span>
+            </div>
+          </div>
+          <div class="px-5 py-3 space-y-3 flex-1">
+            <div *ngFor="let g of balanceSheet.liabilities">
+              <div class="flex items-baseline justify-between gap-3">
+                <p class="text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <!-- Net Profit is computed, not a head, so it carries no
+                       number — printing a bare "." in front of it read as a
+                       missing code rather than the absence of one. -->
+                  <ng-container *ngIf="g.code != null">{{ g.code }}. </ng-container>{{ g.nameEn }}
+                </p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
+                    {{ prevGroupTotal(balanceSheet.previous.liabilities, g.code) === null ? '—' : ('₹' + (prevGroupTotal(balanceSheet.previous.liabilities, g.code) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                </div>
+              </div>
+              <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
+                    {{ prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="px-5 py-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
+            <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
+            <div class="flex items-baseline gap-4 shrink-0">
+              <p *ngIf="compare && balanceSheet.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
+                ₹{{ balanceSheet.previous.liabilitiesTotal | number:'1.2-2' }}
+              </p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ balanceSheet.liabilitiesTotal | number:'1.2-2' }}</p>
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-col">
+          <div class="px-5 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-baseline justify-between gap-3">
+            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{{ 'LEDGER.BS.ASSETS' | translate }}</p>
+            <div *ngIf="compare && balanceSheet.previous" class="flex items-baseline gap-4 shrink-0">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider w-28 text-right">{{ balanceSheet.previous.asOn | date:'dd MMM yyyy' }}</span>
+              <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ balanceSheet.asOn | date:'dd MMM yyyy' }}</span>
+            </div>
+          </div>
+          <div class="px-5 py-3 space-y-3 flex-1">
+            <div *ngFor="let g of balanceSheet.assets">
+              <div class="flex items-baseline justify-between gap-3">
+                <p class="text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <!-- Net Profit is computed, not a head, so it carries no
+                       number — printing a bare "." in front of it read as a
+                       missing code rather than the absence of one. -->
+                  <ng-container *ngIf="g.code != null">{{ g.code }}. </ng-container>{{ g.nameEn }}
+                </p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
+                    {{ prevGroupTotal(balanceSheet.previous.assets, g.code) === null ? '—' : ('₹' + (prevGroupTotal(balanceSheet.previous.assets, g.code) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                </div>
+              </div>
+              <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
+                    {{ prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="px-5 py-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
+            <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
+            <div class="flex items-baseline gap-4 shrink-0">
+              <p *ngIf="compare && balanceSheet.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
+                ₹{{ balanceSheet.previous.assetsTotal | number:'1.2-2' }}
+              </p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ balanceSheet.assetsTotal | number:'1.2-2' }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ PROFIT & LOSS ══════════════ -->
+    <div *ngIf="!loading && activeTab === 'PROFIT_LOSS' && profitLoss" class="card overflow-hidden">
+      <!-- The final figure and how it is reached, first — before any detail. -->
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30" data-testid="pl-sum">
+        <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'LEDGER.SUM.HOW_IT_ADDS_UP' | translate }}</p>
+        <div class="flex flex-wrap items-stretch gap-2">
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.INCOME' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ profitLoss.incomeTotal | number:'1.2-2' }}</p>
+          </div>
+          <span class="self-center text-base font-bold text-slate-400 px-0.5">−</span>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.EXPENDITURE' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ profitLoss.expenditureTotal | number:'1.2-2' }}</p>
+          </div>
+          <span class="self-center text-base font-bold text-slate-400 px-0.5">=</span>
+          <div class="rounded-xl px-3 py-2 min-w-[8.5rem]"
+               [class.bg-emerald-50]="profitLoss.netProfit >= 0" [class.dark:bg-emerald-900/20]="profitLoss.netProfit >= 0"
+               [class.bg-red-50]="profitLoss.netProfit < 0" [class.dark:bg-red-900/20]="profitLoss.netProfit < 0">
+            <p class="text-[10px] font-semibold uppercase tracking-wider"
+               [class.text-emerald-700]="profitLoss.netProfit >= 0" [class.text-red-600]="profitLoss.netProfit < 0">
+              {{ (profitLoss.netProfit < 0 ? 'LEDGER.PL.NET_LOSS' : 'LEDGER.PL.NET_PROFIT') | translate }}
+            </p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5"
+               [class.text-emerald-700]="profitLoss.netProfit >= 0" [class.text-red-600]="profitLoss.netProfit < 0">
+              ₹{{ (profitLoss.netProfit < 0 ? -profitLoss.netProfit : profitLoss.netProfit) | number:'1.2-2' }}
+            </p>
+          </div>
+          <p class="self-center text-[11px] text-slate-400 max-w-sm leading-relaxed ml-1">{{ 'LEDGER.SUM.PL_NOTE' | translate }}</p>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          {{ 'LEDGER.PL.HEADING' | translate: { from: (profitLoss.from | date:'dd MMM yyyy'), to: (profitLoss.to | date:'dd MMM yyyy') } }}
+        </p>
+      </div>
+      <!-- Same rule as the balance sheet: both sides ruled to one depth so
+           the two Totals share a baseline, which is how their printed
+           account reads. Expenditure and income almost never carry the same
+           number of heads. -->
+      <div class="grid grid-cols-1 md:grid-cols-2 md:items-stretch">
+        <div class="md:border-r border-slate-100 dark:border-slate-800 flex flex-col">
+          <div class="px-5 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-baseline justify-between gap-3">
+            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{{ 'LEDGER.PL.EXPENDITURE' | translate }}</p>
+            <div *ngIf="compare && profitLoss.previous" class="flex items-baseline gap-4 shrink-0">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider w-28 text-right">{{ profitLoss.previous.to | date:'yyyy' }}</span>
+              <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ profitLoss.to | date:'yyyy' }}</span>
+            </div>
+          </div>
+          <div class="px-5 py-3 space-y-3 flex-1">
+            <div *ngFor="let g of profitLoss.expenditure">
+              <div class="flex items-baseline justify-between gap-3">
+                <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ g.nameEn }}</p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
+                    {{ prevGroupTotal(profitLoss.previous.expenditure, g.code) === null ? '—' : ('₹' + (prevGroupTotal(profitLoss.previous.expenditure, g.code) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                </div>
+              </div>
+              <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
+                    {{ prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                </div>
+              </div>
+            </div>
+            <!-- Net Profit prints on the expenditure side when the society is
+                 in surplus, exactly as their own statement does. -->
+            <div *ngIf="profitLoss.netProfitSide === 'EXPENDITURE'" class="flex items-baseline justify-between gap-3 pt-1">
+              <p class="text-sm font-bold text-emerald-600 dark:text-emerald-400">{{ 'LEDGER.PL.NET_PROFIT' | translate }}</p>
+              <div class="flex items-baseline gap-4 shrink-0">
+                <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
+                  {{ profitLoss.previous.netProfit > 0 ? ('₹' + (profitLoss.previous.netProfit | number:'1.2-2')) : '—' }}
+                </p>
+                <p class="text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">₹{{ profitLoss.netProfit | number:'1.2-2' }}</p>
+              </div>
+            </div>
+          </div>
+          <div class="px-5 py-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
+            <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
+            <div class="flex items-baseline gap-4 shrink-0">
+              <p *ngIf="compare && profitLoss.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
+                ₹{{ (profitLoss.previous.incomeTotal > profitLoss.previous.expenditureTotal ? profitLoss.previous.incomeTotal : profitLoss.previous.expenditureTotal) | number:'1.2-2' }}
+              </p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ profitLoss.grandTotal | number:'1.2-2' }}</p>
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-col">
+          <div class="px-5 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-baseline justify-between gap-3">
+            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{{ 'LEDGER.PL.INCOME' | translate }}</p>
+            <div *ngIf="compare && profitLoss.previous" class="flex items-baseline gap-4 shrink-0">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider w-28 text-right">{{ profitLoss.previous.to | date:'yyyy' }}</span>
+              <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ profitLoss.to | date:'yyyy' }}</span>
+            </div>
+          </div>
+          <div class="px-5 py-3 space-y-3 flex-1">
+            <div *ngFor="let g of profitLoss.income">
+              <div class="flex items-baseline justify-between gap-3">
+                <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ g.nameEn }}</p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
+                    {{ prevGroupTotal(profitLoss.previous.income, g.code) === null ? '—' : ('₹' + (prevGroupTotal(profitLoss.previous.income, g.code) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                </div>
+              </div>
+              <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <div class="flex items-baseline gap-4 shrink-0">
+                  <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
+                    {{ prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) | number:'1.2-2')) }}
+                  </p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                </div>
+              </div>
+            </div>
+            <div *ngIf="profitLoss.netProfitSide === 'INCOME'" class="flex items-baseline justify-between gap-3 pt-1">
+              <p class="text-sm font-bold text-red-600 dark:text-red-400">{{ 'LEDGER.PL.NET_LOSS' | translate }}</p>
+              <div class="flex items-baseline gap-4 shrink-0">
+                <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
+                  {{ profitLoss.previous.netProfit < 0 ? ('₹' + (-profitLoss.previous.netProfit | number:'1.2-2')) : '—' }}
+                </p>
+                <p class="text-sm font-bold font-mono tabular-nums text-red-600 dark:text-red-400">₹{{ -profitLoss.netProfit | number:'1.2-2' }}</p>
+              </div>
+            </div>
+          </div>
+          <div class="px-5 py-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-baseline justify-between">
+            <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
+            <div class="flex items-baseline gap-4 shrink-0">
+              <p *ngIf="compare && profitLoss.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
+                ₹{{ (profitLoss.previous.incomeTotal > profitLoss.previous.expenditureTotal ? profitLoss.previous.incomeTotal : profitLoss.previous.expenditureTotal) | number:'1.2-2' }}
+              </p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ profitLoss.grandTotal | number:'1.2-2' }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ TRIAL BALANCE ══════════════ -->
+    <div *ngIf="!loading && activeTab === 'TRIAL_BALANCE' && trialBalance" class="card overflow-hidden">
+      <!-- The final figure and how it is reached, first — before any detail. -->
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30" data-testid="tb-sum">
+        <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'LEDGER.SUM.HOW_IT_ADDS_UP' | translate }}</p>
+        <div class="flex flex-wrap items-stretch gap-2">
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.DEBITS' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ trialBalance.debitTotal | number:'1.2-2' }}</p>
+          </div>
+          <span class="self-center text-base font-bold text-slate-400 px-0.5">−</span>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.CREDITS' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ trialBalance.creditTotal | number:'1.2-2' }}</p>
+          </div>
+          <span class="self-center text-base font-bold text-slate-400 px-0.5">=</span>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ (trialBalance.inBalance ? 'LEDGER.SUM.BALANCED' : 'LEDGER.SUM.DIFF') | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 " [class.text-emerald-700]="trialBalance.inBalance" [class.text-red-600]="!trialBalance.inBalance">₹{{ ((trialBalance.debitTotal - trialBalance.creditTotal) < 0 ? -(trialBalance.debitTotal - trialBalance.creditTotal) : (trialBalance.debitTotal - trialBalance.creditTotal)) | number:'1.2-2' }}</p>
+          </div>
+          <p class="self-center text-[11px] text-slate-400 max-w-sm leading-relaxed ml-1">{{ 'LEDGER.SUM.TB_NOTE' | translate: { count: trialBalance.rows?.length ?? 0 } }}</p>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+        <!-- It covers the financial year to date, which the heading never
+             said — leaving the reader to guess the period. -->
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          {{ 'LEDGER.TB.HEADING_RANGE' | translate: {
+               from: (trialBalance.from | date:'dd MMM yyyy'),
+               to: (trialBalance.asOn | date:'dd MMM yyyy') } }}
+        </p>
+        <span class="badge text-[10px]" [class.badge-green]="trialBalance.inBalance" [class.badge-red]="!trialBalance.inBalance">
+          {{ (trialBalance.inBalance ? 'LEDGER.IN_BALANCE' : 'LEDGER.OUT_OF_BALANCE') | translate }}
+        </span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full data-table">
+          <thead>
+            <tr>
+              <th>{{ 'LEDGER.COL.CODE' | translate }}</th>
+              <th>{{ 'LEDGER.COL.HEAD' | translate }}</th>
+              <th>{{ 'LEDGER.COL.GROUP' | translate }}</th>
+              <th class="text-right">{{ 'LEDGER.COL.DEBIT' | translate }}</th>
+              <th class="text-right">{{ 'LEDGER.COL.CREDIT' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of trialBalance.rows" [hidden]="!matchesFilter(r)">
+              <td class="font-mono text-xs text-primary-600">{{ r.code }}</td>
+              <td class="text-sm font-semibold">{{ r.nameEn }}</td>
+              <td class="text-xs text-slate-400">{{ r.groupNameEn }}</td>
+              <td class="text-right font-mono text-sm tabular-nums">{{ r.debit ? ('₹' + (r.debit | number:'1.2-2')) : '—' }}</td>
+              <td class="text-right font-mono text-sm tabular-nums">{{ r.credit ? ('₹' + (r.credit | number:'1.2-2')) : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══════════════ DAY BOOK ══════════════ -->
+    <!-- Ledg. Code / Particular / Doc No / Credit / Debit, grouped by head
+         with a subtotal after each — the shape of their printed book. -->
+    <div *ngIf="!loading && activeTab === 'DAY_BOOK' && dayBook" class="card overflow-hidden">
+      <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+          {{ 'LEDGER.DB.HEADING' | translate: { date: (dayBook.date | date:'dd MMM yyyy') } }}
+        </p>
+        <p class="text-xs text-slate-400">{{ 'LEDGER.DB.VOUCHERS' | translate: { count: dayBook.voucherCount } }}</p>
+      </div>
+      <!-- The final figure and how it is reached, first — before any detail. -->
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30" data-testid="db-sum">
+        <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'LEDGER.SUM.HOW_IT_ADDS_UP' | translate }}</p>
+        <div class="flex flex-wrap items-stretch gap-2">
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.RECEIPTS' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-400">₹{{ dayBook.creditTotal | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.PAYMENTS' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">₹{{ dayBook.debitTotal | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
+            <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.VOUCHERS' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">{{ dayBook.voucherCount }}</p>
+          </div>
+          <p class="self-center text-[11px] text-slate-400 max-w-md leading-relaxed ml-1">{{ 'LEDGER.SUM.DB_NOTE' | translate }}</p>
+        </div>
+      </div>
+      <!-- The line the branch actually closes on. Debits and credits balance
+           by construction, so they prove nothing about the money in the
+           drawer; this does. Closing is what should be there to count, and a
+           disagreement with the drawer is a real paisa somewhere. -->
+      <div *ngIf="dayBook.cash" class="border-b border-slate-100 dark:border-slate-800 px-5 py-4" data-testid="db-cash">
+        <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">
+          {{ 'LEDGER.DB.CASH_TITLE' | translate }}
+          <span class="font-mono text-primary-600 ml-2">{{ dayBook.cash.headCode }}</span>
+          <span class="font-normal normal-case tracking-normal text-slate-400 ml-1">{{ dayBook.cash.headName }}</span>
+        </p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+            <p class="field-label flex items-center gap-1">
+              {{ 'LEDGER.DB.CASH_OPENING' | translate }}
+              <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help"
+                 [pTooltip]="'LEDGER.DB.HINT_OPENING' | translate" tooltipPosition="top"
+                 [tooltipStyleClass]="'max-w-xs text-xs'"></i>
+            </p>
+            <p class="detail-value font-mono tabular-nums">₹{{ dayBook.cash.opening | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/10 px-4 py-3">
+            <p class="field-label flex items-center gap-1">
+              {{ 'LEDGER.DB.CASH_RECEIPTS' | translate }}
+              <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help"
+                 [pTooltip]="'LEDGER.DB.HINT_RECEIPTS' | translate" tooltipPosition="top"
+                 [tooltipStyleClass]="'max-w-xs text-xs'"></i>
+            </p>
+            <p class="detail-value font-mono tabular-nums text-emerald-700 dark:text-emerald-400">+ ₹{{ dayBook.cash.receipts | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl bg-amber-50 dark:bg-amber-900/10 px-4 py-3">
+            <p class="field-label flex items-center gap-1">
+              {{ 'LEDGER.DB.CASH_PAYMENTS' | translate }}
+              <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help"
+                 [pTooltip]="'LEDGER.DB.HINT_PAYMENTS' | translate" tooltipPosition="top"
+                 [tooltipStyleClass]="'max-w-xs text-xs'"></i>
+            </p>
+            <p class="detail-value font-mono tabular-nums text-amber-700 dark:text-amber-400">− ₹{{ dayBook.cash.payments | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl bg-primary-50 dark:bg-primary-900/20 px-4 py-3">
+            <p class="field-label flex items-center gap-1">
+              {{ 'LEDGER.DB.CASH_CLOSING' | translate }}
+              <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help"
+                 [pTooltip]="'LEDGER.DB.HINT_CLOSING' | translate" tooltipPosition="top"
+                 [tooltipStyleClass]="'max-w-xs text-xs'"></i>
+            </p>
+            <p class="detail-value font-mono tabular-nums font-bold text-primary-700 dark:text-primary-300">₹{{ dayBook.cash.closing | number:'1.2-2' }}</p>
+          </div>
+        </div>
+        <!-- Their ನಗದು ಅಂತೂ / ಹೊಂದಾಣಿಕೆ ಅಂತೂ: how much of the day actually
+             went through the drawer, and how much only moved between the
+             society's own accounts. -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+            <p class="field-label flex items-center gap-1">
+              {{ 'LEDGER.DB.THROUGH_CASH' | translate }}
+              <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help"
+                 [pTooltip]="'LEDGER.DB.HINT_THROUGH_CASH' | translate" tooltipPosition="top"
+                 [tooltipStyleClass]="'max-w-xs text-xs'"></i>
+            </p>
+            <p class="text-sm font-mono tabular-nums mt-0.5">
+              {{ 'LEDGER.COL.RECEIPT' | translate }} ₹{{ dayBook.cash.cashReceipt | number:'1.2-2' }}
+              <span class="text-slate-300 mx-2">·</span>
+              {{ 'LEDGER.COL.PAYMENT' | translate }} ₹{{ dayBook.cash.cashPayment | number:'1.2-2' }}
+            </p>
+          </div>
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+            <p class="field-label flex items-center gap-1">
+              {{ 'LEDGER.DB.CONTRA_TOTAL' | translate }}
+              <i class="pi pi-info-circle text-[10px] text-slate-400 cursor-help"
+                 [pTooltip]="'LEDGER.DB.HINT_CONTRA' | translate" tooltipPosition="top"
+                 [tooltipStyleClass]="'max-w-xs text-xs'"></i>
+            </p>
+            <p class="text-sm font-mono tabular-nums mt-0.5">
+              {{ 'LEDGER.COL.RECEIPT' | translate }} ₹{{ dayBook.cash.contraReceipt | number:'1.2-2' }}
+              <span class="text-slate-300 mx-2">·</span>
+              {{ 'LEDGER.COL.PAYMENT' | translate }} ₹{{ dayBook.cash.contraPayment | number:'1.2-2' }}
+            </p>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2.5">{{ 'LEDGER.DB.CASH_HINT' | translate }}</p>
+      </div>
+
+      <div *ngIf="!dayBook.groups?.length" class="p-10 text-center text-sm text-slate-400">
+        <i class="pi pi-book text-2xl block mb-2 text-slate-300"></i>
+        {{ 'LEDGER.DB.EMPTY' | translate }}
+      </div>
+
+      <div class="overflow-x-auto" *ngIf="dayBook.groups?.length">
+        <table class="w-full data-table table-fixed min-w-[860px]">
+          <thead>
+            <tr>
+              <!-- Their column order and their words: the day book lists the
+                   head opposite the cash, so a receipt at the counter shows
+                   as a credit here and a payment as a debit. Same figures,
+                   named the way the person reading them says it. -->
+              <th class="w-[76px] text-center">{{ 'LEDGER.COL.LEDGER_CODE' | translate }}</th>
+              <th class="w-[112px]">{{ 'LEDGER.COL.ACNO' | translate }}</th>
+              <th>{{ 'LEDGER.COL.PARTICULAR' | translate }}</th>
+              <th class="w-[76px] text-center">{{ 'LEDGER.COL.DOC_NO' | translate }}</th>
+              <th class="w-[128px] text-right">{{ 'LEDGER.COL.RECEIPT' | translate }}</th>
+              <th class="w-[92px] text-center" [title]="'LEDGER.COL.CONTRA_HINT' | translate">{{ 'LEDGER.COL.C' | translate }}</th>
+              <th class="w-[128px] text-right">{{ 'LEDGER.COL.PAYMENT' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <ng-container *ngFor="let g of dayBook.groups">
+              <tr class="bg-slate-50 dark:bg-slate-800/40">
+                <td class="font-mono text-xs font-bold text-primary-600 text-center">{{ g.ledgerCode }}</td>
+                <td colspan="6" class="text-sm font-bold">
+                  {{ g.ledgerNameEn }}
+                </td>
+              </tr>
+              <tr *ngFor="let l of g.lines" [hidden]="!matchesFilter(l)">
+                <td></td>
+                <!-- A dash, not an empty cell. Some lines genuinely belong to
+                     no single member — the opening entry covers every account
+                     under a head at once, an investment is the society's own
+                     money, and a hand-raised voucher can move a block of
+                     balance. An empty cell reads as missing data; a dash says
+                     "none applies", which is the truth. -->
+                <td class="font-mono text-xs text-slate-500">{{ l.accountNumber || '—' }}</td>
+                <td class="text-sm text-ink-700 dark:text-slate-300 break-words">{{ l.particular || '—' }}</td>
+                <td class="font-mono text-xs text-ink-400 text-center">{{ l.docNo }}</td>
+                <!-- Receipt is the credit on the head named, payment the
+                     debit — the day book lists the side opposite the cash. -->
+                <td class="text-right font-mono text-sm tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                <td class="text-center" [title]="'LEDGER.COL.CONTRA_HINT' | translate">
+                  <span class="badge text-[10px]" [class.badge-amber]="l.contra" [class.badge-gray]="!l.contra">
+                    {{ (l.contra ? 'LEDGER.COL.MODE_CONTRA' : 'LEDGER.COL.MODE_CASH') | translate }}
+                  </span>
+                </td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
+              </tr>
+              <tr class="border-b-2 border-slate-100 dark:border-slate-800">
+                <td colspan="4" class="text-xs font-bold text-slate-400 text-right">{{ 'LEDGER.DB.SUBTOTAL' | translate }}</td>
+                <td class="text-right font-mono text-xs font-bold tabular-nums">₹{{ g.creditTotal | number:'1.2-2' }}</td>
+                <td></td>
+                <td class="text-right font-mono text-xs font-bold tabular-nums">₹{{ g.debitTotal | number:'1.2-2' }}</td>
+              </tr>
+            </ng-container>
+          </tbody>
+          <tfoot class="hidden print:table-footer-group">
+            <tr class="border-t-2 border-slate-300 dark:border-slate-600">
+              <td colspan="4" class="font-bold text-sm">{{ 'LEDGER.DB.TOTAL_CF' | translate }}</td>
+              <td class="text-right font-mono text-sm font-bold tabular-nums">₹{{ dayBook.creditTotal | number:'1.2-2' }}</td>
+              <td></td>
+              <td class="text-right font-mono text-sm font-bold tabular-nums">₹{{ dayBook.debitTotal | number:'1.2-2' }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+    </div>
+
+    <!-- ══════════════ CHART OF ACCOUNTS ══════════════ -->
+    <div *ngIf="!loading && activeTab === 'CHART'" class="space-y-4">
+      <!-- The chart is the society's own, and it has to be editable by them:
+           a product with no head posts to Suspense, and until now the only way
+           to add one was the API. -->
+      <div class="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p class="text-sm font-semibold">{{ 'LEDGER.HEAD.MANAGE_TITLE' | translate }}</p>
+          <p class="text-xs text-slate-500 mt-0.5 max-w-2xl leading-relaxed">{{ 'LEDGER.HEAD.MANAGE_BODY' | translate }}</p>
+        </div>
+        <!-- The branch case: can ask for a head, cannot make one. Shown only
+             to somebody who lacks manageChart, because anybody holding it
+             would simply use New head beside it. -->
+        <ng-container *appHasPermission="['general-ledger', 'requestHead']">
+          <div *ngIf="!canDecideHeadRequest" class="flex items-center gap-2 shrink-0 flex-wrap">
+            <app-button [label]="'LEDGER.HR.ASK' | translate" icon="pi-inbox" size="sm"
+                        customClass="whitespace-nowrap" (onClick)="openHeadRequest()"></app-button>
+          </div>
+        </ng-container>
+        <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+          <div class="flex items-center gap-2 shrink-0 flex-wrap">
+            <!-- A society arriving with its own printed index should not have
+                 to key it in, and the heads that exist only because of who
+                 they bank with should not be made five at a time by hand. -->
+            <app-button [label]="'LEDGER.CP.BTN' | translate" icon="pi-building" variant="secondary" size="sm"
+                        customClass="whitespace-nowrap" (onClick)="openCounterparties()"></app-button>
+            <app-button [label]="'LEDGER.IMPORT.BTN' | translate" icon="pi-upload" variant="secondary" size="sm"
+                        customClass="whitespace-nowrap" (onClick)="openImport()"></app-button>
+            <!-- Pulled by the society, never pushed at it: this fills in the
+                 languages this chart has no name of its own for, and leaves
+                 every name they have chosen exactly as it is. -->
+            <app-button [label]="'LEDGER.SYNC_TRANSLATIONS' | translate" icon="pi-language" variant="secondary" size="sm"
+                        [title]="'LEDGER.SYNC_TRANSLATIONS_HINT' | translate"
+                        [loading]="syncingTranslations" [disabled]="syncingTranslations"
+                        customClass="whitespace-nowrap" (onClick)="syncTranslations()"></app-button>
+            <app-button [label]="'LEDGER.HEAD.NEW' | translate" icon="pi-plus" size="sm"
+                        customClass="whitespace-nowrap" (onClick)="openHead()"></app-button>
+          </div>
+        </ng-container>
+      </div>
+
+      <div *ngFor="let type of groupTypes" class="card overflow-hidden">
+        <p class="px-5 py-2.5 text-[11px] font-bold text-slate-500 uppercase tracking-widest bg-slate-50 dark:bg-slate-800/50">
+          {{ 'LEDGER.GROUP_TYPE.' + type | translate }}
+        </p>
+        <div class="px-5 py-3 space-y-4">
+          <div *ngFor="let g of groupsOfType(type)">
+            <!-- The name in the reader's own language, and only that: the
+                 app follows the language you signed in with. The other
+                 language is still one hover away on each head below, via
+                 glAltName() in the title attribute. -->
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-200">
+              {{ g.code }}. {{ glName(g) }}
+            </p>
+            <div class="mt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1">
+              <div *ngFor="let a of accountsOfGroup(g.id)" [hidden]="!matchesFilter(a)"
+                   class="group flex items-baseline gap-2 text-xs">
+                <span class="font-mono text-primary-600 shrink-0">{{ a.code }}</span>
+                <span class="text-slate-600 dark:text-slate-400 truncate"
+                      [title]="glAltName(a) || glName(a)"
+                      [class.line-through]="a.isActive === false"
+                      [class.text-slate-400]="a.isActive === false">{{ glName(a) }}</span>
+                <!-- A control head is the one whose balance must equal the sum
+                     of the member accounts beneath it — worth marking, because
+                     it is the only kind reconciliation can check. -->
+                <span *ngIf="a.kind === 'CONTROL'" class="badge text-[9px] shrink-0">{{ 'LEDGER.CONTROL' | translate }}</span>
+                <span *ngIf="a.kind === 'SUSPENSE'" class="badge badge-red text-[9px] shrink-0">{{ 'LEDGER.SUSPENSE' | translate }}</span>
+                <span *ngIf="a.isActive === false" class="badge badge-amber text-[9px] shrink-0">{{ 'COMMON.INACTIVE' | translate }}</span>
+                <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+                  <!-- Revealed on hover so a chart of sixty heads stays
+                       readable, but always reachable by keyboard. -->
+                  <button type="button" (click)="openHead(a)"
+                          class="ml-auto shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-primary-600 hover:underline">
+                    <i class="pi pi-pencil text-[10px]"></i>
+                  </button>
+                  <button *ngIf="!a.isSystem" type="button" (click)="deleteHead(a)"
+                          class="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-red-600">
+                    <i class="pi pi-trash text-[10px]"></i>
+                  </button>
+                </ng-container>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ RECONCILIATION ══════════════ -->
+    <!-- ── Cash & Bank ──────────────────────────────────────────────────
+         The cash book and the bank book on one page, with the contra that
+         moves money between them. Every counter transaction grows the
+         drawer; this is where the day's surplus leaves it. -->
+    <div *ngIf="!loading && activeTab === 'CASH_BANK' && cashBank" class="space-y-4">
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card p-5">
+          <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+            <span class="font-mono mr-1.5">{{ cashBank.cash.code }}</span>{{ cashBank.cash.name }}
+          </p>
+          <p class="text-2xl font-bold font-mono tabular-nums mt-1.5"
+             [class.text-red-600]="cashBank.cash.balance < 0">₹{{ cashBank.cash.balance | number:'1.2-2' }}</p>
+          <p class="text-xs text-slate-400 mt-1">{{ 'LEDGER.CASH_BANK.CASH_NOTE' | translate }}</p>
+        </div>
+
+        <div class="card p-5">
+          <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'LEDGER.CASH_BANK.AT_BANK' | translate }}</p>
+          <div *ngIf="cashBank.banks?.length; else noBankHead" class="mt-2 space-y-1.5">
+            <div *ngFor="let b of cashBank.banks" class="flex items-baseline justify-between gap-3">
+              <span class="text-sm text-slate-600 dark:text-slate-300 truncate">
+                <span class="font-mono text-[10px] text-slate-400 mr-1.5">{{ b.code }}</span>{{ b.name }}
+              </span>
+              <span class="text-sm font-mono font-semibold tabular-nums shrink-0"
+                    [class.text-red-600]="b.balance < 0">₹{{ b.balance | number:'1.2-2' }}</span>
+            </div>
+          </div>
+          <ng-template #noBankHead>
+            <p class="text-xs text-slate-400 mt-2 leading-relaxed">{{ 'LEDGER.CASH_BANK.NO_BANK_HEAD' | translate }}</p>
+          </ng-template>
+        </div>
+      </div>
+
+      <div class="card p-4 flex flex-wrap items-center gap-2">
+        <ng-container *appHasPermission="['general-ledger', 'bankTransfer']">
+          <app-button [label]="'LEDGER.CASH_BANK.DEPOSIT_BTN' | translate" icon="pi-arrow-up-right"
+                      [disabled]="!cashBank.banks?.length" (onClick)="openTransfer('DEPOSIT')"></app-button>
+          <app-button [label]="'LEDGER.CASH_BANK.WITHDRAW_BTN' | translate" icon="pi-arrow-down-left"
+                      variant="secondary" [disabled]="!cashBank.banks?.length"
+                      (onClick)="openTransfer('WITHDRAW')"></app-button>
+        </ng-container>
+        <p class="text-xs text-slate-400 leading-relaxed flex-1 min-w-[16rem]">{{ 'LEDGER.CASH_BANK.CONTRA_NOTE' | translate }}</p>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+          <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'LEDGER.CASH_BANK.RECENT' | translate }}</p>
+        </div>
+        <div *ngIf="cashBank.recent?.length; else noContra" class="overflow-x-auto">
+          <table class="w-full data-table">
+            <thead>
+              <tr>
+                <th>{{ 'LEDGER.CASH_BANK.VOUCHER_NO' | translate }}</th>
+                <th>{{ 'LEDGER.DATE' | translate }}</th>
+                <th>{{ 'LEDGER.CASH_BANK.NARRATION' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let e of cashBank.recent">
+                <td class="font-mono text-xs text-primary-600">{{ e.entryNumber }}</td>
+                <td class="text-xs">{{ e.entryDate | date:'dd MMM yyyy' }}</td>
+                <td class="text-sm">{{ e.narration }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ng-template #noContra>
+          <p class="px-5 py-8 text-center text-sm text-slate-400">{{ 'LEDGER.CASH_BANK.NONE_YET' | translate }}</p>
+        </ng-template>
+      </div>
+    </div>
+
+    <div *ngIf="!loading && activeTab === 'RECONCILIATION' && reconciliation" class="space-y-4">
+      <div class="card p-4 flex items-start gap-3"
+           [class.bg-emerald-50]="reconciliation.inBalance" [class.dark:bg-emerald-900/10]="reconciliation.inBalance"
+           [class.bg-amber-50]="!reconciliation.inBalance" [class.dark:bg-amber-900/10]="!reconciliation.inBalance">
+        <i class="pi text-base mt-0.5" [class.pi-check-circle]="reconciliation.inBalance"
+           [class.text-emerald-600]="reconciliation.inBalance"
+           [class.pi-exclamation-triangle]="!reconciliation.inBalance" [class.text-amber-600]="!reconciliation.inBalance"></i>
+        <div>
+          <p class="text-sm font-semibold">
+            {{ (reconciliation.inBalance ? 'LEDGER.RC.CLEAN' : 'LEDGER.RC.BREAKS') | translate: { count: reconciliation.breakCount } }}
+          </p>
+          <p class="text-xs text-slate-500 mt-0.5">{{ 'LEDGER.RC.EXPLAIN' | translate }}</p>
+
+          <!-- Which ones. The count alone leaves the reader scanning a table
+               of dashes for the two rows that are not. -->
+          <div *ngIf="reconBreaks.length" class="mt-2.5 flex flex-col gap-1">
+            <button *ngFor="let b of reconBreaks" type="button" (click)="openBreak(b)"
+                    class="flex items-center justify-between gap-3 text-xs rounded-lg px-2.5 py-1.5 -mx-1
+                           bg-white/60 dark:bg-slate-900/30 hover:bg-white dark:hover:bg-slate-900/60 transition-colors text-left">
+              <span class="min-w-0">
+                <span class="font-mono text-primary-600 mr-2">{{ b.code }}</span>
+                <span class="font-semibold">{{ b.nameEn }}</span>
+                <span class="text-slate-400 ml-2">
+                  {{ 'LEDGER.RC.LEDGER_VS' | translate: {
+                       ledger: (b.ledgerBalance | number:'1.2-2'),
+                       members: (b.subsidiaryBalance | number:'1.2-2') } }}
+                </span>
+              </span>
+              <span class="flex items-center gap-2 shrink-0">
+                <span class="font-mono font-bold text-red-600">₹{{ b.difference | number:'1.2-2' }}</span>
+                <i class="pi pi-arrow-right text-[10px] text-primary-600"></i>
+              </span>
+            </button>
+            <p class="text-[11px] text-slate-400 mt-0.5">{{ 'LEDGER.RC.OPEN_HINT' | translate }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- An account type with no control head is not reconciled at all, so
+           reporting "0 breaks" without saying so would be false assurance. -->
+      <div *ngIf="reconciliation.unmappedCount" class="card p-4 border-l-4 border-l-amber-500">
+        <p class="text-sm font-semibold text-amber-700 dark:text-amber-400">{{ 'LEDGER.RC.UNMAPPED_TITLE' | translate: { count: reconciliation.unmappedCount } }}</p>
+        <p class="text-xs text-slate-500 mt-1 mb-2">{{ 'LEDGER.RC.UNMAPPED_BODY' | translate }}</p>
+        <div *ngFor="let u of reconciliation.unmapped" class="flex items-center justify-between gap-3 text-xs py-1">
+          <span class="font-mono">{{ u.accountType }}</span>
+          <div class="flex items-center gap-3">
+            <span class="text-slate-500">{{ u.accountCount }} · ₹{{ u.balance | number:'1.2-2' }}</span>
+            <!-- The fix for an unmapped type is a head for it, so offer that
+                 here rather than making someone find the Chart tab and work
+                 out what to create. -->
+            <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+              <button type="button" (click)="createHeadForType(u.accountType)"
+                      class="font-bold text-primary-600 hover:underline shrink-0">
+                {{ 'LEDGER.HEAD.CREATE_FOR_TYPE' | translate }}
+              </button>
+            </ng-container>
+          </div>
+        </div>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div *ngIf="reconBreaks.length" class="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
+            {{ 'LEDGER.RC.SHOWING' | translate: { shown: reconRows.length, total: reconciliation.rows.length } }}
+          </p>
+          <button type="button" (click)="toggleReconOnlyBreaks()"
+                  class="text-xs font-bold text-primary-600 hover:underline">
+            {{ (reconOnlyBreaks ? 'LEDGER.RC.SHOW_ALL' : 'LEDGER.RC.SHOW_BREAKS') | translate }}
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full data-table">
+            <thead>
+              <tr>
+                <th>{{ 'LEDGER.COL.CODE' | translate }}</th>
+                <th>{{ 'LEDGER.COL.HEAD' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.ACCOUNTS' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.LEDGER_BAL' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.MEMBER_BAL' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.DIFFERENCE' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of reconRows"
+                  [class.cursor-pointer]="r.difference" (click)="r.difference && openBreak(r)"
+                  [class.bg-red-50/40]="r.difference" [class.dark:bg-red-900/10]="r.difference">
+                <td class="font-mono text-xs text-primary-600">{{ r.code }}</td>
+                <td class="text-sm font-semibold">{{ r.nameEn }}</td>
+                <td class="text-right text-xs text-slate-400">{{ r.accountCount }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.ledgerBalance | number:'1.2-2' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.subsidiaryBalance | number:'1.2-2' }}</td>
+                <td class="text-right font-mono text-sm font-bold tabular-nums"
+                    [class.text-emerald-600]="!r.difference" [class.text-red-600]="r.difference">
+                  {{ r.difference ? ('₹' + (r.difference | number:'1.2-2')) : '—' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ SCHEDULES ══════════════ -->
+    <!-- The evidence behind each balance-sheet line: which member accounts
+         add up to it, and today's movement on them. -->
+    <div *ngIf="!loading && activeTab === 'SCHEDULES'" class="space-y-4">
+
+      <div class="card p-3 flex flex-wrap items-center gap-2">
+        <button *ngFor="let v of ['SUMMARY', 'SCHEDULE', 'DETAILS', 'DAY_BOOK', 'INSTITUTIONS']" type="button" (click)="setScheduleView($any(v))"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all"
+                [class.bg-primary-50]="scheduleView === v"
+                [class.dark:bg-primary-900/20]="scheduleView === v"
+                [class.text-primary-600]="scheduleView === v"
+                [class.text-slate-500]="scheduleView !== v"
+                [class.hover:bg-slate-50]="scheduleView !== v">
+          {{ 'LEDGER.SCH.VIEW.' + v | translate }}
+        </button>
+
+        <div class="ml-auto flex items-center gap-2 flex-wrap">
+          <ng-container *ngIf="scheduleView !== 'SUMMARY'">
+            <div class="w-72">
+              <app-search-select [(ngModel)]="scheduleHeadId" (ngModelChange)="onScheduleHeadChange()"
+                                 name="scheduleHead" [options]="controlHeadOptions"
+                                 [placeholder]="'LEDGER.SCH.PICK_HEAD' | translate"></app-search-select>
+            </div>
+          </ng-container>
+          <input *ngIf="scheduleView === 'DAY_BOOK'" type="date" [(ngModel)]="scheduleDayBookDate" (ngModelChange)="loadTab()"
+                 class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm px-3 py-2 outline-none focus:border-primary-500" />
+        </div>
+      </div>
+
+      <!-- Ledger Details: this head's own entries, with the running balance
+           their printed report carries. -->
+      <ng-container *ngIf="scheduleView === 'DETAILS'">
+        <div *ngIf="!scheduleHeadId" class="card p-10 text-center">
+          <i class="pi pi-book text-2xl text-slate-300"></i>
+          <p class="text-sm text-slate-400 mt-2">{{ 'LEDGER.SCH.PICK_HEAD' | translate }}</p>
+        </div>
+
+        <div *ngIf="scheduleHeadId && ledgerDetails" class="card overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+            <div class="min-w-0">
+              <p class="text-sm font-bold">
+                <span class="font-mono text-primary-600 mr-2">{{ ledgerDetails.head?.code }}</span>{{ ledgerDetails.head?.nameEn }}
+              </p>
+              <p class="text-[11px] text-slate-400 mt-0.5">
+                {{ 'LEDGER.DET.RANGE' | translate: {
+                     from: (ledgerDetails.from | date:'dd/MM/yyyy'), to: (ledgerDetails.to | date:'dd/MM/yyyy') } }}
+              </p>
+            </div>
+            <div class="flex items-center gap-4 text-xs shrink-0">
+              <span class="text-slate-400">{{ 'LEDGER.DET.OPENING' | translate }}
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ ledgerDetails.opening | number:'1.2-2' }} {{ drCr(ledgerDetails.opening) }}</span></span>
+              <span class="text-slate-400">{{ 'LEDGER.DET.CLOSING' | translate }}
+                <span class="font-mono font-bold text-primary-600 ml-1">₹{{ ledgerDetails.closing | number:'1.2-2' }} {{ drCr(ledgerDetails.closing) }}</span></span>
+            </div>
+          </div>
+
+          <div *ngIf="!ledgerDetails.lines?.length" class="p-10 text-center text-sm text-slate-400">
+            {{ 'LEDGER.DET.EMPTY' | translate }}
+          </div>
+
+          <div *ngIf="ledgerDetails.lines?.length" class="overflow-x-auto">
+            <table class="w-full data-table">
+              <thead>
+                <tr>
+                  <th>{{ 'LEDGER.COL.DATE' | translate }}</th>
+                  <th>{{ 'LEDGER.COL.DOC_NO' | translate }}</th>
+                  <th>{{ 'LEDGER.COL.PARTICULAR' | translate }}</th>
+                  <th class="text-right">{{ 'LEDGER.COL.DEBIT' | translate }}</th>
+                  <th class="text-right">{{ 'LEDGER.COL.CREDIT' | translate }}</th>
+                  <th class="text-right">{{ 'LEDGER.COL.BALANCE' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let l of ledgerDetails.lines">
+                  <td class="text-sm whitespace-nowrap">{{ l.entryDate | date:'dd/MM/yyyy' }}</td>
+                  <td class="font-mono text-xs text-slate-400">{{ l.docNo }}</td>
+                  <td class="text-sm text-slate-600 dark:text-slate-400">{{ l.particular || '—' }}</td>
+                  <td class="text-right font-mono text-sm tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
+                  <td class="text-right font-mono text-sm tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                  <td class="text-right font-mono text-sm font-bold tabular-nums whitespace-nowrap">
+                    ₹{{ l.balance | number:'1.2-2' }} <span class="text-[10px] text-slate-400">{{ drCr(l.balance) }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- One relationship spreads across up to five heads on both sides of
+           the balance sheet. This is the only place the net of it is stated. -->
+      <ng-container *ngIf="scheduleView === 'INSTITUTIONS'">
+        <div *ngIf="!cpStatement?.data?.length" class="card p-10 text-center">
+          <i class="pi pi-building text-2xl text-slate-300"></i>
+          <p class="text-sm text-slate-400 mt-2">{{ 'LEDGER.CP.NONE' | translate }}</p>
+          <p class="text-xs text-slate-400 mt-1">{{ 'LEDGER.CP.NONE_HINT' | translate }}</p>
+        </div>
+
+        <div *ngIf="cpStatement?.data?.length" class="card overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+            <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
+              {{ 'LEDGER.CP.POSITION_AS_ON' | translate: { date: (cpStatement.asOn | date:'dd MMM yyyy') } }}
+            </p>
+            <div class="flex items-center gap-4 text-xs">
+              <span class="text-slate-400">{{ 'LEDGER.CP.HELD' | translate }}
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ cpStatement.totals.held | number:'1.2-2' }}</span></span>
+              <span class="text-slate-400">{{ 'LEDGER.CP.OWED' | translate }}
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ cpStatement.totals.owed | number:'1.2-2' }}</span></span>
+              <span class="text-slate-400">{{ 'LEDGER.CP.NET' | translate }}
+                <span class="font-mono font-bold ml-1"
+                      [class.text-emerald-600]="cpStatement.totals.net >= 0"
+                      [class.text-red-600]="cpStatement.totals.net < 0">₹{{ cpStatement.totals.net | number:'1.2-2' }}</span></span>
+            </div>
+          </div>
+
+          <div *ngFor="let cp of cpStatement.data" class="border-b border-slate-100 dark:border-slate-800 last:border-0">
+            <div class="px-5 py-2.5 bg-slate-50/60 dark:bg-slate-800/30 flex items-center justify-between gap-3 flex-wrap">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold truncate">{{ cp.name }}</p>
+                <p class="text-[11px] text-slate-400">{{ 'LEDGER.CP.T.' + cp.type | translate }}
+                  <span *ngIf="cp.place"> · {{ cp.place }}</span></p>
+              </div>
+              <div class="flex items-center gap-4 text-xs shrink-0">
+                <span class="text-slate-400">{{ 'LEDGER.CP.HELD' | translate }}
+                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.held | number:'1.2-2' }}</span></span>
+                <span *ngIf="cp.owed" class="text-slate-400">{{ 'LEDGER.CP.OWED' | translate }}
+                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.owed | number:'1.2-2' }}</span></span>
+                <span *ngIf="cp.earned" class="text-slate-400">{{ 'LEDGER.CP.EARNED' | translate }}
+                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.earned | number:'1.2-2' }}</span></span>
+                <span class="font-mono font-bold"
+                      [class.text-emerald-600]="cp.net >= 0" [class.text-red-600]="cp.net < 0">₹{{ cp.net | number:'1.2-2' }}</span>
+              </div>
+            </div>
+            <table class="w-full text-xs">
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr *ngFor="let h of cp.heads">
+                  <td class="px-5 py-1.5 font-mono text-primary-600 w-16">{{ h.code }}</td>
+                  <td class="px-5 py-1.5">{{ h.nameEn }}</td>
+                  <td class="px-5 py-1.5 w-32 text-slate-400">{{ 'LEDGER.CP.R.' + h.role | translate }}</td>
+                  <td class="px-5 py-1.5 text-right font-mono tabular-nums w-32">₹{{ h.balance | number:'1.2-2' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </ng-container>
+
+
+      <!-- ── Summary: every head at once ── -->
+      <div *ngIf="scheduleView === 'SUMMARY' && scheduleSummary" class="card overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+          <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'LEDGER.SCH.SUMMARY_HEADING' | translate }}</p>
+          <span class="ml-auto text-sm" data-testid="sch-total">
+            <span class="text-xs text-slate-500">{{ 'LEDGER.SUM.MEMBER_TOTAL' | translate }}</span>
+            <span class="font-mono font-bold tabular-nums ml-2">₹{{ scheduleSummary.memberGrandTotal | number:'1.2-2' }}</span>
+          </span>
+          <span class="badge text-[10px]" [class.badge-green]="!scheduleSummary.breakCount" [class.badge-red]="scheduleSummary.breakCount">
+            <i class="pi" [class.pi-check-circle]="!scheduleSummary.breakCount" [class.pi-exclamation-triangle]="scheduleSummary.breakCount"></i>
+            {{ (scheduleSummary.breakCount ? 'LEDGER.SCH.SOME_BREAK' : 'LEDGER.SCH.ALL_PROVED') | translate: { count: scheduleSummary.breakCount } }}
+          </span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full data-table">
+            <thead>
+              <tr>
+                <th>{{ 'LEDGER.COL.CODE' | translate }}</th>
+                <th>{{ 'LEDGER.COL.HEAD' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.ACCOUNTS' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.SCH.MEMBER_TOTAL' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.LEDGER_BAL' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.DIFFERENCE' | translate }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of scheduleSummary.rows">
+                <td class="font-mono text-xs text-primary-600">{{ r.code }}</td>
+                <td class="text-sm font-semibold">{{ r.nameEn }}</td>
+                <td class="text-right text-xs text-slate-400">{{ r.liveAccountCount }} / {{ r.accountCount }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.memberTotal | number:'1.2-2' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ r.ledgerBalance === null ? '—' : ('₹' + (r.ledgerBalance | number:'1.2-2')) }}</td>
+                <td class="text-right font-mono text-sm font-bold tabular-nums"
+                    [class.text-emerald-600]="!r.difference" [class.text-red-600]="r.difference">
+                  {{ r.difference ? ('₹' + (r.difference | number:'1.2-2')) : '—' }}
+                </td>
+                <td class="text-right">
+                  <button type="button" (click)="openSchedule(r.glAccountId)"
+                          class="text-xs font-bold text-primary-600 hover:underline">{{ 'LEDGER.SCH.OPEN' | translate }}</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ── One head's members ── -->
+      <div *ngIf="scheduleView === 'SCHEDULE' && !scheduleHeadId" class="card p-10 text-center">
+        <p class="text-sm text-slate-400">{{ 'LEDGER.SCH.CHOOSE_FIRST' | translate }}</p>
+      </div>
+
+      <div *ngIf="scheduleView === 'SCHEDULE' && scheduleDetail" class="card overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <p class="text-sm font-bold">
+              <span class="font-mono text-xs text-primary-600 mr-2">{{ scheduleDetail.head.code }}</span>{{ scheduleDetail.head.nameEn }}
+            </p>
+            <p class="text-xs text-slate-400 mt-0.5">{{ 'LEDGER.SCH.COUNT' | translate: { count: scheduleDetail.total } }}</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <input type="text" [(ngModel)]="scheduleSearch" (keyup.enter)="goSchedulePage(1)"
+                   [placeholder]="'LEDGER.SCH.SEARCH_PH' | translate"
+                   class="w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm px-3 py-2 outline-none focus:border-primary-500" />
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input type="checkbox" [(ngModel)]="scheduleIncludeZero" (ngModelChange)="goSchedulePage(1)"
+                     class="w-4 h-4 rounded accent-primary-600 cursor-pointer" />
+              <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.SCH.INCLUDE_ZERO' | translate }}</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Whether this schedule actually proves its balance-sheet line is
+             the first thing an auditor checks, so it is stated, not implied. -->
+        <div class="px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap"
+             [class.bg-emerald-50]="scheduleDetail.proves" [class.dark:bg-emerald-900/10]="scheduleDetail.proves"
+             [class.bg-amber-50]="!scheduleDetail.proves" [class.dark:bg-amber-900/10]="!scheduleDetail.proves">
+          <p class="text-xs" [class.text-emerald-700]="scheduleDetail.proves" [class.text-amber-700]="!scheduleDetail.proves">
+            <i class="pi mr-1" [class.pi-check-circle]="scheduleDetail.proves" [class.pi-exclamation-triangle]="!scheduleDetail.proves"></i>
+            {{ (scheduleDetail.proves ? 'LEDGER.SCH.PROVES' : 'LEDGER.SCH.DOES_NOT_PROVE') | translate }}
+          </p>
+          <p class="text-xs font-mono tabular-nums">
+            {{ 'LEDGER.SCH.MEMBER_TOTAL' | translate }} ₹{{ scheduleDetail.memberTotal | number:'1.2-2' }}
+            &nbsp;&middot;&nbsp;
+            {{ 'LEDGER.COL.LEDGER_BAL' | translate }} ₹{{ scheduleDetail.ledgerBalance | number:'1.2-2' }}
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full data-table">
+            <thead>
+              <tr>
+                <th>{{ 'LEDGER.SCH.ACCOUNT_NO' | translate }}</th>
+                <th>{{ 'LEDGER.SCH.MEMBER' | translate }}</th>
+                <th>{{ 'LEDGER.SCH.BRANCH' | translate }}</th>
+                <th>{{ 'LEDGER.SCH.STATUS' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.SCH.BALANCE' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of scheduleDetail.rows">
+                <td class="font-mono text-xs text-primary-600">{{ r.accountNumber }}</td>
+                <td class="text-sm">{{ r.memberName }}<span *ngIf="r.customerNumber" class="text-xs text-slate-400 ml-2">{{ r.customerNumber }}</span></td>
+                <td class="text-xs text-slate-500">{{ r.branchName }}</td>
+                <td><span class="badge text-[10px]" [class.badge-green]="r.status === 'ACTIVE'">{{ r.status }}</span></td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.balance | number:'1.2-2' }}</td>
+              </tr>
+              <tr *ngIf="!scheduleDetail.rows.length">
+                <td colspan="5" class="text-center text-sm text-slate-400 py-8">{{ 'LEDGER.SCH.NO_ROWS' | translate }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div *ngIf="schedulePages > 1" class="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+          <p class="text-xs text-slate-400">{{ 'LEDGER.SCH.PAGE_OF' | translate: { page: schedulePage, pages: schedulePages } }}</p>
+          <div class="flex items-center gap-2">
+            <app-button [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-chevron-left" variant="secondary" size="sm"
+                        [disabled]="schedulePage <= 1" (onClick)="goSchedulePage(schedulePage - 1)"></app-button>
+            <app-button [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" variant="secondary" size="sm"
+                        [disabled]="schedulePage >= schedulePages" (onClick)="goSchedulePage(schedulePage + 1)"></app-button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Subsidiary Day Book ── -->
+      <div *ngIf="scheduleView === 'DAY_BOOK' && !scheduleHeadId" class="card p-10 text-center">
+        <p class="text-sm text-slate-400">{{ 'LEDGER.SCH.CHOOSE_FIRST' | translate }}</p>
+      </div>
+
+      <div *ngIf="scheduleView === 'DAY_BOOK' && subsidiaryDayBook" class="card overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+          <p class="text-sm font-bold">
+            <span class="font-mono text-xs text-primary-600 mr-2">{{ subsidiaryDayBook.head.code }}</span>{{ subsidiaryDayBook.head.nameEn }}
+            <span class="text-xs text-slate-400 ml-2">{{ subsidiaryDayBook.date | date:'dd MMM yyyy' }}</span>
+          </p>
+          <p class="text-xs text-slate-500 font-mono tabular-nums">
+            {{ 'LEDGER.COL.CREDIT' | translate }} ₹{{ subsidiaryDayBook.creditTotal | number:'1.2-2' }}
+            &nbsp;&middot;&nbsp;
+            {{ 'LEDGER.COL.DEBIT' | translate }} ₹{{ subsidiaryDayBook.debitTotal | number:'1.2-2' }}
+          </p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full data-table">
+            <thead>
+              <tr>
+                <th>{{ 'LEDGER.SCH.ACCOUNT_NO' | translate }}</th>
+                <th>{{ 'LEDGER.SCH.MEMBER' | translate }}</th>
+                <th>{{ 'LEDGER.COL.PARTICULAR' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.DEBIT' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.COL.CREDIT' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.SCH.BALANCE_AFTER' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of subsidiaryDayBook.rows">
+                <td class="font-mono text-xs text-primary-600">{{ r.accountNumber }}</td>
+                <td class="text-sm">{{ r.memberName }}</td>
+                <td class="text-xs text-slate-500">{{ r.note }}<span *ngIf="r.channel" class="ml-2 text-slate-400">{{ r.channel }}</span></td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ r.type === 'DEBIT' ? ('₹' + (r.amount | number:'1.2-2')) : '' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ r.type === 'CREDIT' ? ('₹' + (r.amount | number:'1.2-2')) : '' }}</td>
+                <td class="text-right font-mono text-xs tabular-nums text-slate-500">{{ r.balanceAfter === null ? '' : ('₹' + (r.balanceAfter | number:'1.2-2')) }}</td>
+              </tr>
+              <tr *ngIf="!subsidiaryDayBook.rows.length">
+                <td colspan="6" class="text-center text-sm text-slate-400 py-8">{{ 'LEDGER.SCH.NO_MOVEMENT' | translate }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ VOUCHER APPROVALS ══════════════ -->
+    <div *ngIf="!loading && activeTab === 'VOUCHERS'" class="space-y-4">
+
+      <!-- Head requests. A separate card rather than a row in the voucher
+           table: a voucher moves money and a head request changes what the
+           statements will say, and merging them would blur two very
+           different decisions into one list. -->
+      <div class="card overflow-hidden" *ngIf="headRequests.length || canRequestHead || canDecideHeadRequest">
+        <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800">
+          <div class="flex items-start gap-3">
+            <i class="pi pi-inbox text-base mt-0.5 text-slate-400"></i>
+            <div>
+              <p class="text-sm font-semibold">{{ 'LEDGER.HR.TITLE' | translate }}</p>
+              <p class="text-xs text-slate-500 mt-0.5 max-w-2xl leading-relaxed">{{ 'LEDGER.HR.EXPLAIN' | translate }}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0 flex-wrap">
+            <button *ngFor="let f of headRequestFilters" type="button" (click)="setHeadRequestFilter(f)"
+                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                    [class.bg-primary-50]="headRequestFilter === f"
+                    [class.dark:bg-primary-900/20]="headRequestFilter === f"
+                    [class.text-primary-600]="headRequestFilter === f"
+                    [class.text-slate-500]="headRequestFilter !== f"
+                    [class.hover:bg-slate-50]="headRequestFilter !== f">
+              {{ 'LEDGER.HR.FILTER.' + (f || 'ALL') | translate }}
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="!headRequests.length" class="py-10 text-center">
+          <i class="pi pi-inbox text-2xl text-slate-300 block mb-2"></i>
+          <p class="text-sm text-slate-500">{{ 'LEDGER.HR.EMPTY' | translate }}</p>
+        </div>
+
+        <div *ngFor="let hr of headRequests"
+             class="px-5 py-3 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
+          <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold">
+                <span class="font-mono text-xs text-primary-600 mr-2">{{ hr.requestNumber }}</span>
+                {{ glName(hr) }}
+              </p>
+              <p class="text-xs text-slate-500 mt-0.5">
+                {{ 'LEDGER.HR.UNDER' | translate }} <span class="font-semibold">{{ glName(hr.group) }}</span>
+                <span *ngIf="hr.kind && hr.kind !== 'STANDARD'" class="badge text-[9px] ml-2">{{ 'LEDGER.HEAD.KIND_OPT.' + hr.kind | translate }}</span>
+                <span *ngIf="hr.requester" class="ml-2">· {{ hr.requester.firstName }} {{ hr.requester.lastName }}</span>
+              </p>
+              <!-- The reason is the whole point of the record: in five years
+                   it is the only thing that explains why the head exists. -->
+              <p class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 italic">“{{ hr.reason }}”</p>
+              <p *ngIf="hr.decisionReason" class="text-xs text-red-600 mt-1">
+                {{ 'LEDGER.HR.SENT_BACK' | translate }}: {{ hr.decisionReason }}
+              </p>
+              <p *ngIf="hr.status === 'APPROVED' && hr.assignedCode" class="text-xs text-green-600 mt-1">
+                {{ 'LEDGER.HR.BECAME' | translate: { code: hr.assignedCode } }}
+              </p>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="badge text-[9px]"
+                    [class.badge-amber]="hr.status === 'PENDING'"
+                    [class.badge-green]="hr.status === 'APPROVED'"
+                    [class.badge-red]="hr.status === 'REJECTED'">
+                {{ 'LEDGER.HR.STATUS.' + hr.status | translate }}
+              </span>
+              <ng-container *ngIf="hr.status === 'PENDING'">
+                <ng-container *appHasPermission="['general-ledger', 'manageChart']">
+                  <app-button [label]="'LEDGER.HR.APPROVE' | translate" icon="pi-check" size="sm"
+                              [loading]="decidingHeadRequest" [disabled]="decidingHeadRequest"
+                              customClass="whitespace-nowrap" (onClick)="approveHeadRequest(hr)"></app-button>
+                  <app-button [label]="'LEDGER.HR.REJECT' | translate" icon="pi-times" size="sm" variant="secondary"
+                              [disabled]="decidingHeadRequest"
+                              customClass="whitespace-nowrap" (onClick)="openHeadReject(hr)"></app-button>
+                </ng-container>
+                <app-button *ngIf="!canDecideHeadRequest" [label]="'LEDGER.HR.WITHDRAW' | translate"
+                            icon="pi-undo" size="sm" variant="secondary"
+                            customClass="whitespace-nowrap" (onClick)="cancelHeadRequest(hr)"></app-button>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <i class="pi pi-users text-base mt-0.5 text-slate-400"></i>
+          <div>
+            <p class="text-sm font-semibold">{{ 'LEDGER.VR.TITLE' | translate }}</p>
+            <p class="text-xs text-slate-500 mt-0.5 max-w-2xl leading-relaxed">{{ 'LEDGER.VR.EXPLAIN' | translate }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0 flex-wrap">
+          <button *ngFor="let f of voucherFilters" type="button" (click)="setVoucherFilter(f)"
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                  [class.bg-primary-50]="voucherFilter === f"
+                  [class.dark:bg-primary-900/20]="voucherFilter === f"
+                  [class.text-primary-600]="voucherFilter === f"
+                  [class.text-slate-500]="voucherFilter !== f"
+                  [class.hover:bg-slate-50]="voucherFilter !== f">
+            {{ 'LEDGER.VR.FILTER.' + f | translate }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Hand-entered vouchers that never needed approval. Attributed, and
+           reversible — the audit answer to "who put this in the books". -->
+      <ng-container *ngIf="voucherFilter === 'DIRECT'">
+        <div *ngIf="!directEntries.length" class="card p-10 text-center">
+          <i class="pi pi-check-circle text-emerald-500 text-2xl"></i>
+          <p class="text-sm text-slate-400 mt-2">{{ 'LEDGER.DIRECT.NONE' | translate }}</p>
+        </div>
+
+        <div *ngIf="directEntries.length" class="card p-4 flex items-start gap-3">
+          <i class="pi pi-info-circle text-base mt-0.5 text-slate-400"></i>
+          <p class="text-xs text-slate-500 leading-relaxed max-w-3xl">{{ 'LEDGER.DIRECT.EXPLAIN' | translate }}</p>
+        </div>
+
+        <div *ngFor="let e of directEntries" class="card overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="font-mono text-xs font-bold text-primary-600 shrink-0">{{ e.entryNumber }}</span>
+              <span class="badge badge-gray text-[10px] shrink-0">{{ 'LEDGER.DIRECT.NO_APPROVAL' | translate }}</span>
+              <span *ngIf="e.isReversed" class="badge badge-red text-[10px] shrink-0">{{ 'LEDGER.DIRECT.REVERSED' | translate }}</span>
+              <span class="text-xs text-slate-400 truncate">{{ 'LEDGER.VOUCHER.' + e.voucherType | translate }} &middot; {{ e.entryDate | date:'dd MMM yyyy' }}</span>
+            </div>
+            <p class="text-sm font-bold font-mono tabular-nums shrink-0">₹{{ e.totalAmount | number:'1.2-2' }}</p>
+          </div>
+
+          <div class="px-5 py-3">
+            <p *ngIf="e.narration" class="text-sm text-slate-600 dark:text-slate-300 mb-2">{{ e.narration }}</p>
+            <div class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+              <table class="w-full text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50">
+                  <tr class="text-[10px] uppercase tracking-wider text-slate-400">
+                    <th class="text-left font-bold px-4 py-2">{{ 'LEDGER.COL.HEAD' | translate }}</th>
+                    <th class="text-right font-bold px-4 py-2">{{ 'LEDGER.COL.DEBIT' | translate }}</th>
+                    <th class="text-right font-bold px-4 py-2">{{ 'LEDGER.COL.CREDIT' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tr *ngFor="let l of e.lines">
+                    <td class="px-4 py-2"><span class="text-primary-600 font-mono text-xs mr-2">{{ l.code }}</span>{{ l.nameEn }}</td>
+                    <td class="px-4 py-2 text-right font-mono">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
+                    <td class="px-4 py-2 text-right font-mono">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 mt-3 flex-wrap">
+              <p class="text-xs text-slate-500">
+                {{ 'LEDGER.DIRECT.POSTED_BY' | translate }}
+                <span class="font-semibold">{{ e.postedBy?.firstName }} {{ e.postedBy?.lastName }}</span>,
+                {{ e.createdAt | date:'dd MMM yyyy, HH:mm' }}
+              </p>
+              <app-button *ngIf="canReverse && !e.isReversed" [label]="'LEDGER.REVERSE.BTN' | translate"
+                          icon="pi-replay" variant="danger-light" size="sm" (onClick)="openReverse(e)"></app-button>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- Empty here does not mean nothing happened. This list only ever
+           holds vouchers that NEEDED a second pair of eyes; one that posted
+           directly never became a request, so it is in the Day Book instead.
+           Saying so beats a tick that reads as "nothing was raised". -->
+      <div *ngIf="voucherFilter !== 'DIRECT' && !voucherRequests.length" class="card p-10 text-center">
+        <i class="pi pi-check-circle text-emerald-500 text-2xl"></i>
+        <p class="text-sm text-slate-400 mt-2">{{ 'LEDGER.VR.NONE' | translate }}</p>
+        <p class="text-xs text-slate-400 mt-2 max-w-lg mx-auto leading-relaxed">
+          {{ 'LEDGER.VR.NONE_HINT' | translate }}
+          <button type="button" (click)="setTab('DAY_BOOK')"
+                  class="text-primary-600 font-semibold hover:underline">{{ 'LEDGER.TAB.DAY_BOOK' | translate }}</button>.
+        </p>
+      </div>
+
+      <div *ngFor="let v of voucherFilter === 'DIRECT' ? [] : voucherRequests" class="card overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="font-mono text-xs font-bold text-primary-600 shrink-0">{{ v.requestNumber }}</span>
+            <span class="badge text-[10px] shrink-0"
+                  [class.badge-amber]="v.status === 'PENDING'"
+                  [class.badge-green]="v.status === 'APPROVED'"
+                  [class.badge-red]="v.status === 'REJECTED'">
+              {{ 'LEDGER.VR.STATUS.' + v.status | translate }}
+            </span>
+            <span class="text-xs text-slate-400 truncate">{{ 'LEDGER.VOUCHER.' + v.voucherType | translate }} &middot; {{ v.entryDate | date:'dd MMM yyyy' }}</span>
+          </div>
+          <p class="text-sm font-bold font-mono tabular-nums shrink-0">₹{{ v.totalAmount | number:'1.2-2' }}</p>
+        </div>
+
+        <div class="px-5 py-3">
+          <p *ngIf="v.narration" class="text-sm text-slate-600 dark:text-slate-300 mb-2">{{ v.narration }}</p>
+          <!-- The lines are the whole point of a review: an approver who
+               cannot see what moves where is not checking anything. -->
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-50 dark:bg-slate-800/50">
+                <tr>
+                  <th class="text-left px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.COL.HEAD' | translate }}</th>
+                  <th class="text-right px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-32">{{ 'LEDGER.COL.DEBIT' | translate }}</th>
+                  <th class="text-right px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-32">{{ 'LEDGER.COL.CREDIT' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let l of v.lines" class="border-t border-slate-100 dark:border-slate-800">
+                  <td class="px-3 py-1.5">
+                    <span class="font-mono text-xs text-primary-600 mr-2">{{ l.code }}</span>{{ l.nameEn }}
+                    <span *ngIf="l.particular" class="text-xs text-slate-400 ml-2">{{ l.particular }}</span>
+                  </td>
+                  <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums w-32">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
+                  <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums w-32">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 mt-3 flex-wrap">
+            <div class="text-xs text-slate-500">
+              <span>{{ 'LEDGER.VR.RAISED_BY' | translate }} <span class="font-semibold">{{ v.maker?.firstName }} {{ v.maker?.lastName }}</span>, {{ v.createdAt | date:'dd MMM yyyy, HH:mm' }}</span>
+              <span *ngIf="v.checker" class="ml-3">
+                {{ (v.status === 'REJECTED' ? 'LEDGER.VR.REJECTED_BY' : 'LEDGER.VR.APPROVED_BY') | translate }}
+                <span class="font-semibold">{{ v.checker?.firstName }} {{ v.checker?.lastName }}</span>, {{ v.decidedAt | date:'dd MMM yyyy, HH:mm' }}
+              </span>
+              <p *ngIf="v.decisionReason" class="mt-1 text-slate-500">&ldquo;{{ v.decisionReason }}&rdquo;</p>
+              <!-- What the approval put in the books, named, so it can be
+                   found and corrected like any other entry. -->
+              <p *ngIf="v.postedEntryNumber" class="mt-1 text-slate-500">
+                {{ 'LEDGER.VR.POSTED_AS' | translate }}
+                <span class="font-mono text-primary-600">{{ v.postedEntryNumber }}</span>
+                <span *ngIf="v.postedEntryReversed" class="badge badge-red text-[9px] ml-2">{{ 'LEDGER.DIRECT.REVERSED' | translate }}</span>
+              </p>
+              <!-- Whom it actually sits with. Without this the maker knows
+                   only that it is waiting, not whom to go and ask. -->
+              <p *ngIf="v.status === 'PENDING'" class="mt-1">
+                <ng-container *ngIf="v.waitingOn?.length">
+                  <i class="pi pi-user text-[10px] mr-1 text-slate-400"></i>
+                  <span class="text-slate-500">{{ 'LEDGER.VR.WAITING_ON' | translate }}</span>
+                  <span class="font-semibold text-slate-600 dark:text-slate-300 ml-1">{{ waitingNames(v) }}</span>
+                </ng-container>
+                <ng-container *ngIf="!v.waitingOn?.length">
+                  <i class="pi pi-exclamation-triangle text-[10px] mr-1 text-amber-500"></i>
+                  <span class="text-amber-600 dark:text-amber-400">{{ 'LEDGER.VR.WAITING_ON_NOBODY' | translate }}</span>
+                </ng-container>
+              </p>
+            </div>
+
+            <!-- An approved voucher's entry is an ordinary entry, and has to
+                 be correctable from where someone can actually find it. -->
+            <div *ngIf="v.status === 'APPROVED' && v.postedEntryId && !v.postedEntryReversed && canReverse"
+                 class="shrink-0">
+              <app-button [label]="'LEDGER.REVERSE.BTN' | translate" icon="pi-replay"
+                          variant="danger-light" size="sm"
+                          (onClick)="openReverse({ id: v.postedEntryId, entryNumber: v.postedEntryNumber,
+                                                   totalAmount: v.totalAmount, postedBy: v.maker })"></app-button>
+            </div>
+
+            <div *ngIf="v.status === 'PENDING'" class="flex items-center gap-2 shrink-0">
+              <!-- Withdrawing your own is not approving it, so it is not
+                   gated on approveVoucher - the server checks ownership. -->
+              <app-button *ngIf="isMine(v)" [label]="'LEDGER.VR.WITHDRAW' | translate" variant="secondary" size="sm"
+                          (onClick)="cancelVoucherRequest(v)"></app-button>
+              <ng-container *appHasPermission="['general-ledger', 'approveVoucher']">
+                <ng-container *ngIf="!isMine(v)">
+                  <app-button [label]="'LEDGER.VR.REJECT' | translate" icon="pi-times" variant="danger-light" size="sm"
+                              [disabled]="decidingVoucher" (onClick)="openRejectVoucher(v)"></app-button>
+                  <app-button [label]="'LEDGER.VR.APPROVE' | translate" icon="pi-check" size="sm"
+                              [disabled]="decidingVoucher" (onClick)="approveVoucherRequest(v)"></app-button>
+                </ng-container>
+                <!-- Saying why the buttons are absent beats leaving a gap the
+                     approver reads as a bug. -->
+                <p *ngIf="isMine(v)" class="text-xs text-slate-400 italic">{{ 'LEDGER.VR.YOURS' | translate }}</p>
+              </ng-container>
+              <!-- And the same courtesy for someone who can neither pass it
+                   nor withdraw it: a row of empty space where buttons sit on
+                   every other card reads as something broken. -->
+              <p *ngIf="!isMine(v) && !canApproveVouchers"
+                 class="text-xs text-slate-400 italic">{{ 'LEDGER.VR.NOT_YOURS' | translate }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ CLOSING THE BOOKS ══════════════ -->
+    <div *ngIf="!loading && activeTab === 'PERIODS'" class="space-y-4">
+
+      <!-- What is locked, stated plainly. In the legacy system this is the
+           single most consequential fact on the screen: everything dated on
+           or before it is final. -->
+      <div class="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+           [class.bg-slate-50]="!lockedUpTo" [class.dark:bg-slate-800/30]="!lockedUpTo"
+           [class.bg-primary-50]="lockedUpTo" [class.dark:bg-primary-900/10]="lockedUpTo">
+        <div class="flex items-start gap-3">
+          <i class="pi text-base mt-0.5" [class.pi-lock]="lockedUpTo" [class.text-primary-600]="lockedUpTo"
+             [class.pi-lock-open]="!lockedUpTo" [class.text-slate-400]="!lockedUpTo"></i>
+          <div>
+            <p class="text-sm font-semibold">
+              <ng-container *ngIf="lockedUpTo">{{ 'LEDGER.PERIOD.LOCKED_TO' | translate: { date: (lockedUpTo | date:'dd MMM yyyy') } }}</ng-container>
+              <ng-container *ngIf="!lockedUpTo">{{ 'LEDGER.PERIOD.NOT_LOCKED' | translate }}</ng-container>
+            </p>
+            <p class="text-xs text-slate-500 mt-0.5 max-w-2xl leading-relaxed">{{ 'LEDGER.PERIOD.LOCK_EXPLAIN' | translate }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <ng-container *appHasPermission="['general-ledger', 'closePeriod']">
+            <app-button [label]="'LEDGER.PERIOD.CLOSE_DAY' | translate" icon="pi-calendar" variant="secondary" size="sm" (onClick)="openClose('DAY')"></app-button>
+            <app-button [label]="'LEDGER.PERIOD.CLOSE_MONTH' | translate" icon="pi-calendar-times" variant="secondary" size="sm" (onClick)="openClose('MONTH')"></app-button>
+            <app-button [label]="'LEDGER.PERIOD.CLOSE_YEAR' | translate" icon="pi-verified" size="sm" (onClick)="openClose('YEAR')"></app-button>
+          </ng-container>
+        </div>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+          <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'LEDGER.PERIOD.HISTORY' | translate }}</p>
+        </div>
+
+        <div *ngIf="!periods.length" class="px-5 py-10 text-center">
+          <p class="text-sm text-slate-400">{{ 'LEDGER.PERIOD.NONE' | translate }}</p>
+        </div>
+
+        <div *ngIf="periods.length" class="overflow-x-auto">
+          <table class="w-full data-table">
+            <thead>
+              <tr>
+                <th>{{ 'LEDGER.PERIOD.COL_TYPE' | translate }}</th>
+                <th>{{ 'LEDGER.PERIOD.COL_RANGE' | translate }}</th>
+                <th class="text-right">{{ 'LEDGER.PERIOD.COL_SURPLUS' | translate }}</th>
+                <th>{{ 'LEDGER.PERIOD.COL_BY' | translate }}</th>
+                <th>{{ 'LEDGER.PERIOD.COL_STATUS' | translate }}</th>
+                <th class="text-right"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let p of periods">
+                <td>
+                  <span class="badge text-[10px]" [class.badge-blue]="p.periodType === 'YEAR'">{{ 'LEDGER.PERIOD.TYPE.' + p.periodType | translate }}</span>
+                </td>
+                <td class="text-sm">
+                  {{ p.fromDate | date:'dd MMM yyyy' }} &ndash; {{ p.toDate | date:'dd MMM yyyy' }}
+                  <p *ngIf="p.notes" class="text-xs text-slate-400 mt-0.5">{{ p.notes }}</p>
+                </td>
+                <td class="text-right font-mono text-sm tabular-nums"
+                    [class.text-emerald-600]="p.netProfit > 0" [class.text-red-600]="p.netProfit < 0">
+                  {{ p.netProfit === null ? '—' : ('₹' + (p.netProfit | number:'1.2-2')) }}
+                </td>
+                <td class="text-xs text-slate-500">
+                  {{ p.creator?.firstName }} {{ p.creator?.lastName }}
+                  <p class="text-[11px] text-slate-400">{{ p.createdAt | date:'dd MMM yyyy, HH:mm' }}</p>
+                </td>
+                <td>
+                  <span *ngIf="!p.isReopened" class="badge badge-green text-[10px]"><i class="pi pi-lock"></i> {{ 'LEDGER.PERIOD.CLOSED_BADGE' | translate }}</span>
+                  <ng-container *ngIf="p.isReopened">
+                    <span class="badge badge-amber text-[10px]"><i class="pi pi-lock-open"></i> {{ 'LEDGER.PERIOD.REOPENED_BADGE' | translate }}</span>
+                    <!-- The reason is kept beside the record, not buried in an
+                         audit log nobody opens. -->
+                    <p class="text-[11px] text-slate-500 mt-1 max-w-xs leading-snug">&ldquo;{{ p.reopenReason }}&rdquo;</p>
+                  </ng-container>
+                </td>
+                <td class="text-right">
+                  <ng-container *appHasPermission="['general-ledger', 'closePeriod']">
+                    <button *ngIf="!p.isReopened" type="button" (click)="openReopen(p)"
+                            class="text-xs font-bold text-amber-600 hover:text-amber-700 hover:underline">
+                      {{ 'LEDGER.PERIOD.REOPEN' | translate }}
+                    </button>
+                  </ng-container>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</div>
+
+<!-- ══════════════ VOUCHER ENTRY ══════════════ -->
+<app-modal-shell [visible]="showVoucher" (visibleChange)="showVoucher = $event" size="lg"
+                  headerIcon="pi-file-edit" [headerTitle]="'LEDGER.VOUCHER.TITLE' | translate"
+                  [dismissible]="!savingVoucher" [showFooter]="true">
+  <div *ngIf="voucherError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-circle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300">{{ voucherError }}</p>
+  </div>
+
+  <ng-container *ngIf="showVoucher">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="form-group">
+        <label>{{ 'LEDGER.VOUCHER.TYPE' | translate }}</label>
+        <div class="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button *ngFor="let t of voucherTypes" type="button" (click)="voucherType = t"
+                  class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all"
+                  [class.bg-white]="voucherType === t" [class.dark:bg-slate-900]="voucherType === t"
+                  [class.shadow-sm]="voucherType === t" [class.text-primary-600]="voucherType === t"
+                  [class.text-slate-500]="voucherType !== t">
+            {{ 'LEDGER.VOUCHER.' + t | translate }}
+          </button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>{{ 'LEDGER.VOUCHER.DATE' | translate }}</label>
+        <input type="date" [(ngModel)]="voucherDate" />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>{{ 'LEDGER.VOUCHER.NARRATION' | translate }}</label>
+      <input type="text" [(ngModel)]="voucherNarration" [placeholder]="'LEDGER.VOUCHER.NARRATION_PH' | translate" />
+    </div>
+
+    <div class="space-y-2">
+      <div class="flex items-center justify-between">
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.VOUCHER.LINES' | translate }}</label>
+        <button type="button" (click)="addVoucherLine()" class="text-xs font-bold text-primary-600 hover:text-primary-700">
+          + {{ 'LEDGER.VOUCHER.ADD_LINE' | translate }}
+        </button>
+      </div>
+
+      <div *ngFor="let l of voucherLines; let i = index"
+           class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+        <div class="flex items-center gap-2">
+          <div class="flex-1 min-w-0">
+            <app-search-select [(ngModel)]="l.glAccountId" [ngModelOptions]="{ standalone: true }"
+                                [options]="glOptions" [placeholder]="'LEDGER.VOUCHER.PICK_HEAD'"></app-search-select>
+          </div>
+          <button *ngIf="voucherLines.length > 2" type="button" (click)="removeVoucherLine(i)"
+                  class="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">
+            <i class="pi pi-trash text-xs"></i>
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <input type="number" [(ngModel)]="l.debit" (ngModelChange)="onDebitChange(l)"
+                 [placeholder]="'LEDGER.COL.DEBIT' | translate" />
+          <input type="number" [(ngModel)]="l.credit" (ngModelChange)="onCreditChange(l)"
+                 [placeholder]="'LEDGER.COL.CREDIT' | translate" />
+          <input type="text" [(ngModel)]="l.particular" [placeholder]="'LEDGER.COL.PARTICULAR' | translate" />
+        </div>
+      </div>
+    </div>
+
+    <!-- The running balance check. Shown live because an operator should
+         never have to submit to find out the voucher does not balance — the
+         server refuses it either way, but finding out here costs nothing. -->
+    <div class="rounded-xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
+         [class.bg-emerald-50]="voucherBalanced" [class.dark:bg-emerald-900/10]="voucherBalanced"
+         [class.bg-amber-50]="!voucherBalanced" [class.dark:bg-amber-900/10]="!voucherBalanced">
+      <div class="flex items-center gap-4 text-sm font-mono tabular-nums">
+        <span>{{ 'LEDGER.COL.DEBIT' | translate }} ₹{{ voucherDebitTotal | number:'1.2-2' }}</span>
+        <span>{{ 'LEDGER.COL.CREDIT' | translate }} ₹{{ voucherCreditTotal | number:'1.2-2' }}</span>
+      </div>
+      <span class="text-xs font-bold" [class.text-emerald-700]="voucherBalanced" [class.text-amber-700]="!voucherBalanced">
+        <ng-container *ngIf="voucherBalanced">{{ 'LEDGER.VOUCHER.BALANCED' | translate }}</ng-container>
+        <ng-container *ngIf="!voucherBalanced">{{ 'LEDGER.VOUCHER.OUT_BY' | translate: { amount: (voucherDifference | number:'1.2-2') } }}</ng-container>
+      </span>
+    </div>
+
+    <!-- Said before they commit, not after: a voucher going to a queue is a
+         different act from one that lands in the books. -->
+    <div *ngIf="voucherPolicy?.alwaysQueues" class="flex items-start gap-2.5 rounded-xl border border-blue-200 dark:border-blue-900/40 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 mt-3">
+      <i class="pi pi-users text-blue-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-blue-800 dark:text-blue-300 leading-relaxed">{{ 'LEDGER.VR.WILL_QUEUE' | translate }}</p>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showVoucher = false"></app-button>
+    <app-button [label]="(savingVoucher ? 'LEDGER.VOUCHER.POSTING' : 'LEDGER.VOUCHER.POST') | translate"
+                icon="pi-check" [loading]="savingVoucher" [disabled]="!canPostVoucher" (onClick)="postVoucher()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ WHERE IS THE DIFFERENCE? ══════════════ -->
+<app-modal-shell [visible]="showBalanceCheck" (visibleChange)="showBalanceCheck = $event"
+                 size="lg" [showFooter]="true"
+                 [headerTitle]="'LEDGER.BALANCE_CHECK.TITLE' | translate"
+                 headerIcon="pi-search"
+                 [headerIconTone]="balanceCheck?.inBalance ? 'primary' : 'danger'">
+  <app-loading-skeleton *ngIf="balanceCheckLoading" [lines]="4"></app-loading-skeleton>
+
+  <ng-container *ngIf="!balanceCheckLoading && balanceCheck">
+    <!-- The sum first: both sides and what separates them. -->
+    <div class="panel p-4" data-testid="bc-sum">
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <p class="field-label">{{ 'LEDGER.SUM.TOTAL_LIAB' | translate }}</p>
+          <p class="text-base font-bold font-mono tabular-nums">₹{{ balanceCheck.liabilitiesTotal | number:'1.2-2' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'LEDGER.SUM.TOTAL_ASSETS' | translate }}</p>
+          <p class="text-base font-bold font-mono tabular-nums">₹{{ balanceCheck.assetsTotal | number:'1.2-2' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ (balanceCheck.inBalance ? 'LEDGER.SUM.BALANCED' : 'LEDGER.BALANCE_CHECK.DIFFERENCE') | translate }}</p>
+          <p class="text-base font-bold font-mono tabular-nums"
+             [class.text-emerald-600]="balanceCheck.inBalance" [class.text-red-600]="!balanceCheck.inBalance">
+            ₹{{ (balanceCheck.difference < 0 ? -balanceCheck.difference : balanceCheck.difference) | number:'1.2-2' }}
+          </p>
+        </div>
+      </div>
+      <p class="text-[11px] text-ink-500 mt-2">{{ 'LEDGER.BALANCE_CHECK.SCOPE_NOTE' | translate }}</p>
+    </div>
+
+    <div *ngIf="!balanceCheck.findings?.length" class="text-center py-6">
+      <i class="pi pi-check-circle text-2xl text-emerald-500"></i>
+      <p class="text-sm text-ink-600 dark:text-slate-300 mt-2">
+        {{ 'LEDGER.BALANCE_CHECK.NOTHING_FOUND' | translate }}
+      </p>
+    </div>
+
+    <div *ngFor="let f of balanceCheck.findings"
+         class="rounded-2xl border p-4"
+         [class.border-red-200]="f.severity === 'error'"
+         [class.bg-red-50]="f.severity === 'error'"
+         [class.dark:bg-red-900/15]="f.severity === 'error'"
+         [class.border-amber-200]="f.severity !== 'error'"
+         [class.bg-amber-50]="f.severity !== 'error'"
+         [class.dark:bg-amber-900/15]="f.severity !== 'error'">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-sm font-bold text-ink-900 dark:text-white">
+            {{ 'LEDGER.BALANCE_CHECK.CAUSE.' + f.code + '.TITLE' | translate }}
+          </p>
+          <p class="text-xs text-ink-600 dark:text-slate-400 mt-1 leading-relaxed">
+            {{ 'LEDGER.BALANCE_CHECK.CAUSE.' + f.code + '.BODY' | translate }}
+          </p>
+        </div>
+        <p *ngIf="f.amount" class="text-sm font-bold tabular-nums shrink-0"
+           [class.text-red-600]="f.severity === 'error'" [class.text-amber-600]="f.severity !== 'error'">
+          ₹{{ (f.amount < 0 ? -f.amount : f.amount) | number:'1.2-2' }}
+        </p>
+      </div>
+
+      <!-- The heads or entries behind the finding, so the next step is on
+           screen rather than another search. -->
+      <div *ngIf="f.detail?.heads?.length" class="mt-3 space-y-1">
+        <div *ngFor="let h of f.detail.heads" class="flex items-baseline gap-2 text-xs">
+          <span class="font-mono text-primary-600 shrink-0">{{ h.code }}</span>
+          <span class="text-ink-700 dark:text-slate-300 truncate">{{ h.nameEn }}</span>
+          <span class="ml-auto font-mono tabular-nums text-ink-600 dark:text-slate-400">
+            ₹{{ ((h.net ?? h.drift) < 0 ? -(h.net ?? h.drift) : (h.net ?? h.drift)) | number:'1.2-2' }}
+          </span>
+        </div>
+      </div>
+      <div *ngIf="f.detail?.entries?.length" class="mt-3 space-y-1">
+        <div *ngFor="let e of f.detail.entries" class="flex items-baseline gap-2 text-xs">
+          <span class="font-mono text-primary-600 shrink-0">{{ e.entryNumber }}</span>
+          <span class="text-ink-500">{{ e.entryDate | date:'dd MMM yyyy' }}</span>
+          <span class="ml-auto font-mono tabular-nums">Dr {{ e.dr }} / Cr {{ e.cr }}</span>
+        </div>
+      </div>
+      <ng-container *ngIf="f.detail?.years?.length">
+        <ng-container *ngTemplateOutlet="earlierYearRows; context: { $implicit: f.detail.years }"></ng-container>
+      </ng-container>
+
+      <!-- What staff can check and do about it, in order. -->
+      <div *ngIf="stepsFor('LEDGER.BALANCE_CHECK.CAUSE.' + f.code + '.STEPS').length" class="mt-3" data-testid="bc-steps">
+        <p class="text-[11px] font-bold text-ink-600 dark:text-slate-300 uppercase tracking-wider">{{ 'LEDGER.BALANCE_CHECK.WHAT_TO_DO' | translate }}</p>
+        <ol class="list-decimal pl-5 mt-1 space-y-0.5 text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
+          <li *ngFor="let st of stepsFor('LEDGER.BALANCE_CHECK.CAUSE.' + f.code + '.STEPS')">{{ st }}</li>
+        </ol>
+      </div>
+    </div>
+  </ng-container>
+
+  <div modal-footer>
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary"
+                customClass="w-full sm:w-auto" (onClick)="showBalanceCheck = false"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- ══════════════ IMPORTING A CHART ══════════════ -->
+<!-- Reports before it writes, always. A chart is not a thing to load
+     hopefully and inspect afterwards. -->
+<app-modal-shell [visible]="showImport" (visibleChange)="showImport = $event" size="lg"
+                 headerIcon="pi-upload" [headerTitle]="'LEDGER.IMPORT.TITLE' | translate"
+                 [dismissible]="!importing" [showFooter]="true">
+  <ng-container *ngIf="showImport">
+    <p class="text-sm text-slate-500 leading-relaxed">{{ 'LEDGER.IMPORT.BODY' | translate }}</p>
+    <p class="text-xs text-slate-400 mt-2 font-mono bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2">
+      {{ 'LEDGER.IMPORT.FORMAT' | translate }}
+    </p>
+
+    <textarea [(ngModel)]="importText" name="importText" rows="9"
+              class="w-full mt-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent p-3 text-xs font-mono"
+              [placeholder]="'LEDGER.IMPORT.PLACEHOLDER' | translate"></textarea>
+
+    <label class="flex items-center gap-2 mt-3 text-xs text-slate-500 cursor-pointer">
+      <input type="checkbox" [(ngModel)]="importRenameExisting" name="importRename" class="rounded">
+      {{ 'LEDGER.IMPORT.RENAME' | translate }}
+    </label>
+
+    <p *ngIf="importError" class="text-xs text-red-500 mt-2">{{ importError }}</p>
+
+    <!-- What it would do, before it does it. -->
+    <div *ngIf="importReport" class="mt-4">
+      <div class="flex flex-wrap gap-2">
+        <span class="badge badge-green text-[10px]">{{ 'LEDGER.IMPORT.V.create' | translate }} {{ importReport.summary.create }}</span>
+        <span class="badge badge-blue text-[10px]">{{ 'LEDGER.IMPORT.V.rename' | translate }} {{ importReport.summary.rename }}</span>
+        <span class="badge badge-gray text-[10px]">{{ 'LEDGER.IMPORT.V.unchanged' | translate }} {{ importReport.summary.unchanged }}</span>
+        <span class="badge badge-amber text-[10px]">{{ 'LEDGER.IMPORT.V.skipped' | translate }} {{ importReport.summary.skipped }}</span>
+        <span class="badge badge-red text-[10px]">{{ 'LEDGER.IMPORT.V.refused' | translate }} {{ importReport.summary.refused }}</span>
+      </div>
+      <div class="mt-3 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+        <table class="w-full text-xs">
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <tr *ngFor="let v of importVerdicts">
+              <td class="px-3 py-1.5 font-mono text-slate-400 w-14">{{ v.code }}</td>
+              <td class="px-3 py-1.5">{{ v.nameEn }}</td>
+              <td class="px-3 py-1.5 w-24">
+                <span class="badge text-[9px]"
+                      [class.badge-green]="v.verdict === 'create'"
+                      [class.badge-blue]="v.verdict === 'rename'"
+                      [class.badge-gray]="v.verdict === 'unchanged'"
+                      [class.badge-amber]="v.verdict === 'skipped'"
+                      [class.badge-red]="v.verdict === 'refused'">
+                  {{ 'LEDGER.IMPORT.V.' + v.verdict | translate }}
+                </span>
+              </td>
+              <td class="px-3 py-1.5 text-slate-400">{{ v.reason }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary"
+                [disabled]="importing" (onClick)="showImport = false"></app-button>
+    <app-button *ngIf="!importReport" [label]="(importing ? 'LEDGER.IMPORT.CHECKING' : 'LEDGER.IMPORT.PREVIEW') | translate"
+                icon="pi-search" [loading]="importing" [disabled]="!importText.trim() || importing"
+                (onClick)="previewImport()"></app-button>
+    <app-button *ngIf="importReport" [label]="'LEDGER.IMPORT.RECHECK' | translate" variant="secondary"
+                [disabled]="importing" (onClick)="previewImport()"></app-button>
+    <app-button *ngIf="importReport" [label]="(importing ? 'LEDGER.IMPORT.WORKING' : 'LEDGER.IMPORT.CONFIRM') | translate"
+                icon="pi-check" [loading]="importing"
+                [disabled]="importing || !importReport.summary.create && !importReport.summary.rename"
+                (onClick)="confirmImport()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ INSTITUTIONS ══════════════ -->
+<app-modal-shell [visible]="showCounterparties" (visibleChange)="showCounterparties = $event" size="lg"
+                 headerIcon="pi-building" [headerTitle]="'LEDGER.CP.TITLE' | translate"
+                 [dismissible]="!cpSaving" [showFooter]="false">
+  <ng-container *ngIf="showCounterparties">
+    <p class="text-sm text-slate-500 leading-relaxed">{{ 'LEDGER.CP.BODY' | translate }}</p>
+
+    <!-- Record one, and open its heads in the same action. -->
+    <div class="mt-4 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.CP.ADD' | translate }}</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+        <div>
+          <label class="field-label">{{ 'LEDGER.CP.NAME' | translate }}</label>
+          <input [(ngModel)]="cpForm.name" name="cpName" maxlength="150"
+                 class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                 [placeholder]="'LEDGER.CP.NAME_PH' | translate">
+        </div>
+        <div>
+          <label class="field-label">{{ 'LEDGER.CP.SHORT' | translate }}</label>
+          <input [(ngModel)]="cpForm.shortName" name="cpShort" maxlength="60"
+                 class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                 [placeholder]="'LEDGER.CP.SHORT_PH' | translate">
+        </div>
+        <div>
+          <label class="field-label">{{ 'LEDGER.CP.PLACE' | translate }}</label>
+          <input [(ngModel)]="cpForm.place" name="cpPlace" maxlength="60"
+                 class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                 [placeholder]="'LEDGER.CP.PLACE_PH' | translate">
+        </div>
+        <div class="flex gap-3">
+          <div class="flex-1">
+            <label class="field-label">{{ 'LEDGER.CP.TYPE' | translate }}</label>
+            <select [(ngModel)]="cpForm.type" name="cpType"
+                    class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm">
+              <option value="SOCIETY">{{ 'LEDGER.CP.T.SOCIETY' | translate }}</option>
+              <option value="BANK">{{ 'LEDGER.CP.T.BANK' | translate }}</option>
+            </select>
+          </div>
+          <div class="w-28">
+            <label class="field-label">{{ 'LEDGER.CP.BALANCE_KIND' | translate }}</label>
+            <select [(ngModel)]="cpForm.balanceKind" name="cpKind"
+                    class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm">
+              <option value="S.B">S.B</option>
+              <option value="C.D">C.D</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mt-4">{{ 'LEDGER.CP.OPEN_WHICH' | translate }}</p>
+      <div class="flex flex-wrap gap-2 mt-2">
+        <button *ngFor="let r of counterpartyRoles" type="button" (click)="toggleCpRole(r.role)"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all"
+                [class.border-primary-500]="cpRolesWanted.includes(r.role)"
+                [class.bg-primary-50]="cpRolesWanted.includes(r.role)"
+                [class.dark:bg-primary-900/20]="cpRolesWanted.includes(r.role)"
+                [class.text-primary-600]="cpRolesWanted.includes(r.role)"
+                [class.border-slate-200]="!cpRolesWanted.includes(r.role)"
+                [class.text-slate-500]="!cpRolesWanted.includes(r.role)">
+          {{ 'LEDGER.CP.R.' + r.role | translate }}
+        </button>
+      </div>
+
+      <p *ngIf="cpError" class="text-xs text-red-500 mt-3">{{ cpError }}</p>
+      <div class="flex justify-end mt-3">
+        <app-button [label]="(cpSaving ? 'LEDGER.CP.SAVING' : 'LEDGER.CP.SAVE') | translate"
+                    icon="pi-check" size="sm" [loading]="cpSaving"
+                    [disabled]="cpSaving || !cpForm.name?.trim()" (onClick)="saveCounterparty()"></app-button>
+      </div>
+    </div>
+
+    <!-- One row per relationship, with everything it holds. -->
+    <div *ngIf="cpLoading" class="flex justify-center py-6">
+      <i class="pi pi-spin pi-spinner text-slate-400"></i>
+    </div>
+    <div *ngIf="!cpLoading && !counterparties.length" class="text-center py-6 text-sm text-slate-400">
+      {{ 'LEDGER.CP.NONE' | translate }}
+    </div>
+    <div *ngFor="let cp of counterparties" class="mt-3 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 flex-wrap">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold truncate">{{ cp.name }}</p>
+          <p class="text-[11px] text-slate-400">{{ 'LEDGER.CP.T.' + cp.type | translate }}
+            <span *ngIf="cp.place"> · {{ cp.place }}</span> · {{ cp.heads.length }} {{ 'LEDGER.CP.HEADS' | translate }}</p>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button *ngFor="let r of cpMissingRoles(cp)" type="button" (click)="openCpRole(cp, r.role)"
+                  class="px-2 py-1 rounded-md text-[10px] font-semibold text-primary-600 border border-dashed border-primary-300 hover:bg-primary-50">
+            + {{ 'LEDGER.CP.R.' + r.role | translate }}
+          </button>
+          <!-- An imported chart already holds these heads, and they carry
+               postings. Adopting one keeps every entry that cites it. -->
+          <button type="button" (click)="openAdopt(cp)"
+                  class="px-2 py-1 rounded-md text-[10px] font-semibold text-slate-500 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">
+            {{ 'LEDGER.CP.ADOPT' | translate }}
+          </button>
+        </div>
+      </div>
+      <table class="w-full text-xs">
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          <tr *ngFor="let h of cp.heads">
+            <td class="px-4 py-1.5 font-mono text-primary-600 w-14">{{ h.code }}</td>
+            <td class="px-4 py-1.5">{{ h.nameEn }}</td>
+            <td class="px-4 py-1.5 w-28 text-slate-400">{{ 'LEDGER.CP.R.' + h.role | translate }}</td>
+            <td class="px-4 py-1.5 text-right font-mono tabular-nums w-32">₹{{ h.balance | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ ADOPTING AN EXISTING HEAD ══════════════ -->
+<app-modal-shell [visible]="!!adoptFor" (visibleChange)="adoptFor = null" size="md"
+                 headerIcon="pi-link" [headerTitle]="'LEDGER.CP.ADOPT_TITLE' | translate"
+                 [dismissible]="!adopting" [showFooter]="true">
+  <ng-container *ngIf="adoptFor">
+    <p class="text-sm text-slate-500 leading-relaxed">
+      {{ 'LEDGER.CP.ADOPT_BODY' | translate: { name: adoptFor.name } }}
+    </p>
+    <div class="mt-3">
+      <label class="field-label">{{ 'LEDGER.CP.ADOPT_HEAD' | translate }}</label>
+      <select [(ngModel)]="adoptHeadId" name="adoptHead"
+              class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm">
+        <option value="">{{ 'LEDGER.CP.ADOPT_PICK_HEAD' | translate }}</option>
+        <option *ngFor="let h of adoptableHeads" [value]="h.id">{{ h.code }} — {{ h.nameEn }}</option>
+      </select>
+    </div>
+    <div class="mt-3">
+      <label class="field-label">{{ 'LEDGER.CP.ADOPT_ROLE' | translate }}</label>
+      <select [(ngModel)]="adoptRole" name="adoptRole"
+              class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm">
+        <option *ngFor="let r of counterpartyRoles" [value]="r.role">{{ 'LEDGER.CP.R.' + r.role | translate }}</option>
+      </select>
+    </div>
+    <p *ngIf="adoptError" class="text-xs text-red-500 mt-2">{{ adoptError }}</p>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary"
+                [disabled]="adopting" (onClick)="adoptFor = null"></app-button>
+    <app-button [label]="(adopting ? 'LEDGER.CP.ADOPTING' : 'LEDGER.CP.ADOPT_CONFIRM') | translate"
+                icon="pi-link" [loading]="adopting"
+                [disabled]="adopting || !adoptHeadId" (onClick)="confirmAdopt()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ REVERSING AN ENTRY ══════════════ -->
+<!-- The journal is append-only: this writes the opposite entry and marks the
+     original reversed, so the books carry both the mistake and its correction
+     rather than quietly losing one of them. -->
+<app-modal-shell [visible]="!!reverseTarget" (visibleChange)="reverseTarget = null" size="md"
+                 headerIcon="pi-replay" [headerTitle]="'LEDGER.REVERSE.TITLE' | translate"
+                 [dismissible]="!reversing" [showFooter]="true">
+  <ng-container *ngIf="reverseTarget">
+    <p class="text-sm text-slate-500 leading-relaxed">{{ 'LEDGER.REVERSE.BODY' | translate }}</p>
+    <p class="text-sm mt-3">
+      <span class="font-mono text-primary-600 font-bold mr-2">{{ reverseTarget.entryNumber }}</span>
+      <span class="font-bold">₹{{ reverseTarget.totalAmount | number:'1.2-2' }}</span>
+      <span class="text-slate-400 ml-2">{{ 'LEDGER.DIRECT.POSTED_BY' | translate }}
+        {{ reverseTarget.postedBy?.firstName }} {{ reverseTarget.postedBy?.lastName }}</span>
+    </p>
+    <textarea [(ngModel)]="reverseReason" name="reverseReason" rows="3" maxlength="300"
+              class="w-full mt-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent p-3 text-sm"
+              [placeholder]="'LEDGER.REVERSE.PLACEHOLDER' | translate"></textarea>
+    <p *ngIf="reverseError" class="text-xs text-red-500 mt-2">{{ reverseError }}</p>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary"
+                [disabled]="reversing" (onClick)="reverseTarget = null"></app-button>
+    <app-button [label]="(reversing ? 'LEDGER.REVERSE.WORKING' : 'LEDGER.REVERSE.CONFIRM') | translate"
+                icon="pi-replay" variant="danger" [loading]="reversing"
+                [disabled]="!reverseReason.trim() || reversing" (onClick)="confirmReverse()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ OPENING THE BOOKS ══════════════ -->
+<app-modal-shell [visible]="showOpening" (visibleChange)="showOpening = $event" size="lg"
+                  headerIcon="pi-book" [headerTitle]="'LEDGER.OPENING.TITLE' | translate"
+                  [dismissible]="!postingOpening" [showFooter]="!!openingPreview">
+  <ng-container *ngIf="showOpening">
+    <p class="text-sm text-slate-500 leading-relaxed">{{ 'LEDGER.OPENING.BODY' | translate }}</p>
+    <!-- Which set of books this opens. Opening a branch and opening head
+         office are different acts and the figures differ, so it says so. -->
+    <p class="text-xs font-semibold mt-2"
+       [class.text-primary-600]="viewBranchId" [class.text-slate-500]="!viewBranchId">
+      <i class="pi text-[10px] mr-1" [class.pi-map-marker]="viewBranchId" [class.pi-building]="!viewBranchId"></i>
+      {{ viewBranchId
+          ? ('LEDGER.OPENING.FOR_BRANCH' | translate: { branch: viewingBranchName })
+          : ('LEDGER.OPENING.FOR_HEAD_OFFICE' | translate) }}
+    </p>
+
+    <div *ngIf="!openingPreview && !openingError" class="flex justify-center py-6">
+      <i class="pi pi-spin pi-spinner text-slate-400 text-lg"></i>
+    </div>
+
+    <!-- The reason, where the action was taken. -->
+    <div *ngIf="openingError"
+         class="mt-3 rounded-xl border border-amber-200 dark:border-amber-900/60
+                bg-amber-50 dark:bg-amber-950/30 p-4 flex gap-3">
+      <i class="pi pi-exclamation-triangle text-amber-500 text-sm mt-0.5"></i>
+      <div class="min-w-0">
+        <p class="text-sm font-semibold text-amber-900 dark:text-amber-200">
+          {{ 'LEDGER.OPENING.CANNOT_OPEN' | translate }}
+        </p>
+        <p class="text-xs text-amber-800 dark:text-amber-300/90 mt-1 leading-relaxed break-words">
+          {{ openingError }}
+        </p>
+      </div>
+    </div>
+
+    <div *ngIf="openingPreview" class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden mt-3">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-50 dark:bg-slate-800/50">
+          <tr>
+            <th class="text-left px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.COL.HEAD' | translate }}</th>
+            <th class="text-right px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.COL.DEBIT' | translate }}</th>
+            <th class="text-right px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.COL.CREDIT' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let l of openingDerivedLines" class="border-t border-slate-100 dark:border-slate-800">
+            <td class="px-3 py-1.5">
+              <span class="font-mono text-xs text-primary-600 mr-2">{{ l.code }}</span>{{ l.nameEn }}
+            </td>
+            <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
+            <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+          </tr>
+        </tbody>
+        <tfoot class="bg-slate-50 dark:bg-slate-800/50">
+          <!-- Totals include anything entered by hand below, so the two sides
+               close up as the operator fills the holdings in. -->
+          <tr class="border-t-2 border-slate-200 dark:border-slate-700">
+            <td class="px-3 py-2 font-bold text-xs">{{ 'LEDGER.TOTAL' | translate }}</td>
+            <td class="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">₹{{ openingDebitTotal | number:'1.2-2' }}</td>
+            <td class="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">₹{{ openingCreditTotal | number:'1.2-2' }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <!-- The other side of the opening entry. Everything above is derived from
+         member records; this is what only the society can tell us. -->
+    <div *ngIf="openingPreview" class="mt-5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.OPENING.HOLDINGS' | translate }}</p>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">{{ 'LEDGER.OPENING.HOLDINGS_BODY' | translate }}</p>
+        </div>
+        <!-- shrink-0: without it the flex row squeezes the button until its
+             label wraps to two lines. -->
+        <app-button [label]="'LEDGER.OPENING.ADD_LINE' | translate" icon="pi-plus" variant="secondary" size="sm"
+                    customClass="shrink-0 whitespace-nowrap" (onClick)="addOpeningLine()"></app-button>
+      </div>
+
+      <div *ngIf="openingManual.length" class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 mt-3">
+        <div *ngFor="let l of openingManual; let i = index" class="flex items-center gap-2 px-3 py-2.5">
+          <div class="flex-1 min-w-0">
+            <app-search-select [(ngModel)]="l.glAccountId" [name]="'openHead' + i"
+                               [options]="openingHeadOptions"
+                               [placeholder]="'LEDGER.OPENING.PICK_HEAD' | translate"></app-search-select>
+          </div>
+          <!-- Width on the wrapper, not the input: the base-layer input rule
+               outranks a w-28 utility and the row would blow out sideways. -->
+          <div class="w-28 shrink-0">
+            <input type="number" min="0" step="0.01" [(ngModel)]="l.debit" (ngModelChange)="onOpeningDebit(l)"
+                   [name]="'openDr' + i" [placeholder]="'LEDGER.COL.DEBIT' | translate"
+                   class="text-right font-mono tabular-nums !py-1.5" />
+          </div>
+          <div class="w-28 shrink-0">
+            <input type="number" min="0" step="0.01" [(ngModel)]="l.credit" (ngModelChange)="onOpeningCredit(l)"
+                   [name]="'openCr' + i" [placeholder]="'LEDGER.COL.CREDIT' | translate"
+                   class="text-right font-mono tabular-nums !py-1.5" />
+          </div>
+          <button type="button" (click)="removeOpeningLine(i)"
+                  class="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
+            <i class="pi pi-trash text-sm"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recomputed as they type, so the consequence of stopping here is
+         visible before they post rather than after. -->
+    <div *ngIf="openingPreview && openingDifference" class="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 mt-3">
+      <i class="pi pi-info-circle text-amber-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+        {{ 'LEDGER.OPENING.DIFFERENCE_NOTE' | translate: { amount: (openingDifference | number:'1.2-2') } }}
+      </p>
+    </div>
+
+    <div *ngIf="openingPreview && !openingDifference" class="flex items-start gap-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3 mt-3">
+      <i class="pi pi-check-circle text-emerald-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed">{{ 'LEDGER.OPENING.NO_DIFFERENCE' | translate }}</p>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showOpening = false"></app-button>
+    <app-button [label]="(postingOpening ? 'LEDGER.OPENING.POSTING' : 'LEDGER.OPENING.POST') | translate"
+                icon="pi-check" [loading]="postingOpening" [disabled]="postingOpening" (onClick)="postOpening()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ CLOSE A PERIOD ══════════════ -->
+<app-modal-shell [visible]="showClose" (visibleChange)="showClose = $event"
+                 [size]="closeType === 'YEAR' ? 'lg' : 'md'"
+                 headerIcon="pi-lock" [headerTitle]="'LEDGER.PERIOD.CLOSE_TITLE.' + closeType | translate"
+                 [dismissible]="!closing" [showFooter]="true">
+  <ng-container *ngIf="showClose">
+    <p class="text-sm text-slate-500 leading-relaxed">{{ 'LEDGER.PERIOD.CLOSE_BODY.' + closeType | translate }}</p>
+
+    <div class="mt-4 space-y-1">
+      <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.PERIOD.CLOSE_UPTO' | translate }}</label>
+      <input type="date" [(ngModel)]="closeToDate" (ngModelChange)="loadClosePreview()"
+             class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm px-3 py-2 outline-none focus:border-primary-500" />
+    </div>
+
+    <!-- The year close, where the surplus is actually distributed. -->
+    <ng-container *ngIf="closeType === 'YEAR'">
+      <div *ngIf="!closePreview" class="flex justify-center py-8">
+        <i class="pi pi-spin pi-spinner text-slate-400 text-lg"></i>
+      </div>
+
+      <ng-container *ngIf="closePreview">
+        <div class="grid grid-cols-3 gap-3 mt-4">
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.PL.INCOME' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-1">₹{{ closePreview.incomeTotal | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.PL.EXPENDITURE' | translate }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-1">₹{{ closePreview.expenditureTotal | number:'1.2-2' }}</p>
+          </div>
+          <div class="rounded-xl px-4 py-3"
+               [class.bg-emerald-50]="closePreview.netProfit >= 0" [class.dark:bg-emerald-900/20]="closePreview.netProfit >= 0"
+               [class.bg-red-50]="closePreview.netProfit < 0" [class.dark:bg-red-900/20]="closePreview.netProfit < 0">
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              {{ (closePreview.netProfit >= 0 ? 'LEDGER.PERIOD.SURPLUS' : 'LEDGER.PERIOD.DEFICIT') | translate }}
+            </p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-1"
+               [class.text-emerald-700]="closePreview.netProfit >= 0" [class.text-red-700]="closePreview.netProfit < 0">
+              ₹{{ (closePreview.netProfit < 0 ? -closePreview.netProfit : closePreview.netProfit) | number:'1.2-2' }}
+            </p>
+          </div>
+        </div>
+
+        <!-- A loss has nothing to appropriate. Saying so beats an empty grid
+             of reserve rows the operator cannot use. -->
+        <div *ngIf="closePreview.netProfit <= 0" class="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 px-4 py-3 mt-4">
+          <i class="pi pi-info-circle text-slate-400 mt-0.5 shrink-0 text-sm"></i>
+          <p class="text-xs text-slate-500 leading-relaxed">{{ 'LEDGER.PERIOD.NO_SURPLUS_NOTE' | translate }}</p>
+        </div>
+
+        <div *ngIf="closePreview.netProfit > 0" class="mt-5">
+          <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.PERIOD.APPROPRIATE' | translate }}</p>
+          <p class="text-xs text-slate-400 mt-1 mb-3 leading-relaxed">{{ 'LEDGER.PERIOD.APPROPRIATE_BODY' | translate }}</p>
+
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
+            <div *ngFor="let r of closePreview.eligibleReserves" class="flex items-center gap-3 px-4 py-2.5">
+              <div class="flex-1 min-w-0 flex items-baseline gap-2">
+                <span class="font-mono text-xs text-primary-600 shrink-0">{{ r.code }}</span>
+                <span class="text-sm font-semibold truncate">{{ r.nameEn }}</span>
+              </div>
+              <!-- The two rates they actually use: 25% to the statutory
+                   reserve is the Act's minimum, 10% is their usual building
+                   fund. Typed amounts stay possible for everything else. -->
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" (click)="setAppropriationPct(r.glAccountId, 25)"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-primary-50 hover:text-primary-600">25%</button>
+                <button type="button" (click)="setAppropriationPct(r.glAccountId, 10)"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-primary-50 hover:text-primary-600">10%</button>
+              </div>
+              <!-- The width lives on the wrapper, not the input: the base-layer
+                   rule `input:not([type=checkbox]):not([type=radio]):not([type=range])`
+                   carries higher specificity than a `w-32` utility, so a width
+                   set on the input itself loses to its `w-full` and the row
+                   blows out sideways. -->
+              <div class="w-32 shrink-0">
+                <input type="number" min="0" step="0.01" [(ngModel)]="appropriations[r.glAccountId]"
+                       [name]="'appr_' + r.glAccountId" placeholder="0.00"
+                       class="text-right font-mono tabular-nums !py-1.5" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 mt-3 px-1">
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.PERIOD.RETAINED' | translate }}</p>
+            <div class="flex items-baseline gap-5">
+              <p class="text-xs text-slate-400">
+                {{ 'LEDGER.PERIOD.ALLOCATED' | translate }} <span class="font-mono tabular-nums font-bold">₹{{ appropriatedTotal | number:'1.2-2' }}</span>
+              </p>
+              <p class="text-sm font-bold font-mono tabular-nums"
+                 [class.text-red-600]="unappropriated < 0" [class.text-slate-700]="unappropriated >= 0" [class.dark:text-slate-200]="unappropriated >= 0">
+                ₹{{ unappropriated | number:'1.2-2' }}
+              </p>
+            </div>
+          </div>
+          <p *ngIf="unappropriated < 0" class="text-xs text-red-600 mt-1 px-1">{{ 'LEDGER.PERIOD.OVER_APPROPRIATED' | translate }}</p>
+        </div>
+      </ng-container>
+    </ng-container>
+
+    <div class="mt-4 space-y-1">
+      <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.PERIOD.NOTES' | translate }}</label>
+      <input type="text" [(ngModel)]="closeNotes" name="closeNotes" maxlength="200"
+             [placeholder]="'LEDGER.PERIOD.NOTES_PH' | translate"
+             class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm px-3 py-2 outline-none focus:border-primary-500" />
+    </div>
+
+    <div *ngIf="closeError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20 px-4 py-3 mt-4">
+      <i class="pi pi-times-circle text-red-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ closeError }}</p>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [disabled]="closing" (onClick)="showClose = false"></app-button>
+    <app-button [label]="(closing ? 'LEDGER.PERIOD.CLOSING' : 'LEDGER.PERIOD.CONFIRM_CLOSE') | translate"
+                icon="pi-lock" [loading]="closing" [disabled]="!canClose" (onClick)="submitClose()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ REOPEN A PERIOD ══════════════ -->
+<app-modal-shell [visible]="showReopen" (visibleChange)="showReopen = $event" size="md"
+                 headerIcon="pi-lock-open" [headerTitle]="'LEDGER.PERIOD.REOPEN_TITLE' | translate"
+                 [dismissible]="!reopening" [showFooter]="true">
+  <ng-container *ngIf="showReopen && reopenTarget">
+    <div class="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
+      <i class="pi pi-exclamation-triangle text-amber-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">{{ 'LEDGER.PERIOD.REOPEN_WARN' | translate }}</p>
+    </div>
+
+    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 mt-3">
+      <p class="text-sm font-semibold">
+        {{ 'LEDGER.PERIOD.TYPE.' + reopenTarget.periodType | translate }} &middot;
+        {{ reopenTarget.fromDate | date:'dd MMM yyyy' }} &ndash; {{ reopenTarget.toDate | date:'dd MMM yyyy' }}
+      </p>
+      <p *ngIf="reopenTarget.netProfit !== null" class="text-xs text-slate-500 mt-0.5">
+        {{ 'LEDGER.PERIOD.SURPLUS' | translate }}: <span class="font-mono tabular-nums">₹{{ reopenTarget.netProfit | number:'1.2-2' }}</span>
+      </p>
+    </div>
+
+    <div class="mt-4 space-y-1">
+      <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+        {{ 'LEDGER.PERIOD.REOPEN_REASON' | translate }} <span class="text-red-500">*</span>
+      </label>
+      <input type="text" [(ngModel)]="reopenReason" name="reopenReason" maxlength="300"
+             [placeholder]="'LEDGER.PERIOD.REOPEN_REASON_PH' | translate"
+             class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm px-3 py-2 outline-none focus:border-primary-500" />
+      <p class="text-[11px] text-slate-400">{{ 'LEDGER.PERIOD.REOPEN_REASON_HINT' | translate }}</p>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [disabled]="reopening" (onClick)="showReopen = false"></app-button>
+    <app-button [label]="'LEDGER.PERIOD.CONFIRM_REOPEN' | translate" icon="pi-lock-open" variant="danger"
+                [loading]="reopening" [disabled]="!reopenReason.trim() || reopening" (onClick)="submitReopen()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ REJECT A VOUCHER ══════════════ -->
+<app-modal-shell [visible]="showRejectVoucher" (visibleChange)="showRejectVoucher = $event" size="md"
+                 headerIcon="pi-times-circle" headerIconTone="danger"
+                 [headerTitle]="'LEDGER.VR.REJECT_TITLE' | translate"
+                 [dismissible]="!decidingVoucher" [showFooter]="true">
+  <ng-container *ngIf="showRejectVoucher && rejectTarget">
+    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+      <p class="text-sm font-semibold">
+        <span class="font-mono text-primary-600 mr-2">{{ rejectTarget.requestNumber }}</span>
+        ₹{{ rejectTarget.totalAmount | number:'1.2-2' }}
+      </p>
+      <p class="text-xs text-slate-500 mt-0.5">
+        {{ 'LEDGER.VR.RAISED_BY' | translate }} {{ rejectTarget.maker?.firstName }} {{ rejectTarget.maker?.lastName }}
+      </p>
+    </div>
+
+    <div class="mt-4 space-y-1">
+      <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+        {{ 'LEDGER.VR.REASON' | translate }} <span class="text-red-500">*</span>
+      </label>
+      <input type="text" [(ngModel)]="rejectReason" name="rejectReason" maxlength="300"
+             [placeholder]="'LEDGER.VR.REASON_PH' | translate" />
+      <p class="text-[11px] text-slate-400">{{ 'LEDGER.VR.REASON_HINT' | translate }}</p>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [disabled]="decidingVoucher"
+                (onClick)="showRejectVoucher = false"></app-button>
+    <app-button [label]="'LEDGER.VR.REJECT' | translate" icon="pi-times" variant="danger"
+                [loading]="decidingVoucher" [disabled]="!rejectReason.trim() || decidingVoucher"
+                (onClick)="submitRejectVoucher()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ ADD / EDIT A LEDGER HEAD ══════════════ -->
+<app-modal-shell [visible]="showHead" (visibleChange)="showHead = $event" size="lg"
+                 headerIcon="pi-sitemap"
+                 [headerTitle]="(editingHeadId ? 'LEDGER.HEAD.EDIT_TITLE' : 'LEDGER.HEAD.NEW_TITLE') | translate"
+                 [dismissible]="!headSaving" [showFooter]="true">
+  <ng-container *ngIf="showHead">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="space-y-1 sm:col-span-2">
+        <label>{{ 'LEDGER.HEAD.GROUP' | translate }} <span class="text-red-500">*</span></label>
+        <app-search-select [(ngModel)]="headForm.groupId" (ngModelChange)="onHeadGroupChange()"
+                           name="headGroup" [options]="groupOptions"
+                           [placeholder]="'LEDGER.HEAD.GROUP_PH' | translate"></app-search-select>
+      </div>
+
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.COL.CODE' | translate }} <span class="text-red-500">*</span></label>
+        <!-- Fixed once set: the code is printed on their day book and read out
+             loud, so renumbering a live head would change what past printouts
+             mean. -->
+        <input type="number" min="1" [(ngModel)]="headForm.code" name="headCode"
+               [disabled]="!!editingHeadId" [placeholder]="'LEDGER.HEAD.CODE_PH' | translate" />
+        <p *ngIf="editingHeadId" class="text-[11px] text-slate-400">{{ 'LEDGER.HEAD.CODE_LOCKED' | translate }}</p>
+
+        <!-- What range this group's numbers live in. Said plainly, because
+             the band is a convention their staff read rather than a rule the
+             software enforces. -->
+        <p *ngIf="!editingHeadId && selectedBand && !codeClash && !codeOutOfBand && !bandFull"
+           class="text-[11px] text-slate-400">
+          {{ 'LEDGER.HEAD.BAND_HINT' | translate: { from: selectedBand.from, to: selectedBand.to } }}
+        </p>
+
+        <!-- Their income and expenditure bands are already full. Saying so is
+             better than handing out a number from another section without a
+             word about it. -->
+        <p *ngIf="!editingHeadId && bandFull && selectedBand" class="text-[11px] text-amber-600">
+          {{ 'LEDGER.HEAD.BAND_FULL' | translate: { from: selectedBand.from, to: selectedBand.to } }}
+        </p>
+
+        <!-- Taken. Names the head holding it, so the operator knows what they
+             collided with rather than just that they did. -->
+        <p *ngIf="!editingHeadId && codeClash" class="text-[11px] text-red-600">
+          {{ 'LEDGER.HEAD.CODE_TAKEN' | translate: { name: codeClash.nameEn } }}
+          <button type="button" (click)="suggestCode()" class="ml-1 font-bold underline">
+            {{ 'LEDGER.HEAD.USE_NEXT_FREE' | translate }}
+          </button>
+        </p>
+
+        <!-- Inside the platform band is a hard refusal, not a preference:
+             those numbers arrive identically at every society and the server
+             will not take one. Said here so nobody meets it as an error. -->
+        <p *ngIf="!editingHeadId && codeInPlatformBand" class="text-[11px] text-red-600">
+          {{ 'LEDGER.OWN_CODE_HINT' | translate: { next: reservedMax + 1, max: reservedMax } }}
+          <button type="button" (click)="suggestCode()" class="ml-1 font-bold underline">
+            {{ 'LEDGER.HEAD.USE_NEXT_FREE' | translate }}
+          </button>
+        </p>
+
+        <!-- Out of band is a warning, never a block: it is their scheme to
+             break if they have a reason to. -->
+        <p *ngIf="!editingHeadId && !codeClash && !codeInPlatformBand && codeOutOfBand && selectedBand"
+           class="text-[11px] text-amber-600">
+          {{ 'LEDGER.HEAD.OUT_OF_BAND' | translate: { from: selectedBand.from, to: selectedBand.to } }}
+          <button type="button" (click)="suggestCode()" class="ml-1 font-bold underline">
+            {{ 'LEDGER.HEAD.USE_NEXT_FREE' | translate }}
+          </button>
+        </p>
+      </div>
+
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.HEAD.KIND' | translate }}</label>
+        <select [(ngModel)]="headForm.kind" (ngModelChange)="onHeadKindChange()" name="headKind">
+          <option *ngFor="let k of headKinds" [value]="k.value">{{ 'LEDGER.HEAD.KIND_OPT.' + k.key | translate }}</option>
+        </select>
+      </div>
+
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.HEAD.NAME_EN' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" [(ngModel)]="headForm.nameEn" name="headNameEn" maxlength="150" />
+      </div>
+
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.HEAD.NAME_KN' | translate }}</label>
+        <input type="text" [(ngModel)]="headForm.nameKn" name="headNameKn" maxlength="250" />
+      </div>
+    </div>
+
+    <!-- What a control head actually controls. -->
+    <div *ngIf="headForm.kind === 'CONTROL'" class="mt-5 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+      <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.HEAD.CONTROLS' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-1 mb-3 leading-relaxed">{{ 'LEDGER.HEAD.CONTROLS_BODY' | translate }}</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="space-y-1">
+          <label>{{ 'LEDGER.HEAD.ACCOUNT_TYPE' | translate }} <span class="text-red-500">*</span></label>
+          <app-search-select [(ngModel)]="headForm.controlAccountType" (ngModelChange)="onHeadTypeChange()"
+                             name="headType" [options]="accountTypeOptions"
+                             [placeholder]="'LEDGER.HEAD.ACCOUNT_TYPE_PH' | translate"></app-search-select>
+          <!-- Said before the head is saved, not discovered later in a
+               reconciliation report that never balances. -->
+          <p *ngIf="controlTypeUnused" class="text-[11px] text-amber-600 leading-relaxed">
+            {{ 'LEDGER.HEAD.TYPE_UNUSED' | translate }}
+          </p>
+        </div>
+        <div class="space-y-1">
+          <label>{{ 'LEDGER.HEAD.PRODUCT' | translate }}</label>
+          <app-search-select [(ngModel)]="headForm.controlProductId" name="headProduct" [options]="productOptions"
+                             [placeholder]="'LEDGER.HEAD.PRODUCT_PH' | translate"></app-search-select>
+          <p class="text-[11px] text-slate-400">{{ 'LEDGER.HEAD.PRODUCT_HINT' | translate }}</p>
+        </div>
+      </div>
+    </div>
+
+    <label *ngIf="editingHeadId" class="flex items-center gap-2 cursor-pointer select-none mt-4">
+      <input type="checkbox" [(ngModel)]="headForm.isActive" name="headActive"
+             class="w-4 h-4 rounded accent-primary-600 cursor-pointer" />
+      <span class="text-xs font-semibold text-slate-600 dark:text-slate-400">{{ 'LEDGER.HEAD.ACTIVE' | translate }}</span>
+    </label>
+
+    <div *ngIf="headError" class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20 px-4 py-3 mt-4">
+      <i class="pi pi-times-circle text-red-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ headError }}</p>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [disabled]="headSaving"
+                (onClick)="showHead = false"></app-button>
+    <app-button [label]="(headSaving ? 'COMMON.ACTIONS.SAVING' : 'COMMON.SAVE') | translate" icon="pi-check"
+                [loading]="headSaving" [disabled]="!canSaveHead" (onClick)="saveHead()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ ASK THE BANK FOR A LEDGER HEAD ══════════════ -->
+<app-modal-shell [(visible)]="showHeadRequestModal"
+                 [headerTitle]="'LEDGER.HR.ASK_TITLE' | translate"
+                 headerIcon="pi-inbox" size="lg" [showFooter]="true">
+  <div class="space-y-4">
+    <p class="text-xs text-slate-500 leading-relaxed">{{ 'LEDGER.HR.ASK_BODY' | translate }}</p>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="space-y-1">
+        <label class="form-label">{{ 'LEDGER.HEAD.GROUP' | translate }} <span class="text-red-500">*</span></label>
+        <app-search-select [(ngModel)]="headRequestForm.groupId" [options]="groupOptions"></app-search-select>
+      </div>
+      <div class="space-y-1">
+        <label class="form-label">{{ 'LEDGER.HEAD.KIND' | translate }}</label>
+        <select [(ngModel)]="headRequestForm.kind" class="form-input w-full">
+          <option *ngFor="let k of headKinds" [value]="k.value">{{ 'LEDGER.HEAD.KIND_OPT.' + k.key | translate }}</option>
+        </select>
+      </div>
+      <div class="space-y-1">
+        <label class="form-label">{{ 'LEDGER.HEAD.NAME_EN' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" [(ngModel)]="headRequestForm.nameEn" class="form-input w-full" maxlength="150" />
+      </div>
+      <div class="space-y-1">
+        <label class="form-label">{{ 'LEDGER.HEAD.NAME_KN' | translate }}</label>
+        <input type="text" [(ngModel)]="headRequestForm.nameKn" class="form-input w-full" maxlength="250" />
+      </div>
+      <div class="space-y-1 sm:col-span-2" *ngIf="headRequestForm.kind === 'CONTROL'">
+        <label class="form-label">{{ 'LEDGER.HEAD.CONTROLS' | translate }} <span class="text-red-500">*</span></label>
+        <input type="text" [(ngModel)]="headRequestForm.controlAccountType" class="form-input w-full" [placeholder]="'LEDGER.HEAD.CONTROLS_PLACEHOLDER' | translate" />
+      </div>
+    </div>
+
+    <div class="space-y-1">
+      <label class="form-label">{{ 'LEDGER.HR.REASON' | translate }} <span class="text-red-500">*</span></label>
+      <textarea [(ngModel)]="headRequestForm.reason" rows="3" class="form-input w-full"
+                [placeholder]="'LEDGER.HR.REASON_PLACEHOLDER' | translate" maxlength="1000"></textarea>
+      <p class="text-[11px] text-slate-400">{{ 'LEDGER.HR.REASON_HINT' | translate }}</p>
+    </div>
+
+    <!-- Said plainly, because it is the surprising part: the branch does not
+         choose the number. -->
+    <p class="text-[11px] text-slate-400 flex items-start gap-1.5">
+      <i class="pi pi-info-circle mt-0.5"></i>
+      <span>{{ 'LEDGER.HR.NO_CODE_HINT' | translate }}</span>
+    </p>
+  </div>
+  <ng-container modal-footer>
+    <app-button customClass="w-full sm:w-auto" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showHeadRequestModal = false"></app-button>
+    <app-button customClass="w-full sm:w-auto" [label]="'LEDGER.HR.SEND' | translate" icon="pi-send" variant="primary"
+                [loading]="savingHeadRequest" [disabled]="savingHeadRequest || !canSubmitHeadRequest"
+                (onClick)="submitHeadRequest()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ SEND A HEAD REQUEST BACK ══════════════ -->
+<app-modal-shell [(visible)]="showHeadRejectModal"
+                 [headerTitle]="'LEDGER.HR.REJECT_TITLE' | translate"
+                 headerIcon="pi-times-circle" size="md" [showFooter]="true">
+  <div class="space-y-3">
+    <p class="text-sm text-slate-600 dark:text-slate-300">
+      {{ 'LEDGER.HR.REJECT_BODY' | translate: { name: rejectingHeadRequest ? glName(rejectingHeadRequest) : '' } }}
+    </p>
+    <div class="space-y-1">
+      <label class="form-label">{{ 'LEDGER.HR.REJECT_REASON' | translate }} <span class="text-red-500">*</span></label>
+      <textarea [(ngModel)]="headRejectReason" rows="3" class="form-input w-full"
+                [placeholder]="'LEDGER.HR.REJECT_PLACEHOLDER' | translate" maxlength="1000"></textarea>
+    </div>
+  </div>
+  <ng-container modal-footer>
+    <app-button customClass="w-full sm:w-auto" [label]="'COMMON.CANCEL' | translate" variant="secondary" (onClick)="showHeadRejectModal = false"></app-button>
+    <app-button customClass="w-full sm:w-auto" [label]="'LEDGER.HR.REJECT' | translate" icon="pi-times" variant="danger"
+                [loading]="decidingHeadRequest"
+                [disabled]="decidingHeadRequest || headRejectReason.trim().length < 3"
+                (onClick)="confirmHeadReject()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- ══════════════ REMOVE A LEDGER HEAD ══════════════ -->
+<app-confirm-modal
+  [(visible)]="showDeleteHeadModal"
+  [isProcessing]="deletingHeadNow"
+  [title]="'LEDGER.HEAD.DELETE_TITLE' | translate"
+  [confirmText]="'LEDGER.HEAD.DELETE_CONFIRM' | translate"
+  [processingText]="'COMMON.MISC.DELETING' | translate"
+  confirmVariant="danger"
+  (confirm)="confirmDeleteHead()">
+  <ng-container *ngIf="deletingHeadRow">
+    <p>{{ 'LEDGER.HEAD.DELETE_BODY' | translate: { code: deletingHeadRow.code, name: glName(deletingHeadRow) } }}</p>
+    <!-- Said plainly so the reader knows what is and is not at stake: a head
+         with postings cannot reach this dialog at all. -->
+    <p class="text-xs text-slate-400 mt-2">{{ 'LEDGER.HEAD.DELETE_SAFE' | translate }}</p>
+  </ng-container>
+</app-confirm-modal>
+
+<!-- ══════════════ BANK THE CASH / DRAW CASH ══════════════ -->
+<app-modal-shell [visible]="showTransfer" (visibleChange)="showTransfer = $event" size="md"
+                 headerIcon="pi-arrow-right-arrow-left"
+                 [headerTitle]="(transferForm.direction === 'DEPOSIT'
+                    ? 'LEDGER.CASH_BANK.DEPOSIT_TITLE' : 'LEDGER.CASH_BANK.WITHDRAW_TITLE') | translate"
+                 [dismissible]="!transferSaving" [showFooter]="true">
+  <ng-container *ngIf="showTransfer">
+    <p class="text-sm text-slate-500 leading-relaxed">
+      {{ (transferForm.direction === 'DEPOSIT'
+            ? 'LEDGER.CASH_BANK.DEPOSIT_BODY' : 'LEDGER.CASH_BANK.WITHDRAW_BODY') | translate }}
+    </p>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+      <div class="space-y-1 sm:col-span-2">
+        <label>{{ 'LEDGER.CASH_BANK.BANK_ACCOUNT' | translate }} <span class="text-red-500">*</span></label>
+        <app-search-select [(ngModel)]="transferForm.bankHeadId" name="bankHead"
+                           [options]="bankHeadOptions"></app-search-select>
+      </div>
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.CASH_BANK.AMOUNT' | translate }} <span class="text-red-500">*</span></label>
+        <input type="number" min="0.01" step="0.01" [(ngModel)]="transferForm.amount" name="amount" />
+      </div>
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.DATE' | translate }} <span class="text-red-500">*</span></label>
+        <input type="date" [(ngModel)]="transferForm.entryDate" name="entryDate" />
+      </div>
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.CASH_BANK.REFERENCE' | translate }}</label>
+        <input type="text" [(ngModel)]="transferForm.reference" name="reference" maxlength="60"
+               [placeholder]="'LEDGER.CASH_BANK.REFERENCE_PH' | translate" />
+      </div>
+      <div class="space-y-1">
+        <label>{{ 'LEDGER.CASH_BANK.NARRATION' | translate }}</label>
+        <input type="text" [(ngModel)]="transferForm.note" name="note" maxlength="300"
+               [placeholder]="'LEDGER.CASH_BANK.NOTE_PH' | translate" />
+      </div>
+    </div>
+
+    <!-- What the side losing the money will hold afterwards. -->
+    <div *ngIf="transferFrom && transferForm.amount > 0 && !transferShort"
+         class="flex items-start gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 mt-4">
+      <i class="pi pi-wallet text-slate-400 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        {{ 'LEDGER.CASH_BANK.REMAINING' | translate: {
+             head: transferFrom.name,
+             before: (transferFrom.balance | number:'1.2-2'),
+             after: (transferRemaining | number:'1.2-2') } }}
+      </p>
+    </div>
+
+    <div *ngIf="transferShort"
+         class="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 mt-4">
+      <i class="pi pi-exclamation-triangle text-amber-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+        {{ 'LEDGER.CASH_BANK.SHORT' | translate: {
+             head: transferFrom?.name,
+             available: (transferFrom?.balance | number:'1.2-2'),
+             amount: (transferForm.amount | number:'1.2-2') } }}
+      </p>
+    </div>
+
+    <div *ngIf="transferError"
+         class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20 px-4 py-3 mt-4">
+      <i class="pi pi-times-circle text-red-600 mt-0.5 shrink-0 text-sm"></i>
+      <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ transferError }}</p>
+    </div>
+  </ng-container>
+
+  <ng-container modal-footer>
+    <app-button [label]="'COMMON.CANCEL' | translate" variant="secondary" [disabled]="transferSaving"
+                (onClick)="showTransfer = false"></app-button>
+    <app-button [label]="'LEDGER.CASH_BANK.CONFIRM' | translate" icon="pi-check"
+                [loading]="transferSaving" [disabled]="!canTransfer" (onClick)="submitTransfer()"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- One line per unclosed year: its own sum, and the two ways forward. -->
+<ng-template #earlierYearRows let-years>
+  <div class="mt-2 space-y-1.5">
+    <div *ngFor="let y of years" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs rounded-lg bg-white/70 dark:bg-slate-900/40 px-3 py-2">
+      <span class="font-bold text-ink-900 dark:text-white">{{ 'LEDGER.EARLIER.FY' | translate: { fy: y.label } }}</span>
+      <span class="font-mono tabular-nums text-ink-600 dark:text-slate-300">
+        {{ 'LEDGER.EARLIER.CALC' | translate: {
+             income: (y.income | number:'1.2-2'), exp: (y.expenditure | number:'1.2-2'),
+             net: ((y.net < 0 ? -y.net : y.net) | number:'1.2-2'),
+             word: ((y.net < 0 ? 'LEDGER.PL.NET_LOSS' : 'LEDGER.PL.NET_PROFIT') | translate) } }}
+      </span>
+      <span class="ml-auto flex items-center gap-3 shrink-0">
+        <button type="button" (click)="viewYearPl(y)" class="font-bold text-primary-600 hover:underline" data-testid="earlier-see-pl">
+          {{ 'LEDGER.EARLIER.SEE_PL' | translate }} &rarr;
+        </button>
+        <button *appHasPermission="['general-ledger', 'closePeriod']" type="button" (click)="closeEarlierYear(y)"
+                class="font-bold text-primary-600 hover:underline" data-testid="earlier-close">
+          {{ 'LEDGER.EARLIER.CLOSE' | translate }} &rarr;
+        </button>
+      </span>
+    </div>
+  </div>
+</ng-template>

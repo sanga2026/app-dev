@@ -1,9 +1,9 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
 
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'NAV.TICKETS' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">
+      <p class="page-subtitle">
         {{ (isPlatformViewer ? 'TICKETS_LIST.SUBTITLE_PLATFORM' : 'TICKETS_LIST.SUBTITLE_BANK') | translate }}
       </p>
     </div>
@@ -128,19 +128,14 @@
 </div>
 
 <!-- New Ticket modal -->
-<app-modal-shell [visible]="showCreateModal" (visibleChange)="showCreateModal = $event" size="lg" [dismissible]="!isSubmitting">
+<app-modal-shell [visible]="showCreateModal" (visibleChange)="showCreateModal = $event" size="lg" [dismissible]="!isSubmitting" [showFooter]="true" [headerTitle]="'TICKETS_LIST.RAISE_A_TICKET' | translate" headerIcon="pi-ticket">
   <div *ngIf="showCreateModal && createError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
     <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
     <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ createError }}</p>
   </div>
 
   <ng-container *ngIf="showCreateModal">
-    <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
-        <i class="pi pi-ticket text-primary-600 dark:text-primary-400"></i>
-      </div>
-      <h3 class="section-title">{{ 'TICKETS_LIST.RAISE_A_TICKET' | translate }}</h3>
-    </div>
+    
 
     <form [formGroup]="createForm" (ngSubmit)="submitTicket()" class="space-y-4 max-h-[65vh] overflow-y-auto modal-scrollbar">
       <div class="form-group">
@@ -180,10 +175,12 @@
       </div>
     </form>
 
-    <div class="flex gap-3 pt-2">
-      <app-button [label]="'TICKETS_LIST.CANCEL' | translate" variant="secondary" [fullWidth]="true" (onClick)="showCreateModal = false"></app-button>
-      <app-button [label]="(isSubmitting ? 'TICKETS_LIST.SUBMITTING' : 'TICKETS_LIST.SUBMIT_TICKET') | translate"
-                  variant="primary" [fullWidth]="true" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitTicket()"></app-button>
-    </div>
+    
   </ng-container>
+
+  <div modal-footer *ngIf="showCreateModal" class="flex gap-3 pt-2">
+      <app-button [label]="'TICKETS_LIST.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showCreateModal = false"></app-button>
+      <app-button [label]="(isSubmitting ? 'TICKETS_LIST.SUBMITTING' : 'TICKETS_LIST.SUBMIT_TICKET') | translate"
+                  variant="primary" customClass="w-full sm:w-auto" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitTicket()"></app-button>
+    </div>
 </app-modal-shell>

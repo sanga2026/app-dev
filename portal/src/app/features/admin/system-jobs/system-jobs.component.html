@@ -1,15 +1,15 @@
-<div class="max-w-[1400px] mx-auto stagger space-y-2">
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
   <div class="mb-6 animate-fade-in-up">
-    <h1 class="page-title">System Jobs</h1>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">Background automation running across the whole platform — schedules and on-demand runs. View a job's recent-runs history from its card below.</p>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier">Background automation for your bank — schedules and on-demand runs, covering every branch under you. View a job's recent-runs history from its card below.</p>
+    <h1 class="page-title">{{ 'SYSTEM_JOBS_PAGE.PAGE_TITLE' | translate }}</h1>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">{{ 'SYSTEM_JOBS_PAGE.SUBTITLE_PLATFORM' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier">{{ 'SYSTEM_JOBS_PAGE.SUBTITLE_BANK' | translate }}</p>
   </div>
 
   <!-- Feature-excluded: bank tier only, real-time from the login/profile payload -->
   <div *ngIf="featureExcluded" class="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 shadow-sm p-6 flex items-start gap-3 animate-fade-in-up">
     <i class="pi pi-lock text-amber-500 text-lg mt-0.5"></i>
     <div>
-      <p class="text-sm font-bold text-amber-800 dark:text-amber-300">Bank-level job scheduling isn't available for your institution</p>
+      <p class="text-sm font-bold text-amber-800 dark:text-amber-300">{{ 'SYSTEM_JOBS_PAGE.EXCLUDED_TITLE' | translate }}</p>
       <p class="text-xs text-amber-700 dark:text-amber-400 mt-1">
         The platform team has disabled this feature for your bank. Interest is still credited via the platform-wide schedule (if one is active) or manually per account —
         see the "Calculate & Apply Interest" button on any account's detail page.
@@ -23,20 +23,19 @@
        runs on a tenant's behalf). ═══════════════════ -->
   <div *ngIf="!featureExcluded && !isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
-      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-emerald-500 shadow-lg shadow-emerald-500/30">
         <i class="pi pi-percentage text-white text-lg"></i>
       </div>
       <div class="flex-1 min-w-0">
-        <p class="text-sm font-semibold text-slate-800 dark:text-white">Automatic Interest Crediting</p>
+        <p class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'SYSTEM_JOBS_PAGE.INTEREST_TITLE' | translate }}</p>
         <p class="text-xs text-slate-400 mt-0.5">
-          Credits real interest transactions on every deposit account whose configured frequency has come due,
-          and keeps every disbursed loan's accrued interest current — across every branch in your bank.
+          {{ 'SYSTEM_JOBS_PAGE.INTEREST_DESC' | translate }}
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <app-button routerLink="/system-jobs/interest-crediting" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button routerLink="/system-jobs/interest-crediting" icon="pi-history" [label]="'SYSTEM_JOBS_PAGE.VIEW_RECENT_RUNS' | translate" variant="secondary"></app-button>
         <app-button (onClick)="runInterestCreditingNow()" [loading]="runningInterestJob" icon="pi-play"
-                    [label]="runningInterestJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
+                    [label]="runningInterestJob ? ('SYSTEM_JOBS_PAGE.RUNNING' | translate) : ('SYSTEM_JOBS_PAGE.RUN_NOW' | translate)" variant="secondary"></app-button>
       </div>
     </div>
 
@@ -48,31 +47,31 @@
          admin is done through the modal's Bank parameter and doesn't
          change what this card displays. -->
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-      <p class="field-label mb-2">Schedule</p>
+      <p class="field-label mb-2">{{ 'SYSTEM_JOBS_PAGE.SCHEDULE_LABEL' | translate }}</p>
 
-      <div *ngIf="loadingSchedule" class="text-xs text-slate-400">Loading…</div>
+      <div *ngIf="loadingSchedule" class="text-xs text-slate-400">{{ 'SYSTEM_JOBS_PAGE.LOADING' | translate }}</div>
 
       <div *ngIf="!loadingSchedule" class="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!schedule">
-            Not scheduled — your accounts fall back to manual crediting via each account's own detail page.
+            {{ 'SYSTEM_JOBS_PAGE.INTEREST_NOT_SCHEDULED' | translate }}
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="schedule && !schedule.isPaused">
-            Runs {{ frequencyLabel(schedule.frequency).toLowerCase() }}, {{ schedule.hour | number:'2.0-0' }}:{{ schedule.minute | number:'2.0-0' }} (server time)
+            {{ 'SYSTEM_JOBS_PAGE.RUNS_AT' | translate: { freq: frequencyLabel(schedule.frequency).toLowerCase(), time: (schedule.hour | number:'2.0-0') + ':' + (schedule.minute | number:'2.0-0') } }}
           </p>
           <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="schedule && schedule.isPaused">
-            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(schedule.frequency).toLowerCase() }}, {{ schedule.hour | number:'2.0-0' }}:{{ schedule.minute | number:'2.0-0' }}, not currently firing
+            <i class="pi pi-pause-circle text-[11px]"></i> {{ 'SYSTEM_JOBS_PAGE.PAUSED_AT' | translate: { freq: frequencyLabel(schedule.frequency).toLowerCase(), time: (schedule.hour | number:'2.0-0') + ':' + (schedule.minute | number:'2.0-0') } }}
           </p>
         </div>
 
         <div class="flex items-center gap-2">
           <app-button (onClick)="showScheduleModal = true" icon="pi-calendar-plus"
-                      [label]="schedule ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
+                      [label]="schedule ? ('SYSTEM_JOBS_PAGE.EDIT_SCHEDULE' | translate) : ('SYSTEM_JOBS_PAGE.SCHEDULE_JOB' | translate)" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="schedule">
             <app-button (onClick)="togglePause()" [loading]="pausingSchedule" [icon]="schedule.isPaused ? 'pi-play' : 'pi-pause'"
-                        [label]="schedule.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+                        [label]="schedule.isPaused ? ('SYSTEM_JOBS_PAGE.RESUME' | translate) : ('SYSTEM_JOBS_PAGE.PAUSE' | translate)" variant="secondary" size="sm"></app-button>
             <app-button (onClick)="cancelSchedule()" [loading]="cancellingSchedule" icon="pi-times"
-                        label="Cancel" variant="danger-light" size="sm"></app-button>
+                        [label]="'COMMON.CANCEL' | translate" variant="danger-light" size="sm"></app-button>
           </ng-container>
         </div>
       </div>
@@ -83,49 +82,48 @@
        reasoning as Interest Crediting above. ═══════════════════ -->
   <div *ngIf="!featureExcluded && !isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
-      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-500 shadow-lg shadow-blue-500/30">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-primary-600 shadow-lg shadow-blue-500/30">
         <i class="pi pi-refresh text-white text-lg"></i>
       </div>
       <div class="flex-1 min-w-0">
-        <p class="text-sm font-semibold text-slate-800 dark:text-white">Automatic Deposit Renewal</p>
+        <p class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'SYSTEM_JOBS_PAGE.RENEWAL_TITLE' | translate }}</p>
         <p class="text-xs text-slate-400 mt-0.5">
-          Renews matured Fixed/Recurring Deposits whose account product has auto-renewal enabled — across every branch in your bank. Products without auto-renewal, and any
-          matured deposit this job skips, are always still renewable manually from account-detail.
+          {{ 'SYSTEM_JOBS_PAGE.RENEWAL_DESC' | translate }}
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <app-button routerLink="/system-jobs/deposit-renewal" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button routerLink="/system-jobs/deposit-renewal" icon="pi-history" [label]="'SYSTEM_JOBS_PAGE.VIEW_RECENT_RUNS' | translate" variant="secondary"></app-button>
         <app-button (onClick)="runDepositRenewalNow()" [loading]="runningRenewalJob" icon="pi-play"
-                    [label]="runningRenewalJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
+                    [label]="runningRenewalJob ? ('SYSTEM_JOBS_PAGE.RUNNING' | translate) : ('SYSTEM_JOBS_PAGE.RUN_NOW' | translate)" variant="secondary"></app-button>
       </div>
     </div>
 
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-      <p class="field-label mb-2">Schedule</p>
+      <p class="field-label mb-2">{{ 'SYSTEM_JOBS_PAGE.SCHEDULE_LABEL' | translate }}</p>
 
-      <div *ngIf="loadingScheduleRenewal" class="text-xs text-slate-400">Loading…</div>
+      <div *ngIf="loadingScheduleRenewal" class="text-xs text-slate-400">{{ 'SYSTEM_JOBS_PAGE.LOADING' | translate }}</div>
 
       <div *ngIf="!loadingScheduleRenewal" class="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!scheduleRenewal">
-            Not scheduled — your matured deposits fall back to manual renewal via account-detail.
+            {{ 'SYSTEM_JOBS_PAGE.RENEWAL_NOT_SCHEDULED' | translate }}
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="scheduleRenewal && !scheduleRenewal.isPaused">
-            Runs {{ frequencyLabel(scheduleRenewal.frequency).toLowerCase() }}, {{ scheduleRenewal.hour | number:'2.0-0' }}:{{ scheduleRenewal.minute | number:'2.0-0' }} (server time)
+            {{ 'SYSTEM_JOBS_PAGE.RUNS_AT' | translate: { freq: frequencyLabel(scheduleRenewal.frequency).toLowerCase(), time: (scheduleRenewal.hour | number:'2.0-0') + ':' + (scheduleRenewal.minute | number:'2.0-0') } }}
           </p>
           <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="scheduleRenewal && scheduleRenewal.isPaused">
-            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(scheduleRenewal.frequency).toLowerCase() }}, {{ scheduleRenewal.hour | number:'2.0-0' }}:{{ scheduleRenewal.minute | number:'2.0-0' }}, not currently firing
+            <i class="pi pi-pause-circle text-[11px]"></i> {{ 'SYSTEM_JOBS_PAGE.PAUSED_AT' | translate: { freq: frequencyLabel(scheduleRenewal.frequency).toLowerCase(), time: (scheduleRenewal.hour | number:'2.0-0') + ':' + (scheduleRenewal.minute | number:'2.0-0') } }}
           </p>
         </div>
 
         <div class="flex items-center gap-2">
           <app-button (onClick)="showRenewalScheduleModal = true" icon="pi-calendar-plus"
-                      [label]="scheduleRenewal ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
+                      [label]="scheduleRenewal ? ('SYSTEM_JOBS_PAGE.EDIT_SCHEDULE' | translate) : ('SYSTEM_JOBS_PAGE.SCHEDULE_JOB' | translate)" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="scheduleRenewal">
             <app-button (onClick)="toggleRenewalPause()" [loading]="pausingScheduleRenewal" [icon]="scheduleRenewal.isPaused ? 'pi-play' : 'pi-pause'"
-                        [label]="scheduleRenewal.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+                        [label]="scheduleRenewal.isPaused ? ('SYSTEM_JOBS_PAGE.RESUME' | translate) : ('SYSTEM_JOBS_PAGE.PAUSE' | translate)" variant="secondary" size="sm"></app-button>
             <app-button (onClick)="cancelRenewalSchedule()" [loading]="cancellingScheduleRenewal" icon="pi-times"
-                        label="Cancel" variant="danger-light" size="sm"></app-button>
+                        [label]="'COMMON.CANCEL' | translate" variant="danger-light" size="sm"></app-button>
           </ng-container>
         </div>
       </div>
@@ -137,49 +135,48 @@
        platform-wide sweep — see BillingReminderService's class comment). ═══════════════════ -->
   <div *ngIf="isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
-      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-amber-500 shadow-lg shadow-amber-500/30">
         <i class="pi pi-wallet text-white text-lg"></i>
       </div>
       <div class="flex-1 min-w-0">
-        <p class="text-sm font-semibold text-slate-800 dark:text-white">Billing Reminders</p>
+        <p class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'SYSTEM_JOBS_PAGE.BILLING_TITLE' | translate }}</p>
         <p class="text-xs text-slate-400 mt-0.5">
-          Nudges each bank's own Bank Admins/Branch Managers as their subscription payment due date approaches (configurable lead time in Platform Settings), on the day it's due, and
-          then daily once overdue — always platform-wide, across every deployed bank in one sweep.
+          {{ 'SYSTEM_JOBS_PAGE.BILLING_DESC' | translate }}
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <app-button routerLink="/system-jobs/billing-reminders" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button routerLink="/system-jobs/billing-reminders" icon="pi-history" [label]="'SYSTEM_JOBS_PAGE.VIEW_RECENT_RUNS' | translate" variant="secondary"></app-button>
         <app-button (onClick)="runBillingRemindersNow()" [loading]="runningBillingReminderJob" icon="pi-play"
-                    [label]="runningBillingReminderJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
+                    [label]="runningBillingReminderJob ? ('SYSTEM_JOBS_PAGE.RUNNING' | translate) : ('SYSTEM_JOBS_PAGE.RUN_NOW' | translate)" variant="secondary"></app-button>
       </div>
     </div>
 
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-      <p class="field-label mb-2">Schedule</p>
+      <p class="field-label mb-2">{{ 'SYSTEM_JOBS_PAGE.SCHEDULE_LABEL' | translate }}</p>
 
-      <div *ngIf="loadingSchedule2" class="text-xs text-slate-400">Loading…</div>
+      <div *ngIf="loadingSchedule2" class="text-xs text-slate-400">{{ 'SYSTEM_JOBS_PAGE.LOADING' | translate }}</div>
 
       <div *ngIf="!loadingSchedule2" class="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!schedule2">
-            Not scheduled — banks will not be notified of upcoming payments until rescheduled.
+            {{ 'SYSTEM_JOBS_PAGE.BILLING_NOT_SCHEDULED' | translate }}
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="schedule2 && !schedule2.isPaused">
-            Runs {{ frequencyLabel(schedule2.frequency).toLowerCase() }}, {{ schedule2.hour | number:'2.0-0' }}:{{ schedule2.minute | number:'2.0-0' }} (server time)
+            {{ 'SYSTEM_JOBS_PAGE.RUNS_AT' | translate: { freq: frequencyLabel(schedule2.frequency).toLowerCase(), time: (schedule2.hour | number:'2.0-0') + ':' + (schedule2.minute | number:'2.0-0') } }}
           </p>
           <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="schedule2 && schedule2.isPaused">
-            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(schedule2.frequency).toLowerCase() }}, {{ schedule2.hour | number:'2.0-0' }}:{{ schedule2.minute | number:'2.0-0' }}, not currently firing
+            <i class="pi pi-pause-circle text-[11px]"></i> {{ 'SYSTEM_JOBS_PAGE.PAUSED_AT' | translate: { freq: frequencyLabel(schedule2.frequency).toLowerCase(), time: (schedule2.hour | number:'2.0-0') + ':' + (schedule2.minute | number:'2.0-0') } }}
           </p>
         </div>
 
         <div class="flex items-center gap-2">
           <app-button (onClick)="showBillingReminderScheduleModal = true" icon="pi-calendar-plus"
-                      [label]="schedule2 ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
+                      [label]="schedule2 ? ('SYSTEM_JOBS_PAGE.EDIT_SCHEDULE' | translate) : ('SYSTEM_JOBS_PAGE.SCHEDULE_JOB' | translate)" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="schedule2">
             <app-button (onClick)="toggleBillingReminderPause()" [loading]="pausingSchedule2" [icon]="schedule2.isPaused ? 'pi-play' : 'pi-pause'"
-                        [label]="schedule2.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+                        [label]="schedule2.isPaused ? ('SYSTEM_JOBS_PAGE.RESUME' | translate) : ('SYSTEM_JOBS_PAGE.PAUSE' | translate)" variant="secondary" size="sm"></app-button>
             <app-button (onClick)="cancelBillingReminderSchedule()" [loading]="cancellingSchedule2" icon="pi-times"
-                        label="Cancel" variant="danger-light" size="sm"></app-button>
+                        [label]="'COMMON.CANCEL' | translate" variant="danger-light" size="sm"></app-button>
           </ng-container>
         </div>
       </div>
@@ -192,49 +189,48 @@
        comment). ═══════════════════ -->
   <div *ngIf="isPlatformTier" class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 animate-fade-in-up">
     <div class="flex items-center gap-4">
-      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-red-500 to-rose-500 shadow-lg shadow-red-500/30">
+      <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-red-500 shadow-lg shadow-red-500/30">
         <i class="pi pi-bell text-white text-lg"></i>
       </div>
       <div class="flex-1 min-w-0">
-        <p class="text-sm font-semibold text-slate-800 dark:text-white">Loan Overdue Reminders</p>
+        <p class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'SYSTEM_JOBS_PAGE.LOAN_REMINDER_TITLE' | translate }}</p>
         <p class="text-xs text-slate-400 mt-0.5">
-          Emails the customer directly and notifies that loan's own branch staff for every disbursed loan past its due date — classified
-          SMA-0 through NPA Doubtful, same ladder as the account page's own risk banner — always platform-wide, across every bank in one sweep.
+          {{ 'SYSTEM_JOBS_PAGE.LOAN_REMINDER_DESC' | translate }}
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <app-button routerLink="/system-jobs/loan-reminders" icon="pi-history" label="View Recent Runs" variant="secondary"></app-button>
+        <app-button routerLink="/system-jobs/loan-reminders" icon="pi-history" [label]="'SYSTEM_JOBS_PAGE.VIEW_RECENT_RUNS' | translate" variant="secondary"></app-button>
         <app-button (onClick)="runLoanRemindersNow()" [loading]="runningLoanReminderJob" icon="pi-play"
-                    [label]="runningLoanReminderJob ? 'Running…' : 'Run Now'" variant="secondary"></app-button>
+                    [label]="runningLoanReminderJob ? ('SYSTEM_JOBS_PAGE.RUNNING' | translate) : ('SYSTEM_JOBS_PAGE.RUN_NOW' | translate)" variant="secondary"></app-button>
       </div>
     </div>
 
     <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-      <p class="field-label mb-2">Schedule</p>
+      <p class="field-label mb-2">{{ 'SYSTEM_JOBS_PAGE.SCHEDULE_LABEL' | translate }}</p>
 
-      <div *ngIf="loadingSchedule3" class="text-xs text-slate-400">Loading…</div>
+      <div *ngIf="loadingSchedule3" class="text-xs text-slate-400">{{ 'SYSTEM_JOBS_PAGE.LOADING' | translate }}</div>
 
       <div *ngIf="!loadingSchedule3" class="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="!schedule3">
-            Not scheduled — overdue customers will not be nudged until rescheduled.
+            {{ 'SYSTEM_JOBS_PAGE.LOAN_REMINDER_NOT_SCHEDULED' | translate }}
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400" *ngIf="schedule3 && !schedule3.isPaused">
-            Runs {{ frequencyLabel(schedule3.frequency).toLowerCase() }}, {{ schedule3.hour | number:'2.0-0' }}:{{ schedule3.minute | number:'2.0-0' }} (server time)
+            {{ 'SYSTEM_JOBS_PAGE.RUNS_AT' | translate: { freq: frequencyLabel(schedule3.frequency).toLowerCase(), time: (schedule3.hour | number:'2.0-0') + ':' + (schedule3.minute | number:'2.0-0') } }}
           </p>
           <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1" *ngIf="schedule3 && schedule3.isPaused">
-            <i class="pi pi-pause-circle text-[11px]"></i> Paused — configured {{ frequencyLabel(schedule3.frequency).toLowerCase() }}, {{ schedule3.hour | number:'2.0-0' }}:{{ schedule3.minute | number:'2.0-0' }}, not currently firing
+            <i class="pi pi-pause-circle text-[11px]"></i> {{ 'SYSTEM_JOBS_PAGE.PAUSED_AT' | translate: { freq: frequencyLabel(schedule3.frequency).toLowerCase(), time: (schedule3.hour | number:'2.0-0') + ':' + (schedule3.minute | number:'2.0-0') } }}
           </p>
         </div>
 
         <div class="flex items-center gap-2">
           <app-button (onClick)="showLoanReminderScheduleModal = true" icon="pi-calendar-plus"
-                      [label]="schedule3 ? 'Edit Schedule' : 'Schedule Job'" variant="primary" size="sm"></app-button>
+                      [label]="schedule3 ? ('SYSTEM_JOBS_PAGE.EDIT_SCHEDULE' | translate) : ('SYSTEM_JOBS_PAGE.SCHEDULE_JOB' | translate)" variant="primary" size="sm"></app-button>
           <ng-container *ngIf="schedule3">
             <app-button (onClick)="toggleLoanReminderPause()" [loading]="pausingSchedule3" [icon]="schedule3.isPaused ? 'pi-play' : 'pi-pause'"
-                        [label]="schedule3.isPaused ? 'Resume' : 'Pause'" variant="secondary" size="sm"></app-button>
+                        [label]="schedule3.isPaused ? ('SYSTEM_JOBS_PAGE.RESUME' | translate) : ('SYSTEM_JOBS_PAGE.PAUSE' | translate)" variant="secondary" size="sm"></app-button>
             <app-button (onClick)="cancelLoanReminderSchedule()" [loading]="cancellingSchedule3" icon="pi-times"
-                        label="Cancel" variant="danger-light" size="sm"></app-button>
+                        [label]="'COMMON.CANCEL' | translate" variant="danger-light" size="sm"></app-button>
           </ng-container>
         </div>
       </div>
@@ -245,7 +241,7 @@
 <app-schedule-job-modal
   [(visible)]="showScheduleModal"
   jobKey="interest-crediting"
-  jobTitle="Automatic Interest Crediting"
+  [jobTitle]="'SYSTEM_JOBS_PAGE.INTEREST_TITLE' | translate"
   jobIcon="pi-percentage"
   jobIconGradient="from-emerald-500 to-teal-500"
   [isPlatformTier]="isPlatformTier"
@@ -256,7 +252,7 @@
 <app-schedule-job-modal
   [(visible)]="showRenewalScheduleModal"
   jobKey="deposit-renewal"
-  jobTitle="Automatic Deposit Renewal"
+  [jobTitle]="'SYSTEM_JOBS_PAGE.RENEWAL_TITLE' | translate"
   jobIcon="pi-refresh"
   jobIconGradient="from-blue-500 to-indigo-500"
   [isPlatformTier]="isPlatformTier"
@@ -267,7 +263,7 @@
 <app-schedule-job-modal
   [(visible)]="showBillingReminderScheduleModal"
   jobKey="billing-reminder"
-  jobTitle="Billing Reminders"
+  [jobTitle]="'SYSTEM_JOBS_PAGE.BILLING_TITLE' | translate"
   jobIcon="pi-wallet"
   jobIconGradient="from-amber-500 to-orange-500"
   [isPlatformTier]="isPlatformTier"
@@ -278,7 +274,7 @@
 <app-schedule-job-modal
   [(visible)]="showLoanReminderScheduleModal"
   jobKey="loan-reminder"
-  jobTitle="Loan Overdue Reminders"
+  [jobTitle]="'SYSTEM_JOBS_PAGE.LOAN_REMINDER_TITLE' | translate"
   jobIcon="pi-bell"
   jobIconGradient="from-red-500 to-rose-500"
   [isPlatformTier]="isPlatformTier"

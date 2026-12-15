@@ -51,7 +51,8 @@ export class LocalDiskStorageDriver implements StorageDriver {
   }
 
   async resolveUrl(key: string): Promise<string> {
-    // Matches main.ts's useStaticAssets({ prefix: '/uploads' }) mapping.
+    // Stored on the record as its identifier only — nothing serves this path
+    // publicly; reads go through DocumentsController (/api/v1/documents/…).
     return `/uploads/${key}`;
   }
 

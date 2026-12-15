@@ -11,6 +11,7 @@ import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { codedMessage } from '../../common/utils/coded-message.util';
+import { sanitizeLocalizedNames, ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS } from '../../common/utils/localized-names.util';
 import {
   CodedNotFoundException,
   CodedForbiddenException,
@@ -186,6 +187,7 @@ export class BankProductService {
       // 3. Create & Save
       const product = this.productRepo.create({
         ...dto,
+        localizedNames: sanitizeLocalizedNames(dto.localizedNames, ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS),
         minTenureMonths: dto.minTenureMonths ?? 6,
         bankId,
         createdBy: user.id,
@@ -253,6 +255,9 @@ export class BankProductService {
       for (const field of trackedFields) beforeSnapshot[field] = (product as any)[field];
 
       Object.assign(product, dto);
+      if (dto.localizedNames !== undefined) {
+        product.localizedNames = sanitizeLocalizedNames(dto.localizedNames, ACCOUNT_PRODUCT_LOCALIZABLE_NAME_FIELDS);
+      }
       product.updatedBy = user.id;
       this.assertRangesCoherent(product);
 

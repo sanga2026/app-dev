@@ -5,34 +5,59 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
+        // Body, forms and every table cell. Inter is the better face below
+        // ~14px and carries real tabular numerals, which a ledger needs.
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont',
                'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+        // Page titles, section headings and headline figures only. Used
+        // sparingly and at weight, which is where its character shows.
+        display: ['Instrument Sans', 'Inter', 'system-ui', 'Segoe UI',
+                  'Helvetica Neue', 'Arial', 'sans-serif'],
       },
       colors: {
         // Brand blue — consistent across all components
         primary: {
-          50:  '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
-          950: '#172554',
+          50:  '#f2f5ff',
+          100: '#eaefff',   // the reference's tinted panel fill
+          200: '#dbe4ff',
+          300: '#b4c5ff',
+          400: '#7d99ff',
+          500: '#4a6dff',
+          600: '#2952ff',   // the accent itself
+          700: '#1e42d6',   // its hover state
+          800: '#1b36a8',
+          900: '#1c3184',
+          950: '#101c3d',   // the navy ink
+        },
+        // Blue-tinted neutrals. Everything that used to be slate-* for
+        // text or chrome reads warmer against the accent through these.
+        ink: {
+          50:  '#f8fafd',
+          100: '#f4f6fb',
+          200: '#e8ecf6',
+          300: '#d5dcec',
+          400: '#8b96b3',   // muted label text
+          500: '#6b7794',
+          600: '#3f4a66',   // secondary body text
+          700: '#22315e',
+          800: '#182444',
+          900: '#101c3d',   // primary heading text
+          950: '#0a1229',
         },
       },
       borderRadius: {
-        '2xl': '1rem',
+        '2xl': '1rem',      // 16px — the card radius
         '3xl': '1.25rem',
       },
       boxShadow: {
-        'card':     '0 1px 3px 0 rgb(0 0 0 / .04), 0 1px 2px -1px rgb(0 0 0 / .04)',
-        'card-md':  '0 4px 16px -4px rgb(0 0 0 / .08), 0 2px 6px -2px rgb(0 0 0 / .05)',
-        'brand':    '0 4px 20px -4px rgb(37 99 235 / .35)',
-        'brand-sm': '0 2px 8px -2px rgb(37 99 235 / .25)',
+        // Tinted with the navy rather than black. A black shadow over a
+        // blue-tinted ground reads as grime; a navy one reads as depth.
+        'card':     '0 1px 2px 0 rgb(16 28 61 / .04), 0 4px 12px -6px rgb(16 28 61 / .08)',
+        'card-md':  '0 4px 16px -4px rgb(16 28 61 / .10), 0 2px 6px -2px rgb(16 28 61 / .06)',
+        'lift':     '0 12px 32px -12px rgb(16 28 61 / .18), 0 4px 10px -4px rgb(16 28 61 / .08)',
+        'nav':      '0 4px 24px -8px rgb(16 28 61 / .16), 0 1px 2px 0 rgb(16 28 61 / .04)',
+        'brand':    '0 6px 20px -6px rgb(41 82 255 / .45)',
+        'brand-sm': '0 2px 8px -2px rgb(41 82 255 / .30)',
       },
       animation: {
         'fade-in-up':   'fadeInUp .35s cubic-bezier(.16,1,.3,1) both',

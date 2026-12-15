@@ -43,14 +43,18 @@ export const DROPDOWN_OPTIONS = {
     { label: 'DROPDOWN_VALUES.HIERARCHY_LEVELS.L4', value: 'L4' },
   ],
 
+  // Labels are i18n keys like every other list here — a Kannada branch should
+  // not be reading "Mr." in the middle of a Kannada form. The VALUES stay the
+  // plain English abbreviations because they are stored on the customer record
+  // and already exist in the data; only what is displayed is translated.
   TITLES: [
-    { label: 'Mr.',   value: 'Mr.'   },
-    { label: 'Mrs.',  value: 'Mrs.'  },
-    { label: 'Ms.',   value: 'Ms.'   },
-    { label: 'Shri',  value: 'Shri'  },
-    { label: 'Smt.',  value: 'Smt.'  },
-    { label: 'Kum.',  value: 'Kum.'  },
-    { label: 'Dr.',   value: 'Dr.'   },
+    { label: 'DROPDOWN_VALUES.TITLES.MR',   value: 'Mr.'   },
+    { label: 'DROPDOWN_VALUES.TITLES.MRS',  value: 'Mrs.'  },
+    { label: 'DROPDOWN_VALUES.TITLES.MS',   value: 'Ms.'   },
+    { label: 'DROPDOWN_VALUES.TITLES.SHRI', value: 'Shri'  },
+    { label: 'DROPDOWN_VALUES.TITLES.SMT',  value: 'Smt.'  },
+    { label: 'DROPDOWN_VALUES.TITLES.KUM',  value: 'Kum.'  },
+    { label: 'DROPDOWN_VALUES.TITLES.DR',   value: 'Dr.'   },
   ],
 
   // GENDERS, MARITAL_STATUSES, CUSTOMER_CATEGORIES — platform-managed now,

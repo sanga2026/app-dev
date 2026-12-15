@@ -24,13 +24,16 @@ import { MasterDataService } from '../../shared/services/master-data.service';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../shared/components/ui/modal-shell/modal-shell.component';
 
-type TaskType = 'LOAN' | 'CUSTOMER';
+type TaskType = 'LOAN' | 'CUSTOMER' | 'VOUCHER' | 'HEAD_REQUEST';
 type UnifiedTab = 'PENDING' | 'DONE' | 'REJECTED';
 
 // Each task type has its own status vocabulary — map the one unified tab the
 // user sees onto whatever that source actually calls it.
 const LOAN_STATUS: Record<UnifiedTab, string> = { PENDING: 'PENDING', DONE: 'APPROVED', REJECTED: 'REJECTED' };
 const KYC_STATUS: Record<UnifiedTab, string> = { PENDING: 'PENDING', DONE: 'VERIFIED', REJECTED: 'REJECTED' };
+// A voucher is APPROVED rather than VERIFIED, and its "done" is the same word
+// the ledger's own queue uses.
+const VOUCHER_STATUS: Record<UnifiedTab, string> = { PENDING: 'PENDING', DONE: 'APPROVED', REJECTED: 'REJECTED' };
 
 interface FeedState { offset: number; hasMore: boolean; }
 
@@ -66,6 +69,11 @@ export class MyTasksComponent implements OnInit, OnDestroy {
 
   public canSeeLoans = false;
   public canSeeKyc = false;
+  public canSeeVouchers = false;
+  /** A branch asking the bank for a ledger head — decided by the same
+   *  permission that gates creating one directly. */
+  public canSeeHeadRequests = false;
+  public headRequestTotal = 0;
   public viewerIsBranchScoped = false;
 
   public activeTab: UnifiedTab = 'PENDING';
@@ -75,16 +83,19 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   public readonly pageSize = this.globalSettings.getDefaultPageSize();
   private loanFeed: FeedState = { offset: 0, hasMore: true };
   private kycFeed: FeedState = { offset: 0, hasMore: true };
+  private voucherFeed: FeedState = { offset: 0, hasMore: true };
+  private headRequestFeed: FeedState = { offset: 0, hasMore: true };
   public merged: any[] = [];
   public isLoading = false;
-  public get hasMore(): boolean { return this.loanFeed.hasMore || this.kycFeed.hasMore; }
+  public get hasMore(): boolean { return this.loanFeed.hasMore || this.kycFeed.hasMore || this.voucherFeed.hasMore || this.headRequestFeed.hasMore; }
 
   // Two independently-paginated sources merged into one feed — the combined
   // total is just the sum of each source's own server-reported total (not
   // fetched again here, just remembered from each page's meta.total).
   private loanTotal = 0;
   private kycTotal = 0;
-  public get combinedTotal(): number { return this.loanTotal + this.kycTotal; }
+  private voucherTotal = 0;
+  public get combinedTotal(): number { return this.loanTotal + this.kycTotal + this.voucherTotal; }
 
   public isActing = false;
   public selected: any = null;
@@ -113,6 +124,10 @@ export class MyTasksComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.canSeeLoans = this.authService.hasPermission('loans', 'read');
+    // Approving a voucher is a role permission rather than a profile flag —
+    // see VoucherApproverEntity for why there is no isVoucherApprover.
+    this.canSeeVouchers = this.authService.hasPermission('general-ledger', 'approveVoucher');
+    this.canSeeHeadRequests = this.authService.hasPermission('general-ledger', 'manageChart');
     this.canSeeKyc = this.authService.hasPermission('customers', 'read');
     this.viewerIsBranchScoped = !!this.authService.getUserProfile()?.branchId;
     const viewerProfile = this.authService.getUserProfile();
@@ -171,6 +186,18 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   // ── Subject-list rendering helpers ──────────────────────────────────────
 
   public subjectFor(item: any): string {
+    // A head request's subject is the NAME asked for: the request number
+    // means nothing to whoever is deciding, and the name is the question.
+    if (item.taskType === 'HEAD_REQUEST') {
+      const name = item.names?.['en'] ?? '';
+      return name ? `${item.requestNumber} · ${name}` : item.requestNumber;
+    }
+    // A voucher's subject is its own number and what it is for — there is no
+    // customer behind it, which is the whole point of a hand-entered voucher.
+    if (item.taskType === 'VOUCHER') {
+      const narration = (item.narration || '').trim();
+      return narration ? `${item.requestNumber} · ${narration}` : item.requestNumber;
+    }
     if (item.taskType === 'LOAN') {
       const name = item.customer ? `${item.customer.firstName} ${item.customer.lastName}` : this.translate.instant('MY_TASKS.UNKNOWN_CUSTOMER');
       return `${name} · ${this.loanTypeLabel(item)}`;
@@ -187,6 +214,11 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   public snippetFor(item: any): string {
+    if (item.taskType === 'VOUCHER') {
+      const amount = Number(item.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const maker = item.maker ? `${item.maker.firstName} ${item.maker.lastName}` : '';
+      return `₹${amount}${maker ? ' · ' + this.translate.instant('LEDGER.VR.RAISED_BY') + ' ' + maker : ''}`;
+    }
     if (item.taskType === 'LOAN') {
       return `₹${Number(item.loanAmount).toLocaleString('en-IN')} requested${item.notes ? ' — ' + item.notes : ''}`;
     }
@@ -194,6 +226,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   public statusOf(item: any): string {
+    if (item.taskType === 'VOUCHER' || item.taskType === 'HEAD_REQUEST') return item.status;
     return item.taskType === 'LOAN' ? item.status : item.kycStatus;
   }
 
@@ -208,16 +241,28 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   /** "Loan" / "KYC" — the subject-list type badge, translated instead of
    * hardcoded English. */
   public taskTypeLabel(item: any): string {
+    if (item.taskType === 'HEAD_REQUEST') return this.translate.instant('MY_TASKS.TASK_TYPE_HEAD_REQUEST');
+    if (item.taskType === 'VOUCHER') return this.translate.instant('MY_TASKS.TASK_TYPE_VOUCHER');
     return this.translate.instant(item.taskType === 'LOAN' ? 'MY_TASKS.TASK_TYPE_LOAN' : 'MY_TASKS.TASK_TYPE_KYC');
   }
 
   public avatarInitials(item: any): string {
+    // A voucher has no customer — the face on it is whoever raised it.
+    if (item.taskType === 'HEAD_REQUEST') {
+      return `${item.requester?.firstName?.charAt(0) ?? ''}${item.requester?.lastName?.charAt(0) ?? ''}`;
+    }
+    if (item.taskType === 'VOUCHER') {
+      return `${item.maker?.firstName?.charAt(0) ?? ''}${item.maker?.lastName?.charAt(0) ?? ''}`;
+    }
     const first = item.taskType === 'LOAN' ? item.customer?.firstName : item.firstName;
     const last = item.taskType === 'LOAN' ? item.customer?.lastName : item.lastName;
     return `${first?.charAt(0) ?? ''}${last?.charAt(0) ?? ''}`;
   }
 
   private customerNameOf(item: any): string {
+    if (item.taskType === 'VOUCHER') {
+      return item.maker ? `${item.maker.firstName} ${item.maker.lastName}` : '';
+    }
     if (item.taskType === 'LOAN') {
       return item.customer ? `${item.customer.firstName} ${item.customer.lastName}` : this.translate.instant('MY_TASKS.UNKNOWN_CUSTOMER');
     }
@@ -230,6 +275,13 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   // being hardcoded English, so it renders correctly in every locale.
   public messageBody(item: any): string {
     const customer = this.customerNameOf(item);
+    if (item.taskType === 'VOUCHER') {
+      const amount = Number(item.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const key = item.status === 'PENDING' ? 'MY_TASKS.MESSAGE.VOUCHER_PENDING'
+        : item.status === 'REJECTED' ? 'MY_TASKS.MESSAGE.VOUCHER_REJECTED'
+        : 'MY_TASKS.MESSAGE.VOUCHER_DONE';
+      return this.translate.instant(key, { maker: customer, amount, number: item.requestNumber });
+    }
     if (item.taskType === 'LOAN') {
       const amount = Number(item.loanAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       if (item.status === 'PENDING') return this.translate.instant('MY_TASKS.MESSAGE.LOAN_PENDING', { customer, amount });
@@ -298,6 +350,8 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     if (!isLoadMore) {
       this.loanFeed = { offset: 0, hasMore: this.canSeeLoans };
       this.kycFeed = { offset: 0, hasMore: this.canSeeKyc };
+      this.voucherFeed = { offset: 0, hasMore: this.canSeeVouchers };
+      this.headRequestFeed = { offset: 0, hasMore: this.canSeeHeadRequests };
       this.merged = [];
     }
 
@@ -324,9 +378,32 @@ export class MyTasksComponent implements OnInit, OnDestroy {
         }).pipe(catchError(() => of({ data: [], meta: { hasMore: false } })))
       : of(null);
 
-    forkJoin([fetchLoans, fetchKyc])
+    const bankId = this.authService.getUserProfile()?.bankId;
+    const fetchVouchers = this.canSeeVouchers && this.voucherFeed.hasMore && bankId
+      ? this.http.get<any>(`/banks/${bankId}/ledger/my-voucher-tasks`, {
+          params: new HttpParams()
+            .set('status', VOUCHER_STATUS[this.activeTab])
+            .set('limit', this.pageSize.toString())
+            .set('offset', this.voucherFeed.offset.toString())
+            .set('search', this.searchQuery || ''),
+        }).pipe(catchError(() => of({ data: [], meta: { hasMore: false } })))
+      : of(null);
+
+    // Only while the PENDING tab is open: unlike a voucher, a decided head
+    // request has no lasting interest — the head either exists or it does
+    // not, and the chart is where you would look at it.
+    const fetchHeadRequests = this.canSeeHeadRequests && this.headRequestFeed.hasMore
+      && bankId && this.activeTab === 'PENDING'
+      ? this.http.get<any>(`/banks/${bankId}/ledger/my-head-request-tasks`, {
+          params: new HttpParams()
+            .set('limit', this.pageSize.toString())
+            .set('offset', this.headRequestFeed.offset.toString()),
+        }).pipe(catchError(() => of({ data: [], meta: { hasMore: false } })))
+      : of(null);
+
+    forkJoin([fetchLoans, fetchKyc, fetchVouchers, fetchHeadRequests])
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
-      .subscribe(([loanRes, kycRes]: [any, any]) => {
+      .subscribe(([loanRes, kycRes, voucherRes, headReqRes]: [any, any, any, any]) => {
         const newItems: any[] = [];
 
         if (loanRes) {
@@ -342,6 +419,22 @@ export class MyTasksComponent implements OnInit, OnDestroy {
           this.kycFeed.offset += kyc.length;
           this.kycFeed.hasMore = kycRes.meta ? kycRes.meta.hasMore : kyc.length === this.pageSize;
           this.kycTotal = kycRes.meta ? kycRes.meta.total : this.kycFeed.offset;
+        }
+
+        if (voucherRes) {
+          const vouchers = (voucherRes.data ?? []).map((v: any) => ({ ...v, taskType: 'VOUCHER' as TaskType }));
+          newItems.push(...vouchers);
+          this.voucherFeed.offset += vouchers.length;
+          this.voucherFeed.hasMore = voucherRes.meta ? voucherRes.meta.hasMore : vouchers.length === this.pageSize;
+          this.voucherTotal = voucherRes.meta ? voucherRes.meta.total : this.voucherFeed.offset;
+        }
+
+        if (headReqRes) {
+          const reqs = (headReqRes.data ?? []).map((h: any) => ({ ...h, taskType: 'HEAD_REQUEST' as TaskType }));
+          newItems.push(...reqs);
+          this.headRequestFeed.offset += reqs.length;
+          this.headRequestFeed.hasMore = headReqRes.meta ? headReqRes.meta.hasMore : reqs.length === this.pageSize;
+          this.headRequestTotal = this.headRequestFeed.offset;
         }
 
         newItems.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -370,10 +463,22 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   public approve(item: any) {
     if (this.isActing) return;
     this.isActing = true;
-    const url = item.taskType === 'LOAN'
-      ? `/maker-checker/approve/${item.id}`
-      : `/banks/${item.bankId}/branches/${item.branchId}/customers/${item.id}/verify-kyc`;
-    this.http.patch(url, {})
+    // Vouchers live on the ledger's own endpoints and are POSTed, not
+    // PATCHed — the decision creates a journal entry rather than editing a
+    // record in place.
+    // A head request is POSTed for the same reason: the decision CREATES a
+    // ledger head rather than editing a record in place. No code is sent —
+    // the bank's next free number is the right answer, and the server
+    // refuses anything inside the platform's reserved band.
+    const url = item.taskType === 'VOUCHER'
+      ? `/banks/${item.bankId}/ledger/voucher-requests/${item.id}/approve`
+      : item.taskType === 'HEAD_REQUEST'
+        ? `/banks/${item.bankId}/ledger/head-requests/${item.id}/approve`
+        : item.taskType === 'LOAN'
+          ? `/maker-checker/approve/${item.id}`
+          : `/banks/${item.bankId}/branches/${item.branchId}/customers/${item.id}/verify-kyc`;
+    const posts = item.taskType === 'VOUCHER' || item.taskType === 'HEAD_REQUEST';
+    (posts ? this.http.post(url, {}) : this.http.patch(url, {}))
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isActing = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res: any) => {
@@ -388,7 +493,10 @@ export class MyTasksComponent implements OnInit, OnDestroy {
           }
           this.messageService.add({
             severity: 'success',
-            summary: this.translate.instant(item.taskType === 'LOAN' ? 'MY_TASKS.TOASTS.APPROVED' : 'MY_TASKS.TOASTS.KYC_VERIFIED'),
+            summary: this.translate.instant(
+              item.taskType === 'VOUCHER' ? 'MY_TASKS.TOASTS.VOUCHER_APPROVED'
+                : item.taskType === 'LOAN' ? 'MY_TASKS.TOASTS.APPROVED'
+                : 'MY_TASKS.TOASTS.KYC_VERIFIED'),
             detail,
           });
           this.selected = null;
@@ -440,6 +548,13 @@ export class MyTasksComponent implements OnInit, OnDestroy {
 
   public rejectTargetName(): string {
     if (!this.rejectTarget) return '';
+    // A voucher has no person behind it — it is identified by its own
+    // number, which is what the maker will see in the notification too.
+    if (this.rejectTarget.taskType === 'VOUCHER') {
+      const amount = Number(this.rejectTarget.totalAmount)
+        .toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `${this.rejectTarget.requestNumber} (₹${amount})`;
+    }
     if (this.rejectTarget.taskType === 'LOAN') {
       return this.rejectTarget.customer
         ? `${this.rejectTarget.customer.firstName} ${this.rejectTarget.customer.lastName}`
@@ -456,10 +571,16 @@ export class MyTasksComponent implements OnInit, OnDestroy {
       return;
     }
     this.isActing = true;
-    const url = this.rejectTarget.taskType === 'LOAN'
-      ? `/maker-checker/reject/${this.rejectTarget.id}`
-      : `/banks/${this.rejectTarget.bankId}/branches/${this.rejectTarget.branchId}/customers/${this.rejectTarget.id}/reject-kyc`;
-    this.http.patch(url, { reason })
+    const t = this.rejectTarget;
+    const url = t.taskType === 'VOUCHER'
+      ? `/banks/${t.bankId}/ledger/voucher-requests/${t.id}/reject`
+      : t.taskType === 'HEAD_REQUEST'
+        ? `/banks/${t.bankId}/ledger/head-requests/${t.id}/reject`
+        : t.taskType === 'LOAN'
+          ? `/maker-checker/reject/${t.id}`
+          : `/banks/${t.bankId}/branches/${t.branchId}/customers/${t.id}/reject-kyc`;
+    const rejectPosts = t.taskType === 'VOUCHER' || t.taskType === 'HEAD_REQUEST';
+    (rejectPosts ? this.http.post(url, { reason }) : this.http.patch(url, { reason }))
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isActing = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res: any) => {

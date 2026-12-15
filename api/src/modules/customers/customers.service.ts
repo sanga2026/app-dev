@@ -20,6 +20,9 @@ import {
 } from '../../common/utils/coded-exception.util';
 import { BankDeployment } from '../../common/utils/bank-deployment.util';
 import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { ReferenceValueService } from '../reference-data/reference-value.service';
+import { ReferenceListKey } from '../reference-data/entities/reference-list-entry.entity';
+import { sanitizeLocalizedNames } from '../../common/utils/localized-names.util';
 import { CustomFieldEntityType } from '../custom-fields/entities/custom-field-definition.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RecordLockService } from '../record-locks/record-lock.service';
@@ -44,6 +47,7 @@ export class CustomersService {
     private readonly branchService: BranchesService,
     private readonly dataSource: DataSource,
     private readonly customFieldsService: CustomFieldsService,
+    private readonly referenceValues: ReferenceValueService,
     private readonly notificationsService: NotificationsService,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
@@ -97,6 +101,18 @@ export class CustomersService {
         user,
       )) as any;
       const bank = bankResult.data;
+
+      // 🛡️ 2b. SUGGESTED-VALUES GUARD
+      // The form offers exactly the values the platform curates; nothing used
+      // to stop a direct call storing something else, which would leave a
+      // member no report groups and no screen can label. The list is the
+      // whitelist — see ReferenceValueService.
+      await this.referenceValues.assertAllValid([
+        { listKey: ReferenceListKey.CUSTOMER_CATEGORY, value: dto.customerCategory, field: 'customerCategory' },
+        { listKey: ReferenceListKey.GENDER, value: dto.gender, field: 'gender' },
+        { listKey: ReferenceListKey.MARITAL_STATUS, value: dto.maritalStatus, field: 'maritalStatus' },
+        { listKey: ReferenceListKey.OCCUPATION, value: dto.occupation, field: 'occupation' },
+      ]);
 
       // 🛡️ 3. BRANCH VALIDATION
       if (!dto.branchId)
@@ -263,6 +279,10 @@ export class CustomersService {
           dto.fatcaCrsStatus && dto.fatcaCrsStatus !== 'PENDING'
             ? new Date()
             : null,
+        // The name in the society's own script, alongside the Latin one rather
+        // than instead of it — checked into a closed set of languages and
+        // fields first, since this arrives as free-form JSON from a browser.
+        localizedNames: sanitizeLocalizedNames(dto.localizedNames),
         kycStatus: autoVerify ? KycStatus.VERIFIED : KycStatus.PENDING,
         kycVerifiedAt: autoVerify ? new Date() : null,
         isActive: true,
@@ -284,6 +304,11 @@ export class CustomersService {
       // for loans — fired only after save() has actually committed; notify()
       // never throws, so this can't affect the response either way.
       let accountsAutoOpened: string[] = [];
+      // The default accounts the teller asked for that could NOT be opened,
+      // and why (e.g. the product requires a nominee). Returned so the screen
+      // can say so — they used to be dropped with only a server log line,
+      // and staff believed the accounts existed.
+      let accountsSkipped: { type: string; reason: string }[] = [];
       if (!autoVerify) {
         for (const approver of kycApprovers) {
           await this.notificationsService.notify(approver.id, {
@@ -300,6 +325,7 @@ export class CustomersService {
         // a manual "New Account" click that'll never come sooner.
         const result = await this.accountsService.autoOpenDefaultAccounts(saved, user);
         accountsAutoOpened = result.opened;
+        accountsSkipped = result.skipped;
       }
 
       const auditInfo = {
@@ -324,6 +350,7 @@ export class CustomersService {
         // Not part of the translated `message` (variable-length list of enum
         // values) — the frontend appends its own toast note when non-empty.
         accountsAutoOpened,
+        accountsSkipped,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -400,6 +427,10 @@ export class CustomersService {
           isActive: true,
           isBlacklisted: true,
           isLocked: true,
+          // Without this the column is written but never read back: an
+          // explicit select map is a whitelist, so every new column has to be
+          // added here or it silently reads as undefined.
+          localizedNames: true,
           documents: true,
           metadata: {
             occupation: true,
@@ -509,6 +540,16 @@ export class CustomersService {
         `${customer.firstName} ${customer.lastName}`.trim(),
       );
 
+      // 🛡️ 0b. SUGGESTED-VALUES GUARD — as on create, but passing what this
+      // member already holds, so a category the platform has since retired
+      // does not make an existing member uneditable.
+      await this.referenceValues.assertAllValid([
+        { listKey: ReferenceListKey.CUSTOMER_CATEGORY, value: dto.customerCategory, currentValue: customer.customerCategory, field: 'customerCategory' },
+        { listKey: ReferenceListKey.GENDER, value: dto.gender, currentValue: customer.gender, field: 'gender' },
+        { listKey: ReferenceListKey.MARITAL_STATUS, value: dto.maritalStatus, currentValue: customer.maritalStatus, field: 'maritalStatus' },
+        { listKey: ReferenceListKey.OCCUPATION, value: dto.occupation, currentValue: customer.occupation, field: 'occupation' },
+      ]);
+
       // 🛡️ 1. SECURITY STATUS GUARD
       if (customer.isBlacklisted || customer.isLocked || !customer.isActive) {
         const reason = customer.isBlacklisted
@@ -571,6 +612,14 @@ export class CustomersService {
         metadata: dto.metadata
           ? { ...customer.metadata, ...dto.metadata }
           : customer.metadata,
+        // Replaced wholesale per submission rather than merged: the form sends
+        // every localizable field it holds, so merging would strand a name the
+        // clerk has just cleared. Omitting the key entirely leaves the stored
+        // value alone, which is what a partial update from elsewhere expects.
+        localizedNames:
+          dto.localizedNames === undefined
+            ? customer.localizedNames
+            : sanitizeLocalizedNames(dto.localizedNames),
         updatedBy: user.id,
         updatedAt: new Date(),
       };
@@ -659,6 +708,11 @@ export class CustomersService {
           'customer.firstName',
           'customer.middleName',
           'customer.lastName',
+          // The list renders names in the reader's language too, so it needs
+          // the same column the detail page does — an explicit select is a
+          // whitelist, and this is the second place a new column had to be
+          // added by hand to stop it silently reading as undefined.
+          'customer.localizedNames',
           'customer.customerCategory',
           'customer.email',
           'customer.phoneNumber',
@@ -718,6 +772,25 @@ export class CustomersService {
               .orWhere(
                 `CONCAT(customer.firstName, ' ', COALESCE(customer.middleName, ''), ' ', customer.lastName) ILIKE :fn`,
                 { fn: fullNameTerm },
+              )
+              // ...and by the name in the society's own script. Without this a
+              // member enrolled in Kannada is unfindable by anyone typing
+              // Kannada, and one enrolled in English unfindable by anyone
+              // typing Kannada — the two halves of the same roll would not
+              // answer the same search box.
+              //
+              // jsonb_each_text flattens every language's every field to a
+              // value, so one clause covers all of them and stays correct when
+              // a language is added. Guarded on the column being present, so a
+              // row without it never enters the lateral join.
+              .orWhere(
+                `customer."localizedNames" IS NOT NULL AND EXISTS (
+                   SELECT 1
+                   FROM jsonb_each(customer."localizedNames") AS lang(code, fields),
+                        jsonb_each_text(lang.fields) AS f(field, value)
+                   WHERE f.value ILIKE :s
+                 )`,
+                { s: searchTerm },
               );
           }),
         );
@@ -1009,7 +1082,7 @@ export class CustomersService {
       // Best-effort — never blocks or rolls back a KYC approval that already
       // succeeded on its own terms. See AccountsService.autoOpenDefaultAccounts()'s
       // own doc comment.
-      const { opened: accountsAutoOpened } = await this.accountsService.autoOpenDefaultAccounts(saved, user);
+      const { opened: accountsAutoOpened, skipped: accountsSkipped } = await this.accountsService.autoOpenDefaultAccounts(saved, user);
 
       await this.notificationsService.notify(
         saved.createdBy,
@@ -1027,6 +1100,7 @@ export class CustomersService {
         ...codedMessage('CUSTOMERS.KYC_VERIFIED', `KYC verified for customer ${saved.customerNumber}.`, { customerNumber: saved.customerNumber }),
         data: saved,
         accountsAutoOpened,
+        accountsSkipped,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -1196,9 +1270,11 @@ export class CustomersService {
       });
 
       let accountsAutoOpened: string[] = [];
+      let accountsSkipped: { type: string; reason: string }[] = [];
       if (autoVerify) {
         const result = await this.accountsService.autoOpenDefaultAccounts(saved, user);
         accountsAutoOpened = result.opened;
+        accountsSkipped = result.skipped;
       } else {
         // The approver is told this is a SECOND look and what failed the
         // first one, so they know to re-check that specific thing rather
@@ -1248,6 +1324,7 @@ export class CustomersService {
         ),
         data: saved,
         accountsAutoOpened,
+        accountsSkipped,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;

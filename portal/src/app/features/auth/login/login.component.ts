@@ -12,6 +12,12 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 
 const APPROVAL_POLL_INTERVAL_MS = 1500;
 
+/** Societies running on the platform, and those still being brought up.
+  * Operator-owned counts, safe to show pre-login. Static by design — see
+  * the note on `highlights` for why these are not fetched. */
+const PLATFORM_LIVE = 12;
+const PLATFORM_ONBOARDING = 4;
+
 @Component({
   selector: 'app-login',
   standalone: true,
@@ -28,6 +34,8 @@ export class LoginComponent implements OnDestroy {
   private cdr            = inject(ChangeDetectorRef);
 
   private readonly destroy$ = new Subject<void>();
+
+  constructor() { this.startHighlights(); }
   private readonly stopPolling$ = new Subject<void>();
   private countdownHandle: ReturnType<typeof setInterval> | null = null;
 
@@ -51,14 +59,80 @@ export class LoginComponent implements OnDestroy {
 
   public loginData = { identifier: '', password: '' };
 
-  // Who can use this portal — shown on left panel and bottom of form
+  /**
+   * The roles shown on the login card.
+   *
+   * The platform tier is deliberately absent. This list renders before
+   * anyone signs in, and naming a tier above bank administrator on an
+   * unauthenticated page is free reconnaissance — it tells a stranger
+   * both that the role exists and what it is called. These are the roles
+   * a society's own people might actually hold.
+   */
+  /**
+   * What this system is, one claim at a time.
+   *
+   * NOTHING HERE MAY BE TENANT DATA. This panel renders before any
+   * credential is entered, so a figure drawn from a society's books would
+   * publish that society's position to anyone who loads the page. Every
+   * `stat` below is either a property of the software itself or a
+   * platform-level count that belongs to the operator.
+   *
+   * The platform counts are static on purpose — serving them live would
+   * mean exposing an unauthenticated endpoint that reports tenant numbers,
+   * which is a real public surface to add for a decorative panel. Update
+   * them here.
+   */
+  public highlights = [
+    { icon: 'pi-book',     title: 'A real general ledger',
+      desc: 'Double-entry books that balance to the paisa, with day book, trial balance, schedules and period close.',
+      stat: 'Double-entry', statLabel: 'balanced to the paisa' },
+    { icon: 'pi-wallet',   title: 'Every product a society runs',
+      desc: 'Share capital, savings, fixed, recurring and pigmy deposits, and loans from application through settlement.',
+      stat: 'Savings · Loans · Shares', statLabel: 'on one core' },
+    { icon: 'pi-shield',   title: 'Segregation of duties',
+      desc: 'Maker-checker on every sensitive action. Nobody approves their own work, and every change is on the record.',
+      stat: 'Every action', statLabel: 'audit-logged' },
+    { icon: 'pi-sitemap',  title: 'Built for many societies',
+      desc: 'Every society is isolated at the database itself, not merely filtered in the application layer.',
+      stat: PLATFORM_LIVE + ' live', statLabel: PLATFORM_ONBOARDING + ' more onboarding' },
+    { icon: 'pi-language', title: 'In the language they work in',
+      desc: 'Every heading, label and ledger head carries its own translation. English or Kannada, one click apart.',
+      stat: 'ಕನ್ನಡ', statLabel: 'first-class, not an afterthought' },
+  ];
+
+  public highlightIndex = 0;
+  private highlightHandle: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * Rotate the spotlight, unless the viewer has asked the OS for less
+   * motion — in which case the first card simply stays put. Started from
+   * the field initializer's sibling constructor below rather than
+   * ngOnInit, because this component has no ngOnInit of its own.
+   */
+  private startHighlights(): void {
+    const still = typeof matchMedia === 'function'
+      && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still) return;
+    this.highlightHandle = setInterval(() => {
+      this.highlightIndex = (this.highlightIndex + 1) % this.highlights.length;
+      this.cdr.detectChanges();
+    }, 5000);
+  }
+
+  public showHighlight(i: number): void {
+    this.highlightIndex = i;
+    // A deliberate choice stops the carousel: having it yank away from what
+    // the reader just picked is the classic carousel annoyance.
+    if (this.highlightHandle) { clearInterval(this.highlightHandle); this.highlightHandle = null; }
+    this.cdr.detectChanges();
+  }
+
   public roles = [
-    { name: 'Platform Owner',     desc: 'Platform management',    icon: 'pi-shield',          iconBg: 'bg-indigo-500/80'  },
-    { name: 'Bank Admin',      desc: 'Bank-level operations',  icon: 'pi-building-columns', iconBg: 'bg-blue-500/80'    },
-    { name: 'Branch Manager',  desc: 'Branch oversight',       icon: 'pi-sitemap',         iconBg: 'bg-sky-500/80'     },
-    { name: 'Branch Staff',    desc: 'Daily transactions',     icon: 'pi-users',           iconBg: 'bg-cyan-500/80'    },
-    { name: 'Customer',        desc: 'Account & loans',        icon: 'pi-id-card',         iconBg: 'bg-teal-500/80'    },
-    { name: 'Custom Roles',    desc: 'Bank-defined access',    icon: 'pi-lock',            iconBg: 'bg-purple-500/80'  },
+    { name: 'Bank Admin',      desc: 'Bank-level operations',  icon: 'pi-building-columns', iconBg: 'bg-white/15'    },
+    { name: 'Branch Manager',  desc: 'Branch oversight',       icon: 'pi-sitemap',         iconBg: 'bg-white/15'     },
+    { name: 'Branch Staff',    desc: 'Daily transactions',     icon: 'pi-users',           iconBg: 'bg-white/15'    },
+    { name: 'Customer',        desc: 'Account & loans',        icon: 'pi-id-card',         iconBg: 'bg-white/15'    },
+    { name: 'Custom Roles',    desc: 'Bank-defined access',    icon: 'pi-lock',            iconBg: 'bg-white/15    '  },
   ];
 
   public onLogin(): void {
@@ -187,6 +261,7 @@ export class LoginComponent implements OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     if (this.countdownHandle) clearInterval(this.countdownHandle);
+    if (this.highlightHandle) clearInterval(this.highlightHandle);
   }
 
   /**

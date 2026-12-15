@@ -1,4 +1,4 @@
-<app-modal-shell [visible]="visible" (visibleChange)="visibleChange.emit($event)" size="md" contentClass="!p-0 overflow-hidden">
+<app-modal-shell [visible]="visible" (visibleChange)="visibleChange.emit($event)" size="md-wide" contentClass="!p-0 overflow-hidden">
   <ng-container *ngIf="visible">
 
     <!-- Header -->
@@ -36,17 +36,14 @@
     <!-- Results -->
     <div class="overflow-y-auto max-h-72 modal-scrollbar px-3 pb-4">
 
-      <!-- Initial state -->
-      <div *ngIf="!query" class="py-8 text-center text-slate-400">
-        <i class="pi pi-users text-3xl mb-2 block text-slate-300"></i>
-        <p class="text-sm">{{ 'CUSTOMER_SEARCH_MODAL.START_TYPING' | translate }}</p>
-      </div>
+      <!-- Nothing is shown before a search: the placeholder in the box above
+           already says what to type, and an illustration repeating it only
+           made this dialog taller than the transaction ones it sits beside. -->
 
-      <!-- No results -->
-      <div *ngIf="query && !isSearching && results.length === 0" class="py-8 text-center text-slate-400">
-        <i class="pi pi-id-card text-3xl mb-2 block text-slate-300"></i>
-        <p class="text-sm font-semibold">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
-        <p class="text-xs mt-1">{{ 'CUSTOMER_SEARCH_MODAL.TRY_DIFFERENT' | translate }}</p>
+      <!-- "No matches" still earns its place: a search that found nothing and
+           a search not yet run look identical otherwise. Kept to one line. -->
+      <div *ngIf="query && !isSearching && results.length === 0" class="py-3 text-center text-slate-400">
+        <p class="text-xs">{{ 'GLOBAL_CUSTOMERS.EMPTY_TITLE' | translate }}</p>
       </div>
 
       <!-- Results list -->
@@ -54,7 +51,7 @@
            (click)="select(c)"
            class="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors group">
         <!-- Avatar -->
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+        <div class="w-10 h-10 rounded-xl bg-primary-600 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
           {{ c.firstName?.charAt(0) }}{{ c.lastName?.charAt(0) }}
         </div>
         <!-- Info -->

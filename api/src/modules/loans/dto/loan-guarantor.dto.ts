@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, MaxLength, IsObject } from 'class-validator';
 import { IsBankName, IsBankMobile } from '../../../common/decorators/is-bank-validated.decorator';
 
 // One guarantor's share of a loan — see LoanGuarantorEntity's own doc
@@ -39,4 +39,11 @@ export class LoanGuarantorDto {
   @IsNumber()
   @Min(0.01, { message: "Guarantor's Guaranteed Amount must be greater than zero." })
   guaranteedAmount: number;
+
+  // This guarantor's name in the society's own script, keyed by language.
+  // Shape is checked server-side by sanitizeLocalizedNames(), so a browser
+  // cannot park arbitrary keys here.
+  @IsOptional()
+  @IsObject()
+  localizedNames?: Record<string, Record<string, string>>;
 }

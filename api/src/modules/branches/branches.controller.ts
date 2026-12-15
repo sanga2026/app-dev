@@ -1,3 +1,4 @@
+import { SubscriptionBillingService } from '../banks/subscription-billing.service';
 import {
   Controller,
   Post,
@@ -31,6 +32,7 @@ import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { UserEntity } from '../users/entities/user.entity';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
+import { UpdateBranchDataEntryDto } from './dto/update-branch-data-entry.dto';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { RecordPaymentDto } from '../banks/dto/record-payment.dto';
 import { UpdateBankSubscriptionDto } from '../banks/dto/update-bank-subscription.dto';
@@ -45,6 +47,7 @@ export class BranchesController {
   constructor(
     private readonly branchService: BranchesService,
     private readonly branchSubscriptionService: BranchSubscriptionService,
+    private readonly billing: SubscriptionBillingService,
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
   ) {}
@@ -136,6 +139,25 @@ export class BranchesController {
     // why stripping fields before the service ran made the service's own
     // check unreachable).
     return await this.branchService.update(bankId, branchId, dto, user);
+  }
+
+  /**
+   * The branch's data entry language and transliteration engine.
+   *
+   * Deliberately open to the Branch Manager (who holds branches:update for
+   * their own branch): how this branch's book is written is the branch's own
+   * call. The service adds the branch-scope check and the bank's Google cap.
+   */
+  @Patch(':branchId/data-entry')
+  @RequirePermissions('branches', 'update')
+  @ApiOperation({ summary: 'Choose the script member names are kept in, and offline vs Google conversion' })
+  async updateDataEntry(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() dto: UpdateBranchDataEntryDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return await this.branchService.updateDataEntry(bankId, branchId, dto, user);
   }
 
   @Patch(':branchId/status')
@@ -340,6 +362,26 @@ export class BranchesController {
       dto,
       user.id,
     );
+  }
+
+  @Get(':branchId/subscription/bills')
+  @RequirePermissions('branches', 'read')
+  @ApiOperation({ summary: "A branch's bills, with what's paid and what's outstanding" })
+  async listBranchBills(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(12), ParseIntPipe) limit?: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset?: number,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's bills");
+    const r = await this.billing.listBills(bankId, branchId, limit, offset);
+    return {
+      success: true,
+      data: r.bills,
+      summary: r.summary,
+      meta: { total: r.total, limit, offset, hasMore: (offset ?? 0) + r.bills.length < r.total },
+    };
   }
 
   @Get(':branchId/subscription/payments')

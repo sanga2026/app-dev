@@ -19,6 +19,10 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import {
+  resolveLoanDeductions,
+  totalDeductions,
+} from './loan-deduction.util';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { MakerCheckerService } from '../maker-checker/maker-checker.service';
@@ -119,6 +123,11 @@ export class LoanOnboardingController {
       // bank-scoped or a platform-level template (bankId null), same pattern
       // as deposit products.
       let { loanType, interestRate } = loanApplicationDto;
+      // What the society actually calls this loan. The default note used to
+      // read "Initiated: PERSONAL_LOAN" — the internal ledger type, which is
+      // the same for every product a bank files under it and means nothing to
+      // the staff reading the application.
+      let productName: string | null = null;
       if (loanApplicationDto.productId) {
         const product = await this.accountProductRepo.findOne({
           where: [
@@ -193,6 +202,7 @@ export class LoanOnboardingController {
         // (e.g. "PERSONAL_LOAN_2") that wouldn't map back to an AccountType.
         loanType = product.accountType;
         interestRate = Number(product.interestRate ?? interestRate);
+        productName = product.productName ?? null;
       }
 
       // Surety/guarantor coverage — real cooperative-bank practice for any
@@ -253,6 +263,32 @@ export class LoanOnboardingController {
         }
       }
 
+      // Deductions the branch wants held back from the payout (building
+      // fund, welfare fund, ...). Validated against the bank's LIVE chart
+      // here rather than as a DTO decorator, because the rule that matters —
+      // never a member-account control head — can only be answered from the
+      // database. Re-validated again at disbursement, since the chart may
+      // move between application and payout and it is the payout that
+      // actually posts.
+      const deductions = await resolveLoanDeductions(
+        this.accountRepo.manager,
+        bankId,
+        loanApplicationDto.deductions,
+      );
+      // Only the deductions are checked here. Processing fee and share credit
+      // are the product's to compute and the disburser's to override, so the
+      // authoritative "everything held back must leave something for the
+      // borrower" check belongs at disbursement, where all three are known.
+      const deductionTotal = totalDeductions(deductions);
+      if (deductionTotal >= Number(loanApplicationDto.requestedAmount)) {
+        throw new CodedBadRequestException(
+          'LOANS.DEDUCTIONS_EXCEED_AMOUNT',
+          `The deductions come to ₹${deductionTotal.toFixed(2)}, which leaves the borrower nothing from a `
+            + `₹${Number(loanApplicationDto.requestedAmount).toFixed(2)} loan. Reduce them, or raise the amount.`,
+          { deductionTotal: deductionTotal.toFixed(2) },
+        );
+      }
+
       return await this.makerCheckerService.createRequest(
         LoanApplicationEntity,
         {
@@ -261,7 +297,15 @@ export class LoanOnboardingController {
           interestRate,
           makerId: user.id,
           bankId,
-          notes: loanApplicationDto.notes ?? `Initiated: ${loanType}`,
+          // Stored stripped back to head + amount: the resolved code and name
+          // are for this response only, and must not be frozen onto the loan
+          // (see LoanApplicationEntity.deductions).
+          deductions: deductions.map((d) => ({
+            glAccountId: d.glAccountId,
+            amount: d.amount,
+          })),
+          notes:
+            loanApplicationDto.notes ?? `Initiated: ${productName ?? loanType}`,
         },
       );
     } catch (error) {

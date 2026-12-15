@@ -1,4 +1,6 @@
 import { Component, Input, Output, EventEmitter, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { SubscriptionBillsComponent } from '../../../../../../shared/components/ui/subscription-bills/subscription-bills.component';
+import { formatCurrencyExact } from '../../../../../../shared/utils/format.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -41,12 +43,15 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
 @Component({
   selector: 'app-branch-subscription',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent],
   templateUrl: './branch-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
   @Input() bankId!: string;
+  /** Bumped after a payment so the bills list reloads. */
+  public billsKey = 0;
+  readonly money = formatCurrencyExact;
   @Input() branchId!: string;
   @Input() branch: any;
   @Input() currentLayout = 'standard';
@@ -269,6 +274,18 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
           this.paymentOffset = 0;
           this.fetchPayments();
           this.fetchSubscription();
+          // What the payment settled, in words the person recording it can check.
+          const st = res?.settlement;
+          if (st) {
+            this.messageService.add({
+              severity: st.outstanding > 0 ? 'warn' : 'info', life: 9000,
+              summary: this.translate.instant('BILLS.SETTLED_TITLE'),
+              detail: this.translate.instant(st.outstanding > 0 ? 'BILLS.SETTLED_OWING' : 'BILLS.SETTLED_CLEAR', {
+                closed: st.advanced, outstanding: this.money(st.outstanding), credit: this.money(st.credit),
+              }) + (st.reactivated ? ' ' + this.translate.instant('BILLS.REACTIVATED') : ''),
+            });
+          }
+          this.billsKey++;
           // The checklist itself (SUBSCRIPTION_DEPOSIT may have just
           // flipped) lives in the parent's header now, not here — ask it
           // to refresh rather than fetching a copy of state we no longer

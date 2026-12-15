@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { WorkingDateService } from '../../../core/services/working-date.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormArray, FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink, Params } from '@angular/router';
@@ -35,6 +36,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../shared/compo
 import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit, buildGuarantorRow } from '../../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
 import { AccountNomineesInputComponent, mapNomineeRowsForSubmit, buildNomineeRow } from '../../../shared/components/ui/account-nominees-input/account-nominees-input.component';
 import { AccrualScheduleComponent } from '../../../shared/components/ui/accrual-schedule/accrual-schedule.component';
+import { TransliterationService } from '../../../core/services/transliteration.service';
 
 // Valid, translatable status-change reason codes — stored verbatim in
 // account.statusReasonCode. "OTHER" is a UI-only sentinel: picking it swaps
@@ -62,6 +64,11 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
   templateUrl: './account-detail.component.html',
 })
 export class AccountDetailComponent implements OnInit, OnDestroy {
+  /** Supplies the script form of a nominee/guarantor name on submit. */
+  private readonly translit = inject(TransliterationService);
+
+  private workingDate = inject(WorkingDateService);
+
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   readonly authService = inject(AuthService); // public so the template can call hasPermission()
@@ -102,10 +109,21 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
    * Whole-day-boundary math (not raw ms/86400000) so a due date that's
    * "today" reads as 0 days rather than a stray -0/1 off-by-one from the
    * time-of-day components not lining up. */
+  /** "Now" for day counts: the working date (at the current time of day)
+   * when the user is working on a past date, else the real clock — so the
+   * page's day counts agree with the figures the API computed for that day. */
+  refNow(): number {
+    const wd = this.workingDate.workingDate();
+    if (!wd) return Date.now();
+    const [y, m, d] = wd.split('-').map(Number);
+    const n = new Date();
+    return new Date(y, m - 1, d, n.getHours(), n.getMinutes(), n.getSeconds()).getTime();
+  }
+
   dueDateStatus(dueDate: string | Date | null | undefined): { overdue: boolean; days: number } | null {
     if (!dueDate) return null;
     const due = new Date(dueDate); due.setHours(0, 0, 0, 0);
-    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const today = new Date(this.refNow()); today.setHours(0, 0, 0, 0);
     const days = Math.round((due.getTime() - today.getTime()) / 86400000);
     return { overdue: days < 0, days: Math.abs(days) };
   }
@@ -163,7 +181,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
    * backend: any partial day already elapsed counts. */
   interestAccrualDays(disbursedAt: string | Date | null | undefined): number | null {
     if (!disbursedAt) return null;
-    const elapsedMs = Date.now() - new Date(disbursedAt).getTime();
+    const elapsedMs = this.refNow() - new Date(disbursedAt).getTime();
     if (elapsedMs <= 0) return null;
     return Math.ceil(elapsedMs / 86400000);
   }
@@ -780,9 +798,28 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       .map((v) => ({ value: v, label: this.accrualTimingModeLabel(v) ?? v }));
   }
 
-  /** Prefills every field from the loan's CURRENT terms — submitting with
-   * nothing touched changes nothing (the backend rejects an edit where
-   * every field matches what's already there, see NO_TERMS_CHANGES_PROVIDED). */
+  /** What the terms were when the modal opened, so `editTermsChanged` can
+   * tell an actual edit from a re-submission of the same values. */
+  private editTermsOriginal: Record<string, unknown> = {};
+
+  /**
+   * Is there anything here worth sending?
+   *
+   * Every field is prefilled from the loan's current terms, so a form that
+   * has been opened and not touched is identical to what is already stored.
+   * The backend refuses that (NO_TERMS_CHANGES_PROVIDED), but a button that
+   * can only produce an error should not be offered in the first place.
+   *
+   * The reason is excluded on purpose — it explains a change, it is not one.
+   */
+  get editTermsChanged(): boolean {
+    const norm = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+    return Object.keys(this.editTermsOriginal)
+      .some((k) => norm((this.editTermsForm as any)[k]) !== norm(this.editTermsOriginal[k]));
+  }
+
+  /** Prefills every field from the loan's CURRENT terms, and snapshots them
+   * so Save stays disabled until one of them actually differs. */
   openEditTermsModal() {
     const a = this.account;
     this.editTermsForm = {
@@ -793,12 +830,14 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       accrualTimingMode: a.accrualTimingMode ?? '',
       reason: '',
     };
+    const { reason, ...terms } = this.editTermsForm;
+    this.editTermsOriginal = { ...terms };
     this.editTermsError = null;
     this.showEditTermsModal = true;
   }
 
   submitEditTerms() {
-    if (this.editTermsSaving || !this.editTermsForm.reason.trim()) return;
+    if (this.editTermsSaving || !this.editTermsForm.reason.trim() || !this.editTermsChanged) return;
     this.editTermsSaving = true;
     this.editTermsError = null;
     const f = this.editTermsForm;
@@ -928,6 +967,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   }
 
   openEditGuarantorsModal() {
+    // Names typed here follow the branch's data entry setting.
+    this.translit.useBranch(this.account?.branchId ?? this.branchId);
     this.editGuarantorsForm = this.fb.array(
       (this.guarantors.length ? this.guarantors : [{}]).map((g: any) => buildGuarantorRow(this.fb, g)),
     );
@@ -943,7 +984,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     }
     this.editGuarantorsSaving = true;
     this.editGuarantorsError = null;
-    this.http.patch(`/maker-checker/guarantors/${this.account.loanApplicationId}`, { guarantors: mapGuarantorRowsForSubmit(this.editGuarantorsForm.getRawValue()) })
+    this.http.patch(`/maker-checker/guarantors/${this.account.loanApplicationId}`, { guarantors: mapGuarantorRowsForSubmit(this.editGuarantorsForm.getRawValue(), this.translit) })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.editGuarantorsSaving = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: () => {
@@ -1025,6 +1066,8 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   }
 
   openEditNomineesModal() {
+    // Names typed here follow the branch's data entry setting.
+    this.translit.useBranch(this.account?.branchId ?? this.branchId);
     this.editNomineesForm = this.fb.array(
       (this.nominees.length ? this.nominees : [{}]).map((n: any) => buildNomineeRow(this.fb, n)),
     );
@@ -1053,7 +1096,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
     }
     this.editNomineesSaving = true;
     this.editNomineesError = null;
-    this.http.patch(this.nomineesUrl(), { nominees: mapNomineeRowsForSubmit(this.editNomineesForm.getRawValue()) })
+    this.http.patch(this.nomineesUrl(), { nominees: mapNomineeRowsForSubmit(this.editNomineesForm.getRawValue(), this.translit) })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.editNomineesSaving = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: () => {
@@ -1528,6 +1571,24 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   // So it answers "what will this account do from here", which is the question
   // someone looking at a live account is actually asking. Read-only by
   // construction: there is nothing to type.
+  /**
+   * The loan's real position, from closure-preview. The projection panel used
+   * the PRODUCT simulator for loans, which knows nothing about what has been
+   * repaid or already accrued — see the template's own comment.
+   */
+  get loanPosition(): any | null {
+    return this.closurePreview?.position ?? null;
+  }
+
+  get loanQuotes(): any[] {
+    return this.closurePreview?.quotes ?? [];
+  }
+
+  /** Period-by-period, straight off the loan's own accrual. */
+  get loanSchedule(): any[] {
+    return this.closurePreview?.schedule ?? [];
+  }
+
   projection: any = null;
   projectionLoading = false;
   projectionOpen = false;
@@ -1583,7 +1644,13 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
 
   toggleProjection() {
     this.projectionOpen = !this.projectionOpen;
-    if (this.projectionOpen && !this.projection) this.runProjection();
+    if (!this.projectionOpen) return;
+    // A loan reads its own position; only a deposit needs the simulator.
+    if (this.account?.loanApplicationId) {
+      if (!this.closurePreview) this.loadClosurePreview();
+      return;
+    }
+    if (!this.projection) this.runProjection();
   }
 
   runProjection() {

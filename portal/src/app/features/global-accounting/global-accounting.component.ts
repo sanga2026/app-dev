@@ -40,6 +40,10 @@ type Tab = 'ACCOUNTS' | 'TRANSACTIONS';
   imports: [CommonModule, FormsModule, TranslateModule, TooltipModule, RouterModule, InfiniteScrollDirective, LoadingSkeletonComponent, BankFilterComponent, BranchFilterComponent, DateRangeFilterComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './global-accounting.component.html',
+  // Fills the height <main>'s wrapper gives it, so the TABLE keeps the only
+  // scrollbar (it is the infinite-scroll root) and the page itself does not
+  // add a second one. Scoped to this component.
+  host: { class: 'block h-full' },
 })
 export class GlobalAccountingComponent implements OnInit, OnDestroy {
   // Set when embedded as Branch Detail's "Accounting" tab (see

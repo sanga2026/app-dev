@@ -1,0 +1,100 @@
+<div class="card p-5" data-testid="subscription-bills">
+  <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+    <div>
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+        <i class="pi pi-file text-slate-400"></i>{{ 'BILLS.TITLE' | translate }}
+      </h3>
+      <p class="text-[11px] text-slate-400 mt-1 max-w-2xl">{{ 'BILLS.SUBTITLE' | translate }}</p>
+    </div>
+  </div>
+
+  <!-- What is owed, first. -->
+  <div *ngIf="summary" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4" data-testid="bills-summary">
+    <div class="rounded-xl px-4 py-3" [class.bg-red-50]="summary.outstanding > 0" [class.dark:bg-red-900/20]="summary.outstanding > 0"
+         [class.bg-emerald-50]="summary.outstanding <= 0" [class.dark:bg-emerald-900/20]="summary.outstanding <= 0">
+      <p class="text-[10px] font-bold uppercase tracking-wider" [class.text-red-600]="summary.outstanding > 0" [class.text-emerald-700]="summary.outstanding <= 0">{{ 'BILLS.OUTSTANDING' | translate }}</p>
+      <p class="text-lg font-bold font-mono tabular-nums" [class.text-red-700]="summary.outstanding > 0" [class.text-emerald-700]="summary.outstanding <= 0">{{ money(summary.outstanding) }}</p>
+      <p class="text-[10px] text-slate-500">{{ 'BILLS.OPEN_N' | translate:{ n: summary.openBills } }}</p>
+    </div>
+    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+      <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ 'BILLS.ADVANCE' | translate }}</p>
+      <p class="text-lg font-bold font-mono tabular-nums">{{ money(summary.credit) }}</p>
+      <p class="text-[10px] text-slate-500">{{ 'BILLS.ADVANCE_SUB' | translate }}</p>
+    </div>
+    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+      <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ 'BILLS.COUNT' | translate }}</p>
+      <p class="text-lg font-bold font-mono tabular-nums">{{ total }}</p>
+      <p class="text-[10px] text-slate-500">{{ 'BILLS.COUNT_SUB' | translate }}</p>
+    </div>
+  </div>
+
+  <div *ngIf="!loading && !bills.length" class="py-6 text-center text-xs text-slate-400">{{ 'BILLS.NONE' | translate }}</div>
+
+  <div *ngIf="bills.length" class="overflow-x-auto">
+    <table class="w-full text-xs min-w-[720px]">
+      <thead class="text-[10px] uppercase tracking-wider text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+        <tr>
+          <th class="px-3 py-2 text-left">{{ 'BILLS.COL.NUMBER' | translate }}</th>
+          <th class="px-3 py-2 text-left">{{ 'BILLS.COL.PERIOD' | translate }}</th>
+          <th class="px-3 py-2 text-left">{{ 'BILLS.COL.PLAN' | translate }}</th>
+          <th class="px-3 py-2 text-right">{{ 'BILLS.COL.TOTAL' | translate }}</th>
+          <th class="px-3 py-2 text-right">{{ 'BILLS.COL.PAID' | translate }}</th>
+          <th class="px-3 py-2 text-right">{{ 'BILLS.COL.DUE' | translate }}</th>
+          <th class="px-3 py-2 text-left">{{ 'BILLS.COL.STATUS' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let b of bills">
+          <tr class="border-t border-slate-100 dark:border-slate-800 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" (click)="toggle(b.id)">
+            <td class="px-3 py-2 font-mono text-primary-600"><i class="pi text-[9px] mr-1" [class.pi-chevron-right]="open !== b.id" [class.pi-chevron-down]="open === b.id"></i>{{ b.billNumber }}</td>
+            <td class="px-3 py-2">{{ b.periodStart | date:'dd MMM yyyy' }} – {{ b.periodEnd | date:'dd MMM yyyy' }}</td>
+            <td class="px-3 py-2">{{ b.planName }}</td>
+            <td class="px-3 py-2 text-right font-mono tabular-nums font-semibold">{{ money(b.totalAmount) }}</td>
+            <td class="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">{{ money(b.amountPaid) }}</td>
+            <td class="px-3 py-2 text-right font-mono tabular-nums" [class.text-red-600]="due(b) > 0">{{ money(due(b)) }}</td>
+            <td class="px-3 py-2">
+              <span class="badge text-[10px]" [class.badge-green]="b.status === 'PAID'" [class.badge-amber]="b.status === 'PARTIALLY_PAID'" [class.badge-red]="b.status === 'OPEN'">
+                {{ ('BILLS.STATUS.' + b.status) | translate }}
+              </span>
+            </td>
+          </tr>
+          <!-- How the bill was worked out: one line per charge. -->
+          <tr *ngIf="open === b.id" class="bg-slate-50/60 dark:bg-slate-800/30">
+            <td colspan="7" class="px-6 py-3">
+              <p class="text-[10px] text-slate-500 mb-2">{{ 'BILLS.USAGE_WINDOW' | translate:{ from: (b.usageFrom | date:'dd MMM yyyy, HH:mm'), to: (b.usageTo | date:'dd MMM yyyy, HH:mm') } }}</p>
+              <table class="w-full text-[11px]">
+                <thead class="text-[10px] uppercase text-slate-400">
+                  <tr>
+                    <th class="text-left py-1">{{ 'BILLS.LINE.ITEM' | translate }}</th>
+                    <th class="text-right py-1">{{ 'BILLS.LINE.USED' | translate }}</th>
+                    <th class="text-right py-1">{{ 'BILLS.LINE.INCLUDED' | translate }}</th>
+                    <th class="text-right py-1">{{ 'BILLS.LINE.CHARGED' | translate }}</th>
+                    <th class="text-right py-1">{{ 'BILLS.LINE.RATE' | translate }}</th>
+                    <th class="text-right py-1">{{ 'BILLS.LINE.AMOUNT' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let l of b.lines" class="border-t border-slate-100 dark:border-slate-800">
+                    <td class="py-1">{{ ('BILLS.CODE.' + l.code) | translate }}</td>
+                    <td class="py-1 text-right font-mono">{{ l.quantity | number }}</td>
+                    <td class="py-1 text-right font-mono">{{ l.included | number }}</td>
+                    <td class="py-1 text-right font-mono">{{ l.chargeable | number }}</td>
+                    <td class="py-1 text-right font-mono">₹{{ l.unitPrice | number:'1.2-4' }}</td>
+                    <td class="py-1 text-right font-mono font-semibold" [class.text-emerald-700]="l.amount < 0">{{ money(l.amount) }}</td>
+                  </tr>
+                  <tr class="border-t-2 border-slate-200 dark:border-slate-700 font-bold">
+                    <td colspan="5" class="py-1">{{ 'BILLS.COL.TOTAL' | translate }}</td>
+                    <td class="py-1 text-right font-mono">{{ money(b.totalAmount) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+    </table>
+    <div *ngIf="bills.length < total" class="text-center pt-3">
+      <button type="button" class="text-xs font-semibold text-primary-600 hover:underline" (click)="load(true)">{{ 'BILLS.MORE' | translate }}</button>
+    </div>
+  </div>
+</div>

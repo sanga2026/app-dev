@@ -71,6 +71,13 @@ import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component'
 import { BankFilterComponent } from '../../ui/bank-filter/bank-filter.component';
 import { BranchFilterComponent } from '../../ui/branch-filter/branch-filter.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
+import { TranslitPreviewComponent } from '../../ui/translit-preview/translit-preview.component';
+import { TransliterationService } from '../../../../core/services/transliteration.service';
+import { collectLocalizedNames } from '../../../utils/transliterable-form.util';
+
+/** The staff/admin's own free-text name fields — no address, unlike a
+ *  customer/bank/branch (see USER_LOCALIZABLE_NAME_FIELDS on the backend). */
+const USER_TRANSLITERABLE_FIELDS = ['firstName', 'middleName', 'lastName'];
 
 interface RoleOption {
   id: string; role: string; name: string;
@@ -84,6 +91,7 @@ interface RoleOption {
     CommonModule, ReactiveFormsModule, FormsModule,
     TranslateModule, DigitsOnlyDirective, ButtonComponent, ModalShellComponent,
     BankFilterComponent, BranchFilterComponent, SearchSelectComponent,
+    TranslitPreviewComponent,
   ],
   templateUrl: './user-onboard-modal.component.html',
 })
@@ -105,6 +113,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
   private msg  = inject(MessageService);
   private translate = inject(TranslateService);
   private cdr  = inject(ChangeDetectorRef);
+  readonly translit = inject(TransliterationService);
   private globalSettings = inject(GlobalSettingsService);
   private authService = inject(AuthService);
   private languageSvc = inject(PlatformLanguageService);
@@ -328,6 +337,9 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     if (changes['visible']?.currentValue === true) {
       this.resetScopingState();
       this.applyInputScoping();
+      // Branch staff names follow their branch's data entry setting;
+      // bank-level staff (no branch) are kept in English only.
+      this.translit.useBranch(this.effectiveBranchId);
     }
   }
 
@@ -488,6 +500,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
   public onBranchChange(branchId: string | null, branchName?: string) {
     this.selectedBranchId = branchId;
+    this.translit.useBranch(this.effectiveBranchId);
     this.selectedBranchName = branchName ?? null;
     this.onScopeOrRoleChanged();
     this.cdr.detectChanges();
@@ -587,6 +600,13 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
 
   // ── Submit ─────────────────────────────────────────────────────────────────
 
+  /** The user's own name in the clerk's script, to be saved alongside what
+   *  was typed — see BanksComponent.localizedNames() for the same pattern
+   *  (userForm here is flat, so no dotted-path remapping is needed). */
+  private localizedNames(): Record<string, Record<string, string>> | null {
+    return collectLocalizedNames(this.translit, this.userForm, USER_TRANSLITERABLE_FIELDS);
+  }
+
   public submitUser() {
     if (this.userForm.invalid) {
       this.userForm.markAllAsTouched();
@@ -647,6 +667,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       bankId:      effectiveBankId ?? null,
       branchId:    effectiveBranchId,
       reportsToUserId: this.resolvedReportsTo?.id ?? null,
+      localizedNames: this.localizedNames() ?? undefined,
       isLoanApprover: val.isLoanApprover,
       isKycApprover:  val.isKycApprover,
       isManager:      val.isManager,

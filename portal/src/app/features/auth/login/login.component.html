@@ -1,106 +1,100 @@
-<div class="min-h-screen flex bg-white dark:bg-slate-950 transition-colors duration-300">
+<div class="login-canvas">
 
-  <!-- ── LEFT PANEL ─── brand / role info ──────────────────────── -->
-  <div class="hidden lg:flex flex-col w-[52%] relative overflow-hidden
-              bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700">
+  <!-- Ambient drift. Purely decorative, so it is inert to the reader and
+       holds still entirely under prefers-reduced-motion (see the SCSS). -->
+  <div class="aurora-layer" aria-hidden="true">
+    <div class="aurora aurora-1"></div>
+    <div class="aurora aurora-2"></div>
+    <div class="aurora aurora-3"></div>
+    <div class="canvas-grid"></div>
+  </div>
 
-    <!-- Background decoration -->
-    <div class="absolute inset-0 overflow-hidden pointer-events-none">
-      <div class="absolute -top-32 -left-32 w-96 h-96 bg-blue-500/30 rounded-full blur-3xl"></div>
-      <div class="absolute -bottom-40 -right-20 w-[500px] h-[500px] bg-indigo-700/40 rounded-full blur-3xl"></div>
-      <svg class="absolute inset-0 w-full h-full opacity-[.04]" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="white" stroke-width="1"/>
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#grid)"/>
-      </svg>
-    </div>
+  <div class="login-center p-5 sm:p-8">
+    <div class="w-full max-w-[1120px] grid lg:grid-cols-[1.05fr_minmax(0,420px)] gap-10 xl:gap-16 items-center">
 
-    <div class="relative z-10 flex flex-col justify-between h-full p-12">
+      <!-- ── LEFT ─── brand, claim, spotlight. No panel of its own: it
+           sits directly on the canvas, which is what removes the seam. -->
+      <div class="hidden lg:flex flex-col gap-9">
 
-      <!-- Brand mark -->
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm border border-white/30
-                    flex items-center justify-center shadow-lg">
-          <i class="pi pi-building-columns text-white text-lg"></i>
-        </div>
-        <span class="text-white font-bold text-xl tracking-tight">
-          {{ 'APP.FULL_NAME' | translate }}
-        </span>
-      </div>
-
-      <!-- Hero copy -->
-      <div class="space-y-8 animate-fade-in-up">
-
-        <!-- Tag -->
-        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full
-                    bg-white/15 backdrop-blur-sm border border-white/20 w-fit">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-ring"></span>
-          <span class="text-xs font-bold text-blue-100 uppercase tracking-widest">
-            {{ 'APP.PORTAL_TYPE' | translate }}
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/20
+                      backdrop-blur-sm flex items-center justify-center">
+            <i class="pi pi-building-columns text-white text-lg"></i>
+          </div>
+          <span class="font-display text-xl font-bold text-white tracking-[-0.02em]">
+            Banking OS
           </span>
         </div>
 
         <div>
-          <h1 class="text-4xl font-extrabold text-white leading-tight tracking-tight">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full
+                      bg-white/10 border border-white/15 backdrop-blur-sm w-fit mb-6">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span class="text-[10px] font-bold text-white/80 uppercase tracking-widest">
+              {{ 'APP.PORTAL_TYPE' | translate }}
+            </span>
+          </div>
+
+          <h1 class="font-display text-[3.25rem] leading-[1.05] font-bold text-white tracking-[-0.03em]">
             One Login.<br>Every Role.
           </h1>
-          <p class="mt-3 text-blue-100/80 leading-relaxed text-base max-w-sm">
+          <p class="mt-4 text-[15px] leading-relaxed max-w-md" style="color:#8b96b3">
             {{ 'APP.TAGLINE' | translate }}
           </p>
         </div>
 
-        <!-- Role cards — who can log in -->
-        <div class="grid grid-cols-2 gap-3">
-          <div *ngFor="let role of roles"
-               class="flex items-center gap-3 p-3 rounded-2xl
-                      bg-white/10 backdrop-blur-sm border border-white/15">
-            <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                 [class]="role.iconBg">
-              <i class="pi text-sm" [class]="role.icon + ' text-white'"></i>
-            </div>
-            <div>
-              <p class="text-sm font-bold text-white leading-none">{{ role.name }}</p>
-              <p class="text-[11px] text-blue-200 mt-0.5">{{ role.desc }}</p>
+        <!-- What this system is. Never anything drawn from a society's
+             books — this renders before any credential is entered. -->
+        <div class="min-h-[168px]">
+          <div *ngFor="let h of highlights; let i = index">
+            <div *ngIf="i === highlightIndex" class="animate-fade-in-up">
+              <div class="flex items-start gap-4">
+                <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/15
+                            flex items-center justify-center shrink-0 backdrop-blur-sm">
+                  <i class="pi {{ h.icon }} text-white text-lg"></i>
+                </div>
+                <div class="min-w-0">
+                  <p class="font-display text-lg font-bold text-white tracking-[-0.015em] leading-tight">
+                    {{ h.title }}
+                  </p>
+                  <p class="mt-1.5 text-[13px] leading-relaxed max-w-md" style="color:#8b96b3">
+                    {{ h.desc }}
+                  </p>
+                  <div class="mt-3 flex items-baseline gap-2.5 flex-wrap">
+                    <span class="font-display text-base font-bold text-white tracking-[-0.01em]">
+                      {{ h.stat }}
+                    </span>
+                    <span class="text-[10px] font-semibold uppercase tracking-widest" style="color:#6b7794">
+                      {{ h.statLabel }}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Login hint -->
-        <div class="flex items-start gap-3 p-4 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm">
-          <i class="pi pi-info-circle text-blue-200 mt-0.5 shrink-0"></i>
-          <p class="text-sm text-blue-100 leading-relaxed">
-            Use your <strong class="text-white">Staff ID</strong> or
-            <strong class="text-white">Username</strong> to login.
-            Bank customers use their <strong class="text-white">Customer ID</strong>.
-            Email works too if registered.
-          </p>
+        <div class="flex items-center gap-2">
+          <button *ngFor="let h of highlights; let i = index" type="button"
+                  (click)="showHighlight(i)" [attr.aria-label]="h.title"
+                  class="h-1.5 rounded-full transition-all duration-500 focus:outline-none
+                         focus-visible:ring-2 focus-visible:ring-white/60"
+                  [ngClass]="i === highlightIndex ? 'w-8 bg-white' : 'w-1.5 bg-white/25 hover:bg-white/45'">
+          </button>
         </div>
       </div>
 
-      <!-- Footer -->
-      <div class="border-t border-white/15 pt-6">
-        <p class="text-xs text-blue-300/70 font-medium">
-          {{ 'APP.FOOTER' | translate }}
-        </p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── RIGHT PANEL ─── login form ───────────────────────────── -->
-  <div class="flex-1 flex items-center justify-center p-8 md:p-12 bg-white dark:bg-slate-950">
-    <div class="w-full max-w-md animate-fade-in-up">
+      <!-- ── RIGHT ─── the form, in glass on the same canvas ───────── -->
+      <div class="glass rounded-3xl p-6 sm:p-8 animate-fade-in-up">
 
       <!-- Mobile brand -->
       <div class="flex items-center gap-2.5 mb-8 lg:hidden">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600
+        <div class="w-9 h-9 rounded-xl bg-primary-600
                     flex items-center justify-center shadow-md shadow-blue-300/30">
           <i class="pi pi-building-columns text-white text-sm"></i>
         </div>
-        <span class="font-bold text-xl text-slate-900 dark:text-white">
-          Banking<span class="text-blue-600"> OS</span>
+        <span class="font-display font-bold text-xl text-white tracking-[-0.02em]">
+          Banking OS
         </span>
       </div>
 
@@ -108,10 +102,10 @@
 
         <!-- Heading -->
         <div class="mb-8">
-          <h2 class="text-3xl font-extrabold text-slate-900 dark:text-white leading-tight">
+          <h2 class="font-display text-[1.75rem] font-bold text-white leading-tight tracking-[-0.02em]">
             {{ 'AUTH.LOGIN.WELCOME_BACK' | translate }}
           </h2>
-          <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium">
+          <p class="mt-2 text-sm" style="color:#8b96b3">
             {{ 'AUTH.LOGIN.SUBTITLE' | translate }}
           </p>
         </div>
@@ -131,7 +125,7 @@
                      autocomplete="username"
                      autofocus />
             </div>
-            <p class="text-[11px] text-slate-400 dark:text-slate-600 mt-1">
+            <p class="text-[11px] mt-1.5" style="color:#6b7794">
               Staff ID (e.g. ST00012345), username or email address
             </p>
           </div>
@@ -150,13 +144,16 @@
                      class="pr-11" />
               <button type="button"
                       (click)="showPassword = !showPassword"
-                      class="absolute right-3.5 top-1/2 -translate-y-1/2
-                             text-slate-400 hover:text-blue-600 dark:hover:text-blue-400
-                             transition-colors focus:outline-none">
-                <i class="pi text-sm" [ngClass]="showPassword ? 'pi-eye-slash' : 'pi-eye'"></i>
+                      [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 z-10
+                             w-8 h-8 flex items-center justify-center rounded-full
+                             text-[#6b7794] hover:text-white hover:bg-white/10
+                             transition-colors focus:outline-none
+                             focus-visible:ring-2 focus-visible:ring-white/50">
+                <i class="pi text-sm" [ngClass]="showPassword ? 'pi-eye' : 'pi-eye-slash'"></i>
               </button>
             </div>
-            <p *ngIf="remainingAttempts !== null" class="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1.5 flex items-center gap-1">
+            <p *ngIf="remainingAttempts !== null" class="text-[11px] font-semibold text-red-400 mt-2 flex items-center gap-1">
               <i class="pi pi-exclamation-triangle text-[10px]"></i>
               {{ remainingAttempts }} attempt{{ remainingAttempts === 1 ? '' : 's' }} remaining before this account is locked.
             </p>
@@ -171,15 +168,15 @@
         </form>
 
         <!-- Role hint pills -->
-        <div class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800">
-          <p class="text-[11px] text-slate-400 dark:text-slate-600 text-center font-medium mb-3 uppercase tracking-widest">
+        <div class="login-roles mt-7 pt-5 border-t border-white/10">
+          <p class="text-[10px] text-center font-bold mb-3 uppercase tracking-widest" style="color:#6b7794">
             This portal serves
           </p>
           <div class="flex flex-wrap justify-center gap-2">
             <span *ngFor="let r of roles"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg
-                         bg-slate-100 dark:bg-slate-800
-                         text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full
+                         bg-white/[.07] border border-white/10
+                         text-[11px] font-semibold text-white/70">
               <i class="pi text-[9px]" [class]="r.icon"></i>
               {{ r.name }}
             </span>
@@ -187,8 +184,7 @@
         </div>
 
         <!-- Copyright -->
-        <p class="mt-8 text-center text-[11px] text-slate-300 dark:text-slate-700
-                  uppercase tracking-widest font-bold">
+        <p class="mt-5 text-center text-[10px] uppercase tracking-widest font-bold text-white/35">
           {{ 'APP.FOOTER' | translate }}
         </p>
 
@@ -205,46 +201,47 @@
             <div class="relative w-24 h-24 mb-6 flex items-center justify-center">
               <span class="absolute inset-0 rounded-full bg-blue-500/15 animate-ping"></span>
               <span class="absolute inset-2 rounded-full bg-blue-500/20 animate-pulse"></span>
-              <div class="relative w-16 h-16 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 shadow-lg shadow-blue-500/30 flex items-center justify-center">
+              <div class="relative w-16 h-16 rounded-full bg-primary-600 shadow-lg shadow-blue-500/30 flex items-center justify-center">
                 <i class="pi pi-shield text-white text-2xl"></i>
               </div>
             </div>
 
-            <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white">
+            <h2 class="font-display text-2xl font-bold text-white tracking-[-0.02em]">
               {{ 'AUTH.LOGIN.APPROVAL.WAITING_TITLE' | translate }}
             </h2>
-            <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium max-w-xs">
+            <p class="mt-2 text-sm max-w-xs" style="color:#8b96b3">
               {{ 'AUTH.LOGIN.APPROVAL.WAITING_DESC' | translate }}
             </p>
 
-            <div class="mt-5 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
-              <i class="pi pi-desktop text-slate-400"></i>
-              <span class="font-semibold text-slate-700 dark:text-slate-200">{{ pendingApproval?.device }}</span>
-              <span class="text-slate-300 dark:text-slate-700">•</span>
+            <div class="mt-5 px-4 py-2.5 rounded-full bg-white/[.07] border border-white/10
+                        text-xs flex items-center gap-2" style="color:#8b96b3">
+              <i class="pi pi-desktop text-[#6b7794]"></i>
+              <span class="font-semibold text-white/90">{{ pendingApproval?.device }}</span>
+              <span style="color:#3f4a66">•</span>
               <span class="font-mono">{{ pendingApproval?.ipAddress }}</span>
             </div>
 
-            <div class="mt-6 flex items-center gap-2 text-sm font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+            <div class="mt-6 flex items-center gap-2 text-sm font-bold text-primary-400 tabular-nums">
               <i class="pi pi-clock text-xs"></i>
               {{ 'AUTH.LOGIN.APPROVAL.TIME_LEFT' | translate: { seconds: pendingSecondsLeft } }}
             </div>
 
             <button type="button" (click)="cancelWaitingForApproval()"
-                    class="mt-8 text-sm font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
+                    class="mt-8 text-sm font-semibold text-[#6b7794] hover:text-white transition-colors">
               {{ 'COMMON.CANCEL' | translate }}
             </button>
           </ng-container>
 
           <ng-template #outcomeBlock>
-            <div class="w-20 h-20 mb-6 rounded-full flex items-center justify-center"
-                 [ngClass]="pendingOutcome === 'declined' ? 'bg-red-50 dark:bg-red-900/20' : 'bg-amber-50 dark:bg-amber-900/20'">
+            <div class="w-20 h-20 mb-6 rounded-full flex items-center justify-center border"
+                 [ngClass]="pendingOutcome === 'declined' ? 'bg-red-500/15 border-red-500/25' : 'bg-amber-500/15 border-amber-500/25'">
               <i class="pi text-3xl"
                  [ngClass]="pendingOutcome === 'declined' ? 'pi-times-circle text-red-500' : 'pi-clock text-amber-500'"></i>
             </div>
-            <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white">
+            <h2 class="font-display text-2xl font-bold text-white tracking-[-0.02em]">
               {{ (pendingOutcome === 'declined' ? 'AUTH.LOGIN.APPROVAL.DECLINED_TITLE' : 'AUTH.LOGIN.APPROVAL.TIMEOUT_TITLE') | translate }}
             </h2>
-            <p class="mt-2 text-slate-500 dark:text-slate-400 font-medium max-w-xs">
+            <p class="mt-2 text-sm max-w-xs" style="color:#8b96b3">
               {{ (pendingOutcome === 'declined' ? 'AUTH.LOGIN.APPROVAL.DECLINED_DESC' : 'AUTH.LOGIN.APPROVAL.TIMEOUT_DESC') | translate }}
             </p>
             <app-button [label]="'AUTH.LOGIN.APPROVAL.TRY_AGAIN' | translate" variant="primary" customClass="mt-8"
@@ -253,7 +250,8 @@
 
         </div>
       </ng-template>
+      </div>
+
     </div>
   </div>
-
 </div>

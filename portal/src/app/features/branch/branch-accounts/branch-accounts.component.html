@@ -3,7 +3,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="page-title">{{ 'NAV.ACCOUNTS' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">{{ 'BRANCH_ACCOUNTS.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ 'BRANCH_ACCOUNTS.SUBTITLE' | translate }}</p>
     </div>
     <ng-container *appHasPermission="['accounting', 'create']">
       <app-button [label]="'BRANCH_DASHBOARD.ACTIONS.OPEN_ACCOUNT' | translate" icon="pi-plus" size="sm"

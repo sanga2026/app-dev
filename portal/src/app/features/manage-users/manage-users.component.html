@@ -4,7 +4,7 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="page-title">{{ 'MANAGE_USERS_PAGE.TITLE' | translate }}</h1>
-      <p class="text-sm text-slate-400 mt-0.5">
+      <p class="page-subtitle">
         <ng-container *ngIf="scopeLabel">{{ scopeLabel }} ·&nbsp;</ng-container>
         All users you have permission to manage
       </p>
@@ -30,7 +30,7 @@
          have the one branch, nothing to filter). -->
     <app-branch-filter *ngIf="!myBranchId" [bankId]="branchFilterBankId()" [selectedBranchId]="selectedBranchId"
                         (selectedBranchIdChange)="onBranchFilterChange($event)"
-                        placeholder="All Branches"></app-branch-filter>
+                        placeholder="MANAGE_USERS_PAGE.ALL_BRANCHES_PLACEHOLDER"></app-branch-filter>
     <button *ngIf="hasActiveFilters()" type="button" (click)="clearFilters()"
             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 dark:text-slate-400
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
@@ -40,7 +40,7 @@
     <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
       <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearch()"
-             placeholder="Search by name, email or username..."
+             [placeholder]="'MANAGE_USERS_PAGE.SEARCH_PLACEHOLDER' | translate"
              style="padding-left: 2.5rem !important"
              class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700
                     bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm
@@ -87,7 +87,7 @@
           <!-- Name + role -->
           <td>
             <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
+              <div class="w-9 h-9 rounded-xl bg-sky-500 flex items-center justify-center text-white font-bold text-sm shrink-0 uppercase">
                 {{ u.firstName?.charAt(0) }}{{ u.lastName?.charAt(0) }}
               </div>
               <div>

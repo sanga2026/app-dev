@@ -15,6 +15,7 @@ import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
 import { enumSelectOptions } from '../../../utils/select-options.util';
 
+
 @Component({
   selector: 'app-bank-product-onboard-modal',
   standalone: true,
@@ -125,7 +126,7 @@ export class BankProductOnboardModalComponent implements OnInit, OnDestroy {
       shareCreditType: val.shareCreditType || undefined,
       shareCreditValue: val.shareCreditType && val.shareCreditValue !== '' && val.shareCreditValue != null ? Number(val.shareCreditValue) : undefined,
       penalInterestRate: val.penalInterestRate !== '' && val.penalInterestRate != null ? Number(val.penalInterestRate) : undefined,
-      description: val.description?.trim() || null
+      description: val.description?.trim() || null,
     };
 
     this.http.post(`/banks/${this.bankId}/products`, payload)
