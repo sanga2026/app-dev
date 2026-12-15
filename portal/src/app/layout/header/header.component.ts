@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../../features/auth/auth.service';
+import { AppInstallService } from '../../core/services/app-install.service';
 import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { NotificationBellComponent } from '../../shared/components/notification-bell/notification-bell.component';
 import { WorkingDateSwitchComponent } from '../../shared/components/working-date/working-date-switch.component';
@@ -25,6 +26,7 @@ export class HeaderComponent implements OnInit {
   private router      = inject(Router);
   private http        = inject(HttpClient);
   private cdr         = inject(ChangeDetectorRef);
+  readonly appInstall = inject(AppInstallService);
 
   currentUser: any = null;
   userInitials = '??';
@@ -79,4 +81,8 @@ export class HeaderComponent implements OnInit {
   }
 
   goToProfile()  { this.router.navigate(['/profile']); }
+
+  installApp(): void {
+    void this.appInstall.install();
+  }
 }

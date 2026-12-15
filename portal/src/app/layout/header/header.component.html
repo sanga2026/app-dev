@@ -45,6 +45,18 @@
     <!-- Working date: which day this sign-in posts to (branch staff can switch to a past date) -->
     <app-working-date-switch></app-working-date-switch>
 
+    <!-- Install as an app: only while the browser offers it and we're in a tab -->
+    <button *ngIf="appInstall.canInstall() && !appInstall.runningInstalled()" type="button"
+            (click)="installApp()"
+            [title]="'PWA.INSTALL_HINT' | translate"
+            class="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl
+                   text-xs font-semibold text-primary-700 dark:text-primary-300
+                   bg-primary-50 dark:bg-primary-900/30 hover:bg-primary-100 dark:hover:bg-primary-900/50
+                   transition-colors">
+      <i class="pi pi-download text-[11px]"></i>
+      {{ 'PWA.INSTALL' | translate }}
+    </button>
+
     <!-- Notifications -->
     <app-notification-bell *ngIf="!notificationsExcluded"></app-notification-bell>
 

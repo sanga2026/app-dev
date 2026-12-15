@@ -8,6 +8,7 @@ import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { Subject, interval, takeUntil, switchMap, startWith } from 'rxjs';
 import { AuthService, PendingLoginResponse } from '../auth.service';
+import { AppInstallService } from '../../../core/services/app-install.service';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 const APPROVAL_POLL_INTERVAL_MS = 1500;
@@ -32,10 +33,15 @@ export class LoginComponent implements OnDestroy {
   private messageService = inject(MessageService);
   private translate      = inject(TranslateService);
   private cdr            = inject(ChangeDetectorRef);
+  readonly appInstall    = inject(AppInstallService);
 
   private readonly destroy$ = new Subject<void>();
 
   constructor() { this.startHighlights(); }
+
+  installApp(): void {
+    void this.appInstall.install();
+  }
   private readonly stopPolling$ = new Subject<void>();
   private countdownHandle: ReturnType<typeof setInterval> | null = null;
 

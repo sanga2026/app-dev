@@ -183,6 +183,18 @@
           </div>
         </div>
 
+        <!-- Install as an app (Chrome / Edge only offer this when the site
+             qualifies, so the link simply doesn't show elsewhere). -->
+        <div *ngIf="appInstall.canInstall() && !appInstall.runningInstalled()" class="mt-5 flex justify-center">
+          <button type="button" (click)="installApp()"
+                  class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full
+                         bg-white/[.07] border border-white/15 text-xs font-semibold text-white/85
+                         hover:bg-white/[.12] hover:text-white transition-colors">
+            <i class="pi pi-desktop text-[11px]"></i>
+            {{ 'PWA.INSTALL_ON_COMPUTER' | translate }}
+          </button>
+        </div>
+
         <!-- Copyright -->
         <p class="mt-5 text-center text-[10px] uppercase tracking-widest font-bold text-white/35">
           {{ 'APP.FOOTER' | translate }}

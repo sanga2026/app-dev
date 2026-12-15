@@ -1,4 +1,5 @@
-import { ApplicationConfig, importProvidersFrom, APP_INITIALIZER } from '@angular/core';
+import { ApplicationConfig, importProvidersFrom, APP_INITIALIZER, isDevMode } from '@angular/core';
+import { provideServiceWorker } from '@angular/service-worker';
 import { provideRouter } from '@angular/router';
 import { routes } from './app.routes';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -80,6 +81,15 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([apiInterceptor])),
     provideAnimationsAsync(),
     MessageService,
+
+    // Installable app: keeps the app's own files (not data) on the PC so it
+    // opens fast on a slow line and can be installed from Chrome / Edge.
+    // Off under `ng serve` so development always gets fresh code. Registered
+    // once the app is idle (or after 30 s) so it never slows the first load.
+    provideServiceWorker('ngsw-worker.js', {
+      enabled: !isDevMode(),
+      registrationStrategy: 'registerWhenStable:30000',
+    }),
 
     // 🛡️ Pre-warms AuthService before anything else runs. Both HTTP-driven
     // initializers below fire in parallel and go through apiInterceptor,

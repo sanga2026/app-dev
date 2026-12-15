@@ -7154,5 +7154,14 @@
     "NOT_AVAILABLE_DETAIL": "It may have been removed, or you may not have access to it.",
     "POPUP_BLOCKED": "New tab was blocked",
     "POPUP_BLOCKED_DETAIL": "Allow pop-ups for this site in your browser, then click the document again."
+  },
+  "PWA": {
+    "INSTALL": "Install app",
+    "INSTALL_HINT": "Install Banking OS on this computer: it opens in its own window from the desktop or taskbar",
+    "INSTALL_ON_COMPUTER": "Install Banking OS on this computer",
+    "UPDATE_READY": "A new version of Banking OS is ready",
+    "UPDATE_READY_DETAIL": "Finish what you are entering, then reload. Nothing you have saved is affected.",
+    "RELOAD": "Reload",
+    "LATER": "Later"
   }
 }

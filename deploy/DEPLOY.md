@@ -59,6 +59,19 @@ The site is unavailable for about 30 seconds while the API restarts. Update outs
 
 **Rollback:** check out the previous version and run `docker compose up -d --build`. If a migration changed the data, restore that morning's backup (section 5).
 
+**Branch PCs pick up the new version by themselves.** Within 30 minutes, or the next time the window is brought back into view, each open copy downloads it in the background and shows *"A new version of Banking OS is ready"* with a **Reload** button. Staff reload when they've finished what they're entering; nothing reloads on its own. Anyone who closes the app gets the new version the next time they open it.
+
+### Installing on branch PCs
+
+Banking OS runs in the browser and can also be installed as an app with its own desktop icon and window. There's nothing to download or set up on the PC.
+
+- **Chrome or Edge on Windows:** open the site, sign in, then click **Install app** in the top bar. The same option is on the sign-in page, and in the install icon at the right end of the address bar. Banking OS then opens from the Start menu, desktop or taskbar.
+- **Android phone or tablet:** in Chrome, open the menu and choose **Add to Home screen**, or **Install app**.
+- **Needs HTTPS.** It works on the public site and on a bank's own server with `tls internal`, once the branch PCs trust Caddy's certificate (section 7). It does not work on plain `http://`.
+- **Removing it:** in the app window, open the ⋮ menu and choose **Uninstall Banking OS**. Nothing is lost, because no bank data is kept on the PC.
+
+**What stays on the PC:** only the app's own files (code, styles, icons, translations), so it opens quickly on a slow line. Customer data and documents are always fetched live from the server and never stored. With no internet the app still opens, shows *Connection Lost*, and carries on when the line returns.
+
 ## 4. Backups
 
 The `backup` container saves the full database and all uploaded documents every night at `BACKUP_HOUR` (default 01:00). Each backup is checked once to confirm it can be read, and copies are kept for `BACKUP_KEEP_DAYS` (default 30).

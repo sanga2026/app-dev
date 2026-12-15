@@ -3,11 +3,12 @@ import { RouterOutlet } from '@angular/router';
 import { ToastModule } from 'primeng/toast';
 import { MessageService } from 'primeng/api';
 import { OfflineModalComponent } from './shared/components/modals/offline-modal/offline-modal.component';
+import { AppUpdateBannerComponent } from './shared/components/app-update-banner/app-update-banner.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, OfflineModalComponent, ToastModule],
+  imports: [RouterOutlet, OfflineModalComponent, ToastModule, AppUpdateBannerComponent],
   providers: [MessageService],
   templateUrl: './app.component.html',
 })
