@@ -101,6 +101,15 @@ export const CONTROLLABLE_FEATURES: ControllableFeature[] = [
     labelKey: 'FEATURE_ACCESS.FEATURES.WHATSAPP_NOTIFICATIONS',
     descriptionKey: 'FEATURE_ACCESS.FEATURES.WHATSAPP_NOTIFICATIONS_DESC',
   },
+  // Taking deposits, pigmy collections and loan repayments on a PC with no
+  // internet, sent in when the connection returns (docs/offline-mode.md).
+  // Not a PBAC resource: checked by OfflineSyncService itself, and the
+  // portal hides the counter when excluded.
+  {
+    key: 'offline-counter',
+    labelKey: 'FEATURE_ACCESS.FEATURES.OFFLINE_COUNTER',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.OFFLINE_COUNTER_DESC',
+  },
 ];
 
 export const CONTROLLABLE_FEATURE_KEYS = new Set(

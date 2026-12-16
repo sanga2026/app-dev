@@ -9,6 +9,7 @@ import { ToastModule } from 'primeng/toast';
 import { Subject, interval, takeUntil, switchMap, startWith } from 'rxjs';
 import { AuthService, PendingLoginResponse } from '../auth.service';
 import { AppInstallService } from '../../../core/services/app-install.service';
+import { OfflineService } from '../../../core/offline/offline.service';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
 const APPROVAL_POLL_INTERVAL_MS = 1500;
@@ -34,6 +35,8 @@ export class LoginComponent implements OnDestroy {
   private translate      = inject(TranslateService);
   private cdr            = inject(ChangeDetectorRef);
   readonly appInstall    = inject(AppInstallService);
+  /** No connection + a valid offline pass → offer the Offline counter. */
+  readonly offline       = inject(OfflineService);
 
   private readonly destroy$ = new Subject<void>();
 
@@ -189,6 +192,9 @@ export class LoginComponent implements OnDestroy {
 
   private completeSuccessfulLogin(accessToken: string, refreshToken: string, user: any): void {
     this.authService.setSession(accessToken, user, refreshToken);
+    // Save the offline pass + member list now, and send anything this
+    // person took offline while signed out.
+    void this.offline.refreshCopies().then(() => this.offline.syncNow());
     const name = user.fullName ?? user.firstName ?? 'there';
     this.showToast('success', 'Access Granted', `Welcome back, ${name}!`);
     setTimeout(() => {

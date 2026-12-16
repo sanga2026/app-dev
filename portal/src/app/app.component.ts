@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { OfflineService } from './core/offline/offline.service';
 import { RouterOutlet } from '@angular/router';
 import { ToastModule } from 'primeng/toast';
 import { MessageService } from 'primeng/api';
@@ -13,6 +14,11 @@ import { AppUpdateBannerComponent } from './shared/components/app-update-banner/
   templateUrl: './app.component.html',
 })
 export class AppComponent {
+  constructor() {
+    // Offline counter: watch the connection and send waiting entries.
+    inject(OfflineService).start();
+  }
+
   // Available-languages registration + the pre-login/no-preference default
   // now happens in app.config.ts's initializePlatformLanguages
   // APP_INITIALIZER, sourced from the platform-managed language list

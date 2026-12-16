@@ -38,6 +38,8 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   transactions: 'A',
   loan_applications: 'A',
   chat_messages: 'A',
+  // Offline counter entries (see docs/offline-mode.md).
+  offline_entries: 'A',
   loan_products: 'A',
   // Denormalized bankId added by AddBankIdToDerivedTables — see that
   // migration's own doc comment.

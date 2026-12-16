@@ -38,6 +38,9 @@ const DEFAULT_SEARCH_SUGGESTIONS_LIMIT_FALLBACK = 10;
 const DEFAULT_BILLING_REMINDER_LEAD_DAYS_FALLBACK = 7;
 const DEFAULT_BILLING_GRACE_PERIOD_DAYS_FALLBACK = 5;
 const DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK = 10;
+// Offline counter: days after the last sign-in that entries may be taken
+// offline (OfflineSyncService on the API clamps to 1–14, default 3).
+const DEFAULT_OFFLINE_MAX_DAYS = 3;
 
 /**
  * Platform-Owner-only platform switches. Route/nav are gated by the
@@ -150,6 +153,9 @@ export class PlatformSettingsComponent implements OnInit {
   recordLockTimeoutMinutes = DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK;
   savingRecordLockTimeout = false;
 
+  offlineMaxDays = DEFAULT_OFFLINE_MAX_DAYS;
+  savingOfflineMaxDays = false;
+
   ngOnInit() {
     this.chatEnabled = this.globalSettings.getSetting('CHAT_ENABLED') === true;
     this.requireBankApprovalForSupportAccess =
@@ -194,6 +200,8 @@ export class PlatformSettingsComponent implements OnInit {
 
     const lockTimeout = Number(this.globalSettings.getSetting('RECORD_LOCK_TIMEOUT_MINUTES'));
     this.recordLockTimeoutMinutes = Number.isFinite(lockTimeout) && lockTimeout > 0 ? lockTimeout : DEFAULT_RECORD_LOCK_TIMEOUT_MINUTES_FALLBACK;
+    const offDays = Number(this.globalSettings.getSetting('OFFLINE_MAX_DAYS'));
+    this.offlineMaxDays = Number.isFinite(offDays) && offDays >= 1 ? Math.min(14, offDays) : DEFAULT_OFFLINE_MAX_DAYS;
 
     const configuredSla = this.globalSettings.getSetting('TICKET_SLA_HOURS');
     if (configuredSla && typeof configuredSla === 'object') {
@@ -473,6 +481,34 @@ export class PlatformSettingsComponent implements OnInit {
       },
       error: (err) => {
         this.savingRecordLockTimeout = false;
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
+      },
+    });
+  }
+
+  saveOfflineMaxDays() {
+    if (this.savingOfflineMaxDays) return;
+    const raw = Math.floor(Number(this.offlineMaxDays));
+    const value = Number.isFinite(raw) ? Math.min(14, Math.max(1, raw)) : DEFAULT_OFFLINE_MAX_DAYS;
+    this.savingOfflineMaxDays = true;
+    this.globalSettings.upsertSetting(
+      'OFFLINE_MAX_DAYS',
+      String(value),
+      'number',
+      'Offline counter: how many days after their last sign-in branch staff may keep taking deposits, pigmy collections and loan repayments with no internet (1–14). Older entries go to manager review.',
+    ).subscribe({
+      next: () => {
+        this.offlineMaxDays = value;
+        this.savingOfflineMaxDays = false;
+        this.globalSettings.refreshSettings();
+        this.msg.add({
+          severity: 'success',
+          summary: this.translate.instant('COMMON.SAVED'),
+          detail: this.translate.instant('PLATFORM_SETTINGS.TOASTS.OFFLINE_MAX_DAYS_DETAIL', { days: value }),
+        });
+      },
+      error: (err) => {
+        this.savingOfflineMaxDays = false;
         this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
       },
     });

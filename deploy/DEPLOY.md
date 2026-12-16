@@ -68,9 +68,24 @@ Banking OS runs in the browser and can also be installed as an app with its own 
 - **Chrome or Edge on Windows:** open the site, sign in, then click **Install app** in the top bar. The same option is on the sign-in page, and in the install icon at the right end of the address bar. Banking OS then opens from the Start menu, desktop or taskbar.
 - **Android phone or tablet:** in Chrome, open the menu and choose **Add to Home screen**, or **Install app**.
 - **Needs HTTPS.** It works on the public site and on a bank's own server with `tls internal`, once the branch PCs trust Caddy's certificate (section 7). It does not work on plain `http://`.
-- **Removing it:** in the app window, open the ⋮ menu and choose **Uninstall Banking OS**. Nothing is lost, because no bank data is kept on the PC.
+- **Removing it:** in the app window, open the ⋮ menu and choose **Uninstall Banking OS**. Check first that the Offline counter has nothing waiting to be sent (see below).
 
-**What stays on the PC:** only the app's own files (code, styles, icons, translations), so it opens quickly on a slow line. Customer data and documents are always fetched live from the server and never stored. With no internet the app still opens, shows *Connection Lost*, and carries on when the line returns.
+**What stays on the PC:** the app's own files (code, styles, icons, translations), so it opens quickly on a slow line. Documents are always fetched live and never stored. The only bank data kept is the Offline counter's, described below.
+
+### Offline counter (working without internet)
+
+Full rules and wording: [docs/offline-mode.md](../docs/offline-mode.md).
+
+- **What it does:** during an outage, branch staff can keep taking **deposits, pigmy collections and loan repayments**. Each gets a printed receipt with a temporary number such as `OFF-BR002-43B7-0001`. When the line returns, the entries are sent and posted automatically, dated the day they were taken. Withdrawals, transfers and everything else wait for the connection.
+- **Who can use it:** branch staff whose role can take deposits (Accounting → Create) or loan repayments (Loans → Repay), for up to `OFFLINE_MAX_DAYS` days after their last sign-in. The default is 3 days, and the platform can set 1–14. Signing in needs the internet, so staff should sign in each morning while the line is up.
+- **Switching it off for a bank:** Feature access → **Offline counter**.
+- **What is kept on the PC:**
+  - the branch's member list (account numbers, names and balances), encrypted and unreadable once the window is closed;
+  - entries waiting to be sent, kept until they are sent, even across sign-out and restarts;
+  - sent entries, kept 7 days for reprints.
+- **Before replacing or wiping a PC:** open the Offline counter → **Entries on this computer**. Check nothing says *Waiting to send*, and use **Export list** to keep a copy.
+- **Manager's job afterwards:** some entries can't be posted for the day they were taken, for example a mistyped account number or a closed account. These appear under Offline counter → **Review**. The manager either posts each one with today's date or rejects it with a reason, then returns the cash or re-enters it.
+- **Use the installed app** on counter PCs. The counter screen must already be on the PC when the line drops. The installed app keeps it, and so does a browser that has opened the site since the last update.
 
 ## 4. Backups
 

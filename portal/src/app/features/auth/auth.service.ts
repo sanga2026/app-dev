@@ -61,6 +61,7 @@ export interface UserSession {
 }
 
 import { SecureDocumentService } from '../../shared/services/secure-document.service';
+import { forgetOfflineCopies } from '../../core/offline/offline-db';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   // Not injected eagerly as a field: constructing AuthService is the very
@@ -159,6 +160,9 @@ export class AuthService {
       this.http.post(`${environment.apiUrl}/auth/logout`, {}).subscribe({ next: () => {}, error: () => {} });
     }
     this.clearAllStorage();
+    // Offline counter: the pass and the member list go; entries already
+    // taken stay on the PC until this person signs in and they are sent.
+    void forgetOfflineCopies();
     this.realtimeService.disconnect();
     // Documents viewed in this tab stay in memory until released.
     this.injector.get(SecureDocumentService).clear();

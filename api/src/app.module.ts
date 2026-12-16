@@ -15,6 +15,7 @@ import { BanksModule } from './modules/banks/banks.module';
 import { BranchesModule } from './modules/branches/branches.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { MakerCheckerModule } from './modules/maker-checker/maker-checker.module';
+import { OfflineSyncModule } from './modules/offline-sync/offline-sync.module';
 import { NumberRangeModule } from './modules/number-ranges/number-range.module';
 import { DocumentTypeModule } from './modules/master-data/document-type.module';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
@@ -228,6 +229,7 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     BranchesModule,
     CustomersModule,
     MakerCheckerModule,
+    OfflineSyncModule,
     NumberRangeModule,
     DocumentTypeModule,
     ReferenceDataModule,

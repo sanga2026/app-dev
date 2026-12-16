@@ -226,6 +226,27 @@
     {{ 'PLATFORM_SETTINGS.RECORD_LOCK_TIMEOUT_HINT' | translate: { minutes: recordLockTimeoutMinutes } }}
   </p>
 
+  <!-- Offline counter limit -->
+  <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4 mt-6">
+    <div class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center bg-orange-500 shadow-lg shadow-orange-500/30">
+      <i class="pi pi-wifi text-white text-lg"></i>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.OFFLINE_MAX_DAYS_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.OFFLINE_MAX_DAYS_DESC' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <input type="number" min="1" max="14" [(ngModel)]="offlineMaxDays"
+             class="w-24 px-3 py-2 text-sm text-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+      <app-button [label]="'COMMON.SAVE' | translate" variant="primary" size="sm" [loading]="savingOfflineMaxDays" [disabled]="savingOfflineMaxDays" (onClick)="saveOfflineMaxDays()"></app-button>
+    </div>
+  </div>
+
+  <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+    <i class="pi pi-info-circle"></i>
+    {{ 'PLATFORM_SETTINGS.OFFLINE_MAX_DAYS_HINT' | translate: { days: offlineMaxDays } }}
+  </p>
+
   <!-- Upload size -->
   <p class="field-label mt-8 mb-3">{{ 'PLATFORM_SETTINGS.SECTION_UPLOADS' | translate }}</p>
   <div class="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 flex items-center gap-4">
