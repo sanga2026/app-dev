@@ -426,8 +426,11 @@
           <!-- KYC proof documents — optional at onboarding, reviewable later by whoever verifies KYC -->
           <div class="form-group">
             <label>{{ 'CUSTOMER_DETAIL.DOCUMENTS.TITLE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
-            <app-attachment-picker context="customers" [attachments]="documents" (attachmentsChange)="documents = $event"
+            <app-attachment-picker *ngIf="offline.online()" context="customers" [attachments]="documents" (attachmentsChange)="documents = $event"
                                     placeholder="{{ 'CUSTOMER_DETAIL.DOCUMENTS.PLACEHOLDER' | translate }}"></app-attachment-picker>
+            <p *ngIf="!offline.online()" class="text-xs rounded-lg px-3 py-2 bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-200">
+              <i class="pi pi-wifi mr-1"></i>{{ 'OFFLINE.SCREEN.DOCUMENTS_LATER' | translate }}
+            </p>
           </div>
 
         </div>

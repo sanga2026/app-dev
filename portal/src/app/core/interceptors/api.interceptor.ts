@@ -1,11 +1,12 @@
-import { HttpInterceptorFn, HttpErrorResponse, HttpRequest, HttpHandlerFn } from '@angular/common/http';
+import { HttpInterceptorFn, HttpErrorResponse, HttpRequest, HttpHandlerFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, switchMap, throwError } from 'rxjs';
+import { catchError, from, switchMap, tap, throwError } from 'rxjs';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../features/auth/auth.service';
 import { NetworkService } from '../services/network.service';
+import { OfflineService } from '../offline/offline.service';
 
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   // Allow local assets through untouched — checked BEFORE any inject() call
@@ -32,11 +33,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const networkService = inject(NetworkService);
   const translate = inject(TranslateService);
-
-  // Block outgoing calls when offline
-  if (!networkService.isOnline) {
-    return throwError(() => new Error('Offline'));
-  }
+  const offline = inject(OfflineService);
 
   // Prepend base API URL for relative paths
   let modifiedReq = req;
@@ -60,8 +57,29 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
     modifiedReq = modifiedReq.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
   }
 
+  // No connection: offline mode answers instead of the server — saved pages
+  // for reading; deposits, repayments, new customers and account openings
+  // saved on this PC; a clear "needs internet" for everything else
+  // (docs/offline-mode.md).
+  if (!networkService.isOnline) {
+    return from(offline.answer(modifiedReq));
+  }
+
+  const isGet = modifiedReq.method === 'GET' && (modifiedReq.responseType ?? 'json') === 'json';
   return next(modifiedReq).pipe(
+    // Keep a copy of every page's data for offline use (only for people who
+    // may work offline — see OfflineService.saveResponse).
+    tap((event) => {
+      if (isGet && event instanceof HttpResponse && event.status === 200) {
+        void offline.saveResponse(modifiedReq.urlWithParams, event.body);
+      }
+    }),
     catchError((error: HttpErrorResponse) => {
+      // The line dropped before the connection check noticed: a page read
+      // can still come from the saved copy.
+      if (error.status === 0 && isGet) {
+        return from(offline.answer(modifiedReq)).pipe(catchError(() => throwError(() => error)));
+      }
       if (error.status === 401) {
         const isAuthEndpoint = req.url.includes('/auth/login')
           || req.url.includes('/auth/refresh');

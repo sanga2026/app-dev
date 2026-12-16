@@ -191,7 +191,16 @@ export class AuthService {
       const clockSkewBuffer = 60;
       const isExpired = (Date.now() / 1000) >= (payload.exp - clockSkewBuffer);
       if (isExpired) {
-        this.clearAllStorage();
+        // Offline mode: someone whose sign-in runs out during an outage keeps
+        // their profile on this PC (not the token) so they can carry on
+        // working offline until their offline pass ends. Back online, the
+        // first request without a token signs them out as usual.
+        if (this.holdsOfflinePass(payload.sub ?? payload.id)) {
+          localStorage.removeItem(this.TOKEN_KEY);
+          sessionStorage.removeItem(this.REFRESH_KEY);
+        } else {
+          this.clearAllStorage();
+        }
         return false;
       }
       return true;
@@ -199,6 +208,21 @@ export class AuthService {
       this.clearAllStorage();
       return false;
     }
+  }
+
+  /** A valid offline pass on this PC for `userId` (see OfflineService). */
+  holdsOfflinePass(userId?: string): boolean {
+    try {
+      const p = JSON.parse(localStorage.getItem('offlinePass') || 'null');
+      const me = userId ?? this.getUserProfileRaw()?.id;
+      return !!p && !!me && p.userId === me && new Date(p.validUntil).getTime() > Date.now();
+    } catch {
+      return false;
+    }
+  }
+
+  private getUserProfileRaw(): any | null {
+    try { return JSON.parse(localStorage.getItem(this.USER_KEY) || 'null'); } catch { return null; }
   }
 
   getToken(): string | null {

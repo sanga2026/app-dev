@@ -134,7 +134,7 @@
            Customers" was removed from here: it duplicated the Customers item
            in the sidebar, which is one click away and always visible. -->
       <ng-container *appHasPermission="['accounting', 'transfer']">
-        <button type="button" (click)="showTransfer = true"
+        <button type="button" appNeedsInternet (click)="showTransfer = true"
                 class="group card p-4 flex flex-col items-center gap-2.5 hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer text-center border-0 bg-primary-50/50 dark:from-violet-900/20 dark:to-violet-900/10 hover:from-violet-100 animate-fade-in-up"
                 style="animation-delay:300ms">
           <div class="w-12 h-12 rounded-2xl bg-violet-500 shadow-lg shadow-violet-500/30 flex items-center justify-center transition-all group-hover:scale-110">

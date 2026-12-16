@@ -38,7 +38,7 @@
         <ng-container *appHasPermission="['accounting', 'transfer']">
           <app-button *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'"
                       [label]="'ACCOUNT_DETAIL.TRANSFER_BTN' | translate" icon="pi-arrow-right-arrow-left" variant="primary" size="sm"
-                      (onClick)="showTransferModal = true"></app-button>
+                      appNeedsInternet (onClick)="showTransferModal = true"></app-button>
         </ng-container>
         <ng-container *appHasPermission="['loans', 'repay']">
           <app-button *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
@@ -51,7 +51,7 @@
         <ng-container *appHasPermission="['loans', 'editTerms']">
           <app-button *ngIf="account.loanApplicationId && account.status === 'ACTIVE'"
                       [label]="'ACCOUNT_DETAIL.EDIT_TERMS_BTN' | translate" icon="pi-pencil" variant="secondary" size="sm"
-                      (onClick)="openEditTermsModal()"></app-button>
+                      appNeedsInternet (onClick)="openEditTermsModal()"></app-button>
           <!-- Guarantors is deliberately NOT offered here. The Guarantors
                card below carries its own Edit link, beside the guarantors it
                edits; a header button was a second door to the same modal,
@@ -70,7 +70,7 @@
                the value. -->
           <app-button *ngIf="isMaturedDeposit()"
                       [label]="'ACCOUNT_DETAIL.RENEW_BTN' | translate" icon="pi-refresh" variant="primary" size="sm"
-                      (onClick)="openRenewDialog()"></app-button>
+                      appNeedsInternet (onClick)="openRenewDialog()"></app-button>
           <!-- Dedicated shortcut for the single most common status change —
                Manage Status still covers FROZEN/BLOCKED/NPA/etc, but closing a
                zero-balance deposit account doesn't need that whole generic
@@ -80,10 +80,10 @@
                instead — see isRenewableDepositAccount's own comment. -->
           <app-button *ngIf="!account.loanApplicationId && account.status === 'ACTIVE' && !isRenewableDepositAccount"
                       [label]="'ACCOUNT_DETAIL.CLOSE_ACCOUNT_BTN' | translate" icon="pi-lock" variant="danger-light" size="sm"
-                      (onClick)="openCloseAccountModal()"></app-button>
+                      appNeedsInternet (onClick)="openCloseAccountModal()"></app-button>
           <app-button *ngIf="isRenewableDepositAccount && account.status === 'ACTIVE'"
                       [label]="'ACCOUNT_DETAIL.CLOSE_DEPOSIT_BTN' | translate" icon="pi-lock" variant="danger-light" size="sm"
-                      (onClick)="openCloseDepositModal()"></app-button>
+                      appNeedsInternet (onClick)="openCloseDepositModal()"></app-button>
 
         </ng-container>
 
@@ -101,7 +101,7 @@
         <ng-container *appHasPermission="['accounting', 'editConfig']">
           <app-button *ngIf="!account.loanApplicationId && account.status === 'ACTIVE'"
                       [label]="'ACCOUNT_DETAIL.EDIT_CONFIG_BTN' | translate" icon="pi-sliders-h" variant="secondary" size="sm"
-                      (onClick)="openEditConfigModal()"></app-button>
+                      appNeedsInternet (onClick)="openEditConfigModal()"></app-button>
         </ng-container>
       </ng-container>
 

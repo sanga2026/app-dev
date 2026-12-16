@@ -1,3 +1,4 @@
+import { OfflineService } from '../../../../core/offline/offline.service';
 import {
   Component, OnInit, OnDestroy, OnChanges, SimpleChanges,
   Input, Output, EventEmitter, inject, ChangeDetectorRef, ViewChild, ElementRef
@@ -75,6 +76,8 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   private masterSvc = inject(MasterDataService);
   private customFieldsSvc = inject(CustomFieldsService);
   private referenceListSvc = inject(ReferenceListService);
+  /** Offline mode: the new member is saved on this PC and created when the line returns. */
+  readonly offline = inject(OfflineService);
   private destroy$ = new Subject<void>();
 
   // ── Wizard ──────────────────────────────────────────────────────────────
@@ -510,7 +513,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     this.isLoadingStates = true;
     this.geoSvc.getStates(code, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (st) => { this.states = st; if (st.length) s?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (st) => { this.states = st; if (st.length) s?.enable(); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
   }
 
   public onStateChange(stateId: string) {
@@ -523,7 +526,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     this.isLoadingTowns = true;
     this.geoSvc.getTowns(stateId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTowns = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (tw) => { this.towns = tw; if (tw.length) t?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (tw) => { this.towns = tw; if (tw.length) t?.enable(); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
   }
 
   public onTownChange(townId: string) {
@@ -540,7 +543,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     this.isLoadingVillages = true;
     this.geoSvc.getVillages(townId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (vl) => { this.villages = vl; if (vl.length) v?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (vl) => { this.villages = vl; if (vl.length) v?.enable(); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
   }
 
   public onVillageChange(villageId: string) {
@@ -677,6 +680,13 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSubmitting = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (res: any) => {
+          // Saved on this PC (no internet): the offline banner shows the
+          // temporary receipt; the member is created when the line returns.
+          if (res?.offline) {
+            this.onCustomerCreated.emit(res);
+            this.closeModal();
+            return;
+          }
           // The number the member was actually saved under.
           const customerNumber = res?.data?.customerNumber ?? null;
           let detail = customerNumber

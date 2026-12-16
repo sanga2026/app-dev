@@ -44,7 +44,23 @@
         <i class="pi pi-spin pi-spinner"></i> {{ 'LOAN_SETTLE_MODAL.LOADING' | translate }}
       </div>
 
-      <ng-container *ngIf="!loading && preview && step === 0">
+      <!-- Offline: a part repayment only, saved on this PC -->
+      <div *ngIf="offlineMode" class="space-y-3" data-testid="settle-offline">
+        <div class="rounded-2xl border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-900/20 p-3.5 text-xs text-amber-900 dark:text-amber-200 leading-snug">
+          <p class="font-bold flex items-center gap-1.5"><i class="pi pi-wifi"></i> {{ 'OFFLINE.SCREEN.LOAN_TITLE' | translate }}</p>
+          <p class="mt-1">{{ 'OFFLINE.SCREEN.LOAN_DETAIL' | translate }}</p>
+        </div>
+        <div>
+          <label class="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{{ 'OFFLINE.SCREEN.LOAN_AMOUNT' | translate }}</label>
+          <input type="number" [(ngModel)]="offlineAmount" [ngModelOptions]="{standalone:true}" [min]="1" class="mt-1 w-full" data-testid="settle-offline-amount" />
+        </div>
+        <div>
+          <label class="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{{ 'LOAN_SETTLE_MODAL.OPTIONS.REPAYMENT_NOTE_LABEL' | translate }}</label>
+          <input type="text" [(ngModel)]="offlineNote" [ngModelOptions]="{standalone:true}" maxlength="200" class="mt-1 w-full" />
+        </div>
+      </div>
+
+      <ng-container *ngIf="!offlineMode && !loading && preview && step === 0">
         <!-- Working on a past date: the day's figures, and the rule that a
              loan only closes at what is owed as of today. -->
         <div *ngIf="backdated" data-testid="settle-backdated-note"
@@ -224,12 +240,17 @@
 
     <!-- Footer -->
     <div class="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0 bg-slate-50/50 dark:bg-slate-800/30">
-      <ng-container *ngIf="step === 0">
+      <ng-container *ngIf="offlineMode">
+        <app-button [label]="'LOAN_SETTLE_MODAL.BUTTONS.CANCEL' | translate" variant="secondary" size="sm" (onClick)="close()"></app-button>
+        <app-button [label]="'OFFLINE.SCREEN.LOAN_SAVE' | translate" icon="pi-save" variant="danger" size="sm"
+                    [loading]="saving" [disabled]="saving || !(offlineAmount && offlineAmount > 0)" (onClick)="submitOffline()"></app-button>
+      </ng-container>
+      <ng-container *ngIf="!offlineMode && step === 0">
         <app-button [label]="'LOAN_SETTLE_MODAL.BUTTONS.CANCEL' | translate" variant="secondary" size="sm" (onClick)="close()"></app-button>
         <app-button [label]="'LOAN_SETTLE_MODAL.BUTTONS.REVIEW' | translate" icon="pi-arrow-right" iconPos="right" variant="danger" size="sm"
                     [disabled]="!preview || currentAmountInvalid" (onClick)="goToReview()"></app-button>
       </ng-container>
-      <ng-container *ngIf="step === 1">
+      <ng-container *ngIf="!offlineMode && step === 1">
         <app-button [label]="'LOAN_SETTLE_MODAL.BUTTONS.BACK' | translate" icon="pi-arrow-left" variant="secondary" size="sm"
                     [disabled]="saving" (onClick)="backToSelect()"></app-button>
         <app-button [label]="(saving ? 'LOAN_SETTLE_MODAL.BUTTONS.PROCESSING' : willClose ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_CLOSE' : mode === 'INTEREST_ONLY' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_INTEREST' : mode === 'PRINCIPAL_ONLY' ? 'LOAN_SETTLE_MODAL.BUTTONS.PAY_PRINCIPAL' : 'LOAN_SETTLE_MODAL.BUTTONS.RECORD_REPAYMENT') | translate"

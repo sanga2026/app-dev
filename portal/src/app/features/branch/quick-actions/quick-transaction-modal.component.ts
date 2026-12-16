@@ -7,12 +7,15 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { DialogModule } from 'primeng/dialog';
 import { Subject } from 'rxjs';
-import { takeUntil, debounceTime, distinctUntilChanged, switchMap, finalize } from 'rxjs/operators';
+import { takeUntil, debounceTime, switchMap, finalize, catchError } from 'rxjs/operators';
+import { of } from 'rxjs';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { accountTypeLabel, accountStatusLabel } from '../../../shared/constants/account-type-options.constant';
 import { txnChannelLabel } from '../../../shared/constants/transaction-channel-options.constant';
 import { GlobalSettingsService } from '../../../core/services/global-settings.service';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
+import { OfflineService } from '../../../core/offline/offline.service';
+import { OfflineEntry } from '../../../core/offline/offline.models';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 
 export type TxnType = 'CREDIT' | 'DEBIT';
@@ -43,6 +46,10 @@ export class QuickTransactionModalComponent implements OnChanges {
   private http     = inject(HttpClient);
   private translate = inject(TranslateService);
   private globalSettings = inject(GlobalSettingsService);
+  /** Offline mode: deposits are saved on the PC; withdrawals need the internet. */
+  readonly offline = inject(OfflineService);
+  /** Set when the deposit was saved offline (temporary receipt). */
+  offlineEntry: OfflineEntry | null = null;
   readonly cdr     = inject(ChangeDetectorRef);
   accountTypeLabel(value: string | null | undefined): string { return accountTypeLabel(value, this.translate); }
   accountStatusLabel(value: string | null | undefined): string { return accountStatusLabel(value, this.translate); }
@@ -126,8 +133,9 @@ export class QuickTransactionModalComponent implements OnChanges {
 
   ngOnInit() {
     this.cusSearch$.pipe(
+      // No distinctUntilChanged: typing the same name after reopening the
+      // window must search again (the input only emits on a real change).
       debounceTime(300),
-      distinctUntilChanged(),
       takeUntil(this.destroy$),
       switchMap((q) => {
         if (!q || q.length < 2) {
@@ -139,9 +147,11 @@ export class QuickTransactionModalComponent implements OnChanges {
         this.searchingCustomers = true;
         this.cdr.detectChanges();
         const limit = this.globalSettings.getSearchSuggestionsLimit();
+        // A failed search must not end the stream, or search stays dead
+        // until the page is reloaded.
         return this.http.get<any>(
           `/banks/${this.bankId}/branches/${this.branchId}/customers?search=${encodeURIComponent(q)}&limit=${limit}`
-        );
+        ).pipe(catchError(() => of({ data: [] })));
       })
     ).subscribe({
       next: (res) => {
@@ -223,6 +233,7 @@ export class QuickTransactionModalComponent implements OnChanges {
           ?? (this.txnType === 'CREDIT'
               ? Number(this.selectedAccount.availableBalance) + this.amount
               : Number(this.selectedAccount.availableBalance) - this.amount);
+        this.offlineEntry = res?.offline ? (this.offline.entries().find((e) => e.id === res.id) ?? null) : null;
         this.done.set(true);
         this.transactionPosted.emit(res);
         this.cdr.detectChanges();
@@ -250,6 +261,7 @@ export class QuickTransactionModalComponent implements OnChanges {
     this.reference        = '';
     this.channel          = 'BRANCH';
     this.done.set(false);
+    this.offlineEntry = null;
     this.errorMsg.set('');
     this.visible = false;
     this.visibleChange.emit(false);

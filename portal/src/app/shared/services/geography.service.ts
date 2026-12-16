@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, shareReplay } from 'rxjs';
+import { Observable, shareReplay, catchError, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Country, State, Town, Village } from '../models/geography.model';
 
@@ -21,7 +21,7 @@ export class GeographyService {
       const params = new HttpParams().set('activeOnly', String(activeOnly));
       this.countriesCache$ = this.http
         .get<Country[]>(`${this.base}/countries`, { params })
-        .pipe(shareReplay(1));
+        .pipe(catchError((e) => { this.countriesCache$ = undefined as any; return throwError(() => e); }), shareReplay(1));
     }
     return this.countriesCache$;
   }
@@ -32,7 +32,7 @@ export class GeographyService {
       const params = new HttpParams().set('activeOnly', String(activeOnly));
       this.statesCache.set(key, this.http
         .get<State[]>(`${this.base}/countries/${countryCode}/states`, { params })
-        .pipe(shareReplay(1)));
+        .pipe(catchError((e) => { this.statesCache.delete(key); return throwError(() => e); }), shareReplay(1)));
     }
     return this.statesCache.get(key)!;
   }
@@ -43,7 +43,7 @@ export class GeographyService {
       const params = new HttpParams().set('activeOnly', String(activeOnly));
       this.townsCache.set(key, this.http
         .get<Town[]>(`${this.base}/states/${stateId}/towns`, { params })
-        .pipe(shareReplay(1)));
+        .pipe(catchError((e) => { this.townsCache.delete(key); return throwError(() => e); }), shareReplay(1)));
     }
     return this.townsCache.get(key)!;
   }
@@ -54,7 +54,7 @@ export class GeographyService {
       const params = new HttpParams().set('activeOnly', String(activeOnly));
       this.villagesCache.set(key, this.http
         .get<Village[]>(`${this.base}/towns/${townId}/villages`, { params })
-        .pipe(shareReplay(1)));
+        .pipe(catchError((e) => { this.villagesCache.delete(key); return throwError(() => e); }), shareReplay(1)));
     }
     return this.villagesCache.get(key)!;
   }

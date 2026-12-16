@@ -80,7 +80,15 @@
           </span>
         </div>
       </div>
-      <app-button [label]="'QUICK_TXN_MODAL.DONE_BTN' | translate" customClass="mt-2" (onClick)="closeModal()"></app-button>
+      <!-- Saved offline: temporary receipt, sent when the line returns -->
+      <div *ngIf="offlineEntry" class="w-full rounded-2xl p-4 text-sm text-left bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-200">
+        <p class="font-semibold">{{ 'OFFLINE.SCREEN.SAVED_OFFLINE_TITLE' | translate }}</p>
+        <p class="text-xs mt-1">{{ 'OFFLINE.SCREEN.SAVED_OFFLINE_MONEY' | translate: { receipt: offlineEntry.provisionalNo } }}</p>
+      </div>
+      <div class="flex gap-2 mt-2">
+        <app-button *ngIf="offlineEntry" [label]="'OFFLINE.COUNTER.PRINT' | translate" icon="pi-print" variant="secondary" (onClick)="offline.print(offlineEntry)"></app-button>
+        <app-button [label]="'QUICK_TXN_MODAL.DONE_BTN' | translate" (onClick)="closeModal()"></app-button>
+      </div>
     </div>
 
     <!-- Step 1: Search Customer -->
@@ -266,6 +274,12 @@
       </div>
     </div>
 
+    <!-- Offline: withdrawals wait for the connection -->
+    <div *ngIf="!done() && !offline.online() && txnType === 'DEBIT'" class="mx-5 mb-3 flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded-xl p-3 shrink-0">
+      <i class="pi pi-wifi text-amber-600 shrink-0 mt-0.5"></i>
+      <p class="text-xs text-amber-800 dark:text-amber-200">{{ 'OFFLINE.WITHDRAWAL_NEEDS_INTERNET' | translate }}</p>
+    </div>
+
     <!-- Footer actions -->
     <div *ngIf="!done()" class="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900 rounded-b-2xl">
       <!-- No "Back" on Step 2 in preset mode — there's no search step behind it to return to -->
@@ -287,7 +301,7 @@
                     [label]="(saving() ? 'QUICK_TXN_MODAL.PROCESSING' : (txnType === 'CREDIT' ? 'QUICK_TXN_MODAL.CONFIRM_CREDIT' : 'QUICK_TXN_MODAL.CONFIRM_DEBIT')) | translate"
                     [icon]="txnType === 'CREDIT' ? 'pi-arrow-up' : 'pi-arrow-down'"
                     [variant]="txnType === 'CREDIT' ? 'success' : 'danger'" size="sm"
-                    [loading]="saving()" [disabled]="saving()" (onClick)="submit()"></app-button>
+                    [loading]="saving()" [disabled]="saving() || (!offline.online() && txnType === 'DEBIT')" (onClick)="submit()"></app-button>
       </div>
     </div>
 

@@ -7173,10 +7173,6 @@
   "OFFLINE": {
     "BANNER": {
       "OFFLINE_TITLE": "No internet connection",
-      "OFFLINE_COUNTER": "You can keep taking deposits, pigmy collections and loan repayments on the Offline counter. They are saved on this computer and sent automatically when the connection returns.",
-      "OFFLINE_NO_COUNTER": "Changes can't be saved until the connection returns. Nothing you have already saved is lost.",
-      "WAITING_COUNT": "Waiting to be sent: {{count}}.",
-      "OPEN_COUNTER": "Open Offline counter",
       "SENDING": "Connection is back. Sending entries taken offline ({{count}})…",
       "SIGN_IN_TO_SEND": "Entries taken offline are waiting on this computer ({{count}}). Sign in again to send them.",
       "PAUSED": "The server is busy. The waiting entries ({{count}}) will be sent again in a minute.",
@@ -7186,61 +7182,28 @@
       "SENT_WITH_REVIEW": "Offline entries sent. Posted: {{posted}}. Waiting for a manager's review: {{review}}.",
       "SEE_ENTRIES": "See entries",
       "OK": "OK",
-      "OTHERS_WAITING": "Entries taken on this computer by another staff member are waiting ({{count}}). They will be sent when that person signs in here."
+      "OTHERS_WAITING": "Entries taken on this computer by another staff member are waiting ({{count}}). They will be sent when that person signs in here.",
+      "OFFLINE_WORK": "Keep working: deposits, pigmy, loan repayments, new customers and new accounts are saved on this computer and sent automatically when the connection returns. Withdrawals, transfers and changes need the internet.",
+      "OFFLINE_READ_ONLY": "You can look at pages already opened on this computer. Changes can’t be saved until the connection returns.",
+      "ENTRIES_BUTTON": "Waiting entries ({{count}})",
+      "MANAGER_REVIEW": "Offline entries are waiting for a manager’s review ({{count}}).",
+      "REVIEW_NOW": "Review now"
     },
     "COUNTER": {
-      "TITLE": "Offline counter",
-      "BACK_TO_APP": "Back to the app",
-      "SIGN_IN": "Sign in",
-      "PASS_EXPIRED_TITLE": "The offline limit has passed",
-      "PASS_EXPIRED": "Entries can be taken offline for up to {{days}} days after your last sign-in. Sign in when the connection returns to continue. Entries already taken stay safe on this computer.",
-      "TAB_TAKE": "Take money in",
-      "TAB_ENTRIES": "Entries on this computer",
-      "TAB_REVIEW": "Review",
-      "SAVED_TITLE": "Saved",
-      "SAVED_DETAIL": "₹{{amount}} for account {{account}}. Temporary receipt number:",
-      "SAVED_ONLINE": "It is being sent now and will appear on the member's account in a moment.",
-      "SAVED_OFFLINE": "It is saved on this computer and will be posted to the member's account when the connection returns. Give the member the printed receipt.",
-      "PRINT": "Print receipt",
-      "NEXT": "Next entry",
-      "NOTHING_ALLOWED": "Your role can't take money in. Ask your manager.",
-      "ACCOUNT": "Account",
-      "LOAN_ACCOUNT": "Loan account",
-      "SEARCH_PLACEHOLDER": "Search by account number, member number or name",
-      "NO_MATCH": "No account found on this computer. Check the number, or ask a manager.",
-      "LIST_AS_OF": "Member list saved {{time}}.",
-      "NO_LIST": "The member list isn't available on this computer (the window was closed). Type the account number carefully — it is checked when the entry is sent.",
-      "ACCOUNT_NUMBER": "Account number",
-      "MEMBER_NAME": "Member's name (optional)",
-      "BALANCE_AS_OF": "Balance at {{time}}",
-      "DUE_AS_OF": "Due at {{time}}",
-      "CHANGE": "Change account",
-      "AMOUNT": "Amount",
-      "OVER_LIMIT": "This may take the account over its maximum balance. It will be checked when the entry is sent.",
-      "NOTE": "Note",
-      "NOTE_PLACEHOLDER": "Optional, e.g. collected at the village",
-      "CONTINUE": "Continue",
-      "CONFIRM": "{{what}} of ₹{{amount}} into account {{account}}. Is this correct?",
-      "CONFIRM_HINT": "Once saved, the entry can't be edited. A manager can reject it later if it is wrong.",
-      "EDIT": "Edit",
-      "EDIT_CANCEL": "Cancel",
-      "SAVE": "Save and give receipt",
-      "ERR_ACCOUNT": "Choose or type the account.",
-      "ERR_ACCOUNT_FORMAT": "An account number has only letters, numbers, / and -.",
-      "ERR_AMOUNT": "Enter an amount above ₹0 with at most 2 decimal places.",
-      "ERR_PASS_EXPIRED": "The offline limit has passed. Sign in when the connection returns.",
-      "ERR_SAVE": "This computer couldn't save the entry. Don't take the cash yet — try again, or write a paper receipt.",
-      "SAVED_POSTED": "Posted to the member's account for {{date}}.",
-      "SAVED_REVIEW": "Sent, but it couldn't be posted as taken. A manager will review it — see Entries on this computer."
+      "PRINT": "Print receipt"
     },
     "LABEL": {
       "DEPOSIT": "Deposit",
       "PIGMY": "Pigmy collection",
-      "LOAN_REPAYMENT": "Loan repayment"
+      "LOAN_REPAYMENT": "Loan repayment",
+      "CUSTOMER": "New customer",
+      "ACCOUNT_OPEN": "New account"
     },
     "KIND": {
       "DEPOSIT": "Deposit",
-      "LOAN_REPAYMENT": "Loan repayment"
+      "LOAN_REPAYMENT": "Loan repayment",
+      "CUSTOMER": "New customer",
+      "ACCOUNT_OPEN": "New account"
     },
     "STATUS": {
       "WAITING": "Waiting to send",
@@ -7258,7 +7221,8 @@
       "POSTED_FOR": "posted for {{date}}",
       "REVIEW_HINT": "The cash is recorded. A manager will post it or decide what to do.",
       "REFUSED_HINT": "Keep the cash aside and show this entry to your manager.",
-      "REPRINT": "Reprint"
+      "REPRINT": "Reprint",
+      "CREATED_AS": "created as {{number}}"
     },
     "REVIEW": {
       "TITLE": "Offline entries for review",
@@ -7274,7 +7238,8 @@
       "REJECT_CONFIRM": "Reject entry",
       "LOAD_FAILED": "The review list couldn't be loaded. Try again.",
       "STILL_NOT_POSTED": "It still couldn't be posted.",
-      "ACTION_FAILED": "That didn't work. Try again."
+      "ACTION_FAILED": "That didn't work. Try again.",
+      "CREATE_NOW": "Create now"
     },
     "RECEIPT": {
       "TITLE": "Receipt",
@@ -7286,20 +7251,42 @@
       "PENDING": "Received while the branch was offline. It will be posted to your account as soon as the connection returns. Keep this receipt until it shows on your passbook or statement.",
       "POSTED": "Posted to your account on {{date}}.",
       "MEMBER_SIGN": "Member's signature",
-      "STAFF_SIGN": "Staff signature"
-    },
-    "HELP": {
-      "TITLE": "How the Offline counter works",
-      "LINE1": "Only money coming in can be taken offline: deposits, pigmy collections and loan repayments. Withdrawals and transfers need a connection, so a balance is never paid out twice.",
-      "LINE2": "Each entry gets a temporary receipt number. Print it and give it to the member.",
-      "LINE3": "You can work offline for up to {{days}} days after your last sign-in.",
-      "LINE4": "When the connection returns, entries are sent automatically with the date and time they were taken. If one can't be posted for that day, it goes to a manager for review.",
-      "LINE5": "Entries stay on this computer until they are sent, even if it is switched off. Use Export list to keep a copy."
+      "STAFF_SIGN": "Staff signature",
+      "PENDING_RECORD": "Saved without internet. It will be created when the connection returns, and the final number given then.",
+      "CREATED_NUMBER": "Number"
     },
     "LOGIN": {
       "TITLE": "No internet connection",
-      "DETAIL": "Signing in needs a connection. {{name}} can still take money in on the Offline counter.",
-      "WAITING": "Entries taken offline are waiting on this computer ({{count}}). They will be sent when you sign in."
+      "DETAIL": "Signing in needs a connection. {{name}} can keep working offline on this computer.",
+      "WAITING": "Entries taken offline are waiting on this computer ({{count}}). They will be sent when you sign in.",
+      "CONTINUE": "Continue working offline",
+      "NO_PASS": "Signing in needs an internet connection. Offline work is only possible on a computer where you signed in while online."
+    },
+    "NEEDS_INTERNET": "This needs an internet connection. Please try again when the connection returns.",
+    "WITHDRAWAL_NEEDS_INTERNET": "Withdrawals need an internet connection, so the same balance can never be paid out twice. Deposits can still be taken.",
+    "PAGE_NOT_SAVED": "This page was not opened on this computer while online, so it can’t be shown without the internet.",
+    "NOT_ON_THIS_PC": "This can’t be done offline on this computer.",
+    "PASS_EXPIRED": "The offline limit has run out. Connect to the internet and sign in again.",
+    "PASS_EXPIRED_SHORT": "The offline limit has run out. Connect to the internet to continue.",
+    "TOAST": {
+      "SAVED_TITLE": "Saved on this computer",
+      "SAVED_MONEY": "{{what}} saved with temporary receipt {{receipt}}. It will be posted when the connection returns.",
+      "SAVED_CUSTOMER": "New customer saved with temporary receipt {{receipt}}. The customer number is given when the connection returns.",
+      "SAVED_ACCOUNT": "New account saved with temporary receipt {{receipt}}. The account number is given when the connection returns."
+    },
+    "PANEL": {
+      "TITLE": "Offline entries",
+      "SUBTITLE": "Taken without internet at {{branch}}"
+    },
+    "SCREEN": {
+      "SAVED_OFFLINE_TITLE": "Saved on this computer (no internet)",
+      "SAVED_OFFLINE_MONEY": "Temporary receipt {{receipt}}. It will be posted to the account automatically when the connection returns, dated today.",
+      "DOCUMENTS_LATER": "No internet: documents can be added from the customer’s page once the connection returns.",
+      "LOAN_TITLE": "No internet: part repayment only",
+      "LOAN_DETAIL": "The amount is saved on this computer and posted to the loan when the connection returns. Closing the loan, interest-only and principal-only payments need the internet.",
+      "LOAN_AMOUNT": "Amount received",
+      "LOAN_SAVE": "Save repayment",
+      "NEEDS_INTERNET_TITLE": "Needs internet"
     }
   }
 }

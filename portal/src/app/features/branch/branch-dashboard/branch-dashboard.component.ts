@@ -1,3 +1,4 @@
+import { NeedsInternetDirective } from '../../../shared/directives/needs-internet.directive';
 import {
   Component, OnInit, OnDestroy, inject, signal, ChangeDetectorRef, ChangeDetectionStrategy, ViewChild,
 } from '@angular/core';
@@ -35,7 +36,7 @@ import { TxnFlowPoint } from '../../../shared/components/charts/txn-flow-chart/t
 @Component({
   selector: 'app-branch-dashboard',
   standalone: true,
-  imports: [
+  imports: [NeedsInternetDirective, 
     CommonModule, FormsModule, RouterLink, TranslateModule, TooltipModule, HasPermissionDirective,
     CustomerSearchModalComponent, QuickTransactionModalComponent,
     QuickTransferModalComponent,

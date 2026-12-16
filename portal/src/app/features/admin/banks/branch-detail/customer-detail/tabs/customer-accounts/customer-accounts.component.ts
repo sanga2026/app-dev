@@ -1578,7 +1578,9 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (r: any) => {
           const openedAccount = r.data ?? r;
-          this.msg.add({
+          // Saved on this PC (no internet): the offline banner already showed
+          // the temporary receipt; the account is opened when the line returns.
+          if (!r?.offline) this.msg.add({
             severity: 'success',
             summary: this.translate.instant(
               this.editing ? 'ACCOUNTS.TOASTS.UPDATED_TITLE' : 'ACCOUNTS.TOASTS.OPENED_TITLE'),

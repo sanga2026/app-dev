@@ -8,6 +8,7 @@ import { ChatWidgetComponent } from '../../shared/components/chat-widget/chat-wi
 import { LoginApprovalModalComponent } from '../../shared/components/login-approval-modal/login-approval-modal.component';
 import { WorkingDateBannerComponent } from '../../shared/components/working-date/working-date-banner.component';
 import { OfflineBannerComponent } from '../../shared/components/offline-banner/offline-banner.component';
+import { OfflineEntriesPanelComponent } from '../../shared/components/offline-entries-panel/offline-entries-panel.component';
 import { WorkingDateService } from '../../core/services/working-date.service';
 import { AuthService } from '../../features/auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
@@ -48,7 +49,7 @@ interface NavItem {
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {

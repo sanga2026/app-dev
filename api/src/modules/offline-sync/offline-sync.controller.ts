@@ -22,7 +22,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserEntity } from '../users/entities/user.entity';
 import { SystemMessageService } from '../system-messages/system-message.service';
 import { OfflineSyncService } from './offline-sync.service';
-import { ListOfflineEntriesQueryDto, RejectOfflineEntryDto, SyncOfflineEntryDto } from './dto/offline-entry.dto';
+import { ListOfflineEntriesQueryDto, RejectOfflineEntryDto, SyncOfflineEntryDto, SyncOfflineRecordDto } from './dto/offline-entry.dto';
 
 class OutcomesDto {
   @IsArray()
@@ -100,6 +100,38 @@ export class OfflineSyncController {
     @Headers('x-language') lang?: string,
   ) {
     return this.svc.syncEntry('LOAN_REPAYMENT', bankId, branchId, id, dto, user, this.lang(user, lang));
+  }
+
+  @Put('entries/customer/:id')
+  @RequirePermissions('customers', 'create')
+  @Throttle(SYNC_THROTTLE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send one new customer added offline (safe to repeat)' })
+  syncCustomer(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: SyncOfflineRecordDto,
+    @CurrentUser() user: UserEntity,
+    @Headers('x-language') lang?: string,
+  ) {
+    return this.svc.syncRecord('CUSTOMER', bankId, branchId, id, dto, user, this.lang(user, lang));
+  }
+
+  @Put('entries/account/:id')
+  @RequirePermissions('accounting', 'create')
+  @Throttle(SYNC_THROTTLE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send one account opened offline (safe to repeat)' })
+  syncAccount(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: SyncOfflineRecordDto,
+    @CurrentUser() user: UserEntity,
+    @Headers('x-language') lang?: string,
+  ) {
+    return this.svc.syncRecord('ACCOUNT_OPEN', bankId, branchId, id, dto, user, this.lang(user, lang));
   }
 
   @Post('entries/outcomes')

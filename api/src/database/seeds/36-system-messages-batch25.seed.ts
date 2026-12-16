@@ -86,6 +86,24 @@ const MESSAGES: {
       kn: 'ನಿಮ್ಮ ಪಾತ್ರಕ್ಕೆ ಈ ರೀತಿಯ ನಮೂದನ್ನು ಪೋಸ್ಟ್ ಮಾಡಲು ಅನುಮತಿ ಇಲ್ಲ.',
       hi: 'आपकी भूमिका इस तरह की प्रविष्टि पोस्ट नहीं कर सकती।',
     } },
+  { code: 'OFFLINE.WAITS_FOR_ACCOUNT', category: 'OFFLINE',
+    texts: {
+      en: 'This was paid into an account opened offline, which has not been opened yet. Open the account first, then post this.',
+      kn: 'ಇದನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ತೆರೆದ ಖಾತೆಗೆ ಪಾವತಿಸಲಾಗಿದೆ, ಅದು ಇನ್ನೂ ತೆರೆದಿಲ್ಲ. ಮೊದಲು ಖಾತೆ ತೆರೆಯಿರಿ, ನಂತರ ಇದನ್ನು ಜಮೆ ಮಾಡಿ.',
+      hi: 'यह ऑफ़लाइन खोले गए खाते में जमा किया गया था, जो अभी खुला नहीं है। पहले खाता खोलें, फिर इसे जमा करें।',
+    } },
+  { code: 'OFFLINE.WAITS_FOR_CUSTOMER', category: 'OFFLINE',
+    texts: {
+      en: 'This account is for a customer added offline who has not been created yet. Settle the new customer first, then this account.',
+      kn: 'ಈ ಖಾತೆ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಸೇರಿಸಿದ ಗ್ರಾಹಕರದ್ದು, ಅವರನ್ನು ಇನ್ನೂ ರಚಿಸಲಾಗಿಲ್ಲ. ಮೊದಲು ಹೊಸ ಗ್ರಾಹಕರನ್ನು ಇತ್ಯರ್ಥಪಡಿಸಿ, ನಂತರ ಈ ಖಾತೆ.',
+      hi: 'यह खाता ऑफ़लाइन जोड़े गए ग्राहक का है, जो अभी बना नहीं है। पहले नए ग्राहक को निपटाएँ, फिर यह खाता।',
+    } },
+  { code: 'OFFLINE.FORM_INVALID', category: 'OFFLINE',
+    texts: {
+      en: 'The form taken offline could not be accepted: {reason}',
+      kn: 'ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ತುಂಬಿದ ಫಾರ್ಮ್ ಸ್ವೀಕರಿಸಲಾಗಲಿಲ್ಲ: {reason}',
+      hi: 'ऑफ़लाइन भरा गया फ़ॉर्म स्वीकार नहीं हो सका: {reason}',
+    } },
 ];
 
 export async function seedSystemMessagesBatch25() {

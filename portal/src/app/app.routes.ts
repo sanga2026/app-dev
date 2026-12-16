@@ -9,7 +9,6 @@ import { notBranchScopedGuard } from './core/guards/not-branch-scoped.guard';
 import { platformOnlyGuard } from './core/guards/platform-only.guard';
 import { branchDashboardRedirectGuard } from './core/guards/branch-dashboard-redirect.guard';
 import { confirmDashboardLeaveGuard } from './core/guards/confirm-dashboard-leave.guard';
-import { offlineCounterGuard } from './core/guards/offline-counter.guard';
 
 export const routes: Routes = [
   // ─── Public (guest-only) ──────────────────────────────────────────────────
@@ -17,14 +16,6 @@ export const routes: Routes = [
     path: 'login',
     loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent),
     canActivate: [guestGuard],
-  },
-
-  // Offline counter (docs/offline-mode.md) — outside the app shell and its
-  // sign-in guard on purpose: it has to open with no connection.
-  {
-    path: 'offline-counter',
-    loadComponent: () => import('./features/offline-counter/offline-counter.component').then(m => m.OfflineCounterComponent),
-    canActivate: [offlineCounterGuard],
   },
 
   // Reached via the one-time link a brand-new account is emailed/texted

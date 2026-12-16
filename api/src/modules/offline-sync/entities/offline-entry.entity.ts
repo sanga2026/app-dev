@@ -1,7 +1,9 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
-export type OfflineEntryKind = 'DEPOSIT' | 'LOAN_REPAYMENT';
-export const OFFLINE_ENTRY_KINDS: OfflineEntryKind[] = ['DEPOSIT', 'LOAN_REPAYMENT'];
+export type OfflineEntryKind = 'DEPOSIT' | 'LOAN_REPAYMENT' | 'CUSTOMER' | 'ACCOUNT_OPEN';
+export const OFFLINE_ENTRY_KINDS: OfflineEntryKind[] = ['DEPOSIT', 'LOAN_REPAYMENT', 'CUSTOMER', 'ACCOUNT_OPEN'];
+/** Kinds that carry money (account number + amount). */
+export const OFFLINE_MONEY_KINDS: OfflineEntryKind[] = ['DEPOSIT', 'LOAN_REPAYMENT'];
 
 export type OfflineEntryStatus = 'POSTED' | 'NEEDS_REVIEW' | 'REJECTED';
 export const OFFLINE_ENTRY_STATUSES: OfflineEntryStatus[] = ['POSTED', 'NEEDS_REVIEW', 'REJECTED'];
@@ -45,15 +47,30 @@ export class OfflineEntryEntity {
   kind: OfflineEntryKind;
 
   /** As typed or picked at the counter; resolved to a real account when sent. */
-  @Column({ type: 'varchar', length: 40 })
-  accountNumber: string;
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  accountNumber: string | null;
 
   /** Name shown at the counter, kept so a review can be read without a lookup. */
   @Column({ type: 'varchar', length: 200, nullable: true })
   customerName: string | null;
 
-  @Column({ type: 'numeric', precision: 18, scale: 2 })
-  amount: string;
+  /** Money entries: the amount. Account opening: the opening deposit, if any. */
+  @Column({ type: 'numeric', precision: 18, scale: 2, nullable: true })
+  amount: string | null;
+
+  /** New customer / account opening: the form exactly as the screen sent it.
+   *  Validated with the same rules as the online form when it is sent. */
+  @Column({ type: 'jsonb', nullable: true })
+  payload: Record<string, any> | null;
+
+  /** What was created: { customerId, customerNumber } or { accountId, accountNumber }. */
+  @Column({ type: 'jsonb', nullable: true })
+  result: Record<string, any> | null;
+
+  /** An earlier offline entry this one needs: the new customer an account is
+   *  opened for, or the account opened offline that a deposit goes into. */
+  @Column({ type: 'uuid', nullable: true })
+  dependsOn: string | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   note: string | null;

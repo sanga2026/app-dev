@@ -1,3 +1,4 @@
+import { CustomersModule } from '../customers/customers.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { OfflineEntryEntity } from './entities/offline-entry.entity';
@@ -13,6 +14,8 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
     TypeOrmModule.forFeature([OfflineEntryEntity]),
     AccountingModule,
     MakerCheckerModule,
+    // New customers taken offline are created through CustomersService.create().
+    CustomersModule,
     GlobalSettingsModule,
   ],
   controllers: [OfflineSyncController],

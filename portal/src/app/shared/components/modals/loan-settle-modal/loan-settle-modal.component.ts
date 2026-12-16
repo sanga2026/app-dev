@@ -10,6 +10,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { ButtonComponent } from '../../ui/button/button.component';
+import { OfflineService } from '../../../../core/offline/offline.service';
 import { formatCurrencyRounded } from '../../../utils/format.util';
 
 export type LoanSettleMode = 'FULL' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY';
@@ -63,6 +64,12 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   @Output() visibleChange = new EventEmitter<boolean>();
   @Output() settled = new EventEmitter<any>();
 
+  /** Offline mode: only a part repayment can be taken (saved on this PC). */
+  readonly offline = inject(OfflineService);
+  /** True while the modal is in its offline "take a repayment" form. */
+  offlineMode = false;
+  offlineAmount: number | null = null;
+  offlineNote = '';
   private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
   private translate = inject(TranslateService);
@@ -103,6 +110,17 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
   }
 
   loadPreview() {
+    // No internet: the payoff figures can't be worked out on this PC, so the
+    // modal offers only a part repayment, sent when the line returns.
+    this.offlineMode = !this.offline.online();
+    if (this.offlineMode) {
+      this.preview = null;
+      this.error = null;
+      this.offlineAmount = null;
+      this.offlineNote = '';
+      this.loading = false;
+      return;
+    }
     this.loading = true;
     this.error = null;
     this.preview = null;
@@ -307,6 +325,23 @@ export class LoanSettleModalComponent implements OnChanges, OnDestroy {
           this.settled.emit(r.data ?? r);
           this.close();
         },
+        error: (err) => {
+          const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
+          this.error = m || this.translate.instant('LOAN_SETTLE_MODAL.ERRORS.SETTLE_FAILED');
+        },
+      });
+  }
+
+  /** Offline: record a part repayment on this PC. */
+  submitOffline() {
+    const amount = Number(this.offlineAmount);
+    if (!(amount > 0) || this.saving) return;
+    this.saving = true;
+    this.error = null;
+    this.http.patch<any>(`/maker-checker/repay/${this.loanApplicationId}`, { amount, note: this.offlineNote.trim() || undefined })
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.saving = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (r) => { this.settled.emit(r.data ?? r); this.close(); },
         error: (err) => {
           const m = Array.isArray(err.error?.message) ? err.error.message[0] : err.error?.message;
           this.error = m || this.translate.instant('LOAN_SETTLE_MODAL.ERRORS.SETTLE_FAILED');

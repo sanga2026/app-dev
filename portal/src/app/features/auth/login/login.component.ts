@@ -190,6 +190,15 @@ export class LoginComponent implements OnDestroy {
     });
   }
 
+  /** Signed in on this PC before the outage, with a valid offline pass. */
+  canContinueOffline(): boolean {
+    return !!this.authService.getUserProfile() && this.authService.holdsOfflinePass();
+  }
+
+  continueOffline(): void {
+    this.router.navigate([this.authService.resolvePostLoginRoute()]);
+  }
+
   private completeSuccessfulLogin(accessToken: string, refreshToken: string, user: any): void {
     this.authService.setSession(accessToken, user, refreshToken);
     // Save the offline pass + member list now, and send anything this

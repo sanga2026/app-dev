@@ -1,0 +1,142 @@
+<!-- Offline entries — see docs/offline-mode.md -->
+<app-modal-shell [visible]="offline.panelOpen()" (visibleChange)="!$event && close()" size="lg"
+                 [headerTitle]="'OFFLINE.PANEL.TITLE' | translate"
+                 [headerSubtitle]="'OFFLINE.PANEL.SUBTITLE' | translate: { branch: offline.pass()?.branchName ?? '' }"
+                 headerIcon="pi-wifi">
+  <div class="space-y-4">
+    <!-- Tabs -->
+    <nav class="flex gap-1 p-1 rounded-2xl bg-ink-50 dark:bg-slate-800/60 w-fit">
+      <button type="button" (click)="setTab('entries')"
+              class="h-9 px-4 rounded-xl text-sm font-semibold transition-colors inline-flex items-center gap-2"
+              [ngClass]="tab() === 'entries' ? 'bg-primary-600 text-white' : 'text-ink-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'">
+        {{ 'OFFLINE.ENTRIES.TITLE' | translate }}
+        <span *ngIf="offline.waiting().length" class="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold bg-amber-500 text-white inline-flex items-center justify-center">
+          {{ offline.waiting().length }}
+        </span>
+      </button>
+      <button *ngIf="canReview()" type="button" (click)="setTab('review'); loadReview()"
+              class="h-9 px-4 rounded-xl text-sm font-semibold transition-colors inline-flex items-center gap-2"
+              [ngClass]="tab() === 'review' ? 'bg-primary-600 text-white' : 'text-ink-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'">
+        {{ 'OFFLINE.COUNTER.TAB_REVIEW' | translate }}
+        <span *ngIf="offline.branchReviewCount()" class="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold bg-blue-500 text-white inline-flex items-center justify-center">
+          {{ offline.branchReviewCount() }}
+        </span>
+      </button>
+    </nav>
+
+    <!-- ══ ENTRIES ON THIS PC ══ -->
+    <section *ngIf="tab() === 'entries'">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <p class="flex-1 min-w-[12rem] text-xs text-ink-500 dark:text-slate-400">
+          {{ 'OFFLINE.ENTRIES.SUMMARY' | translate: { waiting: offline.waiting().length, total: (offline.waitingTotal() | number:'1.2-2') } }}
+        </p>
+        <button *ngIf="offline.online() && offline.waiting().length" type="button" (click)="offline.syncNow()" [disabled]="offline.syncState() === 'sending'"
+                class="h-9 px-3.5 rounded-xl text-sm font-bold bg-primary-600 hover:bg-primary-500 text-white disabled:opacity-60 inline-flex items-center gap-2">
+          <i class="pi text-xs" [ngClass]="offline.syncState() === 'sending' ? 'pi-spin pi-spinner' : 'pi-send'"></i>
+          {{ 'OFFLINE.ENTRIES.SEND_NOW' | translate }}
+        </button>
+        <button type="button" (click)="offline.exportCsv()" [disabled]="!offline.entries().length"
+                class="h-9 px-3.5 rounded-xl text-sm font-semibold border border-ink-200 dark:border-slate-700 hover:bg-ink-50 dark:hover:bg-slate-800 disabled:opacity-50 inline-flex items-center gap-2">
+          <i class="pi pi-download text-xs"></i> {{ 'OFFLINE.ENTRIES.EXPORT' | translate }}
+        </button>
+      </div>
+
+      <p *ngIf="offline.othersWaiting().length" class="mb-3 text-xs p-2.5 rounded-lg bg-ink-50 dark:bg-slate-800/60 text-ink-700 dark:text-slate-300">
+        {{ 'OFFLINE.BANNER.OTHERS_WAITING' | translate: { count: offline.othersWaiting().length } }}
+      </p>
+
+      <div *ngIf="!myEntries().length" class="p-10 text-center text-sm text-ink-500">{{ 'OFFLINE.ENTRIES.EMPTY' | translate }}</div>
+
+      <ul class="divide-y divide-ink-100 dark:divide-slate-800 rounded-xl border border-ink-100 dark:border-slate-800" *ngIf="myEntries().length">
+        <li *ngFor="let e of myEntries()" class="p-3.5 flex flex-wrap items-start gap-3">
+          <div class="flex-1 min-w-[14rem]">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full" [ngClass]="statusClass(e.status)">
+                {{ 'OFFLINE.STATUS.' + e.status | translate }}
+              </span>
+              <span class="text-sm font-semibold">{{ 'OFFLINE.LABEL.' + e.label | translate }}</span>
+              <span class="text-xs text-ink-500 font-mono">{{ e.provisionalNo }}</span>
+            </div>
+            <p class="text-sm mt-1">
+              <span *ngIf="e.accountNumber" class="font-mono">{{ e.accountNumber }}</span>
+              <span *ngIf="e.customerName" class="text-ink-600 dark:text-slate-300"><span *ngIf="e.accountNumber"> · </span>{{ e.customerName }}</span>
+            </p>
+            <p class="text-xs text-ink-500 dark:text-slate-400 mt-0.5">
+              {{ e.takenAt | date:'d MMM y, h:mm a' }}
+              <span *ngIf="e.status === 'POSTED' && e.postedFor"> · {{ 'OFFLINE.ENTRIES.POSTED_FOR' | translate: { date: (e.postedFor | date:'d MMM y') } }}</span>
+              <span *ngIf="createdNumber(e)"> · {{ 'OFFLINE.ENTRIES.CREATED_AS' | translate: { number: createdNumber(e) } }}</span>
+            </p>
+            <p *ngIf="e.problem && e.status !== 'POSTED'" class="text-xs mt-1.5 text-red-700 dark:text-red-300">{{ e.problem }}</p>
+            <p *ngIf="e.status === 'REVIEW'" class="text-xs mt-1 text-ink-500">{{ 'OFFLINE.ENTRIES.REVIEW_HINT' | translate }}</p>
+            <p *ngIf="e.status === 'REFUSED'" class="text-xs mt-1 text-ink-500">{{ 'OFFLINE.ENTRIES.REFUSED_HINT' | translate }}</p>
+          </div>
+          <div class="text-right">
+            <p *ngIf="e.amount !== null" class="font-bold">₹{{ e.amount | number:'1.2-2' }}</p>
+            <button type="button" (click)="offline.print(e)" class="mt-1 text-xs font-semibold text-primary-600 hover:underline inline-flex items-center gap-1">
+              <i class="pi pi-print text-[10px]"></i> {{ 'OFFLINE.ENTRIES.REPRINT' | translate }}
+            </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- ══ REVIEW (manager, online) ══ -->
+    <section *ngIf="tab() === 'review'">
+      <p class="text-xs text-ink-500 dark:text-slate-400 mb-3">{{ 'OFFLINE.REVIEW.INTRO' | translate }}</p>
+      <p *ngIf="!canReview()" class="p-6 text-sm text-ink-500">{{ 'OFFLINE.REVIEW.NEEDS_ONLINE' | translate }}</p>
+      <p *ngIf="reviewError()" role="alert" class="mb-3 text-sm text-red-600 dark:text-red-400">{{ reviewError()! | translate }}</p>
+      <div *ngIf="reviewLoading() && !reviewItems().length" class="p-8 text-center"><i class="pi pi-spin pi-spinner text-ink-400"></i></div>
+      <div *ngIf="canReview() && !reviewLoading() && !reviewItems().length" class="p-10 text-center text-sm text-ink-500">
+        {{ 'OFFLINE.REVIEW.EMPTY' | translate }}
+      </div>
+
+      <ul class="divide-y divide-ink-100 dark:divide-slate-800 rounded-xl border border-ink-100 dark:border-slate-800" *ngIf="reviewItems().length">
+        <li *ngFor="let r of reviewItems()" class="p-3.5">
+          <div class="flex flex-wrap items-start gap-3">
+            <div class="flex-1 min-w-[14rem]">
+              <p class="text-sm font-semibold">
+                {{ 'OFFLINE.KIND.' + r.kind | translate }}
+                <span *ngIf="r.accountNumber"> · <span class="font-mono">{{ r.accountNumber }}</span></span>
+                <span *ngIf="r.customerName || r.form?.['name']" class="font-normal text-ink-600 dark:text-slate-300"> · {{ r.customerName || r.form?.['name'] }}</span>
+              </p>
+              <p class="text-xs text-ink-500 dark:text-slate-400 mt-0.5">
+                {{ r.provisionalNo }} · {{ r.takenAt | date:'d MMM y, h:mm a' }}
+                <span *ngIf="r.takenBy"> · {{ 'OFFLINE.REVIEW.TAKEN_BY' | translate: { name: r.takenBy } }}</span>
+              </p>
+              <p *ngIf="r.problem" class="text-xs mt-1.5 text-red-700 dark:text-red-300">{{ r.problem }}</p>
+              <p *ngIf="r.note" class="text-xs mt-1 text-ink-600 dark:text-slate-300">{{ r.note }}</p>
+            </div>
+            <p *ngIf="r.amount !== null" class="font-bold">₹{{ r.amount | number:'1.2-2' }}</p>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button type="button" (click)="postToday(r)" [disabled]="acting() === r.id"
+                    class="h-9 px-3.5 rounded-xl text-sm font-bold bg-primary-600 hover:bg-primary-500 text-white disabled:opacity-60 inline-flex items-center gap-2">
+              <i *ngIf="acting() === r.id" class="pi pi-spin pi-spinner text-xs"></i>
+              {{ (r.kind === 'CUSTOMER' || r.kind === 'ACCOUNT_OPEN' ? 'OFFLINE.REVIEW.CREATE_NOW' : 'OFFLINE.REVIEW.POST_TODAY') | translate }}
+            </button>
+            <button type="button" (click)="openReject(r)" [disabled]="acting() === r.id"
+                    class="h-9 px-3.5 rounded-xl text-sm font-semibold border border-red-200 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900/20">
+              {{ 'OFFLINE.REVIEW.REJECT' | translate }}
+            </button>
+          </div>
+          <div *ngIf="rejecting() === r.id" class="mt-3 p-3 rounded-xl bg-red-50/60 dark:bg-red-900/10 border border-red-200 dark:border-red-800">
+            <label class="text-xs font-semibold">{{ 'OFFLINE.REVIEW.REJECT_REASON' | translate }}</label>
+            <input type="text" [(ngModel)]="rejectReason" maxlength="255"
+                   [placeholder]="'OFFLINE.REVIEW.REJECT_PLACEHOLDER' | translate"
+                   class="mt-1.5 w-full h-10 px-3 rounded-lg border border-ink-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+            <p class="text-[11px] text-ink-500 mt-1">{{ 'OFFLINE.REVIEW.REJECT_HINT' | translate }}</p>
+            <div class="flex gap-2 mt-2">
+              <button type="button" (click)="rejecting.set(null)" class="h-8 px-3 rounded-lg text-xs font-semibold border border-ink-200 dark:border-slate-700">
+                {{ 'OFFLINE.COUNTER.EDIT_CANCEL' | translate }}
+              </button>
+              <button type="button" (click)="confirmReject(r)" [disabled]="!rejectReason.trim() || acting() === r.id"
+                      class="h-8 px-3 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 text-white disabled:opacity-50">
+                {{ 'OFFLINE.REVIEW.REJECT_CONFIRM' | translate }}
+              </button>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </div>
+</app-modal-shell>

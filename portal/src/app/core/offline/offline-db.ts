@@ -1,13 +1,15 @@
 /**
- * The Offline counter's storage on this PC (IndexedDB — survives a reload, a
- * closed window and a restart, unlike memory or sessionStorage).
+ * Offline mode's storage on this PC (IndexedDB — survives a reload, a closed
+ * window and a restart). See docs/offline-mode.md.
  *
- *  entries — every entry taken on the counter, keyed by its own id
- *  kv      — small values: the device ID, the receipt counter, the
- *            encrypted branch snapshot
+ *  entries — every entry taken while offline, keyed by its own id
+ *  kv      — small values: device ID, receipt counter, the encryption key,
+ *            the encrypted branch snapshot
+ *  http    — encrypted copies of pages' data (GET responses) saved while
+ *            online, so the normal screens still open with no connection
  */
 const DB_NAME = 'banking-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -22,6 +24,10 @@ function open(): Promise<IDBDatabase> {
         s.createIndex('userId', 'userId');
       }
       if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      if (!db.objectStoreNames.contains('http')) {
+        const h = db.createObjectStore('http', { keyPath: 'key' });
+        h.createIndex('savedAt', 'savedAt');
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => { dbPromise = null; reject(req.error); };
@@ -36,13 +42,15 @@ function done<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
+type Store = 'entries' | 'kv' | 'http';
+
 export const OfflineDb = {
-  async put<T>(store: 'entries', value: T): Promise<void> {
+  async put<T>(store: 'entries' | 'http', value: T): Promise<void> {
     const db = await open();
     await done(db.transaction(store, 'readwrite').objectStore(store).put(value as any));
   },
 
-  async get<T>(store: 'entries', id: string): Promise<T | undefined> {
+  async get<T>(store: 'entries' | 'http', id: string): Promise<T | undefined> {
     const db = await open();
     return done(db.transaction(store).objectStore(store).get(id)) as Promise<T | undefined>;
   },
@@ -52,9 +60,35 @@ export const OfflineDb = {
     return done(db.transaction(store).objectStore(store).getAll()) as Promise<T[]>;
   },
 
-  async remove(store: 'entries' | 'kv', key: string): Promise<void> {
+  async remove(store: Store, key: string): Promise<void> {
     const db = await open();
     await done(db.transaction(store, 'readwrite').objectStore(store).delete(key));
+  },
+
+  async clear(store: Store): Promise<void> {
+    const db = await open();
+    await done(db.transaction(store, 'readwrite').objectStore(store).clear());
+  },
+
+  async count(store: Store): Promise<number> {
+    const db = await open();
+    return done(db.transaction(store).objectStore(store).count());
+  },
+
+  /** Drop the oldest `n` saved pages. */
+  async dropOldest(n: number): Promise<void> {
+    const db = await open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('http', 'readwrite');
+      let left = n;
+      const cur = tx.objectStore('http').index('savedAt').openCursor();
+      cur.onsuccess = () => {
+        const c = cur.result;
+        if (c && left-- > 0) { c.delete(); c.continue(); }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
   },
 
   async getKv<T>(key: string): Promise<T | undefined> {
@@ -67,8 +101,8 @@ export const OfflineDb = {
     await done(db.transaction('kv', 'readwrite').objectStore('kv').put(value, key));
   },
 
-  /** Next receipt number for this PC. The read and the write happen in ONE
-   *  transaction, so two tabs can never hand out the same number. */
+  /** Next receipt number for this PC. Read and write in ONE transaction, so
+   *  two tabs can never hand out the same number. */
   async nextSequence(): Promise<number> {
     const db = await open();
     return new Promise<number>((resolve, reject) => {
@@ -87,38 +121,36 @@ export const OfflineDb = {
 };
 
 /**
- * Encryption for the branch snapshot (member names and balances). The key is
- * made per sign-in session and kept in sessionStorage, so it disappears when
- * the window is closed: the copy saved on disk then cannot be read, and the
- * counter falls back to typing the account number. Waiting entries are NOT
- * encrypted this way — losing the key must never lose a member's cash entry.
+ * Encryption for member data kept on the PC (the branch snapshot and saved
+ * pages). The key is a NON-EXTRACTABLE browser key kept in IndexedDB: the
+ * data survives a restart — the line can be down for days and the PC
+ * switched off at night — but the key itself can never be read out or
+ * copied, so the saved files are useless off this browser profile. Both are
+ * erased at sign-out. Waiting entries are not encrypted this way: losing the
+ * key must never lose a member's cash entry.
  */
-const KEY_SLOT = 'offlineSnapshotKey';
-
-async function sessionKey(create: boolean): Promise<CryptoKey | null> {
-  const saved = sessionStorage.getItem(KEY_SLOT);
-  if (saved) {
-    const raw = Uint8Array.from(atob(saved), (c) => c.charCodeAt(0));
-    return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
-  }
+async function storeKey(create: boolean): Promise<CryptoKey | null> {
+  const existing = await OfflineDb.getKv<CryptoKey>('cacheKey');
+  if (existing) return existing;
   if (!create) return null;
-  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
-  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
-  sessionStorage.setItem(KEY_SLOT, btoa(String.fromCharCode(...raw)));
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  await OfflineDb.setKv('cacheKey', key);
   return key;
 }
 
+export interface Sealed { iv: number[]; data: ArrayBuffer }
+
 export const OfflineCrypto = {
-  async seal(value: unknown): Promise<{ iv: number[]; data: ArrayBuffer }> {
-    const key = (await sessionKey(true))!;
+  async seal(value: unknown): Promise<Sealed> {
+    const key = (await storeKey(true))!;
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(value)));
     return { iv: [...iv], data };
   },
 
-  async open<T>(sealed: { iv: number[]; data: ArrayBuffer } | undefined): Promise<T | null> {
+  async open<T>(sealed: Sealed | undefined): Promise<T | null> {
     if (!sealed) return null;
-    const key = await sessionKey(false);
+    const key = await storeKey(false);
     if (!key) return null;
     try {
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(sealed.iv) }, key, sealed.data);
@@ -127,19 +159,20 @@ export const OfflineCrypto = {
       return null;
     }
   },
-
-  forget(): void {
-    sessionStorage.removeItem(KEY_SLOT);
-  },
 };
 
-/** Called at sign-out: forget who may use the counter and the member list.
- *  Waiting entries are kept on purpose — they are cash already taken, and
- *  they are sent the next time the same person signs in. */
+/** Who may work offline on this PC (saved at sign-in). */
 export const OFFLINE_PASS_KEY = 'offlinePass';
 
+/** Called at sign-out: forget who may work offline, the member list and the
+ *  saved pages. Waiting entries are kept on purpose — they are cash (or
+ *  forms) already taken, and they are sent the next time the same person
+ *  signs in. */
 export async function forgetOfflineCopies(): Promise<void> {
   localStorage.removeItem(OFFLINE_PASS_KEY);
-  OfflineCrypto.forget();
-  try { await OfflineDb.remove('kv', 'snapshot'); } catch { /* storage unavailable — nothing saved */ }
+  try {
+    await OfflineDb.remove('kv', 'snapshot');
+    await OfflineDb.remove('kv', 'cacheKey');
+    await OfflineDb.clear('http');
+  } catch { /* storage unavailable — nothing saved */ }
 }
