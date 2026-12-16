@@ -1,0 +1,137 @@
+<app-loading-skeleton *ngIf="loading && !o" [lines]="5"></app-loading-skeleton>
+
+<div *ngIf="o" class="space-y-5">
+  <!-- Version + updater health -->
+  <div class="card p-5 grid gap-4 sm:grid-cols-3" data-testid="updates-summary">
+    <div><p class="field-label">{{ 'SYSTEM.UPDATES.CURRENT' | translate }}</p><p class="detail-value text-lg" data-testid="updates-current">{{ o.currentVersion }}</p></div>
+    <div>
+      <p class="field-label">{{ 'SYSTEM.UPDATES.UPDATER' | translate }}</p>
+      <p class="detail-value flex items-center gap-1.5" data-testid="updates-updater">
+        <i class="pi" [ngClass]="updaterRunning ? 'pi-check-circle text-emerald-600' : 'pi-exclamation-triangle text-amber-600'"></i>
+        {{ (updaterRunning ? 'SYSTEM.UPDATES.UPDATER_OK' : 'SYSTEM.UPDATES.UPDATER_MISSING') | translate }}
+      </p>
+      <p *ngIf="!updaterRunning" class="text-[11px] text-slate-500 mt-1">{{ 'SYSTEM.UPDATES.UPDATER_MISSING_HELP' | translate }}</p>
+    </div>
+    <div>
+      <p class="field-label">{{ 'SYSTEM.UPDATES.LAST_CHECK' | translate }}</p>
+      <p class="field-value" data-testid="updates-last-check">
+        <ng-container *ngIf="o.lastCheck as c; else never">
+          {{ when(c.at) }} ·
+          <span *ngIf="!c.ok" class="text-red-600">{{ 'SYSTEM.UPDATES.CHECK_NO_ANSWER' | translate }}</span>
+          <span *ngIf="c.ok && c.newer" class="text-primary-600 font-semibold">{{ 'SYSTEM.UPDATES.FOUND' | translate:{ version: c.latest } }}</span>
+          <span *ngIf="c.ok && !c.newer">{{ 'SYSTEM.UPDATES.UP_TO_DATE' | translate }}</span>
+        </ng-container>
+        <ng-template #never>{{ 'SYSTEM.UPDATES.NEVER_CHECKED' | translate }}</ng-template>
+      </p>
+    </div>
+  </div>
+
+  <!-- What the updater is doing / did last -->
+  <div *ngIf="restarting || (o.updaterJob && o.updaterJob.state !== 'IDLE') || o.pendingRequest" data-testid="updates-job"
+       class="card p-4 border"
+       [ngClass]="restarting || o.pendingRequest || o.updaterJob.state === 'RUNNING' ? 'border-primary-200 bg-primary-50/40 dark:bg-primary-900/10'
+                 : o.updaterJob.state === 'FAILED' ? 'border-red-200 bg-red-50/50 dark:bg-red-900/10' : 'border-emerald-200 bg-emerald-50/50 dark:bg-emerald-900/10'">
+    <div class="flex items-start gap-3">
+      <i class="pi mt-0.5" [ngClass]="restarting || o.pendingRequest || o.updaterJob.state === 'RUNNING' ? 'pi-spin pi-spinner text-primary-600'
+                 : o.updaterJob.state === 'FAILED' ? 'pi-times-circle text-red-600' : 'pi-check-circle text-emerald-600'"></i>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold text-ink-900 dark:text-white">
+          <ng-container *ngIf="restarting">{{ 'SYSTEM.UPDATES.RESTARTING' | translate }}</ng-container>
+          <ng-container *ngIf="!restarting && o.pendingRequest && o.updaterJob.state !== 'RUNNING'">{{ 'SYSTEM.UPDATES.WAITING_FOR_UPDATER' | translate }}</ng-container>
+          <ng-container *ngIf="!restarting && o.updaterJob.state === 'RUNNING'">{{ o.updaterJob.message }}</ng-container>
+          <ng-container *ngIf="!restarting && !o.pendingRequest && o.updaterJob.state === 'DONE'">{{ 'SYSTEM.UPDATES.JOB_DONE' | translate:{ message: o.updaterJob.message, at: when(o.updaterJob.finishedAt) } }}</ng-container>
+          <ng-container *ngIf="!restarting && !o.pendingRequest && o.updaterJob.state === 'FAILED'">{{ o.updaterJob.message }}</ng-container>
+        </p>
+        <p *ngIf="restarting || o.updaterJob.state === 'RUNNING'" class="text-xs text-slate-500 mt-1">{{ 'SYSTEM.UPDATES.RUNNING_HELP' | translate }}</p>
+        <details *ngIf="o.updaterJob.log && !restarting" class="mt-2">
+          <summary class="text-xs text-slate-500 cursor-pointer">{{ 'SYSTEM.UPDATES.SHOW_LOG' | translate }}</summary>
+          <pre class="mt-2 text-[11px] whitespace-pre-wrap bg-slate-900 text-slate-100 rounded-xl p-3 max-h-60 overflow-auto">{{ o.updaterJob.log }}</pre>
+        </details>
+      </div>
+      <app-button *ngIf="!restarting && !busy && o.updaterJob.state === 'DONE' && o.updaterJob.type === 'update'" size="sm" variant="secondary"
+                  icon="pi-refresh" [label]="'SYSTEM.UPDATES.RELOAD' | translate" (onClick)="reload()"></app-button>
+    </div>
+  </div>
+
+  <p *ngIf="error" class="text-sm text-red-600 dark:text-red-400" data-testid="updates-error">{{ error }}</p>
+
+  <div class="grid gap-5 lg:grid-cols-2" *ngIf="canManage">
+    <!-- Online -->
+    <div class="card p-5 space-y-3">
+      <h3 class="section-title">{{ 'SYSTEM.UPDATES.ONLINE_HEADING' | translate }}</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400">
+        {{ (o.feedConfigured ? 'SYSTEM.UPDATES.ONLINE_HELP' : 'SYSTEM.UPDATES.ONLINE_OFF') | translate }}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <app-button icon="pi-search" variant="secondary" [label]="'SYSTEM.UPDATES.CHECK' | translate" [loading]="checking"
+                    [disabled]="!o.feedConfigured || busy" (onClick)="check()" data-testid="updates-check"></app-button>
+        <app-button *ngIf="downloadable" icon="pi-download" [label]="'SYSTEM.UPDATES.DOWNLOAD' | translate:{ version: o.lastCheck?.latest }"
+                    [loading]="downloading" [disabled]="busy" (onClick)="download()" data-testid="updates-download"></app-button>
+      </div>
+      <p *ngIf="downloading" class="text-xs text-slate-500">{{ 'SYSTEM.UPDATES.DOWNLOADING' | translate }}</p>
+      <p *ngIf="o.lastCheck?.notes" class="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line">{{ o.lastCheck?.notes }}</p>
+    </div>
+
+    <!-- From a USB stick -->
+    <div class="card p-5 space-y-3">
+      <h3 class="section-title">{{ 'SYSTEM.UPDATES.UPLOAD_HEADING' | translate }}</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'SYSTEM.UPDATES.UPLOAD_HELP' | translate }}</p>
+      <label class="flex items-center gap-2 text-xs font-semibold text-primary-700 dark:text-primary-300 cursor-pointer">
+        <i class="pi pi-box"></i><span>{{ pkg?.name || ('SYSTEM.UPDATES.CHOOSE_PACKAGE' | translate) }}</span>
+        <input type="file" accept=".gz" class="hidden" (change)="pickPackage($event)" data-testid="updates-package">
+      </label>
+      <label class="flex items-center gap-2 text-xs font-semibold text-primary-700 dark:text-primary-300 cursor-pointer">
+        <i class="pi pi-key"></i><span>{{ sig?.name || ('SYSTEM.UPDATES.CHOOSE_SIGNATURE' | translate) }}</span>
+        <input type="file" accept=".sig" class="hidden" (change)="pickSignature($event)" data-testid="updates-signature">
+      </label>
+      <div *ngIf="uploading" class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+        <div class="h-full bg-primary-600 transition-all" [style.width.%]="uploadPct"></div>
+      </div>
+      <app-button icon="pi-upload" [label]="uploading ? ('SYSTEM.UPDATES.UPLOADING' | translate:{ pct: uploadPct }) : ('SYSTEM.UPDATES.UPLOAD' | translate)"
+                  [loading]="uploading" [disabled]="!pkg || !sig || busy" (onClick)="upload()" data-testid="updates-upload"></app-button>
+    </div>
+  </div>
+
+  <!-- Verified packages on this server -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'SYSTEM.UPDATES.READY_HEADING' | translate }}</h3>
+    </div>
+    <p *ngIf="o.ready.length === 0" class="px-5 py-6 text-sm text-slate-500">{{ 'SYSTEM.UPDATES.READY_EMPTY' | translate }}</p>
+    <div *ngIf="o.ready.length > 0" class="overflow-x-auto">
+      <table class="w-full data-table" data-testid="updates-ready">
+        <thead><tr>
+          <th>{{ 'SYSTEM.UPDATES.COL_VERSION' | translate }}</th>
+          <th>{{ 'SYSTEM.UPDATES.COL_FILE' | translate }}</th>
+          <th>{{ 'SYSTEM.UPDATES.COL_SIZE' | translate }}</th>
+          <th>{{ 'SYSTEM.UPDATES.COL_CHECKED' | translate }}</th>
+          <th class="text-right"></th>
+        </tr></thead>
+        <tbody>
+          <tr *ngFor="let p of o.ready">
+            <td class="font-semibold">{{ p.version }}</td>
+            <td class="text-xs text-slate-500">{{ p.file }}</td>
+            <td class="text-xs">{{ size(p.size) }}</td>
+            <td class="text-xs"><i class="pi pi-verified text-emerald-600 mr-1"></i>{{ 'SYSTEM.UPDATES.GENUINE' | translate }}</td>
+            <td class="text-right">
+              <app-button *ngIf="p.newer && canManage" size="sm" icon="pi-play" [label]="'SYSTEM.UPDATES.INSTALL' | translate"
+                          [disabled]="busy" (onClick)="confirmFor = p" [attr.data-testid]="'updates-install-' + p.version"></app-button>
+              <span *ngIf="!p.newer" class="text-xs text-slate-400">{{ 'SYSTEM.UPDATES.NOT_NEWER' | translate }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<app-confirm-modal [visible]="!!confirmFor" (visibleChange)="!$event && (confirmFor = null)" (confirm)="install()"
+                   [isProcessing]="installing" confirmVariant="primary"
+                   [title]="'SYSTEM.UPDATES.CONFIRM_TITLE' | translate:{ version: confirmFor?.version }"
+                   [confirmText]="'SYSTEM.UPDATES.CONFIRM_YES' | translate">
+  <div class="space-y-2 text-sm text-slate-600 dark:text-slate-300" data-testid="updates-confirm">
+    <p>{{ 'SYSTEM.UPDATES.CONFIRM_1' | translate:{ from: o?.currentVersion, to: confirmFor?.version } }}</p>
+    <p>{{ 'SYSTEM.UPDATES.CONFIRM_2' | translate }}</p>
+    <p class="font-semibold">{{ 'SYSTEM.UPDATES.CONFIRM_3' | translate }}</p>
+  </div>
+</app-confirm-modal>

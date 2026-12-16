@@ -428,6 +428,13 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
+    key: 'system-maintenance', label: 'System (office server)', group: 'Analytics & Audit',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',      description: 'View the licence, updates, backups and download the support file (office-server installations).' },
+      { key: 'update', label: 'Manage', icon: 'pi-cog',      description: 'Install a licence file, upload and install updates, start a backup, resend waiting messages.' },
+    ],
+  },
+  {
     key: 'record-locks', label: 'Record Locks', group: 'Analytics & Audit',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',          description: 'View every record currently locked for editing in scope, and whether each is stale.' },
@@ -503,6 +510,7 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'system-jobs',           label: 'System Jobs',                 order: 210 },
   { key: 'system-logs',           label: 'System Logs',                 order: 220 },
   { key: 'record-locks',          label: 'Record Locks',                order: 230 },
+  { key: 'system-maintenance',    label: 'System (office server)',      order: 235 },
   { key: 'reports',               label: 'Reports',                     order: 240 },
   { key: 'messages',              label: 'System Messages',             order: 250 },
   { key: 'support-access',        label: 'Support Access / My Requests', order: 260 },

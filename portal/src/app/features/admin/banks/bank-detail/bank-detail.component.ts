@@ -26,6 +26,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/modals/conf
 import { ButtonComponent } from '../../../../shared/components/ui/button/button.component';
 import { CopyButtonComponent } from '../../../../shared/components/ui/copy-button/copy-button.component';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
+import { DeploymentService } from '../../../../core/services/deployment.service';
 import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
 // Every tab on this page whose data belongs to ONE specific tenant, not the
@@ -61,6 +62,7 @@ const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
 })
 export class BankDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
+  private deployment = inject(DeploymentService);
   private http = inject(HttpClient);
   private messageService = inject(MessageService);
   private cdr = inject(ChangeDetectorRef);
@@ -247,7 +249,9 @@ private readonly allBankTabs = [
     this.visibleTabs = this.allBankTabs.filter(tab =>
       (!isPlatformScopedForTabs || !PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) &&
       this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete') &&
-      (!restrictTabs || restrictTabs.includes(tab.id))
+      (!restrictTabs || restrictTabs.includes(tab.id)) &&
+      // Office servers run on a licence file: no subscription/billing tab.
+      !(tab.id === 'subscription' && this.deployment.isOnPremise())
     );
 
     // 🚀 4. SMART DEFAULT: Auto-select the first tab they are allowed to see
@@ -285,6 +289,7 @@ private readonly allBankTabs = [
             grants.some((g) => g.bankId === this.bankId && g.resources?.includes(resource));
           this.visibleTabs = this.allBankTabs.filter((tab) => {
             if (restrictTabs && !restrictTabs.includes(tab.id)) return false;
+            if (tab.id === 'subscription' && this.deployment.isOnPremise()) return false;
             if (!PLATFORM_GRANT_GATED_TAB_IDS.has(tab.id)) {
               return this.authService.hasPermission(tab.resource, tab.action as 'read' | 'create' | 'update' | 'delete');
             }

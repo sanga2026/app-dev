@@ -1,4 +1,5 @@
 import { Injectable, NgZone, inject, signal, computed } from '@angular/core';
+import { NavigationStart, Router } from '@angular/router';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpRequest, HttpResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, config as rxConfig } from 'rxjs';
@@ -52,6 +53,7 @@ export class OfflineService {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
   private network = inject(NetworkService);
+  private router = inject(Router);
   private translate = inject(TranslateService);
   private zone = inject(NgZone);
 
@@ -63,6 +65,10 @@ export class OfflineService {
   readonly snapshotAt = signal<string | null>(null);
   /** The offline entries panel (layout). */
   readonly panelOpen = signal(false);
+  /** Parts of the current page that could not be shown offline (no saved copy). */
+  readonly missingOnPage = signal(0);
+  /** Set once this PC holds everything needed to work offline. */
+  readonly ready = signal(false);
   readonly panelTab = signal<'entries' | 'review'>('entries');
   /** Last entry saved while offline — the layout shows a toast for it. */
   readonly lastQueued = signal<OfflineEntry | null>(null);
@@ -89,6 +95,7 @@ export class OfflineService {
   start(): void {
     if (this.started || typeof indexedDB === 'undefined') return;
     this.started = true;
+    this.router.events.subscribe((e) => { if (e instanceof NavigationStart) this.missingOnPage.set(0); });
     // A section of a page that was never opened online has no saved copy;
     // its request is refused offline. Many such calls have no error handler,
     // so keep those expected refusals out of the browser's error log.
@@ -200,11 +207,35 @@ export class OfflineService {
       this.pass.set(pass);
       this.entries.update((l) => [...l]); // the signed-in person may have changed
       if (pass.canReview) void this.loadBranchReviewCount();
-      void this.warmUp(profile.id, profile.bankId);
+      void this.warmUp(profile.id, profile.bankId).finally(() => void this.checkReady());
     } catch {
       /* stays on the last good copy */
     }
   }
+
+  /**
+   * Is this PC ready to work offline? The offline pass and branch list are
+   * saved, the service worker controls the page, and every screen of this
+   * version of the app is stored on the PC. Checked again until it is.
+   */
+  async checkReady(): Promise<boolean> {
+    let ok = false;
+    try {
+      const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
+      if (this.pass() && this.snapLoaded && sw?.controller && typeof caches !== 'undefined') {
+        const manifest = await fetch('/ngsw.json?ngsw-cache-bust=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
+        const files = Object.keys(manifest?.hashTable ?? {}).filter((f) => /\.(js|css)$/.test(f));
+        const found = await Promise.all(files.map((f) => caches.match(f).then((r) => !!r)));
+        ok = files.length > 0 && found.every(Boolean);
+      }
+    } catch { ok = false; }
+    this.ready.set(ok);
+    if (!ok && this.online() && !this.readyTimer) {
+      this.readyTimer = setTimeout(() => { this.readyTimer = null; void this.checkReady(); }, 15_000);
+    }
+    return ok;
+  }
+  private readyTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * Open, in the background, the look-up lists the offline forms need
@@ -350,6 +381,7 @@ export class OfflineService {
       }
       const saved = canUse ? await this.savedResponse(path) : null;
       if (saved !== null) return this.ok(req, saved);
+      this.missingOnPage.update((n) => n + 1);
       throw this.refuse(req, 'OFFLINE.PAGE_NOT_SAVED');
     }
 
@@ -438,6 +470,34 @@ export class OfflineService {
         if (!Array.isArray(list)) list = snap ? snap.accounts.filter((a) => a.customerId === cid).map((a) => this.accountRow(a)) : [];
       }
       return [...opened, ...(list ?? [])];
+    }
+
+    // The branch's account list (Accounts page). A saved copy of exactly
+    // this list wins; otherwise it is built from the saved branch list.
+    if (route === `${b}/accounts` && snap) {
+      const saved: any = await this.savedResponse(this.pathOf(req.urlWithParams));
+      if (saved) return saved;
+      const q = (req.params.get('search') ?? '').trim().toLowerCase();
+      const type = req.params.get('accountType');
+      const status = req.params.get('status');
+      const limit = Number(req.params.get('limit') ?? 20) || 20;
+      const offset = Number(req.params.get('offset') ?? 0) || 0;
+      const people = new Map(snap.customers.map((c) => [c.id, c]));
+      const rows = [
+        ...this.offlineAccounts(),
+        ...snap.accounts.map((a) => {
+          const c = people.get(a.customerId);
+          return {
+            ...this.accountRow(a),
+            customer: c ? { id: c.id, firstName: c.firstName, lastName: c.lastName, customerNumber: c.customerNumber } : null,
+          };
+        }),
+      ]
+        .filter((a) => !type || a.accountType === type)
+        .filter((a) => !status || a.status === status)
+        .filter((a) => !q || [a.accountNumber, a.customer?.firstName, a.customer?.lastName, a.customer?.customerNumber]
+          .some((v) => (v ?? '').toString().toLowerCase().includes(q)));
+      return { success: true, offline: true, total: rows.length, data: rows.slice(offset, offset + limit) };
     }
 
     // One account opened offline.

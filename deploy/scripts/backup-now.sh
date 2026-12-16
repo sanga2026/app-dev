@@ -26,3 +26,25 @@ echo "[backup] verified: $(du -h "$DIR/db-$STAMP.dump" | cut -f1) database, $(du
 KEEP=${BACKUP_KEEP_DAYS:-30}
 find "$DIR" -maxdepth 1 \( -name 'db-*.dump' -o -name 'uploads-*.tar.gz' \) -mtime +"$KEEP" -print -delete \
   | sed 's/^/[backup] removed old /'
+
+date -u +%Y-%m-%dT%H:%M:%SZ > "$DIR/.last-success"
+
+# Second copy on the external disk (BACKUP_COPY_DIR). Only a disk that holds
+# the marker file counts — otherwise an unplugged disk would silently write
+# into the server's own folder.
+COPY=/backup-copy
+NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+if [ -d "$COPY" ] && [ -f "$COPY/BANKING-OS-BACKUP-DISK" ]; then
+  if cp "$DIR/db-$STAMP.dump" "$COPY/db-$STAMP.dump.part" && mv "$COPY/db-$STAMP.dump.part" "$COPY/db-$STAMP.dump" \
+     && cp "$DIR/uploads-$STAMP.tar.gz" "$COPY/uploads-$STAMP.tar.gz.part" && mv "$COPY/uploads-$STAMP.tar.gz.part" "$COPY/uploads-$STAMP.tar.gz"; then
+    find "$COPY" -maxdepth 1 \( -name 'db-*.dump' -o -name 'uploads-*.tar.gz' \) -mtime +"${BACKUP_COPY_KEEP_DAYS:-60}" -delete
+    echo "$NOW OK db-$STAMP.dump" > "$DIR/.last-copy"
+    echo "[backup] copied to the backup disk"
+  else
+    rm -f "$COPY"/*.part
+    echo "$NOW FAILED could not write to the backup disk (full or unplugged?)" > "$DIR/.last-copy"
+    echo "[backup] WARNING: copy to the backup disk failed" >&2
+  fi
+else
+  echo "$NOW NO_DISK no backup disk connected" > "$DIR/.last-copy"
+fi

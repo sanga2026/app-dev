@@ -111,6 +111,8 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   currencies: 'D',
   document_types: 'D',
   global_settings: 'D',
+  // Facts about the installation itself (licence, updates) — docs/on-premise.md.
+  installation_state: 'D',
   subscription_plans: 'D',
   promotions: 'D',
   // The platform's own chart of accounts. No bankId to scope by -- it is
@@ -135,6 +137,8 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   // ── Tier F — no RLS (fire-and-forget telemetry) ────────────────────
   usage_logs: 'F',
   system_logs: 'F',
+  // Email/SMS waiting to be sent again (no internet) — written by background jobs.
+  outbound_messages: 'F',
   data_audit_logs: 'F',
   access_logs: 'F',
   notifications: 'F',

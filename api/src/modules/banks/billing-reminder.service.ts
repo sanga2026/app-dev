@@ -135,6 +135,12 @@ export class BillingReminderService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
+    // On a bank's own server a signed licence file replaces online billing
+    // (docs/on-premise.md): no payment reminders, no automatic suspension.
+    if ((process.env.DEPLOYMENT_MODE ?? '').trim().toLowerCase() === 'on-premise') {
+      this.logger.log('[BILLING_REMINDER] on-premise installation: billing reminders and automatic suspension are off (licence file instead).');
+      return;
+    }
     const platform = await this.getPlatformSchedule();
     if (!platform) {
       // System-seeded (adminId null), not a real admin action — preserves
@@ -373,6 +379,7 @@ export class BillingReminderService implements OnModuleInit {
    * impossible from this service's own call site, but the write itself is
    * still safe to repeat. */
   private async suspendBankForNonPayment(bank: BankEntity, now: Date, outbox: OutboundNotice[]): Promise<void> {
+    if ((process.env.DEPLOYMENT_MODE ?? '').trim().toLowerCase() === 'on-premise') return; // licence file instead
     const owedBank = await this.billing.outstanding(bank.id, null);
     bank.isActive = false;
     bank.suspendedForNonPaymentAt = now;
@@ -403,6 +410,7 @@ export class BillingReminderService implements OnModuleInit {
   /** Same for a branch's own subscription (BranchBillingMode
    * .BANK_AND_BRANCH only). */
   private async suspendBranchForNonPayment(branch: BranchEntity, bankId: string, now: Date, outbox: OutboundNotice[]): Promise<void> {
+    if ((process.env.DEPLOYMENT_MODE ?? '').trim().toLowerCase() === 'on-premise') return; // licence file instead
     const owedBranch = await this.billing.outstanding(bankId, branch.id);
     branch.isActive = false;
     branch.suspendedForNonPaymentAt = now;

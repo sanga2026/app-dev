@@ -1,0 +1,86 @@
+<app-loading-skeleton *ngIf="loading && !b" [lines]="5"></app-loading-skeleton>
+<p *ngIf="error" class="text-sm text-red-600 dark:text-red-400 mb-3">{{ error }}</p>
+
+<div *ngIf="b" class="space-y-5">
+  <div class="grid gap-5 md:grid-cols-3">
+    <!-- On this server -->
+    <div class="card p-5 space-y-2" data-testid="backups-server">
+      <p class="field-label">{{ 'SYSTEM.BACKUPS.ON_SERVER' | translate }}</p>
+      <p class="detail-value flex items-center gap-1.5">
+        <i class="pi" [ngClass]="stale ? 'pi-exclamation-triangle text-red-600' : 'pi-check-circle text-emerald-600'"></i>
+        {{ b.lastSuccess ? ('SYSTEM.BACKUPS.LAST' | translate:{ at: when(b.lastSuccess) }) : ('SYSTEM.BACKUPS.NONE' | translate) }}
+      </p>
+      <p *ngIf="stale" class="text-xs text-red-600 dark:text-red-400">{{ 'SYSTEM.BACKUPS.STALE' | translate }}</p>
+    </div>
+
+    <!-- Backup disk -->
+    <div class="card p-5 space-y-2" data-testid="backups-disk">
+      <p class="field-label">{{ 'SYSTEM.BACKUPS.DISK' | translate }}</p>
+      <ng-container *ngIf="b.disk as d; else noDiskYet">
+        <p class="detail-value flex items-center gap-1.5">
+          <i class="pi" [ngClass]="d.result === 'OK' ? 'pi-check-circle text-emerald-600' : 'pi-exclamation-triangle text-amber-600'"></i>
+          {{ ('SYSTEM.BACKUPS.DISK_' + d.result) | translate:{ at: when(d.at) } }}
+        </p>
+        <p *ngIf="d.result !== 'OK'" class="text-xs text-slate-500">{{ 'SYSTEM.BACKUPS.DISK_HELP' | translate }}</p>
+      </ng-container>
+      <ng-template #noDiskYet><p class="field-value">{{ 'SYSTEM.BACKUPS.DISK_UNKNOWN' | translate }}</p></ng-template>
+    </div>
+
+    <!-- Cloud copy -->
+    <div class="card p-5 space-y-2" data-testid="backups-cloud">
+      <p class="field-label">{{ 'SYSTEM.BACKUPS.CLOUD' | translate }}</p>
+      <p *ngIf="!b.cloud.configured" class="field-value">{{ 'SYSTEM.BACKUPS.CLOUD_OFF' | translate }}</p>
+      <ng-container *ngIf="b.cloud.configured">
+        <p *ngIf="b.cloud.last as c; else notYet" class="detail-value flex items-center gap-1.5">
+          <i class="pi" [ngClass]="c.ok ? 'pi-check-circle text-emerald-600' : 'pi-wifi text-amber-600'"></i>
+          {{ (c.ok ? 'SYSTEM.BACKUPS.CLOUD_OK' : 'SYSTEM.BACKUPS.CLOUD_FAILED') | translate:{ at: when(c.at) } }}
+        </p>
+        <ng-template #notYet><p class="field-value">{{ 'SYSTEM.BACKUPS.CLOUD_NOT_YET' | translate }}</p></ng-template>
+      </ng-container>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap gap-2" *ngIf="canManage">
+    <app-button icon="pi-save" [label]="'SYSTEM.BACKUPS.NOW' | translate" [loading]="backingUp" (onClick)="backupNow()" data-testid="backups-now"></app-button>
+    <app-button icon="pi-refresh" variant="secondary" [label]="'SYSTEM.BACKUPS.REFRESH' | translate" (onClick)="load()"></app-button>
+  </div>
+
+  <!-- Messages waiting -->
+  <div class="card p-5 flex flex-col sm:flex-row sm:items-center gap-3" data-testid="backups-messages">
+    <div class="flex-1">
+      <h3 class="section-title">{{ 'SYSTEM.BACKUPS.MESSAGES_HEADING' | translate }}</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+        {{ 'SYSTEM.BACKUPS.MESSAGES_STATE' | translate:{ waiting: waiting, gaveUp: gaveUp } }}
+      </p>
+    </div>
+    <app-button *ngIf="canManage" size="sm" variant="secondary" icon="pi-send" [label]="'SYSTEM.BACKUPS.SEND_NOW' | translate"
+                [loading]="sending" [disabled]="waiting === 0" (onClick)="sendNow()" data-testid="backups-send"></app-button>
+  </div>
+
+  <!-- Files -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'SYSTEM.BACKUPS.FILES' | translate }}</h3>
+    </div>
+    <p *ngIf="b.files.length === 0" class="px-5 py-6 text-sm text-slate-500">{{ 'SYSTEM.BACKUPS.FILES_EMPTY' | translate }}</p>
+    <div *ngIf="b.files.length" class="overflow-x-auto max-h-[420px]">
+      <table class="w-full data-table" data-testid="backups-files">
+        <thead><tr>
+          <th>{{ 'SYSTEM.BACKUPS.COL_TAKEN' | translate }}</th>
+          <th>{{ 'SYSTEM.BACKUPS.COL_KIND' | translate }}</th>
+          <th>{{ 'SYSTEM.BACKUPS.COL_FILE' | translate }}</th>
+          <th class="text-right">{{ 'SYSTEM.BACKUPS.COL_SIZE' | translate }}</th>
+        </tr></thead>
+        <tbody>
+          <tr *ngFor="let f of b.files">
+            <td class="text-xs">{{ when(f.takenAt) }}</td>
+            <td class="text-xs">{{ ('SYSTEM.BACKUPS.KIND_' + f.kind) | translate }}</td>
+            <td class="text-xs text-slate-500">{{ f.name }}</td>
+            <td class="text-xs text-right">{{ size(f.size) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'SYSTEM.BACKUPS.RESTORE_NOTE' | translate }}</p>
+</div>

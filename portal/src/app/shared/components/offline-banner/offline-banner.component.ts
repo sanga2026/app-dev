@@ -52,6 +52,18 @@ export class OfflineBannerComponent {
         }),
       });
     });
+    // Tell staff once per sign-in session when this PC is ready to carry on
+    // without the internet.
+    effect(() => {
+      if (!this.offline.ready() || sessionStorage.getItem('offlineReadyShown')) return;
+      sessionStorage.setItem('offlineReadyShown', '1');
+      this.msg.add({
+        severity: 'success',
+        life: 6000,
+        summary: this.translate.instant('OFFLINE.TOAST.READY_TITLE'),
+        detail: this.translate.instant('OFFLINE.TOAST.READY_DETAIL'),
+      });
+    });
   }
 
   open(tab: 'entries' | 'review' = 'entries'): void {

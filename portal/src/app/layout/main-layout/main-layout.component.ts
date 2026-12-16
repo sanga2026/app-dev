@@ -9,6 +9,8 @@ import { LoginApprovalModalComponent } from '../../shared/components/login-appro
 import { WorkingDateBannerComponent } from '../../shared/components/working-date/working-date-banner.component';
 import { OfflineBannerComponent } from '../../shared/components/offline-banner/offline-banner.component';
 import { OfflineEntriesPanelComponent } from '../../shared/components/offline-entries-panel/offline-entries-panel.component';
+import { DeploymentService } from '../../core/services/deployment.service';
+import { LicenceBannerComponent } from '../../shared/components/licence-banner/licence-banner.component';
 import { WorkingDateService } from '../../core/services/working-date.service';
 import { AuthService } from '../../features/auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
@@ -45,16 +47,22 @@ interface NavItem {
   // Loans -> loan detail (which already shows who it's pending with), so
   // nothing is lost by hiding this for non-approvers.
   requiresApprover?: boolean;
+  // Office server vs cloud (DeploymentService). Billing/subscriptions are a
+  // cloud thing — an office server runs on a licence file instead — and the
+  // System page (updates, backups, licence) only exists on an office server.
+  cloudOnly?: boolean;
+  onPremiseOnly?: boolean;
 }
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private workingDate = inject(WorkingDateService);
+  private deployment = inject(DeploymentService);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
   private http = inject(HttpClient);
@@ -143,7 +151,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.TICKETS', route: '/tickets',           icon: 'pi-ticket',    group: '', resource: 'tickets',    branchOnly: true },
     { label: 'NAV.MANAGE_USERS', route: '/users',        icon: 'pi-users',     group: '', resource: 'users',      branchOnly: true },
     { label: 'NAV.LOAN_APPROVAL_LIMITS', route: '/branch/loan-approvals', icon: 'pi-shield', group: '', resource: 'loan-approval-limits', branchOnly: true },
-    { label: 'NAV.BILLING', route: '/branch/subscription', icon: 'pi-credit-card', group: '', resource: 'billing', branchOnly: true },
+    { label: 'NAV.BILLING', route: '/branch/subscription', icon: 'pi-credit-card', group: '', resource: 'billing', branchOnly: true, cloudOnly: true },
     // Bank-wide/branch-wide oversight & compliance documents for a CA/
     // auditor/tax filer — Bank Admin/Branch Manager only (Auditor and Super
     // Admin too), never Branch Staff — driven entirely by the already-seeded
@@ -177,7 +185,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // feedback_nav_permission_key_collision). Their equivalent single-bank
     // views are the two items below instead.
     { label: 'NAV.BANKS',      route: '/banks',      icon: 'pi-building-columns', group: 'Banking', resource: 'bank-management', noBranch: true },
-    { label: 'NAV.BILLING_OVERVIEW', route: '/billing-overview', icon: 'pi-wallet', group: 'Banking', resource: 'billing-overview', noBranch: true, platformOnly: true },
+    { label: 'NAV.BILLING_OVERVIEW', route: '/billing-overview', icon: 'pi-wallet', group: 'Banking', resource: 'billing-overview', noBranch: true, platformOnly: true, cloudOnly: true },
     // Bank Admin's direct shortcuts into their own bank's General Info /
     // Subscription — the same BankDetailComponent used by banks/:id, just
     // reached without a route id (falls back to the caller's own bankId)
@@ -185,9 +193,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // BankDetailComponent's `restrictTabs` route-data handling) so it reads
     // as a dedicated page, not a tab-strip UI they'd have to pick a tab in.
     { label: 'NAV.BANK_PROFILE', route: '/bank/profile', icon: 'pi-info-circle', group: 'Banking', resource: 'bank-profile', noBranch: true, bankOnly: true },
-    { label: 'NAV.BILLING',    route: '/bank/subscription', icon: 'pi-credit-card', group: 'Banking', resource: 'billing', noBranch: true, bankOnly: true },
-    { label: 'NAV.SUBSCRIPTION_PLANS', route: '/subscription-plans', icon: 'pi-credit-card', group: 'Banking', resource: 'subscription-plans', noBranch: true },
-    { label: 'NAV.PROMOTIONS', route: '/promotions', icon: 'pi-tag', group: 'Banking', resource: 'promotions', noBranch: true },
+    { label: 'NAV.BILLING',    route: '/bank/subscription', icon: 'pi-credit-card', group: 'Banking', resource: 'billing', noBranch: true, bankOnly: true, cloudOnly: true },
+    { label: 'NAV.SUBSCRIPTION_PLANS', route: '/subscription-plans', icon: 'pi-credit-card', group: 'Banking', resource: 'subscription-plans', noBranch: true, cloudOnly: true },
+    { label: 'NAV.PROMOTIONS', route: '/promotions', icon: 'pi-tag', group: 'Banking', resource: 'promotions', noBranch: true, cloudOnly: true },
     { label: 'NAV.FEATURE_ACCESS', route: '/feature-access', icon: 'pi-sliders-v', group: 'Admin', resource: 'feature-access' },
     { label: 'NAV.NUMBER_RANGES', route: '/number-ranges', icon: 'pi-sort-numeric-up', group: 'Banking', resource: 'number-ranges', noBranch: true },
     { label: 'NAV.REPORTS', route: '/reports', icon: 'pi-chart-bar', group: 'Banking', resource: 'reports', noBranch: true },
@@ -210,6 +218,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // 1:1 off 'system-logs'). No branchOnly/noBranch flag, same reasoning
     // as System Logs: one entry, shown to whichever tiers the permission
     // matrix actually grants it to.
+    { label: 'NAV.SYSTEM', route: '/system', icon: 'pi-server', group: 'Admin', resource: 'system-maintenance', onPremiseOnly: true },
     { label: 'NAV.RECORD_LOCKS', route: '/record-locks', icon: 'pi-lock-open', group: 'Admin', resource: 'record-locks' },
     // Support-access break-glass requests — replaces the old bank-detail
     // "Support Access" tab with dedicated pages on both sides. Requester
@@ -267,6 +276,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
       .subscribe(() => { this.buildMenu(); this.cdr.markForCheck(); });
 
     const user = this.authService.getUserProfile();
+    // Office server or cloud, licence warnings, waiting updates.
+    this.deployment.start(() => { this.buildMenu(); this.cdr.markForCheck(); });
     // Which day this sign-in posts to — drives the header chip and banner.
     // Only tenant users can ever work on a past date.
     if (user?.bankId) {
@@ -363,6 +374,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (item.noBranch   &&  hasBranchId) return false;
       if (item.bankOnly   && !user?.bankId) return false;
       if (item.platformOnly && user?.bankId) return false;
+      if (item.cloudOnly && this.deployment.isOnPremise()) return false;
+      if (item.onPremiseOnly && !this.deployment.isOnPremise()) return false;
       // Approver of anything that routes work here. The two profile flags
       // cover loans and KYC; vouchers route on a role permission instead
       // (there is no isVoucherApprover flag, deliberately — see

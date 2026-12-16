@@ -1,0 +1,46 @@
+<app-loading-skeleton *ngIf="loading && !status" [lines]="5"></app-loading-skeleton>
+
+<div *ngIf="status as s" class="grid gap-5 lg:grid-cols-5">
+  <!-- What the licence says -->
+  <div class="card p-5 lg:col-span-3 space-y-4" data-testid="licence-status">
+    <div class="flex items-center justify-between gap-3">
+      <h3 class="section-title">{{ 'SYSTEM.LICENCE.HEADING' | translate }}</h3>
+      <span class="badge" [ngClass]="badge(s.state)" data-testid="licence-state">{{ ('SYSTEM.LICENCE.STATE.' + s.state) | translate }}</span>
+    </div>
+    <p class="text-sm text-slate-600 dark:text-slate-300" data-testid="licence-explain">
+      {{ ('SYSTEM.LICENCE.EXPLAIN.' + s.state) | translate:{ days: s.daysLeft, date: display(s.licence?.validUntil ?? s.trialEndsOn), until: display(s.saveUntil) } }}
+    </p>
+
+    <div *ngIf="s.licence as l" class="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+      <div><p class="field-label">{{ 'SYSTEM.LICENCE.LICENSEE' | translate }}</p><p class="detail-value">{{ l.licensee }}</p></div>
+      <div><p class="field-label">{{ 'SYSTEM.LICENCE.NUMBER' | translate }}</p><p class="detail-value">{{ l.licenceId }}</p></div>
+      <div><p class="field-label">{{ 'SYSTEM.LICENCE.VALID' | translate }}</p><p class="detail-value">{{ display(l.validFrom) }} – {{ display(l.validUntil) }}</p></div>
+      <div><p class="field-label">{{ 'SYSTEM.LICENCE.BRANCHES' | translate }}</p>
+        <p class="detail-value" [class.text-amber-600]="s.activeBranches >= l.maxBranches">{{ 'SYSTEM.LICENCE.BRANCHES_USED' | translate:{ used: s.activeBranches, max: l.maxBranches } }}</p></div>
+      <div><p class="field-label">{{ 'SYSTEM.LICENCE.INSTALLED_AT' | translate }}</p><p class="detail-value">{{ display(s.installedAt) }}</p></div>
+      <div *ngIf="l.notes"><p class="field-label">{{ 'SYSTEM.LICENCE.NOTES' | translate }}</p><p class="field-value">{{ l.notes }}</p></div>
+    </div>
+    <div *ngIf="!s.licence && s.state === 'TRIAL'" class="pt-2 border-t border-slate-100 dark:border-slate-800">
+      <p class="field-label">{{ 'SYSTEM.LICENCE.TRIAL_ENDS' | translate }}</p><p class="detail-value">{{ display(s.trialEndsOn) }}</p>
+    </div>
+  </div>
+
+  <!-- Install a new licence file -->
+  <div class="card p-5 lg:col-span-2 space-y-3" *ngIf="canInstall">
+    <h3 class="section-title">{{ 'SYSTEM.LICENCE.INSTALL_HEADING' | translate }}</h3>
+    <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'SYSTEM.LICENCE.INSTALL_HELP' | translate }}</p>
+    <label class="flex items-center gap-2 text-xs font-semibold text-primary-700 dark:text-primary-300 cursor-pointer">
+      <i class="pi pi-upload"></i>
+      <span>{{ fileName || ('SYSTEM.LICENCE.CHOOSE_FILE' | translate) }}</span>
+      <input type="file" accept=".lic,.txt" class="hidden" (change)="pick($event)" data-testid="licence-file">
+    </label>
+    <div class="form-group">
+      <span class="form-label">{{ 'SYSTEM.LICENCE.OR_PASTE' | translate }}</span>
+      <textarea rows="5" [(ngModel)]="text" maxlength="20000" data-testid="licence-text"
+                class="font-mono text-[11px]" placeholder="-----BEGIN BANKING OS LICENCE-----"></textarea>
+    </div>
+    <p *ngIf="error" class="text-xs text-red-600 dark:text-red-400" data-testid="licence-error">{{ error }}</p>
+    <app-button icon="pi-check" [label]="'SYSTEM.LICENCE.INSTALL' | translate" [loading]="installing"
+                [disabled]="!text.trim()" (onClick)="install()" data-testid="licence-install"></app-button>
+  </div>
+</div>

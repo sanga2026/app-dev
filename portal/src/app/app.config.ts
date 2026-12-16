@@ -84,11 +84,12 @@ export const appConfig: ApplicationConfig = {
 
     // Installable app: keeps the app's own files (not data) on the PC so it
     // opens fast on a slow line and can be installed from Chrome / Edge.
-    // Off under `ng serve` so development always gets fresh code. Registered
-    // once the app is idle (or after 30 s) so it never slows the first load.
+    // Off under `ng serve` so development always gets fresh code.
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000',
+      // Register straight away: the app keeps a live socket open, so it may
+      // never become "stable", and offline work needs the worker in place.
+      registrationStrategy: 'registerImmediately',
     }),
 
     // 🛡️ Pre-warms AuthService before anything else runs. Both HTTP-driven

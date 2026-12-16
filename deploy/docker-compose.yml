@@ -4,12 +4,15 @@
 #   api     NestJS API (migrates the database on start)
 #   db      PostgreSQL 18 — never published outside this network
 #   backup  nightly database + uploads backup into ./backups
+#   updater only on office servers (profile on-premise): installs updates
+#           and runs backups when the bank admin asks from the System page
 #
 # First time:   cp .env.example .env   (then fill it in — see DEPLOY.md)
 #               docker compose up -d --build
 # Update:       docker compose exec backup /scripts/backup-now.sh
 #               docker compose up -d --build
 # Offline site: docker compose up -d --no-build   (images loaded from a package)
+# Office server: COMPOSE_PROFILES=on-premise in .env adds the updater
 
 name: banking-os
 
@@ -43,8 +46,15 @@ services:
       DB_PORT: "5432"
       # Caddy is the one proxy in front of the API.
       TRUST_PROXY: "1"
+      APP_VERSION: ${APP_VERSION:-latest}
+      UPDATES_DIR: /app/updates
+      BACKUPS_DIR: /app/backups
     volumes:
       - uploads:/app/uploads
+      # The System page: upload update packages, ask the updater to act,
+      # and show the backup list (read-only).
+      - updates:/app/updates
+      - ${BACKUP_DIR:-./backups}:/app/backups:ro
     depends_on:
       db:
         condition: service_healthy
@@ -76,9 +86,13 @@ services:
       PGDATABASE: ${DB_DATABASE}
       BACKUP_HOUR: ${BACKUP_HOUR:-1}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_COPY_KEEP_DAYS: ${BACKUP_COPY_KEEP_DAYS:-60}
       TZ: ${TZ:-Asia/Kolkata}
     volumes:
       - ${BACKUP_DIR:-./backups}:/backups
+      # Second copy on a USB / external disk (DEPLOY.md, section 5). Used only
+      # when the disk holds the marker file BANKING-OS-BACKUP-DISK.
+      - ${BACKUP_COPY_DIR:-./backup-copy}:/backup-copy
       - uploads:/uploads:ro
       - ./scripts:/scripts:ro
     entrypoint: ["/bin/sh", "/scripts/backup-loop.sh"]
@@ -86,8 +100,26 @@ services:
       db:
         condition: service_healthy
 
+  updater:
+    image: docker:27-cli
+    profiles: ["on-premise"]
+    restart: unless-stopped
+    environment:
+      DEPLOY_DIR: ${DEPLOY_DIR:-/opt/banking-os/deploy}
+      COMPOSE_PROFILES: on-premise
+      TZ: ${TZ:-Asia/Kolkata}
+    volumes:
+      # The Docker socket lets it restart the other containers. Only this
+      # container gets it; the API only writes a request file.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path inside as on the server, so compose sees the same folder.
+      - .:${DEPLOY_DIR:-/opt/banking-os/deploy}
+      - updates:/updates
+    entrypoint: ["/bin/sh", "${DEPLOY_DIR:-/opt/banking-os/deploy}/updater/updater.sh"]
+
 volumes:
   db-data:
+  updates:
   uploads:
   caddy-data:
   caddy-config:

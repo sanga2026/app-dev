@@ -1,0 +1,55 @@
+<!-- Licence notice (office servers only). Colours follow how urgent it is. -->
+<div *ngIf="licence() as l" data-testid="licence-banner" [attr.data-state]="l.state"
+     class="shrink-0 z-10 mx-4 mt-2 rounded-2xl border px-4 py-2.5"
+     [ngClass]="{
+       'bg-primary-50 border-primary-200 dark:bg-primary-900/20 dark:border-primary-800': l.state === 'TRIAL',
+       'bg-amber-50 border-amber-300 dark:bg-amber-900/20 dark:border-amber-700/70': l.state === 'EXPIRING',
+       'bg-orange-50 border-orange-300 dark:bg-orange-900/20 dark:border-orange-700/70': l.state === 'GRACE',
+       'bg-red-50 border-red-300 dark:bg-red-900/20 dark:border-red-700/70': l.state === 'EXPIRED'
+     }">
+  <div class="max-w-[1600px] mx-auto flex items-start sm:items-center gap-3 flex-col sm:flex-row">
+    <div class="flex items-start gap-2.5 flex-1 min-w-0">
+      <i class="pi mt-0.5"
+         [ngClass]="{
+           'pi-info-circle text-primary-600 dark:text-primary-400': l.state === 'TRIAL',
+           'pi-clock text-amber-600 dark:text-amber-400': l.state === 'EXPIRING',
+           'pi-exclamation-triangle text-orange-600 dark:text-orange-400': l.state === 'GRACE',
+           'pi-lock text-red-600 dark:text-red-400': l.state === 'EXPIRED'
+         }"></i>
+      <p class="text-xs sm:text-[13px] leading-snug"
+         [ngClass]="{
+           'text-primary-900 dark:text-primary-200': l.state === 'TRIAL',
+           'text-amber-900 dark:text-amber-200': l.state === 'EXPIRING',
+           'text-orange-900 dark:text-orange-200': l.state === 'GRACE',
+           'text-red-900 dark:text-red-200': l.state === 'EXPIRED'
+         }">
+        <span class="font-bold">{{ ('LICENCE_BANNER.' + l.state + '_TITLE') | translate:{ days: l.daysLeft, date: display(l.validUntil ?? l.saveUntil), until: display(l.saveUntil) } }}</span>
+        <span class="block sm:inline sm:ml-1">{{ ('LICENCE_BANNER.' + l.state + (isAdmin() ? '_ADMIN' : '_STAFF')) | translate:{ until: display(l.saveUntil) } }}</span>
+      </p>
+    </div>
+    <a *ngIf="isAdmin()" routerLink="/system" [queryParams]="{ tab: 'licence' }" data-testid="licence-banner-open"
+       class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-xl text-white"
+       [ngClass]="l.state === 'EXPIRED' ? 'bg-red-600 hover:bg-red-700' : l.state === 'GRACE' ? 'bg-orange-600 hover:bg-orange-700' : l.state === 'EXPIRING' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-primary-600 hover:bg-primary-700'">
+      {{ 'LICENCE_BANNER.OPEN' | translate }}
+    </a>
+  </div>
+</div>
+
+<!-- A newer version is waiting (bank admin only). -->
+<div *ngIf="update() as u" data-testid="update-notice"
+     class="shrink-0 z-10 mx-4 mt-2 rounded-2xl border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-900/20 px-4 py-2">
+  <div class="max-w-[1600px] mx-auto flex items-center gap-3 flex-wrap">
+    <i class="pi pi-download text-primary-600 dark:text-primary-400"></i>
+    <p class="flex-1 min-w-0 text-xs sm:text-[13px] text-primary-900 dark:text-primary-200">
+      {{ (u.ready ? 'LICENCE_BANNER.UPDATE_READY' : 'LICENCE_BANNER.UPDATE_AVAILABLE') | translate:{ version: u.latest } }}
+    </p>
+    <a routerLink="/system" [queryParams]="{ tab: 'updates' }"
+       class="text-xs font-bold px-3 py-1.5 rounded-xl bg-primary-600 text-white hover:bg-primary-700">
+      {{ 'LICENCE_BANNER.UPDATE_OPEN' | translate }}
+    </a>
+    <button type="button" (click)="hideUpdate(u.latest)" data-testid="update-notice-hide"
+            class="text-xs font-semibold px-2 py-1.5 rounded-xl text-primary-700 dark:text-primary-300 hover:bg-primary-100 dark:hover:bg-primary-900/40">
+      {{ 'LICENCE_BANNER.UPDATE_LATER' | translate }}
+    </button>
+  </div>
+</div>

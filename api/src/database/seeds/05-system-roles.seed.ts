@@ -133,6 +133,8 @@ const NAV_PLATFORM = {
   'support-team': true,
   billing: true,
   'system-logs': true,
+  // System page (licence, updates, backups) — Bank Admin only sees it on an on-premise installation.
+  'system-maintenance': true,
   'record-locks': true,
   // Two distinct platform-native nav items key off this same resource —
   // "Request Access" (raise a new grant against a bank/branch) and "My
@@ -168,6 +170,8 @@ const NAV_BANK = {
   billing: true,
   'system-jobs': true,
   'system-logs': true,
+  // System page (licence, updates, backups) — Bank Admin only sees it on an on-premise installation.
+  'system-maintenance': true,
   'record-locks': true,
   // "Access Requests" — this bank's own support-access queue (bank-wide
   // requests decidable here; branch-targeted ones shown read-only, see
@@ -342,6 +346,8 @@ export async function seedSystemRoles() {
         'feature-access': FULL_ACCESS,
         'system-jobs': FULL_ACCESS,
         'system-logs': { read: true, update: true },
+        // Licence, updates, backups, support file (docs/on-premise.md). Bank Admin: on-premise only, enforced in DeploymentController.
+        'system-maintenance': { read: true, update: true },
         'record-locks': { read: true, update: true },
         'working-date': NO_ACCESS,
         // Every branch belongs to exactly one bank — no platform-wide
@@ -473,6 +479,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'system-maintenance': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: NO_ACCESS,
@@ -540,6 +547,8 @@ export async function seedSystemRoles() {
         // it and any platform-wide/global event) — read + mark-resolved
         // only, logs are system-generated, never manually created/deleted.
         'system-logs': { read: true, update: true },
+        // Licence, updates, backups, support file (docs/on-premise.md). Bank Admin: on-premise only, enforced in DeploymentController.
+        'system-maintenance': { read: true, update: true },
         'record-locks': { read: true, update: true },
         'working-date': NO_ACCESS,
         branches: { read: true, create: true, update: true, delete: false },
@@ -683,6 +692,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'system-maintenance': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,
@@ -742,6 +752,7 @@ export async function seedSystemRoles() {
         // bank-level or platform-wide/global event above it). Read +
         // mark-resolved only, same as Bank Admin.
         'system-logs': { read: true, update: true },
+        'system-maintenance': NO_ACCESS,
         'record-locks': { read: true, update: true },
         // Work on a past date (back-dated entries, e.g. a missed year-end closure). Branch-tier only — see working-date.policy.ts.
         'working-date': { read: true, update: true },
@@ -885,6 +896,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'system-maintenance': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,
@@ -957,6 +969,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'system-maintenance': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,
@@ -1012,6 +1025,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'system-maintenance': NO_ACCESS,
         'record-locks': NO_ACCESS,
         // Work on a past date (back-dated entries, e.g. a missed year-end closure). Branch-tier only — see working-date.policy.ts.
         'working-date': { read: true, update: true },
@@ -1175,6 +1189,7 @@ export async function seedSystemRoles() {
         'feature-access': NO_ACCESS,
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
+        'system-maintenance': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,

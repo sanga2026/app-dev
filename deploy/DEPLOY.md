@@ -138,26 +138,33 @@ The script:
 
 ## 7. A bank's own server (on-premise, offline)
 
-On our side, build one installable file per release:
+Same app, installed on a small server in the bank's office. It works with no internet at all; email and SMS wait and go out when a connection comes back. The full plan (pricing, licence rules, how updates reach the bank, every message staff see) is in [docs/on-premise.md](../docs/on-premise.md).
+
+**On our side, per release** (needs Docker and the release key; see docs/on-premise.md → Keys):
 
 ```sh
-cd deploy && ./scripts/package-offline.sh 1.0.0
-# → banking-os-1.0.0.tar.gz and .sha256
+cd deploy
+RELEASE_SIGNING_KEY=../../release-keys/release-private.pem ./scripts/package-offline.sh 1.2.0
+# → banking-os-1.2.0.tar.gz, .sig, .sha256 and banking-os-1.2.0.feed.json
 ```
 
-At the bank, after checking the file against its `.sha256`:
+**First install at the bank** (our engineer, once):
 
 ```sh
-tar -xzf banking-os-1.0.0.tar.gz && cd banking-os-1.0.0
+tar -xzf banking-os-1.2.0.tar.gz && cd banking-os-1.2.0
 docker load -i images.tar.gz
-./scripts/new-env.sh banking.bank.local      # first install only; set APP_VERSION=1.0.0
-docker compose up -d --no-build
+./scripts/new-env.sh banking.bank.local on-premise   # sets DEPLOYMENT_MODE, COMPOSE_PROFILES, DEPLOY_DIR
+docker compose up -d --no-build                      # also starts the updater
 ```
+
+Then sign in as the bank admin → **System → Licence** and install the licence file (made with `node tools/release-keys.mjs licence …`). Until then it runs as a 30-day trial.
 
 - **HTTPS on a closed network:** in the `Caddyfile`, remove the `#` before `tls internal`. Then install Caddy's root certificate on each branch PC once; it's in the `caddy-data` volume at `/data/caddy/pki/authorities/local/root.crt`.
-- **No internet** means no email or SMS. In-app notices still work. Name a staff member to read the billing and loan reminders inside the app.
-- **Updates:** a new package file, installed the same way. Back up first.
-- **Their IT team** owns the server, the power supply and the off-site backup copies. Put this in the contract.
+- **Later updates:** the bank admin does them in **System → Updates**, either "Check for updates" (server has internet, `UPDATE_FEED_URL` set) or by uploading the `.tar.gz` + `.sig` from a USB stick. The updater backs up first, and goes back to the old version by itself if the new one does not answer within 5 minutes.
+- **Backup disk:** plug a USB disk into the server, create an empty file named `BANKING-OS-BACKUP-DISK` on it, and set `BACKUP_COPY_DIR` to where it is mounted. Every nightly backup is copied there; System → Backups shows whether the last copy worked. Keep two disks and take one home each week.
+- **Some internet:** set `BACKUP_S3_*` and the newest backup is also copied to a private bucket every hour.
+- **Help without remote access:** System → Support → "Download support file" (no passwords, no customer data); the bank sends it to us by email or WhatsApp.
+- **Their IT team** owns the server, the power supply (a UPS) and the second backup disk. Put this in the contract.
 
 ## 8. Before real bank data goes in
 
@@ -175,3 +182,5 @@ Fine for a test site with sample data. Each must be done before going live:
 - [ ] The platform owner password has been changed, and each person on our team has their own login (no shared logins).
 - [ ] `.env` is readable only by root (`chmod 600`) and is not in git.
 - [ ] Server OS updates are on (`unattended-upgrades`).
+- [ ] The release and licence private keys (`release-keys/`) have two copies in safe places, and neither is in git. Without them no licence or update can be issued.
+- [ ] Office servers: the updater shows "Running" in System → Updates, the backup disk shows a copy from last night, and a UPS is fitted.

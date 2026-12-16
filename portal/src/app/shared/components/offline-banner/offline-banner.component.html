@@ -7,6 +7,9 @@
     <div class="flex-1 min-w-[14rem]">
       <p class="text-sm font-semibold leading-tight">{{ 'OFFLINE.BANNER.OFFLINE_TITLE' | translate }}</p>
       <p class="text-xs leading-snug mt-0.5 opacity-80">{{ 'OFFLINE.BANNER.OFFLINE_WORK' | translate }}</p>
+      <p *ngIf="offline.missingOnPage()" class="text-xs leading-snug mt-1 font-semibold" data-testid="offline-missing">
+        <i class="pi pi-info-circle text-[10px] mr-1"></i>{{ 'OFFLINE.BANNER.PAGE_PART_MISSING' | translate }}
+      </p>
     </div>
     <button *ngIf="offline.waiting().length" type="button" (click)="open()"
             class="h-8 px-3.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white inline-flex items-center gap-1.5 shrink-0">
@@ -22,6 +25,9 @@
     <div class="flex-1">
       <p class="text-sm font-semibold leading-tight">{{ 'OFFLINE.BANNER.OFFLINE_TITLE' | translate }}</p>
       <p class="text-xs leading-snug mt-0.5 opacity-80">{{ 'OFFLINE.BANNER.OFFLINE_READ_ONLY' | translate }}</p>
+      <p *ngIf="offline.missingOnPage()" class="text-xs leading-snug mt-1 font-semibold">
+        <i class="pi pi-info-circle text-[10px] mr-1"></i>{{ 'OFFLINE.BANNER.PAGE_PART_MISSING' | translate }}
+      </p>
     </div>
   </div>
 

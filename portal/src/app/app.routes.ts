@@ -533,6 +533,14 @@ export const routes: Routes = [
         data: { resource: 'system-logs' },
       },
 
+      // ─── SYSTEM (office servers: licence, updates, backups, support file) ──
+      {
+        path: 'system',
+        loadComponent: () => import('./features/admin/system/system.component').then(m => m.SystemComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'system-maintenance' },
+      },
+
       // ─── RECORD LOCKS (self-service stuck-lock recovery — L1/L2/L3) ────
       {
         path: 'record-locks',

@@ -4,6 +4,7 @@ import { SmsWhatsappService, TemplatedMessage } from '../sms-whatsapp/sms-whatsa
 import { GlobalSettingsService } from '../../modules/global-settings/global-settings.service';
 import { FeatureAccessService } from '../../modules/feature-access/feature-access.service';
 import { SystemLoggingService } from '../../modules/system-logs/system-logging.service';
+import { OutboundQueueService } from './outbound-queue.service';
 
 /** One message to one person, outside the app (the in-app notification is
  * created separately by the caller). */
@@ -50,6 +51,7 @@ export class NoticeDeliveryService {
     private readonly settings: GlobalSettingsService,
     private readonly featureAccess: FeatureAccessService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly queue: OutboundQueueService,
   ) {}
 
   async deliver(notices: OutboundNotice[], operation: string): Promise<DeliveryTally> {
@@ -75,14 +77,15 @@ export class NoticeDeliveryService {
 
       if (n.email && this.mail.status().configured && settings['EMAIL_NOTIFICATIONS_ENABLED'] !== false && !excluded.includes('email-notifications')) {
         const url = n.link ? `${baseUrl}${n.link}` : baseUrl;
-        const ok = await this.mail.send(
-          n.email,
-          n.subject,
-          `${n.text}\n\nOpen Banking OS: ${url}`,
-          this.html(n.subject, n.text, url),
-        );
+        const text = `${n.text}\n\nOpen Banking OS: ${url}`;
+        const html = this.html(n.subject, n.text, url);
+        const ok = await this.mail.send(n.email, n.subject, text, html);
         if (ok) tally.email++;
-        else failures.push(`email to user ${n.userId}`);
+        else {
+          failures.push(`email to user ${n.userId}`);
+          // No internet / mail server down: keep it and send it later.
+          await this.queue.keep({ channel: 'EMAIL', recipient: n.email, subject: n.subject, text, html, operation, bankId: n.bankId, userId: n.userId });
+        }
       }
 
       // A channel that isn't set up at all is skipped quietly — a warning
@@ -90,11 +93,17 @@ export class NoticeDeliveryService {
       if (n.sms && n.phone) {
         if (smsReady && settings['SMS_NOTIFICATIONS_ENABLED'] !== false && !excluded.includes('sms-notifications')) {
           if (await this.sms.sendSms(n.phone, n.text, n.sms)) tally.sms++;
-          else failures.push(`SMS to user ${n.userId}`);
+          else {
+            failures.push(`SMS to user ${n.userId}`);
+            await this.queue.keep({ channel: 'SMS', recipient: n.phone, text: n.text, template: n.sms, operation, bankId: n.bankId, userId: n.userId });
+          }
         }
         if (whatsappReady && settings['WHATSAPP_NOTIFICATIONS_ENABLED'] !== false && !excluded.includes('whatsapp-notifications')) {
           if (await this.sms.sendWhatsapp(n.phone, n.text, n.sms)) tally.whatsapp++;
-          else failures.push(`WhatsApp to user ${n.userId}`);
+          else {
+            failures.push(`WhatsApp to user ${n.userId}`);
+            await this.queue.keep({ channel: 'WHATSAPP', recipient: n.phone, text: n.text, template: n.sms, operation, bankId: n.bankId, userId: n.userId });
+          }
         }
       }
     }
@@ -103,7 +112,7 @@ export class NoticeDeliveryService {
     if (failures.length > 0) {
       this.systemLogging
         .logError({
-          message: `${failures.length} of the messages from ${operation} were not delivered (${failures.slice(0, 5).join(', ')}${failures.length > 5 ? ', …' : ''}). Check Email & SMS under Platform settings.`,
+          message: `${failures.length} of the messages from ${operation} were not delivered yet (${failures.slice(0, 5).join(', ')}${failures.length > 5 ? ', …' : ''}); they will be sent again automatically. Check Email & SMS under Platform settings if this keeps happening.`,
           severity: 'WARNING',
           category: 'SYSTEM',
           operation,
