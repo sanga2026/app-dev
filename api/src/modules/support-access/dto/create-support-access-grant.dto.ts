@@ -1,4 +1,5 @@
-import { IsArray, IsIn, IsOptional, IsString, IsUUID, MinLength, ArrayNotEmpty } from 'class-validator';
+import { IsArray, IsIn, IsOptional, IsString, IsUUID, MinLength, MaxLength, ArrayNotEmpty } from 'class-validator';
+import { SUPPORT_ACCESS_DURATIONS } from '../support-view.util';
 import { PLATFORM_RESTRICTED_RESOURCES } from '../../../common/constants/platform-restricted-resources.const';
 
 export class CreateSupportAccessGrantDto {
@@ -13,6 +14,7 @@ export class CreateSupportAccessGrantDto {
   branchId?: string;
 
   @IsString()
+  @MaxLength(1000)
   @MinLength(10, {
     message: 'Reason must be at least 10 characters — this is an audited exception, not a formality.',
   })
@@ -35,5 +37,6 @@ export class CreateSupportAccessGrantDto {
 
   // Minutes, capped server-side at 60 regardless of what's sent.
   @IsOptional()
+  @IsIn(SUPPORT_ACCESS_DURATIONS)
   durationMinutes?: number;
 }

@@ -505,6 +505,11 @@ export class AuthService {
         isKycApprover: user.isKycApprover,
         preferences: user.preferences,
         mustChangePassword: user.mustChangePassword,
+        // Set only while a platform user works inside a bank under an
+        // approved request (see SupportAccessService.buildSupportViewUser).
+        supportView: (user as any).supportView
+          ? { ...(user as any).supportView, bankName: user.bank?.name ?? null }
+          : null,
       },
     };
   }

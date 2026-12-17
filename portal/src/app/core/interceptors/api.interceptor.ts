@@ -7,6 +7,8 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from '../../features/auth/auth.service';
 import { NetworkService } from '../services/network.service';
 import { OfflineService } from '../offline/offline.service';
+import { Injector } from '@angular/core';
+import { SupportViewService, SUPPORT_VIEW_HEADER, supportViewGrantFor } from '../support-view/support-view.service';
 
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   // Allow local assets through untouched — checked BEFORE any inject() call
@@ -34,6 +36,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   const networkService = inject(NetworkService);
   const translate = inject(TranslateService);
   const offline = inject(OfflineService);
+  const injector = inject(Injector);
 
   // Prepend base API URL for relative paths
   let modifiedReq = req;
@@ -55,6 +58,14 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   const token = authService.getToken();
   if (token) {
     modifiedReq = modifiedReq.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
+  }
+
+  // Support view: the platform user works inside one bank under a request
+  // the bank approved — every call says which request (the API checks it
+  // is still active and answers as that bank, read-only).
+  const viewGrant = supportViewGrantFor(modifiedReq.url);
+  if (viewGrant) {
+    modifiedReq = modifiedReq.clone({ setHeaders: { [SUPPORT_VIEW_HEADER]: viewGrant } });
   }
 
   // No connection: offline mode answers instead of the server — saved pages
@@ -108,6 +119,9 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
           }
         }
       } else if (error.status === 403) {
+        // In support view a refusal may mean the bank ended the access or it
+        // ran out — check, and go back to the platform if so.
+        if (viewGrant) void injector.get(SupportViewService).verify();
         // Defense in depth: PermissionsGuard blocks every route server-side
         // once mustChangePassword is true (see its doc comment), independent
         // of forcePasswordChangeGuard's own client-side redirect. Catches the

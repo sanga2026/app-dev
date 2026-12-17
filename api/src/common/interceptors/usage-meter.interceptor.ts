@@ -58,6 +58,8 @@ export class UsageMeterInterceptor implements NestInterceptor {
     // Platform-level calls with no bank context aren't billable to any
     // tenant — skip rather than log a row nobody's charge calc ever reads.
     if (!bankId) return;
+    // Platform support working inside the bank is never the bank's usage.
+    if (req.user?.supportView) return;
 
     this.dataSource
       .getRepository(UsageLogEntity)

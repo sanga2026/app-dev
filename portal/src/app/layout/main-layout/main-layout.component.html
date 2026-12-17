@@ -166,15 +166,22 @@
          loud (amber, persistent, names the bank + the exact expiry) — this
          IS the whole point of the grant model over standing access: nobody
          forgets they're operating under an audited exception. -->
-    <div *ngIf="activeSupportGrants.length > 0" class="shrink-0 z-10 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800/60 px-4 sm:px-6 py-2">
-      <a routerLink="/support-access/mine" class="max-w-[1600px] mx-auto flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300 flex-wrap hover:underline">
+    <app-support-view-bar *ngIf="supportView.active"></app-support-view-bar>
+    <div *ngIf="!supportView.active && activeSupportGrants.length > 0" data-testid="support-grants-banner" class="shrink-0 z-10 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800/60 px-4 sm:px-6 py-2">
+      <div class="max-w-[1600px] mx-auto flex items-center gap-x-3 gap-y-1 text-xs text-amber-800 dark:text-amber-300 flex-wrap">
         <i class="pi pi-shield"></i>
-        <span *ngFor="let g of activeSupportGrants; let last = last">
-          <ng-container *ngIf="g.branch">{{ 'COMMON.SUPPORT_ACCESS_BANNER_BRANCH' | translate:{ branch: g.branch.name, bank: g.bank?.name, time: (g.expiresAt | date:'shortTime') } }}</ng-container>
-          <ng-container *ngIf="!g.branch">{{ 'COMMON.SUPPORT_ACCESS_BANNER' | translate:{ bank: g.bank?.name, time: (g.expiresAt | date:'shortTime') } }}</ng-container>
-          <span *ngIf="!last">&nbsp;·&nbsp;</span>
+        <span *ngFor="let g of activeSupportGrants" class="inline-flex items-center gap-2">
+          <a routerLink="/support-access/mine" class="hover:underline">
+            <ng-container *ngIf="g.branch">{{ 'COMMON.SUPPORT_ACCESS_BANNER_BRANCH' | translate:{ branch: g.branch.name, bank: g.bank?.name, time: (g.expiresAt | date:'shortTime') } }}</ng-container>
+            <ng-container *ngIf="!g.branch">{{ 'COMMON.SUPPORT_ACCESS_BANNER' | translate:{ bank: g.bank?.name, time: (g.expiresAt | date:'shortTime') } }}</ng-container>
+          </a>
+          <button type="button" (click)="openBank(g.id, $event)" [disabled]="!!enteringGrantId" [attr.data-testid]="'banner-open-' + g.id"
+                  class="inline-flex items-center gap-1 rounded-md bg-amber-600 text-white px-2 py-0.5 font-semibold hover:bg-amber-700 disabled:opacity-60">
+            <i class="pi text-[10px]" [ngClass]="enteringGrantId === g.id ? 'pi-spin pi-spinner' : 'pi-external-link'"></i>
+            {{ 'SUPPORT_VIEW.OPEN_BANK' | translate }}
+          </button>
         </span>
-      </a>
+      </div>
     </div>
 
     <main class="flex-1 overflow-y-auto bg-slate-50/50 dark:bg-slate-950 scroll-smooth"

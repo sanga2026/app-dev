@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../access-control/guards/permissions.guard';
@@ -8,6 +8,8 @@ import { UserEntity } from '../users/entities/user.entity';
 import { SupportAccessService } from './support-access.service';
 import { CreateSupportAccessGrantDto } from './dto/create-support-access-grant.dto';
 import { DenySupportAccessGrantDto } from './dto/deny-support-access-grant.dto';
+import { ApproveSupportAccessGrantDto } from './dto/approve-support-access-grant.dto';
+import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 
 /**
@@ -43,8 +45,12 @@ export class SupportAccessController {
   @Patch('support-access/:id/approve')
   @RequirePermissions('support-access', 'update')
   @ApiOperation({ summary: 'Approve a pending support-access request (bank-tier only — see SupportAccessService.assertBankDecider)' })
-  async approve(@Param('id') id: string, @CurrentUser() user: UserEntity) {
-    const grant = await this.service.approve(id, user);
+  async approve(
+    @Param('id') id: string,
+    @Body() dto: ApproveSupportAccessGrantDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const grant = await this.service.approve(id, user, dto?.note);
     return { success: true, data: grant };
   }
 
@@ -58,6 +64,41 @@ export class SupportAccessController {
   ) {
     const grant = await this.service.deny(id, user, dto.reason);
     return { success: true, data: grant };
+  }
+
+  @Post('support-access/:id/enter')
+  @RequirePermissions('support-access', 'create')
+  @ApiOperation({ summary: "Open the bank's own screens under an approved request (support view); recorded and the bank is told" })
+  async enter(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    const grant = await this.service.enter(id, user);
+    return { success: true, data: grant };
+  }
+
+  // Ownership is checked in the service; allowed from inside support view
+  // (see SUPPORT_VIEW_ALLOWED_WRITES), where support-access is closed.
+  @Post('support-access/:id/exit')
+  @SkipPermissionCheck()
+  @ApiOperation({ summary: 'Leave support view (recorded on the request)' })
+  async exit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    return { success: true, data: await this.service.exit(id, user) };
+  }
+
+  @Get('support-access/:id/activity')
+  @RequirePermissions('support-access', 'read')
+  @ApiOperation({ summary: 'The request, its decision and every page opened under it' })
+  async activity(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+    @Query('kind') kind?: string,
+  ) {
+    const data = await this.service.activity(id, user, {
+      limit: Number(limit),
+      offset: Number(offset),
+      kind,
+    });
+    return { success: true, data };
   }
 
   @Get('support-access/mine')

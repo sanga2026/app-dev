@@ -1,0 +1,27 @@
+<div *ngIf="state" data-testid="support-view-bar"
+     class="shrink-0 z-20 bg-rose-600 text-white px-4 sm:px-6 py-2 shadow-sm">
+  <div class="max-w-[1600px] mx-auto flex items-center gap-x-4 gap-y-1 flex-wrap text-xs sm:text-sm">
+    <span class="inline-flex items-center gap-2 font-semibold">
+      <i class="pi pi-eye"></i>
+      <span data-testid="support-view-bank">
+        {{ (state.branchName ? 'SUPPORT_VIEW.BAR_TITLE_BRANCH' : 'SUPPORT_VIEW.BAR_TITLE') | translate:{ bank: state.bankName, branch: state.branchName } }}
+      </span>
+    </span>
+    <span class="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide" data-testid="support-view-scope">
+      {{ (state.scope === 'READ_WRITE' ? 'SUPPORT_VIEW.SCOPE_CHANGE' : 'SUPPORT_VIEW.SCOPE_VIEW') | translate }}
+    </span>
+    <span class="inline-flex items-center gap-1" data-testid="support-view-time">
+      <i class="pi pi-clock text-[11px]"></i>
+      <ng-container *ngIf="timeLeft.h > 0">{{ 'SUPPORT_VIEW.ENDS_IN_HM' | translate:{ h: timeLeft.h, m: timeLeft.m } }}</ng-container>
+      <ng-container *ngIf="timeLeft.h === 0">{{ 'SUPPORT_VIEW.ENDS_IN_M' | translate:{ m: timeLeft.m } }}</ng-container>
+      · {{ state.expiresAt | date:'shortTime' }}
+    </span>
+    <span *ngIf="state.ticketReference" class="hidden md:inline truncate max-w-[22rem] opacity-90">{{ state.ticketReference }}</span>
+    <span class="hidden lg:inline opacity-90">{{ 'SUPPORT_VIEW.RECORDED' | translate }}</span>
+    <button type="button" (click)="leave()" [disabled]="leaving" data-testid="support-view-exit"
+            class="ml-auto inline-flex items-center gap-1.5 rounded-md bg-white text-rose-700 px-3 py-1 text-xs font-semibold hover:bg-rose-50 disabled:opacity-60">
+      <i class="pi" [ngClass]="leaving ? 'pi-spin pi-spinner' : 'pi-sign-out'"></i>
+      {{ 'SUPPORT_VIEW.EXIT' | translate }}
+    </button>
+  </div>
+</div>

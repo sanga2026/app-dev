@@ -16,6 +16,8 @@ import { AuthService } from '../../features/auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { NAVIGATION_RESOURCES } from '../../shared/models/role.model';
 import { Subject, takeUntil, filter, interval, debounceTime } from 'rxjs';
+import { SupportViewBarComponent } from '../../shared/components/support-access/support-view-bar/support-view-bar.component';
+import { SupportViewService } from '../../core/support-view/support-view.service';
 
 export interface ActiveSupportGrant {
   id: string;
@@ -56,11 +58,13 @@ interface NavItem {
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent, SupportViewBarComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
+  public supportView = inject(SupportViewService);
+  enteringGrantId: string | null = null;
   private workingDate = inject(WorkingDateService);
   private deployment = inject(DeploymentService);
   private cdr = inject(ChangeDetectorRef);
@@ -288,6 +292,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
     } else {
       this.workingDate.clear();
     }
+    // In support view the platform user's own push channel still hears
+    // about the request — the bank ending it shows up straight away.
+    if (this.supportView.active) {
+      this.realtimeService.onResource('support-access')
+        .pipe(debounceTime(300), takeUntil(this.destroy$))
+        .subscribe(() => void this.supportView.verify());
+      interval(this.SUPPORT_GRANT_POLL_MS)
+        .pipe(takeUntil(this.destroy$))
+        .subscribe(() => void this.supportView.verify());
+    }
     if (!user?.bankId && !user?.branchId) {
       this.fetchActiveSupportGrants();
       // The 60s poll stays as a fallback (covers e.g. a grant simply
@@ -306,6 +320,21 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
   }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
+
+  /** Open the bank's own screens under one of the approved requests. */
+  async openBank(grantId: string, ev?: Event) {
+    ev?.preventDefault();
+    ev?.stopPropagation();
+    if (this.enteringGrantId) return;
+    this.enteringGrantId = grantId;
+    this.cdr.markForCheck();
+    try {
+      await this.supportView.enter(grantId);
+    } catch {
+      this.enteringGrantId = null;
+      this.cdr.markForCheck();
+    }
+  }
 
   private fetchActiveSupportGrants() {
     this.http.get<any>('/support-access/mine').subscribe({

@@ -8,6 +8,12 @@ import {
   GUARD_BLOCKED_RESOURCES,
   resolveResourceFromPath,
 } from '../../../common/constants/platform-restricted-resources.const';
+import { DataSource } from 'typeorm';
+import {
+  SUPPORT_VIEW_ALLOWED_WRITES,
+  SupportViewContext,
+} from '../../support-access/support-view.util';
+import { recordSupportView } from '../../support-access/support-view-log';
 import {
   CodedUnauthorizedException,
   CodedForbiddenException,
@@ -20,6 +26,7 @@ export class PermissionsGuard implements CanActivate {
   constructor(
     private reflector: Reflector,
     private readonly systemLogging: SystemLoggingService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -38,6 +45,17 @@ export class PermissionsGuard implements CanActivate {
     operation: string,
     context?: Record<string, unknown>,
   ): void {
+    // A refusal in support view also goes on the bank's list of what the
+    // platform user tried to open.
+    if (user?.supportView) {
+      recordSupportView(this.dataSource, user.supportView, {
+        kind: 'DENIED',
+        method: String(request.method).toUpperCase(),
+        path: String(request.originalUrl ?? request.url ?? ''),
+        statusCode: 403,
+        ipAddress: request.ip ?? null,
+      });
+    }
     this.systemLogging
       .logError({
         severity: 'WARNING',
@@ -78,6 +96,45 @@ export class PermissionsGuard implements CanActivate {
       SKIP_PERMISSION_CHECK_KEY,
       [context.getHandler(), context.getClass()],
     );
+
+    // 🛡️ Support view — a platform user inside one bank's own screens under
+    // a request that bank approved (JwtStrategy built this user from the
+    // grant). Nothing may change unless the bank approved "view and change"
+    // for that exact area; a few self-service calls (sign out, leave
+    // support view) are the only other writes. Self-service writes that
+    // skip the matrix (profile, preferences, password) are refused too —
+    // they would act on the platform user's own record from inside a bank.
+    if (user.supportView) {
+      const view = user.supportView as SupportViewContext;
+      const method = String(request.method).toUpperCase();
+      const path = String(request.originalUrl ?? request.url ?? '').split('?')[0];
+      const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+      if (isWrite && !SUPPORT_VIEW_ALLOWED_WRITES.some((re) => re.test(path))) {
+        const meta = this.reflector.getAllAndOverride<{ resource: string; action: PermissionAction } | null>(
+          REQUIRE_PERMISSIONS_KEY,
+          [context.getHandler(), context.getClass()],
+        );
+        const action = meta?.action;
+        const readLike = action === 'read' || action === 'export';
+        const target = meta?.resource ?? this.extractResourceFromUrl(request);
+        const changeApproved =
+          !skipCheck && view.scope === 'READ_WRITE' && view.resources.includes(target);
+        if (!readLike && !changeApproved) {
+          this.logSecurityEvent(
+            request,
+            user,
+            `${user.email} tried to change '${target}' in support view of bank ${view.bankId} — the request was approved for viewing only.`,
+            'PermissionsGuard.supportView',
+            { grantId: view.grantId, target, method },
+          );
+          throw new CodedForbiddenException(
+            'SUPPORT_ACCESS.VIEW_READ_ONLY',
+            'You are viewing this bank under a support request. The bank approved viewing only, so nothing can be changed.',
+          );
+        }
+      }
+      request.supportGrant = { id: view.grantId, scope: view.scope, resources: view.resources, bankId: view.bankId };
+    }
     if (skipCheck) {
       // Still a real feature usage (e.g. "change my own password") even
       // though it bypasses the permission check itself — stash a best-effort

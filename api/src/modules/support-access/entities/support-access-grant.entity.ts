@@ -138,6 +138,21 @@ export class SupportAccessGrantEntity {
   @JoinColumn({ name: 'revokedByUserId' })
   revokedBy: UserEntity | null;
 
+  // The bank's own words when it approved or refused the request.
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  decisionNote: string | null;
+
+  // First time the platform user opened the bank's screens under this
+  // request (support view), the last page they opened, and how many pages.
+  @Column({ type: 'timestamptz', nullable: true })
+  enteredAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  lastActivityAt: Date | null;
+
+  @Column({ type: 'int', default: 0 })
+  viewCount: number;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

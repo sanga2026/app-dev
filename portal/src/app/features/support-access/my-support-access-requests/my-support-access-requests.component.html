@@ -8,6 +8,17 @@
     <app-button icon="pi-plus" [label]="'SUPPORT_ACCESS.MINE_NEW' | translate" variant="primary" size="sm" (onClick)="openNewRequestModal()"></app-button>
   </div>
 
+  <div *ngIf="endedNote" data-testid="support-view-ended" class="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300 flex items-center gap-2 animate-fade-in-up">
+    <i class="pi pi-info-circle"></i>
+    {{ (endedNote === 'EXPIRED' ? 'SUPPORT_VIEW.ENDED_EXPIRED' : 'SUPPORT_VIEW.ENDED_BY_BANK') | translate }}
+    <button type="button" class="ml-auto text-amber-600 hover:text-amber-800" (click)="endedNote = null"><i class="pi pi-times text-xs"></i></button>
+  </div>
+
+  <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-xs text-slate-500 dark:text-slate-400 flex items-start gap-2 animate-fade-in-up" data-testid="support-rules">
+    <i class="pi pi-shield text-primary-500 mt-0.5"></i>
+    <span>{{ 'SUPPORT_VIEW.RULES_PLATFORM' | translate }}</span>
+  </div>
+
   <app-loading-skeleton *ngIf="isLoading && grants.length === 0" [lines]="5" class="animate-fade-in-up"></app-loading-skeleton>
 
   <app-empty-state *ngIf="!isLoading && grants.length === 0"
@@ -69,7 +80,9 @@
               <i class="pi pi-map-marker text-[10px] text-slate-400 mr-1"></i>{{ g.branch.name }}
             </ng-container>
           </td>
-          <td class="text-xs text-slate-500 dark:text-slate-400">{{ g.resources.join(', ') }}</td>
+          <td class="text-xs text-slate-500 dark:text-slate-400">
+            <span *ngFor="let r of g.resources; let last = last">{{ areaKey(r) | translate }}<span *ngIf="!last">, </span></span>
+          </td>
           <td class="text-xs text-slate-500 dark:text-slate-400 max-w-[10rem] truncate" [title]="g.ticketReference || ''">
             <span class="inline-flex items-center gap-1" *ngIf="g.ticketReference">
               <i class="pi pi-ticket text-[10px] text-slate-400"></i>{{ g.ticketReference }}
@@ -77,9 +90,18 @@
             <span *ngIf="!g.ticketReference">—</span>
           </td>
           <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.createdAt | date:'medium' }}</td>
-          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.expiresAt | date:'medium' }}</td>
-          <td class="text-right text-slate-300 dark:text-slate-600">
-            <i class="pi pi-chevron-right text-[10px]"></i>
+          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+            {{ g.expiresAt | date:'medium' }}
+            <span *ngIf="g.viewCount" class="block text-[10px] text-slate-400">{{ 'SUPPORT_VIEW.PAGES_OPENED' | translate:{ n: g.viewCount } }}</span>
+          </td>
+          <td class="text-right whitespace-nowrap">
+            <button *ngIf="isActive(g)" type="button" (click)="openBank(g.id, $event)" [disabled]="!!openingId"
+                    [attr.data-testid]="'open-bank-' + g.id"
+                    class="inline-flex items-center gap-1 rounded-md bg-primary-600 text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-primary-700 disabled:opacity-60 mr-2">
+              <i class="pi text-[10px]" [ngClass]="openingId === g.id ? 'pi-spin pi-spinner' : 'pi-external-link'"></i>
+              {{ 'SUPPORT_VIEW.OPEN_BANK' | translate }}
+            </button>
+            <i class="pi pi-chevron-right text-[10px] text-slate-300 dark:text-slate-600"></i>
           </td>
         </tr>
       </tbody>
@@ -98,6 +120,9 @@
   [showScope]="true"
   [canDecide]="false"
   [canRevoke]="true"
+  [canOpen]="true"
+  [isOpening]="!!openingId"
+  (openClick)="openBank($event)"
   (revokeClick)="openRevokeModal($event)">
 </app-support-access-detail-modal>
 

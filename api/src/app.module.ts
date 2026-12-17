@@ -95,6 +95,7 @@ import { MessageTemplateDefaultEntity } from './modules/message-templates/entiti
 import { MessageSettingEntity } from './modules/message-templates/entities/message-setting.entity';
 import { MessagePreferenceEntity } from './modules/message-templates/entities/message-preference.entity';
 import { MessageLogEntity } from './modules/message-templates/entities/message-log.entity';
+import { SupportAccessViewEntity } from './modules/support-access/entities/support-access-view.entity';
 import { MessageTemplatesModule } from './modules/message-templates/message-templates.module';
 import { BankProductEntity } from './modules/bank-products/entities/bank-product.entity';
 import { DocumentTypeEntity } from './modules/master-data/entities/document-type.entity';
@@ -180,6 +181,7 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
           MessageSettingEntity,
           MessagePreferenceEntity,
           MessageLogEntity,
+          SupportAccessViewEntity,
           CurrencyEntity,
           CustomFieldDefinitionEntity,
           LoanApprovalLimitEntity,

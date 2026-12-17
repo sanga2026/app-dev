@@ -14,7 +14,8 @@ import { SupportAccessDetailModalComponent } from '../../../shared/components/su
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { RealtimeService } from '../../../core/services/realtime.service';
-import { SupportAccessGrant, SupportAccessStatusLabel, grantStatusLabel, grantActorName } from '../../../shared/components/support-access/support-access.types';
+import { SupportAccessGrant, SupportAccessStatusLabel, grantStatusLabel, grantActorName, areaKey, durationParts } from '../../../shared/components/support-access/support-access.types';
+import { ActivatedRoute } from '@angular/router';
 
 /**
  * Bank Admin's / Branch Manager's own approval queue — which endpoint it
@@ -74,12 +75,22 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
 
   public isDeciding = false;
 
+  public showApproveModal = false;
+  public approveNote = '';
+  public approveTarget: SupportAccessGrant | null = null;
+  readonly areaKey = areaKey;
+  readonly durationParts = durationParts;
+  private route = inject(ActivatedRoute);
+  private openGrantId: string | null = null;
+
   private hasUpdatePermission = false;
 
   ngOnInit() {
     this.hasUpdatePermission = this.authService.hasPermission('support-access', 'update');
     const profile = this.authService.getUserProfile();
     this.isBranchScoped = !!profile?.branchId;
+    // A notification links straight to one request.
+    this.openGrantId = this.route.snapshot.queryParamMap.get('grant');
     this.load();
 
     // Live-refresh the queue whenever a request for this bank changes —
@@ -110,7 +121,14 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
     this.http.get<any>(url)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
       .subscribe({
-        next: (res) => { this.grants = res.data ?? res ?? []; },
+        next: (res) => {
+          this.grants = res.data ?? res ?? [];
+          if (this.openGrantId) {
+            const g = this.grants.find((x) => x.id === this.openGrantId);
+            this.openGrantId = null;
+            if (g) this.openDetailModal(g);
+          }
+        },
         error: () => { this.grants = []; },
       });
   }
@@ -133,18 +151,29 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
     this.showDetailModal = true;
   }
 
+  /** Approving opens a confirm that spells out what the platform will see. */
   approve(id: string) {
-    if (this.isDeciding) return;
+    this.approveTarget = this.grants.find((g) => g.id === id) ?? this.selectedGrant;
+    this.approveNote = '';
+    this.showDetailModal = false;
+    this.showApproveModal = true;
+  }
+
+  confirmApprove() {
+    const id = this.approveTarget?.id;
+    if (!id || this.isDeciding) return;
     this.isDeciding = true;
-    this.http.patch<any>(`/support-access/${id}/approve`, {})
+    this.http.patch<any>(`/support-access/${id}/approve`, { note: this.approveNote.trim() || undefined })
       .pipe(finalize(() => { this.isDeciding = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: () => {
+          this.showApproveModal = false;
           this.showDetailModal = false;
           this.messageService.add({ severity: 'success', summary: this.translate.instant('SUPPORT_ACCESS.APPROVED_TOAST') });
           this.load();
         },
         error: (err) => {
+          this.showApproveModal = false;
           this.messageService.add({ severity: 'error', summary: this.translate.instant('SUPPORT_ACCESS.APPROVE_FAILED'), detail: err?.error?.message });
         },
       });

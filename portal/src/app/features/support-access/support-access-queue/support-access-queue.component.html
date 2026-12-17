@@ -68,7 +68,9 @@
             <span *ngIf="!g.branch" class="italic text-slate-400">{{ 'SUPPORT_ACCESS.BANK_WIDE' | translate }}</span>
             <span *ngIf="g.branch"><i class="pi pi-map-marker text-[10px] text-slate-400 mr-1"></i>{{ g.branch.name }}</span>
           </td>
-          <td class="text-xs text-slate-500 dark:text-slate-400">{{ g.resources.join(', ') }}</td>
+          <td class="text-xs text-slate-500 dark:text-slate-400">
+            <span *ngFor="let r of g.resources; let last = last">{{ areaKey(r) | translate }}<span *ngIf="!last">, </span></span>
+          </td>
           <td class="text-xs text-slate-500 dark:text-slate-400 max-w-[10rem] truncate" [title]="g.ticketReference || ''">
             <span class="inline-flex items-center gap-1" *ngIf="g.ticketReference">
               <i class="pi pi-ticket text-[10px] text-slate-400"></i>{{ g.ticketReference }}
@@ -77,7 +79,10 @@
           </td>
           <td class="text-xs text-slate-500 dark:text-slate-400">{{ actorName(g.requestedBy) }}</td>
           <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.createdAt | date:'medium' }}</td>
-          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{{ g.expiresAt | date:'medium' }}</td>
+          <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+            {{ g.expiresAt | date:'medium' }}
+            <span *ngIf="g.viewCount" class="block text-[10px] text-slate-400">{{ 'SUPPORT_VIEW.PAGES_OPENED' | translate:{ n: g.viewCount } }}</span>
+          </td>
           <td class="text-right text-slate-300 dark:text-slate-600">
             <i class="pi pi-chevron-right text-[10px]"></i>
           </td>
@@ -122,6 +127,37 @@
       <label class="form-label" for="saq-deny-reason">{{ 'SUPPORT_ACCESS.DENY_REASON_LABEL' | translate }}</label>
       <textarea id="saq-deny-reason" rows="2" [(ngModel)]="denyReason"
         [placeholder]="'SUPPORT_ACCESS.DENY_REASON_PLACEHOLDER' | translate"></textarea>
+    </div>
+  </div>
+</app-confirm-modal>
+
+<app-confirm-modal
+  [(visible)]="showApproveModal"
+  [isProcessing]="isDeciding"
+  [title]="'SUPPORT_VIEW.APPROVE_TITLE' | translate"
+  [confirmText]="'SUPPORT_ACCESS.APPROVE' | translate"
+  [processingText]="'SUPPORT_VIEW.APPROVING' | translate"
+  (confirm)="confirmApprove()">
+  <div *ngIf="approveTarget as g" class="space-y-3 text-left" data-testid="approve-explain">
+    <p class="text-sm text-slate-600 dark:text-slate-300">
+      {{ 'SUPPORT_VIEW.APPROVE_WHO' | translate:{ name: actorName(g.requestedBy) } }}
+    </p>
+    <div class="flex flex-wrap gap-1.5">
+      <span class="badge badge-blue" *ngFor="let r of g.resources">{{ areaKey(r) | translate }}</span>
+    </div>
+    <ul class="text-xs text-slate-500 dark:text-slate-400 space-y-1 list-disc pl-4">
+      <li>{{ (g.scope === 'READ_WRITE' ? 'SUPPORT_VIEW.APPROVE_CHANGE' : 'SUPPORT_VIEW.APPROVE_VIEW_ONLY') | translate }}</li>
+      <li *ngIf="durationParts(g.requestedDurationMinutes) as d">
+        <ng-container *ngIf="d.h > 0">{{ 'SUPPORT_VIEW.APPROVE_LENGTH_H' | translate:{ h: d.h } }}</ng-container>
+        <ng-container *ngIf="d.h === 0">{{ 'SUPPORT_VIEW.APPROVE_LENGTH_M' | translate:{ m: d.m } }}</ng-container>
+      </li>
+      <li>{{ 'SUPPORT_VIEW.APPROVE_RECORDED' | translate }}</li>
+      <li>{{ 'SUPPORT_VIEW.APPROVE_END_ANYTIME' | translate }}</li>
+    </ul>
+    <div>
+      <label class="form-label" for="saq-approve-note">{{ 'SUPPORT_VIEW.APPROVE_NOTE' | translate }}</label>
+      <textarea id="saq-approve-note" rows="2" maxlength="500" [(ngModel)]="approveNote" data-testid="approve-note"
+        [placeholder]="'SUPPORT_VIEW.APPROVE_NOTE_PLACEHOLDER' | translate"></textarea>
     </div>
   </div>
 </app-confirm-modal>

@@ -34,17 +34,14 @@
       <p class="text-sm font-semibold text-slate-800 dark:text-white">{{ 'PLATFORM_SETTINGS.SUPPORT_ACCESS_APPROVAL_TITLE' | translate }}</p>
       <p class="text-xs text-slate-400 mt-0.5">{{ 'PLATFORM_SETTINGS.SUPPORT_ACCESS_APPROVAL_DESC' | translate }}</p>
     </div>
-    <button type="button" (click)="toggleRequireBankApprovalForSupportAccess()" [disabled]="savingSupportAccessApproval"
-            class="relative shrink-0 w-10 h-[22px] rounded-full transition-colors disabled:opacity-50"
-            [ngClass]="requireBankApprovalForSupportAccess ? 'bg-primary-600' : 'bg-slate-300 dark:bg-slate-600'">
-      <span class="absolute top-[3px] left-[3px] w-4 h-4 rounded-full bg-white shadow transition-transform"
-            [ngClass]="requireBankApprovalForSupportAccess ? 'translate-x-[18px]' : 'translate-x-0'"></span>
-    </button>
+    <span class="badge badge-green shrink-0" data-testid="support-approval-always">
+      <i class="pi pi-lock text-[10px] mr-1"></i>{{ 'SUPPORT_VIEW.ALWAYS_REQUIRED' | translate }}
+    </span>
   </div>
 
   <p class="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
-    <i class="pi" [ngClass]="requireBankApprovalForSupportAccess ? 'pi-check-circle text-emerald-500' : 'pi-info-circle'"></i>
-    {{ (requireBankApprovalForSupportAccess ? 'PLATFORM_SETTINGS.SUPPORT_ACCESS_APPROVAL_ON_HINT' : 'PLATFORM_SETTINGS.SUPPORT_ACCESS_APPROVAL_OFF_HINT') | translate }}
+    <i class="pi pi-check-circle text-emerald-500"></i>
+    {{ 'SUPPORT_VIEW.ALWAYS_REQUIRED_HINT' | translate }}
   </p>
 
   <!-- Retention -->

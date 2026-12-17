@@ -13,6 +13,7 @@ import {
   DataAuditAction,
 } from '../../modules/audit/entities/data-audit-log.entity';
 import { sanitizeSensitiveFields } from '../utils/sanitize.util';
+import { recordSupportView } from '../../modules/support-access/support-view-log';
 
 const AUDITABLE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
@@ -47,10 +48,41 @@ export class AuditInterceptor implements NestInterceptor {
     // "loud" instead of quiet standing access.
     const grantId: string | null = req.supportGrant?.id ?? null;
 
+    // Support view (a platform user inside one bank's own screens): every
+    // call goes on the bank's list of what was opened — the address only,
+    // never a copy of the data. Changes are also audited as usual below.
+    const supportView = req.user?.supportView;
+    if (supportView) {
+      const write = AUDITABLE_METHODS.has(method);
+      const fullPath: string = req.originalUrl || req.url || '';
+      const ipAddress: string = req.ip || req.connection?.remoteAddress || null;
+      const log = (statusCode: number) =>
+        recordSupportView(this.dataSource, supportView, {
+          kind: statusCode >= 400 ? (statusCode === 403 ? 'DENIED' : 'VIEW') : write ? 'CHANGE' : 'VIEW',
+          method,
+          path: fullPath,
+          statusCode,
+          ipAddress,
+        });
+      const logged = next.handle().pipe(
+        tap({ next: () => log(200), error: (err) => log(Number(err?.status) || 500) }),
+      );
+      return write ? this.auditWrite(logged, req, method, grantId) : logged;
+    }
+
     if (!grantId && !AUDITABLE_METHODS.has(method)) return next.handle();
+    return this.auditWrite(next.handle(), req, method, grantId);
+  }
+
+  private auditWrite(
+    source: Observable<any>,
+    req: any,
+    method: string,
+    grantId: string | null,
+  ): Observable<any> {
 
     const path: string = req.path || '';
-    if (SKIP_PATHS.some((skip) => path.includes(skip))) return next.handle();
+    if (SKIP_PATHS.some((skip) => path.includes(skip))) return source;
 
     const userId: string | null = req.user?.id ?? null;
     const ipAddress: string = req.ip || req.connection?.remoteAddress || null;
@@ -58,7 +90,7 @@ export class AuditInterceptor implements NestInterceptor {
     const action = this.methodToAction(method);
     const requestBody = this.sanitizeBody(req.body);
 
-    return next.handle().pipe(
+    return source.pipe(
       tap({
         next: (response) => {
           const entityId = this.extractEntityId(response);

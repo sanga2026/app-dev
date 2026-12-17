@@ -1,14 +1,6 @@
 <app-modal-shell [visible]="visible" (visibleChange)="visibleChange.emit($event)" (dismissed)="close()" size="lg" [headerTitle]="'SUPPORT_ACCESS.DETAIL_TITLE' | translate" headerIcon="pi-shield">
   <ng-container *ngIf="visible && grant as g">
-    <div class="flex items-start justify-between gap-3 stagger">
-      
-      <button type="button" (click)="close()"
-              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 animate-fade-in-up">
-        <i class="pi pi-times text-sm"></i>
-      </button>
-    </div>
-
-    <div class="space-y-4 stagger mt-4">
+    <div class="space-y-4 stagger">
       <div class="animate-fade-in-up" *ngIf="showScope">
         <label class="form-label">{{ 'SUPPORT_ACCESS.COL_TARGET' | translate }}</label>
         <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">
@@ -22,9 +14,20 @@
 
       <div class="animate-fade-in-up">
         <label class="form-label">{{ 'SUPPORT_ACCESS.RESOURCES_LABEL' | translate }}</label>
-        <div class="flex flex-wrap gap-2 mt-1.5">
-          <span class="badge badge-blue" *ngFor="let r of g.resources">{{ r }}</span>
+        <div class="flex flex-wrap gap-2 mt-1.5" data-testid="detail-areas">
+          <span class="badge badge-blue" *ngFor="let r of g.resources">{{ areaKey(r) | translate }}</span>
         </div>
+        <p class="mt-2 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 flex-wrap" data-testid="detail-scope">
+          <span class="badge" [class.badge-gray]="g.scope !== 'READ_WRITE'" [class.badge-amber]="g.scope === 'READ_WRITE'">
+            {{ (g.scope === 'READ_WRITE' ? 'SUPPORT_VIEW.SCOPE_CHANGE' : 'SUPPORT_VIEW.SCOPE_VIEW') | translate }}
+          </span>
+          <span *ngIf="durationParts(g.requestedDurationMinutes) as d">
+            <i class="pi pi-clock text-[10px] mr-0.5"></i>
+            <ng-container *ngIf="d.h > 0 && d.m === 0">{{ 'SUPPORT_VIEW.LENGTH_H' | translate:{ h: d.h } }}</ng-container>
+            <ng-container *ngIf="d.h > 0 && d.m > 0">{{ 'SUPPORT_VIEW.ENDS_IN_HM' | translate:{ h: d.h, m: d.m } }}</ng-container>
+            <ng-container *ngIf="d.h === 0">{{ 'SUPPORT_VIEW.LENGTH_M' | translate:{ m: d.m } }}</ng-container>
+          </span>
+        </p>
       </div>
 
       <div class="animate-fade-in-up">
@@ -61,6 +64,10 @@
           <p class="text-sm text-slate-700 dark:text-slate-300 mt-0.5">{{ actorName(g.decidedBy) }}</p>
           <p class="text-[11px] text-slate-400">{{ g.decidedAt | date:'medium' }}</p>
         </div>
+        <div *ngIf="g.decisionNote" class="col-span-2" data-testid="detail-decision-note">
+          <p class="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">{{ 'SUPPORT_VIEW.DECISION_NOTE' | translate }}</p>
+          <p class="text-sm text-slate-700 dark:text-slate-300 mt-0.5 whitespace-pre-line">{{ g.decisionNote }}</p>
+        </div>
         <div *ngIf="g.revokedBy">
           <p class="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">{{ 'SUPPORT_ACCESS.REVOKE' | translate }}</p>
           <p class="text-sm text-slate-700 dark:text-slate-300 mt-0.5">{{ actorName(g.revokedBy) }}</p>
@@ -69,7 +76,84 @@
       </div>
     </div>
 
-    <div class="flex justify-end gap-3 pt-5 mt-1 border-t border-slate-100 dark:border-slate-800 animate-fade-in-up">
+    <!-- What was opened under this request — the same list for the bank and
+         for the platform. Addresses only, never a copy of the data. -->
+    <div *ngIf="hasActivity" class="mt-5 animate-fade-in-up" data-testid="detail-activity">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+          <i class="pi pi-list text-xs text-slate-400"></i>{{ 'SUPPORT_VIEW.ACTIVITY_TITLE' | translate }}
+        </h3>
+        <button type="button" (click)="loadActivity(true)" class="text-[11px] text-slate-400 hover:text-primary-600" [disabled]="activityLoading">
+          <i class="pi pi-refresh text-[10px]" [class.pi-spin]="activityLoading"></i>
+        </button>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-0.5">{{ 'SUPPORT_VIEW.ACTIVITY_HINT' | translate }}</p>
+
+      <div *ngIf="activity as a" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3" data-testid="activity-summary">
+        <button type="button" (click)="setKind('VIEW')" class="rounded-lg border px-3 py-2 text-left transition-colors"
+                [ngClass]="kindFilter === 'VIEW' ? 'border-primary-400 bg-primary-50 dark:bg-primary-900/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+          <p class="text-lg font-semibold text-slate-800 dark:text-slate-100" data-testid="activity-views">{{ a.summary.views }}</p>
+          <p class="text-[11px] text-slate-500">{{ 'SUPPORT_VIEW.SUM_VIEWS' | translate }}</p>
+        </button>
+        <button type="button" (click)="setKind('CHANGE')" class="rounded-lg border px-3 py-2 text-left transition-colors"
+                [ngClass]="kindFilter === 'CHANGE' ? 'border-primary-400 bg-primary-50 dark:bg-primary-900/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+          <p class="text-lg font-semibold text-slate-800 dark:text-slate-100">{{ a.summary.changes }}</p>
+          <p class="text-[11px] text-slate-500">{{ 'SUPPORT_VIEW.SUM_CHANGES' | translate }}</p>
+        </button>
+        <button type="button" (click)="setKind('DENIED')" class="rounded-lg border px-3 py-2 text-left transition-colors"
+                [ngClass]="kindFilter === 'DENIED' ? 'border-primary-400 bg-primary-50 dark:bg-primary-900/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'">
+          <p class="text-lg font-semibold" [ngClass]="a.summary.refused ? 'text-rose-600' : 'text-slate-800 dark:text-slate-100'" data-testid="activity-refused">{{ a.summary.refused }}</p>
+          <p class="text-[11px] text-slate-500">{{ 'SUPPORT_VIEW.SUM_REFUSED' | translate }}</p>
+        </button>
+        <div class="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2">
+          <p class="text-lg font-semibold text-slate-800 dark:text-slate-100">{{ a.summary.entries }}</p>
+          <p class="text-[11px] text-slate-500">{{ 'SUPPORT_VIEW.SUM_ENTRIES' | translate }}</p>
+        </div>
+      </div>
+
+      <p *ngIf="activityError" class="mt-3 text-xs text-rose-600">{{ 'SUPPORT_VIEW.ACTIVITY_ERROR' | translate }}</p>
+      <p *ngIf="activity && items.length === 0 && !activityLoading" class="mt-3 text-xs text-slate-400" data-testid="activity-empty">
+        {{ (kindFilter ? 'SUPPORT_VIEW.ACTIVITY_NONE_KIND' : 'SUPPORT_VIEW.ACTIVITY_NONE') | translate }}
+      </p>
+
+      <div *ngIf="items.length > 0" class="mt-3 max-h-72 overflow-y-auto rounded-lg border border-slate-100 dark:border-slate-800">
+        <table class="w-full text-xs" data-testid="activity-list">
+          <tbody>
+            <tr *ngFor="let it of items" class="border-b last:border-0 border-slate-100 dark:border-slate-800 align-top">
+              <td class="px-2.5 py-1.5 whitespace-nowrap text-slate-400">{{ it.createdAt | date:'d MMM, h:mm:ss a' }}</td>
+              <td class="px-2.5 py-1.5 whitespace-nowrap">
+                <span class="badge" [attr.data-kind]="it.kind"
+                      [class.badge-green]="it.kind === 'ENTER'"
+                      [class.badge-blue]="it.kind === 'VIEW'"
+                      [class.badge-amber]="it.kind === 'CHANGE'"
+                      [class.badge-red]="it.kind === 'DENIED'"
+                      [class.badge-gray]="it.kind === 'EXIT'">{{ ('SUPPORT_VIEW.KIND_' + it.kind) | translate }}</span>
+              </td>
+              <td class="px-2.5 py-1.5 text-slate-600 dark:text-slate-300">
+                <ng-container *ngIf="it.kind === 'ENTER' || it.kind === 'EXIT'">{{ ('SUPPORT_VIEW.KIND_' + it.kind + '_TEXT') | translate }}</ng-container>
+                <ng-container *ngIf="it.kind !== 'ENTER' && it.kind !== 'EXIT'">
+                  <span class="font-medium">{{ areaKey(it.resource) | translate }}</span>
+                  <span class="block text-[10px] text-slate-400 font-mono break-all">{{ it.method }} {{ shortPath(it.path) }}</span>
+                </ng-container>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div *ngIf="activity && items.length < activity.total" class="mt-2 text-center">
+        <button type="button" (click)="loadActivity()" [disabled]="activityLoading" data-testid="activity-more"
+                class="text-xs font-semibold text-primary-600 hover:underline">
+          {{ 'SUPPORT_VIEW.SHOW_MORE' | translate:{ shown: items.length, total: activity.total } }}
+        </button>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-3 pt-5 mt-5 border-t border-slate-100 dark:border-slate-800 animate-fade-in-up">
+      <app-button *ngIf="statusLabel(g) === 'ACTIVE' && canOpen" variant="primary" icon="pi-external-link"
+        [label]="'SUPPORT_VIEW.OPEN_BANK' | translate"
+        [disabled]="isOpening"
+        (onClick)="openClick.emit(g.id)">
+      </app-button>
       <ng-container *ngIf="statusLabel(g) === 'PENDING' && canDecide">
         <app-button variant="danger" icon="pi-times"
           [label]="'SUPPORT_ACCESS.DENY' | translate"
@@ -86,7 +170,7 @@
         [label]="'SUPPORT_ACCESS.REVOKE' | translate"
         (onClick)="revokeClick.emit(g.id)">
       </app-button>
-      <app-button *ngIf="!(statusLabel(g) === 'PENDING' && canDecide) && !(statusLabel(g) === 'ACTIVE' && canRevoke)"
+      <app-button *ngIf="!(statusLabel(g) === 'PENDING' && canDecide) && !(statusLabel(g) === 'ACTIVE' && (canRevoke || canOpen))"
         variant="secondary"
         [label]="'COMMON.CLOSE' | translate"
         (onClick)="close()">

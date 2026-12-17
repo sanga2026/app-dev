@@ -152,6 +152,8 @@ export class OfflineService {
   eligible(): boolean {
     const p = this.auth.getUserProfile();
     if (!p?.bankId || !p?.branchId) return false;
+    // Platform support inside a bank never keeps the bank's data on its PC.
+    if (p.supportView) return false;
     if (this.auth.isFeatureExcluded(OFFLINE_FEATURE)) return false;
     return this.auth.hasPermission('accounting', 'create')
       || this.auth.hasPermission('loans', 'repay')

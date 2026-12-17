@@ -14,20 +14,7 @@
   </div>
 
   <ng-container *ngIf="visible">
-    <div class="flex items-start justify-between gap-3 stagger">
-      <div class="flex items-center gap-3 animate-fade-in-up">
-        <div class="w-10 h-10 rounded-xl bg-primary-50 dark:bg-primary-900/30 flex items-center justify-center shrink-0">
-          <i class="pi pi-shield text-primary-600 dark:text-primary-400"></i>
-        </div>
-        
-      </div>
-      <button type="button" (click)="close()" [disabled]="isSubmitting"
-              class="btn-icon w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0 animate-fade-in-up disabled:opacity-40 disabled:pointer-events-none">
-        <i class="pi pi-times text-sm"></i>
-      </button>
-    </div>
-
-    <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5 text-left stagger mt-5">
+    <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5 text-left stagger">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 animate-fade-in-up">
         <div>
           <label class="form-label">{{ 'SUPPORT_ACCESS.BANK_LABEL' | translate }}</label>
@@ -65,14 +52,20 @@
       </div>
 
       <div class="animate-fade-in-up">
-        <label class="form-label">{{ 'SUPPORT_ACCESS.RESOURCES_LABEL' | translate }}</label>
+        <div class="flex items-center justify-between gap-2">
+          <label class="form-label mb-0">{{ 'SUPPORT_ACCESS.RESOURCES_LABEL' | translate }}</label>
+          <button type="button" (click)="toggleAllResources()" data-testid="rsa-all-areas"
+                  class="text-[11px] font-semibold text-primary-600 hover:underline">
+            {{ (selectedResources.length < restrictedResources.length ? 'SUPPORT_VIEW.ALL_AREAS' : 'SUPPORT_VIEW.NO_AREAS') | translate }}
+          </button>
+        </div>
         <div class="flex flex-wrap gap-2 mt-1.5">
           <button type="button" *ngFor="let r of restrictedResources" (click)="toggleResource(r)"
             class="badge cursor-pointer select-none transition-all duration-150"
             [class.badge-blue]="formResources[r]"
             [class.badge-gray]="!formResources[r]"
             [class.scale-105]="formResources[r]">
-            <i class="pi pi-check text-[9px] mr-1" *ngIf="formResources[r]"></i>{{ r }}
+            <i class="pi pi-check text-[9px] mr-1" *ngIf="formResources[r]"></i>{{ areaKey(r) | translate }}
           </button>
         </div>
         <p class="text-[11px] text-red-500 mt-1.5" *ngIf="resourcesInvalid">
@@ -111,7 +104,7 @@
         </div>
         <div>
           <label class="form-label" for="rsa-duration">{{ 'SUPPORT_ACCESS.DURATION_LABEL' | translate }}</label>
-          <input id="rsa-duration" type="number" min="1" max="60" formControlName="durationMinutes" />
+          <app-search-select id="rsa-duration" formControlName="durationMinutes" [options]="durationSelectOptions" data-testid="rsa-duration"></app-search-select>
           <p class="text-[11px] text-red-500 mt-1" *ngIf="isFieldInvalid('durationMinutes')">
             {{ errorMsg('durationMinutes', ('SUPPORT_ACCESS.DURATION_LABEL' | translate)) }}
           </p>
@@ -124,7 +117,7 @@
 
   <div modal-footer *ngIf="visible" class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800 animate-fade-in-up">
         <app-button type="button" variant="secondary" [label]="'COMMON.CANCEL' | translate" [disabled]="isSubmitting" (onClick)="close()"></app-button>
-        <app-button type="submit" variant="primary" icon="pi-send"
+        <app-button type="button" variant="primary" icon="pi-send" data-testid="rsa-submit" (onClick)="submit()"
           [label]="isSubmitting ? ('SUPPORT_ACCESS.REQUEST_SUBMITTING' | translate) : ('SUPPORT_ACCESS.REQUEST_SUBMIT' | translate)"
           [loading]="isSubmitting"
           [disabled]="isSubmitting">

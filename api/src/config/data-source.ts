@@ -43,6 +43,7 @@ import { MessageTemplateDefaultEntity } from '../modules/message-templates/entit
 import { MessageSettingEntity } from '../modules/message-templates/entities/message-setting.entity';
 import { MessagePreferenceEntity } from '../modules/message-templates/entities/message-preference.entity';
 import { MessageLogEntity } from '../modules/message-templates/entities/message-log.entity';
+import { SupportAccessViewEntity } from '../modules/support-access/entities/support-access-view.entity';
 import { CurrencyEntity } from '../modules/currencies/entities/currency.entity';
 import { CustomFieldDefinitionEntity } from '../modules/custom-fields/entities/custom-field-definition.entity';
 import { ReferenceListEntryEntity } from '../modules/reference-data/entities/reference-list-entry.entity';
@@ -112,6 +113,7 @@ export const AppDataSource = new DataSource({
     MessageSettingEntity,
     MessagePreferenceEntity,
     MessageLogEntity,
+    SupportAccessViewEntity,
     CurrencyEntity,
     CustomFieldDefinitionEntity,
     ReferenceListEntryEntity,

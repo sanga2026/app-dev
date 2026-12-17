@@ -15,7 +15,8 @@ import { RequestSupportAccessComponent } from '../request-support-access/request
 import { RecordCountComponent } from '../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { RealtimeService } from '../../../core/services/realtime.service';
-import { SupportAccessGrant, SupportAccessStatusLabel, grantStatusLabel, grantActorName } from '../../../shared/components/support-access/support-access.types';
+import { SupportAccessGrant, SupportAccessStatusLabel, grantStatusLabel, grantActorName, isGrantActive, areaKey } from '../../../shared/components/support-access/support-access.types';
+import { SupportViewService } from '../../../core/support-view/support-view.service';
 
 /**
  * The platform's own request history, across every bank/branch it has ever
@@ -39,6 +40,12 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
   private messageService = inject(MessageService);
   private translate = inject(TranslateService);
   private realtimeService = inject(RealtimeService);
+  private supportView = inject(SupportViewService);
+  public openingId: string | null = null;
+  /** Why support view ended by itself (shown once). */
+  public endedNote: 'ENDED' | 'EXPIRED' | null = null;
+  readonly isActive = isGrantActive;
+  readonly areaKey = areaKey;
   private destroy$ = new Subject<void>();
 
   public isLoading = false;
@@ -69,6 +76,7 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
   private pendingRevokeId: string | null = null;
 
   ngOnInit() {
+    this.endedNote = this.supportView.takeEndedNote();
     this.load();
     // Any support-access change anywhere (a bank/branch admin approving,
     // denying, or the grant simply expiring) is live-pushed here — see
@@ -95,6 +103,22 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
         next: (res) => { this.grants = res.data ?? res ?? []; },
         error: () => { this.grants = []; },
       });
+  }
+
+  /** Open the bank's own screens under this approved request. */
+  async openBank(id: string, ev?: Event) {
+    ev?.stopPropagation();
+    if (this.openingId) return;
+    this.openingId = id;
+    this.cdr.markForCheck();
+    try {
+      await this.supportView.enter(id);
+    } catch (err: any) {
+      this.openingId = null;
+      this.messageService.add({ severity: 'error', summary: this.translate.instant('SUPPORT_VIEW.OPEN_FAILED'), detail: err?.error?.message });
+      this.load();
+      this.cdr.markForCheck();
+    }
   }
 
   openNewRequestModal() {

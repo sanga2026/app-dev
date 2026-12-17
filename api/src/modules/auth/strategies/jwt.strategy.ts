@@ -14,6 +14,7 @@ import { GlobalSettingsService } from '../../global-settings/global-settings.ser
 import { SupportAccessService } from '../../support-access/support-access.service';
 import { TenantScope } from '../../../common/utils/tenant-scope.util';
 import { runAsPlatform } from '../../../common/tenant/run-as-platform.util';
+import { SUPPORT_VIEW_HEADER } from '../../support-access/support-view.util';
 
 // Mirrors AuthService's own fallback — "Never" until a Platform Owner
 // configures SESSION_EXPIRY_HOURS, so shipping this feature doesn't
@@ -43,6 +44,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: jwtSecret,
+      passReqToCallback: true,
     });
   }
 
@@ -50,7 +52,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * VALIDATE: Rehydrates the user object for every request.
    * This ensures real-time permission enforcement.
    */
-  async validate(payload: any) {
+  async validate(req: any, payload: any) {
     // 🛡️ Guards (Passport strategies included) run BEFORE any interceptor
     // in Nest's request lifecycle — TenantTransactionInterceptor's session
     // variables don't exist yet at this point, so this whole identity-
@@ -61,10 +63,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // RLS) or Tier B/C where platform_scope='on' legitimately grants read
     // access for an identity lookup that is inherently cross-tenant (you
     // don't know which tenant until you've found the user).
-    return runAsPlatform(this.dataSource, () => this.doValidate(payload));
+    return runAsPlatform(this.dataSource, () => this.doValidate(payload, req));
   }
 
-  private async doValidate(payload: any) {
+  private async doValidate(payload: any, req?: any) {
     // 🛡️ 1. Extract the ID from the 'sub' (subject) field of the JWT
     const userId = payload.sub;
     const sessionId = payload.sessionId;
@@ -177,6 +179,23 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     (user as any).activeSupportGrants = TenantScope.isPlatformUser(user)
       ? await this.supportAccessService.findActiveGrantsForUser(user.id)
       : [];
+
+    // Support view: a platform user working inside one bank's own screens
+    // under a request that bank approved. The portal sends the request id
+    // on every call; it must be one of this user's own active grants, or
+    // the call is refused (the portal then leaves support view). The user
+    // object returned is a copy scoped to that bank (read-only Auditor
+    // permissions, see supportViewPermissions) — never saved.
+    const supportGrantId = req?.headers?.[SUPPORT_VIEW_HEADER];
+    if (supportGrantId && TenantScope.isPlatformUser(user)) {
+      const viewer = await this.supportAccessService.buildSupportViewUser(
+        user,
+        String(supportGrantId),
+      );
+      (viewer as any).excludedFeatures =
+        await this.featureAccessService.getExcludedFeaturesForBank(viewer.bankId);
+      return viewer;
+    }
 
     // This object becomes 'req.user' available via @CurrentUser()
     return user;

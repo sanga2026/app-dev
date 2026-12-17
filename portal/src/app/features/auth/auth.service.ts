@@ -172,6 +172,8 @@ export class AuthService {
   private clearAllStorage() {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
+    // Support view ends with the sign-in (see SupportViewService).
+    localStorage.removeItem('supportView');
     sessionStorage.removeItem(this.REFRESH_KEY);
   }
 

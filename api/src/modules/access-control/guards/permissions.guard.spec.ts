@@ -14,7 +14,7 @@ describe('PermissionsGuard', () => {
       logError: jest.fn().mockResolvedValue(undefined),
     } as any;
 
-    const guard = new PermissionsGuard(reflector, systemLogging);
+    const guard = new PermissionsGuard(reflector, systemLogging, {} as any);
 
     const context = {
       switchToHttp: () => ({

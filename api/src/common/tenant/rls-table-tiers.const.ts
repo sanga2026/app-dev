@@ -158,6 +158,9 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   // What each message did (sent / waiting / not sent) — also billed.
   message_log: 'F',
   data_audit_logs: 'F',
+  // Pages a platform user opened in support view — written outside the
+  // request transaction; reads filter by bankId in code.
+  support_access_views: 'F',
   access_logs: 'F',
   notifications: 'F',
   sessions: 'F',

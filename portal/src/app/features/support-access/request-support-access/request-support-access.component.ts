@@ -13,7 +13,7 @@ import { BranchFilterComponent } from '../../../shared/components/ui/branch-filt
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { formatTicketNumber } from '../../../shared/utils/ticket-number.util';
-import { RESTRICTED_RESOURCES } from '../../../shared/components/support-access/support-access.types';
+import { RESTRICTED_RESOURCES, areaKey } from '../../../shared/components/support-access/support-access.types';
 
 interface TicketSummary {
   id: string;
@@ -84,7 +84,7 @@ export class RequestSupportAccessComponent implements OnChanges, OnDestroy {
     reason: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(500)]],
     ticketId: [null, Validators.required],
     scope: ['READ_ONLY', Validators.required],
-    durationMinutes: [60, [Validators.required, Validators.min(1), Validators.max(60)]],
+    durationMinutes: ['60', [Validators.required]],
     resources: [[], [atLeastOneResource(() => this.selectedResources)]],
   });
 
@@ -95,6 +95,27 @@ export class RequestSupportAccessComponent implements OnChanges, OnDestroy {
 
   public ticketOptions: SearchSelectOption[] = [];
   public isLoadingTickets = false;
+
+  readonly areaKey = areaKey;
+
+  /** The lengths the API accepts; the bank sees the length before it says yes. */
+  public get durationSelectOptions(): SearchSelectOption[] {
+    return [30, 60, 120, 240, 480].map((m) => ({
+      value: String(m),
+      label: m < 60
+        ? this.translate.instant('SUPPORT_VIEW.LENGTH_M', { m })
+        : this.translate.instant('SUPPORT_VIEW.LENGTH_H', { h: m / 60 }),
+    }));
+  }
+
+  /** Tick every area at once (or clear them). */
+  toggleAllResources() {
+    const all = this.selectedResources.length < this.restrictedResources.length;
+    for (const r of this.restrictedResources) this.formResources[r] = all;
+    this.resourcesTouched = true;
+    this.form.get('resources')?.setValue(this.selectedResources);
+    this.form.get('resources')?.updateValueAndValidity();
+  }
 
   public get scopeSelectOptions(): SearchSelectOption[] {
     return [
@@ -119,7 +140,7 @@ export class RequestSupportAccessComponent implements OnChanges, OnDestroy {
   }
 
   private resetForm() {
-    this.form.reset({ reason: '', ticketId: null, scope: 'READ_ONLY', durationMinutes: 60, resources: [] });
+    this.form.reset({ reason: '', ticketId: null, scope: 'READ_ONLY', durationMinutes: '60', resources: [] });
     this.formResources = {};
     this.resourcesTouched = false;
     this.bankTouched = false;
@@ -242,7 +263,7 @@ export class RequestSupportAccessComponent implements OnChanges, OnDestroy {
       ticketId: v.ticketId,
       resources: this.selectedResources,
       scope: v.scope,
-      durationMinutes: v.durationMinutes,
+      durationMinutes: Number(v.durationMinutes) || 60,
     })
       .pipe(finalize(() => { this.isSubmitting = false; this.cdr.markForCheck(); }))
       .subscribe({

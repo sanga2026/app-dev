@@ -44,7 +44,10 @@ export type NotificationType =
   | 'SUPPORT_ACCESS_GRANTED'
   | 'SUPPORT_ACCESS_REQUESTED'
   | 'SUPPORT_ACCESS_APPROVED'
-  | 'SUPPORT_ACCESS_DENIED';
+  | 'SUPPORT_ACCESS_DENIED'
+  | 'SUPPORT_ACCESS_REVOKED'
+  | 'SUPPORT_ACCESS_ENTERED'
+  | 'SUPPORT_ACCESS_ENDED';
 
 /**
  * One generic, reusable notification row — every feature that needs to tell a

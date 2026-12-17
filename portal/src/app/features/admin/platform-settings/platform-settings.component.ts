@@ -78,8 +78,6 @@ export class PlatformSettingsComponent implements OnInit {
   // its own grant and the bank is notified). Turning this on makes new
   // requests land PENDING until a bank-level user of the target bank
   // approves or denies them — see SupportAccessService.
-  requireBankApprovalForSupportAccess = false;
-  savingSupportAccessApproval = false;
 
   retentionDays: number | null = null;
   savingRetention = false;
@@ -158,8 +156,6 @@ export class PlatformSettingsComponent implements OnInit {
 
   ngOnInit() {
     this.chatEnabled = this.globalSettings.getSetting('CHAT_ENABLED') === true;
-    this.requireBankApprovalForSupportAccess =
-      this.globalSettings.getSetting('REQUIRE_BANK_APPROVAL_FOR_SUPPORT_ACCESS') === true;
 
     const retentionValue = Number(this.globalSettings.getSetting('CHAT_HISTORY_RETENTION_DAYS'));
     this.retentionDays = Number.isFinite(retentionValue) && retentionValue > 0 ? retentionValue : null;
@@ -334,33 +330,7 @@ export class PlatformSettingsComponent implements OnInit {
     });
   }
 
-  toggleRequireBankApprovalForSupportAccess() {
-    if (this.savingSupportAccessApproval) return;
-    const nextValue = !this.requireBankApprovalForSupportAccess;
-    this.savingSupportAccessApproval = true;
 
-    this.globalSettings.upsertSetting(
-      'REQUIRE_BANK_APPROVAL_FOR_SUPPORT_ACCESS',
-      String(nextValue),
-      'boolean',
-      'Whether a bank-level user must approve a support-access grant before it activates, instead of the platform account activating it directly (notify-only).',
-    ).subscribe({
-      next: () => {
-        this.requireBankApprovalForSupportAccess = nextValue;
-        this.savingSupportAccessApproval = false;
-        this.globalSettings.refreshSettings();
-        this.msg.add({
-          severity: 'success',
-          summary: this.translate.instant('COMMON.SAVED'),
-          detail: this.translate.instant(nextValue ? 'PLATFORM_SETTINGS.TOASTS.SUPPORT_ACCESS_APPROVAL_ON_DETAIL' : 'PLATFORM_SETTINGS.TOASTS.SUPPORT_ACCESS_APPROVAL_OFF_DETAIL'),
-        });
-      },
-      error: (err) => {
-        this.savingSupportAccessApproval = false;
-        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('PLATFORM_SETTINGS.TOASTS.UPDATE_FAILED') });
-      },
-    });
-  }
 
   saveRetention() {
     if (this.savingRetention) return;
