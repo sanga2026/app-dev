@@ -58,6 +58,10 @@ export class OutboundMessageEntity {
   @Column({ type: 'varchar', length: 500, nullable: true })
   lastError: string | null;
 
+  /** The message_log row to mark SENT when this finally goes out. */
+  @Column({ type: 'uuid', nullable: true })
+  messageLogId: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

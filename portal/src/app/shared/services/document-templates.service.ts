@@ -13,7 +13,17 @@ export type Align = 'left' | 'center' | 'right' | 'justify';
 export interface BlockStyle {
   fontSize?: number; bold?: boolean; italic?: boolean; align?: Align; color?: string;
   background?: string | null; borderColor?: string | null; marginTop?: number; marginBottom?: number;
+  /** Share of the page width, 10–100. */
+  width?: number;
+  /** Sits beside the block before. */
+  inline?: boolean;
+  place?: 'left' | 'center' | 'right';
+  borderWidth?: number; radius?: number; padding?: number;
+  showIf?: string | null;
+  /** Pinned at a spot (mm from the page's top-left corner) on the chosen pages. */
+  pin?: { x: number; y: number; pages: 'all' | 'first' | 'rest' | 'last' } | null;
 }
+export interface Calculation { key: string; label: string; formula: string; format?: string | null }
 export interface TableColumn { header: string; value: string; align?: Align; width?: number }
 export interface LayoutBlock {
   id: string;
@@ -31,6 +41,12 @@ export interface LayoutBlock {
   right?: string;
   thickness?: number;
   height?: number;
+  /** Own table (source "custom"): one text per column. */
+  rows?: string[][];
+  showHeader?: boolean;
+  grid?: boolean;
+  headerBackground?: string | null;
+  headerColor?: string | null;
 }
 export interface PageSetup {
   size: 'A4' | 'A5' | 'LETTER' | 'LEGAL' | 'PASSBOOK' | 'CUSTOM';
@@ -41,8 +57,12 @@ export interface PageSetup {
   fontSize: number; color: string; accentColor: string;
   watermark?: string | null; repeatHeader?: string | null; footer?: string | null;
   showPageNumbers: boolean;
+  pageNumberText?: string | null;
+  fitToContent?: boolean;
+  restTopMargin?: number | null;
+  footerPages?: 'all' | 'first' | 'rest' | 'last';
 }
-export interface DocumentLayout { page: PageSetup; blocks: LayoutBlock[] }
+export interface DocumentLayout { page: PageSetup; blocks: LayoutBlock[]; calcs?: Calculation[] }
 
 export interface DocumentTemplate {
   id: string;
@@ -61,12 +81,13 @@ export interface DocumentTemplate {
   updatedAt: string;
 }
 
-export interface CatalogField { key: string; label: string; kind: string }
+export interface CatalogField { key: string; label: string; kind: string; sample?: string | number }
 export interface DocumentCatalog {
   types: { type: DocumentType; label: string; subject: 'ACCOUNT' | 'CUSTOMER'; period: 'NONE' | 'RANGE' | 'FINANCIAL_YEAR' | 'AS_OF'; groups: string[]; tables: string[]; accountTypes?: string[] }[];
   groups: { key: string; label: string; fields: CatalogField[] }[];
-  tables: { key: string; label: string; fields: CatalogField[] }[];
+  tables: { key: string; label: string; fields: CatalogField[]; sampleRows?: Record<string, string | number>[] }[];
   formats: string[];
+  functions?: string[];
 }
 export interface DocumentDefault { documentType: DocumentType; label: string; templateId: string | null; standardTemplateId: string | null; chosenByBank: boolean }
 

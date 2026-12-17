@@ -29,6 +29,7 @@ import { UpdateLoanGuarantorsDto } from '../loans/dto/update-loan-guarantors.dto
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { CodedInternalServerErrorException } from '../../common/utils/coded-exception.util';
+import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
 @ApiTags('Maker-Checker Workflow')
 @ApiBearerAuth()
@@ -37,7 +38,10 @@ import { CodedInternalServerErrorException } from '../../common/utils/coded-exce
 export class MakerCheckerController {
   private readonly logger = new Logger(MakerCheckerController.name);
 
-  constructor(private readonly makerCheckerService: MakerCheckerService) {}
+  constructor(
+    private readonly makerCheckerService: MakerCheckerService,
+    private readonly bankingMessages: BankingMessagesService,
+  ) {}
 
   @Post('create')
   @RequirePermissions('loans', 'create')
@@ -120,7 +124,10 @@ export class MakerCheckerController {
     @Body() body: any,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.makerCheckerService.approveAndDisburseRequest(id, body, user);
+    const result = await this.makerCheckerService.approveAndDisburseRequest(id, body, user);
+    // Message to the member once this is saved (Messages page).
+    this.bankingMessages.loanDisbursed(user.bankId ?? null, id);
+    return result;
   }
 
   @Patch('reject/:id')
@@ -206,7 +213,10 @@ export class MakerCheckerController {
     @Body() body: any,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.makerCheckerService.disburseRequest(id, body, user);
+    const result = await this.makerCheckerService.disburseRequest(id, body, user);
+    // Message to the member once this is saved (Messages page).
+    this.bankingMessages.loanDisbursed(user.bankId ?? null, id);
+    return result;
   }
 
   @Patch('repay/:id')
@@ -220,7 +230,10 @@ export class MakerCheckerController {
     @Body() body: any,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.makerCheckerService.recordRepayment(id, body, user);
+    const result = await this.makerCheckerService.recordRepayment(id, body, user);
+    // Message to the member once this is saved (Messages page).
+    this.bankingMessages.loanRepayment(user.bankId ?? null, id);
+    return result;
   }
 
   @Patch('settle/:id')
@@ -234,7 +247,10 @@ export class MakerCheckerController {
     @Body() body: any,
     @CurrentUser() user: UserEntity,
   ) {
-    return await this.makerCheckerService.settleLoan(id, body, user);
+    const result = await this.makerCheckerService.settleLoan(id, body, user);
+    // Message to the member once this is saved (Messages page).
+    this.bankingMessages.loanRepayment(user.bankId ?? null, id);
+    return result;
   }
 
   @Patch('guarantors/:id')

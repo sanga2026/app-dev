@@ -30,7 +30,7 @@ import { PlatformLanguageService } from '../platform-languages/platform-language
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
 import { MailService } from '../../common/mail/mail.service';
-import { SmsWhatsappService, TemplatedMessage } from '../../common/sms-whatsapp/sms-whatsapp.service';
+import { SmsWhatsappService } from '../../common/sms-whatsapp/sms-whatsapp.service';
 import { FeatureAccessService } from '../feature-access/feature-access.service';
 import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { codedMessage } from '../../common/utils/coded-message.util';
@@ -46,6 +46,7 @@ import {
   CodedInternalServerErrorException,
   CodedUnauthorizedException,
 } from '../../common/utils/coded-exception.util';
+import { MessageCenterService } from '../message-templates/message-center.service';
 
 /**
  * Interface for User Search Filters
@@ -82,6 +83,7 @@ export class UsersService {
     private readonly changeLogService: EntityChangeLogService,
     private readonly featureAccessService: FeatureAccessService,
     private readonly globalSettingsService: GlobalSettingsService,
+    private readonly messageCenter: MessageCenterService,
   ) {}
 
   // 403s/400s from a privilege-escalation or cross-tenant attempt against a
@@ -203,63 +205,35 @@ export class UsersService {
     plaintextPassword: string | null,
     setupToken: string | null,
   ): Promise<void> {
-    const loginUrl = process.env.FRONTEND_URL || 'http://localhost:4200';
-    const escapeHtml = (value: string) =>
-      value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-    const username = escapeHtml(saved.username);
-    const htmlWrap = (bodyHtml: string) =>
-      `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2937;line-height:1.6;">${bodyHtml}</div>`;
-    const linkButton = (href: string, label: string) =>
-      `<a href="${href}" style="color:#2563eb;text-decoration:underline;">${escapeHtml(label)}</a>`;
-
-    let emailMessage: string;
-    let emailHtml: string;
-    let channelMessage: string;
-    // SMS/WhatsApp use each purpose's own pre-approved template (DLT) —
-    // variables in order, see SmsWhatsappService / deploy/MESSAGING.md.
-    let templated: TemplatedMessage;
-
-    if (setupToken) {
-      const setupUrl = `${loginUrl}/set-password?token=${setupToken}`;
-      const linkMessage =
-        `Welcome to Banking OS! Your account has been created.\n\n` +
-        `Login ID: ${saved.username}\n\n` +
-        `Set your password to activate your account: ${setupUrl}\n\n` +
-        `This link expires in 72 hours.`;
-      emailMessage = linkMessage;
-      channelMessage = linkMessage;
-      templated = { purpose: 'WELCOME_LINK', vars: [saved.username, setupUrl] };
-      emailHtml = htmlWrap(
-        `<p>Welcome to Banking OS! Your account has been created.</p>` +
-          `<p>Login ID: <strong>${username}</strong></p>` +
-          `<p>${linkButton(setupUrl, 'Set your password to activate your account')}</p>` +
-          `<p>This link expires in 72 hours.</p>`,
-      );
-    } else {
-      emailMessage =
-        `Welcome to Banking OS! Your account has been created.\n\n` +
-        `Login ID: ${saved.username}\n\n` +
-        `Access the platform here: ${loginUrl}\n\n` +
-        `For your security, your password has not been included in this email. ` +
-        `You will be required to set a new password immediately after your first login.`;
-      emailHtml = htmlWrap(
-        `<p>Welcome to Banking OS! Your account has been created.</p>` +
-          `<p>Login ID: <strong>${username}</strong></p>` +
-          `<p>${linkButton(loginUrl, 'Access the platform')}</p>` +
-          `<p>For your security, your password has not been included in this email. ` +
-          `You will be required to set a new password immediately after your first login.</p>`,
-      );
-
-      channelMessage =
-        `Welcome to Banking OS. Login ID: ${saved.username}. Temporary password: ${plaintextPassword}. ` +
-        `You will be required to set a new password on first login. Sign in at ${loginUrl}`;
-      templated = { purpose: 'WELCOME_PASSWORD', vars: [saved.username, plaintextPassword ?? '', loginUrl] };
-    }
-
-    const logSkipped = (channel: string, reason: string) => {
+    // Wording, language and channels come from the Messages page (the
+    // STAFF_WELCOME_* messages, always on). The password goes only by SMS /
+    // WhatsApp — the email says it was sent to the phone.
+    const loginUrl = (process.env.FRONTEND_URL || 'http://localhost:4200').replace(/\/$/, '');
+    const setupUrl = setupToken ? `${loginUrl}/set-password?token=${setupToken}` : '';
+    const values: Record<string, unknown> = {
+      'staff.name': `${saved.firstName ?? ''} ${saved.lastName ?? ''}`.trim() || saved.username,
+      'staff.loginId': saved.username,
+      'staff.password': plaintextPassword ?? '',
+      'staff.setupLink': setupUrl,
+    };
+    // Platform staff belong to no bank: the platform is the sender.
+    if (!saved.bankId) values['bank.name'] = 'Banking OS';
+    const tally = await this.messageCenter.send(
+      {
+        event: setupToken ? 'STAFF_WELCOME_LINK' : 'STAFF_WELCOME_PASSWORD',
+        bankId: saved.bankId ?? null,
+        branchId: saved.branchId ?? null,
+        to: { userId: saved.id, email: saved.email, phone: saved.phoneNumber },
+        values,
+        // Older per-purpose SMS templates (MSG91_SMS_TEMPLATE_WELCOME_*) expect these.
+        legacyVars: setupToken ? [saved.username, setupUrl] : [saved.username, plaintextPassword ?? '', loginUrl],
+      },
+      'UsersService.deliverNewAccountCredentials',
+    );
+    if (!tally.sent && !tally.queued) {
       this.systemLogging
         .logError({
-          message: `New-account welcome message for ${saved.username} — ${channel} not delivered: ${reason}.`,
+          message: `New-account welcome message for ${saved.username} was not sent on any channel (no email/phone on file, channel switched off, or email/SMS not set up). Give the user their sign-in details another way.`,
           severity: 'WARNING',
           category: 'SYSTEM',
           operation: 'UsersService.deliverNewAccountCredentials',
@@ -267,47 +241,6 @@ export class UsersService {
           bankId: saved.bankId,
         })
         .catch(() => undefined);
-    };
-
-    const settings = await this.globalSettingsService.getAllSettings();
-    const excluded = await this.featureAccessService.getExcludedFeaturesForBank(saved.bankId);
-
-    if (settings['EMAIL_NOTIFICATIONS_ENABLED'] === false) {
-      logSkipped('email', 'disabled platform-wide');
-    } else if (excluded.includes('email-notifications')) {
-      logSkipped('email', 'bank excluded from email-notifications');
-    } else if (saved.email) {
-      const delivered = await this.mailService.send(
-        saved.email,
-        'Welcome to Banking OS — your account is ready',
-        emailMessage,
-        emailHtml,
-      );
-      if (!delivered) logSkipped('email', 'mail not configured or send failed');
-    } else {
-      logSkipped('email', 'no email on file');
-    }
-
-    if (saved.phoneNumber) {
-      if (settings['SMS_NOTIFICATIONS_ENABLED'] === false) {
-        logSkipped('SMS', 'disabled platform-wide');
-      } else if (excluded.includes('sms-notifications')) {
-        logSkipped('SMS', 'bank excluded from sms-notifications');
-      } else {
-        const delivered = await this.smsWhatsappService.sendSms(saved.phoneNumber, channelMessage, templated);
-        if (!delivered) logSkipped('SMS', 'not configured or send failed');
-      }
-
-      if (settings['WHATSAPP_NOTIFICATIONS_ENABLED'] === false) {
-        logSkipped('WhatsApp', 'disabled platform-wide');
-      } else if (excluded.includes('whatsapp-notifications')) {
-        logSkipped('WhatsApp', 'bank excluded from whatsapp-notifications');
-      } else {
-        const delivered = await this.smsWhatsappService.sendWhatsapp(saved.phoneNumber, channelMessage, templated);
-        if (!delivered) logSkipped('WhatsApp', 'not configured or send failed');
-      }
-    } else {
-      logSkipped('SMS/WhatsApp', 'no phone number on file');
     }
   }
 

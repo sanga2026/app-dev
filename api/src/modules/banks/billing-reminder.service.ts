@@ -34,6 +34,7 @@ import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { Propagation, runInTransaction } from 'typeorm-transactional';
 import { NoticeDeliveryService, OutboundNotice } from '../../common/messaging/notice-delivery.service';
 import { AfterCommit } from '../../common/tenant/after-commit';
+import { MessageCenterService, MessageRequest, msgDate, msgMoney } from '../message-templates/message-center.service';
 
 // Fallback until a Platform Owner configures BILLING_REMINDER_LEAD_DAYS in
 // Platform Settings — matches this service's original hardcoded behavior,
@@ -135,6 +136,7 @@ export class BillingReminderService implements OnModuleInit {
     private readonly systemLogging: SystemLoggingService,
     private readonly noticeDelivery: NoticeDeliveryService,
     private readonly lifecycle: TenantLifecycleService,
+    private readonly messageCenter: MessageCenterService,
   ) {}
 
   async onModuleInit() {
@@ -411,7 +413,8 @@ export class BillingReminderService implements OnModuleInit {
     for (const manager of managers) {
       await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
     }
-    this.queueNotices(outbox, managers, title, message, link, [bank.name, 'suspended', this.rupees(owedBank, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })]);
+    this.queueNotices(outbox, managers, title, message, link, [bank.name, 'suspended', this.rupees(owedBank, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
+      { event: 'SERVICE_SUSPENDED', values: { 'bill.for': bank.name, 'bill.amount': msgMoney(owedBank), 'bill.dueDate': msgDate(now) } });
     this.logger.warn(`[BANK_SUSPENDED_NONPAYMENT]: bank ${bank.id} (${bank.name}) auto-suspended.`);
   }
 
@@ -453,7 +456,8 @@ export class BillingReminderService implements OnModuleInit {
     for (const manager of managers) {
       await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
     }
-    this.queueNotices(outbox, managers, title, message, link, [branch.name, 'suspended', this.rupees(owedBranch, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })]);
+    this.queueNotices(outbox, managers, title, message, link, [branch.name, 'suspended', this.rupees(owedBranch, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
+      { event: 'SERVICE_SUSPENDED', values: { 'bill.for': branch.name, 'bill.amount': msgMoney(owedBranch), 'bill.dueDate': msgDate(now) } });
     this.logger.warn(`[BRANCH_SUSPENDED_NONPAYMENT]: branch ${branch.id} (${branch.name}) auto-suspended.`);
   }
 
@@ -505,7 +509,8 @@ export class BillingReminderService implements OnModuleInit {
       await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
     }
     this.queueNotices(outbox, managers, title, message, link,
-      this.smsVars(stage, sub.bank?.name ?? 'Your bank', owed, sub.nextBillingDate));
+      this.smsVars(stage, sub.bank?.name ?? 'Your bank', owed, sub.nextBillingDate),
+      this.billMessage(stage, sub.bank?.name ?? 'Your bank', sub.plan?.name, owed, sub.nextBillingDate, leadDays));
     return managers.length;
   }
 
@@ -535,6 +540,7 @@ export class BillingReminderService implements OnModuleInit {
     text: string,
     link: string,
     smsVars: string[] | null,
+    message?: { event: string; values: Record<string, unknown> },
   ) {
     for (const u of recipients) {
       outbox.push({
@@ -546,8 +552,22 @@ export class BillingReminderService implements OnModuleInit {
         text,
         link,
         ...(smsVars ? { sms: { purpose: 'BILLING' as const, vars: smsVars.map((v) => v.slice(0, 30)) } } : {}),
+        // SMS/WhatsApp only when action is needed now (see smsVars).
+        ...(message ? { message: { ...message, emailOnly: !smsVars } } : {}),
       });
     }
+  }
+
+  /** Message and values for a billing reminder stage. */
+  private billMessage(stage: ReminderStage, forName: string, plan: string | undefined, owed: number, due: Date, leadDays: number) {
+    const event = stage === 'DUE_TODAY' ? 'BILL_DUE_TODAY' : stage === 'OVERDUE' ? 'BILL_OVERDUE' : 'BILL_DUE_SOON';
+    return {
+      event,
+      values: {
+        'bill.for': forName, 'bill.plan': plan ?? '', 'bill.amount': msgMoney(owed), 'bill.dueDate': msgDate(due),
+        'bill.daysLeft': String(stage === 'T_MINUS_1' ? 1 : leadDays),
+      },
+    };
   }
 
   private composeMessage(
@@ -625,7 +645,8 @@ export class BillingReminderService implements OnModuleInit {
       await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
     }
     this.queueNotices(outbox, managers, title, message, link,
-      this.smsVars(stage, sub.branch?.name ?? 'Your branch', owed, sub.nextBillingDate));
+      this.smsVars(stage, sub.branch?.name ?? 'Your branch', owed, sub.nextBillingDate),
+      this.billMessage(stage, sub.branch?.name ?? 'Your branch', sub.plan?.name, owed, sub.nextBillingDate, leadDays));
     return managers.length;
   }
 
@@ -966,7 +987,21 @@ export class BillingReminderService implements OnModuleInit {
       // request's), so a slow mail server never holds one open.
       if (outbox.length > 0) {
         AfterCommit.add(() => {
-          runInTransaction(() => this.noticeDelivery.deliver(outbox, 'Billing reminders'), {
+          // Each notice goes out in the wording chosen on the Messages page.
+          const requests: MessageRequest[] = outbox.filter((n) => n.message).map((n) => ({
+            event: n.message!.event,
+            bankId: n.bankId,
+            to: { userId: n.userId, email: n.email, phone: n.phone },
+            values: n.message!.values,
+            link: n.link,
+            channels: n.message!.emailOnly ? ['EMAIL'] : undefined,
+            legacyVars: n.sms?.vars,
+          }));
+          const plain = outbox.filter((n) => !n.message);
+          runInTransaction(async () => {
+            if (requests.length) await this.messageCenter.send(requests, 'Billing reminders');
+            if (plain.length) await this.noticeDelivery.deliver(plain, 'Billing reminders');
+          }, {
             propagation: Propagation.NOT_SUPPORTED,
           }).catch((e) => this.logger.error(`[BILLING_REMINDER] email/SMS delivery failed: ${getErrorMessage(e)}`));
         });

@@ -1,0 +1,202 @@
+<div class="max-w-[1400px] mx-auto space-y-5">
+
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div class="flex items-center gap-3 min-w-0">
+      <button type="button" (click)="back()" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+              [attr.aria-label]="'COMMON.ACTIONS.BACK' | translate" data-testid="editor-back"><i class="pi pi-arrow-left"></i></button>
+      <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" [ngClass]="channelIcon[channel].tone">
+        <i class="pi {{ channelIcon[channel].icon }}"></i>
+      </div>
+      <div class="min-w-0">
+        <h1 class="page-title truncate">{{ isNew ? ('MSG.EDITOR.NEW_TITLE' | translate) : title }}</h1>
+        <p class="page-subtitle truncate">{{ eventName(eventKey) || ('MSG.EDITOR.PICK_EVENT_FIRST' | translate) }}</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <app-button *ngIf="canRemove" icon="pi-trash" variant="danger-light" [iconOnly]="true" [ariaLabel]="'COMMON.ACTIONS.DELETE' | translate"
+                  (onClick)="showDelete = true" data-testid="editor-delete"></app-button>
+      <app-button *ngIf="template && !dirty" [label]="'MSG.EDITOR.TEST' | translate" icon="pi-send" variant="secondary" [loading]="testing"
+                  (onClick)="test()" data-testid="editor-test"></app-button>
+      <app-button *ngIf="template && !wordingEditable && canCreate" [label]="'MSG.LIST.COPY_AND_EDIT' | translate" icon="pi-copy" variant="secondary"
+                  (onClick)="copyThis()" data-testid="editor-copy"></app-button>
+      <app-button *ngIf="wordingEditable || settingsEditable" [label]="'COMMON.ACTIONS.SAVE' | translate" icon="pi-check" [loading]="saving"
+                  [disabled]="!canSave || (!dirty && !isNew)" (onClick)="save()" data-testid="editor-save"></app-button>
+    </div>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading" [lines]="8"></app-loading-skeleton>
+
+  <ng-container *ngIf="!loading && catalog">
+    <!-- Read-only banner -->
+    <div *ngIf="template && !wordingEditable" class="flex items-start gap-3 p-4 rounded-2xl border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-900/20 animate-fade-in-up"
+         data-testid="readonly-banner">
+      <i class="pi pi-lock text-sky-600 dark:text-sky-400 mt-0.5"></i>
+      <div class="text-sm text-sky-800 dark:text-sky-200">
+        <p class="font-semibold">{{ (template.delivered ? 'MSG.EDITOR.DELIVERED_TITLE' : 'MSG.EDITOR.READONLY_TITLE') | translate }}</p>
+        <p class="text-xs mt-0.5">{{ (settingsEditable ? 'MSG.EDITOR.DELIVERED_PLATFORM_HINT' : 'MSG.EDITOR.DELIVERED_BANK_HINT') | translate }}</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_26rem] gap-5 items-start">
+      <div class="space-y-5 min-w-0">
+
+        <!-- What it is -->
+        <div class="card p-5 space-y-4 animate-fade-in-up">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="form-label">{{ 'MSG.LIST.TEMPLATE_NAME' | translate }}</label>
+              <input type="text" [(ngModel)]="name" (ngModelChange)="dirty = true" maxlength="120" class="form-input w-full"
+                     [disabled]="!wordingEditable" [placeholder]="'MSG.EDITOR.NAME_HINT' | translate" data-testid="editor-name" />
+            </div>
+            <div>
+              <label class="form-label">{{ 'MSG.EDITOR.EVENT' | translate }}</label>
+              <app-search-select [options]="eventOptions" [ngModel]="eventKey" (ngModelChange)="setEvent($event ?? null)" [autoPickSingle]="false"
+                                 [disabled]="!isNew" [placeholder]="'MSG.EDITOR.PICK_EVENT' | translate" data-testid="editor-event"></app-search-select>
+            </div>
+          </div>
+          <p *ngIf="eventKey" class="text-xs text-slate-500 dark:text-slate-400 -mt-1">{{ eventHint(eventKey) }}</p>
+
+          <div class="flex flex-wrap items-end gap-5">
+            <div>
+              <label class="form-label">{{ 'MSG.EDITOR.CHANNEL' | translate }}</label>
+              <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 w-fit">
+                <button *ngFor="let ch of channels" type="button" (click)="setChannel(ch)" class="me-chip" [class.active]="channel === ch"
+                        [disabled]="!isNew && channel !== ch" [attr.data-testid]="'editor-channel-' + ch">
+                  <i class="pi {{ channelIcon[ch].icon }} text-[10px]"></i> {{ ('MSG.CHANNEL.' + ch) | translate }}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="form-label">{{ 'MSG.EDITOR.LANGUAGE' | translate }}</label>
+              <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 w-fit">
+                <button *ngFor="let l of languages" type="button" (click)="setLanguage(l)" class="me-chip" [class.active]="language === l"
+                        [disabled]="!wordingEditable && language !== l" [attr.data-testid]="'editor-lang-' + l">{{ languageName[l] }}</button>
+              </div>
+            </div>
+            <label *ngIf="!isNew" class="flex items-center gap-2 cursor-pointer select-none pb-2">
+              <button type="button" role="switch" class="me-switch" [class.on]="isActive" [attr.aria-checked]="isActive" [disabled]="!settingsEditable"
+                      (click)="isActive = !isActive; dirty = true" data-testid="editor-active"><span></span></button>
+              <span class="text-sm text-slate-700 dark:text-slate-200">{{ (isActive ? 'MSG.EDITOR.ACTIVE' : 'MSG.EDITOR.INACTIVE') | translate }}</span>
+            </label>
+          </div>
+
+          <!-- Provider template id (SMS: DLT; WhatsApp: approved template) -->
+          <div *ngIf="channel !== 'EMAIL'">
+            <label class="form-label">{{ (channel === 'SMS' ? 'MSG.EDITOR.DLT_ID' : 'MSG.EDITOR.WA_NAME') | translate }}
+              <span class="text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+            <input type="text" [(ngModel)]="providerTemplateId" (ngModelChange)="dirty = true" maxlength="100" class="form-input w-full font-mono"
+                   [disabled]="!settingsEditable" data-testid="editor-provider-id"
+                   [placeholder]="(channel === 'SMS' ? 'MSG.EDITOR.DLT_ID_PLACEHOLDER' : 'MSG.EDITOR.WA_NAME_PLACEHOLDER') | translate" />
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ (channel === 'SMS' ? 'MSG.EDITOR.DLT_ID_HINT' : 'MSG.EDITOR.WA_NAME_HINT') | translate }}</p>
+          </div>
+        </div>
+
+        <!-- The wording -->
+        <div class="card p-5 space-y-4 animate-fade-in-up">
+          <div *ngIf="channel === 'EMAIL'">
+            <label class="form-label">{{ 'MSG.EDITOR.SUBJECT' | translate }}</label>
+            <input #subjectBox type="text" [(ngModel)]="subject" (ngModelChange)="changed()" (focus)="target = 'subject'"
+                   [maxlength]="catalog.limits.subject" class="form-input w-full" [disabled]="!wordingEditable" data-testid="editor-subject" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <label class="form-label !mb-0">{{ 'MSG.EDITOR.BODY' | translate }}</label>
+              <div *ngIf="wordingEditable && channel !== 'SMS'" class="flex items-center gap-1">
+                <button type="button" class="me-tool" (click)="bold()" [attr.title]="'MSG.EDITOR.BOLD' | translate" [attr.aria-label]="'MSG.EDITOR.BOLD' | translate"
+                        data-testid="tool-bold"><b>B</b></button>
+                <ng-container *ngIf="channel === 'EMAIL'">
+                  <button type="button" class="me-tool" (click)="link()" [attr.title]="'MSG.EDITOR.LINK' | translate" [attr.aria-label]="'MSG.EDITOR.LINK' | translate"
+                          data-testid="tool-link"><i class="pi pi-link text-xs"></i></button>
+                  <button type="button" class="me-tool !w-auto px-2" (click)="button()" [attr.title]="'MSG.EDITOR.BUTTON' | translate"
+                          data-testid="tool-button"><i class="pi pi-stop text-[10px] mr-1"></i><span class="text-[11px] font-bold">{{ 'MSG.EDITOR.BUTTON' | translate }}</span></button>
+                </ng-container>
+              </div>
+            </div>
+            <textarea #bodyBox [(ngModel)]="body" (ngModelChange)="changed()" (focus)="target = 'body'" [rows]="channel === 'EMAIL' ? 12 : 6"
+                      class="form-input w-full font-mono text-[13px] leading-relaxed" [disabled]="!wordingEditable" data-testid="editor-body"
+                      [placeholder]="'MSG.EDITOR.BODY_PLACEHOLDER' | translate"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[11px]">
+              <span class="text-slate-500 dark:text-slate-400">{{ ('MSG.EDITOR.HELP_' + channel) | translate }}</span>
+              <span class="tabular-nums" [ngClass]="lengthOk ? 'text-slate-400' : 'text-red-600 font-bold'">{{ body.length }} / {{ maxLength }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Values -->
+        <div *ngIf="event" class="card p-5 animate-fade-in-up" data-testid="editor-values">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ 'MSG.EDITOR.VALUES' | translate }}</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">{{ (wordingEditable ? 'MSG.EDITOR.VALUES_HINT' : 'MSG.EDITOR.VALUES_HINT_RO') | translate }}</p>
+            </div>
+            <input type="text" [(ngModel)]="valueSearch" class="form-input w-full sm:w-56" [placeholder]="'MSG.EDITOR.VALUES_SEARCH' | translate" />
+          </div>
+          <div class="space-y-3">
+            <div *ngFor="let g of groups">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">{{ groupName(g.key, g.label) }}</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button *ngFor="let v of g.values" type="button" class="me-value" [disabled]="!wordingEditable" (click)="insertValue(v.key)"
+                        [attr.title]="tokenOf(v.key) + ' — ' + v.sample" [attr.data-testid]="'value-' + v.key">
+                  <i class="pi pi-plus text-[8px]"></i>{{ valueName(v.key, v.label) }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Preview -->
+      <div class="lg:sticky lg:top-4 space-y-4 animate-fade-in-up" data-testid="editor-preview">
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ 'MSG.EDITOR.PREVIEW' | translate }}</p>
+            <i *ngIf="previewing" class="pi pi-spin pi-spinner text-xs text-slate-400"></i>
+          </div>
+
+          <div *ngIf="!preview" class="py-12 text-center text-sm text-slate-400">
+            <i class="pi pi-eye text-2xl block mb-2 text-slate-300"></i>{{ 'MSG.EDITOR.PREVIEW_EMPTY' | translate }}
+          </div>
+
+          <ng-container *ngIf="preview">
+            <app-message-preview [channel]="channel" [preview]="preview" [sender]="senderName"></app-message-preview>
+            <ng-container *ngIf="channel !== 'EMAIL'">
+              <div *ngIf="channel === 'SMS'" class="mt-3 flex flex-wrap gap-2 text-[11px]">
+                <span class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">{{ 'MSG.EDITOR.CHARS' | translate: { n: preview.chars } }}</span>
+                <span class="px-2 py-1 rounded-lg tabular-nums font-bold" data-testid="preview-parts"
+                      [ngClass]="(preview.parts ?? 0) > 1 ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'">
+                  {{ 'MSG.EDITOR.PARTS' | translate: { n: preview.parts } }}
+                </span>
+                <span *ngIf="preview.unicode" class="px-2 py-1 rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">{{ 'MSG.EDITOR.UNICODE' | translate }}</span>
+              </div>
+              <p *ngIf="channel === 'SMS' && (preview.parts ?? 0) > 1" class="text-[11px] text-slate-500 mt-2">{{ 'MSG.EDITOR.PARTS_HINT' | translate }}</p>
+            </ng-container>
+
+            <div *ngIf="preview.unknown.length" class="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 text-xs text-red-700 dark:text-red-300" data-testid="preview-unknown">
+              <i class="pi pi-exclamation-triangle text-[10px]"></i>
+              {{ 'MSG.EDITOR.UNKNOWN' | translate: { values: preview.unknown.join(', ') } }}
+            </div>
+            <p class="text-[10px] text-slate-400 mt-3">{{ 'MSG.EDITOR.SAMPLE_NOTE' | translate }}</p>
+          </ng-container>
+        </div>
+
+        <!-- DLT text to register -->
+        <div *ngIf="channel === 'SMS' && preview?.dltText" class="card p-5" data-testid="editor-dlt">
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ 'MSG.EDITOR.DLT_TEXT' | translate }}</p>
+            <app-button [label]="'MSG.EDITOR.COPY_TEXT' | translate" icon="pi-copy" variant="ghost" size="sm" (onClick)="copyText(preview?.dltText)"></app-button>
+          </div>
+          <p class="text-xs font-mono whitespace-pre-wrap break-words bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-slate-700 dark:text-slate-200">{{ preview?.dltText }}</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2">{{ 'MSG.EDITOR.DLT_TEXT_HINT' | translate }}</p>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</div>
+
+<app-confirm-modal [visible]="showDelete" (visibleChange)="showDelete = $event" [isProcessing]="deleting"
+                   [title]="'MSG.LIST.DELETE_TITLE' | translate" [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
+                   [processingText]="'COMMON.MISC.DELETING' | translate" (confirm)="doDelete()">
+  <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'MSG.LIST.DELETE_BODY' | translate: { name: name } }}</p>
+</app-confirm-modal>

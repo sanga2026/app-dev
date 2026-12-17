@@ -29,6 +29,7 @@ import {
   assertValidFrequency,
 } from '../../common/utils/cron-frequency.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
 const bankCronName = (bankId: string) => `deposit-renewal-bank-${bankId}`;
 // Reuses the SAME 'bank-job-scheduling' Feature Access key as interest
@@ -118,6 +119,7 @@ export class DepositRenewalService implements OnModuleInit {
     private readonly schedulerRegistry: SchedulerRegistry,
     private readonly featureAccess: FeatureAccessService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly bankingMessages: BankingMessagesService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -565,6 +567,8 @@ export class DepositRenewalService implements OnModuleInit {
             // customer directly, rather than the action being silent. Opt-out
             // via notifyOnRenewal (default true — preserves this job's
             // original always-notify behavior for anyone who doesn't touch it).
+            // The member is told directly (Messages page: "Deposit renewed").
+            this.bankingMessages.depositRenewed(account.bankId, account.id);
             if (params.notifyOnRenewal && account.createdBy) {
               await this.notifications.notify(account.createdBy, {
                 type: 'DEPOSIT_RENEWED',

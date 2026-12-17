@@ -1,0 +1,468 @@
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
+
+  <!-- Page header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div>
+      <h1 class="page-title">{{ 'MSG.LIST.TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ (isPlatform ? 'MSG.LIST.SUBTITLE_PLATFORM' : 'MSG.LIST.SUBTITLE_BANK') | translate }}</p>
+    </div>
+    <app-button *ngIf="canCreate" [label]="'MSG.LIST.NEW' | translate" icon="pi-plus" customClass="shrink-0"
+                data-testid="msg-new" (onClick)="openNew()"></app-button>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading()" [lines]="6" class="animate-fade-in-up"></app-loading-skeleton>
+
+  <ng-container *ngIf="!loading() && catalog() as cat">
+
+    <!-- This month, per channel -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 animate-fade-in-up" data-testid="msg-usage">
+      <div *ngFor="let ch of channels" class="card p-5 relative overflow-hidden" [attr.data-testid]="'usage-' + ch">
+        <div class="absolute inset-x-0 top-0 h-1" [ngClass]="channelIcon[ch].bar"></div>
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl flex items-center justify-center" [ngClass]="channelIcon[ch].tone">
+            <i class="pi {{ channelIcon[ch].icon }}"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ ('MSG.CHANNEL.' + ch) | translate }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'MSG.LIST.ON_COUNT' | translate: { on: onCount()[ch], total: cat.events.length } }}</p>
+          </div>
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md"
+                [ngClass]="cat.providers[ch] ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'"
+                [attr.title]="(cat.providers[ch] ? 'MSG.LIST.PROVIDER_READY_HINT' : 'MSG.LIST.PROVIDER_OFF_HINT') | translate">
+            <i class="pi text-[9px] mr-0.5" [ngClass]="cat.providers[ch] ? 'pi-check-circle' : 'pi-exclamation-circle'"></i>
+            {{ (cat.providers[ch] ? 'MSG.LIST.PROVIDER_READY' : 'MSG.LIST.PROVIDER_OFF') | translate }}
+          </span>
+        </div>
+        <div class="mt-4 flex items-end justify-between gap-2">
+          <div>
+            <p class="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">{{ ch === 'SMS' ? (usageOf(ch)?.parts ?? 0) : (usageOf(ch)?.sent ?? 0) }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ (ch === 'SMS' ? 'MSG.LIST.SMS_PARTS_MONTH' : 'MSG.LIST.SENT_MONTH') | translate }}</p>
+          </div>
+          <div *ngIf="!isPlatform" class="text-right">
+            <p class="text-sm font-bold text-slate-700 dark:text-slate-200 tabular-nums">{{ money(usageOf(ch)?.estimatedCharge ?? 0) }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+              {{ usageOf(ch)?.unitPrice ? ('MSG.LIST.PRICE_EACH' | translate: { price: money(usageOf(ch)?.unitPrice ?? 0) }) : ('MSG.LIST.FREE' | translate) }}
+            </p>
+          </div>
+        </div>
+        <div *ngIf="!isPlatform && (usageOf(ch)?.included ?? 0) > 0" class="mt-3">
+          <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700" [ngClass]="channelIcon[ch].bar" [style.width.%]="usedShare(ch)"></div>
+          </div>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{{ 'MSG.LIST.INCLUDED' | translate: { n: usageOf(ch)?.included } }}</p>
+        </div>
+        <p *ngIf="(usageOf(ch)?.notSent ?? 0) > 0" class="mt-2 text-[11px] text-amber-700 dark:text-amber-400">
+          <i class="pi pi-info-circle text-[10px]"></i> {{ 'MSG.LIST.NOT_SENT' | translate: { n: usageOf(ch)?.notSent } }}
+        </p>
+      </div>
+
+      <!-- Bill estimate (bank) / templates (platform) -->
+      <div class="card p-5 relative overflow-hidden" data-testid="usage-total">
+        <div class="absolute inset-x-0 top-0 h-1 bg-primary-500"></div>
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl flex items-center justify-center bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400">
+            <i class="pi" [ngClass]="isPlatform ? 'pi-copy' : 'pi-wallet'"></i>
+          </div>
+          <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ (isPlatform ? 'MSG.LIST.TEMPLATES_CARD' : 'MSG.LIST.BILL_CARD') | translate }}</p>
+        </div>
+        <ng-container *ngIf="!isPlatform; else platformCard">
+          <p class="mt-4 text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">{{ money(usage()?.total ?? 0) }}</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ (usage()?.hasPlan ? 'MSG.LIST.BILL_HINT' : 'MSG.LIST.NO_PLAN') | translate }}</p>
+        </ng-container>
+        <ng-template #platformCard>
+          <p class="mt-4 text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">{{ templates().length }}</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'MSG.LIST.TEMPLATES_HINT' | translate: { events: cat.events.length } }}</p>
+        </ng-template>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 w-fit animate-fade-in-up" role="tablist">
+      <button *ngFor="let t of (isPlatform ? ['messages', 'templates', 'sent'] : ['messages', 'templates', 'sent', 'settings'])" type="button" role="tab"
+              (click)="setTab($any(t))" [attr.aria-selected]="tab() === t" [attr.data-testid]="'tab-' + t"
+              class="px-4 py-2 rounded-xl text-xs font-bold transition-all"
+              [ngClass]="tab() === t ? 'bg-white dark:bg-slate-900 text-primary-700 dark:text-primary-400 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'">
+        {{ ('MSG.TAB.' + t.toUpperCase()) | translate }}
+      </button>
+    </div>
+
+    <!-- ── Messages: on/off per channel ─────────────────────────────── -->
+    <ng-container *ngIf="tab() === 'messages'">
+      <p class="text-xs text-slate-500 dark:text-slate-400 -mt-2 animate-fade-in-up">{{ (isPlatform ? 'MSG.LIST.MESSAGES_HINT_PLATFORM' : 'MSG.LIST.MESSAGES_HINT_BANK') | translate }}</p>
+
+      <div *ngFor="let s of sections()" class="card overflow-hidden animate-fade-in-up" [attr.data-testid]="'section-' + s.key">
+        <div class="flex flex-col md:flex-row md:items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30">
+          <div class="flex items-center gap-3 flex-1 min-w-0">
+            <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ sectionName(s.key) }}</h2>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+              {{ ('MSG.AUDIENCE.' + s.audience) | translate }}
+            </span>
+          </div>
+          <div class="hidden md:grid grid-cols-3 gap-2 w-[21rem] shrink-0">
+            <div *ngFor="let ch of channels" class="flex items-center justify-center gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <i class="pi {{ channelIcon[ch].icon }} text-[10px]"></i>{{ ('MSG.CHANNEL.' + ch) | translate }}
+              </span>
+              <ng-container *ngIf="sectionToggleable(s)">
+                <button type="button" class="mt-mini" (click)="askBulk(s, ch, true)" [attr.title]="'MSG.LIST.ALL_ON' | translate"
+                        [attr.aria-label]="'MSG.LIST.ALL_ON' | translate" [attr.data-testid]="'bulk-on-' + s.key + '-' + ch"><i class="pi pi-check text-[9px]"></i></button>
+                <button type="button" class="mt-mini" (click)="askBulk(s, ch, false)" [attr.title]="'MSG.LIST.ALL_OFF' | translate"
+                        [attr.aria-label]="'MSG.LIST.ALL_OFF' | translate" [attr.data-testid]="'bulk-off-' + s.key + '-' + ch"><i class="pi pi-ban text-[9px]"></i></button>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+
+        <div *ngFor="let item of s.events" class="flex flex-col md:flex-row md:items-center gap-3 px-5 py-3.5 border-b last:border-b-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors"
+             [attr.data-testid]="'event-' + item.event.key">
+          <button type="button" class="flex-1 min-w-0 text-left group" (click)="openEvent(item.event)" [attr.data-testid]="'open-event-' + item.event.key">
+            <div class="flex items-center gap-2 flex-wrap">
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 group-hover:text-primary-700 dark:group-hover:text-primary-400">{{ eventName(item.event.key) }}</p>
+              <span *ngIf="item.event.required" class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400">
+                <i class="pi pi-lock text-[8px]"></i> {{ 'MSG.LIST.REQUIRED' | translate }}
+              </span>
+              <i class="pi pi-chevron-right text-[10px] text-slate-300 group-hover:text-primary-500"></i>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{{ eventHint(item.event.key) }}</p>
+          </button>
+          <div class="grid grid-cols-3 gap-2 md:w-[21rem] shrink-0">
+            <div *ngFor="let ch of channels" class="flex flex-col items-center gap-1">
+              <span class="md:hidden text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ ('MSG.CHANNEL.' + ch) | translate }}</span>
+              <div class="flex items-center gap-1.5" [attr.title]="lockHint(item.row?.channels?.[ch])">
+                <button type="button" role="switch" class="mt-switch" [class.on]="item.row?.channels?.[ch]?.enabled"
+                        [attr.aria-checked]="!!item.row?.channels?.[ch]?.enabled"
+                        [attr.aria-label]="eventName(item.event.key) + ' — ' + (('MSG.CHANNEL.' + ch) | translate)"
+                        [disabled]="!canToggle(item.row?.channels?.[ch]) || busy() === item.event.key + '|' + ch"
+                        (click)="toggle(item.event, ch, item.row?.channels?.[ch])"
+                        [attr.data-testid]="'switch-' + item.event.key + '-' + ch"><span></span></button>
+                <i *ngIf="item.row?.channels?.[ch]?.lock" class="pi text-[10px] text-slate-400"
+                   [ngClass]="item.row?.channels?.[ch]?.lock === 'NOT_IN_PLAN' ? 'pi-tag' : 'pi-lock'"></i>
+              </div>
+              <span class="text-[10px] text-slate-400 tabular-nums">{{ 'MSG.LIST.SENT_N' | translate: { n: item.row?.channels?.[ch]?.sentThisMonth ?? 0 } }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- ── Templates ───────────────────────────────────────────────── -->
+    <ng-container *ngIf="tab() === 'templates'">
+      <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
+        <div class="w-64 shrink-0">
+          <app-search-select [options]="eventOptions" [ngModel]="eventFilter()" [autoPickSingle]="false"
+                             (ngModelChange)="eventFilter.set($event ?? null)" data-testid="filter-event"
+                             [placeholder]="'MSG.LIST.ALL_MESSAGES' | translate"></app-search-select>
+        </div>
+        <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button type="button" (click)="channelFilter.set(null)" class="mt-chip" [class.active]="!channelFilter()">{{ 'MSG.LIST.ALL' | translate }}</button>
+          <button *ngFor="let ch of channels" type="button" (click)="channelFilter.set(ch)" class="mt-chip" [class.active]="channelFilter() === ch"
+                  [attr.data-testid]="'filter-channel-' + ch">
+            <i class="pi {{ channelIcon[ch].icon }} text-[10px]"></i> {{ ('MSG.CHANNEL.' + ch) | translate }}
+          </button>
+        </div>
+        <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button type="button" (click)="languageFilter.set(null)" class="mt-chip" [class.active]="!languageFilter()">{{ 'MSG.LIST.ALL' | translate }}</button>
+          <button *ngFor="let l of languages" type="button" (click)="languageFilter.set(l)" class="mt-chip" [class.active]="languageFilter() === l"
+                  [attr.data-testid]="'filter-lang-' + l">{{ languageName[l] }}</button>
+        </div>
+        <div *ngIf="!isPlatform" class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button *ngFor="let o of ['ALL', 'STANDARD', 'OURS']" type="button" (click)="owner.set($any(o))" class="mt-chip" [class.active]="owner() === o"
+                  [attr.data-testid]="'owner-' + o">
+            {{ ('MSG.LIST.OWNER_' + o) | translate }}<span *ngIf="o === 'OURS'"> ({{ ownCount() }})</span>
+          </button>
+        </div>
+        <div class="relative w-full sm:w-60 sm:ml-auto">
+          <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+          <input type="text" [ngModel]="search()" (ngModelChange)="search.set($event)" data-testid="msg-search"
+                 [placeholder]="'MSG.LIST.SEARCH' | translate" style="padding-left:2.5rem!important"
+                 class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+        </div>
+      </div>
+
+      <div *ngIf="filtered().length === 0" class="card py-16 text-center animate-fade-in-up">
+        <i class="pi pi-envelope text-3xl text-slate-300 block mb-3"></i>
+        <p class="font-semibold text-slate-500">{{ 'MSG.LIST.EMPTY' | translate }}</p>
+      </div>
+
+      <div *ngIf="filtered().length" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 animate-fade-in-up" data-testid="msg-grid">
+        <div *ngFor="let t of filtered()" class="card p-5 flex flex-col gap-3 hover:shadow-lift transition-shadow" [attr.data-testid]="'tpl-' + (t.code || t.id)">
+          <div class="flex items-start gap-3">
+            <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" [ngClass]="channelIcon[t.channel].tone">
+              <i class="pi {{ channelIcon[t.channel].icon }}"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug break-words">{{ tplName(t) }}</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ eventName(t.eventKey) }} · {{ languageName[t.language] }}</p>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 whitespace-pre-line bg-slate-50 dark:bg-slate-800/40 rounded-xl px-3 py-2"
+             [class.font-semibold]="t.channel === 'EMAIL'">{{ t.channel === 'EMAIL' ? t.subject : t.body }}</p>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md"
+                  [ngClass]="t.standard ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'">
+              <i class="pi text-[9px] mr-0.5" [ngClass]="t.delivered ? 'pi-lock' : 'pi-pencil'"></i>
+              {{ (t.delivered ? 'MSG.LIST.DELIVERED' : t.standard ? 'MSG.LIST.STANDARD' : 'MSG.LIST.OURS') | translate }}
+            </span>
+            <span *ngIf="t.inUseByBank || (isPlatform && t.isDefault)" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400">
+              <i class="pi pi-send text-[9px] mr-0.5"></i>{{ 'MSG.LIST.IN_USE' | translate }}
+            </span>
+            <span *ngIf="t.channel !== 'EMAIL' && !t.providerTemplateId" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                  [attr.title]="'MSG.LIST.NO_PROVIDER_ID_HINT' | translate">
+              {{ 'MSG.LIST.NO_PROVIDER_ID' | translate }}
+            </span>
+            <span *ngIf="!t.isActive" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+              {{ 'MSG.LIST.INACTIVE' | translate }}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
+            <app-button [label]="'MSG.LIST.PREVIEW' | translate" icon="pi-eye" variant="ghost" size="sm" (onClick)="showPreview(t)"
+                        [attr.data-testid]="'preview-' + (t.code || t.id)"></app-button>
+            <app-button [label]="((t.canEdit || t.canEditProviderId) && canUpdate ? 'MSG.LIST.EDIT' : 'MSG.LIST.VIEW') | translate"
+                        [icon]="(t.canEdit || t.canEditProviderId) && canUpdate ? 'pi-pencil' : 'pi-search'" variant="ghost" size="sm" (onClick)="open(t)"
+                        [attr.data-testid]="'open-' + (t.code || t.id)"></app-button>
+            <app-button *ngIf="canCreate" [label]="'MSG.LIST.COPY' | translate" icon="pi-copy" variant="ghost" size="sm" (onClick)="askCopy(t)"
+                        [attr.data-testid]="'copy-' + (t.code || t.id)"></app-button>
+            <app-button *ngIf="canRemove(t)" icon="pi-trash" variant="danger-light" size="sm" [iconOnly]="true" customClass="ml-auto"
+                        [ariaLabel]="'COMMON.ACTIONS.DELETE' | translate" (onClick)="askDelete(t)" [attr.data-testid]="'delete-' + t.id"></app-button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- ── Sent ────────────────────────────────────────────────────── -->
+    <ng-container *ngIf="tab() === 'sent'">
+      <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
+        <div class="w-64 shrink-0">
+          <app-search-select [options]="eventOptions" [ngModel]="logEvent" [autoPickSingle]="false"
+                             (ngModelChange)="setLogFilter('event', $event ?? null)" [placeholder]="'MSG.LIST.ALL_MESSAGES' | translate"></app-search-select>
+        </div>
+        <div class="w-44 shrink-0">
+          <app-search-select [options]="channelOptions" [ngModel]="logChannel" [autoPickSingle]="false"
+                             (ngModelChange)="setLogFilter('channel', $event ?? null)" [placeholder]="'MSG.LIST.ALL_CHANNELS' | translate"></app-search-select>
+        </div>
+        <div class="w-44 shrink-0">
+          <app-search-select [options]="statusOptions" [ngModel]="logStatus" [autoPickSingle]="false" data-testid="log-status"
+                             (ngModelChange)="setLogFilter('status', $event ?? null)" [placeholder]="'MSG.LIST.ALL_STATUSES' | translate"></app-search-select>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 sm:ml-auto">{{ 'MSG.LOG.PRIVACY' | translate }}</p>
+      </div>
+
+      <div class="card overflow-hidden animate-fade-in-up" data-testid="msg-log">
+        <div *ngIf="logLoading()" class="p-5"><app-loading-skeleton [lines]="5"></app-loading-skeleton></div>
+        <div *ngIf="!logLoading() && !logRows().length" class="py-16 text-center">
+          <i class="pi pi-inbox text-3xl text-slate-300 block mb-3"></i>
+          <p class="font-semibold text-slate-500">{{ 'MSG.LOG.EMPTY' | translate }}</p>
+        </div>
+        <div *ngIf="!logLoading() && logRows().length" class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                <th class="px-5 py-3">{{ 'MSG.LOG.WHEN' | translate }}</th>
+                <th *ngIf="isPlatform" class="px-3 py-3">{{ 'MSG.LOG.BANK' | translate }}</th>
+                <th class="px-3 py-3">{{ 'MSG.LOG.MESSAGE' | translate }}</th>
+                <th class="px-3 py-3">{{ 'MSG.LOG.TO' | translate }}</th>
+                <th class="px-3 py-3">{{ 'MSG.LOG.STATUS' | translate }}</th>
+                <th class="px-5 py-3">{{ 'MSG.LOG.NOTE' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of logRows()" class="border-b last:border-b-0 border-slate-100 dark:border-slate-800">
+                <td class="px-5 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300 tabular-nums">{{ r.createdAt | date: 'dd-MM-yyyy HH:mm' }}</td>
+                <td *ngIf="isPlatform" class="px-3 py-3 text-xs text-slate-600 dark:text-slate-300">{{ r.bankName || '—' }}</td>
+                <td class="px-3 py-3">
+                  <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" [ngClass]="channelIcon[r.channel].tone"><i class="pi {{ channelIcon[r.channel].icon }} text-[11px]"></i></span>
+                    <div class="min-w-0">
+                      <p class="text-xs font-semibold text-slate-800 dark:text-slate-100">{{ eventName(r.eventKey) }}</p>
+                      <p class="text-[10px] text-slate-500">{{ languageName[r.language || 'en'] }}<span *ngIf="r.channel === 'SMS' && r.parts > 1"> · {{ 'MSG.LOG.PARTS' | translate: { n: r.parts } }}</span></p>
+                    </div>
+                  </div>
+                </td>
+                <td class="px-3 py-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">{{ r.recipient || '—' }}</td>
+                <td class="px-3 py-3">
+                  <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md" [ngClass]="statusTone(r.status)">{{ ('MSG.STATUS.' + r.status) | translate }}</span>
+                </td>
+                <td class="px-5 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-[22rem]">{{ r.reason || '' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div *ngIf="logTotal() > logPageSize" class="flex items-center justify-between px-5 py-3 border-t border-slate-100 dark:border-slate-800">
+          <p class="text-xs text-slate-500">{{ 'MSG.LOG.PAGE' | translate: { page: logPage + 1, pages: logPages, total: logTotal() } }}</p>
+          <div class="flex gap-2">
+            <app-button icon="pi-chevron-left" variant="ghost" size="sm" [iconOnly]="true" [disabled]="logPage === 0" (onClick)="loadLog(logPage - 1)"
+                        [ariaLabel]="'MSG.LOG.PREV' | translate"></app-button>
+            <app-button icon="pi-chevron-right" variant="ghost" size="sm" [iconOnly]="true" [disabled]="logPage + 1 >= logPages" (onClick)="loadLog(logPage + 1)"
+                        [ariaLabel]="'MSG.LOG.NEXT' | translate"></app-button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- ── Settings (bank) ─────────────────────────────────────────── -->
+    <ng-container *ngIf="tab() === 'settings' && !isPlatform">
+      <app-loading-skeleton *ngIf="!prefs" [lines]="4"></app-loading-skeleton>
+      <div *ngIf="prefs" class="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-fade-in-up" data-testid="msg-settings">
+        <div class="card p-5 space-y-4">
+          <div>
+            <label class="form-label">{{ 'MSG.SETTINGS.LANGUAGE' | translate }}</label>
+            <app-search-select [options]="languageOptions" [(ngModel)]="prefs.language" [autoPickSingle]="false" [disabled]="!canUpdate"
+                               data-testid="pref-language"></app-search-select>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ 'MSG.SETTINGS.LANGUAGE_HINT' | translate }}</p>
+          </div>
+          <div>
+            <label class="form-label">{{ 'MSG.SETTINGS.SENDER' | translate }} <span class="text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+            <input type="text" [(ngModel)]="prefs.senderName" maxlength="120" class="form-input w-full" [disabled]="!canUpdate"
+                   [placeholder]="prefs.bankName" data-testid="pref-sender" />
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ 'MSG.SETTINGS.SENDER_HINT' | translate }}</p>
+          </div>
+          <div>
+            <label class="form-label">{{ 'MSG.SETTINGS.ACCENT' | translate }}</label>
+            <div class="flex items-center gap-3">
+              <input type="color" [ngModel]="accent" (ngModelChange)="prefs.accentColor = $event" [disabled]="!canUpdate"
+                     class="w-12 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white cursor-pointer" data-testid="pref-accent"
+                     [attr.aria-label]="'MSG.SETTINGS.ACCENT' | translate" />
+              <span class="text-xs font-mono text-slate-500">{{ accent }}</span>
+              <button *ngIf="prefs.accentColor && canUpdate" type="button" class="text-xs text-primary-600 hover:underline" (click)="prefs.accentColor = ''">{{ 'MSG.SETTINGS.RESET' | translate }}</button>
+            </div>
+          </div>
+          <div>
+            <label class="form-label">{{ 'MSG.SETTINGS.FOOTER' | translate }} <span class="text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+            <textarea [(ngModel)]="prefs.emailFooter" maxlength="500" rows="3" class="form-input w-full" [disabled]="!canUpdate"
+                      [placeholder]="'MSG.SETTINGS.FOOTER_PLACEHOLDER' | translate: { sender: sender }" data-testid="pref-footer"></textarea>
+          </div>
+          <div *ngIf="canUpdate" class="flex justify-end pt-2">
+            <app-button [label]="'COMMON.ACTIONS.SAVE' | translate" icon="pi-check" [loading]="prefsSaving" (onClick)="savePrefs()" data-testid="pref-save"></app-button>
+          </div>
+        </div>
+
+        <!-- How an email looks -->
+        <div class="card p-5">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">{{ 'MSG.SETTINGS.PREVIEW' | translate }}</p>
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-100 p-4">
+            <div class="bg-white rounded-xl overflow-hidden shadow-sm max-w-md mx-auto">
+              <div class="px-5 py-4 text-white font-bold text-sm" [style.background]="accent">{{ sender }}</div>
+              <div class="px-5 py-4 space-y-2 text-[13px] text-slate-700">
+                <p class="font-bold text-slate-900">{{ 'MSG.SETTINGS.SAMPLE_SUBJECT' | translate }}</p>
+                <p>{{ 'MSG.SETTINGS.SAMPLE_BODY' | translate }}</p>
+                <span class="inline-block mt-2 px-4 py-2 rounded-lg text-white text-xs font-bold" [style.background]="accent">{{ 'MSG.SETTINGS.SAMPLE_BUTTON' | translate }}</span>
+              </div>
+              <div class="px-5 py-3 border-t border-slate-100 text-[11px] text-slate-400">
+                {{ prefs.emailFooter || ('MSG.SETTINGS.FOOTER_PLACEHOLDER' | translate: { sender: sender }) }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </ng-container>
+</div>
+
+<!-- Which template goes out, for one message -->
+<app-modal-shell [visible]="!!drawerEvent" (visibleChange)="!$event && (drawerEvent = null)" size="lg" [showFooter]="true"
+                 [headerTitle]="drawerEvent ? eventName(drawerEvent.key) : ''" [headerSubtitle]="drawerEvent ? eventHint(drawerEvent.key) : ''" headerIcon="pi-send">
+  <div *ngIf="drawerEvent as e" class="space-y-5" data-testid="event-drawer">
+    <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 w-fit">
+      <button *ngFor="let ch of channels" type="button" (click)="drawerChannel = ch" class="mt-chip" [class.active]="drawerChannel === ch"
+              [attr.data-testid]="'drawer-channel-' + ch">
+        <i class="pi {{ channelIcon[ch].icon }} text-[10px]"></i> {{ ('MSG.CHANNEL.' + ch) | translate }}
+      </button>
+    </div>
+
+    <ng-container *ngIf="rowOf(e.key)?.channels?.[drawerChannel] as st">
+      <div class="flex items-center gap-3 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30">
+        <button type="button" role="switch" class="mt-switch" [class.on]="st.enabled" [attr.aria-checked]="st.enabled"
+                [attr.aria-label]="'MSG.LIST.SEND_THIS' | translate" [disabled]="!canToggle(st)" (click)="toggle(e, drawerChannel, st)"
+                data-testid="drawer-switch"><span></span></button>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">{{ (st.enabled ? 'MSG.LIST.IS_ON' : 'MSG.LIST.IS_OFF') | translate: { channel: ('MSG.CHANNEL.' + drawerChannel) | translate } }}</p>
+          <p *ngIf="st.lock" class="text-xs text-slate-500 dark:text-slate-400"><i class="pi pi-lock text-[10px]"></i> {{ lockHint(st) }}</p>
+        </div>
+        <span class="text-xs text-slate-500 tabular-nums">{{ 'MSG.LIST.SENT_N' | translate: { n: st.sentThisMonth } }}</span>
+      </div>
+
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">{{ 'MSG.LIST.WHICH_GOES_OUT' | translate }}</p>
+        <div class="space-y-2">
+          <div *ngFor="let lang of languages" class="flex items-center gap-3" [attr.data-testid]="'pick-' + drawerChannel + '-' + lang">
+            <span class="w-20 shrink-0 text-xs font-semibold text-slate-600 dark:text-slate-300">{{ languageName[lang] }}</span>
+            <div class="flex-1 min-w-0">
+              <app-search-select [options]="pickerOptions[drawerChannel + '|' + lang] || []" [ngModel]="st.inUse[lang]?.id" [autoPickSingle]="false"
+                                 [disabled]="!canUpdate || busy() === 'default|' + drawerChannel + '|' + lang"
+                                 (ngModelChange)="changeDefault(lang, $event)" [placeholder]="'MSG.LIST.PICK' | translate"></app-search-select>
+            </div>
+            <span *ngIf="st.inUse[lang]?.ownChoice" class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 shrink-0">{{ 'MSG.LIST.OUR_CHOICE' | translate }}</span>
+            <i *ngIf="busy() === 'default|' + drawerChannel + '|' + lang" class="pi pi-spin pi-spinner text-xs text-slate-400"></i>
+          </div>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">{{ (isPlatform ? 'MSG.LIST.PICK_HINT_PLATFORM' : 'MSG.LIST.PICK_HINT_BANK') | translate }}</p>
+      </div>
+    </ng-container>
+
+    <div>
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">{{ 'MSG.LIST.TEMPLATES_FOR' | translate }}</p>
+      <div class="divide-y divide-slate-100 dark:divide-slate-800 rounded-2xl border border-slate-100 dark:border-slate-800">
+        <div *ngFor="let t of drawerTemplates()" class="flex items-center gap-3 px-3 py-2.5">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ tplName(t) }}</p>
+            <p class="text-[11px] text-slate-500">{{ languageName[t.language] }} · {{ (t.delivered ? 'MSG.LIST.DELIVERED' : t.standard ? 'MSG.LIST.STANDARD' : 'MSG.LIST.OURS') | translate }}</p>
+          </div>
+          <app-button [label]="'MSG.LIST.PREVIEW' | translate" icon="pi-eye" variant="ghost" size="sm" (onClick)="showPreview(t)"></app-button>
+          <app-button [label]="'MSG.LIST.OPEN' | translate" icon="pi-external-link" variant="ghost" size="sm" (onClick)="open(t)"></app-button>
+          <app-button *ngIf="canCreate" [label]="'MSG.LIST.COPY' | translate" icon="pi-copy" variant="ghost" size="sm" (onClick)="askCopy(t)"></app-button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div modal-footer class="contents">
+    <app-button [label]="'MSG.LIST.CLOSE' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="drawerEvent = null"></app-button>
+    <app-button *ngIf="canCreate && drawerEvent" [label]="'MSG.LIST.WRITE_OWN' | translate" icon="pi-plus" customClass="w-full sm:w-auto"
+                (onClick)="newFor(drawerEvent!, drawerChannel)" data-testid="drawer-new"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- Copy -->
+<app-modal-shell [visible]="!!copyTarget" (visibleChange)="!$event && (copyTarget = null)" size="sm" [showFooter]="true"
+                 [headerTitle]="'MSG.LIST.COPY_TITLE' | translate" [headerSubtitle]="copyTarget ? tplName(copyTarget) : ''" headerIcon="pi-copy">
+  <div class="space-y-4" *ngIf="copyTarget">
+    <div>
+      <label class="form-label">{{ 'MSG.LIST.TEMPLATE_NAME' | translate }}</label>
+      <input type="text" [(ngModel)]="copyName" maxlength="120" class="form-input w-full" data-testid="copy-name" />
+    </div>
+    <div>
+      <label class="form-label">{{ 'MSG.EDITOR.LANGUAGE' | translate }}</label>
+      <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 w-fit">
+        <button *ngFor="let l of languages" type="button" (click)="copyLanguage = l" class="mt-chip" [class.active]="copyLanguage === l">{{ languageName[l] }}</button>
+      </div>
+    </div>
+    <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'MSG.LIST.COPY_HINT' | translate }}</p>
+  </div>
+  <div modal-footer class="contents">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="copyTarget = null"></app-button>
+    <app-button [label]="'MSG.LIST.COPY_AND_EDIT' | translate" icon="pi-copy" customClass="w-full sm:w-auto" [loading]="copying"
+                [disabled]="copying || copyName.trim().length < 3" (onClick)="doCopy()" data-testid="copy-confirm"></app-button>
+  </div>
+</app-modal-shell>
+
+<app-confirm-modal [visible]="!!deleteTarget" (visibleChange)="!$event && (deleteTarget = null)" [isProcessing]="deleting"
+                   [title]="'MSG.LIST.DELETE_TITLE' | translate" [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
+                   [processingText]="'COMMON.MISC.DELETING' | translate" (confirm)="doDelete()">
+  <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'MSG.LIST.DELETE_BODY' | translate: { name: deleteTarget ? tplName(deleteTarget) : '' } }}</p>
+</app-confirm-modal>
+
+<app-confirm-modal [visible]="!!bulk" (visibleChange)="!$event && (bulk = null)" [isProcessing]="busy() === 'bulk'"
+                   [title]="(bulk?.enabled ? 'MSG.LIST.BULK_ON_TITLE' : 'MSG.LIST.BULK_OFF_TITLE') | translate"
+                   [confirmText]="(bulk?.enabled ? 'MSG.LIST.ALL_ON' : 'MSG.LIST.ALL_OFF') | translate"
+                   [confirmVariant]="bulk?.enabled ? 'primary' : 'danger'"
+                   [processingText]="'MSG.LIST.SAVING' | translate" (confirm)="doBulk()">
+  <p class="text-sm text-slate-600 dark:text-slate-300">{{ bulk?.label }}</p>
+</app-confirm-modal>
+
+<!-- How one template looks on a phone / in a browser -->
+<app-modal-shell [visible]="!!previewTarget" (visibleChange)="!$event && (previewTarget = null)" [size]="previewTarget?.channel === 'EMAIL' ? 'lg' : 'md'"
+                 [headerTitle]="previewTarget ? tplName(previewTarget) : ''" [headerSubtitle]="'MSG.PREVIEW.HINT' | translate" headerIcon="pi-eye">
+  <div *ngIf="previewTarget" data-testid="preview-modal">
+    <div *ngIf="previewLoading" class="h-80 flex items-center justify-center text-slate-400"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+    <app-message-preview *ngIf="previewData" [channel]="previewTarget.channel" [preview]="previewData" [sender]="senderName"></app-message-preview>
+  </div>
+</app-modal-shell>

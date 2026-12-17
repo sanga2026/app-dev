@@ -726,6 +726,12 @@ export class BranchesService {
     const illegal = immutableFields.filter((field) => {
       const newValue = dto[field];
       if (newValue === undefined) return false;
+      // An IFSC that was never filled in may be set once; after that it is
+      // locked like any other core identifier.
+      const current = (branch as any)[field];
+      if (field === 'ifsc' && (current === null || current === undefined || String(current).trim() === '')) {
+        return false;
+      }
       return (
         String(newValue).trim().toLowerCase() !==
         String((branch as any)[field] || '')

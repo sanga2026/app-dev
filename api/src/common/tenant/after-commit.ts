@@ -33,6 +33,11 @@ export const AfterCommit = {
     return result;
   },
 
+  /** Inside a request (its commit will run the queued tasks)? */
+  active(): boolean {
+    return !!queue.getStore();
+  },
+
   add(task: Task): void {
     const tasks = queue.getStore();
     if (tasks) tasks.push(task);

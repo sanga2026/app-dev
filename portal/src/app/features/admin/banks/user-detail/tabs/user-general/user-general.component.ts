@@ -317,6 +317,11 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
           // if it was pre-seeded synchronously in populateForm() — re-seed once
           // more now so nothing gets dropped by the freshly-fetched array.
           this.seedCurrentRoleIntoOptions();
+          // Only one role to choose → choose it (never replaces a role already set).
+          const roleCtrl = this.editForm?.get('roleId');
+          if (roleCtrl && !roleCtrl.value && this.availableRoles.length === 1) {
+            roleCtrl.setValue(this.availableRoles[0].id);
+          }
           this.cdr.detectChanges();
         },
         error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('USER_DETAIL.GENERAL.TOASTS.ROLES_LOAD_FAILED') })

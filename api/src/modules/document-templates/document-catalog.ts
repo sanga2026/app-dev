@@ -162,7 +162,7 @@ export const FIELD_GROUPS: Record<string, CatalogGroup> = {
       f('period.from', 'From date', 'date', '2026-04-01'),
       f('period.to', 'To date', 'date', '2026-12-16'),
       f('period.label', 'Period', 'text', '01 Apr 2026 to 16 Dec 2026'),
-      f('period.financialYear', 'Financial year', 'text', '2025-26'),
+      f('period.financialYear', 'Financial year', 'text', '2026-27'),
     ],
   },
   totals: {
@@ -272,6 +272,8 @@ export function sampleContext(type: DocumentType): DocumentContext {
 export interface DocumentContext {
   values: Record<string, string | number | null | undefined>;
   tables: Record<string, Record<string, string | number | null | undefined>[]>;
+  /** The form's own calculations ({{calc.<key>}}), set when it is printed. */
+  calcs?: Record<string, { formula: string; format?: string | null }>;
 }
 
 export function fieldKind(key: string): FieldKind | undefined {
@@ -284,4 +286,72 @@ export function fieldKind(key: string): FieldKind | undefined {
     if (hit) return hit.kind;
   }
   return undefined;
+}
+
+// ── More fields: every stored column of the main records ─────────────────
+//
+// The groups above are the hand-picked, ready-to-print values. Banks also
+// asked for anything else the screens show, so each record's remaining
+// columns are offered as "<Record> – more fields", read from the database
+// model at start-up. Secrets, internal ids and nested data are never offered.
+
+export interface MoreFieldColumn { prop: string; type: string; enumValues?: unknown[] }
+/** Which stored property fills each extra key, per record. */
+export const MORE_FIELD_PROPS: Record<string, Record<string, string>> = {};
+
+const HIDDEN_PROP = /(^id$|Id$|^uuid$|password|hash|secret|token|otp|salt|^pin$|Pin$|aadhaar|deletedAt|^version$|signature|photo|image|url$|Url$|^documents$)/i;
+const MONEY_PROP = /amount|balance|principal|limit|fee|charge|emi|outstanding|payout|price|value|deposit|withdrawal|penalty|overdue|accrued|paid|due(?!Date)/i;
+const RATE_PROP = /rate|percent/i;
+
+const humanize = (prop: string) => {
+  const words = prop.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase().trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+function kindOf(c: MoreFieldColumn): FieldKind | null {
+  const t = c.type.toLowerCase();
+  if (/json|array|bytea|tsvector|geometry/.test(t)) return null;
+  if (/date|time/.test(t)) return 'date';
+  if (/numeric|decimal|float|double|real|money/.test(t)) return RATE_PROP.test(c.prop) ? 'percent' : MONEY_PROP.test(c.prop) ? 'amount' : 'number';
+  if (/int|number/.test(t)) return RATE_PROP.test(c.prop) ? 'percent' : MONEY_PROP.test(c.prop) ? 'amount' : 'number';
+  return 'text';
+}
+
+const MORE_LABEL: Record<string, string> = {
+  bank: 'Bank – more fields',
+  branch: 'Branch – more fields',
+  customer: 'Customer – more fields',
+  account: 'Account – more fields',
+  loan: 'Loan – more fields',
+};
+
+/** Adds "<record> – more fields" from the database model (idempotent). */
+export function registerMoreFields(record: keyof typeof MORE_LABEL, columns: MoreFieldColumn[]) {
+  const groupKey = record + 'More';
+  const taken = new Set(FIELD_GROUPS[record]?.fields.map((x) => x.key));
+  const fields: CatalogField[] = [];
+  const props: Record<string, string> = {};
+  for (const c of columns) {
+    if (HIDDEN_PROP.test(c.prop)) continue;
+    const kind = kindOf(c);
+    if (!kind) continue;
+    const key = `${record}.${c.prop}`;
+    if (taken.has(key)) continue;
+    const label = humanize(c.prop);
+    const sample = kind === 'amount' ? 12345.67 : kind === 'number' ? 12 : kind === 'percent' ? 7.5 : kind === 'date' ? '2026-04-01' : c.enumValues?.length ? String(c.enumValues[0]) : `(${label})`;
+    fields.push(f(key, label, kind, sample));
+    props[key] = c.prop;
+  }
+  fields.sort((a, b) => a.label.localeCompare(b.label));
+  FIELD_GROUPS[groupKey] = { key: groupKey, label: MORE_LABEL[record], fields };
+  MORE_FIELD_PROPS[record] = props;
+  for (const info of Object.values(DOCUMENT_TYPE_INFO)) {
+    if (info.groups.includes(record) && !info.groups.includes(groupKey)) info.groups.push(groupKey);
+  }
+}
+
+/** The bank's own customer fields (Custom Fields page), as {{customer.custom.<key>}}. */
+export const CUSTOM_GROUP = 'customerCustom';
+export function customFieldKey(fieldKey: string) {
+  return `customer.custom.${fieldKey}`;
 }

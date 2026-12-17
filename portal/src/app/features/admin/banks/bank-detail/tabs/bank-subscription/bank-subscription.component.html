@@ -124,7 +124,48 @@
         <p *ngIf="d.charge.overage > 0" class="text-[11px] text-amber-500 mt-1">
           {{ 'BANK_DETAIL.SUBSCRIPTION.INCLUDES_OVERAGE' | translate }} ₹{{ d.charge.overage | number }}
         </p>
+        <p *ngIf="(d.charge.messageCharge ?? 0) > 0" class="text-[11px] text-violet-600 dark:text-violet-400 mt-1" data-testid="total-includes-messages">
+          {{ 'BANK_DETAIL.SUBSCRIPTION.INCLUDES_MESSAGES' | translate }} ₹{{ d.charge.messageCharge | number: '1.2-2' }}
+        </p>
         <p *ngIf="d.charge.isEstimate" class="text-[10px] text-slate-400 mt-1 italic">{{ 'BANK_DETAIL.SUBSCRIPTION.ESTIMATE_NOTE' | translate }}</p>
+      </div>
+    </div>
+
+    <!-- Messages this period: free allowance, then the platform's price per message -->
+    <div *ngIf="d.charge.messages?.length" class="card p-5" data-testid="sub-messages">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-2xl flex items-center justify-center bg-violet-50 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400">
+            <i class="pi pi-send"></i>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ 'BANK_DETAIL.SUBSCRIPTION.MESSAGES_TITLE' | translate }}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.MESSAGES_HINT' | translate }}</p>
+          </div>
+        </div>
+        <p class="text-lg font-extrabold text-slate-900 dark:text-white tabular-nums">₹{{ (d.charge.messageCharge ?? 0) | number: '1.2-2' }}</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div *ngFor="let m of d.charge.messages" class="rounded-2xl border border-slate-100 dark:border-slate-800 p-4" [attr.data-testid]="'sub-msg-' + m.channel">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <i class="pi text-[11px]" [ngClass]="m.channel === 'SMS' ? 'pi-mobile text-violet-500' : m.channel === 'WHATSAPP' ? 'pi-whatsapp text-emerald-500' : 'pi-envelope text-sky-500'"></i>
+              {{ ('BANK_DETAIL.SUBSCRIPTION.MSG_' + m.channel) | translate }}
+            </p>
+            <p class="text-sm font-bold tabular-nums" [ngClass]="m.amount > 0 ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500'">₹{{ m.amount | number: '1.2-2' }}</p>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2 tabular-nums">
+            {{ 'BANK_DETAIL.SUBSCRIPTION.MSG_USED' | translate: { used: (m.used | number), free: (m.included | number) } }}
+          </p>
+          <div *ngIf="m.included > 0" class="h-1.5 mt-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700" [ngClass]="m.used > m.included ? 'bg-amber-400' : 'bg-violet-400'"
+                 [style.width]="usagePct(m.used, m.included) + '%'"></div>
+          </div>
+          <p class="text-[11px] mt-2" [ngClass]="m.chargeable > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'">
+            <ng-container *ngIf="m.unitPrice > 0; else freeMsg">{{ 'BANK_DETAIL.SUBSCRIPTION.MSG_CHARGED' | translate: { n: (m.chargeable | number), price: (m.unitPrice | number: '1.2-2') } }}</ng-container>
+            <ng-template #freeMsg>{{ 'BANK_DETAIL.SUBSCRIPTION.MSG_FREE' | translate }}</ng-template>
+          </p>
+        </div>
       </div>
     </div>
 

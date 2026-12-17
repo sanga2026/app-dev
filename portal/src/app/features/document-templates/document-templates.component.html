@@ -84,7 +84,7 @@
             <i class="pi {{ icons[f.documentType]?.icon }}"></i>
           </div>
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug break-words">{{ f.name }}</p>
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug break-words">{{ f | formText }}</p>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ typeLabel(f.documentType) }}</p>
           </div>
         </div>
@@ -103,7 +103,7 @@
           </span>
         </div>
 
-        <p *ngIf="f.description" class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{{ f.description }}</p>
+        <p *ngIf="f.description" class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{{ f | formText: 'description' }}</p>
 
         <div class="flex flex-wrap items-center gap-2 mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
           <app-button [label]="'DOCS.LIST.PREVIEW' | translate" icon="pi-eye" variant="ghost" size="sm" (onClick)="preview(f)"></app-button>
@@ -145,7 +145,7 @@
 
 <!-- Copy -->
 <app-modal-shell [visible]="!!copyTarget" (visibleChange)="!$event && (copyTarget = null)" size="sm" [showFooter]="true"
-                 [headerTitle]="'DOCS.LIST.COPY_TITLE' | translate" [headerSubtitle]="copyTarget?.name" headerIcon="pi-copy">
+                 [headerTitle]="'DOCS.LIST.COPY_TITLE' | translate" [headerSubtitle]="copyTarget | formText" headerIcon="pi-copy">
   <div class="space-y-3" *ngIf="copyTarget">
     <label class="form-label">{{ 'DOCS.LIST.FORM_NAME' | translate }}</label>
     <input type="text" [(ngModel)]="copyName" maxlength="120" class="form-input w-full" data-testid="copy-name" />
@@ -171,5 +171,5 @@
 <app-confirm-modal [visible]="!!deleteTarget" (visibleChange)="!$event && (deleteTarget = null)" [isProcessing]="deleting"
                    [title]="'DOCS.LIST.DELETE_TITLE' | translate" [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
                    [processingText]="'COMMON.MISC.DELETING' | translate" (confirm)="doDelete()">
-  <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'DOCS.LIST.DELETE_BODY' | translate: { name: deleteTarget?.name } }}</p>
+  <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'DOCS.LIST.DELETE_BODY' | translate: { name: (deleteTarget | formText) } }}</p>
 </app-confirm-modal>

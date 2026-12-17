@@ -181,6 +181,15 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Delete a form the bank made (not one that is in use).' },
     ],
   },
+  {
+    key: 'message-templates', label: 'Email, SMS & WhatsApp', group: 'Banking Operations',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the messages sent to customers, staff and banks, their wording and what went out.' },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Write a new message or copy a standard one.' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Change the bank’s own messages, choose which one is sent and switch messages on or off.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Delete a message the bank wrote (not one that is in use).' },
+    ],
+  },
   // ── Loan Operations ──────────────────────────────────────────────────────
   {
     key: 'loans', label: 'Loan Applications', group: 'Loan Operations',
@@ -518,6 +527,7 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'number-ranges',         label: 'Number Ranges',                order: 130 },
   { key: 'geography',             label: 'Geography',                   order: 140 },
   { key: 'document-templates',    label: 'Forms & Reports',             order: 145 },
+  { key: 'message-templates',     label: 'Email, SMS & WhatsApp',       order: 146 },
   { key: 'currencies',            label: 'Currencies',                  order: 150 },
   { key: 'master-data',           label: 'Document Types',              order: 160 },
   { key: 'custom-fields',         label: 'Custom Fields',                order: 170 },

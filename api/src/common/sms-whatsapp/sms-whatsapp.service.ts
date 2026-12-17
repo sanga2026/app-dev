@@ -19,12 +19,15 @@ import { ConfigService } from '@nestjs/config';
  * single-variable template that receives the whole rendered message (works
  * for WhatsApp and for testing; not DLT-safe for production SMS).
  */
-export type MessagePurpose = 'WELCOME_PASSWORD' | 'WELCOME_LINK' | 'BILLING' | 'TEST';
+export type MessagePurpose = 'WELCOME_PASSWORD' | 'WELCOME_LINK' | 'BILLING' | 'GENERAL' | 'TEST';
 
 export interface TemplatedMessage {
   purpose: MessagePurpose;
   /** Values for the template's variables, in order. */
   vars: string[];
+  /** The provider's template to use (a bank's own DLT/Meta template from
+   * the Messages page). When set it wins over the per-purpose setting. */
+  templateId?: string | null;
 }
 
 export interface ChannelStatus {
@@ -35,7 +38,7 @@ export interface ChannelStatus {
   fallback: boolean;
 }
 
-const PURPOSES: MessagePurpose[] = ['WELCOME_PASSWORD', 'WELCOME_LINK', 'BILLING', 'TEST'];
+const PURPOSES: MessagePurpose[] = ['WELCOME_PASSWORD', 'WELCOME_LINK', 'BILLING', 'GENERAL', 'TEST'];
 
 /**
  * MSG91-backed SMS/WhatsApp sender. Same contract as MailService: never
@@ -80,6 +83,24 @@ export class SmsWhatsappService {
     return fallback ? { name: fallback, own: false } : null;
   }
 
+  /** A per-purpose (or catch-all) template is set up in the environment. */
+  hasSmsTemplate(purpose: MessagePurpose): boolean {
+    return this.smsAccountReady() && !!this.smsTemplate(purpose);
+  }
+
+  hasWhatsappTemplate(purpose: MessagePurpose): boolean {
+    return this.whatsappAccountReady() && !!this.whatsappTemplate(purpose);
+  }
+
+  /** Account details are set (a template id may still come per message). */
+  smsAccountReady(): boolean {
+    return !!this.authKey && !!this.senderId;
+  }
+
+  whatsappAccountReady(): boolean {
+    return !!this.authKey && !!this.whatsappNumber && !!this.whatsappNamespace;
+  }
+
   smsStatus(): ChannelStatus {
     const base = !!this.authKey && !!this.senderId;
     return {
@@ -105,7 +126,8 @@ export class SmsWhatsappService {
    */
   async sendSms(to: string, message: string, templated?: TemplatedMessage): Promise<boolean> {
     const purpose = templated?.purpose ?? 'TEST';
-    const template = this.authKey && this.senderId ? this.smsTemplate(purpose) : null;
+    const template = !(this.authKey && this.senderId) ? null
+      : templated?.templateId ? { id: templated.templateId, own: true } : this.smsTemplate(purpose);
     if (!template) {
       this.logger.warn(`SMS not configured for ${purpose} (MSG91_AUTH_KEY, MSG91_SENDER_ID, MSG91_SMS_TEMPLATE_${purpose}) — not sent to ${this.mask(to)}.`);
       return false;
@@ -125,8 +147,8 @@ export class SmsWhatsappService {
 
   async sendWhatsapp(to: string, message: string, templated?: TemplatedMessage): Promise<boolean> {
     const purpose = templated?.purpose ?? 'TEST';
-    const template =
-      this.authKey && this.whatsappNumber && this.whatsappNamespace ? this.whatsappTemplate(purpose) : null;
+    const template = !(this.authKey && this.whatsappNumber && this.whatsappNamespace) ? null
+      : templated?.templateId ? { name: templated.templateId, own: true } : this.whatsappTemplate(purpose);
     if (!template) {
       this.logger.warn(`WhatsApp not configured for ${purpose} — not sent to ${this.mask(to)}.`);
       return false;

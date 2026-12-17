@@ -22,6 +22,9 @@ export interface OutboundNotice {
    * now (payment due today, overdue, suspended): those cost money and
    * people stop reading them if they come for every small thing. */
   sms?: TemplatedMessage;
+  /** Send through the Messages page's templates instead of the text above
+   * (see MessageCenterService): which message, and its values. */
+  message?: { event: string; values: Record<string, unknown>; emailOnly?: boolean };
 }
 
 export interface DeliveryTally {

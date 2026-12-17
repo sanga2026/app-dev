@@ -36,6 +36,7 @@ import {
   assertValidFrequency,
 } from '../../common/utils/cron-frequency.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
+import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
 const bankCronName = (bankId: string) => `interest-crediting-bank-${bankId}`;
 // Bank-level scheduling specifically is gated by this Feature Access key —
@@ -128,6 +129,11 @@ export interface InterestCreditingRunFilters {
  * it is — running daily just means a due date is never missed by more than
  * 24h, without needing a separate schedule per frequency.
  */
+/** "Dec 2026" — the month interest was credited for the member's message. */
+function periodLabel(d: Date): string {
+  return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+}
+
 @Injectable()
 export class InterestCreditingService implements OnModuleInit {
   private readonly logger = new Logger(InterestCreditingService.name);
@@ -146,6 +152,7 @@ export class InterestCreditingService implements OnModuleInit {
     private readonly ledger: LedgerPostingService,
     private readonly featureAccess: FeatureAccessService,
     private readonly systemLogging: SystemLoggingService,
+    private readonly bankingMessages: BankingMessagesService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -678,6 +685,8 @@ export class InterestCreditingService implements OnModuleInit {
               manager,
             );
 
+            // The member is told directly (Messages page: "Interest credited").
+            this.bankingMessages.interestCredited(account.bankId, account.id, credited, periodLabel(new Date()));
             if (params.notifyOnCredit && account.createdBy) {
               await this.notifications.notify(account.createdBy, {
                 type: 'INTEREST_CREDITED',

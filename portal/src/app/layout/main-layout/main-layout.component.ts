@@ -200,6 +200,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.NUMBER_RANGES', route: '/number-ranges', icon: 'pi-sort-numeric-up', group: 'Banking', resource: 'number-ranges', noBranch: true },
     { label: 'NAV.REPORTS', route: '/reports', icon: 'pi-chart-bar', group: 'Banking', resource: 'reports', noBranch: true },
     { label: 'NAV.DOCUMENT_TEMPLATES', route: '/document-templates', icon: 'pi-file-edit', group: 'Banking', resource: 'document-templates', noBranch: true },
+    { label: 'NAV.MESSAGE_TEMPLATES', route: '/message-templates', icon: 'pi-envelope', group: 'Banking', resource: 'message-templates', noBranch: true },
     // Admin
     { label: 'NAV.GEOGRAPHY',   route: '/geography',   icon: 'pi-map',    group: 'Admin', resource: 'geography'   },
     { label: 'NAV.CURRENCIES',  route: '/currencies',  icon: 'pi-dollar', group: 'Admin', resource: 'currencies'  },

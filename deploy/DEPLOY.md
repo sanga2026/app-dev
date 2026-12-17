@@ -91,9 +91,10 @@ Full rules and wording: [docs/offline-mode.md](../docs/offline-mode.md).
 
 Every download in the app is a PDF; there are no CSV files. Passbooks, statements, interest certificates, FD receipts, balance confirmations, account summaries and letters print with the form each bank chooses in **Forms & Reports**. If the bank hasn't chosen one, the platform's standard form is used.
 
-- **Language of the PDF:** text in Kannada or Hindi and the ₹ sign need a Unicode font. The API image includes Debian's Noto fonts and uses **Kannada** by default. For a Hindi-speaking bank, set `DOCUMENT_FONT_FILE` and `DOCUMENT_FONT_BOLD_FILE` to the Devanagari files (see `deploy/.env.example`). One server prints one Indian script; English always works.
-- **Check after installing:** open any account, choose **Download → Passbook**, and look at the PDF. Bank-written Kannada or Hindi text should show as letters, not boxes or `?`.
-- **Not yet tried on Linux:** the Noto fonts have only been chosen, not tested, because the Docker images haven't been built yet. The PDFs were checked on Windows with Nirmala UI.
+- **Language of the PDF:** text in Kannada or Hindi and the ₹ sign need Unicode fonts. The API image includes Debian's Noto Sans Kannada and Noto Sans Devanagari and is set up for both, so one server prints Kannada, Hindi and English, even mixed in one sentence. Any character a font lacks is printed in the built-in font instead of as a box.
+- **Forms in Kannada and Hindi:** every standard form also comes in Kannada and Hindi (27 forms in all). A bank that wants its passbooks or certificates in Kannada chooses the Kannada form for that page under **Forms & Reports → Which form prints**. Nothing needs setting on the server.
+- **Check after installing:** open any account, choose **Download → Passbook**, and look at the PDF. For a Kannada or Hindi form, the text should show as letters, not boxes or `?`.
+- **Tested:** the PDFs were checked on Windows with Nirmala UI, and with Noto Sans Kannada and Devanagari glyph files. The font files from Debian's `fonts-noto-core` package have not been tried yet, because the Docker images haven't been built.
 
 ## 4. Backups
 

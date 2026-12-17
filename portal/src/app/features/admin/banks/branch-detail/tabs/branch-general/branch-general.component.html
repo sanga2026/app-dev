@@ -115,6 +115,17 @@
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('openingDate', 'Opening Date') }}
               </p>
             </div>
+            <!-- IFSC can be filled in once while it is empty; after that it is locked. -->
+            <div class="form-group" *ngIf="!branch?.ifsc">
+              <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+              <input type="text" formControlName="ifsc" data-testid="branch-ifsc"
+                     [placeholder]="'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_PLACEHOLDER' | translate" maxlength="11"
+                     style="text-transform:uppercase"
+                     [class.border-red-400]="isFieldInvalid('ifsc')" />
+              <p *ngIf="isFieldInvalid('ifsc')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_ERROR' | translate }}
+              </p>
+            </div>
             <div class="form-group">
               <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.MICR' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
               <input type="text" formControlName="micrCode"

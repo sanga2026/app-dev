@@ -62,6 +62,7 @@ import { BackdatedPostingService } from '../accounting/backdated-posting.service
 import { loanAsOf } from '../accounting/backdate.util';
 import { RENEWABLE_DEPOSIT_TYPES } from '../accounting/deposit-interest.util';
 import { InterestCalculationMethod } from '../../common/utils/accrual-period.util';
+import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
 @Injectable()
 export class MakerCheckerService {
@@ -70,6 +71,7 @@ export class MakerCheckerService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly nrService: NumberRangeService,
+    private readonly bankingMessages: BankingMessagesService,
     private readonly notificationsService: NotificationsService,
     private readonly ledger: LedgerPostingService,
     private readonly backdated: BackdatedPostingService,
@@ -162,6 +164,13 @@ export class MakerCheckerService {
       where: { branchId: branch.id, isActive: true },
     });
     BankDeployment.assertBranchStaffed(branch, activeStaffCount > 0);
+  }
+
+  /** Who sent a loan for approval, for the approver's message. */
+  private async makerName(makerId?: string | null): Promise<string> {
+    if (!makerId || !/^[0-9a-f-]{36}$/i.test(makerId)) return 'Branch staff';
+    const u = await this.dataSource.getRepository(UserEntity).findOne({ where: { id: makerId } }).catch(() => null);
+    return u ? `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username : 'Branch staff';
   }
 
   /**
@@ -646,6 +655,11 @@ export class MakerCheckerService {
         message: `Loan application ${notifyLoanNumber ?? ''} for ₹${notifyAmount.toLocaleString('en-IN')} is pending your approval.`,
         link: '/my-tasks',
       });
+      this.bankingMessages.approvalRequested(
+        notifyApproverId, `Loan application ${notifyLoanNumber ?? ''}`.trim(),
+        `Loan of ₹${notifyAmount.toLocaleString('en-IN')} is waiting for your approval.`,
+        await this.makerName(dto?.makerId), '/my-tasks',
+      );
     } else if (notifyEscalationBankId) {
       // No branch approver's limit covers this loan — notify every user at
       // this bank who holds the bank-wide escalation point, i.e. whoever

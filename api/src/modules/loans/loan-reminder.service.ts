@@ -29,6 +29,7 @@ import {
 } from '../../common/utils/cron-frequency.util';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
 const SCHEDULE_SETTING_KEY = 'LOAN_REMINDER_SCHEDULE';
 const PLATFORM_CRON_NAME = 'loan-reminder-platform';
@@ -137,6 +138,7 @@ export class LoanReminderService implements OnModuleInit {
     private readonly runRepo: Repository<LoanReminderRunEntity>,
     @InjectRepository(LoanReminderLogEntity)
     private readonly logRepo: Repository<LoanReminderLogEntity>,
+    private readonly bankingMessages: BankingMessagesService,
     private readonly notificationsService: NotificationsService,
     private readonly mailService: MailService,
     private readonly globalSettings: GlobalSettingsService,
@@ -309,13 +311,16 @@ export class LoanReminderService implements OnModuleInit {
     let errorMessage: string | null = null;
     const recipientEmail = loan.customer?.email ?? null;
 
-    if (!recipientEmail) {
-      errorMessage = 'No email on file for this customer.';
+    if (!recipientEmail && !loan.customer?.phoneNumber) {
+      errorMessage = 'No email or mobile number on file for this customer.';
     } else {
       try {
-        const { subject, text } = this.composeEmail(loan, account, bucket, overdueDays);
-        emailSent = await this.mailService.send(recipientEmail, subject, text);
-        if (!emailSent) errorMessage = 'Mail service reported failure (see API logs for detail).';
+        // Wording, language and channels: the Messages page ("Loan overdue reminder").
+        const tally = await this.bankingMessages.loanOverdueNow(loan, account.accountNumber, overdueDays, 'Loan overdue reminder');
+        emailSent = tally.sent + tally.queued > 0;
+        if (!emailSent) {
+          errorMessage = 'No message went out: the reminder is switched off on the Messages page, or email/SMS is not set up.';
+        }
       } catch (e: unknown) {
         errorMessage = getErrorMessage(e);
       }
@@ -327,6 +332,7 @@ export class LoanReminderService implements OnModuleInit {
     // BillingReminderService's managerTier-only recipient set).
     const staff = await this.userRepo
       .createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
       .where('user.isActive = true')
       .andWhere('((user.branchId = :branchId) OR (user.bankId = :bankId AND user.branchId IS NULL))', {
         branchId: loan.branchId,
@@ -346,6 +352,10 @@ export class LoanReminderService implements OnModuleInit {
         link: `/banks/${loan.bankId}/branches/${loan.branchId}/accounts/${account.id}`,
       });
     }
+    // Email/SMS "please follow up" only to whoever made the loan and the
+    // branch's managers — not every teller (in-app covers everyone).
+    const followUp = staff.filter((u: any) => u.id === loan.makerId || (u.branchId === loan.branchId && u.role?.permissions?.hierarchy?.managerTier === true));
+    this.bankingMessages.loanOverdueStaff(loan, account.accountNumber, overdueDays, followUp, `/banks/${loan.bankId}/branches/${loan.branchId}/accounts/${account.id}`);
 
     await this.logRepo.save(
       this.logRepo.create({

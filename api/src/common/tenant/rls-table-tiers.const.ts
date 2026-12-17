@@ -42,6 +42,9 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   offline_entries: 'A',
   // Which form each bank prints per document type.
   document_template_defaults: 'A',
+  // Which message template each bank sends, and how its messages look.
+  message_template_defaults: 'A',
+  message_preferences: 'A',
   loan_products: 'A',
   // Denormalized bankId added by AddBankIdToDerivedTables — see that
   // migration's own doc comment.
@@ -113,6 +116,9 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   taluks: 'D',
   // Bank forms: bankId NULL = standard platform form every bank can read and print.
   document_templates: 'C',
+  // Message wording and on/off switches: bankId NULL = from the platform.
+  message_templates: 'C',
+  message_settings: 'C',
   currencies: 'D',
   document_types: 'D',
   global_settings: 'D',
@@ -149,6 +155,8 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   system_logs: 'F',
   // Email/SMS waiting to be sent again (no internet) — written by background jobs.
   outbound_messages: 'F',
+  // What each message did (sent / waiting / not sent) — also billed.
+  message_log: 'F',
   data_audit_logs: 'F',
   access_logs: 'F',
   notifications: 'F',

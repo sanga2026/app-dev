@@ -7,6 +7,8 @@ import {
   MinLength,
   MaxLength,
   Matches,
+  IsInt,
+  Max,
 } from 'class-validator';
 import { BillingModel } from '../entities/subscription-plan.entity';
 
@@ -98,4 +100,23 @@ export class CreateSubscriptionPlanDto {
   @IsNumber({}, { message: 'overagePricePerWorkflowAction must be a number.' })
   @Min(0)
   overagePricePerWorkflowAction: number;
+
+  // Messages (optional — older clients leave them out; zero = free).
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000)
+  includedSmsPerMonth?: number;
+
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000)
+  includedWhatsappPerMonth?: number;
+
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000)
+  includedEmailsPerMonth?: number;
+
+  @IsOptional() @IsNumber() @Min(0) @Max(1000)
+  pricePerSms?: number;
+
+  @IsOptional() @IsNumber() @Min(0) @Max(1000)
+  pricePerWhatsapp?: number;
+
+  @IsOptional() @IsNumber() @Min(0) @Max(1000)
+  pricePerEmail?: number;
 }

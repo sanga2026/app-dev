@@ -128,6 +128,13 @@ export interface SubscriptionPlan {
   overagePricePerRead: number;
   overagePricePerWrite: number;
   overagePricePerWorkflowAction: number;
+  /** Messages: free each month, then a price per SMS part / WhatsApp / email. */
+  includedSmsPerMonth?: number;
+  includedWhatsappPerMonth?: number;
+  includedEmailsPerMonth?: number;
+  pricePerSms?: number;
+  pricePerWhatsapp?: number;
+  pricePerEmail?: number;
   isActive: boolean;
 }
 
@@ -153,6 +160,13 @@ export interface BankSubscription {
   overagePricePerRead: number;
   overagePricePerWrite: number;
   overagePricePerWorkflowAction: number;
+  /** Messages: free each month, then a price per SMS part / WhatsApp / email. */
+  includedSmsPerMonth?: number;
+  includedWhatsappPerMonth?: number;
+  includedEmailsPerMonth?: number;
+  pricePerSms?: number;
+  pricePerWhatsapp?: number;
+  pricePerEmail?: number;
   // Promotion snapshot, resolved + frozen at subscribe/change-plan time —
   // see PromotionsService.resolveForSubscribe() on the backend. Null when
   // no promotion applied.
@@ -327,10 +341,23 @@ export interface BillingProgress {
   percentElapsed: number;
 }
 
+/** One message channel on the bill estimate: used vs free, then the plan's price. */
+export interface MessageChargeLine {
+  channel: 'SMS' | 'WHATSAPP' | 'EMAIL';
+  used: number;
+  included: number;
+  unitPrice: number;
+  chargeable: number;
+  amount: number;
+}
+
 export interface BankSubscriptionCharge {
   base: number;
   overage: number;
   total: number;
+  /** Messages beyond the free allowance, at the platform's prices. */
+  messageCharge?: number;
+  messages?: MessageChargeLine[];
   cycleMonths: number;
   // Rupee amount off this cycle's base fee from the applied promotion (0 if
   // none applied) — replaces what used to be a flat cycle-discount fraction.

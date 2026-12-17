@@ -17,8 +17,10 @@ RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
     PORT=3000 \
-    DOCUMENT_FONT_FILE=/usr/share/fonts/truetype/noto/NotoSansKannada-Regular.ttf \
-    DOCUMENT_FONT_BOLD_FILE=/usr/share/fonts/truetype/noto/NotoSansKannada-Bold.ttf
+    DOCUMENT_FONT_KANNADA_FILE=/usr/share/fonts/truetype/noto/NotoSansKannada-Regular.ttf \
+    DOCUMENT_FONT_KANNADA_BOLD_FILE=/usr/share/fonts/truetype/noto/NotoSansKannada-Bold.ttf \
+    DOCUMENT_FONT_DEVANAGARI_FILE=/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf \
+    DOCUMENT_FONT_DEVANAGARI_BOLD_FILE=/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf
 WORKDIR /app
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini fonts-noto-core \

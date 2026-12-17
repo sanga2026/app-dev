@@ -11,7 +11,10 @@ import { AccountProductEntity } from '../account-products/entities/account-produ
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { CodedBadRequestException, CodedNotFoundException } from '../../common/utils/coded-exception.util';
-import { DOCUMENT_TYPE_INFO, DocumentContext, DocumentType } from './document-catalog';
+import { CustomFieldDefinitionEntity } from '../custom-fields/entities/custom-field-definition.entity';
+import {
+  DOCUMENT_TYPE_INFO, DocumentContext, DocumentType, MORE_FIELD_PROPS, MoreFieldColumn, customFieldKey, fieldKind, registerMoreFields,
+} from './document-catalog';
 
 export interface PrintRequest {
   accountId?: string;
@@ -46,7 +49,51 @@ export class DocumentContextService {
     @InjectRepository(BankEntity) private readonly banks: Repository<BankEntity>,
     @InjectRepository(BranchEntity) private readonly branches: Repository<BranchEntity>,
     @InjectRepository(AccountProductEntity) private readonly products: Repository<AccountProductEntity>,
-  ) {}
+    @InjectRepository(CustomFieldDefinitionEntity) private readonly customFields: Repository<CustomFieldDefinitionEntity>,
+  ) {
+    const cols = (r: Repository<any>): MoreFieldColumn[] =>
+      r.metadata.columns
+        .filter((c) => !c.isPrimary && !c.relationMetadata && !c.isVirtual)
+        .map((c) => ({ prop: c.propertyName, type: typeof c.type === 'function' ? (c.type as any).name ?? 'text' : String(c.type), enumValues: c.enum }));
+    registerMoreFields('bank', cols(banks));
+    registerMoreFields('branch', cols(branches));
+    registerMoreFields('customer', cols(customers));
+    registerMoreFields('account', cols(accounts));
+    registerMoreFields('loan', cols(loans));
+  }
+
+  /** The bank's own customer fields, for the designer and the preview. */
+  async customFieldsFor(bankId: string | null | undefined): Promise<CustomFieldDefinitionEntity[]> {
+    if (!bankId) return [];
+    return this.customFields.find({ where: { bankId, isActive: true }, order: { displayOrder: 'ASC', label: 'ASC' } });
+  }
+
+  /** Copies a record's remaining columns into "<record>.<column>" values. */
+  private putMore(ctx: DocumentContext, record: string, entity: any) {
+    for (const [key, prop] of Object.entries(MORE_FIELD_PROPS[record] ?? {})) {
+      if (key in ctx.values) continue;
+      const v = entity?.[prop];
+      if (v === null || v === undefined) { ctx.values[key] = ''; continue; }
+      const kind = fieldKind(key);
+      if (v instanceof Date || kind === 'date') ctx.values[key] = ymd(v);
+      else if (typeof v === 'boolean') ctx.values[key] = v ? 'Yes' : 'No';
+      else if (kind === 'amount' || kind === 'number' || kind === 'percent') ctx.values[key] = Number(v);
+      else ctx.values[key] = typeof v === 'object' ? '' : String(v);
+    }
+  }
+
+  private async putCustomFields(ctx: DocumentContext, c: CustomerEntity) {
+    const defs = await this.customFieldsFor(c.bankId);
+    const meta = (c.metadata ?? {}) as Record<string, unknown>;
+    for (const d of defs) {
+      const raw = meta[d.fieldKey];
+      let v: unknown = raw ?? '';
+      if (d.dataType === 'SELECT' && raw != null) v = d.options?.find((o) => o.value === raw)?.label ?? raw;
+      else if (d.dataType === 'BOOLEAN' && raw != null && raw !== '') v = raw === true || raw === 'true' ? 'Yes' : 'No';
+      else if (d.dataType === 'DATE' && raw) v = ymd(raw as string);
+      ctx.values[customFieldKey(d.fieldKey)] = typeof v === 'object' ? '' : (v as string | number);
+    }
+  }
 
   /** Throws unless the caller may print for this record; returns its bank. */
   async build(
@@ -86,7 +133,7 @@ export class DocumentContextService {
       branchId = account.branchId;
       fileKey += `-${account.accountNumber}`;
       await this.putAccount(ctx, account);
-      if (account.customer) this.putCustomer(ctx, account.customer);
+      if (account.customer) { this.putCustomer(ctx, account.customer); await this.putCustomFields(ctx, account.customer); }
       if (isLoanAccountType(account.accountType)) await this.putLoan(ctx, account);
       if (info.tables.includes('transactions')) await this.putTransactions(ctx, account, period);
     } else {
@@ -97,6 +144,7 @@ export class DocumentContextService {
       branchId = customer.branchId;
       fileKey += `-${customer.customerNumber ?? customer.id.slice(0, 8)}`;
       this.putCustomer(ctx, customer);
+      await this.putCustomFields(ctx, customer);
       await this.putCustomerAccounts(ctx, customer);
     }
 
@@ -152,6 +200,7 @@ export class DocumentContextService {
       'bank.gstin': b.taxIdentifier,
       'bank.currency': b.baseCurrency || 'INR',
     });
+    this.putMore(ctx, 'bank', b);
   }
 
   private putBranch(ctx: DocumentContext, b: BranchEntity) {
@@ -165,6 +214,7 @@ export class DocumentContextService {
       'branch.email': b.email,
       'branch.managerName': b.managerName,
     });
+    this.putMore(ctx, 'branch', b);
   }
 
   private putCustomer(ctx: DocumentContext, c: CustomerEntity) {
@@ -186,6 +236,7 @@ export class DocumentContextService {
       'customer.pan': c.panNumber,
       'customer.kycStatus': c.kycStatus,
     });
+    this.putMore(ctx, 'customer', c);
   }
 
   private async putAccount(ctx: DocumentContext, a: AccountEntity) {
@@ -212,6 +263,7 @@ export class DocumentContextService {
       'account.maturityAmount': maturity != null ? Number(Number(maturity).toFixed(2)) : '',
       'account.tenureMonths': a.tenureMonths,
     });
+    this.putMore(ctx, 'account', a);
   }
 
   private async putLoan(ctx: DocumentContext, a: AccountEntity) {
@@ -235,6 +287,7 @@ export class DocumentContextService {
       'loan.totalOutstanding': Number((principal + interest).toFixed(2)),
       'loan.status': loan.status,
     });
+    this.putMore(ctx, 'loan', loan);
   }
 
   private async putTransactions(

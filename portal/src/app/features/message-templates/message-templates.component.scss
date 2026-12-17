@@ -1,0 +1,68 @@
+/* On/off switch used on the Messages pages. */
+.mt-switch {
+  position: relative;
+  width: 2.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: #cbd5e1;
+  transition: background-color 0.2s ease;
+  flex-shrink: 0;
+
+  span {
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.25);
+    transition: transform 0.2s ease;
+  }
+
+  &.on {
+    background: #0d9488;
+    span { transform: translateX(1rem); }
+  }
+
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid #14b8a6; outline-offset: 2px; }
+}
+
+:host-context(.dark) .mt-switch:not(.on) { background: #475569; }
+
+.mt-mini {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  transition: all 0.15s ease;
+
+  &:hover { background: #e2e8f0; color: #0f766e; }
+}
+
+:host-context(.dark) .mt-mini:hover { background: #334155; color: #5eead4; }
+
+.mt-chip {
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #64748b;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+
+  &:hover { color: #334155; }
+  &.active { background: #fff; color: #0f766e; box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); }
+}
+
+:host-context(.dark) .mt-chip {
+  color: #94a3b8;
+  &.active { background: #0f172a; color: #2dd4bf; }
+}

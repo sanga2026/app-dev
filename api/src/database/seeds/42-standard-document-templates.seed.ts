@@ -1,5 +1,6 @@
 import { AppDataSource } from '../../config/data-source';
 import { Block, DocumentLayout, PageSetup, DEFAULT_PAGE } from '../../modules/document-templates/document-layout';
+import { FORM_LANGUAGES, STD_NAMES, translateLayout } from './42-standard-document-templates-languages';
 
 /**
  * Standard forms delivered with the platform (bankId NULL). Banks print them
@@ -309,10 +310,27 @@ export const STANDARD_TEMPLATES: { code: string; name: string; description: stri
   },
 ];
 
+/** Kannada and Hindi versions of every standard form (same layout, translated wording). */
+export const LANGUAGE_TEMPLATES = STANDARD_TEMPLATES.flatMap((t) =>
+  FORM_LANGUAGES.map((l) => {
+    const names = STD_NAMES[t.code][l.suffix === '_KN' ? 'kn' : 'hi'];
+    return {
+      code: t.code + l.suffix,
+      name: `${names[0]} (${l.label})`,
+      description: names[1],
+      documentType: t.documentType,
+      layout: (() => {
+        const layout = translateLayout(t.layout, l.phrases, t.code + l.suffix);
+        return { ...layout, page: { ...layout.page, pageNumberText: l.pageNumberText } };
+      })(),
+    };
+  }),
+);
+
 export async function seedStandardDocumentTemplates() {
   await AppDataSource.query(`SELECT set_config('app.platform_scope', 'on', false)`);
   let added = 0;
-  for (const t of STANDARD_TEMPLATES) {
+  for (const t of [...STANDARD_TEMPLATES, ...LANGUAGE_TEMPLATES]) {
     const [found] = await AppDataSource.query(`SELECT id FROM document_templates WHERE code = $1 AND "bankId" IS NULL`, [t.code]);
     if (found) continue;
     const [hasDefault] = await AppDataSource.query(
@@ -326,5 +344,5 @@ export async function seedStandardDocumentTemplates() {
     );
     added++;
   }
-  console.log(`✅ Standard forms: ${added} added, ${STANDARD_TEMPLATES.length - added} already there`);
+  console.log(`✅ Standard forms: ${added} added, ${STANDARD_TEMPLATES.length + LANGUAGE_TEMPLATES.length - added} already there`);
 }

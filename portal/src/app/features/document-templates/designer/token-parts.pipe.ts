@@ -8,7 +8,7 @@ export interface TokenPart {
   format?: string;
 }
 
-const TOKEN = /\{\{\s*([\w.]+)\s*(?:\|\s*(\w+))?\s*\}\}/g;
+const TOKEN = /\{\{\s*(=[^}|]*|[\w.]+)\s*(?:\|\s*(\w+))?\s*\}\}/g;
 
 /**
  * Splits "Dear {{customer.fullName}}," into text and value parts, so the
@@ -22,7 +22,10 @@ export class TokenPartsPipe implements PipeTransform {
     let last = 0;
     for (const m of s.matchAll(TOKEN)) {
       if (m.index! > last) out.push({ kind: 'text', text: s.slice(last, m.index) });
-      out.push({ kind: 'token', text: m[0], label: labels[m[1]] ?? m[1], format: m[2] });
+      const key = m[1].trim();
+      // {{= a + b}} is a formula typed straight into the text.
+      const label = key.startsWith('=') ? '= ' + key.slice(1).trim() : labels[key] ?? key;
+      out.push({ kind: 'token', text: m[0], label, format: m[2] });
       last = m.index! + m[0].length;
     }
     if (last < s.length) out.push({ kind: 'text', text: s.slice(last) });

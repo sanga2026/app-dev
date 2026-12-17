@@ -35,8 +35,8 @@ export class DocumentTemplatesController {
   @Get('catalog')
   @RequirePermissions('document-templates', 'read')
   @ApiOperation({ summary: 'Document types and the values each form can use' })
-  catalog() {
-    return this.svc.catalog();
+  catalog(@CurrentUser() user: UserEntity) {
+    return this.svc.catalog(user);
   }
 
   @Get('defaults')
@@ -57,8 +57,8 @@ export class DocumentTemplatesController {
   @RequirePermissions('document-templates', 'read')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'PDF of an unsaved design, filled with sample values' })
-  async preview(@Body() dto: PreviewDocumentTemplateDto, @Res() res: Response) {
-    const pdf = await this.svc.previewLayout(dto.documentType as DocumentType, dto.layout);
+  async preview(@Body() dto: PreviewDocumentTemplateDto, @CurrentUser() user: UserEntity, @Res() res: Response) {
+    const pdf = await this.svc.previewLayout(dto.documentType as DocumentType, dto.layout, user);
     sendPdf(res, pdf, 'preview.pdf', true);
   }
 

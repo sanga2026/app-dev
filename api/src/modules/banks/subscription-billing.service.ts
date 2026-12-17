@@ -43,6 +43,10 @@ export interface PeriodUsage {
   reads: number;
   writes: number;
   workflowActions: number;
+  /** Messages sent (SMS counted in parts — each part is charged). */
+  sms: number;
+  whatsapp: number;
+  emails: number;
 }
 
 export interface SettleResult {
@@ -104,7 +108,14 @@ export class SubscriptionBillingService {
     ]);
     const t = { READ: 0, WRITE: 0, WORKFLOW: 0 } as Record<string, number>;
     for (const r of rows) t[classifyAction(r.action)] += Number(r.count);
-    return { branches, users, reads: t.READ, writes: t.WRITE, workflowActions: t.WORKFLOW };
+    const msgs: { channel: string; n: string }[] = await this.dataSource.query(
+      `SELECT channel, COALESCE(SUM(CASE WHEN channel = 'SMS' THEN parts ELSE 1 END), 0) AS n
+         FROM message_log WHERE "bankId" = $1 AND status = 'SENT' AND created_at >= $2 AND created_at < $3
+        GROUP BY channel`,
+      [bankId, from, to],
+    ).catch(() => []);
+    const m = (ch: string) => Number(msgs.find((x) => x.channel === ch)?.n ?? 0);
+    return { branches, users, reads: t.READ, writes: t.WRITE, workflowActions: t.WORKFLOW, sms: m('SMS'), whatsapp: m('WHATSAPP'), emails: m('EMAIL') };
   }
 
   /**
@@ -130,7 +141,11 @@ export class SubscriptionBillingService {
       meter('USERS', usage.users, Number(sub.includedUsers), Number(sub.overagePricePerUser)) +
       meter('READS', usage.reads, Number(sub.includedReadsPerMonth) * months, Number(sub.overagePricePerRead)) +
       meter('WRITES', usage.writes, Number(sub.includedWritesPerMonth) * months, Number(sub.overagePricePerWrite)) +
-      meter('WORKFLOW', usage.workflowActions, Number(sub.includedWorkflowActionsPerMonth) * months, Number(sub.overagePricePerWorkflowAction));
+      meter('WORKFLOW', usage.workflowActions, Number(sub.includedWorkflowActionsPerMonth) * months, Number(sub.overagePricePerWorkflowAction)) +
+      // Messages: a line only when the plan prices them (most plans include email free).
+      (Number(sub.pricePerSms) > 0 || usage.sms ? meter('SMS', usage.sms ?? 0, Number(sub.includedSmsPerMonth ?? 0) * months, Number(sub.pricePerSms ?? 0)) : 0) +
+      (Number(sub.pricePerWhatsapp) > 0 || usage.whatsapp ? meter('WHATSAPP', usage.whatsapp ?? 0, Number(sub.includedWhatsappPerMonth ?? 0) * months, Number(sub.pricePerWhatsapp ?? 0)) : 0) +
+      (Number(sub.pricePerEmail) > 0 ? meter('EMAILS', usage.emails ?? 0, Number(sub.includedEmailsPerMonth ?? 0) * months, Number(sub.pricePerEmail ?? 0)) : 0);
     return { lines, base, discount, overage: r2(overage), total: r2(base - discount + overage) };
   }
 

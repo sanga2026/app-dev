@@ -28,7 +28,18 @@ export interface PageSetup {
   /** Printed at the bottom of every page (tokens allowed). */
   footer?: string | null;
   showPageNumbers: boolean;
+  /** Page number wording; {page} and {pages} are filled in. Default "Page {page} of {pages}". */
+  pageNumberText?: string | null;
+  /** End the page right after the last block (slips, receipts): one page, no empty space below. */
+  fitToContent?: boolean;
+  /** Top margin for pages after the first (mm), e.g. to leave room for a pinned header there. */
+  restTopMargin?: number | null;
+  /** Which pages carry the footer and page number. */
+  footerPages?: PinPages;
 }
+
+export type PinPages = 'all' | 'first' | 'rest' | 'last';
+export const PIN_PAGES: PinPages[] = ['all', 'first', 'rest', 'last'];
 
 export interface BlockStyle {
   fontSize?: number;
@@ -40,6 +51,30 @@ export interface BlockStyle {
   borderColor?: string | null;
   marginTop?: number; // mm
   marginBottom?: number; // mm
+  /** Width as a share of the page (10–100 %). */
+  width?: number;
+  /** Sit beside the block before (when both fit on the line). */
+  inline?: boolean;
+  /** Where a narrower block sits on its line. */
+  place?: 'left' | 'center' | 'right';
+  borderWidth?: number; // pt
+  radius?: number; // pt
+  padding?: number; // mm
+  /** Print the block only when this value is not empty (and not zero). */
+  showIf?: string | null;
+  /**
+   * Pinned at an exact spot (mm from the page's top-left corner) instead of
+   * flowing with the other blocks; printed on the chosen pages.
+   */
+  pin?: { x: number; y: number; pages: PinPages } | null;
+}
+
+/** A named calculation, used in text as {{calc.<key>}}. */
+export interface Calculation {
+  key: string;
+  label: string;
+  formula: string;
+  format?: string | null;
 }
 
 export interface TableColumn {
@@ -71,7 +106,17 @@ export interface TableBlock extends BlockBase {
   /** Optional last row, same column count; tokens allowed. */
   totals?: string[] | null;
   emptyText?: string;
+  /** source 'custom': the rows typed in the designer, one text per column. */
+  rows?: string[][];
+  showHeader?: boolean;
+  /** Lines between every cell. */
+  grid?: boolean;
+  headerBackground?: string | null;
+  headerColor?: string | null;
 }
+
+/** Table rows the bank types itself. */
+export const CUSTOM_ROWS = 'custom';
 export interface ColumnsBlock extends BlockBase { type: 'columns'; left: string; right: string }
 export interface DividerBlock extends BlockBase { type: 'divider'; thickness?: number }
 export interface SpacerBlock extends BlockBase { type: 'spacer'; height: number }
@@ -95,6 +140,7 @@ export const BLOCK_TYPES = ['heading', 'text', 'box', 'fields', 'table', 'column
 export interface DocumentLayout {
   page: PageSetup;
   blocks: Block[];
+  calcs?: Calculation[];
 }
 
 export const DEFAULT_PAGE: PageSetup = {
@@ -147,6 +193,10 @@ export function sanitizeLayout(input: any): DocumentLayout {
     repeatHeader: str(p.repeatHeader, 300) || null,
     footer: str(p.footer, 500) || null,
     showPageNumbers: p.showPageNumbers !== false,
+    pageNumberText: str(p.pageNumberText, 40) || null,
+    fitToContent: p.fitToContent === true || undefined,
+    restTopMargin: p.restTopMargin != null && p.restTopMargin !== '' ? clamp(p.restTopMargin, 0, 150, 15) : null,
+    footerPages: PIN_PAGES.includes(p.footerPages) && p.footerPages !== 'all' ? p.footerPages : undefined,
   };
   const blocks: Block[] = [];
   for (const b of Array.isArray(input?.blocks) ? input.blocks.slice(0, 200) : []) {
@@ -180,6 +230,13 @@ export function sanitizeLayout(input: any): DocumentLayout {
           zebra: b.zebra !== false,
           totals: Array.isArray(b.totals) ? b.totals.slice(0, 12).map((t: any) => str(t, 200)) : null,
           emptyText: str(b.emptyText, 200) || undefined,
+          rows: Array.isArray(b.rows)
+            ? b.rows.slice(0, 100).map((r: any) => (Array.isArray(r) ? r.slice(0, 12).map((c: any) => str(c, 500)) : []))
+            : undefined,
+          showHeader: b.showHeader === false ? false : undefined,
+          grid: b.grid === true || undefined,
+          headerBackground: colour(b.headerBackground, null),
+          headerColor: colour(b.headerColor, null),
         });
         break;
       case 'columns':
@@ -199,8 +256,18 @@ export function sanitizeLayout(input: any): DocumentLayout {
         break;
     }
   }
-  return { page, blocks };
+  const calcs: Calculation[] = [];
+  const seen = new Set<string>();
+  for (const c of Array.isArray(input?.calcs) ? input.calcs.slice(0, 50) : []) {
+    const key = str(c?.key, 40).replace(/[^A-Za-z0-9_]/g, '');
+    if (!key || !/^[A-Za-z]/.test(key) || seen.has(key)) continue;
+    seen.add(key);
+    calcs.push({ key, label: str(c?.label, 80) || key, formula: str(c?.formula, 500), format: FORMATS.includes(c?.format) ? c.format : null });
+  }
+  return { page, blocks, calcs };
 }
+
+export const FORMATS = ['amount', 'money', 'words', 'date', 'number', 'percent', 'upper', 'lower'];
 
 function sanitizeStyle(s: any): BlockStyle | undefined {
   if (!s || typeof s !== 'object') return undefined;
@@ -214,5 +281,15 @@ function sanitizeStyle(s: any): BlockStyle | undefined {
     borderColor: colour(s.borderColor, null),
     marginTop: s.marginTop != null ? clamp(s.marginTop, 0, 50, 0) : undefined,
     marginBottom: s.marginBottom != null ? clamp(s.marginBottom, 0, 50, 0) : undefined,
+    width: s.width != null && Number(s.width) < 100 ? clamp(s.width, 10, 100, 100) : undefined,
+    inline: s.inline === true || undefined,
+    place: ['center', 'right'].includes(s.place) ? s.place : undefined,
+    borderWidth: s.borderWidth != null ? clamp(s.borderWidth, 0, 6, 0.75) : undefined,
+    radius: s.radius != null ? clamp(s.radius, 0, 30, 0) : undefined,
+    padding: s.padding != null ? clamp(s.padding, 0, 30, 0) : undefined,
+    showIf: str(s.showIf, 80).replace(/[^\w.]/g, '') || undefined,
+    pin: s.pin && typeof s.pin === 'object'
+      ? { x: clamp(s.pin.x, 0, 900, 0), y: clamp(s.pin.y, 0, 900, 0), pages: PIN_PAGES.includes(s.pin.pages) ? s.pin.pages : 'first' }
+      : undefined,
   };
 }

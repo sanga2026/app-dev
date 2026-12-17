@@ -20,7 +20,11 @@ import {
   FIELD_GROUPS,
   TABLES,
   sampleContext,
+  CUSTOM_GROUP,
+  customFieldKey,
 } from './document-catalog';
+import { FORMATS } from './document-layout';
+import { FORMULA_FUNCTIONS } from './document-formula';
 import { DocumentContextService, PrintRequest } from './document-context.service';
 
 /**
@@ -40,13 +44,44 @@ export class DocumentTemplatesService {
     private readonly context: DocumentContextService,
   ) {}
 
-  catalog() {
+  async catalog(user?: UserEntity) {
+    const custom = await this.customGroup(user);
+    const groups = Object.values(FIELD_GROUPS).map((g) => ({ key: g.key, label: g.label, fields: g.fields.map(({ key, label, kind, sample }) => ({ key, label, kind, sample })) }));
+    if (custom.fields.length) groups.push({ key: custom.key, label: custom.label, fields: custom.fields.map(({ key, label, kind, sample }) => ({ key, label, kind, sample })) });
     return {
-      types: DOCUMENT_TYPES.map((t) => DOCUMENT_TYPE_INFO[t]),
-      groups: Object.values(FIELD_GROUPS).map((g) => ({ key: g.key, label: g.label, fields: g.fields.map(({ key, label, kind }) => ({ key, label, kind })) })),
-      tables: Object.values(TABLES).map((t) => ({ key: t.key, label: t.label, fields: t.fields.map(({ key, label, kind }) => ({ key, label, kind })) })),
-      formats: ['amount', 'money', 'words', 'date', 'number', 'percent', 'upper', 'lower'],
+      types: DOCUMENT_TYPES.map((t) => {
+        const info = DOCUMENT_TYPE_INFO[t];
+        return custom.fields.length && info.groups.includes('customer') ? { ...info, groups: [...info.groups, CUSTOM_GROUP] } : info;
+      }),
+      groups,
+      tables: Object.values(TABLES).map((t) => ({ key: t.key, label: t.label, fields: t.fields.map(({ key, label, kind }) => ({ key, label, kind })), sampleRows: t.sampleRows })),
+      formats: FORMATS,
+      functions: FORMULA_FUNCTIONS,
     };
+  }
+
+  /** The bank's own customer fields as a value group (empty for the platform). */
+  private async customGroup(user?: UserEntity) {
+    const bankId = user && !TenantScope.isPlatformUser(user) ? user.bankId : null;
+    const defs = await this.context.customFieldsFor(bankId);
+    const kind = (t: string) => (t === 'NUMBER' ? 'number' : t === 'DATE' ? 'date' : 'text') as 'number' | 'date' | 'text';
+    return {
+      key: CUSTOM_GROUP,
+      label: 'Your customer fields',
+      fields: defs.map((d) => ({
+        key: customFieldKey(d.fieldKey),
+        label: d.label,
+        kind: kind(d.dataType),
+        sample: d.dataType === 'NUMBER' ? 10 : d.dataType === 'DATE' ? '2026-04-01' : d.options?.[0]?.label ?? `(${d.label})`,
+      })),
+    };
+  }
+
+  /** Sample values for the preview, with the bank's own customer fields. */
+  private async sample(documentType: DocumentType, user?: UserEntity) {
+    const ctx = sampleContext(documentType);
+    for (const fld of (await this.customGroup(user)).fields) ctx.values[fld.key] = fld.sample;
+    return ctx;
   }
 
   /** Standard forms + (for bank staff) their own bank's forms. */
@@ -169,6 +204,12 @@ export class DocumentTemplatesService {
     const t = await this.findVisible(templateId, user);
     if (t.documentType !== documentType) throw new CodedBadRequestException('DOCUMENTS.TYPE_MISMATCH', 'That form is for a different kind of document.');
     if (!t.isActive) throw new CodedBadRequestException('DOCUMENTS.INACTIVE', 'Switch this form on before choosing it.');
+    // The platform's own default needs no choice saved: the bank then follows
+    // whatever the platform makes the default later.
+    if (t.bankId === null && t.isDefault) {
+      await this.defaults.delete({ bankId, documentType });
+      return this.getDefaults(user);
+    }
     const existing = await this.defaults.findOne({ where: { bankId, documentType } });
     if (existing) {
       existing.templateId = t.id;
@@ -181,14 +222,14 @@ export class DocumentTemplatesService {
   }
 
   /** PDF of any layout with sample values — the designer's preview. */
-  previewLayout(documentType: DocumentType, layout: unknown) {
+  async previewLayout(documentType: DocumentType, layout: unknown, user?: UserEntity) {
     const clean = sanitizeLayout(layout);
-    return renderDocument(clean, sampleContext(documentType), { title: `${DOCUMENT_TYPE_INFO[documentType].label} (preview)` });
+    return renderDocument(clean, await this.sample(documentType, user), { title: `${DOCUMENT_TYPE_INFO[documentType].label} (preview)` });
   }
 
   async previewTemplate(id: string, user: UserEntity) {
     const t = await this.findVisible(id, user);
-    return renderDocument(sanitizeLayout(t.layout), sampleContext(t.documentType as DocumentType), { title: `${t.name} (preview)` });
+    return renderDocument(sanitizeLayout(t.layout), await this.sample(t.documentType as DocumentType, user), { title: `${t.name} (preview)` });
   }
 
   /**

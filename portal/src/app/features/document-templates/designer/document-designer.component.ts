@@ -20,6 +20,8 @@ import {
 import { DOC_TYPE_ICONS } from '../document-type-icons';
 import { blobError } from '../document-templates.component';
 import { TokenPartsPipe } from './token-parts.pipe';
+import { FormulaError, FormulaScope, evaluateFormula, parseFormula } from '../formula';
+import { Calculation } from '../../../shared/services/document-templates.service';
 
 interface PaletteItem { type: BlockType; icon: string }
 interface FieldGroupView { key: string; label: string; fields: (CatalogField & { name: string })[] }
@@ -51,6 +53,23 @@ const MIME_MOVE = 'application/x-doc-move';
 const MIME_FIELD = 'application/x-doc-field';
 
 const newId = () => Math.random().toString(36).slice(2, 10);
+const ROW_KEY = /\{\{\s*row\.(\w+)/;
+
+/** Buttons under the formula box: what they type, and their tooltip. */
+const CALC_OPS = [
+  { label: '+', insert: ' + ', hint: 'DOCS.CALC.OP_ADD' },
+  { label: '−', insert: ' - ', hint: 'DOCS.CALC.OP_SUB' },
+  { label: '×', insert: ' * ', hint: 'DOCS.CALC.OP_MUL' },
+  { label: '÷', insert: ' / ', hint: 'DOCS.CALC.OP_DIV' },
+  { label: '( )', insert: '()', hint: 'DOCS.CALC.OP_BRACKETS' },
+  { label: 'sum', insert: 'sum()', hint: 'DOCS.CALC.OP_SUM' },
+  { label: 'min', insert: 'min()', hint: 'DOCS.CALC.OP_MIN' },
+  { label: 'max', insert: 'max()', hint: 'DOCS.CALC.OP_MAX' },
+  { label: 'avg', insert: 'avg()', hint: 'DOCS.CALC.OP_AVG' },
+  { label: 'count', insert: 'count()', hint: 'DOCS.CALC.OP_COUNT' },
+  { label: 'round', insert: 'round(, 2)', hint: 'DOCS.CALC.OP_ROUND' },
+  { label: 'if', insert: 'if(, , )', hint: 'DOCS.CALC.OP_IF' },
+];
 
 /**
  * The form designer. A form is a page setup plus blocks that flow top to
@@ -84,6 +103,15 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   readonly sizes = ['A4', 'A5', 'LETTER', 'LEGAL', 'PASSBOOK', 'CUSTOM'];
   readonly fonts = ['SANS', 'SERIF', 'MONO'];
   readonly aligns: ('left' | 'center' | 'right' | 'justify')[] = ['left', 'center', 'right', 'justify'];
+  readonly places: ('left' | 'center' | 'right')[] = ['left', 'center', 'right'];
+  readonly calcOps = CALC_OPS;
+  readonly pinPages = ['first', 'all', 'rest', 'last'] as const;
+  readonly corners = [
+    { key: 'TL', icon: 'pi-arrow-up-left' },
+    { key: 'TR', icon: 'pi-arrow-up-right' },
+    { key: 'BL', icon: 'pi-arrow-down-left' },
+    { key: 'BR', icon: 'pi-arrow-down-right' },
+  ];
   readonly fontCss = FONT_CSS;
   readonly isPlatform = !this.auth.getUserProfile()?.bankId;
   readonly canCreate = this.auth.hasPermission('document-templates', 'create');
@@ -120,11 +148,30 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   previewOpen = false;
   previewLoading = false;
 
+  // Resizing a block by its handle / moving a pinned block
+  resizing = false;
+  pinMoving: string | null = null;
+  pinGuide: { x: number; y: number } | null = null;
+
+  // Calculations
+  calcOpen = false;
+  calcEditing: Calculation | null = null;
+  calcDraft: { label: string; formula: string; format: string | null } = { label: '', formula: '', format: null };
+  calcSearch = '';
+  private sampleValues: Record<string, unknown> = {};
+  private sampleTables: Record<string, Record<string, unknown>[]> = {};
+
   // Leave / copy
   confirmLeave = false;
   copyOpen = false;
   copyName = '';
   copying = false;
+
+  /** Footer page number as it will print on page 1 of 1. */
+  get pageNumberPreview(): string {
+    const t = this.layout?.page?.pageNumberText;
+    return t ? t.replace(/\{page\}/g, '1').replace(/\{pages\}/g, '1') : this.translate.instant('DOCS.DESIGNER.PAGE_X_OF_Y');
+  }
 
   ngOnInit() {
     this.svc.catalog().subscribe({
@@ -209,9 +256,20 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     this.tableSources = cat.tables
       .filter((t) => info.tables.includes(t.key))
       .map((t) => ({ key: t.key, label: this.groupName(t.key, t.label), fields: t.fields.map(named) }));
-    this.labels = {};
-    for (const g of [...this.groups, ...this.tableSources]) for (const f of g.fields) this.labels[f.key] = f.name;
+    this.sampleValues = {};
+    for (const g of cat.groups) for (const f of g.fields) this.sampleValues[f.key] = f.sample;
+    this.sampleTables = {};
+    for (const t of cat.tables) this.sampleTables[t.key] = t.sampleRows ?? [];
+    this.refreshLabels();
     this.openGroups = new Set(this.groups.slice(0, 3).map((g) => g.key));
+  }
+
+  /** Chip names for every value and calculation (a new object, so the pipe re-runs). */
+  private refreshLabels() {
+    const labels: Record<string, string> = {};
+    for (const g of [...this.groups, ...this.tableSources]) for (const f of g.fields) labels[f.key] = f.name;
+    for (const c of this.layout.calcs ?? []) labels['calc.' + c.key] = '= ' + c.label;
+    this.labels = labels;
   }
 
   private fieldName(f: CatalogField): string {
@@ -267,6 +325,16 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   }
   get sheetWidth(): number { return this.pageMm[0] * this.scale; }
   get sheetMinHeight(): number { return this.pageMm[1] * this.scale; }
+  /** Gap between blocks that share a line (3 mm, as printed). */
+  get gapPx(): number { return 3 * this.scale; }
+  blockWidth(b: LayoutBlock): string {
+    const w = b.style?.width;
+    return !w || w >= 100 ? '100%' : `calc(${w}% - ${this.gapPx}px)`;
+  }
+  /** Line widths and corners are in pt. */
+  ptPx(n: number | undefined): number {
+    return (n ?? 0) * 0.3528 * this.scale;
+  }
   /** pt → canvas px. 1pt = 0.3528 mm. */
   pt(n: number | undefined, dflt?: number): number {
     return (n ?? dflt ?? this.layout.page.fontSize) * 0.3528 * this.scale;
@@ -363,6 +431,147 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     return b.style;
   }
 
+  // ── Size and place ───────────────────────────────────────────────────
+  setWidth(b: LayoutBlock, v: number) {
+    const w = Math.round(Number(v) / 5) * 5;
+    this.style(b).width = w >= 100 ? undefined : Math.max(10, w);
+    if (!this.style(b).width) { this.style(b).place = undefined; }
+    this.touch();
+  }
+
+  canInline(b: LayoutBlock): boolean {
+    return this.layout.blocks.indexOf(b) > 0 && b.type !== 'pageBreak';
+  }
+
+  /** Drag the handle on the right edge of the selected block to change its width. */
+  startResize(e: PointerEvent, b: LayoutBlock) {
+    if (!this.editable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = (e.target as HTMLElement).closest('.block-wrap') as HTMLElement | null;
+    const flow = el?.parentElement;
+    if (!el || !flow) return;
+    const left = el.getBoundingClientRect().left;
+    const pinned = !!b.style?.pin;
+    const full = pinned ? this.contentPx : flow.clientWidth;
+    this.resizing = true;
+    const moveTo = (ev: PointerEvent) => {
+      const pct = ((ev.clientX - left + (pinned ? 0 : this.gapPx)) / full) * 100;
+      const w = Math.min(100, Math.max(10, Math.round(pct / 5) * 5));
+      if ((b.style?.width ?? 100) !== w) {
+        this.style(b).width = w >= 100 ? undefined : w;
+        this.touch();
+      }
+    };
+    const up = () => {
+      this.resizing = false;
+      window.removeEventListener('pointermove', moveTo);
+      window.removeEventListener('pointerup', up);
+      this.cdr.markForCheck();
+    };
+    window.addEventListener('pointermove', moveTo);
+    window.addEventListener('pointerup', up);
+  }
+
+  // ── Pinned anywhere on the page ──────────────────────────────────────
+  /** Width of the printable area (inside the margins), in canvas px. */
+  get contentPx(): number {
+    const m = this.layout.page.margins;
+    return (this.pageMm[0] - m.left - m.right) * this.scale;
+  }
+  pinWidthPx(b: LayoutBlock): number {
+    const w = ((b.style?.width ?? 100) / 100) * this.contentPx;
+    return Math.max(20, Math.min(w, this.sheetWidth - (b.style?.pin?.x ?? 0) * this.scale));
+  }
+
+  /**
+   * Drag a block by its grip to any spot: it leaves the top-to-bottom flow and
+   * stays pinned there (mm from the page corner). It snaps to the margins.
+   */
+  startPin(e: PointerEvent, b: LayoutBlock) {
+    if (!this.editable || b.type === 'pageBreak') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const wrap = (e.target as HTMLElement).closest('.block-wrap') as HTMLElement | null;
+    const sheet = wrap?.closest('.sheet') as HTMLElement | null;
+    if (!wrap || !sheet) return;
+    const sr = sheet.getBoundingClientRect();
+    const br = wrap.getBoundingClientRect();
+    const offX = e.clientX - br.left;
+    const offY = e.clientY - br.top;
+    const [sx, sy] = [e.clientX, e.clientY];
+    const [pw, ph] = this.pageMm;
+    const m = this.layout.page.margins;
+    let started = !!b.style?.pin;
+    this.resizing = true;
+    this.selectedId = b.id;
+    this.cdr.detectChanges();
+    const snap = (v: number, targets: number[]) => targets.find((t) => Math.abs(v - t) < 2) ?? v;
+    const move = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+        started = true;
+        // A full-width block can't sit in a corner: start it at 40%.
+        if (!b.style?.width) this.style(b).width = 40;
+      }
+      const el = sheet.querySelector(`[data-testid="block-${this.layout.blocks.indexOf(b)}"]`) as HTMLElement | null;
+      const wMm = (el?.offsetWidth ?? br.width) / this.scale;
+      const hMm = (el?.offsetHeight ?? br.height) / this.scale;
+      let x = (ev.clientX - sr.left - offX) / this.scale;
+      let y = (ev.clientY - sr.top - offY) / this.scale;
+      x = snap(x, [m.left, pw - m.right - wMm, (pw - wMm) / 2]);
+      y = snap(y, [m.top, ph - m.bottom - hMm]);
+      x = Math.round(Math.min(Math.max(0, x), Math.max(0, pw - wMm)) * 2) / 2;
+      y = Math.round(Math.min(Math.max(0, y), Math.max(0, ph - hMm)) * 2) / 2;
+      const st = this.style(b);
+      if (st.pin) { st.pin.x = x; st.pin.y = y; } else st.pin = { x, y, pages: 'first' };
+      st.inline = undefined;
+      this.pinMoving = b.id;
+      this.pinGuide = { x, y };
+      this.touch();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      this.resizing = false;
+      this.pinMoving = null;
+      this.pinGuide = null;
+      this.cdr.markForCheck();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  /** Back into the top-to-bottom flow. */
+  unpin(b: LayoutBlock, e?: Event) {
+    e?.stopPropagation();
+    if (!this.editable || !b.style) return;
+    b.style.pin = undefined;
+    this.touch();
+  }
+
+  /** Put a pinned block in a corner, inside the margins. */
+  snapCorner(b: LayoutBlock, corner: string) {
+    const pin = b.style?.pin;
+    if (!pin) return;
+    const el = document.querySelector(`[data-testid="block-${this.layout.blocks.indexOf(b)}"]`) as HTMLElement | null;
+    const wMm = (el?.offsetWidth ?? 0) / this.scale;
+    const hMm = (el?.offsetHeight ?? 0) / this.scale;
+    const [pw, ph] = this.pageMm;
+    const m = this.layout.page.margins;
+    pin.x = Math.round((corner.endsWith('R') ? Math.max(0, pw - m.right - wMm) : m.left) * 2) / 2;
+    pin.y = Math.round((corner.startsWith('B') ? Math.max(0, ph - m.bottom - hMm) : m.top) * 2) / 2;
+    this.touch();
+  }
+
+  /** Values a block can depend on for "Print only when". */
+  get showIfGroups(): FieldGroupView[] {
+    const calcs = (this.layout.calcs ?? []).map((c) => this.calcField(c));
+    return calcs.length
+      ? [{ key: 'calc', label: this.translate.instant('DOCS.CALC.TITLE'), fields: calcs }, ...this.groups]
+      : this.groups;
+  }
+
   // Fields / signature / table rows
   addItem(b: LayoutBlock) {
     b.items = [...(b.items ?? []), { label: this.translate.instant('DOCS.DESIGNER.NEW_LABEL'), value: '' }];
@@ -381,7 +590,8 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     this.touch();
   }
   addColumn(b: LayoutBlock, key?: string) {
-    const f = this.rowFields.find((x) => x.key === key);
+    if (b.source === 'custom') b.rows = (b.rows ?? []).map((r) => [...r, '']);
+    const f = key === '__blank' ? undefined : this.rowFields.find((x) => x.key === key);
     const col: TableColumn = f
       ? { header: f.name, value: `{{${f.key}}}`, align: /amount|money|number/.test(f.kind) ? 'right' : 'left' }
       : { header: this.translate.instant('DOCS.DESIGNER.NEW_COLUMN'), value: '', align: 'left' };
@@ -392,6 +602,7 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   removeColumn(b: LayoutBlock, i: number) {
     b.columns = (b.columns as TableColumn[]).filter((_, k) => k !== i);
     if (b.totals) b.totals = b.totals.filter((_, k) => k !== i);
+    if (b.rows) b.rows = b.rows.map((r) => r.filter((_, k) => k !== i));
     this.touch();
   }
   moveColumn(b: LayoutBlock, i: number, dir: -1 | 1) {
@@ -400,6 +611,7 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     if (j < 0 || j >= cols.length) return;
     [cols[i], cols[j]] = [cols[j], cols[i]];
     if (b.totals) [b.totals[i], b.totals[j]] = [b.totals[j], b.totals[i]];
+    for (const r of b.rows ?? []) [r[i], r[j]] = [r[j], r[i]];
     this.touch();
   }
   toggleTotals(b: LayoutBlock, on: boolean) {
@@ -412,11 +624,172 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   }
   changeSource(b: LayoutBlock, source: string) {
     b.source = source;
+    if (source === 'custom') {
+      const t = (k: string) => this.translate.instant('DOCS.DESIGNER.SAMPLE.' + k);
+      b.columns = [
+        { header: t('OWN_COL_1'), value: '', align: 'left' },
+        { header: t('OWN_COL_2'), value: '', align: 'right' },
+      ];
+      b.rows = [['', '']];
+      b.totals = null;
+      this.touch();
+      return;
+    }
+    b.rows = undefined;
     const src = this.tableSources.find((t) => t.key === source);
     b.columns = (src?.fields ?? []).slice(0, 5).map((f) => ({
       header: f.name, value: `{{${f.key}}}`, align: /amount|money|number/.test(f.kind) ? 'right' : 'left',
     }));
     b.totals = null;
+    this.touch();
+  }
+
+  addRow(b: LayoutBlock) {
+    b.rows = [...(b.rows ?? []), (b.columns as TableColumn[]).map(() => '')];
+    this.touch();
+  }
+  removeRow(b: LayoutBlock, i: number) {
+    b.rows = (b.rows ?? []).filter((_, k) => k !== i);
+    this.touch();
+  }
+  setCell(b: LayoutBlock, r: number, c: number, v: string) {
+    b.rows![r][c] = v;
+    this.touch();
+  }
+  /** The row value a column shows, e.g. "credit" for {{row.credit}}. */
+  rowKey(value: string | undefined): string | null {
+    return ROW_KEY.exec(value ?? '')?.[1] ?? null;
+  }
+  /** Σ: the column's total in the total line. */
+  sumColumn(b: LayoutBlock, k: number) {
+    const key = this.rowKey((b.columns as TableColumn[])[k]?.value);
+    if (!key || !b.totals) return;
+    const kind = this.rowFields.find((f) => f.key === 'row.' + key)?.kind;
+    b.totals[k] = `{{= sum(row.${key}) | ${kind === 'amount' ? 'amount' : 'number'}}}`;
+    this.touch();
+  }
+
+  // ── Calculations ─────────────────────────────────────────────────────
+  calcField(c: Calculation): CatalogField & { name: string } {
+    return { key: 'calc.' + c.key, label: c.label, kind: 'number', name: c.label };
+  }
+
+  openCalc(c?: Calculation) {
+    if (!this.editable) return;
+    this.calcEditing = c ?? null;
+    this.calcDraft = { label: c?.label ?? '', formula: c?.formula ?? '', format: c?.format ?? null };
+    this.calcSearch = '';
+    this.calcOpen = true;
+  }
+
+  /** Values to click into a formula: this form's values, table columns, other calculations. */
+  get calcValueGroups(): FieldGroupView[] {
+    const q = this.calcSearch.trim().toLowerCase();
+    const numeric = (f: CatalogField) => /amount|number|percent/.test(f.kind);
+    const tables: FieldGroupView[] = this.tableSources.map((t) => ({
+      key: 'tbl-' + t.key,
+      label: t.label,
+      fields: t.fields.filter(numeric).map((f) => ({ ...f, key: t.key + '.' + f.key.slice(4) })),
+    }));
+    const calcs = (this.layout.calcs ?? []).filter((c) => c.key !== this.calcEditing?.key).map((c) => this.calcField(c));
+    const all: FieldGroupView[] = [
+      ...(calcs.length ? [{ key: 'calc', label: this.translate.instant('DOCS.CALC.TITLE'), fields: calcs }] : []),
+      ...this.groups.map((g) => ({ ...g, fields: q ? g.fields : g.fields.filter(numeric) })),
+      ...tables,
+    ];
+    return all
+      .map((g) => ({ ...g, fields: q ? g.fields.filter((f) => f.name.toLowerCase().includes(q) || f.key.toLowerCase().includes(q)) : g.fields }))
+      .filter((g) => g.fields.length);
+  }
+
+  insertFormula(el: HTMLTextAreaElement, text: string) {
+    const s = el.selectionStart ?? el.value.length;
+    const e = el.selectionEnd ?? s;
+    el.value = el.value.slice(0, s) + text + el.value.slice(e);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    // Inside "sum()" or "round(, 2)", put the cursor where the value goes.
+    const inside = text.indexOf('(');
+    const at = inside >= 0 && text.endsWith(')') ? s + inside + 1 : s + text.length;
+    el.focus();
+    el.setSelectionRange(at, at);
+  }
+
+  private sampleScope(depth = 0): FormulaScope {
+    return {
+      value: (key) => {
+        if (key.startsWith('calc.')) {
+          const c = (this.layout.calcs ?? []).find((x) => x.key === key.slice(5));
+          return c && depth < 8 ? evaluateFormula(c.formula, this.sampleScope(depth + 1)) : 0;
+        }
+        return this.sampleValues[key];
+      },
+      column: (key) => {
+        const [t, f, extra] = key.split('.');
+        if (extra !== undefined) return undefined;
+        if (t === 'row') return (this.sampleTables[this.tableSources[0]?.key] ?? []).map((r) => r[f]);
+        const rows = this.sampleTables[t];
+        return rows ? rows.map((r) => r[f]) : undefined;
+      },
+    };
+  }
+
+  /** The formula's result with the sample values, or why it can't be read. */
+  get calcPreview(): { text: string; error: string } {
+    const src = this.calcDraft.formula.trim();
+    if (!src) return { text: '', error: this.translate.instant('DOCS.CALC.ERR_EMPTY') };
+    try {
+      parseFormula(src);
+    } catch (e) {
+      return { text: '', error: this.translate.instant('DOCS.CALC.ERR_SYNTAX', { detail: e instanceof FormulaError ? e.message : String(e) }) };
+    }
+    const known = (key: string) =>
+      key.startsWith('calc.') ? (this.layout.calcs ?? []).some((c) => c.key === key.slice(5) && c.key !== this.calcEditing?.key)
+        : key in this.sampleValues || this.sampleScope().column(key) !== undefined;
+    const refs = src.match(/[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+/g) ?? [];
+    const unknown = refs.find((r) => !known(r));
+    if (unknown) return { text: '', error: this.translate.instant('DOCS.CALC.ERR_UNKNOWN', { name: unknown }) };
+    const v = evaluateFormula(src, this.sampleScope());
+    if (v === null) return { text: '', error: this.translate.instant('DOCS.CALC.ERR_EMPTY') };
+    return { text: this.formatSample(v, this.calcDraft.format), error: '' };
+  }
+
+  private formatSample(v: number, fmt: string | null): string {
+    const two = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    switch (fmt) {
+      case 'amount': return two(v);
+      case 'money': return '₹ ' + two(v);
+      case 'percent': return v.toFixed(2) + '%';
+      case 'number': return v.toLocaleString('en-IN');
+      default: return v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+  }
+
+  saveCalc() {
+    const label = this.calcDraft.label.trim().slice(0, 80);
+    if (!label || this.calcPreview.error) return;
+    const calcs = [...(this.layout.calcs ?? [])];
+    if (this.calcEditing) {
+      const i = calcs.findIndex((c) => c.key === this.calcEditing!.key);
+      calcs[i] = { ...calcs[i], label, formula: this.calcDraft.formula.trim(), format: this.calcDraft.format };
+    } else {
+      const base = label
+        .normalize('NFKD').replace(/[^A-Za-z0-9 ]/g, '').trim()
+        .split(/\s+/).map((w, i) => (i ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase())).join('') || 'calc';
+      let key = /^[A-Za-z]/.test(base) ? base.slice(0, 30) : 'calc' + base.slice(0, 26);
+      for (let n = 2; calcs.some((c) => c.key === key); n++) key = key.replace(/\d*$/, '') + n;
+      calcs.push({ key, label, formula: this.calcDraft.formula.trim(), format: this.calcDraft.format });
+    }
+    this.layout.calcs = calcs;
+    this.calcOpen = false;
+    this.refreshLabels();
+    this.touch();
+  }
+
+  removeCalc() {
+    if (!this.calcEditing) return;
+    this.layout.calcs = (this.layout.calcs ?? []).filter((c) => c.key !== this.calcEditing!.key);
+    this.calcOpen = false;
+    this.refreshLabels();
     this.touch();
   }
 
@@ -534,7 +907,7 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     } else if (type) {
       this.addBlock(type, at);
     } else if (field) {
-      const f = [...this.groups.flatMap((g) => g.fields)].find((x) => x.key === field);
+      const f = [...this.groups.flatMap((g) => g.fields), ...(this.layout.calcs ?? []).map((c) => this.calcField(c))].find((x) => x.key === field);
       if (f) this.addFieldLine(f, at);
     }
   }

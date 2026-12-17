@@ -1,0 +1,138 @@
+:host { display: block; }
+
+.mp-chip {
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: all 0.15s ease;
+
+  &.active { background: #fff; color: #0f766e; box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); }
+}
+
+:host-context(.dark) .mp-chip.active { background: #0f172a; color: #2dd4bf; }
+
+/* Phone frame: about a 360 px wide phone, scaled down. */
+.mp-phone {
+  width: 17.5rem;
+  padding: 0.55rem;
+  border-radius: 2.4rem;
+  background: #0f172a;
+  box-shadow: 0 20px 40px -18px rgb(15 23 42 / 0.55), inset 0 0 0 2px #334155;
+}
+
+.mp-screen {
+  height: 34rem;
+  border-radius: 1.9rem;
+  overflow: hidden;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 1.1rem 0.2rem;
+  font-size: 10px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #fff;
+}
+
+.mp-status-wa { background: #075e54; color: #fff; }
+
+.mp-notch {
+  width: 4.5rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: #0f172a;
+}
+
+.mp-app-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.8rem;
+  border-bottom: 1px solid #f1f5f9;
+  background: #fff;
+}
+
+.mp-wa-head { background: #075e54; border-bottom: none; }
+
+.mp-avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.mp-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.25rem 0.7rem 0.8rem;
+}
+
+.mp-bubble {
+  max-width: 88%;
+  padding: 0.55rem 0.75rem;
+  border-radius: 1rem;
+  border-top-left-radius: 0.3rem;
+  font-size: 12.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.mp-wa-bg {
+  background-color: #e7ded4;
+  background-image: radial-gradient(rgb(255 255 255 / 0.35) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+/* An email built for 560 px, shown in a phone-wide box. */
+.mp-mail-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.mp-browser {
+  width: 100%;
+  border-radius: 0.9rem;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 12px 30px -16px rgb(15 23 42 / 0.35);
+  background: #fff;
+}
+
+.mp-browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.8rem;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.mp-dot { width: 0.6rem; height: 0.6rem; border-radius: 9999px; }
+
+.mp-url {
+  margin-left: 0.6rem;
+  flex: 1;
+  font-size: 10px;
+  color: #64748b;
+  background: #fff;
+  border-radius: 0.4rem;
+  padding: 0.2rem 0.6rem;
+}

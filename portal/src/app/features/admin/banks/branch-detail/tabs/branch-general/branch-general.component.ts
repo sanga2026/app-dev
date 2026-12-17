@@ -308,6 +308,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       name: ['', [Validators.required, Validators.maxLength(255)]],
       branchType: ['RETAIL_BRANCH', Validators.required],
       openingDate: ['', Validators.required],
+      ifsc: ['', [Validators.pattern(AppValidators.FULL_IFSC_REGEX)]], // only editable while empty
       micrCode: ['', [Validators.pattern(AppValidators.MICR_CODE_REGEX)]], // Exactly 9 digits if provided
       swiftCode: ['', [Validators.pattern(AppValidators.SWIFT_CODE_REGEX)]], // 8 or 11 alphanumeric if provided
       tier: ['URBAN', Validators.required],
@@ -577,6 +578,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       name:               this.branch.name,
       branchType:         this.branch.branchType || 'RETAIL_BRANCH',
       openingDate:        formattedDate,
+      ifsc:               '',
       micrCode:           this.branch.micrCode || '',
       swiftCode:          this.branch.swiftCode || '',
       tier:               this.branch.tier || 'URBAN',
@@ -669,6 +671,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       name: vals.name.trim(),
       branchType: vals.branchType,
       openingDate: vals.openingDate,
+      ...(!this.branch?.ifsc && vals.ifsc?.trim() ? { ifsc: vals.ifsc.toUpperCase().trim() } : {}),
       micrCode: vals.micrCode?.toUpperCase().trim() || null,
       swiftCode: vals.swiftCode?.toUpperCase().trim() || null,
 

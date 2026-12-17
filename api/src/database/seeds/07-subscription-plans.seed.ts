@@ -163,12 +163,39 @@ export async function seedSubscriptionPlans() {
     },
   ];
 
+  // Starting message prices (same as migration AddMessageTemplates): SMS
+  // per part and WhatsApp per message after the monthly allowance; email free.
+  const messagePrices: Record<string, Partial<SubscriptionPlanEntity>> = {
+    PAYG: { includedSmsPerMonth: 0, pricePerSms: 0.3, includedWhatsappPerMonth: 0, pricePerWhatsapp: 1.0 },
+    BRONZE: { includedSmsPerMonth: 250, pricePerSms: 0.28, includedWhatsappPerMonth: 50, pricePerWhatsapp: 0.95 },
+    SILVER: { includedSmsPerMonth: 500, pricePerSms: 0.25, includedWhatsappPerMonth: 100, pricePerWhatsapp: 0.9 },
+    GOLD: { includedSmsPerMonth: 2000, pricePerSms: 0.22, includedWhatsappPerMonth: 500, pricePerWhatsapp: 0.85 },
+    PLATINUM: { includedSmsPerMonth: 10000, pricePerSms: 0.2, includedWhatsappPerMonth: 2000, pricePerWhatsapp: 0.8 },
+  };
+
   for (const plan of plans) {
     const exists = await repo.findOne({ where: { code: plan.code! } });
     if (!exists) {
-      await repo.save(repo.create(plan));
+      await repo.save(repo.create({ ...plan, ...(messagePrices[plan.code!] ?? {}) }));
     }
   }
+
+  // Banks subscribed before message prices existed have none on their
+  // subscription: give them their plan's message prices once (only rows
+  // where every message price/allowance is still zero are touched).
+  const filled = await AppDataSource.query(`
+    UPDATE bank_subscriptions s SET
+      "includedSmsPerMonth" = p."includedSmsPerMonth", "includedWhatsappPerMonth" = p."includedWhatsappPerMonth",
+      "includedEmailsPerMonth" = p."includedEmailsPerMonth", "pricePerSms" = p."pricePerSms",
+      "pricePerWhatsapp" = p."pricePerWhatsapp", "pricePerEmail" = p."pricePerEmail"
+    FROM subscription_plans p
+    WHERE p.id = s."planId"
+      AND COALESCE(s."pricePerSms", 0) = 0 AND COALESCE(s."pricePerWhatsapp", 0) = 0 AND COALESCE(s."pricePerEmail", 0) = 0
+      AND COALESCE(s."includedSmsPerMonth", 0) = 0 AND COALESCE(s."includedWhatsappPerMonth", 0) = 0 AND COALESCE(s."includedEmailsPerMonth", 0) = 0
+      AND (COALESCE(p."pricePerSms", 0) > 0 OR COALESCE(p."pricePerWhatsapp", 0) > 0 OR COALESCE(p."pricePerEmail", 0) > 0)
+    RETURNING s.id`);
+  const n = Array.isArray(filled?.[0]) ? filled[0].length : Array.isArray(filled) ? filled.length : 0;
+  if (n) console.log(`   message prices copied from the plan to ${n} existing subscription(s)`);
 
   console.log(`✅ Subscription plans seeded (${plans.length} entries)`);
 }

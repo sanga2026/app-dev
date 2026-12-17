@@ -129,6 +129,7 @@ const NAV_PLATFORM = {
   'custom-fields': true,
   'account-products': true,
   'document-templates': true,
+  'message-templates': true,
   'number-ranges': false,
   tickets: true,
   'support-team': true,
@@ -169,6 +170,7 @@ const NAV_BANK = {
   'custom-fields': true,
   'account-products': true,
   'document-templates': true,
+  'message-templates': true,
   tickets: true,
   billing: true,
   'system-jobs': true,
@@ -318,6 +320,7 @@ const NAV_SUPPORT = {
   'custom-fields': true,
   'account-products': false,
   'document-templates': false,
+  'message-templates': false,
   tickets: true,
   billing: false,
 };
@@ -390,6 +393,7 @@ export async function seedSystemRoles() {
         // AccountProductsService.
         'account-products': FULL_ACCESS,
         'document-templates': FULL_ACCESS,
+        'message-templates': FULL_ACCESS,
         // Balances, transaction history, statements — same NO_ACCESS
         // reasoning as customers/loans above.
         accounting: NO_ACCESS,
@@ -498,6 +502,7 @@ export async function seedSystemRoles() {
         'bank-products': NO_ACCESS,
         'account-products': NO_ACCESS,
         'document-templates': READ_ONLY,
+        'message-templates': READ_ONLY,
         accounting: NO_ACCESS,
         users: NO_ACCESS,
         roles: NO_ACCESS,
@@ -620,6 +625,7 @@ export async function seedSystemRoles() {
         },
         // Forms & Reports: the bank's own forms (standard forms stay read-only).
         'document-templates': FULL_ACCESS,
+        'message-templates': FULL_ACCESS,
         users: { read: true, create: true, update: true, delete: false },
         roles: { read: true, create: true, update: true, delete: false },
         geography: READ_ONLY,
@@ -716,6 +722,7 @@ export async function seedSystemRoles() {
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
         'document-templates': READ_ONLY,
+        'message-templates': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,
@@ -818,6 +825,7 @@ export async function seedSystemRoles() {
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
         'document-templates': READ_ONLY,
+        'message-templates': READ_ONLY,
         users: { read: true, create: true, update: true, delete: false },
         // Branch Manager may define their own bank-scoped custom roles (e.g. a
         // branch-specific variant of Staff) — system role templates remain
@@ -945,6 +953,7 @@ export async function seedSystemRoles() {
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
         'document-templates': READ_ONLY,
+        'message-templates': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,
@@ -1006,6 +1015,7 @@ export async function seedSystemRoles() {
         'bank-products': NO_ACCESS,
         'account-products': READ_ONLY,
         'document-templates': READ_ONLY,
+        'message-templates': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,
@@ -1103,6 +1113,7 @@ export async function seedSystemRoles() {
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
         'document-templates': READ_ONLY,
+        'message-templates': READ_ONLY,
         // The "Manage Users" screen (branch staff directory) is withheld from
         // Branch Staff — it's a Branch Manager+ administrative screen, not a
         // day-to-day teller task. See layout.component.ts's NAV.MANAGE_USERS
@@ -1242,6 +1253,7 @@ export async function seedSystemRoles() {
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
         'document-templates': NO_ACCESS,
+        'message-templates': NO_ACCESS,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,

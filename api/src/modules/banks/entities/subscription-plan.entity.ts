@@ -124,6 +124,26 @@ export class SubscriptionPlanEntity extends BaseBankingEntity {
   @Column({ type: 'decimal', precision: 12, scale: 4, default: 0 })
   overagePricePerWorkflowAction: number;
 
+  // --- Messages on the bill: included each month, then a price each
+  // (see message_log; zero = free). ---
+  @Column({ type: 'int', default: 0 })
+  includedSmsPerMonth: number;
+
+  @Column({ type: 'int', default: 0 })
+  includedWhatsappPerMonth: number;
+
+  @Column({ type: 'int', default: 0 })
+  includedEmailsPerMonth: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 0 })
+  pricePerSms: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 0 })
+  pricePerWhatsapp: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 0 })
+  pricePerEmail: number;
+
   // Soft-disable rather than delete: retiring a plan should stop it being
   // offered to NEW subscribers without breaking the historical snapshot
   // any already-subscribed bank's BankSubscriptionEntity row holds.

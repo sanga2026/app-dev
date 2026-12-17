@@ -29,6 +29,7 @@ import { RecordLockService } from '../record-locks/record-lock.service';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { AccountsService } from '../accounting/accounts.service';
 import { EntityChangeLogService } from '../../common/services/entity-change-log.service';
+import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
 @Injectable()
 export class CustomersService {
@@ -53,6 +54,7 @@ export class CustomersService {
     private readonly systemLogging: SystemLoggingService,
     private readonly accountsService: AccountsService,
     private readonly changeLogService: EntityChangeLogService,
+    private readonly bankingMessages: BankingMessagesService,
   ) {}
 
   // 403s/400s from a cross-tenant or KYC-eligibility violation aren't in
@@ -309,6 +311,8 @@ export class CustomersService {
       // can say so — they used to be dropped with only a server log line,
       // and staff believed the accounts existed.
       let accountsSkipped: { type: string; reason: string }[] = [];
+      // Welcome message with the customer's CIF (after the work is saved).
+      this.bankingMessages.customerRegistered(saved.bankId, saved.id);
       if (!autoVerify) {
         for (const approver of kycApprovers) {
           await this.notificationsService.notify(approver.id, {
@@ -317,6 +321,11 @@ export class CustomersService {
             message: `${saved.firstName} ${saved.lastName} (CIF ${saved.customerNumber}) is pending KYC verification.`,
             link: '/my-tasks',
           });
+          this.bankingMessages.approvalRequested(
+            approver.id, `KYC check for ${saved.firstName} ${saved.lastName}`.trim(),
+            `New customer CIF ${saved.customerNumber} is waiting for KYC verification.`,
+            `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.username, '/my-tasks',
+          );
         }
       } else {
         // KYC is already VERIFIED the instant this customer is created (no

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThanOrEqual, Repository } from 'typeorm';
+import { DataSource, LessThanOrEqual, Repository } from 'typeorm';
 import { MailService } from '../mail/mail.service';
 import { SmsWhatsappService } from '../sms-whatsapp/sms-whatsapp.service';
 import { OutboundChannel, OutboundMessageEntity } from './entities/outbound-message.entity';
@@ -22,7 +22,17 @@ export class OutboundQueueService {
     @InjectRepository(OutboundMessageEntity) private readonly repo: Repository<OutboundMessageEntity>,
     private readonly mail: MailService,
     private readonly sms: SmsWhatsappService,
+    private readonly dataSource: DataSource,
   ) {}
+
+  /** Marks the Messages page's log row once a kept message is finally sent
+   * (or given up). Never throws. */
+  private async markLog(id: string | null, status: 'SENT' | 'FAILED', reason: string | null) {
+    if (!id) return;
+    await this.dataSource
+      .query(`UPDATE "message_log" SET "status" = $2, "reason" = $3, "sentAt" = CASE WHEN $2 = 'SENT' THEN now() ELSE "sentAt" END WHERE "id" = $1`, [id, status, reason])
+      .catch(() => undefined);
+  }
 
   private maxAgeMs(): number {
     const onPrem = (process.env.DEPLOYMENT_MODE ?? '').toLowerCase() === 'on-premise';
@@ -33,6 +43,7 @@ export class OutboundQueueService {
   async keep(m: {
     channel: OutboundChannel; recipient: string; subject?: string | null; text: string; html?: string | null;
     template?: unknown; operation: string; bankId?: string | null; userId?: string | null; error?: string | null;
+    messageLogId?: string | null;
   }): Promise<void> {
     try {
       await this.repo.insert({
@@ -40,6 +51,7 @@ export class OutboundQueueService {
         text: m.text, html: m.html ?? null, template: (m.template as any) ?? null, operation: m.operation.slice(0, 100),
         bankId: m.bankId ?? null, userId: m.userId ?? null, status: 'PENDING', attempts: 1,
         nextAttemptAt: new Date(Date.now() + 5 * 60_000), lastError: m.error?.slice(0, 500) ?? 'not delivered',
+        messageLogId: m.messageLogId ?? null,
       });
     } catch (e: any) {
       this.logger.warn(`Could not keep an undelivered ${m.channel} for later: ${e?.message ?? e}`);
@@ -63,6 +75,7 @@ export class OutboundQueueService {
           m.status = 'GAVE_UP';
           tally.gaveUp++;
           await this.repo.save(m);
+          await this.markLog(m.messageLogId, 'FAILED', 'Could not be delivered in time; no longer tried.');
           continue;
         }
         let ok = false;
@@ -79,6 +92,7 @@ export class OutboundQueueService {
           m.status = 'SENT';
           m.sentAt = new Date();
           tally.sent++;
+          await this.markLog(m.messageLogId, 'SENT', null);
         } else {
           // 5, 10, 20, 40 minutes … then every hour.
           const waitMin = Math.min(60, 5 * 2 ** Math.min(m.attempts - 1, 4));

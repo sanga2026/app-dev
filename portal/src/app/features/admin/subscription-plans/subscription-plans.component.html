@@ -52,6 +52,11 @@
         <div class="flex justify-between col-span-2"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedWorkflowActionsPerMonth | number }}</span></div>
       </div>
 
+      <div *ngIf="(p.pricePerSms ?? 0) > 0 || (p.pricePerWhatsapp ?? 0) > 0" class="flex flex-wrap gap-x-4 gap-y-1 text-[11px]" data-testid="plan-card-messages">
+        <span class="text-slate-400"><i class="pi pi-mobile text-[10px]"></i> {{ 'SUBSCRIPTION_PLANS.MSG.CARD_SMS' | translate: { n: (p.includedSmsPerMonth ?? 0) | number, price: p.pricePerSms } }}</span>
+        <span class="text-slate-400"><i class="pi pi-whatsapp text-[10px]"></i> {{ 'SUBSCRIPTION_PLANS.MSG.CARD_WA' | translate: { n: (p.includedWhatsappPerMonth ?? 0) | number, price: p.pricePerWhatsapp } }}</span>
+      </div>
+
       <div *ngIf="p.billingModel === 'PAY_AS_YOU_GO'" class="grid grid-cols-1 gap-1.5 text-[11px]">
         <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">₹{{ p.overagePricePerRead }} {{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></div>
         <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">₹{{ p.overagePricePerWrite }} {{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></div>
@@ -252,6 +257,19 @@
             <label>{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></label>
             <input type="number" formControlName="overagePricePerWorkflowAction" min="0" step="0.01" />
           </div>
+        </div>
+      </div>
+
+      <div data-testid="plan-messages">
+        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.MESSAGES' | translate }}</p>
+        <p class="text-[11px] text-slate-400 mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.MESSAGES_HINT' | translate }}</p>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.MSG.SMS_FREE' | translate }}</label><input type="number" formControlName="includedSmsPerMonth" min="0" step="1" /></div>
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.MSG.WA_FREE' | translate }}</label><input type="number" formControlName="includedWhatsappPerMonth" min="0" step="1" /></div>
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.MSG.EMAIL_FREE' | translate }}</label><input type="number" formControlName="includedEmailsPerMonth" min="0" step="1" /></div>
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.MSG.SMS_PRICE' | translate }}</label><input type="number" formControlName="pricePerSms" min="0" step="0.01" /></div>
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.MSG.WA_PRICE' | translate }}</label><input type="number" formControlName="pricePerWhatsapp" min="0" step="0.01" /></div>
+          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.MSG.EMAIL_PRICE' | translate }}</label><input type="number" formControlName="pricePerEmail" min="0" step="0.01" /></div>
         </div>
       </div>
 

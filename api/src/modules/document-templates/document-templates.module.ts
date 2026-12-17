@@ -9,6 +9,7 @@ import { LoanApplicationEntity } from '../loans/entities/loan-application.entity
 import { BankEntity } from '../banks/entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
+import { CustomFieldDefinitionEntity } from '../custom-fields/entities/custom-field-definition.entity';
 import { DocumentTemplatesService } from './document-templates.service';
 import { DocumentContextService } from './document-context.service';
 import { DocumentTemplatesController, DocumentsController } from './document-templates.controller';
@@ -25,6 +26,7 @@ import { DocumentTemplatesController, DocumentsController } from './document-tem
       BankEntity,
       BranchEntity,
       AccountProductEntity,
+      CustomFieldDefinitionEntity,
     ]),
   ],
   controllers: [DocumentTemplatesController, DocumentsController],

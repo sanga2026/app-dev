@@ -74,6 +74,7 @@ import { AccountNomineeEntity } from './entities/account-nominee.entity';
 import { BusinessClock } from '../../common/business-date/business-clock';
 import { BackdatedPostingService } from './backdated-posting.service';
 import { loanAsOf } from './backdate.util';
+import { BankingMessagesService } from '../message-templates/banking-messages.service';
 
 // INTEREST_BEARING_ACCOUNT_TYPES and RENEWABLE_DEPOSIT_TYPES now both live in
 // deposit-interest.util.ts — the ONE shared lists interest-crediting.service.ts
@@ -109,6 +110,7 @@ export class AccountsService {
     private readonly systemLogging: SystemLoggingService,
     private readonly changeLogService: EntityChangeLogService,
     private readonly backdated: BackdatedPostingService,
+    private readonly bankingMessages: BankingMessagesService,
   ) {}
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -2081,6 +2083,8 @@ export class AccountsService {
       `[ACCOUNT_OPENED] ${saved.accountNumber} (${saved.accountType}) for Customer ${customerId} by ${user.email}` +
         (openingDeposit > 0 ? ` | Opening deposit: ₹${openingDeposit}` : ''),
     );
+    // Welcome message for the new account (after the work is saved).
+    this.bankingMessages.accountOpened(bankId, saved.id);
     return saved;
   }
 
@@ -2468,6 +2472,7 @@ export class AccountsService {
       userId: user.id,
     });
 
+    if (dto.status === AccountStatus.CLOSED) this.bankingMessages.accountClosed(bankId, accountId);
     return saved;
   }
 
@@ -3406,6 +3411,8 @@ export class AccountsService {
       this.logger.log(
         `[TXN] ${dto.type} ₹${amount} on ${account.accountNumber} by ${user.email} | Bal: ${account.currentBalance}`,
       );
+      // Credit / debit alert to the member, once the request has committed.
+      this.bankingMessages.transaction(bankId, saved.id);
       // Back-dated: interest from that date to today on the new balance,
       // split at each year-end, then the statement's running balance.
       await this.backdated.finishDeposit(manager, account, user.id);
@@ -4000,6 +4007,8 @@ export class AccountsService {
       );
     }
 
+    // "Deposit matured" (or "account closed") to the member.
+    this.bankingMessages.accountClosed(account.bankId, account.id);
     return { account, closure };
   }
 }

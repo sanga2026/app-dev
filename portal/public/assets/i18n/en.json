@@ -531,7 +531,8 @@
     "GL_CATALOGUE": "GL Catalogue",
     "SYSTEM": "System",
     "OFFICE_SERVERS": "Office servers",
-    "DOCUMENT_TEMPLATES": "Forms & Reports"
+    "DOCUMENT_TEMPLATES": "Forms & Reports",
+    "MESSAGE_TEMPLATES": "Email, SMS & WhatsApp"
   },
   "ATTACHMENTS": {
     "UPLOADING_ONE": "Uploading document, please wait...",
@@ -2183,7 +2184,9 @@
       "PAYG_RATE_HINT": "Every call is billed at this rate from the very first one — there's no included cap for Pay As You Go. Rates are per single call (e.g. ₹0.03 per read call), not a flat monthly amount.",
       "NAME_PLACEHOLDER": "Gold",
       "CODE_PLACEHOLDER": "GOLD",
-      "CODE_PATTERN_ERROR": "Uppercase letters, numbers and underscores only (2-50 chars)."
+      "CODE_PATTERN_ERROR": "Uppercase letters, numbers and underscores only (2-50 chars).",
+      "MESSAGES": "Messages (SMS, WhatsApp, email)",
+      "MESSAGES_HINT": "Free each month, then the price per SMS part, WhatsApp message or email. Banks see this on their Messages page and bill."
     },
     "ESTIMATOR": {
       "TITLE": "Plan Comparison Simulator",
@@ -2199,6 +2202,16 @@
       "CYCLE_QUARTERLY": "Quarterly",
       "CYCLE_ANNUAL": "Annual",
       "PROMO_APPLIED": "Best available promotion applied automatically for this cycle."
+    },
+    "MSG": {
+      "SMS_FREE": "SMS parts free / month",
+      "WA_FREE": "WhatsApp free / month",
+      "EMAIL_FREE": "Emails free / month",
+      "SMS_PRICE": "Price per SMS part (₹)",
+      "WA_PRICE": "Price per WhatsApp (₹)",
+      "EMAIL_PRICE": "Price per email (₹)",
+      "CARD_SMS": "SMS: {{n}} free, then ₹{{price}}",
+      "CARD_WA": "WhatsApp: {{n}} free, then ₹{{price}}"
     }
   },
   "PROMOTIONS": {
@@ -2480,7 +2493,16 @@
       "BILLING_MODE_TO_BANK_ONLY_BODY": "New branches onboarded from now on will activate immediately, with no branch-level plan or deposit requirement.",
       "BILLING_MODE_NOT_RETROACTIVE_NOTE": "This only affects branches onboarded after this change — existing branches keep their current billing/activation state either way.",
       "BILLING_MODE_CHANGED": "Branch billing mode updated.",
-      "BILLING_MODE_CHANGE_FAILED": "Could not update the branch billing mode."
+      "BILLING_MODE_CHANGE_FAILED": "Could not update the branch billing mode.",
+      "INCLUDES_MESSAGES": "Includes messages of",
+      "MESSAGES_TITLE": "Messages this period",
+      "MESSAGES_HINT": "SMS, WhatsApp and email sent to customers and staff. Each plan includes some free each month; after that the platform's price per message applies.",
+      "MSG_SMS": "SMS (parts)",
+      "MSG_WHATSAPP": "WhatsApp",
+      "MSG_EMAIL": "Email",
+      "MSG_USED": "{{used}} sent · {{free}} free",
+      "MSG_CHARGED": "{{n}} charged at ₹{{price}} each",
+      "MSG_FREE": "No charge on this plan"
     },
     "DEPLOY": {
       "DRAFT_BADGE": "Draft",
@@ -7262,7 +7284,10 @@
       "USERS": "Users",
       "READS": "Reads (views)",
       "WRITES": "Writes (changes)",
-      "WORKFLOW": "Workflow actions (approvals)"
+      "WORKFLOW": "Workflow actions (approvals)",
+      "SMS": "SMS parts",
+      "WHATSAPP": "WhatsApp messages",
+      "EMAILS": "Emails"
     },
     "SETTLED_TITLE": "Payment applied to bills",
     "SETTLED_OWING": "{{closed}} period(s) closed. Still outstanding: {{outstanding}}. Advance held: {{credit}}.",
@@ -8035,7 +8060,13 @@
       "totals": "Totals",
       "document": "This document",
       "transactions": "Transactions",
-      "accounts": "Accounts"
+      "accounts": "Accounts",
+      "bankMore": "Bank – more fields",
+      "branchMore": "Branch – more fields",
+      "customerMore": "Customer – more fields",
+      "accountMore": "Account – more fields",
+      "loanMore": "Loan – more fields",
+      "customerCustom": "Your customer fields"
     },
     "BLOCK": {
       "heading": "Heading",
@@ -8147,8 +8178,14 @@
         "LEFT": "{{customer.fullName}}\n{{customer.address}}",
         "RIGHT": "Date: {{document.generatedAt | date}}",
         "SIGN_1": "Branch Manager",
-        "SIGN_2": "Customer"
-      }
+        "SIGN_2": "Customer",
+        "OWN_COL_1": "Item",
+        "OWN_COL_2": "Amount"
+      },
+      "DRAG_TO_MOVE": "Drag to move",
+      "RESIZE": "Drag to change the width",
+      "FIT_NOTE": "The page ends here when printed",
+      "DRAG_ANYWHERE": "Drag this handle to put the block anywhere on the page"
     },
     "PROP": {
       "TEXT": "Text",
@@ -8207,7 +8244,34 @@
       "REPEAT_HEADER": "Header on later pages",
       "REPEAT_HEADER_HINT": "Printed at the top of page 2 onwards.",
       "FOOTER": "Footer",
-      "PAGE_NUMBERS": "Show page numbers"
+      "PAGE_NUMBERS": "Show page numbers",
+      "PAGE_NUMBER_TEXT": "Page number wording",
+      "PAGE_NUMBER_TEXT_HINT": "Use {page} and {pages}, e.g. Page {page} of {pages}. Leave empty for the usual wording.",
+      "OWN_ROWS": "Your own rows",
+      "OWN_ROWS_HINT": "Type the columns and rows yourself; values and calculations can go in any cell. One row is fine.",
+      "BLANK_COLUMN": "Empty column (type its value)",
+      "ROWS": "Rows",
+      "ROW": "Row",
+      "ADD_ROW": "Add a row",
+      "SHOW_HEADER": "Show the heading row",
+      "GRID": "Lines around every cell",
+      "HEADER_BG": "Heading fill",
+      "HEADER_TEXT": "Heading text",
+      "SUM_COLUMN": "Total of this column",
+      "SIZE_PLACE": "Size and place",
+      "BLOCK_WIDTH": "Width",
+      "INLINE": "Beside the block before",
+      "INLINE_HINT": "Both blocks share the line when their widths add up to 100% or less.",
+      "PLACE": "Place",
+      "SHOW_IF": "Print only when",
+      "SHOW_ALWAYS": "Always print",
+      "SHOW_IF_HINT": "Leave the block out when this value is empty or zero.",
+      "NONE": "None",
+      "BORDER_WIDTH": "Border thickness (pt)",
+      "RADIUS": "Round corners (pt)",
+      "PADDING": "Space inside (mm)",
+      "FIT_TO_CONTENT": "End the page after the last block",
+      "FIT_TO_CONTENT_HINT": "For slips and receipts: one page, cut to fit what is on it, no empty space below."
     },
     "F": {
       "bank_name": "Bank name",
@@ -8309,6 +8373,450 @@
       "row_status": "Status",
       "row_interestRate": "Interest rate",
       "row_maturityDate": "Maturity date"
+    },
+    "STD": {
+      "STD_PASSBOOK": {
+        "NAME": "Passbook",
+        "DESC": "Passbook-size pages with every entry from account opening."
+      },
+      "STD_ACCOUNT_STATEMENT": {
+        "NAME": "Account statement",
+        "DESC": "A4 statement for a chosen period with opening and closing balance."
+      },
+      "STD_LOAN_STATEMENT": {
+        "NAME": "Loan statement",
+        "DESC": "Loan details with every repayment, split into interest and principal."
+      },
+      "STD_ACCOUNT_SUMMARY": {
+        "NAME": "Account summary",
+        "DESC": "All of a customer's accounts and balances on one page."
+      },
+      "STD_INTEREST_CERTIFICATE": {
+        "NAME": "Interest certificate",
+        "DESC": "Interest earned on a deposit in a financial year (for income tax)."
+      },
+      "STD_FD_CERTIFICATE": {
+        "NAME": "Fixed deposit receipt",
+        "DESC": "Deposit receipt with amount in words, rate, term and maturity value."
+      },
+      "STD_LOAN_INTEREST_CERTIFICATE": {
+        "NAME": "Loan interest certificate",
+        "DESC": "Interest and principal paid on a loan in a financial year."
+      },
+      "STD_BALANCE_CONFIRMATION": {
+        "NAME": "Balance confirmation",
+        "DESC": "Letter confirming the balance of an account on a date."
+      },
+      "STD_CUSTOMER_LETTER": {
+        "NAME": "Letter to a customer",
+        "DESC": "A plain letter on the bank letterhead — a starting point for your own letters."
+      }
+    },
+    "CALC": {
+      "TITLE": "Calculations",
+      "NEW": "New",
+      "EMPTY": "Add, subtract, total or compare values, then use the result anywhere on the form.",
+      "EDIT": "Change calculation",
+      "NEW_TITLE": "New calculation",
+      "SUBTITLE": "The result prints wherever you place it, like any other value.",
+      "NAME": "Name",
+      "NAME_HINT": "e.g. Net position",
+      "FORMULA": "Formula",
+      "SHOW_AS": "Show as",
+      "RESULT": "Result with sample values",
+      "HELP": "Click values on the right to add them. Use + − × ÷ and brackets. sum(), min(), max(), avg() and count() work on a table column, e.g. sum(transactions.credit). round(x, 2) rounds, if(test, then, else) chooses. Dividing by zero gives 0.",
+      "ERR_EMPTY": "Type a formula",
+      "ERR_SYNTAX": "Can't read this: {{detail}}",
+      "ERR_UNKNOWN": "\"{{name}}\" is not a value this form has",
+      "OP_ADD": "Add",
+      "OP_SUB": "Subtract",
+      "OP_MUL": "Multiply",
+      "OP_DIV": "Divide",
+      "OP_BRACKETS": "Brackets",
+      "OP_SUM": "Total of a column or of several values",
+      "OP_MIN": "Smallest",
+      "OP_MAX": "Largest",
+      "OP_AVG": "Average",
+      "OP_COUNT": "How many rows have a value",
+      "OP_ROUND": "Round to 2 decimals",
+      "OP_IF": "Choose: if(test, then, else)"
+    },
+    "PIN": {
+      "TITLE": "Pinned on the page",
+      "X": "From the left (mm)",
+      "Y": "From the top (mm)",
+      "SHOW_ON": "Print on",
+      "PAGES_first": "First page only",
+      "PAGES_all": "Every page",
+      "PAGES_rest": "Pages after the first",
+      "PAGES_last": "Last page only",
+      "UNPIN": "Back into the page flow",
+      "HOW": "Drag the ✥ handle to put this block at any spot, e.g. a corner.",
+      "CORNER_TL": "Top left",
+      "CORNER_TR": "Top right",
+      "CORNER_BL": "Bottom left",
+      "CORNER_BR": "Bottom right",
+      "LATER_PAGES": "First page and later pages",
+      "REST_TOP": "Top space on later pages (mm)",
+      "REST_TOP_HINT": "Leave room for a block pinned on \"Pages after the first\". Empty = same as the first page.",
+      "FOOTER_ON": "Footer and page number on"
+    }
+  },
+  "MSG": {
+    "TAB": {
+      "MESSAGES": "Messages",
+      "TEMPLATES": "Templates",
+      "SENT": "Sent",
+      "SETTINGS": "Look & language"
+    },
+    "CHANNEL": {
+      "EMAIL": "Email",
+      "SMS": "SMS",
+      "WHATSAPP": "WhatsApp"
+    },
+    "AUDIENCE": {
+      "CUSTOMER": "To customers",
+      "STAFF": "To staff",
+      "BANK": "To banks"
+    },
+    "SECTION": {
+      "TRANSACTIONS": "Transactions",
+      "CUSTOMERS": "Customers and accounts",
+      "LOANS": "Loans",
+      "DEPOSITS": "Fixed deposits",
+      "STAFF": "Bank staff and branches",
+      "PLATFORM": "From the platform to banks"
+    },
+    "LOCK": {
+      "REQUIRED": "Always sent: without it a new user cannot sign in.",
+      "PLATFORM": "Sent by the platform to your bank. Only the platform can switch it off.",
+      "PLATFORM_OFF": "Switched off by the platform for every bank.",
+      "NOT_IN_PLAN": "Not part of your plan. Ask the platform to add it."
+    },
+    "STATUS": {
+      "SENT": "Sent",
+      "QUEUED": "Will retry",
+      "FAILED": "Failed",
+      "SKIPPED": "Not sent"
+    },
+    "GROUP": {
+      "BANK": "Bank",
+      "BRANCH": "Branch",
+      "CUSTOMER": "Customer",
+      "ACCOUNT": "Account",
+      "TXN": "Transaction",
+      "LOAN": "Loan",
+      "DEPOSIT": "Deposit",
+      "INTEREST": "Interest",
+      "STAFF": "User",
+      "APPROVAL": "Approval",
+      "BILL": "Bill",
+      "APP": "Links"
+    },
+    "EVENT": {
+      "CUSTOMER_WELCOME": {
+        "LABEL": "New customer registered",
+        "DESC": "Sent when a customer is registered and their customer number (CIF) is ready."
+      },
+      "ACCOUNT_OPENED": {
+        "LABEL": "Account opened",
+        "DESC": "Sent when a new deposit or savings account is opened for the customer."
+      },
+      "ACCOUNT_CLOSED": {
+        "LABEL": "Account closed",
+        "DESC": "Sent when an account is closed."
+      },
+      "AMOUNT_CREDITED": {
+        "LABEL": "Money credited",
+        "DESC": "Sent for every deposit or credit into the customer's account."
+      },
+      "AMOUNT_DEBITED": {
+        "LABEL": "Money debited",
+        "DESC": "Sent for every withdrawal or debit from the customer's account."
+      },
+      "PIGMY_COLLECTED": {
+        "LABEL": "Pigmy collection received",
+        "DESC": "Sent when the agent's daily collection is posted to the pigmy account."
+      },
+      "INTEREST_CREDITED": {
+        "LABEL": "Interest credited",
+        "DESC": "Sent when interest is credited to the customer's account."
+      },
+      "LOAN_DISBURSED": {
+        "LABEL": "Loan disbursed",
+        "DESC": "Sent when the loan amount is paid out."
+      },
+      "LOAN_REPAYMENT": {
+        "LABEL": "Loan repayment received",
+        "DESC": "Sent for every repayment received on a loan."
+      },
+      "LOAN_OVERDUE": {
+        "LABEL": "Loan overdue reminder",
+        "DESC": "Sent by the overdue reminder run and the \"Send reminder\" button."
+      },
+      "DEPOSIT_RENEWED": {
+        "LABEL": "Deposit renewed",
+        "DESC": "Sent when a matured fixed deposit is renewed automatically."
+      },
+      "DEPOSIT_MATURED": {
+        "LABEL": "Deposit matured",
+        "DESC": "Sent when a deposit matures and is paid out or closed."
+      },
+      "STAFF_WELCOME_LINK": {
+        "LABEL": "New user — set your password",
+        "DESC": "Sent to a new user (or one whose password was reset) with a link to set their password."
+      },
+      "STAFF_WELCOME_PASSWORD": {
+        "LABEL": "New user — temporary password",
+        "DESC": "Sent by SMS/WhatsApp with a temporary password when the bank chose that way of signing in."
+      },
+      "APPROVAL_REQUESTED": {
+        "LABEL": "Approval waiting",
+        "DESC": "Sent to the approver when something waits for their approval."
+      },
+      "LOAN_OVERDUE_STAFF": {
+        "LABEL": "Loan overdue — follow up",
+        "DESC": "Sent to branch staff when a member's loan becomes overdue."
+      },
+      "BILL_DUE_SOON": {
+        "LABEL": "Bill due soon",
+        "DESC": "Sent 7 days and 1 day before the platform subscription payment is due."
+      },
+      "BILL_DUE_TODAY": {
+        "LABEL": "Bill due today",
+        "DESC": "Sent on the day the platform subscription payment is due."
+      },
+      "BILL_OVERDUE": {
+        "LABEL": "Bill overdue",
+        "DESC": "Sent while the platform subscription payment is overdue."
+      },
+      "SERVICE_SUSPENDED": {
+        "LABEL": "Service suspended",
+        "DESC": "Sent when a bank or branch is suspended because payment is overdue."
+      }
+    },
+    "VALUE": {
+      "BANK_NAME": "Bank name",
+      "BANK_PHONE": "Bank phone",
+      "BANK_EMAIL": "Bank email",
+      "BANK_WEBSITE": "Bank website",
+      "BRANCH_NAME": "Branch name",
+      "BRANCH_CODE": "Branch code",
+      "BRANCH_IFSC": "IFSC",
+      "BRANCH_PHONE": "Branch phone",
+      "BRANCH_CITY": "Branch town",
+      "CUSTOMER_NAME": "Customer name",
+      "CUSTOMER_FIRSTNAME": "First name",
+      "CUSTOMER_CIF": "Customer number (CIF)",
+      "ACCOUNT_NUMBER": "Account number",
+      "ACCOUNT_MASKED": "Account number (last 4 only)",
+      "ACCOUNT_TYPE": "Account type",
+      "ACCOUNT_BALANCE": "Balance",
+      "TXN_AMOUNT": "Amount",
+      "TXN_DATE": "Date",
+      "TXN_TIME": "Time",
+      "TXN_REFERENCE": "Reference",
+      "TXN_NARRATION": "Narration",
+      "TXN_MODE": "Mode",
+      "LOAN_NUMBER": "Loan account",
+      "LOAN_AMOUNT": "Loan amount",
+      "LOAN_OUTSTANDING": "Amount outstanding",
+      "LOAN_PRINCIPAL": "Principal outstanding",
+      "LOAN_INTEREST": "Interest outstanding",
+      "LOAN_EMI": "Instalment",
+      "LOAN_DUEDATE": "Due date",
+      "LOAN_OVERDUEDAYS": "Days overdue",
+      "DEPOSIT_NUMBER": "Deposit account",
+      "DEPOSIT_AMOUNT": "Deposit amount",
+      "DEPOSIT_RATE": "Interest rate",
+      "DEPOSIT_MATURITYAMOUNT": "Maturity amount",
+      "DEPOSIT_MATURITYDATE": "Maturity date",
+      "INTEREST_AMOUNT": "Interest amount",
+      "INTEREST_PERIOD": "Period",
+      "STAFF_NAME": "Name",
+      "STAFF_LOGINID": "Login ID",
+      "STAFF_PASSWORD": "Temporary password",
+      "STAFF_SETUPLINK": "Set-password link",
+      "APPROVAL_TITLE": "What needs approval",
+      "APPROVAL_REQUESTEDBY": "Requested by",
+      "APPROVAL_DETAIL": "Details",
+      "BILL_FOR": "Bank or branch name",
+      "BILL_PLAN": "Plan",
+      "BILL_AMOUNT": "Amount outstanding",
+      "BILL_DUEDATE": "Due date",
+      "BILL_DAYSLEFT": "Days until due",
+      "APP_LINK": "Link to the page in the app",
+      "APP_SIGNIN": "Sign-in page"
+    },
+    "LIST": {
+      "TITLE": "Email, SMS & WhatsApp",
+      "SUBTITLE_PLATFORM": "Every email, SMS and WhatsApp the system sends, with the standard wording every bank gets.",
+      "SUBTITLE_BANK": "Every email, SMS and WhatsApp sent to your customers and staff. Switch off what you don't need, or write your own wording.",
+      "NEW": "New template",
+      "ON_COUNT": "{{on}} of {{total}} messages on",
+      "PROVIDER_READY": "Ready",
+      "PROVIDER_OFF": "Not set up",
+      "PROVIDER_READY_HINT": "This server can send this kind of message.",
+      "PROVIDER_OFF_HINT": "This server has no account for this kind of message yet, so these messages are not sent.",
+      "SENT_MONTH": "sent this month",
+      "SMS_PARTS_MONTH": "SMS parts this month",
+      "PRICE_EACH": "{{price}} each after the free ones",
+      "FREE": "No charge",
+      "INCLUDED": "{{n}} free each month in your plan",
+      "NOT_SENT": "{{n}} not sent this month — see the Sent tab",
+      "BILL_CARD": "Messages on this month's bill",
+      "BILL_HINT": "Estimate so far; the final amount is on your bill.",
+      "NO_PLAN": "No plan yet, so nothing is charged.",
+      "TEMPLATES_CARD": "Templates",
+      "TEMPLATES_HINT": "Standard wording for {{events}} messages by email, SMS and WhatsApp, in 3 languages",
+      "MESSAGES_HINT_BANK": "Each switch turns one message on or off for one channel. Every SMS and WhatsApp costs money; email is free. Click a message to choose its wording.",
+      "MESSAGES_HINT_PLATFORM": "Switching a message off here stops it for every bank. Click a message to choose the standard wording banks get.",
+      "ALL_ON": "Switch all on",
+      "ALL_OFF": "Switch all off",
+      "BULK_ON_TITLE": "Switch these messages on?",
+      "BULK_OFF_TITLE": "Switch these messages off?",
+      "BULK_ON_BODY": "Every message in \"{{section}}\" will be sent by {{channel}} again.",
+      "BULK_OFF_BODY": "No message in \"{{section}}\" will be sent by {{channel}} until you switch it back on. Messages that must always go out stay on.",
+      "BULK_SAVED": "Saved.",
+      "TURNED_ON": "{{name}} — {{channel}} is on.",
+      "TURNED_OFF": "{{name}} — {{channel}} is off.",
+      "REQUIRED": "Always sent",
+      "SENT_N": "{{n}} sent",
+      "SEND_THIS": "Send this message",
+      "IS_ON": "Sent by {{channel}}",
+      "IS_OFF": "Not sent by {{channel}}",
+      "WHICH_GOES_OUT": "Wording that goes out, per language",
+      "PICK": "Choose a template",
+      "PICK_HINT_BANK": "Each customer gets the message in their own language; without one, in your bank's language (Look & language tab).",
+      "PICK_HINT_PLATFORM": "Banks get this wording unless they choose their own.",
+      "OUR_CHOICE": "Our choice",
+      "TEMPLATES_FOR": "Templates for this message",
+      "OPEN": "Open",
+      "WRITE_OWN": "Write our own",
+      "CLOSE": "Close",
+      "SAVING": "Saving…",
+      "DEFAULT_SAVED": "Saved. This wording goes out from now on.",
+      "ALL": "All",
+      "ALL_MESSAGES": "All messages",
+      "ALL_CHANNELS": "All channels",
+      "ALL_STATUSES": "All results",
+      "OWNER_ALL": "All",
+      "OWNER_STANDARD": "Standard",
+      "OWNER_OURS": "Ours",
+      "SEARCH": "Search templates",
+      "EMPTY": "No templates match.",
+      "DELIVERED": "Delivered",
+      "STANDARD": "Standard",
+      "OURS": "Ours",
+      "IN_USE": "In use",
+      "INACTIVE": "Off",
+      "NO_PROVIDER_ID": "No provider id",
+      "NO_PROVIDER_ID_HINT": "Without an approved template id this message uses the server's general SMS/WhatsApp template.",
+      "EDIT": "Edit",
+      "VIEW": "View",
+      "COPY": "Copy",
+      "COPY_TITLE": "Copy template",
+      "COPY_NAME": "{{name}} (copy)",
+      "TEMPLATE_NAME": "Template name",
+      "COPY_HINT": "The copy is yours to change. Choose it under Messages to send it instead of the standard one.",
+      "COPY_AND_EDIT": "Copy and edit",
+      "COPIED": "Copied. You can change the wording now.",
+      "DELETE_TITLE": "Delete template?",
+      "DELETE_BODY": "\"{{name}}\" will be deleted. This cannot be undone.",
+      "DELETED": "Template deleted.",
+      "PREVIEW": "Preview"
+    },
+    "LOG": {
+      "WHEN": "When",
+      "BANK": "Bank",
+      "MESSAGE": "Message",
+      "TO": "To",
+      "STATUS": "Result",
+      "NOTE": "Note",
+      "PARTS": "{{n}} parts",
+      "EMPTY": "Nothing sent yet.",
+      "PRIVACY": "Addresses are shortened and message text is never kept.",
+      "PAGE": "Page {{page}} of {{pages}} · {{total}} messages",
+      "PREV": "Previous page",
+      "NEXT": "Next page"
+    },
+    "SETTINGS": {
+      "LANGUAGE": "Language when the customer has none",
+      "LANG_BRANCH": "The branch's data-entry language",
+      "LANGUAGE_HINT": "Customers who chose a language always get that one.",
+      "SENDER": "Sender name",
+      "SENDER_HINT": "Shown as the sender of emails. Leave it empty to use your bank's name.",
+      "ACCENT": "Email colour",
+      "RESET": "Use the standard colour",
+      "FOOTER": "Email footer",
+      "FOOTER_PLACEHOLDER": "This is an automatic message from {{sender}}. Please do not reply to it.",
+      "PREVIEW": "How your emails look",
+      "SAMPLE_SUBJECT": "₹1,500.00 credited to your account",
+      "SAMPLE_BODY": "Dear Shivanand, ₹1,500.00 was credited to account ••••1006 on 17-12-2026. Balance: ₹12,340.00.",
+      "SAMPLE_BUTTON": "Open passbook",
+      "SAVED": "Saved."
+    },
+    "EDITOR": {
+      "NEW_TITLE": "New message template",
+      "PICK_EVENT_FIRST": "Choose which message this is",
+      "NAME_HINT": "e.g. Short credit alert",
+      "EVENT": "Message",
+      "PICK_EVENT": "Choose a message",
+      "CHANNEL": "Sent by",
+      "LANGUAGE": "Language",
+      "ACTIVE": "On — can be chosen",
+      "INACTIVE": "Off — cannot be chosen",
+      "DLT_ID": "DLT template id",
+      "DLT_ID_PLACEHOLDER": "e.g. 1107169876543210000 or MSG91 flow id",
+      "DLT_ID_HINT": "Register the DLT text below with your SMS provider, then paste the approved id here. Indian SMS is blocked without it.",
+      "WA_NAME": "WhatsApp template name",
+      "WA_NAME_PLACEHOLDER": "e.g. credit_alert_kn",
+      "WA_NAME_HINT": "The name of the template approved by WhatsApp in your provider account.",
+      "SUBJECT": "Subject",
+      "BODY": "Message",
+      "BODY_PLACEHOLDER": "Write the message. Add values from the list below.",
+      "BOLD": "Bold",
+      "LINK": "Link",
+      "BUTTON": "Button",
+      "BOLD_TEXT": "bold text",
+      "LINK_TEXT": "link text",
+      "BUTTON_TEXT": "Open",
+      "HELP_EMAIL": "**bold**, [text](link) and [[Button]](link) work. A blank line starts a new paragraph.",
+      "HELP_SMS": "Keep it short: one SMS holds 160 letters (70 in Kannada or Hindi).",
+      "HELP_WHATSAPP": "*bold* works. WhatsApp sends only wording it approved.",
+      "VALUES": "Values",
+      "VALUES_HINT": "Click a value to add it where the cursor is. It is filled in for each customer when sent.",
+      "VALUES_HINT_RO": "Values this message can use.",
+      "VALUES_SEARCH": "Find a value",
+      "PREVIEW": "Preview",
+      "PREVIEW_EMPTY": "Write the message to see it here.",
+      "TODAY": "Today",
+      "CHARS": "{{n}} letters",
+      "PARTS": "{{n}} SMS",
+      "UNICODE": "Kannada/Hindi letters",
+      "PARTS_HINT": "Each SMS part is charged. A shorter message costs less.",
+      "UNKNOWN": "This message cannot use {{values}}. Pick values from the list.",
+      "SAMPLE_NOTE": "Shown with sample values.",
+      "DLT_TEXT": "Text to register for DLT",
+      "COPY_TEXT": "Copy",
+      "COPIED_TEXT": "Copied.",
+      "DLT_TEXT_HINT": "Each value becomes a variable. Register this text exactly, with your bank's sender id.",
+      "DELIVERED_TITLE": "Delivered by the platform — the wording cannot be changed",
+      "READONLY_TITLE": "You can view this template but not change it",
+      "DELIVERED_BANK_HINT": "Copy it to make your own version, then choose your copy under Messages.",
+      "DELIVERED_PLATFORM_HINT": "You can set the provider template id and switch it on or off. Copy it to change the wording.",
+      "SAVED": "Template saved.",
+      "TEST": "Send me a test",
+      "TEST_SENT": "Test sent to {{to}}."
+    },
+    "PREVIEW": {
+      "PHONE": "Phone",
+      "DESKTOP": "Computer",
+      "SMS_APP": "Text message",
+      "BUSINESS": "Business account",
+      "INBOX": "Inbox",
+      "TO_ME": "to me",
+      "HINT": "How it looks to the person who gets it, with sample values."
     }
   }
 }

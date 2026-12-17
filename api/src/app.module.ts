@@ -90,6 +90,12 @@ import { TalukEntity } from './modules/geography/entities/taluk.entity';
 import { DocumentTemplateEntity } from './modules/document-templates/entities/document-template.entity';
 import { DocumentTemplateDefaultEntity } from './modules/document-templates/entities/document-template-default.entity';
 import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
+import { MessageTemplateEntity } from './modules/message-templates/entities/message-template.entity';
+import { MessageTemplateDefaultEntity } from './modules/message-templates/entities/message-template-default.entity';
+import { MessageSettingEntity } from './modules/message-templates/entities/message-setting.entity';
+import { MessagePreferenceEntity } from './modules/message-templates/entities/message-preference.entity';
+import { MessageLogEntity } from './modules/message-templates/entities/message-log.entity';
+import { MessageTemplatesModule } from './modules/message-templates/message-templates.module';
 import { BankProductEntity } from './modules/bank-products/entities/bank-product.entity';
 import { DocumentTypeEntity } from './modules/master-data/entities/document-type.entity';
 import { NumberRangeEntity } from './modules/number-ranges/entities/number-range.entity';
@@ -169,6 +175,11 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
           TalukEntity,
           DocumentTemplateEntity,
           DocumentTemplateDefaultEntity,
+          MessageTemplateEntity,
+          MessageTemplateDefaultEntity,
+          MessageSettingEntity,
+          MessagePreferenceEntity,
+          MessageLogEntity,
           CurrencyEntity,
           CustomFieldDefinitionEntity,
           LoanApprovalLimitEntity,
@@ -241,6 +252,7 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     MakerCheckerModule,
     OfflineSyncModule,
     DocumentTemplatesModule,
+    MessageTemplatesModule,
     DeploymentModule,
     TenantLifecycleModule,
     PlatformCustomersModule,

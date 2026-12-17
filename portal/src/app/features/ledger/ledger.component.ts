@@ -1960,7 +1960,9 @@ export class LedgerComponent implements OnInit, OnDestroy {
 
   openAdopt(cp: any) {
     this.adoptFor = cp;
-    this.adoptHeadId = '';
+    // Only one head left to choose → choose it.
+    const heads = this.adoptableHeads;
+    this.adoptHeadId = heads.length === 1 ? heads[0].id : '';
     this.adoptRole = this.cpMissingRoles(cp)[0]?.role ?? '';
     this.adoptError = '';
     this.cdr.detectChanges();

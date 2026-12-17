@@ -54,6 +54,10 @@ export interface UsageCounts {
   reads: number;
   writes: number;
   workflowActions: number;
+  /** Messages sent this period: SMS parts, WhatsApp messages, emails. */
+  sms?: number;
+  whatsapp?: number;
+  emails?: number;
 }
 
 export interface UsageBreakdownRow {
@@ -326,6 +330,12 @@ export class BankSubscriptionService {
       overagePricePerRead: plan.overagePricePerRead,
       overagePricePerWrite: plan.overagePricePerWrite,
       overagePricePerWorkflowAction: plan.overagePricePerWorkflowAction,
+      includedSmsPerMonth: plan.includedSmsPerMonth ?? 0,
+      includedWhatsappPerMonth: plan.includedWhatsappPerMonth ?? 0,
+      includedEmailsPerMonth: plan.includedEmailsPerMonth ?? 0,
+      pricePerSms: plan.pricePerSms ?? 0,
+      pricePerWhatsapp: plan.pricePerWhatsapp ?? 0,
+      pricePerEmail: plan.pricePerEmail ?? 0,
     };
   }
 
@@ -529,12 +539,25 @@ export class BankSubscriptionService {
       tallies[classifyAction(row.action)] += Number(row.count);
     }
 
+    // Messages sent this period (each SMS part is charged) — the same count
+    // the bill uses (SubscriptionBillingService.periodUsage).
+    const msgs: { channel: string; n: string }[] = await this.usageLogRepo.manager.query(
+      `SELECT channel, COALESCE(SUM(CASE WHEN channel = 'SMS' THEN parts ELSE 1 END), 0) AS n
+         FROM message_log WHERE "bankId" = $1 AND status = 'SENT' AND created_at >= $2
+        GROUP BY channel`,
+      [bankId, monthStart],
+    ).catch(() => []);
+    const m = (ch: string) => Number(msgs.find((x) => x.channel === ch)?.n ?? 0);
+
     return {
       branches,
       users,
       reads: tallies.READ,
       writes: tallies.WRITE,
       workflowActions: tallies.WORKFLOW,
+      sms: m('SMS'),
+      whatsapp: m('WHATSAPP'),
+      emails: m('EMAIL'),
     };
   }
 
@@ -808,6 +831,9 @@ export class BankSubscriptionService {
       reads: Math.round(usage.reads * msLeftRatio),
       writes: Math.round(usage.writes * msLeftRatio),
       workflowActions: Math.round(usage.workflowActions * msLeftRatio),
+      sms: Math.round((usage.sms ?? 0) * msLeftRatio),
+      whatsapp: Math.round((usage.whatsapp ?? 0) * msLeftRatio),
+      emails: Math.round((usage.emails ?? 0) * msLeftRatio),
     };
     const projectedTotal = Math.max(chargedSoFar, this.calculateCharge(subscription, projectedUsage).total);
     const pendingAdditional = Math.max(0, projectedTotal - chargedSoFar);
@@ -887,7 +913,7 @@ export class BankSubscriptionService {
         subscription.includedWorkflowActionsPerMonth * BILLING_CYCLE_MONTHS[subscription.billingCycle],
         subscription.overagePricePerWorkflowAction,
       );
-    return charge.base + branchUserOverage + unprojectedUsageOverage;
+    return charge.base + branchUserOverage + unprojectedUsageOverage + charge.messageCharge;
   }
 
   /**
@@ -969,6 +995,15 @@ export class BankSubscriptionService {
           .getRawMany<{ bankId: string; total: string }>(),
       ]);
 
+    // Messages sent this month, per bank (SMS counted in parts).
+    const msgRows: { bankId: string; channel: string; n: string }[] = await this.usageLogRepo.manager.query(
+      `SELECT "bankId", channel, COALESCE(SUM(CASE WHEN channel = 'SMS' THEN parts ELSE 1 END), 0) AS n
+         FROM message_log WHERE "bankId" IS NOT NULL AND status = 'SENT' AND created_at >= $1
+        GROUP BY "bankId", channel`,
+      [monthStart],
+    ).catch(() => []);
+    const msgOf = (bankId: string, ch: string) => Number(msgRows.find((r) => r.bankId === bankId && r.channel === ch)?.n ?? 0);
+
     const branchCountByBank = new Map(
       branchCounts.map((r) => [r.bankId, Number(r.count)]),
     );
@@ -1020,6 +1055,9 @@ export class BankSubscriptionService {
         reads: tiers.reads,
         writes: tiers.writes,
         workflowActions: tiers.workflowActions,
+        sms: msgOf(bank.id, 'SMS'),
+        whatsapp: msgOf(bank.id, 'WHATSAPP'),
+        emails: msgOf(bank.id, 'EMAIL'),
       };
 
       const collectedToDate =
@@ -1294,12 +1332,29 @@ export class BankSubscriptionService {
     // overage up to the cycle, which overstated a quarter by up to 3x.
     const projectedUsageOverage = monthlyUsageOverage;
 
+    // Messages: free each month (× months in the cycle), then the plan's
+    // price per SMS part / WhatsApp / email — the platform sets these.
+    const messageLine = (channel: 'SMS' | 'WHATSAPP' | 'EMAIL', used: number, includedPerMonth: unknown, price: unknown) => {
+      const included = Number(includedPerMonth ?? 0) * months;
+      const unitPrice = Number(price ?? 0);
+      const chargeable = Math.max(0, used - included);
+      return { channel, used, included, unitPrice, chargeable, amount: Math.round(chargeable * unitPrice * 100) / 100 };
+    };
+    const messages = [
+      messageLine('SMS', usage.sms ?? 0, subscription.includedSmsPerMonth, subscription.pricePerSms),
+      messageLine('WHATSAPP', usage.whatsapp ?? 0, subscription.includedWhatsappPerMonth, subscription.pricePerWhatsapp),
+      messageLine('EMAIL', usage.emails ?? 0, subscription.includedEmailsPerMonth, subscription.pricePerEmail),
+    ];
+    const messageCharge = messages.reduce((t, l) => t + l.amount, 0);
+
     const totalOverage = branchUserOverage + projectedUsageOverage;
 
     return {
       base: Math.round(base * 100) / 100,
       overage: Math.round(totalOverage * 100) / 100,
-      total: Math.round((base + totalOverage) * 100) / 100,
+      total: Math.round((base + totalOverage + messageCharge) * 100) / 100,
+      messageCharge: Math.round(messageCharge * 100) / 100,
+      messages,
       cycleMonths: months,
       discountAmount: Math.round(discountAmount * 100) / 100,
       promotionCode: subscription.promotionCode,

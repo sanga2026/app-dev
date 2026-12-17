@@ -41,6 +41,9 @@ import { seedSystemMessagesBatch29 } from './40-system-messages-batch29.seed';
 import { seedGeographyMudalgi } from './41-geography-mudalgi.seed';
 import { seedStandardDocumentTemplates } from './42-standard-document-templates.seed';
 import { seedSystemMessagesBatch30 } from './43-system-messages-batch30.seed';
+import { seedSystemMessagesHindi } from './44-system-messages-hindi.seed';
+import { seedStandardMessages } from './45-standard-messages.seed';
+import { seedSystemMessagesBatch31 } from './46-system-messages-batch31.seed';
 import { seedGlCatalogue } from './34-gl-catalogue.seed';
 
 async function runSeeds() {
@@ -154,7 +157,11 @@ async function runSeeds() {
     await seedSystemMessagesBatch29();
     await seedGeographyMudalgi();
     await seedStandardDocumentTemplates();
+    await seedStandardMessages();
     await seedSystemMessagesBatch30();
+    await seedSystemMessagesBatch31();
+    // After every message batch, so it can fill Hindi on all of them.
+    await seedSystemMessagesHindi();
 
     // Last, because it links the banks' existing chart rows back to the
     // catalogue and wants every other reference table already in place.

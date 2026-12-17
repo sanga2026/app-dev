@@ -38,6 +38,11 @@ import { VillageEntity } from '../modules/geography/entities/village.entity';
 import { TalukEntity } from '../modules/geography/entities/taluk.entity';
 import { DocumentTemplateEntity } from '../modules/document-templates/entities/document-template.entity';
 import { DocumentTemplateDefaultEntity } from '../modules/document-templates/entities/document-template-default.entity';
+import { MessageTemplateEntity } from '../modules/message-templates/entities/message-template.entity';
+import { MessageTemplateDefaultEntity } from '../modules/message-templates/entities/message-template-default.entity';
+import { MessageSettingEntity } from '../modules/message-templates/entities/message-setting.entity';
+import { MessagePreferenceEntity } from '../modules/message-templates/entities/message-preference.entity';
+import { MessageLogEntity } from '../modules/message-templates/entities/message-log.entity';
 import { CurrencyEntity } from '../modules/currencies/entities/currency.entity';
 import { CustomFieldDefinitionEntity } from '../modules/custom-fields/entities/custom-field-definition.entity';
 import { ReferenceListEntryEntity } from '../modules/reference-data/entities/reference-list-entry.entity';
@@ -102,6 +107,11 @@ export const AppDataSource = new DataSource({
     TalukEntity,
     DocumentTemplateEntity,
     DocumentTemplateDefaultEntity,
+    MessageTemplateEntity,
+    MessageTemplateDefaultEntity,
+    MessageSettingEntity,
+    MessagePreferenceEntity,
+    MessageLogEntity,
     CurrencyEntity,
     CustomFieldDefinitionEntity,
     ReferenceListEntryEntity,

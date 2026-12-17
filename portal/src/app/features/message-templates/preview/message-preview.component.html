@@ -1,0 +1,95 @@
+<div class="flex flex-col items-center gap-3" data-testid="device-preview">
+  <!-- Phone / desktop (email only) -->
+  <div *ngIf="channel === 'EMAIL' && allowDesktop" class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800" role="tablist">
+    <button type="button" class="mp-chip" [class.active]="device === 'phone'" (click)="device = 'phone'" data-testid="device-phone">
+      <i class="pi pi-mobile text-[10px]"></i> {{ 'MSG.PREVIEW.PHONE' | translate }}
+    </button>
+    <button type="button" class="mp-chip" [class.active]="device === 'desktop'" (click)="device = 'desktop'" data-testid="device-desktop">
+      <i class="pi pi-desktop text-[10px]"></i> {{ 'MSG.PREVIEW.DESKTOP' | translate }}
+    </button>
+  </div>
+
+  <!-- ── Phone ─────────────────────────────────────────────────────── -->
+  <div *ngIf="device === 'phone'" class="mp-phone" data-testid="phone-frame">
+    <div class="mp-screen">
+      <div class="mp-status" [class.mp-status-wa]="channel === 'WHATSAPP'">
+        <span>{{ now | date: 'HH:mm' }}</span>
+        <span class="mp-notch"></span>
+        <span class="flex items-center gap-1"><i class="pi pi-wifi text-[9px]"></i><i class="pi pi-bolt text-[9px]"></i></span>
+      </div>
+
+      <!-- SMS: messages app -->
+      <ng-container *ngIf="channel === 'SMS'">
+        <div class="mp-app-head">
+          <i class="pi pi-arrow-left text-xs text-slate-500"></i>
+          <span class="mp-avatar bg-violet-100 text-violet-700">{{ initials }}</span>
+          <div class="min-w-0">
+            <p class="text-[13px] font-semibold text-slate-900 truncate">{{ smsSender }}</p>
+            <p class="text-[10px] text-slate-500">{{ 'MSG.PREVIEW.SMS_APP' | translate }}</p>
+          </div>
+        </div>
+        <div class="mp-body bg-white">
+          <p class="text-center text-[10px] text-slate-400 my-2">{{ 'MSG.EDITOR.TODAY' | translate }} {{ now | date: 'HH:mm' }}</p>
+          <div class="mp-bubble bg-slate-100 text-slate-900" data-testid="device-text">
+            <ng-container *ngFor="let line of lines; let last = last"><ng-container *ngFor="let p of line">{{ p.text }}</ng-container><br *ngIf="!last"></ng-container>
+          </div>
+          <p *ngIf="preview?.parts" class="text-[10px] text-slate-400 mt-1 ml-1">{{ 'MSG.EDITOR.PARTS' | translate: { n: preview?.parts } }}</p>
+        </div>
+      </ng-container>
+
+      <!-- WhatsApp chat -->
+      <ng-container *ngIf="channel === 'WHATSAPP'">
+        <div class="mp-app-head mp-wa-head">
+          <i class="pi pi-arrow-left text-xs text-white/90"></i>
+          <span class="mp-avatar bg-white/20 text-white">{{ initials }}</span>
+          <div class="min-w-0">
+            <p class="text-[13px] font-semibold text-white truncate flex items-center gap-1">{{ sender }} <i class="pi pi-verified text-[10px]"></i></p>
+            <p class="text-[10px] text-white/80">{{ 'MSG.PREVIEW.BUSINESS' | translate }}</p>
+          </div>
+        </div>
+        <div class="mp-body mp-wa-bg">
+          <p class="mx-auto w-fit text-[10px] text-slate-600 bg-white/80 rounded-md px-2 py-0.5 my-2">{{ 'MSG.EDITOR.TODAY' | translate }}</p>
+          <div class="mp-bubble bg-white text-slate-900 shadow-sm" data-testid="device-text">
+            <ng-container *ngFor="let line of lines; let last = last"><ng-container *ngFor="let p of line"><b *ngIf="p.bold">{{ p.text }}</b><ng-container *ngIf="!p.bold">{{ p.text }}</ng-container></ng-container><br *ngIf="!last"></ng-container>
+            <span class="block text-right text-[9px] text-slate-400 mt-1">{{ now | date: 'HH:mm' }}</span>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- Email in a phone mail app -->
+      <ng-container *ngIf="channel === 'EMAIL'">
+        <div class="mp-app-head">
+          <i class="pi pi-arrow-left text-xs text-slate-500"></i>
+          <span class="text-[12px] font-semibold text-slate-700">{{ 'MSG.PREVIEW.INBOX' | translate }}</span>
+        </div>
+        <div class="px-3 pt-2 pb-2 bg-white border-b border-slate-100">
+          <p class="text-[13px] font-bold text-slate-900 leading-snug break-words" data-testid="device-subject">{{ preview?.subject }}</p>
+          <div class="flex items-center gap-2 mt-2">
+            <span class="mp-avatar bg-sky-100 text-sky-700">{{ initials }}</span>
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold text-slate-800 truncate">{{ sender }}</p>
+              <p class="text-[10px] text-slate-400">{{ 'MSG.PREVIEW.TO_ME' | translate }} · {{ now | date: 'HH:mm' }}</p>
+            </div>
+          </div>
+        </div>
+        <iframe *ngIf="html" [srcdoc]="html" class="mp-mail-frame" title="Email" sandbox=""></iframe>
+      </ng-container>
+    </div>
+  </div>
+
+  <!-- ── Desktop browser (email) ───────────────────────────────────── -->
+  <div *ngIf="device === 'desktop'" class="mp-browser" data-testid="desktop-frame">
+    <div class="mp-browser-bar">
+      <span class="mp-dot bg-red-400"></span><span class="mp-dot bg-amber-400"></span><span class="mp-dot bg-emerald-400"></span>
+      <span class="mp-url"><i class="pi pi-lock text-[8px]"></i> mail</span>
+    </div>
+    <div class="px-5 py-3 border-b border-slate-100 bg-white">
+      <p class="text-base font-bold text-slate-900 break-words">{{ preview?.subject }}</p>
+      <div class="flex items-center gap-2 mt-2">
+        <span class="mp-avatar bg-sky-100 text-sky-700">{{ initials }}</span>
+        <p class="text-xs text-slate-600"><b class="text-slate-800">{{ sender }}</b> · {{ 'MSG.PREVIEW.TO_ME' | translate }} · {{ now | date: 'dd-MM-yyyy HH:mm' }}</p>
+      </div>
+    </div>
+    <iframe *ngIf="html" [srcdoc]="html" class="w-full h-[26rem] bg-white" title="Email" sandbox=""></iframe>
+  </div>
+</div>

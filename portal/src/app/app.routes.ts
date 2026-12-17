@@ -472,6 +472,19 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         data: { resource: 'document-templates' },
       },
+      // ─── MESSAGES (email / SMS / WhatsApp) ───────────────────────────────
+      {
+        path: 'message-templates',
+        loadComponent: () => import('./features/message-templates/message-templates.component').then(m => m.MessageTemplatesComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'message-templates' },
+      },
+      {
+        path: 'message-templates/:id',
+        loadComponent: () => import('./features/message-templates/editor/message-template-editor.component').then(m => m.MessageTemplateEditorComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'message-templates' },
+      },
       {
         path: 'geography',
         loadComponent: () => import('./features/admin/geography/geography.component').then(m => m.GeographyComponent),

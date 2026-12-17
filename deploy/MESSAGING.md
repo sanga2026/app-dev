@@ -86,6 +86,17 @@ MSG91_WHATSAPP_LANGUAGE=en
 MSG91_WHATSAPP_TEMPLATE_BILLING=<template name>   (and _WELCOME_PASSWORD, _WELCOME_LINK, _TEST)
 ```
 
+## 3a. One template per message (optional, recommended)
+
+The table above covers only the sign-in and billing messages. Customer alerts (credit, debit, loan, deposit and others) each have their own wording on the **Messages** page, in English, Kannada and Hindi.
+
+To send them by SMS:
+1. On the Messages page, open a template and copy its **DLT text**.
+2. Register that text on DLT.
+3. Paste the approved id (or the MSG91 flow id) into the template's **DLT template id**.
+
+A template with no id uses the general template, if one is set; otherwise its SMS is logged as "Not sent". Email needs none of this. Details: [docs/messages.md](../docs/messages.md).
+
 ## 4. Check it
 
 - **Platform settings → Email & SMS delivery:** run *Send test* for each channel and confirm it arrives on a real phone or inbox. "Accepted" only means the provider took the message.

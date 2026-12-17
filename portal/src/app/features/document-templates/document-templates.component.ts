@@ -26,12 +26,14 @@ type Owner = 'ALL' | 'STANDARD' | 'OURS';
  * letters). The platform looks after the standard forms; a bank can copy
  * one or start from scratch, and picks which form prints for each document.
  */
+import { FormTextPipe, formText } from './form-text';
+
 @Component({
   selector: 'app-document-templates',
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterModule, TranslateModule, ButtonComponent, ModalShellComponent,
-    ConfirmModalComponent, LoadingSkeletonComponent, SearchSelectComponent,
+    ConfirmModalComponent, LoadingSkeletonComponent, SearchSelectComponent, FormTextPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './document-templates.component.html',
@@ -65,7 +67,8 @@ export class DocumentTemplatesComponent implements OnInit, OnDestroy {
     return this.forms().filter((f) =>
       (!this.typeFilter() || f.documentType === this.typeFilter()) &&
       (this.owner() === 'ALL' || (this.owner() === 'STANDARD') === f.isStandard) &&
-      (!q || f.name.toLowerCase().includes(q) || (f.description ?? '').toLowerCase().includes(q)),
+      (!q || f.name.toLowerCase().includes(q) || (f.description ?? '').toLowerCase().includes(q)
+        || this.shownName(f).toLowerCase().includes(q)),
     );
   });
   ownCount = computed(() => this.forms().filter((f) => !f.isStandard).length);
@@ -94,11 +97,16 @@ export class DocumentTemplatesComponent implements OnInit, OnDestroy {
   private previewRaw: string | null = null;
   previewLoading = false;
 
+  private langSub?: { unsubscribe(): void };
+
   ngOnInit() {
     this.load();
+    // Labels in the pickers (form types, standard form names) follow the screen language.
+    this.langSub = this.translate.onLangChange.subscribe(() => { this.buildOptions(); this.cdr.markForCheck(); });
   }
 
   ngOnDestroy() {
+    this.langSub?.unsubscribe();
     this.closePreview();
   }
 
@@ -130,7 +138,7 @@ export class DocumentTemplatesComponent implements OnInit, OnDestroy {
     for (const t of cat.types) {
       this.defaultOptions[t.type] = this.forms()
         .filter((f) => f.documentType === t.type && f.isActive && (!this.isPlatform || f.isStandard))
-        .map((f) => ({ value: f.id, label: f.name, sublabel: f.isStandard ? std : ours }));
+        .map((f) => ({ value: f.id, label: this.shownName(f), sublabel: f.isStandard ? std : ours }));
     }
   }
 
@@ -196,10 +204,13 @@ export class DocumentTemplatesComponent implements OnInit, OnDestroy {
     this.router.navigate(['/document-templates', f.id]);
   }
 
+  /** The form's name as shown on this screen (standard forms in the screen's language). */
+  shownName(f: DocumentTemplate): string { return formText(this.translate, f, 'name'); }
+
   // ── Copy ────────────────────────────────────────────────────────────
   askCopy(f: DocumentTemplate) {
     this.copyTarget = f;
-    this.copyName = this.translate.instant('DOCS.LIST.COPY_NAME', { name: f.name }).slice(0, 120);
+    this.copyName = this.translate.instant('DOCS.LIST.COPY_NAME', { name: this.shownName(f) }).slice(0, 120);
   }
 
   doCopy() {
@@ -252,7 +263,7 @@ export class DocumentTemplatesComponent implements OnInit, OnDestroy {
   // ── Preview ─────────────────────────────────────────────────────────
   preview(f: DocumentTemplate) {
     this.closePreview();
-    this.previewTitle = f.name;
+    this.previewTitle = this.shownName(f);
     this.previewLoading = true;
     this.svc.previewSaved(f.id).subscribe({
       next: (blob) => {

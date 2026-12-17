@@ -112,6 +112,12 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
     overagePricePerRead: [0, Validators.min(0)],
     overagePricePerWrite: [0, Validators.min(0)],
     overagePricePerWorkflowAction: [0, Validators.min(0)],
+    includedSmsPerMonth: [0, Validators.min(0)],
+    includedWhatsappPerMonth: [0, Validators.min(0)],
+    includedEmailsPerMonth: [0, Validators.min(0)],
+    pricePerSms: [0, Validators.min(0)],
+    pricePerWhatsapp: [0, Validators.min(0)],
+    pricePerEmail: [0, Validators.min(0)],
   });
 
   ngOnInit() { this.load(); this.loadPromotions(); }
@@ -141,6 +147,7 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
       billingModel: 'TIERED', basePriceMonthly: 0, includedBranches: 0, includedUsers: 0, includedConcurrentSessions: 0,
       includedReadsPerMonth: 0, includedWritesPerMonth: 0, includedWorkflowActionsPerMonth: 0,
       overagePricePerBranch: 0, overagePricePerUser: 0, overagePricePerRead: 0, overagePricePerWrite: 0, overagePricePerWorkflowAction: 0,
+      includedSmsPerMonth: 0, includedWhatsappPerMonth: 0, includedEmailsPerMonth: 0, pricePerSms: 0, pricePerWhatsapp: 0, pricePerEmail: 0,
     });
     if (p) this.form.patchValue(p);
     this.showDialog = true;
