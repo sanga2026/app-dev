@@ -11,6 +11,7 @@ import { AppValidators } from '../utils/app-validators.util';
 export function IsBankEmail(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankEmail',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -26,6 +27,7 @@ export function IsBankEmail(validationOptions?: ValidationOptions) {
 export function IsBankIdentifier(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankIdentifier',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -49,6 +51,7 @@ export function IsBankIdentifier(validationOptions?: ValidationOptions) {
 export function IsBankPassword(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankPassword',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -68,6 +71,7 @@ export function IsBankName(
 ) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: type === 'first' ? 'isBankFirstName' : type === 'middle' ? 'isBankMiddleName' : 'isBankLastName',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -105,6 +109,7 @@ export function IsBankName(
 export function IsBankMobile(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankMobile',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -149,6 +154,7 @@ export function IsBankMobile(validationOptions?: ValidationOptions) {
 export function IsBankIfscPrefix(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankIfscPrefix',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -168,6 +174,7 @@ export function IsBankIfscPrefix(validationOptions?: ValidationOptions) {
 export function IsBankTaxId(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankTaxId',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -186,6 +193,7 @@ export function IsBankTaxId(validationOptions?: ValidationOptions) {
 export function IsBankPostalCode(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankPostalCode',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -207,6 +215,7 @@ export function IsBankRegistrationNumber(
 ) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankRegistrationNumber',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -232,6 +241,7 @@ export function IsBankRegistrationNumber(
 export function IsBankPan(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankPan',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -248,6 +258,7 @@ export function IsBankPan(validationOptions?: ValidationOptions) {
 export function IsBankSwiftCode(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankSwiftCode',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -270,6 +281,7 @@ export function IsBankSwiftCode(validationOptions?: ValidationOptions) {
 export function IsPastDate(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isPastDate',
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -291,6 +303,7 @@ export function IsPastDate(validationOptions?: ValidationOptions) {
 export function IsBankRbiLicense(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
     registerDecorator({
+      name: 'isBankRbiLicense',
       target: object.constructor,
       propertyName,
       options: validationOptions,

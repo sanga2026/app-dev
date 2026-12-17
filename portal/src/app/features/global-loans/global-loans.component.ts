@@ -586,8 +586,8 @@ export class GlobalLoansComponent implements OnInit, OnDestroy {
     const fmt = (n: number) => '₹' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
     if (min != null && max != null) return `${fmt(min)} – ${fmt(max)}`;
     if (min != null) return `${fmt(min)}+`;
-    if (max != null) return `Up to ${fmt(max)}`;
-    return 'No limit';
+    if (max != null) return this.translate.instant('COMMON.LIMITS.UP_TO', { max: fmt(max) });
+    return this.translate.instant('COMMON.LIMITS.NONE');
   }
 
   /** Same fallback handling as formatAmountRange(), for tenure bounds.

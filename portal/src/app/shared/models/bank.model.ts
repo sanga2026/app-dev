@@ -37,6 +37,7 @@ export interface Bank {
   addressLine2?: string;
   city: string;
   village?: string;
+  taluk?: string;
   state: string;
   postalCode: string;
   country: string;
@@ -71,6 +72,7 @@ export interface BankOnboardPayload {
   addressLine2?: string;
   city: string;
   village?: string;
+  taluk?: string;
   state: string;
   postalCode: string;
   country: string;

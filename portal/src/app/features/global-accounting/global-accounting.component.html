@@ -88,7 +88,7 @@
 
   <ng-template #downloadAndSearch>
     <div class="flex items-center gap-2 ml-auto">
-      <app-report-download-menu *ngIf="tab === 'TRANSACTIONS'" csvUrl="/transactions/export" [getParams]="buildExportParams" filenamePrefix="transactions"></app-report-download-menu>
+      <app-report-download-menu *ngIf="tab === 'TRANSACTIONS'" listUrl="/transactions/export" [getParams]="buildExportParams" filenamePrefix="transactions"></app-report-download-menu>
       <div class="relative w-full sm:w-64">
         <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
         <input type="text" (input)="onSearch($event)" [value]="state.searchQuery"

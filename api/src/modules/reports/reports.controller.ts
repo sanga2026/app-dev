@@ -19,7 +19,12 @@ import {
   renderLoanCertificatePdf,
   renderBalanceConfirmationPdf,
 } from './report-pdf.util';
-import { toCsv, CsvColumn } from '../../common/utils/csv-export.util';
+import { CsvColumn } from '../../common/utils/csv-export.util';
+import { periodLine, sendTablePdf, PdfColumn } from '../document-templates/table-pdf';
+
+/** Numbers right-aligned, the rest left. */
+const pdfCols = (cols: CsvColumn<any>[]): PdfColumn<any>[] =>
+  cols.map((c) => ({ ...c, align: /amount|interest|principal|balance|paid|outstanding|days/i.test(c.header) && !/type|name|number/i.test(c.header) ? 'right' : 'left' }));
 
 /**
  * Bank-wide / branch-wide oversight & compliance reports — L2 (Bank Admin)
@@ -111,7 +116,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Download the Interest Paid Summary as CSV (Bank Admin/Platform Owner/Auditor only)',
+      'Download the Interest Paid Summary as PDF (Bank Admin/Platform Owner/Auditor only)',
   })
   async exportInterestSummary(
     @CurrentUser() user: UserEntity,
@@ -123,13 +128,12 @@ export class ReportsController {
   ) {
     const scope = this.svc.resolveScope(user, bankId, branchId);
     const { data } = await this.svc.getInterestSummary(scope, dateFrom, dateTo);
-    const csv = toCsv(data, this.interestSummaryColumns());
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="interest-summary.csv"',
-    );
-    res.send(csv);
+    await sendTablePdf(res, 'interest-summary.pdf', {
+      title: 'Interest paid summary',
+      subtitle: periodLine(dateFrom, dateTo),
+      columns: pdfCols(this.interestSummaryColumns()),
+      rows: data,
+    });
   }
 
   // ── Loan Interest Certificate Register ────────────────────────────────
@@ -159,7 +163,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Download the Loan Interest Certificate register as CSV (Bank Admin/Platform Owner/Auditor only)',
+      'Download the Loan Interest Certificate register as PDF (Bank Admin/Platform Owner/Auditor only)',
   })
   async exportLoanInterestSummary(
     @CurrentUser() user: UserEntity,
@@ -175,13 +179,12 @@ export class ReportsController {
       dateFrom,
       dateTo,
     );
-    const csv = toCsv(data, this.loanInterestColumns());
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="loan-interest-summary.csv"',
-    );
-    res.send(csv);
+    await sendTablePdf(res, 'loan-interest-summary.pdf', {
+      title: 'Loan interest register',
+      subtitle: periodLine(dateFrom, dateTo),
+      columns: pdfCols(this.loanInterestColumns()),
+      rows: data,
+    });
   }
 
   @Get('loan-interest-summary/:loanId/certificate')
@@ -238,7 +241,7 @@ export class ReportsController {
   @RequirePermissions('reports', 'export')
   @ApiOperation({
     summary:
-      'Download the NPA/Overdue register as CSV (Bank Admin/Platform Owner/Auditor only)',
+      'Download the NPA/Overdue register as PDF (Bank Admin/Platform Owner/Auditor only)',
   })
   async exportNpaReport(
     @CurrentUser() user: UserEntity,
@@ -248,13 +251,11 @@ export class ReportsController {
   ) {
     const scope = this.svc.resolveScope(user, bankId, branchId);
     const { data } = await this.svc.getNpaReport(scope);
-    const csv = toCsv(data, this.npaColumns());
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="npa-overdue-report.csv"',
-    );
-    res.send(csv);
+    await sendTablePdf(res, 'npa-overdue-report.pdf', {
+      title: 'NPA / overdue loans',
+      columns: pdfCols(this.npaColumns()),
+      rows: data,
+    });
   }
 
   // ── Balance Confirmation Certificate ──────────────────────────────────

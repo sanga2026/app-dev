@@ -3,7 +3,7 @@ import {
   ElementRef, ViewChild, inject, ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, takeUntil } from 'rxjs';
 import ApexCharts from 'apexcharts';
 import { AuthService } from '../../../../features/auth/auth.service';
@@ -39,6 +39,7 @@ export class UsageTrendChartComponent implements AfterViewInit, OnChanges, OnDes
   @Input() height = 260;
 
   private authService = inject(AuthService);
+  private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
   private chart: ApexCharts | null = null;
   private viewReady = false;
@@ -94,9 +95,9 @@ export class UsageTrendChartComponent implements AfterViewInit, OnChanges, OnDes
         animations: { enabled: true, easing: 'easeinout', speed: 500, animateGradually: { enabled: true, delay: 80 }, dynamicAnimation: { enabled: true, speed: 300 } },
       },
       series: [
-        { name: 'Reads', data: seriesReads },
-        { name: 'Writes', data: seriesWrites },
-        { name: 'Workflow Actions', data: seriesWorkflow },
+        { name: this.translate.instant('USAGE_CHART.READS'), data: seriesReads },
+        { name: this.translate.instant('USAGE_CHART.WRITES'), data: seriesWrites },
+        { name: this.translate.instant('USAGE_CHART.WORKFLOW'), data: seriesWorkflow },
       ],
       colors: ['#60a5fa', '#fbbf24', '#34d399'],
       stroke: { curve: 'smooth', width: 2.5 },

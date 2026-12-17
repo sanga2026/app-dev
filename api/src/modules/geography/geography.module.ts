@@ -4,6 +4,7 @@ import { CountryEntity } from './entities/country.entity';
 import { StateEntity } from './entities/state.entity';
 import { TownEntity } from './entities/town.entity';
 import { VillageEntity } from './entities/village.entity';
+import { TalukEntity } from './entities/taluk.entity';
 import { GeographyService } from './geography.service';
 import { GeographyController } from './geography.controller';
 
@@ -14,6 +15,7 @@ import { GeographyController } from './geography.controller';
       StateEntity,
       TownEntity,
       VillageEntity,
+      TalukEntity,
     ]),
   ],
   controllers: [GeographyController],

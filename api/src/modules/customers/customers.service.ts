@@ -408,6 +408,7 @@ export class CustomersService {
           addressLine2: true,
           city: true,
           village: true,
+          taluk: true,
           state: true,
           country: true,
           pinCode: true,

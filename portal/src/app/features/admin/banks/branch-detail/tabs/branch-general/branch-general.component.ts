@@ -6,13 +6,13 @@ import { HttpClient } from '@angular/common/http';
 import { Router, RouterModule } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { Subject, interval } from 'rxjs';
+import { Observable, Subject, interval } from 'rxjs';
 import { takeUntil, finalize, debounceTime, distinctUntilChanged } from 'rxjs/operators';
 
 import { AppValidators } from '../../../../../../core/utils/app-validators.util';
 import { DROPDOWN_OPTIONS } from '../../../../../../shared/constants/dropdown-options.constant';
 import { GeographyService } from '../../../../../../shared/services/geography.service';
-import { State, Town, Village } from '../../../../../../shared/models/geography.model';
+import { State, Town, Taluk, Village } from '../../../../../../shared/models/geography.model';
 
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { HasPermissionDirective } from '../../../../../../shared/directives/has-permission.directive';
@@ -94,11 +94,13 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   public countries:        any[]     = [];
   public branchStates:     State[]   = [];
   public filteredCities:   Town[]    = [];
+  public filteredTaluks:   Taluk[]   = [];
   public filteredVillages: Village[] = [];
   public isLoadingCountries = false;
   public isLoadingStates    = false;
   public isLoadingCities    = false;
   public isLoadingVillages  = false;
+  public isLoadingTaluks    = false;
   public get countryOptions(): SearchSelectOption[] {
     return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
   }
@@ -107,6 +109,9 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
   }
   public get cityOptions(): SearchSelectOption[] {
     return this.filteredCities.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get talukOptions(): SearchSelectOption[] {
+    return this.filteredTaluks.map((t) => ({ value: t.id, label: t.name }));
   }
   public get villageOptions(): SearchSelectOption[] {
     return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
@@ -268,6 +273,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     this.editForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
     this.editForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
     this.editForm.get('city')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onCityChange(townId));
+    this.editForm.get('taluk')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((talukId) => this.onTalukChange(talukId));
     this.editForm.get('village')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
 
     // Debounced manager search — scoped to this bank + branch
@@ -315,6 +321,8 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       countryCode: ['', Validators.required],
       stateId:     [{ value: '', disabled: true }, Validators.required],
       city:        [{ value: '', disabled: true }, Validators.required],
+      // Required only when the district has taluks on file.
+      taluk:       [{ value: '', disabled: true }],
       village:     [{ value: '', disabled: true }, Validators.required],   // mandatory
       postalCode:  ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
 
@@ -335,9 +343,9 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
 
   // Day-by-day "9:00 AM – 5:00 PM" / "Closed" summary for the read-only view.
   private readonly dayLabels: { key: DayOfWeek; label: string }[] = [
-    { key: 'MONDAY', label: 'Monday' }, { key: 'TUESDAY', label: 'Tuesday' },
-    { key: 'WEDNESDAY', label: 'Wednesday' }, { key: 'THURSDAY', label: 'Thursday' },
-    { key: 'FRIDAY', label: 'Friday' }, { key: 'SATURDAY', label: 'Saturday' }, { key: 'SUNDAY', label: 'Sunday' },
+    { key: 'MONDAY', label: 'COMMON.DAYS.MONDAY' }, { key: 'TUESDAY', label: 'COMMON.DAYS.TUESDAY' },
+    { key: 'WEDNESDAY', label: 'COMMON.DAYS.WEDNESDAY' }, { key: 'THURSDAY', label: 'COMMON.DAYS.THURSDAY' },
+    { key: 'FRIDAY', label: 'COMMON.DAYS.FRIDAY' }, { key: 'SATURDAY', label: 'COMMON.DAYS.SATURDAY' }, { key: 'SUNDAY', label: 'COMMON.DAYS.SUNDAY' },
   ];
   private formatTime12h(time24?: string): string {
     if (!time24) return '';
@@ -350,7 +358,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     if (!schedule) return [];
     return this.dayLabels.map(({ key, label }) => {
       const d = schedule[key];
-      return { day: label, hours: d?.isOpen ? `${this.formatTime12h(d.openTime)} – ${this.formatTime12h(d.closeTime)}` : 'Closed' };
+      return { day: this.translate.instant(label), hours: d?.isOpen ? `${this.formatTime12h(d.openTime)} – ${this.formatTime12h(d.closeTime)}` : this.translate.instant('COMMON.STATUS.CLOSED_DAY') };
     });
   }
 
@@ -368,12 +376,13 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     this.branchStates = []; this.filteredCities = []; this.filteredVillages = [];
     stateCtrl?.setValue('');   stateCtrl?.disable();
     cityCtrl?.setValue('');    cityCtrl?.disable();
+    this.resetTaluk();
     villageCtrl?.setValue(''); villageCtrl?.disable();
     if (!countryCode) return;
     this.isLoadingStates = true;
     this.geoService.getStates(countryCode, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (s) => { this.branchStates = s; if (s.length) stateCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (s) => { this.branchStates = s; if (s.length) stateCtrl?.enable(); if (s.length === 1) stateCtrl?.setValue(s[0].id); this.cdr.markForCheck(); } });
   }
 
   // Cascading Dropdown: State (id) → City (towns)
@@ -382,19 +391,29 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     const villageCtrl = this.editForm.get('village');
     this.filteredCities = []; this.filteredVillages = [];
     cityCtrl?.setValue('');    cityCtrl?.disable();
+    this.resetTaluk();
     villageCtrl?.setValue(''); villageCtrl?.disable();
     if (!stateId) return;
     this.isLoadingCities = true;
     this.geoService.getTowns(stateId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCities = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (towns) => { this.filteredCities = towns; if (towns.length) cityCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (towns) => { this.filteredCities = towns; if (towns.length) cityCtrl?.enable(); if (towns.length === 1) cityCtrl?.setValue(towns[0].id); this.cdr.markForCheck(); } });
   }
 
-  // Cascading Dropdown: City (id) → Village
+  private resetTaluk() {
+    const talukCtrl = this.editForm.get('taluk');
+    this.filteredTaluks = [];
+    talukCtrl?.setValue('', { emitEvent: false }); talukCtrl?.disable({ emitEvent: false });
+    talukCtrl?.clearValidators(); talukCtrl?.updateValueAndValidity({ emitEvent: false });
+  }
+
+  // Cascading Dropdown: District → Taluk → Village (a single option is chosen for you)
   public onCityChange(townId: string) {
     const villageCtrl    = this.editForm.get('village');
+    const talukCtrl      = this.editForm.get('taluk');
     this.filteredVillages = [];
     villageCtrl?.setValue(''); villageCtrl?.disable();
+    this.resetTaluk();
 
     const town = this.filteredCities.find(t => t.id === townId);
     if (town?.pinCode) {
@@ -402,10 +421,46 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
     }
 
     if (!townId) return;
+    this.isLoadingTaluks = true;
+    this.geoService.getTaluks(townId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.markForCheck(); }))
+      .subscribe({ next: (tl) => {
+        this.filteredTaluks = tl;
+        if (tl.length) { talukCtrl?.setValidators(Validators.required); talukCtrl?.enable(); }
+        if (tl.length === 1) talukCtrl?.setValue(tl[0].id);
+        // District with no taluks on file → villages hang straight off it.
+        if (!tl.length) this.loadVillagesFrom(this.geoService.getVillages(townId, true), true);
+        this.cdr.markForCheck();
+      } });
+  }
+
+  public onTalukChange(talukId: string) {
+    const villageCtrl = this.editForm.get('village');
+    this.filteredVillages = [];
+    villageCtrl?.setValue(''); villageCtrl?.disable();
+    const taluk = this.filteredTaluks.find(t => t.id === talukId);
+    if (taluk?.pinCode) this.editForm.get('postalCode')?.setValue(taluk.pinCode);
+    if (!talukId) return;
+    this.loadVillagesFrom(this.geoService.getTalukVillages(talukId, true), true);
+  }
+
+  // Loads the village list; pickOnly chooses it when it is the only one,
+  // otherwise the branch's saved village (by name) is selected if present.
+  private loadVillagesFrom(source: Observable<Village[]>, pickOnly: boolean) {
+    const villageCtrl = this.editForm.get('village');
     this.isLoadingVillages = true;
-    this.geoService.getVillages(townId, true)
+    source
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (villages) => { this.filteredVillages = villages; if (villages.length) villageCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (villages) => {
+        this.filteredVillages = villages;
+        if (villages.length) villageCtrl?.enable({ emitEvent: false });
+        if (pickOnly && villages.length === 1) villageCtrl?.setValue(villages[0].id);
+        else {
+          const v = villages.find(x => x.name === this.branch?.village);
+          if (v && !villageCtrl?.value) this.editForm.patchValue({ village: v.id }, { emitEvent: false });
+        }
+        this.cdr.markForCheck();
+      }});
   }
 
   public onVillageChange(villageId: string) {
@@ -562,16 +617,19 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
                 const cityObj = towns.find(t => t.name === this.branch.city);
                 if (cityObj) {
                   this.editForm.patchValue({ city: cityObj.id }, { emitEvent: false });
-                  // Load villages
-                  this.isLoadingVillages = true;
-                  this.geoService.getVillages(cityObj.id, true)
-                    .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.markForCheck(); }))
-                    .subscribe({ next: (villages) => {
-                      this.filteredVillages = villages;
-                      if (villages.length) this.editForm.get('village')?.enable();
-                      const v = villages.find(v => v.name === this.branch.village);
-                      if (v) this.editForm.patchValue({ village: v.id }, { emitEvent: false });
-                      this.cdr.markForCheck();
+                  // Load taluks, then the villages of the saved (or only) taluk
+                  this.isLoadingTaluks = true;
+                  this.geoService.getTaluks(cityObj.id, true)
+                    .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.markForCheck(); }))
+                    .subscribe({ next: (taluks) => {
+                      this.filteredTaluks = taluks;
+                      if (!taluks.length) { this.loadVillagesFrom(this.geoService.getVillages(cityObj.id, true), false); return; }
+                      const talukCtrl = this.editForm.get('taluk');
+                      talukCtrl?.setValidators(Validators.required); talukCtrl?.enable({ emitEvent: false });
+                      const tk = taluks.find(t => t.name === this.branch?.taluk) ?? (taluks.length === 1 ? taluks[0] : undefined);
+                      if (!tk) { this.cdr.markForCheck(); return; }
+                      this.editForm.patchValue({ taluk: tk.id }, { emitEvent: false });
+                      this.loadVillagesFrom(this.geoService.getTalukVillages(tk.id, true), false);
                     }});
                 }
                 this.cdr.markForCheck();
@@ -626,6 +684,7 @@ export class BranchGeneralComponent implements OnInit, OnDestroy {
       // without this fallback the save would silently blank out valid data.
       state:   this.branchStates.find(s => s.id === vals.stateId)?.name   || this.branch?.state || vals.stateId,
       city:    this.filteredCities.find(t => t.id === vals.city)?.name    || this.branch?.city || vals.city,
+      taluk:   this.filteredTaluks.find(t => t.id === vals.taluk)?.name || (this.filteredTaluks.length ? null : this.branch?.taluk) || null,
       village: this.filteredVillages.find(v => v.id === vals.village)?.name || this.branch?.village || vals.village?.trim() || null,
       country: this.countries.find(c => c.code === vals.countryCode)?.name || this.branch?.country || vals.countryCode,
       postalCode: vals.postalCode.trim(),

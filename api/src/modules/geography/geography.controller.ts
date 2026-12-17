@@ -29,6 +29,8 @@ import {
   UpdateTownDto,
   CreateVillageDto,
   UpdateVillageDto,
+  CreateTalukDto,
+  UpdateTalukDto,
 } from './dto/geography.dto';
 
 @ApiTags('Geography')
@@ -136,6 +138,47 @@ export class GeographyController {
   }
 
   // ─── VILLAGES ────────────────────────────────────────────────────────────────
+
+  // Taluks sit between a district (stored as a town) and its villages.
+  @Get('towns/:townId/taluks')
+  @RequirePermissions('geography', 'read')
+  @ApiOperation({ summary: 'List taluks for a district' })
+  @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
+  getTaluks(@Param('townId', ParseUUIDPipe) townId: string, @Query('activeOnly') activeOnly?: string) {
+    return this.service.findTaluks(townId, activeOnly === 'true');
+  }
+
+  @Post('towns/:townId/taluks')
+  @RequirePermissions('geography', 'create')
+  createTaluk(@Param('townId', ParseUUIDPipe) townId: string, @Body() dto: CreateTalukDto) {
+    return this.service.createTaluk(townId, dto);
+  }
+
+  @Patch('taluks/:id')
+  @RequirePermissions('geography', 'update')
+  updateTaluk(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTalukDto) {
+    return this.service.updateTaluk(id, dto);
+  }
+
+  @Delete('taluks/:id')
+  @RequirePermissions('geography', 'delete')
+  removeTaluk(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.removeTaluk(id);
+  }
+
+  @Get('taluks/:talukId/villages')
+  @RequirePermissions('geography', 'read')
+  @ApiOperation({ summary: 'List villages for a taluk' })
+  @ApiQuery({ name: 'activeOnly', required: false, type: Boolean })
+  getTalukVillages(@Param('talukId', ParseUUIDPipe) talukId: string, @Query('activeOnly') activeOnly?: string) {
+    return this.service.findVillagesInTaluk(talukId, activeOnly === 'true');
+  }
+
+  @Post('taluks/:talukId/villages')
+  @RequirePermissions('geography', 'create')
+  createTalukVillage(@Param('talukId', ParseUUIDPipe) talukId: string, @Body() dto: CreateVillageDto) {
+    return this.service.createVillageInTaluk(talukId, dto);
+  }
 
   @Get('towns/:townId/villages')
   @RequirePermissions('geography', 'read')

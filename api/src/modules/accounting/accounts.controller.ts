@@ -15,6 +15,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { periodLine, sendTablePdf } from '../document-templates/table-pdf';
 import {
   CodedNotFoundException,
   CodedBadRequestException,
@@ -32,7 +33,7 @@ import { DepositRenewalService } from './deposit-renewal.service';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import {
-  transactionsToCsv,
+  transactionPdfColumns,
   renderAccountReportPdf,
   ReportType,
   PASSBOOK_ELIGIBLE_ACCOUNT_TYPES,
@@ -234,7 +235,7 @@ export class BranchAccountsController {
   @Get(':accountId/transactions/export')
   @RequirePermissions('accounting', 'read')
   @ApiOperation({
-    summary: "Download one account's transaction history as CSV",
+    summary: "Download one account's transaction history as PDF",
   })
   async exportAccountTransactions(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -259,13 +260,12 @@ export class BranchAccountsController {
       user,
       { limit: EXPORT_MAX_ROWS, offset: 0, dateFrom, dateTo, search },
     );
-    const csv = transactionsToCsv(data);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="transactions-${account.accountNumber}.csv"`,
-    );
-    res.send(csv);
+    await sendTablePdf(res, `transactions-${account.accountNumber}.pdf`, {
+      title: `Transactions · ${account.accountNumber}`,
+      subtitle: periodLine(dateFrom, dateTo),
+      columns: transactionPdfColumns(),
+      rows: data,
+    });
   }
 
   @Get(':accountId/statement')
@@ -666,7 +666,7 @@ export class BranchTransactionsController {
   @Get('export')
   @RequirePermissions('accounting', 'read')
   @ApiOperation({
-    summary: 'Download every transaction posted at this branch as CSV',
+    summary: 'Download every transaction posted at this branch as PDF',
   })
   async exportBranchTransactions(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -684,16 +684,12 @@ export class BranchTransactionsController {
       user,
       { limit: EXPORT_MAX_ROWS, offset: 0, search, type, dateFrom, dateTo },
     );
-    const csv = transactionsToCsv(data, {
-      includeAccount: true,
-      includeCustomer: true,
+    await sendTablePdf(res, 'branch-transactions.pdf', {
+      title: 'Branch transactions',
+      subtitle: periodLine(dateFrom, dateTo),
+      columns: transactionPdfColumns({ includeAccount: true, includeCustomer: true }),
+      rows: data,
     });
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="branch-transactions.csv"',
-    );
-    res.send(csv);
   }
 }
 
@@ -741,7 +737,7 @@ export class CustomerTransactionsController {
   @RequirePermissions('accounting', 'read')
   @ApiOperation({
     summary:
-      "Download every transaction posted against this customer's accounts as CSV",
+      "Download every transaction posted against this customer's accounts as PDF",
   })
   async exportCustomerTransactions(
     @Param('bankId', ParseUUIDPipe) bankId: string,
@@ -759,13 +755,11 @@ export class CustomerTransactionsController {
       user,
       { limit: EXPORT_MAX_ROWS, offset: 0, search, type },
     );
-    const csv = transactionsToCsv(data, { includeAccount: true });
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="customer-transactions.csv"',
-    );
-    res.send(csv);
+    await sendTablePdf(res, 'customer-transactions.pdf', {
+      title: 'Customer transactions',
+      columns: transactionPdfColumns({ includeAccount: true }),
+      rows: data,
+    });
   }
 }
 
@@ -1225,7 +1219,7 @@ export class TransactionsGlobalController {
   @RequirePermissions('accounting', 'read')
   @ApiOperation({
     summary:
-      'Download transactions across banks/branches as CSV (platform + bank-wide viewers only)',
+      'Download transactions across banks/branches as PDF (platform + bank-wide viewers only)',
   })
   async exportAllTransactionsGlobal(
     @CurrentUser() user: UserEntity,
@@ -1251,17 +1245,11 @@ export class TransactionsGlobalController {
       dateFrom,
       dateTo,
     });
-    const csv = transactionsToCsv(data, {
-      includeAccount: true,
-      includeCustomer: true,
-      includeBranch: true,
-      includeBank: true,
+    await sendTablePdf(res, 'transactions.pdf', {
+      title: 'Transactions',
+      subtitle: periodLine(dateFrom, dateTo),
+      columns: transactionPdfColumns({ includeAccount: true, includeCustomer: true, includeBranch: true, includeBank: true }),
+      rows: data,
     });
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      'attachment; filename="transactions.csv"',
-    );
-    res.send(csv);
   }
 }

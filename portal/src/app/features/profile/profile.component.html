@@ -201,7 +201,7 @@
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div class="space-y-1">
                   <label class="field-label">{{ 'PROFILE.FIELDS.LANGUAGE' | translate }}</label>
-                  <app-search-select [(ngModel)]="user.language" (ngModelChange)="onLanguageChange($event)" name="language" [options]="languageOptions"></app-search-select>
+                  <app-search-select data-testid="profile-language" [(ngModel)]="user.language" (ngModelChange)="onLanguageChange($event)" name="language" [options]="languageOptions"></app-search-select>
                 </div>
                 <div class="space-y-1">
                   <label class="field-label">{{ 'PROFILE.FIELDS.LAYOUT' | translate }}</label>
@@ -245,7 +245,7 @@
             </section>
 
             <div class="pt-4 flex justify-end">
-              <app-button variant="primary" customClass="px-8 hover:scale-[1.02] active:scale-[0.98] transition-transform"
+              <app-button data-testid="profile-save" variant="primary" customClass="px-8 hover:scale-[1.02] active:scale-[0.98] transition-transform"
                           [loading]="isSaving" [disabled]="isSaving"
                           [label]="(isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE') | translate"
                           (onClick)="onUpdateProfile()"></app-button>
@@ -316,7 +316,7 @@
             </section>
 
             <div class="pt-4 flex justify-end">
-              <app-button variant="primary" customClass="px-8 hover:scale-[1.02] active:scale-[0.98] transition-transform"
+              <app-button data-testid="profile-save" variant="primary" customClass="px-8 hover:scale-[1.02] active:scale-[0.98] transition-transform"
                           [loading]="isSaving" [disabled]="isSaving"
                           [label]="(isSaving ? 'COMMON.SAVING' : 'PROFILE.BUTTONS.UPDATE_NOTIFICATIONS') | translate"
                           (onClick)="onUpdateProfile()"></app-button>

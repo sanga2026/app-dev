@@ -5,7 +5,6 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
 import { AppValidators } from '../../../core/utils/app-validators.util';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 
@@ -21,7 +20,7 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 @Component({
   selector: 'app-set-password',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ToastModule, ButtonComponent],
+  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ButtonComponent],
   templateUrl: './set-password.component.html',
 })
 export class SetPasswordComponent {

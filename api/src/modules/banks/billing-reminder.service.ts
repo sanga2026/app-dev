@@ -107,6 +107,8 @@ export interface BillingReminderRunFilters {
  * they have no real banking activity yet, so a billing reminder for one
  * would be premature.
  */
+import { TenantLifecycleService } from '../tenant-lifecycle/tenant-lifecycle.service';
+
 @Injectable()
 export class BillingReminderService implements OnModuleInit {
   private readonly logger = new Logger(BillingReminderService.name);
@@ -132,6 +134,7 @@ export class BillingReminderService implements OnModuleInit {
     private readonly dataSource: DataSource,
     private readonly systemLogging: SystemLoggingService,
     private readonly noticeDelivery: NoticeDeliveryService,
+    private readonly lifecycle: TenantLifecycleService,
   ) {}
 
   async onModuleInit() {
@@ -384,6 +387,11 @@ export class BillingReminderService implements OnModuleInit {
     bank.isActive = false;
     bank.suspendedForNonPaymentAt = now;
     await this.bankRepo.save(bank);
+    await this.lifecycle.record({
+      bankId: bank.id, action: 'SUSPENDED', reasonCode: 'NON_PAYMENT',
+      note: 'Suspended automatically: payment overdue beyond the grace period.', actor: null,
+      details: { automatic: true, owed: owedBank },
+    });
 
     this.systemLoggingWarn(
       `Bank '${bank.name}' automatically suspended — its subscription payment is overdue beyond the configured grace period.`,
@@ -415,6 +423,11 @@ export class BillingReminderService implements OnModuleInit {
     branch.isActive = false;
     branch.suspendedForNonPaymentAt = now;
     await this.branchRepo.save(branch);
+    await this.lifecycle.record({
+      bankId, branchId: branch.id, action: 'BRANCH_SUSPENDED', reasonCode: 'NON_PAYMENT',
+      note: 'Suspended automatically: payment overdue beyond the grace period.', actor: null,
+      details: { automatic: true, owed: owedBranch },
+    });
 
     this.systemLoggingWarn(
       `Branch '${branch.name}' automatically suspended — its subscription payment is overdue beyond the configured grace period.`,

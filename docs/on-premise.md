@@ -126,13 +126,55 @@ Shown in English, Kannada and Hindi (`portal/public/assets/i18n`, API messages i
 
 > Your Banking OS runs on your own server in the office, so it works fully even when the internet is down for days. Emails and SMS are sent automatically once a connection is back. Your data is backed up every night on the server and on a USB backup disk; please keep the disk plugged in and swap it with the second one every week. About four times a year we send an update. Your admin installs it from the System page after counter hours, and the system backs up first and puts the old version back by itself if anything goes wrong. Your licence is renewed once a year. Before it ends you will see a reminder on screen, and you will always keep viewing and printing your records.
 
-## 10. Where it lives
+## 10. On our platform: tracking every customer
+
+Every bank is onboarded the same way on our cloud, with one extra question on the plan step: **"Where will this bank run?"** The answer is stored on the bank (`banks.hostingModel`: `CLOUD` or `ON_PREMISE`) and drives analytics, billing and what the platform can do for it.
+
+| | Cloud bank | Office-server bank (on our cloud) |
+|---|---|---|
+| What we keep here | Everything: the live bank | A **customer record** only: name, contacts, licences, history |
+| Subscription plan | Required; billed once it is deployed | None. It runs on a licence. Subscription tab hidden |
+| Its admin | Created active; welcome email sent | Saved as a **contact only**: inactive, no welcome email, cannot sign in here |
+| Deploy on the cloud | Yes, from the bank page | Refused (`BANKS.ON_PREMISE_NOT_DEPLOYABLE`) |
+| Password reset / resend welcome | From Users → Bank admins (emailed) | Refused: done on their own server (System page) |
+| Licences tab | Not shown | Issue, renew and download licence files |
+
+On an office server itself, every bank is `ON_PREMISE` and no plan is asked for.
+
+**Moving a bank** (bank page → *Move to the cloud* / *Move to an office server*, platform only, reason required):
+- To an office server: the bank must be undeployed first (reason *Moved to an office server*); its data is then moved to the office server by our engineer.
+- To the cloud: a plan is needed if it has none; its contact-only admin is switched on and emailed a sign-in link. Deploy it once its setup checklist is done.
+
+**Reasons are required** to suspend a bank, undeploy a bank, suspend or undeploy a branch, and to move a bank. "Other" also needs a short note. Reactivating needs no reason. Automatic suspensions by the billing job are recorded as *Bill not paid*, by *Automatic*. Every change is kept in `tenant_lifecycle_events` and shown on the bank page → **History**, and on the platform dashboard.
+
+| Action | Reasons |
+|---|---|
+| Suspend a bank | Bill not paid · Compliance or regulator · Bank asked for it · Security concern · Contract ended · Moved to an office server · Other |
+| Undeploy a bank | Setup not finished · Compliance or regulator · Bank asked for it · Bill not paid · Moved to an office server · Other |
+| Suspend a branch | Branch closed · Merged with another branch · Closed for a while · Bill not paid · Bank asked for it · Compliance or regulator · Other |
+| Move a bank | Bank asked for it · Poor or no internet · Wants data kept in the office · Cost · Other |
+
+**Users → Bank admins** (platform only): the admin we created for each bank at onboarding, with bank, cloud/office, state (*Signed in*, *Not signed in yet*, *Locked*, *Turned off*, *Contact only*) and last sign-in. Actions: **Resend welcome** and **Reset password**. On the cloud the new password is always emailed; nobody on the platform sees it. On an office server (often no email) the reset can show the temporary password once on screen instead. Other bank staff stay behind support access, as before. This needs `banks: viewAdmin`, now part of the Platform Owner role (it was missing, so these two buttons used to be refused).
+
+**Licences from the platform** (bank page → Licences, or **Office servers**): needs `LICENCE_SIGNING_KEY_FILE` on the platform server, pointing at the licence private key, mounted read-only. Without it the page says so, and licences are made with `deploy/tools/release-keys.mjs` as in section 3. Platform-issued licences leave `bankId` empty, because the office server's own copy of the bank has a different id.
+
+**Office servers page** (sidebar, platform only, cloud only):
+- *Servers:* every office-server bank with its licence state (valid, ends within 60 days, ended, none), branches allowed, last check-in and the version it reported.
+- *Releases:* paste the feed entry `package-offline.sh` printed to publish a release; withdraw one to stop offering it. Office servers point `UPDATE_FEED_URL` at `https://<platform>/api/v1/releases/feed`. That public address needs no sign-in; it names the newest release. Each check sends the server's licence id and version, which is how we see who runs what. Offices with no internet never check in.
+
+**Platform dashboard → Our customers:** all banks split cloud / office server, new this month; cloud live / setting up / suspended, branches active, users signed in in the last 30 days; office servers by licence state, checked in within 7 days, not on the newest version; the most common stop reasons in the last year; recent changes. Office-server banks are left out of the "awaiting initial deposit" list.
+
+Permission `platform-customers` (read / update): Platform Owner both, Platform Support read, everyone else none.
+
+Where it lives: `api/src/modules/tenant-lifecycle/` (reasons, history), `api/src/modules/platform-customers/` (analytics, bank admins, licences, releases, public feed), migration `1787340000000-AddHostingLifecycleLicences`, messages seed `38-system-messages-batch27`; portal `shared/components/ui/lifecycle-reason/`, `features/admin/banks/bank-detail/tabs/bank-lifecycle|bank-licences/`, `features/manage-users/bank-admins/`, `features/admin/office-servers/`, `shared/components/dashboard/customer-analytics/`.
+
+## 11. Where it lives
 
 - API: `api/src/modules/deployment/` (config, keys, licence service + middleware, updates, backups, support, controller); outbox in `api/src/common/messaging/outbound-queue.service.ts`. Migration `1787330000000-AddInstallationStateAndOutbox`, messages seed `37-system-messages-batch26`.
 - Portal: `features/admin/system/` (page + four tabs), `shared/components/licence-banner/`, `core/services/deployment.service.ts`; sidebar flags `cloudOnly` / `onPremiseOnly`.
 - Deploy: `deploy/updater/updater.sh`, `updater` service (profile `on-premise`) in `docker-compose.yml`, `scripts/backup-now.sh` (disk copy), `scripts/package-offline.sh` (signing), `tools/release-keys.mjs`.
 
-## 11. Progress
+## 12. Progress
 
 - [x] Mode switch; billing off on office servers
 - [x] Signed licence file: trial, valid, ending soon, grace, ended, branch limit
@@ -147,9 +189,18 @@ Shown in English, Kannada and Hindi (`portal/public/assets/i18n`, API messages i
 - [ ] Real feed host for `UPDATE_FEED_URL`
 - [ ] Dashboard quick actions greyed out when the licence has ended (today the save is refused with the message instead)
 - [ ] Contract text: licence/AMC terms, the bank's IT duties (UPS, disks)
+- [x] Onboarding asks cloud or office server; office-server banks are customer records on the cloud (no plan, contact-only admin, never deployed)
+- [x] Reasons required to suspend / undeploy banks and branches and to move a bank; life history per bank
+- [x] Users → Bank admins: state, resend welcome, reset password
+- [x] Licences issued from the platform; Office servers page (licence state, version check-in); releases and the public update feed
+- [x] Platform dashboard: Our customers (cloud vs office server analytics)
+- [ ] Office-server-only paths not yet run live: on-screen password reset, onboarding locked to office server
 
-## 12. Change log
+## 13. Change log
 
 - **2026-12-16** Built the office-server edition.
   - Tests: API 50/50 (licence states, forged files, branch limit, upload/download/verify, install and backup requests, support file, permissions); updater script 22/22 against a stand-in `docker` (backup, install, roll back, damaged file, failed backup, failed image load, safe script replacement); System page in Chrome on the production build, all screen checks passed.
   - Fixed along the way: a global response rewriter replaced any field named `updater`, so the status field is now `updaterJob`; package hashes are cached; versions with `+` are refused because Docker tags cannot hold it; running scripts are replaced by copy-then-rename.
+- **2026-12-16 (later)** Platform side of cloud vs office server (section 10).
+  - Tests: API 73/73 (both hosting models at onboarding, deploy refused, admin help refused for office banks, every reason rule, history with branch names, moves both ways with plan and welcome, bank-admin list and filters, emailed reset, licence issue/verify/download with the office server's own check, releases, public feed check-in, analytics counts against the database, permissions); browser test on the production build: dashboard figures, hosting filter, a full office-server onboarding through the wizard, licence issue from the screen, history, suspend with reason, move dialog, bank admins, Office servers page; no browser errors.
+  - Fixed along the way: Platform Owner lacked `banks: viewAdmin`, so resend welcome / reset password for a bank's admin were always refused; resetting a password waited on the mail server inside the request's database transaction and failed when mail was slow (now sent after the save, like welcome emails); moving a bank to the cloud failed while saving; office-server banks showed in the dashboard's deposit list.

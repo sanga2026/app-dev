@@ -23,6 +23,7 @@ import { roleTypeLabel } from '../../shared/utils/role-type-label.util';
 import { RecordCountComponent } from '../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../shared/components/ui/button/button.component';
+import { BankAdminsComponent } from './bank-admins/bank-admins.component';
 
 @Component({
   selector: 'app-manage-users',
@@ -31,7 +32,7 @@ import { ButtonComponent } from '../../shared/components/ui/button/button.compon
     CommonModule, FormsModule, TranslateModule, RouterModule,
     HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, UserOnboardModalComponent,
     ConfirmModalComponent, BankFilterComponent, BranchFilterComponent, RecordCountComponent, SearchSelectComponent,
-    ButtonComponent,
+    ButtonComponent, BankAdminsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './manage-users.component.html',
@@ -81,14 +82,26 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
   }
 
+  /** Platform viewers get a second tab: the admin of every bank we onboarded. */
+  view: 'team' | 'bank-admins' = 'team';
+  get showBankAdminsTab(): boolean {
+    return !this.myBankId && !this.myBranchId && this.authService.hasPermission('platform-customers', 'read');
+  }
+
+  setView(v: 'team' | 'bank-admins') {
+    this.view = v;
+    this.router.navigate([], { relativeTo: this.route, queryParams: { view: v === 'team' ? null : v }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.cdr.markForCheck();
+  }
+
   ngOnInit() {
     const profile = this.authService.getUserProfile();
     this.myBankId   = profile?.bankId   || '';
     this.myBranchId = profile?.branchId || '';
 
     // Build scope label for the subtitle
-    if (this.myBranchId) this.scopeLabel = 'Branch scope';
-    else if (this.myBankId) this.scopeLabel = 'Bank scope';
+    if (this.myBranchId) this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_BRANCH';
+    else if (this.myBankId) this.scopeLabel = 'MANAGE_USERS_PAGE.SCOPE_BANK';
     else this.scopeLabel = '';  // platform owner — no scope restriction shown
 
     // Restore filters from the URL — survives a detail-page-and-back trip
@@ -99,6 +112,7 @@ export class ManageUsersComponent implements OnInit, OnDestroy {
     if (qp['status']) this.activeStatus = qp['status'];
     if (qp['bankId']) this.selectedBankId = qp['bankId'];
     if (qp['branchId']) this.selectedBranchId = qp['branchId'];
+    if (this.route.snapshot.queryParamMap.get('view') === 'bank-admins' && !profile?.bankId && !profile?.branchId) this.view = 'bank-admins';
 
     this.fetch();
 

@@ -35,7 +35,7 @@
           <i class="pi text-xs" [ngClass]="offline.syncState() === 'sending' ? 'pi-spin pi-spinner' : 'pi-send'"></i>
           {{ 'OFFLINE.ENTRIES.SEND_NOW' | translate }}
         </button>
-        <button type="button" (click)="offline.exportCsv()" [disabled]="!offline.entries().length"
+        <button type="button" (click)="offline.exportPdf()" [disabled]="!offline.entries().length"
                 class="h-9 px-3.5 rounded-xl text-sm font-semibold border border-ink-200 dark:border-slate-700 hover:bg-ink-50 dark:hover:bg-slate-800 disabled:opacity-50 inline-flex items-center gap-2">
           <i class="pi pi-download text-xs"></i> {{ 'OFFLINE.ENTRIES.EXPORT' | translate }}
         </button>

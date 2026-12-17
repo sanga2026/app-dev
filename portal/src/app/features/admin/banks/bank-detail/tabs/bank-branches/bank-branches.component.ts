@@ -32,6 +32,7 @@ import { GlobalSettingsService } from '../../../../../../core/services/global-se
 import { DROPDOWN_OPTIONS } from '../../../../../../shared/constants/dropdown-options.constant';
 import { RecordCountComponent } from '../../../../../../shared/components/ui/record-count/record-count.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
+import { LifecycleReasonComponent, emptyReason, reasonComplete } from '../../../../../../shared/components/ui/lifecycle-reason/lifecycle-reason.component';
 interface TabState {
   data: any[];
   limit: number;
@@ -47,6 +48,7 @@ interface TabState {
   standalone: true,
   // 🚀 Replaced ReactiveFormsModule & DialogModule with BranchOnboardModalComponent
   imports: [
+    LifecycleReasonComponent,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -257,11 +259,15 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
   // 🛑 TOGGLE BRANCH STATUS — asks for confirmation first, same pattern as delete.
   public pendingStatusToggle: any = null;
   public showStatusConfirm = false;
+  public statusReason = emptyReason();
+  public statusReasonError = false;
   public isTogglingStatus = false;
 
   public toggleBranchStatus(branch: any, event: Event) {
     event.stopPropagation(); // Prevent row click
     if (branch.isUpdatingStatus) return;
+    this.statusReason = emptyReason();
+    this.statusReasonError = false;
     this.pendingStatusToggle = branch;
     this.showStatusConfirm = true;
   }
@@ -275,10 +281,15 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
     const branch = this.pendingStatusToggle;
     if (!branch) return;
     const newStatus = !branch.isActive;
+    if (!newStatus && !reasonComplete(this.statusReason)) {
+      this.statusReasonError = true;
+      this.cdr.detectChanges();
+      return;
+    }
     branch.isUpdatingStatus = true;
     this.isTogglingStatus = true;
 
-    this.http.patch(`/banks/${this.bankId}/branches/${branch.id}/status`, { isActive: newStatus })
+    this.http.patch(`/banks/${this.bankId}/branches/${branch.id}/status`, newStatus ? { isActive: true } : { isActive: false, ...this.statusReason })
       .pipe(
         takeUntil(this.destroy$),
         finalize(() => {
@@ -294,14 +305,14 @@ export class BankBranchesComponent implements OnInit, OnDestroy {
           branch.isActive = newStatus;
           this.messageService.add({
             severity: 'success',
-            summary: 'Updated',
+            summary: this.translate.instant('COMMON.TOAST.UPDATED'),
             detail: res.message || `Branch is now ${newStatus ? 'Active' : 'Inactive'}.`
           });
         },
         error: (err) => {
           this.messageService.add({
             severity: 'error',
-            summary: 'Failed',
+            summary: this.translate.instant('COMMON.TOAST.FAILED'),
             detail: err.error?.message || 'Could not update branch status.'
           });
         }

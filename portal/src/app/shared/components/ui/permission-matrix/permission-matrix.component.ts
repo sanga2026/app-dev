@@ -1,7 +1,7 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { TooltipModule } from 'primeng/tooltip';
 import {
   PERMISSION_RESOURCES, NAVIGATION_RESOURCES, PLATFORM_RESTRICTED_RESOURCE_KEYS,
@@ -27,6 +27,20 @@ import {
   templateUrl: './permission-matrix.component.html',
 })
 export class PermissionMatrixComponent {
+  private translate = inject(TranslateService);
+
+  /** A translated label, or the model's own English text when there is no translation yet. */
+  private tl(key: string, fallback: string): string {
+    const v = this.translate.instant(key);
+    return v && v !== key ? v : fallback;
+  }
+  private slug(s: string): string { return s.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); }
+  groupLabel(group: string): string { return this.tl('PERM.GROUP.' + this.slug(group), group); }
+  resLabel(r: PermissionResourceDef): string { return this.tl('PERM.RES.' + r.key, r.label); }
+  navLabel(n: NavResourceDef): string { return this.tl('PERM.NAV.' + n.key, n.label); }
+  actLabel(a: { key: string; label: string }): string { return this.tl('PERM.ACT.' + a.key + '_' + this.slug(a.label.replace(/'/g, '')), a.label); }
+  actDesc(r: PermissionResourceDef, a: { key: string; description: string }): string { return this.tl('PERM.DESC.' + r.key + '.' + a.key, a.description); }
+
   /** The `permissions` sub-FormGroup — must already contain a `navigation`
    * child group plus one child group per resource key, matching
    * PERMISSION_RESOURCES/NAVIGATION_RESOURCES exactly (both callers build
@@ -50,7 +64,7 @@ export class PermissionMatrixComponent {
    * group with zero matches is hidden entirely by the template. */
   resourcesInGroup(group: string): PermissionResourceDef[] {
     const q = this.searchQuery.trim().toLowerCase();
-    return this.resources.filter(r => r.group === group && (!q || r.label.toLowerCase().includes(q)));
+    return this.resources.filter(r => r.group === group && (!q || r.label.toLowerCase().includes(q) || this.resLabel(r).toLowerCase().includes(q)));
   }
 
   groupMatchesSearch(group: string): boolean {
@@ -59,7 +73,7 @@ export class PermissionMatrixComponent {
 
   navMatchesSearch(nav: NavResourceDef): boolean {
     const q = this.searchQuery.trim().toLowerCase();
-    return !q || nav.label.toLowerCase().includes(q);
+    return !q || nav.label.toLowerCase().includes(q) || this.navLabel(nav).toLowerCase().includes(q);
   }
 
   get filteredNavResources(): NavResourceDef[] {

@@ -40,6 +40,8 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   chat_messages: 'A',
   // Offline counter entries (see docs/offline-mode.md).
   offline_entries: 'A',
+  // Which form each bank prints per document type.
+  document_template_defaults: 'A',
   loan_products: 'A',
   // Denormalized bankId added by AddBankIdToDerivedTables — see that
   // migration's own doc comment.
@@ -108,11 +110,19 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   states: 'D',
   towns: 'D',
   villages: 'D',
+  taluks: 'D',
+  // Bank forms: bankId NULL = standard platform form every bank can read and print.
+  document_templates: 'C',
   currencies: 'D',
   document_types: 'D',
   global_settings: 'D',
   // Facts about the installation itself (licence, updates) — docs/on-premise.md.
   installation_state: 'D',
+  // Platform-side records of customers (on-premise.md): lifecycle history,
+  // issued licences, published office-server releases.
+  tenant_lifecycle_events: 'D',
+  issued_licences: 'D',
+  software_releases: 'D',
   subscription_plans: 'D',
   promotions: 'D',
   // The platform's own chart of accounts. No bankId to scope by -- it is

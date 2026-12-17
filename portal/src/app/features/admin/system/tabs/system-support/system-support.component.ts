@@ -31,7 +31,7 @@ export class SystemSupportComponent {
     this.error = '';
     this.api.supportFile().pipe(finalize(() => { this.busy = false; this.cdr.markForCheck(); })).subscribe({
       next: (blob) => {
-        const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+        const stamp = new Date().toISOString().slice(0, 16).replace(/\D/g, '');
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = `banking-os-support-${stamp}.json`;

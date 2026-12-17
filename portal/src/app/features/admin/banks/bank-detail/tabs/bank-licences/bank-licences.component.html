@@ -1,0 +1,103 @@
+<div class="space-y-4" data-testid="bank-licences">
+  <div class="flex items-start justify-between gap-3 flex-wrap">
+    <div>
+      <h3 class="text-base font-semibold text-slate-900 dark:text-white">{{ 'PLATFORM_LICENCES.TITLE' | translate }}</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-2xl">{{ 'PLATFORM_LICENCES.HINT' | translate }}</p>
+    </div>
+    <app-button *ngIf="canIssue" [label]="(licences.length ? 'PLATFORM_LICENCES.RENEW' : 'PLATFORM_LICENCES.ISSUE') | translate"
+                icon="pi-key" variant="primary" size="sm" (onClick)="openIssue()" data-testid="licence-issue-open"></app-button>
+  </div>
+
+  <!-- Just issued: download it now -->
+  <div *ngIf="issued" class="rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/70 dark:bg-emerald-900/10 p-4 flex items-center gap-3 flex-wrap" data-testid="licence-issued">
+    <i class="pi pi-check-circle text-emerald-600"></i>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'PLATFORM_LICENCES.ISSUED' | translate: { id: issued.licenceId } }}</p>
+      <p class="text-xs text-slate-600 dark:text-slate-300">{{ 'PLATFORM_LICENCES.ISSUED_NEXT' | translate }}</p>
+    </div>
+    <app-button [label]="'PLATFORM_LICENCES.DOWNLOAD' | translate" icon="pi-download" variant="secondary" size="sm"
+                (onClick)="download(issued)" data-testid="licence-download-new"></app-button>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading && !licences.length" [lines]="3"></app-loading-skeleton>
+
+  <p *ngIf="!loading && !licences.length" class="text-sm text-slate-500 dark:text-slate-400 py-6 text-center">
+    {{ 'PLATFORM_LICENCES.NONE' | translate }}
+  </p>
+
+  <div *ngIf="licences.length" class="overflow-x-auto">
+    <table class="data-table w-full">
+      <thead>
+        <tr>
+          <th>{{ 'PLATFORM_LICENCES.COL_ID' | translate }}</th>
+          <th>{{ 'PLATFORM_LICENCES.COL_PERIOD' | translate }}</th>
+          <th>{{ 'PLATFORM_LICENCES.COL_BRANCHES' | translate }}</th>
+          <th>{{ 'PLATFORM_LICENCES.COL_STATE' | translate }}</th>
+          <th>{{ 'PLATFORM_LICENCES.COL_SEEN' | translate }}</th>
+          <th class="text-right"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let l of licences" data-testid="licence-row">
+          <td class="font-mono text-xs">{{ l.licenceId }}<div *ngIf="l.notes" class="font-sans text-[11px] text-slate-400">{{ l.notes }}</div></td>
+          <td class="text-xs">{{ l.validFrom | date: 'mediumDate' }} – {{ l.validUntil | date: 'mediumDate' }}</td>
+          <td>{{ l.maxBranches }}</td>
+          <td>
+            <span class="badge text-[10px]"
+                  [class.badge-green]="state(l) === 'VALID'" [class.badge-amber]="state(l) === 'EXPIRING'"
+                  [class.badge-red]="state(l) === 'EXPIRED'" [class.badge-blue]="state(l) === 'FUTURE'">
+              {{ 'PLATFORM_LICENCES.STATE.' + state(l) | translate }}
+            </span>
+          </td>
+          <td class="text-xs text-slate-500">
+            <ng-container *ngIf="l.lastSeenAt; else never">
+              {{ l.lastSeenAt | date: 'medium' }}<span *ngIf="l.lastSeenVersion"> · v{{ l.lastSeenVersion }}</span>
+            </ng-container>
+            <ng-template #never>{{ 'PLATFORM_LICENCES.NEVER_SEEN' | translate }}</ng-template>
+          </td>
+          <td class="text-right">
+            <button type="button" class="text-xs font-semibold text-primary-600 hover:underline" (click)="download(l)">
+              <i class="pi pi-download text-[11px] mr-1"></i>{{ 'PLATFORM_LICENCES.DOWNLOAD' | translate }}
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<app-confirm-modal
+  [visible]="showIssue"
+  [isProcessing]="issuing"
+  [title]="'PLATFORM_LICENCES.ISSUE_TITLE' | translate: { name: bank?.name }"
+  [confirmText]="'PLATFORM_LICENCES.ISSUE' | translate"
+  [processingText]="'PLATFORM_LICENCES.ISSUING' | translate"
+  [confirmVariant]="'primary'"
+  (confirm)="issue()"
+  (visibleChange)="showIssue = false">
+  <div class="space-y-3 text-left" data-testid="licence-issue-form">
+    <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'PLATFORM_LICENCES.ISSUE_BODY' | translate }}</p>
+    <div class="form-group">
+      <label class="form-label">{{ 'PLATFORM_LICENCES.LICENSEE' | translate }}</label>
+      <input type="text" maxlength="200" [(ngModel)]="form.licensee" [ngModelOptions]="{ standalone: true }" data-testid="licence-licensee" />
+    </div>
+    <div class="grid grid-cols-3 gap-3">
+      <div class="form-group">
+        <label class="form-label">{{ 'PLATFORM_LICENCES.MAX_BRANCHES' | translate }}</label>
+        <input type="number" min="1" max="500" [(ngModel)]="form.maxBranches" [ngModelOptions]="{ standalone: true }" data-testid="licence-branches" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">{{ 'PLATFORM_LICENCES.VALID_FROM' | translate }}</label>
+        <input type="date" [(ngModel)]="form.validFrom" [ngModelOptions]="{ standalone: true }" data-testid="licence-from" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">{{ 'PLATFORM_LICENCES.VALID_UNTIL' | translate }}</label>
+        <input type="date" [min]="today" [(ngModel)]="form.validUntil" [ngModelOptions]="{ standalone: true }" data-testid="licence-until" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">{{ 'PLATFORM_LICENCES.NOTES' | translate }}</label>
+      <input type="text" maxlength="500" [(ngModel)]="form.notes" [ngModelOptions]="{ standalone: true }" [placeholder]="'PLATFORM_LICENCES.NOTES_PLACEHOLDER' | translate" />
+    </div>
+  </div>
+</app-confirm-modal>

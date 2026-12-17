@@ -35,6 +35,9 @@ import { CountryEntity } from '../modules/geography/entities/country.entity';
 import { StateEntity } from '../modules/geography/entities/state.entity';
 import { TownEntity } from '../modules/geography/entities/town.entity';
 import { VillageEntity } from '../modules/geography/entities/village.entity';
+import { TalukEntity } from '../modules/geography/entities/taluk.entity';
+import { DocumentTemplateEntity } from '../modules/document-templates/entities/document-template.entity';
+import { DocumentTemplateDefaultEntity } from '../modules/document-templates/entities/document-template-default.entity';
 import { CurrencyEntity } from '../modules/currencies/entities/currency.entity';
 import { CustomFieldDefinitionEntity } from '../modules/custom-fields/entities/custom-field-definition.entity';
 import { ReferenceListEntryEntity } from '../modules/reference-data/entities/reference-list-entry.entity';
@@ -96,6 +99,9 @@ export const AppDataSource = new DataSource({
     StateEntity,
     TownEntity,
     VillageEntity,
+    TalukEntity,
+    DocumentTemplateEntity,
+    DocumentTemplateDefaultEntity,
     CurrencyEntity,
     CustomFieldDefinitionEntity,
     ReferenceListEntryEntity,

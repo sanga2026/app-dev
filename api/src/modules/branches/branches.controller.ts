@@ -37,6 +37,7 @@ import { CreateUserDto } from '../users/dto/create-user.dto';
 import { RecordPaymentDto } from '../banks/dto/record-payment.dto';
 import { UpdateBankSubscriptionDto } from '../banks/dto/update-bank-subscription.dto';
 
+import { BranchStatusDto } from './dto/branch-status.dto';
 @ApiTags('Branch Management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -171,6 +172,7 @@ export class BranchesController {
     @Param('branchId', ParseUUIDPipe) branchId: string,
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
+    @Body() reason: BranchStatusDto,
   ) {
     // 🛡️ 'branches:update' is also held by Branch Manager (see
     // 05-system-roles.seed.ts) — without this, a branch's own manager could
@@ -188,6 +190,7 @@ export class BranchesController {
       branchId,
       isActive,
       user,
+      { reasonCode: reason.reasonCode, note: reason.note },
     );
   }
 

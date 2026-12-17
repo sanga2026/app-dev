@@ -1,0 +1,136 @@
+<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up" data-testid="office-servers">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="page-title">{{ 'OFFICE_SERVERS.TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ 'OFFICE_SERVERS.SUBTITLE' | translate }}</p>
+    </div>
+    <app-button *ngIf="tab === 'releases' && canManage" [label]="'OFFICE_SERVERS.PUBLISH' | translate" icon="pi-upload" size="sm"
+                (onClick)="openPublish()" data-testid="release-publish-open"></app-button>
+  </div>
+
+  <nav class="tab-strip">
+    <button type="button" class="tab" [class.tab-active]="tab === 'servers'" (click)="setTab('servers')">
+      <i class="pi pi-server text-sm"></i><span>{{ 'OFFICE_SERVERS.TAB_SERVERS' | translate }}</span>
+    </button>
+    <button type="button" class="tab" [class.tab-active]="tab === 'releases'" (click)="setTab('releases')" data-testid="tab-releases">
+      <i class="pi pi-box text-sm"></i><span>{{ 'OFFICE_SERVERS.TAB_RELEASES' | translate }}</span>
+    </button>
+  </nav>
+
+  <!-- ── Servers ── -->
+  <ng-container *ngIf="tab === 'servers'">
+    <p *ngIf="!signingReady && !loading" class="text-xs rounded-xl p-3 bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300" data-testid="signing-missing">
+      <i class="pi pi-exclamation-triangle text-[11px] mr-1"></i>{{ 'OFFICE_SERVERS.SIGNING_MISSING' | translate }}
+    </p>
+    <div class="card p-0 overflow-x-auto">
+      <app-loading-skeleton *ngIf="loading && !servers.length" class="block p-4" [lines]="5"></app-loading-skeleton>
+      <p *ngIf="!loading && !servers.length" class="text-sm text-slate-500 dark:text-slate-400 py-10 text-center">{{ 'OFFICE_SERVERS.NONE' | translate }}</p>
+      <table *ngIf="servers.length" class="data-table w-full">
+        <thead>
+          <tr>
+            <th>{{ 'OFFICE_SERVERS.COL_BANK' | translate }}</th>
+            <th>{{ 'OFFICE_SERVERS.COL_LICENCE' | translate }}</th>
+            <th>{{ 'OFFICE_SERVERS.COL_BRANCHES' | translate }}</th>
+            <th>{{ 'OFFICE_SERVERS.COL_VERSION' | translate }}</th>
+            <th>{{ 'OFFICE_SERVERS.COL_SEEN' | translate }}</th>
+            <th class="text-right"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let s of servers" data-testid="office-server-row">
+            <td>
+              <a [routerLink]="['/banks', s.bankId]" class="font-medium text-primary-600 hover:underline">{{ s.bankName }}</a>
+              <div class="text-xs text-slate-400">{{ s.city }}<span *ngIf="s.city && s.state">, </span>{{ s.state }}</div>
+            </td>
+            <td>
+              <span class="badge text-[10px]" [ngClass]="stateClass(s.licenceState)">{{ 'OFFICE_SERVERS.LICENCE.' + s.licenceState | translate }}</span>
+              <div *ngIf="s.validUntil" class="text-xs text-slate-500 mt-0.5">
+                {{ 'OFFICE_SERVERS.UNTIL' | translate: { date: (s.validUntil | date: 'mediumDate') } }}
+                <span *ngIf="s.daysLeft !== null && s.daysLeft >= 0" class="text-slate-400">· {{ 'OFFICE_SERVERS.DAYS_LEFT' | translate: { n: s.daysLeft } }}</span>
+              </div>
+              <div *ngIf="s.licenceId" class="text-[11px] font-mono text-slate-400">{{ s.licenceId }}</div>
+            </td>
+            <td>{{ s.maxBranches ?? '—' }}</td>
+            <td>
+              <span *ngIf="s.lastSeenVersion; else dash" class="font-mono text-xs">v{{ s.lastSeenVersion }}</span>
+              <ng-template #dash>—</ng-template>
+            </td>
+            <td class="text-xs" [class.text-amber-600]="quiet(s)" [class.text-slate-500]="!quiet(s)">
+              {{ s.lastSeenAt ? (s.lastSeenAt | date: 'medium') : ('PLATFORM_LICENCES.NEVER_SEEN' | translate) }}
+            </td>
+            <td class="text-right">
+              <a [routerLink]="['/banks', s.bankId]" [queryParams]="{ tab: 'licences' }" class="text-xs font-semibold text-primary-600 hover:underline">
+                <i class="pi pi-key text-[11px] mr-1"></i>{{ (s.licenceState === 'NONE' ? 'PLATFORM_LICENCES.ISSUE' : 'OFFICE_SERVERS.MANAGE_LICENCE') | translate }}
+              </a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="text-xs text-slate-400">{{ 'OFFICE_SERVERS.SEEN_HINT' | translate }}</p>
+  </ng-container>
+
+  <!-- ── Releases ── -->
+  <ng-container *ngIf="tab === 'releases'">
+    <p class="text-xs text-slate-500 dark:text-slate-400 max-w-3xl">{{ 'OFFICE_SERVERS.RELEASES_HINT' | translate }}</p>
+    <div class="card p-0 overflow-x-auto">
+      <app-loading-skeleton *ngIf="loading && !releases.length" class="block p-4" [lines]="4"></app-loading-skeleton>
+      <p *ngIf="!loading && !releases.length" class="text-sm text-slate-500 dark:text-slate-400 py-10 text-center">{{ 'OFFICE_SERVERS.NO_RELEASES' | translate }}</p>
+      <table *ngIf="releases.length" class="data-table w-full">
+        <thead>
+          <tr>
+            <th>{{ 'OFFICE_SERVERS.COL_VERSION' | translate }}</th>
+            <th>{{ 'OFFICE_SERVERS.COL_FILE' | translate }}</th>
+            <th>{{ 'OFFICE_SERVERS.COL_PUBLISHED' | translate }}</th>
+            <th>{{ 'OFFICE_SERVERS.COL_NOTES' | translate }}</th>
+            <th class="text-right"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of releases" data-testid="release-row" [class.opacity-60]="r.withdrawn">
+            <td>
+              <span class="font-mono font-semibold">v{{ r.version }}</span>
+              <span *ngIf="r.version === latest" class="badge badge-green text-[10px] ml-1">{{ 'OFFICE_SERVERS.LATEST' | translate }}</span>
+              <span *ngIf="r.withdrawn" class="badge badge-red text-[10px] ml-1">{{ 'OFFICE_SERVERS.WITHDRAWN_BADGE' | translate }}</span>
+            </td>
+            <td class="text-xs"><a [href]="r.url" target="_blank" rel="noopener" class="text-primary-600 hover:underline font-mono">{{ r.file }}</a></td>
+            <td class="text-xs text-slate-500">{{ r.publishedAt | date: 'medium' }}</td>
+            <td class="text-xs text-slate-600 dark:text-slate-300 max-w-sm whitespace-pre-line">{{ r.notes || '—' }}</td>
+            <td class="text-right">
+              <button *ngIf="canManage" type="button" class="text-xs font-semibold hover:underline"
+                      [class.text-red-600]="!r.withdrawn" [class.text-primary-600]="r.withdrawn" (click)="toggleWithdrawn(r)" data-testid="release-withdraw">
+                {{ (r.withdrawn ? 'OFFICE_SERVERS.RESTORE' : 'OFFICE_SERVERS.WITHDRAW') | translate }}
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>
+
+<app-confirm-modal
+  [visible]="showPublish"
+  [isProcessing]="publishing"
+  size="lg"
+  [title]="'OFFICE_SERVERS.PUBLISH' | translate"
+  [confirmText]="'OFFICE_SERVERS.PUBLISH' | translate"
+  [processingText]="'COMMON.MISC.UPDATING' | translate"
+  [confirmVariant]="'primary'"
+  (confirm)="publish()"
+  (visibleChange)="showPublish = false">
+  <div class="space-y-3 text-left" data-testid="release-publish-form">
+    <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'OFFICE_SERVERS.PUBLISH_BODY' | translate }}</p>
+    <div class="form-group">
+      <label class="form-label">{{ 'OFFICE_SERVERS.FEED_ENTRY' | translate }}</label>
+      <textarea rows="7" class="font-mono text-xs" [(ngModel)]="feedText" [ngModelOptions]="{ standalone: true }"
+                placeholder='{ "version": "1.4.0", "file": "banking-os-1.4.0.tar.gz", "url": "https://…", "sha256": "…", "signature": "…" }'
+                data-testid="release-feed"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">{{ 'OFFICE_SERVERS.NOTES' | translate }}</label>
+      <textarea rows="3" maxlength="2000" [(ngModel)]="releaseNotes" [ngModelOptions]="{ standalone: true }"
+                [placeholder]="'OFFICE_SERVERS.NOTES_PLACEHOLDER' | translate" data-testid="release-notes"></textarea>
+    </div>
+  </div>
+</app-confirm-modal>

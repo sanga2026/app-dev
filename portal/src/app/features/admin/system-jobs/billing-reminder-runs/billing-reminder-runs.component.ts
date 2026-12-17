@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { BankFilterComponent } from '../../../../shared/components/ui/bank-filter/bank-filter.component';
 import { InfiniteScrollDirective } from '../../../../shared/directives/infinite-scroll.directive';
@@ -30,6 +30,7 @@ import { ModalShellComponent } from '../../../../shared/components/ui/modal-shel
 export class BillingReminderRunsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly msg = inject(MessageService);
+  private readonly translate = inject(TranslateService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
@@ -129,7 +130,7 @@ export class BillingReminderRunsComponent implements OnInit {
       },
       error: (err) => {
         this.loadingRunDetail = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to load run details.' });
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOAST.LOAD_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -149,10 +150,8 @@ export class BillingReminderRunsComponent implements OnInit {
 
   stageLabel(stage: string): string {
     switch (stage) {
-      case 'T_MINUS_7': return 'Advance notice';
-      case 'T_MINUS_1': return 'Due tomorrow';
-      case 'DUE_TODAY': return 'Due today';
-      case 'OVERDUE': return 'Overdue';
+      case 'T_MINUS_7': case 'T_MINUS_1': case 'DUE_TODAY': case 'OVERDUE':
+        return this.translate.instant('BILLING_REMINDER_RUNS.STAGE.' + stage);
       default: return stage;
     }
   }

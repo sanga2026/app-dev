@@ -120,8 +120,8 @@
     <div *ngIf="loan.linkedDeposit" class="card p-5 flex items-center gap-3 animate-fade-in-up">
       <i class="pi pi-lock text-amber-500"></i>
       <p class="text-sm text-slate-600 dark:text-slate-400">
-        Secured against deposit <span class="font-mono font-bold text-slate-900 dark:text-white">{{ loan.linkedDeposit.accountNumber }}</span>
-        (balance ₹{{ loan.linkedDeposit.currentBalance | number:'1.2-2' }}, lien ₹{{ loan.linkedDeposit.lienAmount | number:'1.2-2' }})
+        {{ 'LOAN_APP_DETAIL.SECURED_AGAINST' | translate }} <span class="font-mono font-bold text-slate-900 dark:text-white">{{ loan.linkedDeposit.accountNumber }}</span>
+        {{ 'LOAN_APP_DETAIL.SECURED_DETAIL' | translate: { balance: (loan.linkedDeposit.currentBalance | number:'1.2-2'), lien: (loan.linkedDeposit.lienAmount | number:'1.2-2') } }}
       </p>
     </div>
 

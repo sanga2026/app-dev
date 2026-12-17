@@ -2,6 +2,7 @@ import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -47,6 +48,8 @@ export class SystemJobsComponent implements OnInit {
   private readonly msg = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
+  private readonly translate = inject(TranslateService);
+  private t(key: string, params?: Record<string, unknown>): string { return this.translate.instant(key, params); }
 
   // ── Tier ─────────────────────────────────────────────────────────────────
   readonly ownBankId: string | null = this.authService.getUserProfile()?.bankId ?? null;
@@ -76,7 +79,7 @@ export class SystemJobsComponent implements OnInit {
   }
 
   frequencyLabel(value: JobFrequency | undefined): string {
-    return JOB_FREQUENCY_OPTIONS.find((o) => o.value === value)?.label ?? 'Daily';
+    return this.t(`SCHEDULE_JOB_MODAL.FREQUENCY.${value ?? 'DAILY'}_LABEL`);
   }
 
   // ═══════════════════ Interest Crediting ═══════════════════
@@ -121,8 +124,8 @@ export class SystemJobsComponent implements OnInit {
    * confirmation toast naming that bank. */
   onInterestScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
     const isOwnScope = result.bankId === this.ownBankId;
-    const scopeLabel = result.bankName ?? 'Your bank';
-    this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `${scopeLabel} interest crediting now runs ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
+    const scopeLabel = result.bankName ?? this.t('SYSTEM_JOBS.TOAST.YOUR_BANK');
+    this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.SCHEDULED'), detail: this.t('SYSTEM_JOBS.TOAST.INTEREST_SCHEDULED', { scope: scopeLabel, freq: this.frequencyLabel(result.frequency).toLowerCase(), time: this.formatTime(result.hour, result.minute) }) });
     if (isOwnScope) this.loadSchedule();
   }
 
@@ -134,12 +137,12 @@ export class SystemJobsComponent implements OnInit {
       next: (r) => {
         this.pausingSchedule = false;
         this.schedule = r.data ?? r;
-        this.msg.add({ severity: 'success', summary: nowPaused ? 'Paused' : 'Resumed', detail: nowPaused ? 'The job will not fire until resumed.' : `The job will resume firing ${this.frequencyLabel(this.schedule!.frequency).toLowerCase()}, ${this.formatTime(this.schedule!.hour, this.schedule!.minute)}.` });
+        this.msg.add({ severity: 'success', summary: nowPaused ? this.t('SYSTEM_JOBS.TOAST.PAUSED') : this.t('SYSTEM_JOBS.TOAST.RESUMED'), detail: nowPaused ? this.t('SYSTEM_JOBS.TOAST.JOB_PAUSED') : this.t('SYSTEM_JOBS.TOAST.JOB_RESUMED', { freq: this.frequencyLabel(this.schedule!.frequency).toLowerCase(), time: this.formatTime(this.schedule!.hour, this.schedule!.minute) }) });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.pausingSchedule = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to update the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.UPDATE_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -152,12 +155,12 @@ export class SystemJobsComponent implements OnInit {
       next: () => {
         this.cancellingSchedule = false;
         this.schedule = null;
-        this.msg.add({ severity: 'success', summary: 'Cancelled', detail: 'No job is scheduled — accounts fall back to manual crediting via account-detail.' });
+        this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.CANCELLED'), detail: this.t('SYSTEM_JOBS.TOAST.INTEREST_CANCELLED') });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.cancellingSchedule = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to cancel the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.CANCEL_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -172,14 +175,14 @@ export class SystemJobsComponent implements OnInit {
         const d = r.data ?? r;
         this.msg.add({
           severity: 'success',
-          summary: 'Run complete',
-          detail: `Credited ${d.depositAccountsCredited} deposit account(s) totalling ₹${d.totalDepositInterestCredited.toFixed(2)}; accrued interest on ${d.loansAccrued} loan(s).`,
+          summary: this.t('SYSTEM_JOBS.TOAST.RUN_COMPLETE'),
+          detail: this.t('SYSTEM_JOBS.TOAST.INTEREST_DONE', { accounts: d.depositAccountsCredited, total: d.totalDepositInterestCredited.toFixed(2), loans: d.loansAccrued }),
         });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.runningInterestJob = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the interest-crediting job.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.RUN_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -219,8 +222,8 @@ export class SystemJobsComponent implements OnInit {
 
   onRenewalScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
     const isOwnScope = result.bankId === this.ownBankId;
-    const scopeLabel = result.bankName ?? 'Your bank';
-    this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `${scopeLabel} deposit renewal now runs ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
+    const scopeLabel = result.bankName ?? this.t('SYSTEM_JOBS.TOAST.YOUR_BANK');
+    this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.SCHEDULED'), detail: this.t('SYSTEM_JOBS.TOAST.RENEWAL_SCHEDULED', { scope: scopeLabel, freq: this.frequencyLabel(result.frequency).toLowerCase(), time: this.formatTime(result.hour, result.minute) }) });
     if (isOwnScope) this.loadRenewalSchedule();
   }
 
@@ -232,12 +235,12 @@ export class SystemJobsComponent implements OnInit {
       next: (r) => {
         this.pausingScheduleRenewal = false;
         this.scheduleRenewal = r.data ?? r;
-        this.msg.add({ severity: 'success', summary: nowPaused ? 'Paused' : 'Resumed', detail: nowPaused ? 'The job will not fire until resumed.' : `The job will resume firing ${this.frequencyLabel(this.scheduleRenewal!.frequency).toLowerCase()}, ${this.formatTime(this.scheduleRenewal!.hour, this.scheduleRenewal!.minute)}.` });
+        this.msg.add({ severity: 'success', summary: nowPaused ? this.t('SYSTEM_JOBS.TOAST.PAUSED') : this.t('SYSTEM_JOBS.TOAST.RESUMED'), detail: nowPaused ? this.t('SYSTEM_JOBS.TOAST.JOB_PAUSED') : this.t('SYSTEM_JOBS.TOAST.JOB_RESUMED', { freq: this.frequencyLabel(this.scheduleRenewal!.frequency).toLowerCase(), time: this.formatTime(this.scheduleRenewal!.hour, this.scheduleRenewal!.minute) }) });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.pausingScheduleRenewal = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to update the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.UPDATE_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -250,12 +253,12 @@ export class SystemJobsComponent implements OnInit {
       next: () => {
         this.cancellingScheduleRenewal = false;
         this.scheduleRenewal = null;
-        this.msg.add({ severity: 'success', summary: 'Cancelled', detail: 'No job is scheduled — matured deposits wait for manual renewal via account-detail.' });
+        this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.CANCELLED'), detail: this.t('SYSTEM_JOBS.TOAST.RENEWAL_CANCELLED') });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.cancellingScheduleRenewal = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to cancel the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.CANCEL_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -270,14 +273,14 @@ export class SystemJobsComponent implements OnInit {
         const d = r.data ?? r;
         this.msg.add({
           severity: 'success',
-          summary: 'Run complete',
-          detail: `Renewed ${d.accountsRenewed} matured deposit(s) totalling ₹${d.totalInterestRealized.toFixed(2)} interest realized.`,
+          summary: this.t('SYSTEM_JOBS.TOAST.RUN_COMPLETE'),
+          detail: this.t('SYSTEM_JOBS.TOAST.RENEWAL_DONE', { accounts: d.accountsRenewed, total: d.totalInterestRealized.toFixed(2) }),
         });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.runningRenewalJob = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the deposit-renewal job.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.RUN_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -308,7 +311,7 @@ export class SystemJobsComponent implements OnInit {
   }
 
   onBillingReminderScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
-    this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `Billing reminders now sweep ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
+    this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.SCHEDULED'), detail: this.t('SYSTEM_JOBS.TOAST.BILLING_SCHEDULED', { freq: this.frequencyLabel(result.frequency).toLowerCase(), time: this.formatTime(result.hour, result.minute) }) });
     this.loadBillingReminderSchedule();
   }
 
@@ -320,12 +323,12 @@ export class SystemJobsComponent implements OnInit {
       next: (r) => {
         this.pausingSchedule2 = false;
         this.schedule2 = r.data ?? r;
-        this.msg.add({ severity: 'success', summary: nowPaused ? 'Paused' : 'Resumed', detail: nowPaused ? 'The sweep will not fire until resumed.' : `The sweep will resume firing ${this.frequencyLabel(this.schedule2!.frequency).toLowerCase()}, ${this.formatTime(this.schedule2!.hour, this.schedule2!.minute)}.` });
+        this.msg.add({ severity: 'success', summary: nowPaused ? this.t('SYSTEM_JOBS.TOAST.PAUSED') : this.t('SYSTEM_JOBS.TOAST.RESUMED'), detail: nowPaused ? this.t('SYSTEM_JOBS.TOAST.JOB_PAUSED') : this.t('SYSTEM_JOBS.TOAST.JOB_RESUMED', { freq: this.frequencyLabel(this.schedule2!.frequency).toLowerCase(), time: this.formatTime(this.schedule2!.hour, this.schedule2!.minute) }) });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.pausingSchedule2 = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to update the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.UPDATE_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -338,12 +341,12 @@ export class SystemJobsComponent implements OnInit {
       next: () => {
         this.cancellingSchedule2 = false;
         this.schedule2 = null;
-        this.msg.add({ severity: 'success', summary: 'Cancelled', detail: 'No billing-reminder sweep is scheduled — banks will not be notified of upcoming payments until rescheduled.' });
+        this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.CANCELLED'), detail: this.t('SYSTEM_JOBS.TOAST.BILLING_CANCELLED') });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.cancellingSchedule2 = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to cancel the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.CANCEL_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -358,14 +361,14 @@ export class SystemJobsComponent implements OnInit {
         const d = r.data ?? r;
         this.msg.add({
           severity: 'success',
-          summary: 'Run complete',
-          detail: `Checked ${d.subscriptionsChecked} subscription(s), sent ${d.remindersSent} reminder(s).`,
+          summary: this.t('SYSTEM_JOBS.TOAST.RUN_COMPLETE'),
+          detail: this.t('SYSTEM_JOBS.TOAST.BILLING_DONE', { checked: d.subscriptionsChecked, sent: d.remindersSent }),
         });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.runningBillingReminderJob = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the billing-reminder sweep.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.RUN_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -396,7 +399,7 @@ export class SystemJobsComponent implements OnInit {
   }
 
   onLoanReminderScheduled(result: { bankId: string | null; bankName: string | null; hour: number; minute: number; frequency: JobFrequency }) {
-    this.msg.add({ severity: 'success', summary: 'Scheduled', detail: `Loan-overdue reminders now sweep ${this.frequencyLabel(result.frequency).toLowerCase()}, ${this.formatTime(result.hour, result.minute)}.` });
+    this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.SCHEDULED'), detail: this.t('SYSTEM_JOBS.TOAST.LOANREM_SCHEDULED', { freq: this.frequencyLabel(result.frequency).toLowerCase(), time: this.formatTime(result.hour, result.minute) }) });
     this.loadLoanReminderSchedule();
   }
 
@@ -408,12 +411,12 @@ export class SystemJobsComponent implements OnInit {
       next: (r) => {
         this.pausingSchedule3 = false;
         this.schedule3 = r.data ?? r;
-        this.msg.add({ severity: 'success', summary: nowPaused ? 'Paused' : 'Resumed', detail: nowPaused ? 'The sweep will not fire until resumed.' : `The sweep will resume firing ${this.frequencyLabel(this.schedule3!.frequency).toLowerCase()}, ${this.formatTime(this.schedule3!.hour, this.schedule3!.minute)}.` });
+        this.msg.add({ severity: 'success', summary: nowPaused ? this.t('SYSTEM_JOBS.TOAST.PAUSED') : this.t('SYSTEM_JOBS.TOAST.RESUMED'), detail: nowPaused ? this.t('SYSTEM_JOBS.TOAST.JOB_PAUSED') : this.t('SYSTEM_JOBS.TOAST.JOB_RESUMED', { freq: this.frequencyLabel(this.schedule3!.frequency).toLowerCase(), time: this.formatTime(this.schedule3!.hour, this.schedule3!.minute) }) });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.pausingSchedule3 = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to update the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.UPDATE_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -426,12 +429,12 @@ export class SystemJobsComponent implements OnInit {
       next: () => {
         this.cancellingSchedule3 = false;
         this.schedule3 = null;
-        this.msg.add({ severity: 'success', summary: 'Cancelled', detail: 'No loan-reminder sweep is scheduled — overdue customers will not be nudged until rescheduled.' });
+        this.msg.add({ severity: 'success', summary: this.t('SYSTEM_JOBS.TOAST.CANCELLED'), detail: this.t('SYSTEM_JOBS.TOAST.LOANREM_CANCELLED') });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.cancellingSchedule3 = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to cancel the schedule.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.CANCEL_FAILED') });
         this.cdr.detectChanges();
       },
     });
@@ -446,14 +449,14 @@ export class SystemJobsComponent implements OnInit {
         const d = r.data ?? r;
         this.msg.add({
           severity: 'success',
-          summary: 'Run complete',
-          detail: `Checked ${d.loansChecked} loan(s), emailed ${d.remindersSent} customer(s), notified ${d.staffNotified} staff.`,
+          summary: this.t('SYSTEM_JOBS.TOAST.RUN_COMPLETE'),
+          detail: this.t('SYSTEM_JOBS.TOAST.LOANREM_DONE', { checked: d.loansChecked, sent: d.remindersSent, staff: d.staffNotified }),
         });
         this.cdr.detectChanges();
       },
       error: (err) => {
         this.runningLoanReminderJob = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to run the loan-reminder sweep.' });
+        this.msg.add({ severity: 'error', summary: this.t('SYSTEM_JOBS.TOAST.ERROR'), detail: err?.error?.message || this.t('SYSTEM_JOBS.TOAST.RUN_FAILED') });
         this.cdr.detectChanges();
       },
     });

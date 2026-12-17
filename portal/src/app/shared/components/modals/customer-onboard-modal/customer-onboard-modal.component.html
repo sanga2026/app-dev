@@ -27,7 +27,7 @@
             {{ 'CUSTOMER_ONBOARD_MODAL.TITLE' | translate }}
           </h3>
           <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-            {{ 'COMMON.MISC.STEP' | translate }} {{ currentStep + 1 }} {{ 'COMMON.MISC.OF' | translate }} {{ steps.length }}
+            {{ 'COMMON.MISC.STEP_X_OF_Y' | translate: { current: currentStep + 1, total: steps.length } }}
           </p>
         </div>
       </div>
@@ -135,7 +135,7 @@
               <div class="input-icon-wrap">
                 <i class="pi pi-users"></i>
                 <input type="text" formControlName="guardianName"
-                       placeholder="Father / Husband / Proprietor" maxlength="150" />
+                       [placeholder]="'CUSTOMER_ONBOARD_MODAL.RELATIVE_PLACEHOLDER' | translate" maxlength="150" />
               </div>
               <app-translit-preview [text]="customerForm.get('guardianName')?.value"></app-translit-preview>
             </div>
@@ -221,7 +221,7 @@
             </div>
             <div class="form-group">
               <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.ALT_PHONE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
-              <input type="tel" inputmode="numeric" appDigitsOnly formControlName="alternatePhoneNumber" placeholder="Landline/Other" maxlength="15"
+              <input type="tel" inputmode="numeric" appDigitsOnly formControlName="alternatePhoneNumber" [placeholder]="'CUSTOMER_ONBOARD_MODAL.ALT_PHONE_PLACEHOLDER' | translate" maxlength="15"
                      [class.border-red-400]="isInvalid('alternatePhoneNumber')" />
               <p *ngIf="isInvalid('alternatePhoneNumber')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('alternatePhoneNumber') }}
@@ -281,7 +281,7 @@
               </p>
             </div>
             <div class="form-group">
-              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.TOWN_LABEL' | translate }} <span class="text-red-500">*</span></label>
+              <label>{{ 'ADDRESS.DISTRICT' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="townId" [options]="townOptions" [loading]="isLoadingTowns"
                       [class.border-red-400]="isInvalid('townId')"></app-search-select>
               <p *ngIf="isInvalid('townId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -289,7 +289,15 @@
               </p>
             </div>
             <div class="form-group">
-              <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.VILLAGE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+              <label>{{ 'ADDRESS.TALUK' | translate }} <span *ngIf="taluks.length" class="text-red-500">*</span></label>
+              <app-search-select formControlName="talukId" [options]="talukOptions" [loading]="isLoadingTaluks"
+                      [class.border-red-400]="isInvalid('talukId')"></app-search-select>
+              <p *ngIf="isInvalid('talukId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('talukId') }}
+              </p>
+            </div>
+            <div class="form-group">
+              <label>{{ 'ADDRESS.VILLAGE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
                       [class.border-red-400]="isInvalid('villageId')"></app-search-select>
               <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -333,7 +341,7 @@
                 {{ 'CUSTOMER_ONBOARD_MODAL.KYC.DOC_NUMBER_LABEL' | translate }} <span class="text-red-500">*</span>
                 <span *ngIf="selectedDocPlaceholder"
                       class="text-slate-400 font-normal text-[10px] ml-1 font-mono">
-                  Format: {{ selectedDocPlaceholder }}
+                  {{ 'CUSTOMER_ONBOARD_MODAL.DOC_FORMAT' | translate: { format: selectedDocPlaceholder } }}
                 </span>
               </label>
               <input type="text" formControlName="governmentId" (input)="onGovernmentIdInput($event)"

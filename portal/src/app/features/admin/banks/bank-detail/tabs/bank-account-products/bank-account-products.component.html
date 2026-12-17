@@ -233,7 +233,7 @@
               <h3 class="modal-title leading-none">
                 {{ (editing ? 'BANK_ACCOUNT_PRODUCTS.WIZARD.EDIT_TITLE' : 'BANK_ACCOUNT_PRODUCTS.WIZARD.CREATE_TITLE') | translate }}
               </h3>
-              <p class="text-[11px] text-slate-400 mt-0.5">{{ 'COMMON.MISC.STEP' | translate }} {{ currentStep + 1 }} {{ 'COMMON.MISC.OF' | translate }} {{ steps.length }}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">{{ 'COMMON.MISC.STEP_X_OF_Y' | translate: { current: currentStep + 1, total: steps.length } }}</p>
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -1123,7 +1123,7 @@
                   <div *ngIf="isDepositWithTenure || isLoanType">
                     <p class="text-[10px] text-slate-400 uppercase tracking-widest">{{ 'ACCOUNT_PRODUCT_FIELDS.SECTION_TENURE' | translate }} ({{ tenureUnitLabelValue }})</p>
                     <p class="font-semibold text-slate-800 dark:text-slate-200">
-                      {{ form.get('minTenureMonths')?.value || '—' }} – {{ form.get('maxTenureMonths')?.value || '—' }} (default {{ form.get('defaultTenureMonths')?.value || '—' }})
+                      {{ 'BANK_DETAIL.PRODUCTS.TENURE_RANGE' | translate: { min: form.get('minTenureMonths')?.value || '—', max: form.get('maxTenureMonths')?.value || '—', def: form.get('defaultTenureMonths')?.value || '—' } }}
                     </p>
                   </div>
                 </div>

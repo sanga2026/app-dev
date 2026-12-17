@@ -207,7 +207,7 @@ export class OfflineService {
       this.pass.set(pass);
       this.entries.update((l) => [...l]); // the signed-in person may have changed
       if (pass.canReview) void this.loadBranchReviewCount();
-      void this.warmUp(profile.id, profile.bankId).finally(() => void this.checkReady());
+      void this.warmUp(profile.id, profile.bankId, profile.branchId).finally(() => void this.checkReady());
     } catch {
       /* stays on the last good copy */
     }
@@ -243,29 +243,51 @@ export class OfflineService {
    * internet even if nobody opened those forms today. Each answer is saved
    * by the interceptor like any page. At most every 12 hours per person.
    */
-  private async warmUp(userId: string, bankId: string): Promise<void> {
+  private async warmUp(userId: string, bankId: string, branchId?: string | null): Promise<void> {
     const key = `warmedAt|${userId}`;
     const last = Number(localStorage.getItem(key) ?? 0);
     if (Date.now() - last < 12 * 3_600_000) return;
     const api = environment.apiUrl;
-    const get = (url: string) => firstValueFrom(this.http.get<any>(url)).catch(() => null);
+    const can = (r: string) => this.auth.hasPermission(r, 'read');
+    // Paced, and only what this person may read: the warm-up must never use
+    // up the per-person request limit that the screen they are on needs.
+    const get = async (url: string) => {
+      await new Promise((r) => setTimeout(r, 250));
+      return firstValueFrom(this.http.get<any>(url)).catch(() => null);
+    };
     const urls = [
-      `${api}/geography/countries?activeOnly=true`,
-      `${api}/master-data/document-types?active=true`,
-      `${api}/custom-fields/definitions?entityType=CUSTOMER`,
-      `/banks/${bankId}/account-products?activeOnly=true`,
-      ...['GENDER', 'MARITAL_STATUS', 'CUSTOMER_CATEGORY', 'OCCUPATION'].map((k) => `/reference-data/${k}`),
-    ];
+      can('geography') ? `${api}/geography/countries?activeOnly=true` : null,
+      can('master-data') ? `${api}/master-data/document-types?active=true` : null,
+      can('custom-fields') ? `${api}/custom-fields/definitions?entityType=CUSTOMER` : null,
+      can('account-products') ? `/banks/${bankId}/account-products?activeOnly=true` : null,
+      ...(can('master-data') ? ['GENDER', 'MARITAL_STATUS', 'CUSTOMER_CATEGORY', 'OCCUPATION'].map((k) => `/reference-data/${k}`) : []),
+    ].filter((u): u is string => !!u);
     for (const u of urls) { if (!this.online()) return; await get(u); }
-    // States and towns of the countries in use, so the address fields fill.
-    const list = (r: any): any[] => (Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : []);
-    const countries = list(await get(`${api}/geography/countries?activeOnly=true`));
-    const home = countries.filter((c) => c.code === 'IN');
-    for (const c of (home.length ? home : countries.slice(0, 3))) {
-      const states = list(await get(`${api}/geography/countries/${c.code}/states?activeOnly=true`));
-      for (const st of states) {
-        if (!this.online()) return;
-        await get(`${api}/geography/states/${st.id}/towns?activeOnly=true`);
+    // Towns of this branch's own state only (or the bank's), so the address
+    // fields fill offline — not every state of the country.
+    if (can('geography')) {
+      const list = (r: any): any[] => (Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : []);
+      const one = (r: any) => (r?.data ?? r) || {};
+      const where = branchId ? one(await get(`/branches/${branchId}`)) : one(await get(`/banks/${bankId}`));
+      const stateName = String(where?.state ?? where?.stateName ?? '').trim().toLowerCase();
+      const country = String(where?.countryCode ?? where?.country ?? 'IN').slice(0, 2).toUpperCase() || 'IN';
+      if (stateName) {
+        const states = list(await get(`${api}/geography/countries/${country}/states?activeOnly=true`));
+        const mine = states.filter((st) => String(st.name ?? '').trim().toLowerCase() === stateName);
+        for (const st of mine) {
+          if (!this.online()) return;
+          // District → Taluk → Village too, so the whole address cascade fills offline.
+          const towns = list(await get(`${api}/geography/states/${st.id}/towns?activeOnly=true`));
+          for (const tw of towns.slice(0, 60)) {
+            if (!this.online()) return;
+            await get(`${api}/geography/towns/${tw.id}/villages?activeOnly=true`);
+            const taluks = list(await get(`${api}/geography/towns/${tw.id}/taluks?activeOnly=true`));
+            for (const tk of taluks) {
+              if (!this.online()) return;
+              await get(`${api}/geography/taluks/${tk.id}/villages?activeOnly=true`);
+            }
+          }
+        }
       }
     }
     localStorage.setItem(key, String(Date.now()));
@@ -906,27 +928,46 @@ export class OfflineService {
 
   /* ── Export ────────────────────────────────────────────────────────── */
 
-  /** Every entry still on this PC as a CSV file. */
-  exportCsv(): void {
-    const head = ['Receipt', 'Taken at', 'Type', 'Account', 'Name', 'Amount', 'Note', 'Status', 'Posted for', 'Created number', 'Problem', 'Taken by (user id)'];
-    const cell = (v: unknown) => {
-      const s = v === null || v === undefined ? '' : String(v);
-      const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
+  /**
+   * Every waiting entry as a printable list — the browser's print dialog
+   * saves it as a PDF (to a USB stick), so nothing is lost if this PC dies
+   * before it syncs. Works with no internet: built here, not by the API.
+   */
+  exportPdf(): void {
+    const t = (k: string, p?: object) => this.translate.instant(k, p);
+    const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    const pass = this.pass();
+    const cols = ['RECEIPT', 'TAKEN_AT', 'TYPE', 'ACCOUNT', 'NAME', 'AMOUNT', 'NOTE', 'STATUS', 'CREATED', 'PROBLEM'];
     const rows = [...this.entries()]
       .sort((a, b) => a.takenAt.localeCompare(b.takenAt))
       .map((e) => [
-        e.provisionalNo, e.takenAt, e.label, e.accountNumber, e.customerName,
-        e.amount !== null ? e.amount.toFixed(2) : '', e.note, e.status, e.postedFor,
-        e.result?.['customerNumber'] ?? e.result?.['accountNumber'] ?? '', e.problem, e.userId,
-      ].map(cell).join(','));
-    const blob = new Blob(['﻿' + [head.map(cell).join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `offline-entries-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5_000);
+        e.provisionalNo,
+        new Date(e.takenAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
+        t('OFFLINE.LABEL.' + e.label),
+        e.accountNumber, e.customerName,
+        e.amount !== null ? '₹' + e.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '',
+        e.note, e.status,
+        e.result?.['customerNumber'] ?? e.result?.['accountNumber'] ?? '', e.problem,
+      ]);
+    const total = this.entries().reduce((sum, e) => sum + (e.amount ?? 0), 0);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('OFFLINE.EXPORT.TITLE'))}</title>
+<style>@page{size:A4 landscape;margin:12mm}body{font:11px/1.4 system-ui,sans-serif;color:#111;margin:0}
+h1{font-size:15px;margin:0}h2{font-size:12px;font-weight:600;margin:2px 0 4px;color:#444}p{margin:0 0 10px;color:#555}
+table{width:100%;border-collapse:collapse}th{background:#1e3a8a;color:#fff;text-align:left;padding:4px 5px;font-size:10px}
+td{padding:4px 5px;border-bottom:1px solid #ddd;vertical-align:top}tr:nth-child(even) td{background:#f5f7fb}
+td.n,th.n{text-align:right}tfoot td{font-weight:700;border-top:2px solid #1e3a8a}</style></head><body>
+<h1>${esc(pass?.bankName ?? '')}</h1><h2>${esc(pass?.branchName ?? '')} · ${esc(t('OFFLINE.EXPORT.TITLE'))}</h2>
+<p>${esc(t('OFFLINE.EXPORT.NOTE', { count: rows.length, when: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }), name: pass?.name ?? '' }))}</p>
+<table><thead><tr>${cols.map((c) => `<th${c === 'AMOUNT' ? ' class="n"' : ''}>${esc(t('OFFLINE.EXPORT.COL_' + c))}</th>`).join('')}</tr></thead>
+<tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td${i === 5 ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+<tfoot><tr><td colspan="5">${esc(t('OFFLINE.EXPORT.TOTAL'))}</td><td class="n">₹${esc(total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}</td><td colspan="4"></td></tr></tfoot></table>
+<script>window.onload=function(){window.print()}</script>
+</body></html>`;
+    const w = window.open('', '_blank', 'width=1100,height=760');
+    if (!w) return;
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
   }
 
   /* ── Receipt ───────────────────────────────────────────────────────── */

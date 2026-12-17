@@ -1,0 +1,175 @@
+<div class="max-w-[1400px] mx-auto stagger space-y-5">
+
+  <!-- Page header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
+    <div>
+      <h1 class="page-title">{{ 'DOCS.LIST.TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ (isPlatform ? 'DOCS.LIST.SUBTITLE_PLATFORM' : 'DOCS.LIST.SUBTITLE_BANK') | translate }}</p>
+    </div>
+    <app-button *ngIf="canCreate" [label]="'DOCS.LIST.NEW' | translate" icon="pi-plus" customClass="shrink-0"
+                data-testid="docs-new" (onClick)="openNew()"></app-button>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading()" [lines]="6" class="animate-fade-in-up"></app-loading-skeleton>
+
+  <ng-container *ngIf="!loading()">
+
+    <!-- Which form prints, per document -->
+    <div class="card p-5 animate-fade-in-up" data-testid="docs-defaults">
+      <div class="flex items-center gap-3 mb-1">
+        <div class="w-9 h-9 rounded-2xl flex items-center justify-center bg-primary-50 dark:bg-primary-900/30">
+          <i class="pi pi-print text-primary-600 dark:text-primary-400"></i>
+        </div>
+        <div>
+          <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ 'DOCS.LIST.DEFAULTS_TITLE' | translate }}</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">{{ (isPlatform ? 'DOCS.LIST.DEFAULTS_HINT_PLATFORM' : 'DOCS.LIST.DEFAULTS_HINT_BANK') | translate }}</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 mt-4">
+        <div *ngFor="let d of defaults()" class="flex items-center gap-3 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30"
+             [attr.data-testid]="'default-' + d.documentType">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" [ngClass]="icons[d.documentType]?.tone">
+            <i class="pi {{ icons[d.documentType]?.icon }} text-sm"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <p class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">{{ typeLabel(d.documentType) }}</p>
+              <span *ngIf="d.chosenByBank" class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">{{ 'DOCS.LIST.OURS' | translate }}</span>
+              <i *ngIf="savingDefault() === d.documentType" class="pi pi-spin pi-spinner text-[10px] text-slate-400"></i>
+            </div>
+            <div class="mt-1.5">
+              <app-search-select [options]="defaultOptions[d.documentType] || []" [ngModel]="d.templateId" [autoPickSingle]="false"
+                                 [disabled]="!canUpdate || savingDefault() === d.documentType"
+                                 (ngModelChange)="changeDefault(d, $event)"
+                                 [placeholder]="'DOCS.LIST.PICK_FORM' | translate"></app-search-select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
+      <div class="w-56 shrink-0">
+        <app-search-select [options]="typeOptions" [ngModel]="typeFilter()" [autoPickSingle]="false"
+                           (ngModelChange)="typeFilter.set($event ?? null)"
+                           [placeholder]="'DOCS.LIST.ALL_TYPES' | translate"></app-search-select>
+      </div>
+      <div *ngIf="!isPlatform" class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+        <button *ngFor="let o of ['ALL', 'STANDARD', 'OURS']" type="button" (click)="setOwner($any(o))"
+                [attr.data-testid]="'owner-' + o"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
+                [ngClass]="owner() === o ? 'bg-white dark:bg-slate-900 text-primary-700 dark:text-primary-400 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'">
+          {{ ('DOCS.LIST.OWNER_' + o) | translate }}<span *ngIf="o === 'OURS'"> ({{ ownCount() }})</span>
+        </button>
+      </div>
+      <div class="relative w-full sm:w-64 sm:ml-auto">
+        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
+        <input type="text" [ngModel]="search()" (ngModelChange)="search.set($event)"
+               [placeholder]="'DOCS.LIST.SEARCH' | translate" style="padding-left:2.5rem!important"
+               class="w-full pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all" />
+      </div>
+    </div>
+
+    <!-- Forms -->
+    <div *ngIf="filtered().length === 0" class="card py-16 text-center animate-fade-in-up">
+      <i class="pi pi-file-edit text-3xl text-slate-300 block mb-3"></i>
+      <p class="font-semibold text-slate-500">{{ 'DOCS.LIST.EMPTY' | translate }}</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 animate-fade-in-up" data-testid="docs-grid">
+      <div *ngFor="let f of filtered()" class="card p-5 flex flex-col gap-3 hover:shadow-lift transition-shadow" [attr.data-testid]="'form-' + (f.code || f.id)">
+        <div class="flex items-start gap-3">
+          <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" [ngClass]="icons[f.documentType]?.tone">
+            <i class="pi {{ icons[f.documentType]?.icon }}"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug break-words">{{ f.name }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ typeLabel(f.documentType) }}</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md"
+                [ngClass]="f.isStandard ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'">
+            <i class="pi text-[9px] mr-0.5" [ngClass]="f.isStandard ? 'pi-lock' : 'pi-pencil'"></i>
+            {{ (f.isStandard ? 'DOCS.LIST.STANDARD' : 'DOCS.LIST.OURS') | translate }}
+          </span>
+          <span *ngIf="f.inUse" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400">
+            <i class="pi pi-print text-[9px] mr-0.5"></i>{{ 'DOCS.LIST.IN_USE' | translate }}
+          </span>
+          <span *ngIf="!f.isActive" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+            {{ 'DOCS.LIST.INACTIVE' | translate }}
+          </span>
+        </div>
+
+        <p *ngIf="f.description" class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{{ f.description }}</p>
+
+        <div class="flex flex-wrap items-center gap-2 mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
+          <app-button [label]="'DOCS.LIST.PREVIEW' | translate" icon="pi-eye" variant="ghost" size="sm" (onClick)="preview(f)"></app-button>
+          <app-button [label]="(f.editable && canUpdate ? 'DOCS.LIST.EDIT' : 'DOCS.LIST.VIEW') | translate"
+                      [icon]="f.editable && canUpdate ? 'pi-pencil' : 'pi-search'" variant="ghost" size="sm" (onClick)="open(f)"
+                      [attr.data-testid]="'open-' + (f.code || f.id)"></app-button>
+          <app-button *ngIf="canCreate" [label]="'DOCS.LIST.COPY' | translate" icon="pi-copy" variant="ghost" size="sm" (onClick)="askCopy(f)"
+                      [attr.data-testid]="'copy-' + (f.code || f.id)"></app-button>
+          <app-button *ngIf="canRemove(f)" icon="pi-trash" variant="danger-light" size="sm" [iconOnly]="true" customClass="ml-auto"
+                      [ariaLabel]="'COMMON.ACTIONS.DELETE' | translate" (onClick)="askDelete(f)"></app-button>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</div>
+
+<!-- New form -->
+<app-modal-shell [visible]="showNew" (visibleChange)="showNew = $event" size="sm" [showFooter]="true"
+                 [headerTitle]="'DOCS.LIST.NEW' | translate" headerIcon="pi-file-edit">
+  <div class="space-y-4" *ngIf="showNew">
+    <div>
+      <label class="form-label">{{ 'DOCS.LIST.DOC_TYPE' | translate }}</label>
+      <app-search-select [options]="typeOptions" [(ngModel)]="newType" [autoPickSingle]="false"
+                         [placeholder]="'DOCS.LIST.PICK_TYPE' | translate" data-testid="new-type"></app-search-select>
+    </div>
+    <div>
+      <label class="form-label">{{ 'DOCS.LIST.FORM_NAME' | translate }}</label>
+      <input type="text" [(ngModel)]="newName" maxlength="120" class="form-input w-full" data-testid="new-name"
+             [placeholder]="'DOCS.LIST.FORM_NAME_HINT' | translate" />
+    </div>
+    <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'DOCS.LIST.NEW_HINT' | translate }}</p>
+  </div>
+  <div modal-footer class="contents">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="showNew = false"></app-button>
+    <app-button [label]="'DOCS.LIST.START' | translate" icon="pi-arrow-right" iconPos="right" customClass="w-full sm:w-auto"
+                [disabled]="!newType || newName.trim().length < 3" (onClick)="startNew()" data-testid="new-start"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- Copy -->
+<app-modal-shell [visible]="!!copyTarget" (visibleChange)="!$event && (copyTarget = null)" size="sm" [showFooter]="true"
+                 [headerTitle]="'DOCS.LIST.COPY_TITLE' | translate" [headerSubtitle]="copyTarget?.name" headerIcon="pi-copy">
+  <div class="space-y-3" *ngIf="copyTarget">
+    <label class="form-label">{{ 'DOCS.LIST.FORM_NAME' | translate }}</label>
+    <input type="text" [(ngModel)]="copyName" maxlength="120" class="form-input w-full" data-testid="copy-name" />
+    <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'DOCS.LIST.COPY_HINT' | translate }}</p>
+  </div>
+  <div modal-footer class="contents">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="copyTarget = null"></app-button>
+    <app-button [label]="'DOCS.LIST.COPY_AND_EDIT' | translate" icon="pi-copy" customClass="w-full sm:w-auto" [loading]="copying"
+                [disabled]="copying || copyName.trim().length < 3" (onClick)="doCopy()" data-testid="copy-confirm"></app-button>
+  </div>
+</app-modal-shell>
+
+<!-- Preview -->
+<app-modal-shell [visible]="!!previewTitle" (visibleChange)="!$event && closePreview()" size="2xl" contentClass="!max-h-[94vh]"
+                 [headerTitle]="previewTitle" [headerSubtitle]="'DOCS.LIST.PREVIEW_HINT' | translate" headerIcon="pi-eye">
+  <div *ngIf="previewLoading" class="h-[70vh] flex items-center justify-center text-slate-400">
+    <i class="pi pi-spin pi-spinner text-2xl"></i>
+  </div>
+  <iframe *ngIf="previewUrl" [src]="previewUrl" class="w-full h-[74vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"
+          data-testid="preview-frame" title="PDF"></iframe>
+</app-modal-shell>
+
+<app-confirm-modal [visible]="!!deleteTarget" (visibleChange)="!$event && (deleteTarget = null)" [isProcessing]="deleting"
+                   [title]="'DOCS.LIST.DELETE_TITLE' | translate" [confirmText]="'COMMON.ACTIONS.DELETE' | translate"
+                   [processingText]="'COMMON.MISC.DELETING' | translate" (confirm)="doDelete()">
+  <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'DOCS.LIST.DELETE_BODY' | translate: { name: deleteTarget?.name } }}</p>
+</app-confirm-modal>

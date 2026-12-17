@@ -19,7 +19,7 @@ import { DROPDOWN_OPTIONS } from '../../../../../shared/constants/dropdown-optio
 import { ReferenceListService, DropdownOption } from '../../../../../core/services/reference-list.service';
 import { GeographyService } from '../../../../../shared/services/geography.service';
 import { MasterDataService } from '../../../../../shared/services/master-data.service';
-import { Country, State, Town, Village } from '../../../../../shared/models/geography.model';
+import { Country, State, Town, Taluk, Village } from '../../../../../shared/models/geography.model';
 
 import { DialogModule }      from 'primeng/dialog';
 import { InputSwitchModule } from 'primeng/inputswitch';
@@ -174,12 +174,14 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   public countries:  Country[] = [];
   public states:     State[]   = [];
   public towns:      Town[]    = [];
+  public taluks:     Taluk[]   = [];
   public villages:   Village[] = [];
   public isLoadingDocs     = false;
   public isLoadingCountries = false;
   public isLoadingStates    = false;
   public isLoadingTowns     = false;
   public isLoadingVillages  = false;
+  public isLoadingTaluks    = false;
   public get countryOptions(): SearchSelectOption[] {
     return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
   }
@@ -188,6 +190,9 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
   }
   public get townOptions(): SearchSelectOption[] {
     return this.towns.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get talukOptions(): SearchSelectOption[] {
+    return this.taluks.map((t) => ({ value: t.id, label: t.name }));
   }
   public get villageOptions(): SearchSelectOption[] {
     return this.villages.map((v) => ({ value: v.id, label: v.name }));
@@ -248,6 +253,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     this.editForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
     this.editForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
     this.editForm.get('townId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onTownChange(townId));
+    this.editForm.get('talukId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((talukId) => this.onTalukChange(talukId));
     this.editForm.get('villageId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
 
     if (this.customerId) {
@@ -314,6 +320,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
       stateId:          [{ value: '', disabled: true }, Validators.required],
       townId:           [{ value: '', disabled: true }, Validators.required],
       // Optional — see the onboarding modal's identical field for why.
+      talukId:          [{ value: '', disabled: true }],
       villageId:        [{ value: '', disabled: true }],
       pinCode:          ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
       // Only actually editable in the template while KYC is still PENDING —
@@ -449,14 +456,26 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
                 if (townObj) {
                   this.editForm.get('townId')?.enable();
                   this.editForm.patchValue({ townId: townObj.id }, { emitEvent: false });
-                  this.isLoadingVillages = true;
-                  this.geoSvc.getVillages(townObj.id, true)
-                    .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
-                    .subscribe({ next: (villages) => {
-                      this.villages = villages;
-                      const v = villages.find(v => v.name === this.customer.village);
-                      if (v) { this.editForm.get('villageId')?.enable(); this.editForm.patchValue({ villageId: v.id }, { emitEvent: false }); }
-                      this.cdr.detectChanges();
+                  this.isLoadingTaluks = true;
+                  this.geoSvc.getTaluks(townObj.id, true)
+                    .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.detectChanges(); }))
+                    .subscribe({ next: (taluks) => {
+                      this.taluks = taluks;
+                      const k = this.editForm.get('talukId');
+                      if (taluks.length) { k?.enable(); k?.setValidators(Validators.required); }
+                      const talukObj = taluks.find(t => t.name === this.customer.taluk) ?? (taluks.length === 1 ? taluks[0] : undefined);
+                      if (!talukObj) { this.cdr.detectChanges(); return; }
+                      k?.patchValue(talukObj.id, { emitEvent: false });
+                      this.isLoadingVillages = true;
+                      this.geoSvc.getTalukVillages(talukObj.id, true)
+                        .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
+                        .subscribe({ next: (villages) => {
+                          this.villages = villages;
+                          if (villages.length) this.editForm.get('villageId')?.enable();
+                          const v = villages.find(v => v.name === this.customer.village);
+                          if (v) this.editForm.patchValue({ villageId: v.id }, { emitEvent: false });
+                          this.cdr.detectChanges();
+                        }});
                     }});
                 }
                 this.cdr.detectChanges();
@@ -469,38 +488,41 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
 
   public cancelEdit() {
     this.isEditing = false;
-    ['stateId','townId','villageId'].forEach(f => { this.editForm.get(f)?.disable(); this.editForm.get(f)?.setValue(''); });
-    this.states = []; this.towns = []; this.villages = [];
+    ['stateId','townId','talukId','villageId'].forEach(f => { this.editForm.get(f)?.disable(); this.editForm.get(f)?.setValue(''); });
+    this.states = []; this.towns = []; this.taluks = []; this.villages = [];
     this.recordLockService.release('customers', this.customerId).pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
   }
 
   // ── Geography cascade in edit ─────────────────────────────────────────────
 
   public onCountryChange(code: string) {
-    const s = this.editForm.get('stateId'); const t = this.editForm.get('townId'); const v = this.editForm.get('villageId');
-    this.states = []; this.towns = []; this.villages = [];
-    s?.setValue(''); s?.disable(); t?.setValue(''); t?.disable(); v?.setValue(''); v?.disable();
+    const s = this.editForm.get('stateId'); const t = this.editForm.get('townId'); const v = this.editForm.get('villageId'); const k = this.editForm.get('talukId');
+    this.states = []; this.towns = []; this.taluks = []; this.villages = [];
+    s?.setValue(''); s?.disable(); t?.setValue(''); t?.disable(); k?.setValue(''); k?.disable(); v?.setValue(''); v?.disable();
     if (!code) return;
     this.isLoadingStates = true;
     this.geoSvc.getStates(code, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (st) => { this.states = st; if (st.length) s?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (st) => { this.states = st; if (st.length) s?.enable(); if (st.length === 1) s?.setValue(st[0].id); this.cdr.detectChanges(); } });
   }
 
   public onStateChange(stateId: string) {
-    const t = this.editForm.get('townId'); const v = this.editForm.get('villageId');
-    this.towns = []; this.villages = [];
-    t?.setValue(''); t?.disable(); v?.setValue(''); v?.disable();
+    const t = this.editForm.get('townId'); const v = this.editForm.get('villageId'); const k = this.editForm.get('talukId');
+    this.towns = []; this.taluks = []; this.villages = [];
+    t?.setValue(''); t?.disable(); k?.setValue(''); k?.disable(); v?.setValue(''); v?.disable();
     if (!stateId) return;
     this.isLoadingTowns = true;
     this.geoSvc.getTowns(stateId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTowns = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (tw) => { this.towns = tw; if (tw.length) t?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (tw) => { this.towns = tw; if (tw.length) t?.enable(); if (tw.length === 1) t?.setValue(tw[0].id); this.cdr.detectChanges(); } });
   }
 
   public onTownChange(townId: string) {
+    const k = this.editForm.get('talukId');
     const v = this.editForm.get('villageId');
-    this.villages = []; v?.setValue(''); v?.disable();
+    this.taluks = []; this.villages = [];
+    k?.setValue(''); k?.disable(); k?.clearValidators(); k?.updateValueAndValidity({ emitEvent: false });
+    v?.setValue(''); v?.disable();
 
     const town = this.towns.find(t => t.id === townId);
     if (town?.pinCode) {
@@ -508,10 +530,27 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     }
 
     if (!townId) return;
+    this.isLoadingTaluks = true;
+    this.geoSvc.getTaluks(townId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (tl) => {
+        this.taluks = tl;
+        if (tl.length) { k?.setValidators(Validators.required); k?.enable(); }
+        if (tl.length === 1) k?.setValue(tl[0].id);
+        this.cdr.detectChanges();
+      } });
+  }
+
+  public onTalukChange(talukId: string) {
+    const v = this.editForm.get('villageId');
+    this.villages = []; v?.setValue(''); v?.disable();
+    const taluk = this.taluks.find(t => t.id === talukId);
+    if (taluk?.pinCode) this.editForm.get('pinCode')?.setValue(taluk.pinCode);
+    if (!talukId) return;
     this.isLoadingVillages = true;
-    this.geoSvc.getVillages(townId, true)
+    this.geoSvc.getTalukVillages(talukId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (vl) => { this.villages = vl; if (vl.length) v?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (vl) => { this.villages = vl; if (vl.length) v?.enable(); if (vl.length === 1) v?.setValue(vl[0].id); this.cdr.detectChanges(); } });
   }
 
   public onVillageChange(villageId: string) {
@@ -551,6 +590,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
     const selectedCountry = this.countries.find(c => c.code === val.countryCode);
     const selectedState   = this.states.find(s => s.id === val.stateId);
     const selectedTown    = this.towns.find(t => t.id === val.townId);
+    const selectedTaluk   = this.taluks.find(t => t.id === val.talukId);
     const selectedVillage = this.villages.find(v => v.id === val.villageId);
 
     const payload = {
@@ -581,6 +621,7 @@ export class CustomerDetailComponent implements OnInit, OnDestroy {
       country:          selectedCountry?.name || this.customer?.country || val.countryCode,
       state:            selectedState?.name   || this.customer?.state   || '',
       city:             selectedTown?.name    || this.customer?.city    || '',
+      taluk:            selectedTaluk?.name   || this.customer?.taluk   || null,
       village:          selectedVillage?.name || this.customer?.village || null,
       pinCode:          val.pinCode.trim(),
       // Only actually changeable while KYC is still PENDING (the edit-form

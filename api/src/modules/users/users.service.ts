@@ -359,7 +359,7 @@ export class UsersService {
   async createUser(
     dto: any,
     adminUser: UserEntity,
-    options?: { skipPlatformGrantCheck?: boolean; skipReportsToCheck?: boolean },
+    options?: { skipPlatformGrantCheck?: boolean; skipReportsToCheck?: boolean; contactOnly?: boolean },
   ) {
     try {
       const { email, roleType, bankId, branchId } = dto;
@@ -655,7 +655,9 @@ export class UsersService {
         roleType: targetRole.role, // String identifier for Guards
         hierarchyLevel: computedLevel,
         localizedNames: sanitizeLocalizedNames(dto.localizedNames, USER_LOCALIZABLE_NAME_FIELDS),
-        isActive: true,
+        // contactOnly: an office-server bank's admin recorded on our cloud —
+        // a contact, never a working login here (docs/on-premise.md).
+        isActive: !options?.contactOnly,
         password: effectivePassword,
         initialPasswordSet,
         passwordSetupTokenHash,
@@ -680,7 +682,9 @@ export class UsersService {
       // idle past the database's 30s limit — the connection was closed and
       // onboarding a whole bank failed with a 500 for want of an email.
       const deliverPw = initialPasswordSet ? dto.password : null;
-      AfterCommit.add(() => this.deliverOutsideTransaction(saved, deliverPw, setupToken));
+      if (!options?.contactOnly) {
+        AfterCommit.add(() => this.deliverOutsideTransaction(saved, deliverPw, setupToken));
+      }
 
       // 9. Rich Audit Response
       const auditInfo = {
@@ -2202,29 +2206,34 @@ export class UsersService {
 
     await this.userRepo.save(targetUser);
 
-    let delivered = false;
-    if (notifyByEmail) {
-      delivered = targetUser.email
-        ? await this.mailService.send(
-            targetUser.email,
+    // The email goes out only after the reset is saved, and never holds the
+    // request's transaction open while a slow mail server answers (that
+    // released the transaction under it and failed the whole reset).
+    const delivered = notifyByEmail && !!targetUser.email;
+    if (notifyByEmail && targetUser.email) {
+      const to = targetUser.email;
+      AfterCommit.add(() => {
+        this.mailService
+          .send(
+            to,
             'Your Banking OS password has been reset',
             `A platform administrator reset your account password.\n\n` +
               `Temporary password: ${temporaryPassword}\n\n` +
               `You will be required to change this password on your next login.`,
           )
-        : false;
-      if (!delivered) {
-        this.systemLogging
-          .logError({
-            message: `Password reset for ${targetUser.email} by platform requester ${requester.email} — could not deliver temporary password by email (mail not configured or send failed). Value was NOT returned to the requester.`,
-            severity: 'WARNING',
-            category: 'SYSTEM',
-            operation: 'UsersService.performPasswordReset',
-            userId: targetUser.id,
-            bankId: targetUser.bankId,
+          .then((ok) => {
+            if (ok) return;
+            return this.systemLogging.logError({
+              message: `Password reset for ${to} by ${requester.email} — the temporary password could not be emailed (mail not configured or send failed). It was NOT shown to the requester; reset again once mail works.`,
+              severity: 'WARNING',
+              category: 'SYSTEM',
+              operation: 'UsersService.performPasswordReset',
+              userId: targetUser.id,
+              bankId: targetUser.bankId,
+            });
           })
           .catch(() => undefined);
-      }
+      });
     }
 
     return { temporaryPassword, delivered };
@@ -2248,13 +2257,21 @@ export class UsersService {
   async resetPasswordBypassingGrant(
     userId: string,
     requester: UserEntity,
-  ): Promise<{ delivered: boolean; sentTo: string | null }> {
+    deliver: 'email' | 'screen' = 'email',
+  ): Promise<{ delivered: boolean; sentTo: string | null; temporaryPassword: string | null }> {
     const targetUser = await this.userRepo.findOne({ where: { id: userId } });
     if (!targetUser) {
       throw new CodedNotFoundException('USERS.NOT_FOUND_ACCOUNT', 'User account not found.');
     }
-    const { delivered } = await this.performPasswordReset(targetUser, requester, true);
-    return { delivered, sentTo: targetUser.email ? this.maskEmail(targetUser.email) : null };
+    // 'screen' (office servers only, enforced by the caller): no email, the
+    // temporary password goes back to the person who reset it, once.
+    const { delivered, temporaryPassword } = await this.performPasswordReset(targetUser, requester, deliver === 'email');
+    this.logger.log(`[PASSWORD_RESET] ${targetUser.username} reset by ${requester.email} (${deliver})`);
+    return {
+      delivered,
+      sentTo: targetUser.email ? this.maskEmail(targetUser.email) : null,
+      temporaryPassword: deliver === 'screen' ? temporaryPassword : null,
+    };
   }
 
   async resetPasswordForUser(

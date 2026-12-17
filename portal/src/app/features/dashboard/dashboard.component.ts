@@ -34,10 +34,12 @@ import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
 import { PositionSummaryComponent } from '../../shared/components/dashboard/position-summary/position-summary.component';
 import { DepositFlowComponent, DepositFlow } from '../../shared/components/dashboard/deposit-flow/deposit-flow.component';
 
+import { CustomerAnalyticsComponent } from '../../shared/components/dashboard/customer-analytics/customer-analytics.component';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    CustomerAnalyticsComponent,
     CommonModule, FormsModule, RouterModule, DatePipe, TranslateModule, TooltipModule,
     TxnFlowChartComponent, TrendAreaChartComponent, DonutChartComponent, RadialGaugeChartComponent, ChartExpandModalComponent, MultiTrendChartComponent,
     BankFilterComponent, BranchFilterComponent, CountUpDirective, ButtonComponent, ModalShellComponent, TimeAgoPipe,
@@ -128,6 +130,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** Platform scope (hierarchyLevel L1 — Platform Owner today, but any future
    * platform-level custom role too) rather than a hardcoded role-name check;
    * mirrors the backend's TenantScope.getScopeLevel()===PLATFORM. */
+  /** Customer analytics (cloud vs office server, licences, reasons): platform team only. */
+  canSeeCustomers(): boolean {
+    return this.authService.hasPermission('platform-customers', 'read');
+  }
+
   isPlatformScoped(): boolean {
     return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
   }
@@ -261,7 +268,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   loadDraftBanks() {
     this.loadingDraftBanks.set(true);
-    this.http.get<any>(`/banks?deploymentStatus=DRAFT&limit=50`)
+    this.http.get<any>(`/banks?deploymentStatus=DRAFT&hostingModel=CLOUD&limit=50`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loadingDraftBanks.set(false); this.cdr.detectChanges(); }))
       .subscribe({
         next: (res) => { this.draftBanks.set(res.data ?? []); this.cdr.detectChanges(); },
@@ -271,6 +278,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /** Deposit not yet recorded — the one item on a Draft bank's checklist
    * that's actually the Platform Owner's own job to clear. */
+  /** Awaiting-deposit card: how many banks show before "Show all". */
+  readonly depositPreview = 6;
+  showAllDeposit = signal(false);
+
   banksAwaitingDeposit(): any[] {
     return this.draftBanks().filter(b => b.subscription && !b.subscription.initialDepositCollectedAt);
   }
@@ -405,9 +416,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   greeting(): string {
     const h = new Date().getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
+    return this.translate.instant(h < 12 ? 'DASHBOARD.TXT.MORNING' : h < 17 ? 'DASHBOARD.TXT.AFTERNOON' : 'DASHBOARD.TXT.EVENING');
   }
 
   /**
@@ -429,9 +438,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   scopeLabel(): string {
     const s = this.data()?.scope;
-    if (s === 'PLATFORM_OWNER') return 'across the platform';
-    if (s === 'BRANCH') return 'for this branch';
-    return 'across your bank';
+    if (s === 'PLATFORM_OWNER') return this.translate.instant('DASHBOARD.TXT.SCOPE_PLATFORM');
+    if (s === 'BRANCH') return this.translate.instant('DASHBOARD.TXT.SCOPE_BRANCH');
+    return this.translate.instant('DASHBOARD.TXT.SCOPE_BANK');
   }
 
   /** The current drill-down selection as router queryParams — merge this
@@ -516,8 +525,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   get revenueTrendSeries() {
     const points = this.platformRevenueTrend();
     return [
-      { name: 'Recurring Payments', color: '#10b981', data: points.map((p) => p.recurring) },
-      { name: 'Initial Deposits', color: '#3b82f6', data: points.map((p) => p.deposits) },
+      { name: this.translate.instant('DASHBOARD.TXT.SERIES_RECURRING'), color: '#10b981', data: points.map((p) => p.recurring) },
+      { name: this.translate.instant('DASHBOARD.TXT.SERIES_DEPOSITS'), color: '#3b82f6', data: points.map((p) => p.deposits) },
     ];
   }
 
@@ -553,10 +562,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   logSeverityBars(): { label: string; count: number; hex: string; pct: number }[] {
     const counts = this.platformPulse()?.systemHealth?.logCounts24h || {};
     const cfg = [
-      { key: 'CRITICAL', label: 'Critical', hex: '#ef4444' },
-      { key: 'ERROR',    label: 'Error',    hex: '#f97316' },
-      { key: 'WARNING',  label: 'Warning',  hex: '#f59e0b' },
-      { key: 'INFO',     label: 'Info',     hex: '#60a5fa' },
+      { key: 'CRITICAL', label: this.translate.instant('DASHBOARD.TXT.SEV_CRITICAL'), hex: '#ef4444' },
+      { key: 'ERROR',    label: this.translate.instant('DASHBOARD.TXT.SEV_ERROR'),    hex: '#f97316' },
+      { key: 'WARNING',  label: this.translate.instant('DASHBOARD.TXT.SEV_WARNING'),  hex: '#f59e0b' },
+      { key: 'INFO',     label: this.translate.instant('DASHBOARD.TXT.SEV_INFO'),     hex: '#60a5fa' },
     ];
     const max = Math.max(1, ...cfg.map(c => counts[c.key] || 0));
     return cfg.map(c => ({ label: c.label, count: counts[c.key] || 0, hex: c.hex, pct: Math.round(((counts[c.key] || 0) / max) * 100) }));
@@ -569,11 +578,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const total = Object.values(tickets).reduce((a: any, b: any) => a + b, 0) as number;
     if (!total) return [];
     const cfg: Record<string, any> = {
-      OPEN:                 { label:'Open',           hex:'#60a5fa' },
-      IN_PROGRESS:          { label:'In Progress',     hex:'#fbbf24' },
-      WAITING_ON_REPORTER:  { label:'Awaiting Reply',  hex:'#fb923c' },
-      RESOLVED:             { label:'Resolved',        hex:'#34d399' },
-      CLOSED:               { label:'Closed',          hex:'#cbd5e1' },
+      OPEN:                 { label:this.translate.instant('DASHBOARD.TXT.T_OPEN'),        hex:'#60a5fa' },
+      IN_PROGRESS:          { label:this.translate.instant('DASHBOARD.TXT.T_IN_PROGRESS'), hex:'#fbbf24' },
+      WAITING_ON_REPORTER:  { label:this.translate.instant('DASHBOARD.TXT.T_WAITING'),     hex:'#fb923c' },
+      RESOLVED:             { label:this.translate.instant('DASHBOARD.TXT.T_RESOLVED'),    hex:'#34d399' },
+      CLOSED:               { label:this.translate.instant('DASHBOARD.TXT.T_CLOSED'),      hex:'#cbd5e1' },
     };
     return Object.entries(tickets)
       .map(([s, c]: any) => ({ key:s, label:cfg[s]?.label||s, count:c, hex:cfg[s]?.hex||'#94a3b8', pct:Math.round((c/total)*100) }))
@@ -635,23 +644,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const cards: any[] = [];
     const can = (r: string) => this.authService.hasPermission(r, 'read');
     if (d.scope === 'PLATFORM_OWNER') {
-      if (can('banks'))     cards.push({ label:'Tenants',  value:d.totalBanks,       icon:'pi-building-columns', iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600 dark:text-blue-400',    route:'/banks',     permResource:'banks'     });
-      if (can('branches'))  cards.push({ label:'Branches', value:d.totalBranches,    icon:'pi-sitemap',      iconBg:'bg-indigo-50 dark:bg-indigo-900/20', iconColor:'text-indigo-600 dark:text-indigo-400', route:'/banks',     permResource:'branches'  });
-      if (can('customers')) cards.push({ label:'Customers',value:d.totalCustomers,   icon:'pi-id-card',      iconBg:'bg-violet-50 dark:bg-violet-900/20', iconColor:'text-violet-600 dark:text-violet-400', route:'/customers', permResource:'customers' });
-      if (can('users'))     cards.push({ label:'Users',    value:d.totalActiveUsers, icon:'pi-users',        iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600 dark:text-emerald-400',route:'/users',     permResource:'users'     });
+      if (can('banks'))     cards.push({ label:this.translate.instant('DASHBOARD.TXT.TENANTS'),  value:d.totalBanks,       icon:'pi-building-columns', iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600 dark:text-blue-400',    route:'/banks',     permResource:'banks'     });
+      if (can('branches'))  cards.push({ label:this.translate.instant('DASHBOARD.TXT.BRANCHES'), value:d.totalBranches,    icon:'pi-sitemap',      iconBg:'bg-indigo-50 dark:bg-indigo-900/20', iconColor:'text-indigo-600 dark:text-indigo-400', route:'/banks',     permResource:'branches'  });
+      if (can('customers')) cards.push({ label:this.translate.instant('DASHBOARD.TXT.CUSTOMERS'),value:d.totalCustomers,   icon:'pi-id-card',      iconBg:'bg-violet-50 dark:bg-violet-900/20', iconColor:'text-violet-600 dark:text-violet-400', route:'/customers', permResource:'customers' });
+      if (can('users'))     cards.push({ label:this.translate.instant('DASHBOARD.TXT.USERS'),    value:d.totalActiveUsers, icon:'pi-users',        iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600 dark:text-emerald-400',route:'/users',     permResource:'users'     });
     } else if (d.scope === 'BANK_ADMIN') {
-      if (can('branches'))  cards.push({ label:'Branches',  value:d.totalBranches, icon:'pi-sitemap', iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600',    route:'/branches',     permResource:'branches'  });
-      if (can('customers')) cards.push({ label:'Customers', value:d.totalCustomers,icon:'pi-id-card', iconBg:'bg-violet-50 dark:bg-violet-900/20',  iconColor:'text-violet-600',  route:'/customers',    permResource:'customers' });
-      if (can('accounting'))cards.push({ label:'Accounts',  value:d.totalAccounts, icon:'pi-wallet',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600', route:'/accounting',   permResource:'accounting' });
-      if (can('users'))     cards.push({ label:'Staff',     value:d.totalStaff,    icon:'pi-users',   iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600',   route:'/manage-users', permResource:'users'     });
+      if (can('branches'))  cards.push({ label:this.translate.instant('DASHBOARD.TXT.BRANCHES'),  value:d.totalBranches, icon:'pi-sitemap', iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600',    route:'/branches',     permResource:'branches'  });
+      if (can('customers')) cards.push({ label:this.translate.instant('DASHBOARD.TXT.CUSTOMERS'), value:d.totalCustomers,icon:'pi-id-card', iconBg:'bg-violet-50 dark:bg-violet-900/20',  iconColor:'text-violet-600',  route:'/customers',    permResource:'customers' });
+      if (can('accounting'))cards.push({ label:this.translate.instant('DASHBOARD.TXT.ACCOUNTS'),  value:d.totalAccounts, icon:'pi-wallet',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600', route:'/accounting',   permResource:'accounting' });
+      if (can('users'))     cards.push({ label:this.translate.instant('DASHBOARD.TXT.STAFF'),     value:d.totalStaff,    icon:'pi-users',   iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600',   route:'/manage-users', permResource:'users'     });
     } else if (d.scope === 'BRANCH') {
       // Reached only via a Platform Owner / Bank Admin drill-down into a
       // specific branch — no route links (the target lists aren't
       // branch-filterable from here), just the branch's own headline figures.
       // getBranchStats() doesn't return a staff count, so no Staff card here.
-      if (can('customers')) cards.push({ label:'Customers', value:d.totalCustomers,icon:'pi-id-card', iconBg:'bg-violet-50 dark:bg-violet-900/20',  iconColor:'text-violet-600',  permResource:'customers' });
-      if (can('accounting'))cards.push({ label:'Accounts',  value:d.totalAccounts, icon:'pi-wallet',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600', permResource:'accounting' });
-      if (can('loans'))     cards.push({ label:'Loans',     value:d.totalLoans,    icon:'pi-money-bill',iconBg:'bg-blue-50 dark:bg-blue-900/20',    iconColor:'text-blue-600',    permResource:'loans'     });
+      if (can('customers')) cards.push({ label:this.translate.instant('DASHBOARD.TXT.CUSTOMERS'), value:d.totalCustomers,icon:'pi-id-card', iconBg:'bg-violet-50 dark:bg-violet-900/20',  iconColor:'text-violet-600',  permResource:'customers' });
+      if (can('accounting'))cards.push({ label:this.translate.instant('DASHBOARD.TXT.ACCOUNTS'),  value:d.totalAccounts, icon:'pi-wallet',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600', permResource:'accounting' });
+      if (can('loans'))     cards.push({ label:this.translate.instant('DASHBOARD.TXT.LOANS'),     value:d.totalLoans,    icon:'pi-money-bill',iconBg:'bg-blue-50 dark:bg-blue-900/20',    iconColor:'text-blue-600',    permResource:'loans'     });
     }
     return cards;
   }
@@ -666,11 +675,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const total = Object.values(loans).reduce((a: any, b: any) => a + b, 0) as number;
     if (!total) return [];
     const cfg: Record<string, any> = {
-      PENDING:   { label:'Pending',  hex:'#fbbf24' },
-      APPROVED:  { label:'Approved', hex:'#34d399' },
-      REJECTED:  { label:'Rejected', hex:'#f87171' },
-      DISBURSED: { label:'Disbursed',hex:'#60a5fa' },
-      CLOSED:    { label:'Closed',   hex:'#cbd5e1' },
+      PENDING:   { label:this.translate.instant('DASHBOARD.TXT.L_PENDING'),   hex:'#fbbf24' },
+      APPROVED:  { label:this.translate.instant('DASHBOARD.TXT.L_APPROVED'),  hex:'#34d399' },
+      REJECTED:  { label:this.translate.instant('DASHBOARD.TXT.L_REJECTED'),  hex:'#f87171' },
+      DISBURSED: { label:this.translate.instant('DASHBOARD.TXT.L_DISBURSED'), hex:'#60a5fa' },
+      CLOSED:    { label:this.translate.instant('DASHBOARD.TXT.L_CLOSED'),    hex:'#cbd5e1' },
     };
     return Object.entries(loans)
       .map(([s, c]: any) => ({ key:s, label:cfg[s]?.label||s, count:c, hex:cfg[s]?.hex||'#94a3b8', pct:Math.round((c/total)*100) }))
@@ -705,11 +714,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const total = Object.values(tickets).reduce((a: any, b: any) => a + b, 0) as number;
     if (!total) return [];
     const cfg: Record<string, any> = {
-      OPEN:                 { label:'Open',           hex:'#60a5fa' },
-      IN_PROGRESS:          { label:'In Progress',     hex:'#fbbf24' },
-      WAITING_ON_REPORTER:  { label:'Awaiting Reply',  hex:'#fb923c' },
-      RESOLVED:             { label:'Resolved',        hex:'#34d399' },
-      CLOSED:               { label:'Closed',          hex:'#cbd5e1' },
+      OPEN:                 { label:this.translate.instant('DASHBOARD.TXT.T_OPEN'),        hex:'#60a5fa' },
+      IN_PROGRESS:          { label:this.translate.instant('DASHBOARD.TXT.T_IN_PROGRESS'), hex:'#fbbf24' },
+      WAITING_ON_REPORTER:  { label:this.translate.instant('DASHBOARD.TXT.T_WAITING'),     hex:'#fb923c' },
+      RESOLVED:             { label:this.translate.instant('DASHBOARD.TXT.T_RESOLVED'),    hex:'#34d399' },
+      CLOSED:               { label:this.translate.instant('DASHBOARD.TXT.T_CLOSED'),      hex:'#cbd5e1' },
     };
     return Object.entries(tickets)
       .map(([s, c]: any) => ({ key:s, label:cfg[s]?.label||s, count:c, hex:cfg[s]?.hex||'#94a3b8', pct:Math.round((c/total)*100) }))

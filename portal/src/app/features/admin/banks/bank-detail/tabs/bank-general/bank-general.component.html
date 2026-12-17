@@ -53,7 +53,7 @@
           </small>
         </div>
         <div class="form-group">
-          <label>{{ 'BANKS.FORM.ESTABLISHED_DATE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+          <label>{{ 'BANKS.FORM.ESTABLISHED_DATE' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
           <input type="date" formControlName="establishedDate" [max]="today" />
         </div>
       </div>
@@ -150,7 +150,7 @@
             <p class="text-sm font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
               <ng-container *ngIf="bank?.addressLine1">{{ bank.addressLine1 }}<br /></ng-container>
               <ng-container *ngIf="bank?.addressLine2">{{ bank.addressLine2 }}<br /></ng-container>
-              <ng-container *ngIf="bank?.village">{{ bank.village }}<br /></ng-container>
+              <ng-container *ngIf="bank?.village || bank?.taluk">{{ bank?.village }}<ng-container *ngIf="bank?.village && bank?.taluk">, </ng-container>{{ bank?.taluk }}<br /></ng-container>
               <ng-container *ngIf="bank?.city || bank?.state">
                 {{ bank?.city }}<ng-container *ngIf="bank?.city && bank?.state">, </ng-container>{{ bank?.state }}
                 <ng-container *ngIf="bank?.postalCode"> — {{ bank.postalCode }}</ng-container>
@@ -222,7 +222,7 @@
           </div>
 
           <div class="form-group">
-            <label>{{ 'BANKS.FORM.WEBSITE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+            <label>{{ 'BANKS.FORM.WEBSITE' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
             <input type="text" formControlName="website" maxlength="255" placeholder="www.bank.com"
               [class.border-red-500]="isFieldInvalid(editBankForm, 'website')" />
             <small *ngIf="isFieldInvalid(editBankForm, 'website')" class="text-red-500 text-[10px]">
@@ -266,19 +266,26 @@
           </div>
 
           <div class="form-group">
-            <label>{{ 'BANKS.FORM.CITY' | translate }} <span class="text-red-500">*</span></label>
+            <label>{{ 'ADDRESS.DISTRICT' | translate }} <span class="text-red-500">*</span></label>
             <app-search-select formControlName="city" [options]="cityOptions" [loading]="isLoadingCities"
                     [class.border-red-500]="isFieldInvalid(editBankForm, 'city')"></app-search-select>
-            <small *ngIf="isFieldInvalid(editBankForm, 'city')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'city', 'City') }}</small>
+            <small *ngIf="isFieldInvalid(editBankForm, 'city')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'city', 'ADDRESS.DISTRICT') }}</small>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'ADDRESS.TALUK' | translate }} <span *ngIf="filteredTaluks.length" class="text-red-500">*</span></label>
+            <app-search-select formControlName="taluk" [options]="talukOptions" [loading]="isLoadingTaluks"
+                    [class.border-red-500]="isFieldInvalid(editBankForm, 'taluk')"></app-search-select>
+            <small *ngIf="isFieldInvalid(editBankForm, 'taluk')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'taluk', 'ADDRESS.TALUK') }}</small>
           </div>
 
           <div class="form-group">
             <label>
-              {{ 'BRANCH_DETAIL.GENERAL.LABELS.VILLAGE' | translate }}
-              <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+              {{ 'ADDRESS.VILLAGE' | translate }}
+              <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
             </label>
             <app-search-select formControlName="village" [options]="villageOptions" [loading]="isLoadingVillages"></app-search-select>
-            <small *ngIf="isFieldInvalid(editBankForm, 'village')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'village', 'Village') }}</small>
+            <small *ngIf="isFieldInvalid(editBankForm, 'village')" class="text-red-500 text-[10px]">{{ errorMsg(editBankForm, 'village', 'ADDRESS.VILLAGE') }}</small>
           </div>
 
           <div class="form-group">

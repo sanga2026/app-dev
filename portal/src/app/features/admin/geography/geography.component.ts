@@ -9,7 +9,7 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
 import { GeographyService } from '../../../shared/services/geography.service';
-import { Country, State, Town, Village } from '../../../shared/models/geography.model';
+import { Country, State, Town, Taluk, Village } from '../../../shared/models/geography.model';
 import { HasPermissionDirective } from '../../../shared/directives/has-permission.directive';
 import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
@@ -21,7 +21,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../shared/compo
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
-type GeoTab = 'countries' | 'states' | 'towns' | 'villages';
+type GeoTab = 'countries' | 'states' | 'towns' | 'taluks' | 'villages';
 
 /** Generic helper to build status-toggle button classes */
 const TOGGLE_ON  = 'bg-green-500 dark:bg-green-600';
@@ -63,6 +63,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
     { key: 'countries' as GeoTab, label: 'GEOGRAPHY.COUNTRIES', icon: 'pi-globe'      },
     { key: 'states'    as GeoTab, label: 'GEOGRAPHY.STATES',    icon: 'pi-map-marker' },
     { key: 'towns'     as GeoTab, label: 'GEOGRAPHY.TOWNS',     icon: 'pi-building'   },
+    { key: 'taluks'    as GeoTab, label: 'GEOGRAPHY.TALUKS',    icon: 'pi-sitemap'    },
     { key: 'villages'  as GeoTab, label: 'GEOGRAPHY.VILLAGES',  icon: 'pi-home'       },
   ];
 
@@ -70,6 +71,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
   countries    = signal<Country[]>([]);
   states       = signal<State[]>([]);
   towns        = signal<Town[]>([]);
+  taluks       = signal<Taluk[]>([]);
   villages     = signal<Village[]>([]);
   filtered     = signal<any[]>([]);
   loading      = signal(false);
@@ -79,6 +81,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
   selectedCountryCode = '';
   selectedStateId     = '';
   selectedTownId      = '';
+  selectedTalukId     = '';
 
   showDialog      = false;
   showDeleteModal = false;
@@ -107,6 +110,9 @@ export class GeographyComponent implements OnInit, OnDestroy {
   get townFilterOptions(): SearchSelectOption[] {
     return this.towns().map((t) => ({ value: t.id, label: t.name }));
   }
+  get talukFilterOptions(): SearchSelectOption[] {
+    return this.taluks().map((t) => ({ value: t.id, label: t.name }));
+  }
 
   // Forms per entity
   countryForm = this.fb.group({
@@ -116,6 +122,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
   });
   stateForm   = this.fb.group({ name: ['', Validators.required], code: [''], isActive: [true] });
   townForm    = this.fb.group({ name: ['', Validators.required], pinCode: [''], isActive: [true] });
+  talukForm   = this.fb.group({ name: ['', Validators.required], pinCode: [''], isActive: [true] });
   villageForm = this.fb.group({ name: ['', Validators.required], pinCode: [''], isActive: [true] });
 
   // Returns the currently active form group (typed as FormGroup for template safety)
@@ -123,6 +130,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
     switch (this.activeTab) {
       case 'states':   return this.stateForm;
       case 'towns':    return this.townForm;
+      case 'taluks':   return this.talukForm;
       case 'villages': return this.villageForm;
       default:         return this.countryForm;
     }
@@ -137,25 +145,27 @@ export class GeographyComponent implements OnInit, OnDestroy {
   }
 
   tabLabel()  {
-    const key = { countries: 'COUNTRIES', states: 'STATES', towns: 'TOWNS', villages: 'VILLAGES' }[this.activeTab];
+    const key = { countries: 'COUNTRIES', states: 'STATES', towns: 'TOWNS', taluks: 'TALUKS', villages: 'VILLAGES' }[this.activeTab];
     return this.translate.instant('GEOGRAPHY_PAGE.TAB_SINGULAR.' + key);
   }
-  tabIcon()   { return { countries:'pi-globe', states:'pi-map-marker', towns:'pi-building', villages:'pi-home' }[this.activeTab]; }
+  tabIcon()   { return { countries:'pi-globe', states:'pi-map-marker', towns:'pi-building', taluks:'pi-sitemap', villages:'pi-home' }[this.activeTab]; }
   parentLabel() {
-    const key = { states: 'STATES', towns: 'TOWNS', villages: 'VILLAGES' }[this.activeTab as 'states'|'towns'|'villages'];
+    const key = { states: 'STATES', towns: 'TOWNS', taluks: 'TALUKS', villages: 'VILLAGES' }[this.activeTab as 'states'|'towns'|'taluks'|'villages'];
     return key ? this.translate.instant('GEOGRAPHY_PAGE.PARENT_SINGULAR.' + key) : '';
   }
 
   canAddCurrent() {
     if (this.activeTab === 'states')   return !!this.selectedCountryCode;
     if (this.activeTab === 'towns')    return !!this.selectedStateId;
-    if (this.activeTab === 'villages') return !!this.selectedTownId;
+    if (this.activeTab === 'taluks')   return !!this.selectedTownId;
+    if (this.activeTab === 'villages') return !!this.selectedTalukId;
     return true;
   }
   canSeeList() {
     if (this.activeTab === 'states')   return !!this.selectedCountryCode;
     if (this.activeTab === 'towns')    return !!this.selectedStateId;
-    if (this.activeTab === 'villages') return !!this.selectedTownId;
+    if (this.activeTab === 'taluks')   return !!this.selectedTownId;
+    if (this.activeTab === 'villages') return !!this.selectedTalukId;
     return true;
   }
 
@@ -177,7 +187,9 @@ export class GeographyComponent implements OnInit, OnDestroy {
     this.searchQuery = '';
     this.activeStatus = 'ALL';
     if (this.allCountries().length === 0) this.loadAllCountries();
+    this.filtered.set([]);
     if (tab === 'countries') this.loadCountries();
+    else this.refreshActiveTab();
     this.cdr.detectChanges();
   }
 
@@ -185,14 +197,42 @@ export class GeographyComponent implements OnInit, OnDestroy {
    * whichever fetch actually backs the currently active tab's list, same
    * dispatch already used after save/delete elsewhere in this component. */
   refreshActiveTab() {
+    if (this.activeTab !== 'countries' && this.walkDownSingles()) return;
     if (this.activeTab === 'countries')    this.loadCountries();
     else if (this.activeTab === 'states')  this.onCountryChange();
     else if (this.activeTab === 'towns')   this.onStateChange();
+    else if (this.activeTab === 'taluks')  this.onTownChange();
     else                                    this.loadVillages();
   }
 
+  /** Opening a deeper tab directly: fill in the first empty filter level when
+   * it has exactly one choice (India → Karnataka → Belagavi → Mudalgi), which
+   * then walks on down. Returns true when it started that walk. */
+  private walkDownSingles(): boolean {
+    const deeper = (lvl: GeoTab[]) => lvl.includes(this.activeTab);
+    if (!this.selectedCountryCode) {
+      if (this.allCountries().length !== 1) return false;
+      this.selectedCountryCode = this.allCountries()[0].code; this.onCountryChange(); return true;
+    }
+    if (!this.selectedStateId && deeper(['towns', 'taluks', 'villages']) && this.states().length === 1) {
+      this.selectedStateId = this.states()[0].id; this.onStateChange(); return true;
+    }
+    if (!this.selectedTownId && deeper(['taluks', 'villages']) && this.towns().length === 1) {
+      this.selectedTownId = this.towns()[0].id; this.onTownChange(); return true;
+    }
+    if (!this.selectedTalukId && this.activeTab === 'villages' && this.taluks().length === 1) {
+      this.selectedTalukId = this.taluks()[0].id; this.loadVillages(); return true;
+    }
+    return false;
+  }
+
   loadAllCountries() {
-    this.geoService.getCountries(false).subscribe({ next: (d) => { this.allCountries.set(d); this.cdr.detectChanges(); } });
+    this.geoService.getCountries(false).subscribe({ next: (d) => {
+      this.allCountries.set(d);
+      // Only one country kept → pick it, and walk down the levels that also have just one.
+      if (d.length === 1 && !this.selectedCountryCode && this.activeTab !== 'countries') { this.selectedCountryCode = d[0].code; this.onCountryChange(); }
+      this.cdr.detectChanges();
+    } });
   }
 
   loadCountries() {
@@ -204,13 +244,17 @@ export class GeographyComponent implements OnInit, OnDestroy {
   }
 
   onCountryChange() {
-    this.states.set([]); this.towns.set([]); this.villages.set([]);
-    this.selectedStateId = ''; this.selectedTownId = '';
+    this.states.set([]); this.towns.set([]); this.taluks.set([]); this.villages.set([]);
+    this.selectedStateId = ''; this.selectedTownId = ''; this.selectedTalukId = '';
     this.filtered.set([]);
     if (this.selectedCountryCode) {
       this.loading.set(true);
       this.geoService.getStates(this.selectedCountryCode, false).subscribe({
-        next: (d) => { this.states.set(d); this.applyFilter(); this.loading.set(false); this.cdr.detectChanges(); },
+        next: (d) => {
+          this.states.set(d); this.applyFilter(); this.loading.set(false);
+          if (d.length === 1 && this.activeTab !== 'states') { this.selectedStateId = d[0].id; this.onStateChange(); }
+          this.cdr.detectChanges();
+        },
         error: () => { this.loading.set(false); this.cdr.detectChanges(); },
       });
     }
@@ -218,13 +262,35 @@ export class GeographyComponent implements OnInit, OnDestroy {
   }
 
   onStateChange() {
-    this.towns.set([]); this.villages.set([]);
-    this.selectedTownId = '';
+    this.towns.set([]); this.taluks.set([]); this.villages.set([]);
+    this.selectedTownId = ''; this.selectedTalukId = '';
     this.filtered.set([]);
     if (this.selectedStateId) {
       this.loading.set(true);
       this.geoService.getTowns(this.selectedStateId, false).subscribe({
-        next: (d) => { this.towns.set(d); this.applyFilter(); this.loading.set(false); this.cdr.detectChanges(); },
+        next: (d) => {
+          this.towns.set(d); this.applyFilter(); this.loading.set(false);
+          if (d.length === 1 && ['taluks', 'villages'].includes(this.activeTab)) { this.selectedTownId = d[0].id; this.onTownChange(); }
+          this.cdr.detectChanges();
+        },
+        error: () => { this.loading.set(false); this.cdr.detectChanges(); },
+      });
+    }
+    this.cdr.detectChanges();
+  }
+
+  onTownChange() {
+    this.taluks.set([]); this.villages.set([]);
+    this.selectedTalukId = '';
+    this.filtered.set([]);
+    if (this.selectedTownId) {
+      this.loading.set(true);
+      this.geoService.getTaluks(this.selectedTownId, false).subscribe({
+        next: (d) => {
+          this.taluks.set(d); this.applyFilter(); this.loading.set(false);
+          if (d.length === 1 && this.activeTab === 'villages') { this.selectedTalukId = d[0].id; this.loadVillages(); }
+          this.cdr.detectChanges();
+        },
         error: () => { this.loading.set(false); this.cdr.detectChanges(); },
       });
     }
@@ -232,9 +298,9 @@ export class GeographyComponent implements OnInit, OnDestroy {
   }
 
   loadVillages() {
-    if (!this.selectedTownId) return;
+    if (!this.selectedTalukId) return;
     this.loading.set(true);
-    this.geoService.getVillages(this.selectedTownId, false).subscribe({
+    this.geoService.getTalukVillages(this.selectedTalukId, false).subscribe({
       next: (d) => { this.villages.set(d); this.applyFilter(); this.loading.set(false); this.cdr.detectChanges(); },
       error: () => { this.loading.set(false); this.cdr.detectChanges(); },
     });
@@ -245,6 +311,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
       case 'countries': return this.countries();
       case 'states':    return this.states();
       case 'towns':     return this.towns();
+      case 'taluks':    return this.taluks();
       case 'villages':  return this.villages();
     }
   }
@@ -299,10 +366,15 @@ export class GeographyComponent implements OnInit, OnDestroy {
           ? this.geoService.updateTown(this.editingItem.id, val as any)
           : this.geoService.createTown(this.selectedStateId, createVal);
         break;
+      case 'taluks':
+        obs = this.editingItem
+          ? this.geoService.updateTaluk(this.editingItem.id, val as any)
+          : this.geoService.createTaluk(this.selectedTownId, createVal);
+        break;
       case 'villages':
         obs = this.editingItem
           ? this.geoService.updateVillage(this.editingItem.id, val as any)
-          : this.geoService.createVillage(this.selectedTownId, createVal);
+          : this.geoService.createTalukVillage(this.selectedTalukId, createVal);
         break;
     }
 
@@ -314,6 +386,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
         if (this.activeTab === 'countries') { this.geoService.clearCountriesCache(); this.loadCountries(); }
         else if (this.activeTab === 'states')   this.onCountryChange();
         else if (this.activeTab === 'towns')    this.onStateChange();
+        else if (this.activeTab === 'taluks')   this.onTownChange();
         else this.loadVillages();
         this.cdr.detectChanges();
       },
@@ -376,6 +449,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
       case 'countries': return `/geography/countries/${item.code}`;
       case 'states':    return `/geography/states/${item.id}`;
       case 'towns':     return `/geography/towns/${item.id}`;
+      case 'taluks':    return `/geography/taluks/${item.id}`;
       case 'villages':  return `/geography/villages/${item.id}`;
     }
   }
@@ -385,6 +459,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
       case 'countries': return `/geography/countries/${item.code}`;
       case 'states':    return `/geography/states/${item.id}`;
       case 'towns':     return `/geography/towns/${item.id}`;
+      case 'taluks':    return `/geography/taluks/${item.id}`;
       case 'villages':  return `/geography/villages/${item.id}`;
     }
   }
@@ -410,6 +485,7 @@ export class GeographyComponent implements OnInit, OnDestroy {
           if (this.activeTab === 'countries') { this.geoService.clearCountriesCache(); this.loadCountries(); }
           else if (this.activeTab === 'states')   this.onCountryChange();
           else if (this.activeTab === 'towns')    this.onStateChange();
+          else if (this.activeTab === 'taluks')   this.onTownChange();
           else this.loadVillages();
           this.cdr.detectChanges();
         },

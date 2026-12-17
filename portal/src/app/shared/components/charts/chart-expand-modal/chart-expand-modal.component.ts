@@ -8,7 +8,7 @@ import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subject, takeUntil } from 'rxjs';
 import { DialogModule } from 'primeng/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { TrendAreaChartComponent } from '../trend-area-chart/trend-area-chart.component';
 import { TxnFlowChartComponent, TxnFlowPoint } from '../txn-flow-chart/txn-flow-chart.component';
 import { loanFlowPoints } from '../../../utils/dashboard-chart.util';
@@ -20,18 +20,18 @@ import { AuthService } from '../../../../features/auth/auth.service';
 export type ExpandableChartKind = 'customerGrowth' | 'loanDisbursed' | 'txnVolume' | 'loanPipeline' | 'ticketBreakdown';
 
 const LOAN_STATUS_CFG: Record<string, { label: string; hex: string }> = {
-  PENDING:   { label: 'Pending',   hex: '#fbbf24' },
-  APPROVED:  { label: 'Approved',  hex: '#34d399' },
-  REJECTED:  { label: 'Rejected',  hex: '#f87171' },
-  DISBURSED: { label: 'Disbursed', hex: '#60a5fa' },
-  CLOSED:    { label: 'Closed',    hex: '#cbd5e1' },
+  PENDING:   { label: 'DASHBOARD.TXT.L_PENDING',   hex: '#fbbf24' },
+  APPROVED:  { label: 'DASHBOARD.TXT.L_APPROVED',  hex: '#34d399' },
+  REJECTED:  { label: 'DASHBOARD.TXT.L_REJECTED',  hex: '#f87171' },
+  DISBURSED: { label: 'DASHBOARD.TXT.L_DISBURSED', hex: '#60a5fa' },
+  CLOSED:    { label: 'DASHBOARD.TXT.L_CLOSED',    hex: '#cbd5e1' },
 };
 const TICKET_STATUS_CFG: Record<string, { label: string; hex: string }> = {
-  OPEN:                { label: 'Open',          hex: '#60a5fa' },
-  IN_PROGRESS:         { label: 'In Progress',    hex: '#fbbf24' },
-  WAITING_ON_REPORTER: { label: 'Awaiting Reply',  hex: '#fb923c' },
-  RESOLVED:            { label: 'Resolved',        hex: '#34d399' },
-  CLOSED:              { label: 'Closed',          hex: '#cbd5e1' },
+  OPEN:                { label: 'DASHBOARD.TXT.T_OPEN',          hex: '#60a5fa' },
+  IN_PROGRESS:         { label: 'DASHBOARD.TXT.T_IN_PROGRESS',    hex: '#fbbf24' },
+  WAITING_ON_REPORTER: { label: 'DASHBOARD.TXT.T_WAITING',  hex: '#fb923c' },
+  RESOLVED:            { label: 'DASHBOARD.TXT.T_RESOLVED',        hex: '#34d399' },
+  CLOSED:              { label: 'DASHBOARD.TXT.T_CLOSED',          hex: '#cbd5e1' },
 };
 
 function toSlices(breakdown: Record<string, number> | undefined, cfg: Record<string, { label: string; hex: string }>): DonutSlice[] {
@@ -87,6 +87,7 @@ export class ChartExpandModalComponent implements OnChanges, OnDestroy {
   private http = inject(HttpClient);
   private router = inject(Router);
   private auth = inject(AuthService);
+  private translate = inject(TranslateService);
   private destroy$ = new Subject<void>();
   /** Cancels the in-flight /dashboard/charts fetch — fires on close, unlike
    * destroy$ which only fires once, when the whole modal component (a
@@ -167,8 +168,8 @@ export class ChartExpandModalComponent implements OnChanges, OnDestroy {
 
   loanPoints(): TxnFlowPoint[] { return loanFlowPoints(this.data()?.loanDisbursed); }
 
-  loanSlices(): DonutSlice[] { return toSlices(this.data()?.loanPipeline, LOAN_STATUS_CFG); }
-  ticketSlices(): DonutSlice[] { return toSlices(this.data()?.ticketBreakdown, TICKET_STATUS_CFG); }
+  loanSlices(): DonutSlice[] { return toSlices(this.data()?.loanPipeline, LOAN_STATUS_CFG).map((s) => ({ ...s, label: this.translate.instant(s.label) })); }
+  ticketSlices(): DonutSlice[] { return toSlices(this.data()?.ticketBreakdown, TICKET_STATUS_CFG).map((s) => ({ ...s, label: this.translate.instant(s.label) })); }
 
   /** The modal's own period plus the page's scope, for a figure page. */
   private figureQuery(extra: Record<string, string>): Record<string, string> {

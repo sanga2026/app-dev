@@ -43,12 +43,16 @@ import { TenantScope } from '../../common/utils/tenant-scope.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import { UserEntity } from '../users/entities/user.entity';
 import { OnboardBankDto } from './dto/onboard-bank.dto';
+import { BankStatusDto, ChangeHostingDto, ResetAdminPasswordDto } from './dto/bank-lifecycle.dto';
+import { LifecycleReasonDto } from '../tenant-lifecycle/dto/lifecycle-reason.dto';
+import { TenantLifecycleService } from '../tenant-lifecycle/tenant-lifecycle.service';
 import { UpdateBankDto } from './dto/update-bank.dto';
 import { UpdateBankSubscriptionDto } from './dto/update-bank-subscription.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
 import { SetBillingReminderScheduleDto } from './dto/billing-reminder-schedule.dto';
 import { UsersService } from '../users/users.service';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { UpdateProfileDto } from '../users/dto/update-profile.dto';
 
@@ -67,6 +71,7 @@ export class BanksController {
     private readonly billing: SubscriptionBillingService,
     @Inject(forwardRef(() => UsersService)) // 👈 Prevents Circular Dependency
     private readonly usersService: UsersService,
+    private readonly lifecycle: TenantLifecycleService,
   ) {}
 
   private assertPlatform(user: UserEntity) {
@@ -109,6 +114,8 @@ export class BanksController {
       new ParseEnumPipe(BankDeploymentStatus, { optional: true }),
     )
     deploymentStatus?: BankDeploymentStatus,
+    @Query('hostingModel', new ParseEnumPipe({ CLOUD: 'CLOUD', ON_PREMISE: 'ON_PREMISE' }, { optional: true }))
+    hostingModel?: 'CLOUD' | 'ON_PREMISE',
   ) {
     return await this.bankService.findAll(
       limit,
@@ -117,6 +124,7 @@ export class BanksController {
       search,
       isActive,
       deploymentStatus,
+      hostingModel,
     );
   }
 
@@ -377,6 +385,7 @@ export class BanksController {
   async resetPrimaryAdminPassword(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
+    @Body() dto: ResetAdminPasswordDto,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
     if (!targetBankId)
@@ -384,7 +393,7 @@ export class BanksController {
         'BANKS.NO_INSTITUTIONAL_LINK',
         'Access Denied: No institutional link found.',
       );
-    return await this.bankService.resetPrimaryAdminPassword(targetBankId, user);
+    return await this.bankService.resetPrimaryAdminPassword(targetBankId, user, dto?.deliver ?? 'email');
   }
 
   @Patch(':id/update')
@@ -414,6 +423,7 @@ export class BanksController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body('isActive', ParseBoolPipe) isActive: boolean,
     @CurrentUser() user: UserEntity,
+    @Body() reason: BankStatusDto,
   ) {
     const targetBankId = TenantScope.resolveBankScope(user, id);
     if (!targetBankId)
@@ -421,7 +431,7 @@ export class BanksController {
         'BANKS.NO_INSTITUTIONAL_LINK',
         'Access Denied: No institutional link found.',
       );
-    return await this.bankService.updateStatus(targetBankId, isActive, user);
+    return await this.bankService.updateStatus(targetBankId, isActive, user, { reasonCode: reason.reasonCode, note: reason.note });
   }
 
   // Soft-deletes a bank — only reachable at all while it's still DRAFT with
@@ -506,6 +516,7 @@ export class BanksController {
   async undeploy(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
+    @Body() reason: LifecycleReasonDto,
   ) {
     // 🛡️ Platform-only — see deploy()'s comment above; the same reasoning
     // applies symmetrically to undeploy.
@@ -515,7 +526,39 @@ export class BanksController {
         'Only platform staff can undeploy a bank.',
       );
     }
-    return await this.bankService.undeploy(id, user);
+    return await this.bankService.undeploy(id, user, reason);
+  }
+
+  @Patch(':id/hosting')
+  @RequirePermissions('banks', 'update')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Move a bank between the cloud and its own office server (platform only, with a reason)' })
+  async changeHosting(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Body() dto: ChangeHostingDto,
+  ) {
+    if (!TenantScope.isPlatformUser(user)) {
+      throw new CodedForbiddenException('BANKS.PLATFORM_ONLY_HOSTING', 'Only platform staff can change where a bank runs.');
+    }
+    return await this.bankService.changeHosting(id, dto.hostingModel, user, dto);
+  }
+
+  /** The bank's life on the platform: onboarded, deployed, suspended (why), … */
+  @Get(':id/lifecycle')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: "This bank's lifecycle history with reasons" })
+  async getLifecycle(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId)
+      throw new CodedForbiddenException('BANKS.NO_INSTITUTIONAL_LINK', 'Access Denied: No institutional link found.');
+    const { data, total } = await this.lifecycle.listForBank(targetBankId, limit, offset);
+    return { success: true, data, total };
   }
 
   @Patch(':id/branch-billing-mode')

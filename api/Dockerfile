@@ -16,10 +16,12 @@ RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=3000 \
+    DOCUMENT_FONT_FILE=/usr/share/fonts/truetype/noto/NotoSansKannada-Regular.ttf \
+    DOCUMENT_FONT_BOLD_FILE=/usr/share/fonts/truetype/noto/NotoSansKannada-Bold.ttf
 WORKDIR /app
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tini \
+ && apt-get install -y --no-install-recommends tini fonts-noto-core \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist

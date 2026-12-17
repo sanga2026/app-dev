@@ -8,8 +8,11 @@ import {
   IsEmail,
   MaxLength,
   ValidateNested,
+  IsIn,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { HOSTING_MODELS } from '../../tenant-lifecycle/lifecycle.constants';
 import { CreateBankDto } from './create-bank.dto';
 import { BillingCycle } from '../entities/bank-subscription.entity';
 import {
@@ -77,11 +80,24 @@ export class OnboardBankAdminDto {
  * alongside the bank itself — see BankSubscriptionService.createForBank().
  */
 export class OnboardBankDto extends CreateBankDto {
+  /**
+   * Where the bank's system runs (docs/on-premise.md). CLOUD: hosted by us.
+   * ON_PREMISE on our cloud: a customer record only (licences, analytics),
+   * the admin is kept as a contact with no cloud login, no subscription
+   * plan is needed, and the bank is never deployed here. On an office
+   * server itself it is always ON_PREMISE.
+   */
+  @IsOptional()
+  @IsIn(HOSTING_MODELS as unknown as string[])
+  hostingModel?: 'CLOUD' | 'ON_PREMISE';
+
+  // Optional here; BanksService asks for a plan (BANKS.PLAN_REQUIRED) when the bank runs on the cloud.
+  @ValidateIf((o) => o.planId !== undefined && o.planId !== null && o.planId !== '')
   @IsUUID(undefined, {
     message:
       'planId must be a valid subscription plan ID — fetch the active catalog from GET /subscription-plans?activeOnly=true.',
   })
-  planId: string;
+  planId?: string;
 
   @IsOptional()
   @IsEnum(BillingCycle, {

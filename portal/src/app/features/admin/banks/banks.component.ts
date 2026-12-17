@@ -15,7 +15,7 @@ import { AppValidators } from '../../../core/utils/app-validators.util';
 import { readListFilters, writeListFilters } from '../../../core/utils/list-filter-sync.util';
 import { GeographyService } from '../../../shared/services/geography.service';
 import { RealtimeService } from '../../../core/services/realtime.service';
-import { State, Town, Village } from '../../../shared/models/geography.model';
+import { State, Town, Taluk, Village } from '../../../shared/models/geography.model';
 import { CurrenciesService } from '../../../shared/services/currencies.service';
 import { Currency } from '../../../shared/models/currency.model';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
@@ -43,10 +43,13 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 
+import { DeploymentService } from '../../../core/services/deployment.service';
+import { LifecycleReasonComponent, emptyReason, reasonComplete } from '../../../shared/components/ui/lifecycle-reason/lifecycle-reason.component';
 @Component({
   selector: 'app-banks-management',
   standalone: true,
   imports: [
+    LifecycleReasonComponent,
     CommonModule,
     ReactiveFormsModule,
     FormsModule, // 🚀 Required for [(ngModel)] in the input switch
@@ -87,6 +90,7 @@ export class BanksComponent implements OnInit, OnDestroy {
   private referenceListSvc = inject(ReferenceListService);
   private globalSettings = inject(GlobalSettingsService);
   private languageSvc = inject(PlatformLanguageService);
+  private deploymentSvc = inject(DeploymentService);
   private destroy$ = new Subject<void>();
   private searchSubject = new Subject<string>();
 
@@ -113,6 +117,16 @@ export class BanksComponent implements OnInit, OnDestroy {
 
   public get statusSelectOptions(): SearchSelectOption[] {
     return this.statusFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+  public hostingFilter = '';
+  public readonly hostingFilters = [{ value: '', label: 'BANKS.HOSTING.ALL' }, { value: 'CLOUD', label: 'BANKS.HOSTING.CLOUD' }, { value: 'ON_PREMISE', label: 'BANKS.HOSTING.ON_PREMISE' }];
+  public get hostingSelectOptions(): SearchSelectOption[] {
+    return this.hostingFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
+  }
+  public setHostingFilter(v: string) {
+    this.hostingFilter = v;
+    this.persistFilters();
+    this.fetchBanks(false);
   }
   public get deploySelectOptions(): SearchSelectOption[] {
     return this.deployFilters.map((f) => ({ value: f.value, label: this.translate.instant(f.label) }));
@@ -151,6 +165,31 @@ export class BanksComponent implements OnInit, OnDestroy {
   /** The currently-selected catalog plan object, looked up by id — used by
    * both the Plan step's card grid (to show the selected state) and the
    * Review step's plan summary card. */
+  /** On an office server every bank is ON_PREMISE; the choice is hidden. */
+  public get onOfficeServer(): boolean {
+    return this.deploymentSvc.isOnPremise();
+  }
+
+  public readonly hostingOptions = [
+    { value: 'CLOUD' as const,      label: 'BANKS.HOSTING.CLOUD',      hint: 'BANKS.HOSTING.CLOUD_HINT',      icon: 'pi-cloud' },
+    { value: 'ON_PREMISE' as const, label: 'BANKS.HOSTING.ON_PREMISE', hint: 'BANKS.HOSTING.ON_PREMISE_HINT', icon: 'pi-building' },
+  ];
+
+  public get hostingModel(): 'CLOUD' | 'ON_PREMISE' {
+    if (this.onOfficeServer) return 'ON_PREMISE';
+    return this.onboardForm?.get('plan.hostingModel')?.value === 'ON_PREMISE' ? 'ON_PREMISE' : 'CLOUD';
+  }
+
+  /** Office-server customers need no subscription plan here (they run on a licence). */
+  public setHosting(value: 'CLOUD' | 'ON_PREMISE') {
+    const plan = this.onboardForm.get('plan') as FormGroup;
+    plan.get('hostingModel')?.setValue(value);
+    const planCtrl = plan.get('planId');
+    planCtrl?.setValidators(value === 'CLOUD' && !this.onOfficeServer ? [Validators.required] : []);
+    planCtrl?.updateValueAndValidity();
+    this.cdr.markForCheck();
+  }
+
   public get selectedPlan(): SubscriptionPlan | undefined {
     const planId = this.onboardForm.get('plan.planId')?.value;
     return this.availablePlans.find(p => p.id === planId);
@@ -179,7 +218,7 @@ export class BanksComponent implements OnInit, OnDestroy {
       { label: 'BANKS.REVIEW.ESTABLISHED_DATE', value: v.identity.establishedDate },
       { label: 'BANKS.REVIEW.EMAIL',    value: v.contact.hqEmail },
       { label: 'BANKS.REVIEW.PHONE',    value: v.contact.hqPhone ? `${v.contact.phoneCode} ${v.contact.hqPhone}` : '' },
-      { label: 'BANKS.REVIEW.LOCATION', value: [selectedCity?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') },
+      { label: 'BANKS.REVIEW.LOCATION', value: [this.filteredVillages.find(x => x.id === v.contact.village)?.name, this.filteredTaluks.find(x => x.id === v.contact.taluk)?.name, selectedCity?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') },
       { label: 'BANKS.REVIEW.ADMIN_NAME', value: [v.adminUser.firstName, v.adminUser.middleName, v.adminUser.lastName].filter(Boolean).join(' ') },
       { label: 'BANKS.REVIEW.ADMIN_EMAIL', value: v.adminUser.email },
       { label: 'BANKS.REVIEW.ADMIN_PHONE', value: v.adminUser.phoneNumber ? `${v.adminUser.phoneCode} ${v.adminUser.phoneNumber}` : '' },
@@ -197,11 +236,13 @@ export class BanksComponent implements OnInit, OnDestroy {
   public countries: any[] = [];
   public states: State[] = [];
   public filteredCities: Town[] = [];
+  public filteredTaluks: Taluk[] = [];
   public filteredVillages: Village[] = [];
   public isLoadingCountries = false;
   public isLoadingStates = false;
   public isLoadingCities = false;
   public isLoadingVillages = false;
+  public isLoadingTaluks = false;
   public get countryOptions(): SearchSelectOption[] {
     return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
   }
@@ -210,6 +251,9 @@ export class BanksComponent implements OnInit, OnDestroy {
   }
   public get cityOptions(): SearchSelectOption[] {
     return this.filteredCities.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get talukOptions(): SearchSelectOption[] {
+    return this.filteredTaluks.map((t) => ({ value: t.id, label: t.name }));
   }
   public get villageOptions(): SearchSelectOption[] {
     return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
@@ -300,6 +344,7 @@ export class BanksComponent implements OnInit, OnDestroy {
     contact?.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
     contact?.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
     contact?.get('city')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onCityChange(townId));
+    contact?.get('taluk')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((talukId) => this.onTalukChange(talukId));
     contact?.get('village')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
 
     // Restore filters from the URL — survives a detail-page-and-back trip
@@ -309,6 +354,7 @@ export class BanksComponent implements OnInit, OnDestroy {
     if (qp['search']) this.searchQuery = qp['search'];
     if (qp['status']) this.statusFilter = qp['status'];
     if (qp['deploy']) this.deployFilter = qp['deploy'];
+    if (qp['hosting']) this.hostingFilter = qp['hosting'];
 
     // Default language is mandatory on the Admin step — pre-select the
     // platform's own default once the list loads, same as user-onboard-modal.
@@ -343,7 +389,7 @@ export class BanksComponent implements OnInit, OnDestroy {
   }
 
   private persistFilters() {
-    writeListFilters(this.router, this.route, { search: this.searchQuery, status: this.statusFilter, deploy: this.deployFilter });
+    writeListFilters(this.router, this.route, { search: this.searchQuery, status: this.statusFilter, deploy: this.deployFilter, hosting: this.hostingFilter });
   }
 
   public onSearch(event: Event) {
@@ -363,13 +409,14 @@ export class BanksComponent implements OnInit, OnDestroy {
   }
 
   public hasActiveFilters(): boolean {
-    return !!this.searchQuery || !!this.statusFilter || !!this.deployFilter;
+    return !!this.searchQuery || !!this.statusFilter || !!this.deployFilter || !!this.hostingFilter;
   }
 
   public clearFilters() {
     this.searchQuery = '';
     this.statusFilter = '';
     this.deployFilter = '';
+    this.hostingFilter = '';
     this.persistFilters();
     this.fetchBanks(false);
   }
@@ -426,11 +473,14 @@ export class BanksComponent implements OnInit, OnDestroy {
         countryCode:  ['', Validators.required],             // 2-char ISO code e.g. IN
         stateId:      [{ value: '', disabled: true }, Validators.required],
         city:         [{ value: '', disabled: true }, Validators.required],
+        // Required only when the district has taluks on file (see onCityChange).
+        taluk:        [{ value: '', disabled: true }],
         village:      [{ value: '', disabled: true }],
         postalCode:   ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
       }),
       plan: this.fb.group({
-        planId: ['', Validators.required],
+        hostingModel: ['CLOUD'],
+        planId: ['', this.deploymentSvc.isOnPremise() ? [] : [Validators.required]],
         billingCycle: ['MONTHLY', Validators.required]
       }),
       // The bank's first Bank Admin, provisioned atomically with the bank
@@ -458,45 +508,57 @@ export class BanksComponent implements OnInit, OnDestroy {
     this.isLoadingCountries = true;
     this.geoService.getCountries(true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCountries = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (c) => { this.countries = c; this.cdr.markForCheck(); } });
+      .subscribe({ next: (c) => {
+        this.countries = c;
+        // Only one country kept → choose it; each level below does the same.
+        const cc = this.onboardForm?.get('contact.countryCode');
+        if (c.length === 1 && cc && !cc.value) cc.setValue(c[0].code);
+        this.cdr.markForCheck();
+      } });
   }
 
   public onCountryChange(countryCode: string) {
     const stateCtrl   = this.onboardForm.get('contact.stateId');
     const cityCtrl    = this.onboardForm.get('contact.city');
     const villageCtrl = this.onboardForm.get('contact.village');
+    const talukCtrl   = this.onboardForm.get('contact.taluk');
 
-    this.states = []; this.filteredCities = []; this.filteredVillages = [];
+    this.states = []; this.filteredCities = []; this.filteredTaluks = []; this.filteredVillages = [];
     stateCtrl?.setValue('');   stateCtrl?.disable();
     cityCtrl?.setValue('');    cityCtrl?.disable();
+    talukCtrl?.setValue('');   talukCtrl?.disable();
     villageCtrl?.setValue(''); villageCtrl?.disable();
 
     if (!countryCode) return;
     this.isLoadingStates = true;
     this.geoService.getStates(countryCode, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (s) => { this.states = s; if (s.length) stateCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (s) => { this.states = s; if (s.length) stateCtrl?.enable(); if (s.length === 1) stateCtrl?.setValue(s[0].id); this.cdr.markForCheck(); } });
   }
 
   public onStateChange(stateId: string) {
     const cityCtrl    = this.onboardForm.get('contact.city');
     const villageCtrl = this.onboardForm.get('contact.village');
+    const talukCtrl   = this.onboardForm.get('contact.taluk');
 
-    this.filteredCities = []; this.filteredVillages = [];
+    this.filteredCities = []; this.filteredTaluks = []; this.filteredVillages = [];
     cityCtrl?.setValue('');    cityCtrl?.disable();
+    talukCtrl?.setValue('');   talukCtrl?.disable();
     villageCtrl?.setValue(''); villageCtrl?.disable();
 
     if (!stateId) return;
     this.isLoadingCities = true;
     this.geoService.getTowns(stateId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCities = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (t) => { this.filteredCities = t; if (t.length) cityCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (t) => { this.filteredCities = t; if (t.length) cityCtrl?.enable(); if (t.length === 1) cityCtrl?.setValue(t[0].id); this.cdr.markForCheck(); } });
   }
 
   public onCityChange(townId: string) {
     const villageCtrl = this.onboardForm.get('contact.village');
+    const talukCtrl   = this.onboardForm.get('contact.taluk');
 
-    this.filteredVillages = [];
+    this.filteredTaluks = []; this.filteredVillages = [];
+    talukCtrl?.setValue('');   talukCtrl?.disable(); talukCtrl?.clearValidators(); talukCtrl?.updateValueAndValidity({ emitEvent: false });
     villageCtrl?.setValue(''); villageCtrl?.disable();
 
     // Suggest the postal code from the town's own master-data pinCode —
@@ -508,10 +570,28 @@ export class BanksComponent implements OnInit, OnDestroy {
     }
 
     if (!townId) return;
+    this.isLoadingTaluks = true;
+    this.geoService.getTaluks(townId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.markForCheck(); }))
+      .subscribe({ next: (tl) => {
+        this.filteredTaluks = tl;
+        if (tl.length) { talukCtrl?.setValidators(Validators.required); talukCtrl?.enable(); }
+        if (tl.length === 1) talukCtrl?.setValue(tl[0].id);
+        this.cdr.markForCheck();
+      } });
+  }
+
+  public onTalukChange(talukId: string) {
+    const villageCtrl = this.onboardForm.get('contact.village');
+    this.filteredVillages = [];
+    villageCtrl?.setValue(''); villageCtrl?.disable();
+    const taluk = this.filteredTaluks.find(t => t.id === talukId);
+    if (taluk?.pinCode) this.onboardForm.get('contact.postalCode')?.setValue(taluk.pinCode);
+    if (!talukId) return;
     this.isLoadingVillages = true;
-    this.geoService.getVillages(townId, true)
+    this.geoService.getTalukVillages(talukId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (v) => { this.filteredVillages = v; if (v.length) villageCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (v) => { this.filteredVillages = v; if (v.length) villageCtrl?.enable(); if (v.length === 1) villageCtrl?.setValue(v[0].id); this.cdr.markForCheck(); } });
   }
 
   public onVillageChange(villageId: string) {
@@ -552,7 +632,8 @@ export class BanksComponent implements OnInit, OnDestroy {
     const searchParam = this.searchQuery ? `&search=${encodeURIComponent(this.searchQuery)}` : '';
     const statusParam = this.statusFilter ? `&isActive=${this.statusFilter}` : '';
     const deployParam = this.deployFilter ? `&deploymentStatus=${this.deployFilter}` : '';
-    this.http.get<any>(`/banks?limit=${this.limit}&offset=${this.offset}${searchParam}${statusParam}${deployParam}`)
+    const hostingParam = this.hostingFilter ? `&hostingModel=${this.hostingFilter}` : '';
+    this.http.get<any>(`/banks?limit=${this.limit}&offset=${this.offset}${searchParam}${statusParam}${deployParam}${hostingParam}`)
       .pipe(
         takeUntil(this.destroy$),
         finalize(() => {
@@ -653,12 +734,13 @@ export class BanksComponent implements OnInit, OnDestroy {
       country:            selectedCountry?.name ?? formVals.contact.countryCode,
       state:              selectedState?.name   ?? '',
       city:               selectedCity?.name    ?? formVals.contact.city,
+      taluk:              this.filteredTaluks.find(t => t.id === formVals.contact.taluk)?.name ?? null,
       village:            this.filteredVillages.find(v => v.id === formVals.contact.village)?.name ?? null,
       postalCode:         formVals.contact.postalCode.trim(),
       hqEmail:            formVals.contact.hqEmail.trim(),
       hqPhone:            `${formVals.contact.phoneCode}${formVals.contact.hqPhone.trim()}`,
-      planId:             formVals.plan.planId,
-      billingCycle:       formVals.plan.billingCycle,
+      hostingModel:       this.hostingModel,
+      ...(this.hostingModel === 'CLOUD' ? { planId: formVals.plan.planId, billingCycle: formVals.plan.billingCycle } : {}),
       adminUser: {
         firstName:   formVals.adminUser.firstName.trim(),
         middleName:  formVals.adminUser.middleName?.trim() || null,
@@ -715,11 +797,12 @@ export class BanksComponent implements OnInit, OnDestroy {
             // when the modal was reopened).
             const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
             this.onboardForm.reset({
-              plan:     { planId: this.availablePlans[0]?.id ?? '', billingCycle: 'MONTHLY' },
+              plan:     { hostingModel: 'CLOUD', planId: this.availablePlans[0]?.id ?? '', billingCycle: 'MONTHLY' },
               identity: { bankCategory: 'PRIVATE_SECTOR', baseCurrency: 'INR', timezone: 'Asia/Kolkata' },
               contact:  { phoneCode: '+91' },
               adminUser: { phoneCode: '+91', language: defaultLangCode }
             });
+            this.setHosting('CLOUD');
             this.states = []; this.filteredCities = []; this.filteredVillages = [];
             this.onboardForm.get('contact.stateId')?.disable();
             this.onboardForm.get('contact.city')?.disable();
@@ -770,9 +853,13 @@ export class BanksComponent implements OnInit, OnDestroy {
   public pendingStatusToggle: any = null;
   public showStatusConfirm = false;
   public isTogglingStatus = false;
+  public statusReason = emptyReason();
+  public statusReasonError = false;
 
   public toggleBankStatus(bank: any) {
     if (bank.isUpdatingStatus) return;
+    this.statusReason = emptyReason();
+    this.statusReasonError = false;
     this.pendingStatusToggle = bank;
     this.showStatusConfirm = true;
   }
@@ -788,6 +875,12 @@ export class BanksComponent implements OnInit, OnDestroy {
 
     // Determine the new status
     const newStatus = !bank.isActive;
+    // Suspending needs a reason (kept in the bank's life history).
+    if (!newStatus && !reasonComplete(this.statusReason)) {
+      this.statusReasonError = true;
+      this.cdr.detectChanges();
+      return;
+    }
 
     // Optimistically update the UI instantly so the switch animates
     bank.isActive = newStatus;
@@ -797,7 +890,7 @@ export class BanksComponent implements OnInit, OnDestroy {
     this.isTogglingStatus = true;
     this.cdr.detectChanges();
 
-    this.http.patch(`/banks/${bank.id}/status`, { isActive: newStatus })
+    this.http.patch(`/banks/${bank.id}/status`, newStatus ? { isActive: true } : { isActive: false, ...this.statusReason })
       .pipe(
         takeUntil(this.destroy$),
         finalize(() => {

@@ -261,6 +261,7 @@
   (confirm)="undeployBranch()"
   (visibleChange)="cancelUndeployConfirm()">
   {{ 'BRANCH_DETAIL.SUBSCRIPTION.UNDEPLOY_CONFIRM_BODY' | translate: { name: branch?.name } }}
+  <app-lifecycle-reason action="BRANCH_SUSPENDED" [(value)]="undeployReason" [showError]="undeployReasonError"></app-lifecycle-reason>
 </app-confirm-modal>
 
 <app-confirm-modal

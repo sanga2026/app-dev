@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, shareReplay, catchError, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { Country, State, Town, Village } from '../models/geography.model';
+import { Country, State, Town, Taluk, Village } from '../models/geography.model';
 
 @Injectable({ providedIn: 'root' })
 export class GeographyService {
@@ -15,6 +15,7 @@ export class GeographyService {
   private statesCache = new Map<string, Observable<State[]>>();
   private townsCache = new Map<string, Observable<Town[]>>();
   private villagesCache = new Map<string, Observable<Village[]>>();
+  private taluksCache = new Map<string, Observable<Taluk[]>>();
 
   getCountries(activeOnly = true): Observable<Country[]> {
     if (!this.countriesCache$) {
@@ -57,6 +58,45 @@ export class GeographyService {
         .pipe(catchError((e) => { this.villagesCache.delete(key); return throwError(() => e); }), shareReplay(1)));
     }
     return this.villagesCache.get(key)!;
+  }
+
+  /** Taluks of a district (districts are stored as towns). */
+  getTaluks(townId: string, activeOnly = true): Observable<Taluk[]> {
+    const key = `${townId}:${activeOnly}`;
+    if (!this.taluksCache.has(key)) {
+      const params = new HttpParams().set('activeOnly', String(activeOnly));
+      this.taluksCache.set(key, this.http
+        .get<Taluk[]>(`${this.base}/towns/${townId}/taluks`, { params })
+        .pipe(catchError((e) => { this.taluksCache.delete(key); return throwError(() => e); }), shareReplay(1)));
+    }
+    return this.taluksCache.get(key)!;
+  }
+
+  /** Villages of a taluk. */
+  getTalukVillages(talukId: string, activeOnly = true): Observable<Village[]> {
+    const key = `taluk:${talukId}:${activeOnly}`;
+    if (!this.villagesCache.has(key)) {
+      const params = new HttpParams().set('activeOnly', String(activeOnly));
+      this.villagesCache.set(key, this.http
+        .get<Village[]>(`${this.base}/taluks/${talukId}/villages`, { params })
+        .pipe(catchError((e) => { this.villagesCache.delete(key); return throwError(() => e); }), shareReplay(1)));
+    }
+    return this.villagesCache.get(key)!;
+  }
+
+  createTaluk(townId: string, payload: Partial<Taluk>): Observable<Taluk> {
+    this.taluksCache.clear();
+    return this.http.post<Taluk>(`${this.base}/towns/${townId}/taluks`, payload);
+  }
+
+  updateTaluk(id: string, payload: Partial<Taluk>): Observable<Taluk> {
+    this.taluksCache.clear();
+    return this.http.patch<Taluk>(`${this.base}/taluks/${id}`, payload);
+  }
+
+  createTalukVillage(talukId: string, payload: Partial<Village>): Observable<Village> {
+    this.villagesCache.clear();
+    return this.http.post<Village>(`${this.base}/taluks/${talukId}/villages`, payload);
   }
 
   createCountry(payload: Partial<Country>): Observable<Country> {

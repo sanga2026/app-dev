@@ -20,6 +20,10 @@ import { BankProductsComponent } from './tabs/bank-products/bank-products.compon
 import { BankRolesComponent } from './tabs/bank-roles/bank-roles.component';
 import { BankNumberRangesComponent }   from './tabs/bank-number-ranges/bank-number-ranges.component';
 import { BankAccountProductsComponent } from './tabs/bank-account-products/bank-account-products.component';
+import { BankLifecycleComponent } from './tabs/bank-lifecycle/bank-lifecycle.component';
+import { BankLicencesComponent } from './tabs/bank-licences/bank-licences.component';
+import { FormsModule } from '@angular/forms';
+import { SubscriptionPlansService } from '../../../../shared/services/subscription-plans.service';
 import { HasPermissionDirective } from '../../../../shared/directives/has-permission.directive';
 import { BackButtonComponent } from '../../../../shared/components/ui/back-button/back-button.component';
 import { ConfirmModalComponent } from '../../../../shared/components/modals/confirm-modal/confirm-modal.component';
@@ -29,6 +33,7 @@ import { ReferenceListService, DropdownOption } from '../../../../core/services/
 import { DeploymentService } from '../../../../core/services/deployment.service';
 import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
+import { LifecycleReasonComponent, emptyReason, reasonComplete } from '../../../../shared/components/ui/lifecycle-reason/lifecycle-reason.component';
 // Every tab on this page whose data belongs to ONE specific tenant, not the
 // platform — mirrors PLATFORM_RESTRICTED_RESOURCES on the backend (minus
 // 'general'/'subscription', which stay on the 'banks' resource and are
@@ -51,10 +56,11 @@ const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
   selector: 'app-bank-detail',
   standalone: true,
   imports: [
+    LifecycleReasonComponent,
     CommonModule, TranslateModule, ToastModule, TooltipModule,
     BankGeneralComponent, BankSubscriptionComponent, BankUsersComponent, BankBranchesComponent,
     BankProductsComponent, BankRolesComponent, BankNumberRangesComponent,
-    BankAccountProductsComponent, HasPermissionDirective, BackButtonComponent,
+    BankAccountProductsComponent, BankLifecycleComponent, BankLicencesComponent, FormsModule, HasPermissionDirective, BackButtonComponent,
     ConfirmModalComponent, ButtonComponent, CopyButtonComponent, ChangeHistoryModalComponent,
   ],
   templateUrl: './bank-detail.component.html',
@@ -62,7 +68,7 @@ const PLATFORM_GRANT_GATED_TAB_IDS = new Set([
 })
 export class BankDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
-  private deployment = inject(DeploymentService);
+  public deployment = inject(DeploymentService);
   private http = inject(HttpClient);
   private messageService = inject(MessageService);
   private cdr = inject(ChangeDetectorRef);
@@ -144,6 +150,8 @@ private router = inject(Router);
   public showDeployConfirm = false;
   public showUndeployConfirm = false;
   public isUndeploying = false;
+  public undeployReason = emptyReason();
+  public undeployReasonError = false;
 
   requestDeploy() {
     this.showDeployConfirm = true;
@@ -174,6 +182,8 @@ private router = inject(Router);
   }
 
   requestUndeploy() {
+    this.undeployReason = emptyReason();
+    this.undeployReasonError = false;
     this.showUndeployConfirm = true;
   }
 
@@ -183,8 +193,13 @@ private router = inject(Router);
 
   undeployBank() {
     if (!this.bank?.id) return;
+    if (!reasonComplete(this.undeployReason)) {
+      this.undeployReasonError = true;
+      this.cdr.markForCheck();
+      return;
+    }
     this.isUndeploying = true;
-    this.http.post<any>(`/banks/${this.bank.id}/undeploy`, {})
+    this.http.post<any>(`/banks/${this.bank.id}/undeploy`, this.undeployReason)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isUndeploying = false; this.showUndeployConfirm = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res) => {
@@ -205,7 +220,80 @@ private readonly allBankTabs = [
     { id: 'numberranges',    label: 'BANK_DETAIL.TABS.NUMBER_SEQUENCES', icon: 'pi-hashtag',     resource: 'number-ranges',  action: 'read' },
     { id: 'accountproducts', label: 'BANK_DETAIL.TABS.ACCOUNT_PRODUCTS', icon: 'pi-th-large',    resource: 'account-products', action: 'read' },
     { id: 'transactions',    label: 'BANK_DETAIL.TABS.TXN',              icon: 'pi-sync',        resource: 'accounting',   action: 'read' },
+    { id: 'licences',        label: 'BANK_DETAIL.TABS.LICENCES',         icon: 'pi-key',         resource: 'platform-customers', action: 'read' },
+    { id: 'lifecycle',       label: 'BANK_DETAIL.TABS.LIFECYCLE',        icon: 'pi-history',     resource: 'banks',        action: 'read' },
   ];
+
+  /** Tabs that depend on the bank itself: Licences only for an office-server customer, and only on our cloud. */
+  get shownTabs() {
+    const record = this.isOfficeServerBank && !this.deployment.isOnPremise();
+    // An office-server customer is never billed on the cloud: no Subscription tab; Licences instead.
+    return this.visibleTabs.filter((t) => (t.id === 'licences' ? record : !(t.id === 'subscription' && record)));
+  }
+
+  get isOfficeServerBank(): boolean {
+    return this.bank?.hostingModel === 'ON_PREMISE';
+  }
+
+  /** Where it runs can only be changed by the platform team on the cloud. */
+  get canChangeHosting(): boolean {
+    return this.isPlatformOwner() && !this.deployment.isOnPremise() && this.authService.hasPermission('banks', 'update');
+  }
+
+  // ── Change where the bank runs (cloud ⇄ office server) ─────────────
+  private plansSvc = inject(SubscriptionPlansService);
+  public showHostingModal = false;
+  public isChangingHosting = false;
+  public hostingReason = emptyReason();
+  public hostingReasonError = false;
+  public hostingPlanId = '';
+  public hostingPlans: { id: string; name: string }[] = [];
+
+  get hostingTarget(): 'CLOUD' | 'ON_PREMISE' {
+    return this.isOfficeServerBank ? 'CLOUD' : 'ON_PREMISE';
+  }
+
+  /** Moving to an office server needs the bank undeployed first (its data moves with it). */
+  get hostingBlocked(): boolean {
+    return this.hostingTarget === 'ON_PREMISE' && this.deploymentStatus === 'ACTIVE';
+  }
+
+  requestHostingChange() {
+    this.hostingReason = emptyReason();
+    this.hostingReasonError = false;
+    this.hostingPlanId = '';
+    if (this.hostingTarget === 'CLOUD' && !this.hostingPlans.length) {
+      this.plansSvc.getAll(true).pipe(takeUntil(this.destroy$)).subscribe({
+        next: (plans) => { this.hostingPlans = plans.map((p: any) => ({ id: p.id, name: p.name })); this.cdr.markForCheck(); },
+        error: () => {},
+      });
+    }
+    this.showHostingModal = true;
+  }
+
+  changeHosting() {
+    if (this.hostingBlocked) { this.showHostingModal = false; return; }
+    if (!reasonComplete(this.hostingReason)) {
+      this.hostingReasonError = true;
+      this.cdr.markForCheck();
+      return;
+    }
+    this.isChangingHosting = true;
+    const body: any = { hostingModel: this.hostingTarget, ...this.hostingReason };
+    if (this.hostingTarget === 'CLOUD' && this.hostingPlanId) body.planId = this.hostingPlanId;
+    this.http.patch<any>(`/banks/${this.bank.id}/hosting`, body)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isChangingHosting = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          this.showHostingModal = false;
+          this.messageService.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail: res?.message });
+          const sentTo = res?.data?.welcomeSentTo;
+          if (sentTo) this.messageService.add({ severity: 'info', summary: this.translate.instant('BANKS.HOSTING.WELCOME_SENT', { email: sentTo }) });
+          this.fetchBankDetails();
+        },
+        error: (err) => this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message }),
+      });
+  }
 
   public visibleTabs: any[] = [];
 

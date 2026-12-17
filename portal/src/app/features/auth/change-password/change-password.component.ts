@@ -2,9 +2,8 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
 import { AuthService } from '../auth.service';
 import { AppValidators } from '../../../core/utils/app-validators.util';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
@@ -12,13 +11,14 @@ import { ButtonComponent } from '../../../shared/components/ui/button/button.com
 @Component({
   selector: 'app-change-password',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ToastModule, ButtonComponent],
+  imports: [CommonModule, FormsModule, RouterModule, TranslateModule, ButtonComponent],
   templateUrl: './change-password.component.html',
 })
 export class ChangePasswordComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
   private messageService = inject(MessageService);
+  private translate = inject(TranslateService);
 
   // Drives the page copy — a user forced here (admin-issued/initial
   // password) sees an explanatory message; someone who reached this route
@@ -45,14 +45,14 @@ export class ChangePasswordComponent {
     }).subscribe({
       next: () => {
         this.isSaving = false;
-        this.messageService.add({ severity: 'success', summary: 'MESSAGES.SUCCESS_TITLE', detail: 'CHANGE_PASSWORD.SUCCESS_DETAIL' });
+        this.messageService.add({ severity: 'success', summary: this.translate.instant('MESSAGES.SUCCESS_TITLE'), detail: this.translate.instant('CHANGE_PASSWORD.SUCCESS_DETAIL') });
         setTimeout(() => this.router.navigate([this.authService.resolvePostLoginRoute()]), 700);
       },
       error: (err) => {
         this.isSaving = false;
         // Hacker-Free: wipe credentials from memory regardless of outcome.
         this.form = { currentPassword: '', newPassword: '', confirmPassword: '' };
-        this.messageService.add({ severity: 'error', summary: 'MESSAGES.ERROR_TITLE', detail: err.error?.message || 'MESSAGES.CHECK_FORM_ERRORS' });
+        this.messageService.add({ severity: 'error', summary: this.translate.instant('MESSAGES.ERROR_TITLE'), detail: err.error?.message || this.translate.instant('MESSAGES.CHECK_FORM_ERRORS') });
       },
     });
   }
@@ -79,7 +79,7 @@ export class ChangePasswordComponent {
 
     const isValid = Object.keys(this.errors).length === 0;
     if (!isValid) {
-      this.messageService.add({ severity: 'error', summary: 'MESSAGES.VALIDATION_ERROR', detail: 'MESSAGES.CHECK_FORM_ERRORS' });
+      this.messageService.add({ severity: 'error', summary: this.translate.instant('MESSAGES.VALIDATION_ERROR'), detail: this.translate.instant('MESSAGES.CHECK_FORM_ERRORS') });
     }
     return isValid;
   }

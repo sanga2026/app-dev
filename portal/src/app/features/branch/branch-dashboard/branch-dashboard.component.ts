@@ -240,9 +240,7 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
 
   greeting(): string {
     const h = new Date().getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
+    return this.translate.instant(h < 12 ? 'DASHBOARD.TXT.MORNING' : h < 17 ? 'DASHBOARD.TXT.AFTERNOON' : 'DASHBOARD.TXT.EVENING');
   }
 
   /** Dynamic gradient based on time of day — mirrors dashboard.component.ts's
@@ -295,11 +293,11 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
     const total = Object.values(loans).reduce((a: any, b: any) => a + b, 0) as number;
     if (!total) return [];
     const cfg: Record<string, any> = {
-      PENDING:   { label:'Pending',  hex:'#fbbf24' },
-      APPROVED:  { label:'Approved', hex:'#34d399' },
-      REJECTED:  { label:'Rejected', hex:'#f87171' },
-      DISBURSED: { label:'Disbursed',hex:'#60a5fa' },
-      CLOSED:    { label:'Closed',   hex:'#cbd5e1' },
+      PENDING:   { label:this.translate.instant('DASHBOARD.TXT.L_PENDING'),   hex:'#fbbf24' },
+      APPROVED:  { label:this.translate.instant('DASHBOARD.TXT.L_APPROVED'),  hex:'#34d399' },
+      REJECTED:  { label:this.translate.instant('DASHBOARD.TXT.L_REJECTED'),  hex:'#f87171' },
+      DISBURSED: { label:this.translate.instant('DASHBOARD.TXT.L_DISBURSED'), hex:'#60a5fa' },
+      CLOSED:    { label:this.translate.instant('DASHBOARD.TXT.L_CLOSED'),    hex:'#cbd5e1' },
     };
     return Object.entries(loans)
       .map(([s, c]: any) => ({ key:s, label:cfg[s]?.label||s, count:c, hex:cfg[s]?.hex||'#94a3b8', pct:Math.round((c/total)*100) }))
@@ -320,11 +318,11 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
     const total = Object.values(tickets).reduce((a: any, b: any) => a + b, 0) as number;
     if (!total) return [];
     const cfg: Record<string, any> = {
-      OPEN:                 { label:'Open',           hex:'#60a5fa' },
-      IN_PROGRESS:          { label:'In Progress',     hex:'#fbbf24' },
-      WAITING_ON_REPORTER:  { label:'Awaiting Reply',  hex:'#fb923c' },
-      RESOLVED:             { label:'Resolved',        hex:'#34d399' },
-      CLOSED:               { label:'Closed',          hex:'#cbd5e1' },
+      OPEN:                 { label:this.translate.instant('DASHBOARD.TXT.T_OPEN'),        hex:'#60a5fa' },
+      IN_PROGRESS:          { label:this.translate.instant('DASHBOARD.TXT.T_IN_PROGRESS'), hex:'#fbbf24' },
+      WAITING_ON_REPORTER:  { label:this.translate.instant('DASHBOARD.TXT.T_WAITING'),     hex:'#fb923c' },
+      RESOLVED:             { label:this.translate.instant('DASHBOARD.TXT.T_RESOLVED'),    hex:'#34d399' },
+      CLOSED:               { label:this.translate.instant('DASHBOARD.TXT.T_CLOSED'),      hex:'#cbd5e1' },
     };
     return Object.entries(tickets)
       .map(([s, c]: any) => ({ key:s, label:cfg[s]?.label||s, count:c, hex:cfg[s]?.hex||'#94a3b8', pct:Math.round((c/total)*100) }))

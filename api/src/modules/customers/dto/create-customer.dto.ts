@@ -140,6 +140,7 @@ export class CreateCustomerDto {
   @IsString() @IsNotEmpty() @MaxLength(100) state: string;
   @IsString() @IsNotEmpty() @MaxLength(100) country: string;
   @IsOptional() @IsString() @MaxLength(100) village?: string;
+  @IsOptional() @IsString() @MaxLength(100) taluk?: string;
   // Same exact-6-digit rule as Bank/Branch postal codes — the column is
   // varchar(20) (wide enough for non-Indian postal formats later), but a PIN
   // code today must be a valid Indian 6-digit PIN.

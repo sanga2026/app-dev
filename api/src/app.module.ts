@@ -17,6 +17,8 @@ import { CustomersModule } from './modules/customers/customers.module';
 import { MakerCheckerModule } from './modules/maker-checker/maker-checker.module';
 import { OfflineSyncModule } from './modules/offline-sync/offline-sync.module';
 import { DeploymentModule } from './modules/deployment/deployment.module';
+import { TenantLifecycleModule } from './modules/tenant-lifecycle/tenant-lifecycle.module';
+import { PlatformCustomersModule } from './modules/platform-customers/platform-customers.module';
 import { NumberRangeModule } from './modules/number-ranges/number-range.module';
 import { DocumentTypeModule } from './modules/master-data/document-type.module';
 import { ReferenceDataModule } from './modules/reference-data/reference-data.module';
@@ -84,6 +86,10 @@ import { CountryEntity } from './modules/geography/entities/country.entity';
 import { StateEntity } from './modules/geography/entities/state.entity';
 import { TownEntity } from './modules/geography/entities/town.entity';
 import { VillageEntity } from './modules/geography/entities/village.entity';
+import { TalukEntity } from './modules/geography/entities/taluk.entity';
+import { DocumentTemplateEntity } from './modules/document-templates/entities/document-template.entity';
+import { DocumentTemplateDefaultEntity } from './modules/document-templates/entities/document-template-default.entity';
+import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
 import { BankProductEntity } from './modules/bank-products/entities/bank-product.entity';
 import { DocumentTypeEntity } from './modules/master-data/entities/document-type.entity';
 import { NumberRangeEntity } from './modules/number-ranges/entities/number-range.entity';
@@ -160,6 +166,9 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
           StateEntity,
           TownEntity,
           VillageEntity,
+          TalukEntity,
+          DocumentTemplateEntity,
+          DocumentTemplateDefaultEntity,
           CurrencyEntity,
           CustomFieldDefinitionEntity,
           LoanApprovalLimitEntity,
@@ -231,7 +240,10 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     CustomersModule,
     MakerCheckerModule,
     OfflineSyncModule,
+    DocumentTemplatesModule,
     DeploymentModule,
+    TenantLifecycleModule,
+    PlatformCustomersModule,
     NumberRangeModule,
     DocumentTypeModule,
     ReferenceDataModule,

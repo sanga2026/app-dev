@@ -7,6 +7,7 @@ import {
   Index,
 } from 'typeorm';
 import { TownEntity } from './town.entity';
+import { TalukEntity } from './taluk.entity';
 
 @Entity('villages')
 export class VillageEntity {
@@ -22,6 +23,16 @@ export class VillageEntity {
   })
   @JoinColumn({ name: 'townId' })
   town: TownEntity;
+
+  /** The taluk this village sits in. Null only for villages added before
+   *  taluks existed; `townId` (the district) is always set as well. */
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  talukId: string | null;
+
+  @ManyToOne(() => TalukEntity, (t) => t.villages, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'talukId' })
+  taluk: TalukEntity | null;
 
   @Column({ type: 'varchar', length: 150 })
   name: string;

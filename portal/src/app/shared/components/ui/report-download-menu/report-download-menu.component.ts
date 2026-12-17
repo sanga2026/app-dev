@@ -2,23 +2,43 @@ import { Component, ElementRef, HostListener, Input, OnDestroy, ViewChild, injec
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { downloadFile } from '../../../utils/file-download.util';
 import { extractErrorMessage } from '../../../utils/error.util';
 import { toExclusiveDateTo } from '../../../utils/format.util';
 import { DATE_RANGE_PRESETS, resolveDateRangePreset } from '../../../utils/date-range-presets.util';
 import { ButtonComponent } from '../button/button.component';
+import { environment } from '../../../../../environments/environment';
+import { DocumentType } from '../../../services/document-templates.service';
 
-type PendingTarget = 'CSV' | 'STATEMENT' | null;
+/** "2026-27", "2025-26", ... — newest first, the current year included. */
+function financialYearOptions(count: number): string[] {
+  const now = new Date();
+  const start = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  return Array.from({ length: count }, (_, i) => {
+    const y = start - i;
+    return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+  });
+}
+
+type PendingTarget = 'LIST' | 'STATEMENT' | null;
+
+/** What the printed documents are for. accountType decides which ones apply. */
+export interface DocumentTarget {
+  bankId: string;
+  accountId?: string;
+  customerId?: string;
+  accountType?: string;
+}
 
 /**
  * "Download" dropdown used at every tenant level (account/customer/branch/
- * global) that lists transactions — always offers the CSV export; the
- * account-level page additionally passes `pdfUrl` to offer Statement/
+ * global) that lists transactions — always offers the transaction list as
+ * PDF; the account and customer pages also pass `documents` to offer Statement/
  * Passbook PDFs, since those only make sense for a single account.
  *
- * CSV and Statement both go through a period-selection step first (FY
+ * The list and Statement both go through a period-selection step first (FY
  * presets + custom range — matches how SBI/HDFC's own "Download Statement"
  * screens work), which takes priority over whatever ad-hoc date filter the
  * host page's own list view might have applied. Passbook skips this step
@@ -41,6 +61,7 @@ export class ReportDownloadMenuComponent implements OnDestroy {
   private http = inject(HttpClient);
   private elementRef = inject(ElementRef);
   private messageService = inject(MessageService);
+  private translate = inject(TranslateService);
   private cdr = inject(ChangeDetectorRef);
 
   // The dropdown panel renders `position: fixed` (see the .html) and, while
@@ -65,21 +86,27 @@ export class ReportDownloadMenuComponent implements OnDestroy {
   menuTop = 0;
   menuRight = 0;
 
-  @Input({ required: true }) csvUrl!: string;
+  /** List of transactions as a PDF table (the old CSV export). */
+  @Input({ required: true }) listUrl!: string;
   @Input({ required: true }) filenamePrefix!: string;
   @Input() getParams: () => HttpParams = () => new HttpParams();
-  @Input() pdfUrl?: string;
+  /**
+   * Printed documents for one account or one customer, using the form the
+   * bank chose in Forms & Reports (or the standard form).
+   */
+  @Input() documents?: DocumentTarget | null;
   // A passbook only exists for a running deposit/current-type account in
-  // real banking (never a Fixed Deposit or a loan, which get a Statement
-  // instead) — hides the option rather than letting the backend's own guard
-  // be the only thing that stops a nonsensical request.
+  // real banking (never a Fixed Deposit or a loan).
   @Input() passbookEligible = true;
 
   readonly presets = DATE_RANGE_PRESETS;
 
   isOpen = false;
   isDownloading = false;
-  view: 'MENU' | 'PERIOD' = 'MENU';
+  view: 'MENU' | 'PERIOD' | 'FY' = 'MENU';
+  /** Document waiting for a financial year (interest certificates). */
+  fyDocument: DocumentType | null = null;
+  readonly financialYears = financialYearOptions(3);
   pendingTarget: PendingTarget = null;
   selectedPreset = 'CURRENT_FY';
   // Once a preset is picked, the full option list collapses down to just the
@@ -135,8 +162,13 @@ export class ReportDownloadMenuComponent implements OnDestroy {
     }
   }
 
-  chooseCsv() {
-    this.pendingTarget = 'CSV';
+  get isLoan(): boolean { return /LOAN/i.test(this.documents?.accountType ?? ''); }
+  get isTermDeposit(): boolean { return /FIXED_DEPOSIT|RECURRING_DEPOSIT/i.test(this.documents?.accountType ?? ''); }
+  get forAccount(): boolean { return !!this.documents?.accountId; }
+  get forCustomer(): boolean { return !!this.documents?.customerId && !this.documents?.accountId; }
+
+  chooseList() {
+    this.pendingTarget = 'LIST';
     this.selectedPreset = 'CURRENT_FY';
     this.periodChosen = false;
     this.customFrom = null;
@@ -180,22 +212,40 @@ export class ReportDownloadMenuComponent implements OnDestroy {
       ? { dateFrom: this.customFrom, dateTo: this.customTo }
       : resolveDateRangePreset(this.selectedPreset);
 
-    let params = this.getParams().delete('dateFrom').delete('dateTo');
-    if (range.dateFrom) params = params.set('dateFrom', range.dateFrom + 'T00:00:00');
-    if (range.dateTo) params = params.set('dateTo', toExclusiveDateTo(range.dateTo));
-
-    if (this.pendingTarget === 'CSV') {
-      await this.run(() => downloadFile(this.http, this.csvUrl, params, `${this.filenamePrefix}.csv`));
+    if (this.pendingTarget === 'LIST') {
+      let params = this.getParams().delete('dateFrom').delete('dateTo');
+      if (range.dateFrom) params = params.set('dateFrom', range.dateFrom + 'T00:00:00');
+      if (range.dateTo) params = params.set('dateTo', toExclusiveDateTo(range.dateTo));
+      await this.run(() => downloadFile(this.http, this.listUrl, params, `${this.filenamePrefix}.pdf`));
     } else {
-      params = params.set('type', 'STATEMENT');
-      await this.run(() => downloadFile(this.http, this.pdfUrl!, params, `statement-${this.filenamePrefix}.pdf`));
+      // Statement: printed with the bank's chosen form; dates are inclusive.
+      await this.printDocument(this.isLoan ? 'LOAN_STATEMENT' : 'ACCOUNT_STATEMENT', {
+        dateFrom: range.dateFrom ?? undefined,
+        dateTo: range.dateTo ?? undefined,
+      });
     }
   }
 
-  async downloadPassbook() {
-    if (!this.pdfUrl) return;
-    const params = this.getParams().set('type', 'PASSBOOK');
-    await this.run(() => downloadFile(this.http, this.pdfUrl!, params, `passbook-${this.filenamePrefix}.pdf`));
+  chooseFinancialYear(doc: DocumentType) {
+    this.fyDocument = doc;
+    this.view = 'FY';
+  }
+
+  async printForYear(fy: string) {
+    if (!this.fyDocument) return;
+    await this.printDocument(this.fyDocument, { financialYear: fy });
+  }
+
+  /** Passbook, FD receipt, balance confirmation, account summary, letter... */
+  async printDocument(type: DocumentType, extra: Record<string, string | undefined> = {}) {
+    const d = this.documents;
+    if (!d) return;
+    let params = new HttpParams();
+    if (d.accountId) params = params.set('accountId', d.accountId);
+    else if (d.customerId) params = params.set('customerId', d.customerId);
+    for (const [k, v] of Object.entries(extra)) if (v) params = params.set(k, v);
+    const url = `${environment.apiUrl}/banks/${d.bankId}/documents/${type}`;
+    await this.run(() => downloadFile(this.http, url, params, `${type.toLowerCase()}-${this.filenamePrefix}.pdf`));
   }
 
   private async run(action: () => Promise<void>) {
@@ -205,7 +255,7 @@ export class ReportDownloadMenuComponent implements OnDestroy {
     try {
       await action();
     } catch (err) {
-      this.messageService.add({ severity: 'error', summary: 'Download failed', detail: extractErrorMessage(err) });
+      this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.DOWNLOAD_FAILED'), detail: extractErrorMessage(err) });
     } finally {
       this.isDownloading = false;
       this.cdr.markForCheck();

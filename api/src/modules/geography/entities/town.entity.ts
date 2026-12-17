@@ -9,6 +9,7 @@ import {
 } from 'typeorm';
 import { StateEntity } from './state.entity';
 import { VillageEntity } from './village.entity';
+import { TalukEntity } from './taluk.entity';
 
 @Entity('towns')
 export class TownEntity {
@@ -36,4 +37,7 @@ export class TownEntity {
 
   @OneToMany(() => VillageEntity, (village) => village.town)
   villages: VillageEntity[];
+
+  @OneToMany(() => TalukEntity, (t) => t.town)
+  taluks: TalukEntity[];
 }

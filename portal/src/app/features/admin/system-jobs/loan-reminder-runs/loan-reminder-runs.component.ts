@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { BankFilterComponent } from '../../../../shared/components/ui/bank-filter/bank-filter.component';
 import { InfiniteScrollDirective } from '../../../../shared/directives/infinite-scroll.directive';
@@ -29,6 +29,7 @@ import { ModalShellComponent } from '../../../../shared/components/ui/modal-shel
 export class LoanReminderRunsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly msg = inject(MessageService);
+  private readonly translate = inject(TranslateService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
@@ -128,7 +129,7 @@ export class LoanReminderRunsComponent implements OnInit {
       },
       error: (err) => {
         this.loadingRunDetail = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to load run details.' });
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOAST.LOAD_FAILED') });
         this.cdr.detectChanges();
       },
     });

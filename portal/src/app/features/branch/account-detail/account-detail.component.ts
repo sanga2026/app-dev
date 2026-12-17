@@ -1,4 +1,5 @@
 import { NeedsInternetDirective } from '../../../shared/directives/needs-internet.directive';
+import { DocumentTarget } from '../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { WorkingDateService } from '../../../core/services/working-date.service';
 import { CommonModule } from '@angular/common';
@@ -1238,14 +1239,14 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
         next: (r) => {
           const d = r.data ?? r;
           if (d.emailSent) {
-            this.msg.add({ severity: 'success', summary: 'Reminder sent', detail: `Email sent to the customer; ${d.staffNotifiedCount} staff notified.` });
+            this.msg.add({ severity: 'success', summary: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.SENT_TITLE'), detail: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.SENT', { n: d.staffNotifiedCount }) });
           } else {
-            this.msg.add({ severity: 'warn', summary: 'Staff notified, email not sent', detail: d.errorMessage || `${d.staffNotifiedCount} staff notified, but the customer email could not be sent.` });
+            this.msg.add({ severity: 'warn', summary: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.PARTIAL_TITLE'), detail: d.errorMessage || this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.PARTIAL', { n: d.staffNotifiedCount }) });
           }
           this.loadReminderHistory();
         },
         error: (err) => {
-          this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to send the reminder.' });
+          this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.ERROR'), detail: err?.error?.message || this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.FAILED') });
         },
       });
   }
@@ -1261,8 +1262,15 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
   get txnExportUrl(): string {
     return `/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/transactions/export`;
   }
-  get statementUrl(): string {
-    return `/banks/${this.bankId}/branches/${this.branchId}/accounts/${this.accountId}/statement`;
+  private _docTarget: DocumentTarget | null = null;
+  /** Printed forms for this account (same object until the account changes). */
+  get docTarget(): DocumentTarget | null {
+    if (!this.account || !this.bankId) return null;
+    const t = this._docTarget;
+    if (!t || t.accountId !== this.accountId || t.accountType !== this.account.accountType || t.bankId !== this.bankId) {
+      this._docTarget = { bankId: this.bankId, accountId: this.accountId, accountType: this.account.accountType };
+    }
+    return this._docTarget;
   }
   buildExportParams = (): HttpParams => {
     let params = new HttpParams();

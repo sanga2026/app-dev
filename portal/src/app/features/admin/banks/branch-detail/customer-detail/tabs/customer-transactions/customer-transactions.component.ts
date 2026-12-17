@@ -1,4 +1,5 @@
 import { Component, Input, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { DocumentTarget } from '../../../../../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -81,6 +82,14 @@ export class CustomerTransactionsComponent implements OnInit, OnDestroy {
     this.searchQuery = '';
     this.activeFilter = 'ALL';
     this.fetch();
+  }
+
+  private _docTarget: DocumentTarget | null = null;
+  /** Account summary and letter for this customer. */
+  get docTarget(): DocumentTarget | null {
+    if (!this.bankId || !this.customerId) return null;
+    if (!this._docTarget || this._docTarget.customerId !== this.customerId) this._docTarget = { bankId: this.bankId, customerId: this.customerId };
+    return this._docTarget;
   }
 
   get exportUrl(): string {

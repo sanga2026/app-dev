@@ -5,16 +5,28 @@
     <div>
       <h1 class="page-title">{{ 'MANAGE_USERS_PAGE.TITLE' | translate }}</h1>
       <p class="page-subtitle">
-        <ng-container *ngIf="scopeLabel">{{ scopeLabel }} ·&nbsp;</ng-container>
-        All users you have permission to manage
+        <ng-container *ngIf="scopeLabel">{{ scopeLabel | translate }} ·&nbsp;</ng-container>
+        {{ 'MANAGE_USERS_PAGE.SUBTITLE_ALL' | translate }}
       </p>
     </div>
     <ng-container *appHasPermission="['users', 'create']">
-      <app-button [label]="'MANAGE_USERS_PAGE.NEW_USER_BTN' | translate" icon="pi-user-plus" size="sm"
+      <app-button *ngIf="view === 'team'" [label]="'MANAGE_USERS_PAGE.NEW_USER_BTN' | translate" icon="pi-user-plus" size="sm"
                   customClass="shrink-0" (onClick)="showCreateModal = true"></app-button>
     </ng-container>
   </div>
 
+  <nav *ngIf="showBankAdminsTab" class="tab-strip" data-testid="users-view-tabs">
+    <button type="button" class="tab" [class.tab-active]="view === 'team'" (click)="setView('team')">
+      <i class="pi pi-users text-sm"></i><span>{{ 'BANK_ADMINS.TAB_TEAM' | translate }}</span>
+    </button>
+    <button type="button" class="tab" [class.tab-active]="view === 'bank-admins'" (click)="setView('bank-admins')" data-testid="users-tab-bank-admins">
+      <i class="pi pi-building-columns text-sm"></i><span>{{ 'BANK_ADMINS.TAB' | translate }}</span>
+    </button>
+  </nav>
+
+  <app-bank-admins *ngIf="view === 'bank-admins'"></app-bank-admins>
+
+  <ng-container *ngIf="view === 'team'">
   <!-- Filters + search — compact search-selects left, search flush right. -->
   <div class="card p-4 flex flex-wrap items-center gap-2">
     <div class="w-40 shrink-0">
@@ -156,7 +168,7 @@
                 {{ (u.isActive ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
               </span>
               <span *ngIf="u.isLocked" class="badge badge-red text-[9px] flex items-center gap-1">
-                <i class="pi pi-lock text-[9px]"></i>Locked
+                <i class="pi pi-lock text-[9px]"></i>{{ 'COMMON.STATUS.LOCKED' | translate }}
               </span>
             </div>
           </td>
@@ -182,6 +194,7 @@
     </div>
   </div>
 
+  </ng-container>
 </div>
 
 <!-- New User modal — bank/branch pre-filled from JWT, editable for platform owner -->

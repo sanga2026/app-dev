@@ -1,3 +1,4 @@
+import { TranslateModule } from '@ngx-translate/core';
 import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { Router } from '@angular/router';
@@ -17,12 +18,12 @@ import { Router } from '@angular/router';
 @Component({
   selector: 'app-back-button',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './back-button.component.html',
 })
 export class BackButtonComponent {
-  @Input() label = 'Back';
+  @Input() label = 'COMMON.ACTIONS.BACK';
   @Input() fallback: string | any[] = '/dashboard';
   @Input() fallbackQueryParams?: Record<string, any>;
 

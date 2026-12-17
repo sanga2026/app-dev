@@ -67,6 +67,11 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
   @Input() emptyDataText = 'COMMON.SEARCH_SELECT.NO_DATA';
   @Input() noResultsText = 'COMMON.SEARCH_SELECT.NO_RESULTS';
   @Input() loading = false;
+  /** When the list has exactly one real choice and nothing is chosen yet,
+   * choose it — a country, state, taluk, time zone or any other list that
+   * only holds one entry should not make staff click it. Opt out with
+   * [autoPickSingle]="false" where leaving it empty means something. */
+  @Input() autoPickSingle = true;
 
   readonly cdr = inject(ChangeDetectorRef);
   private readonly el = inject(ElementRef<HTMLElement>);
@@ -109,6 +114,24 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
     // is still loading) — once they land, re-resolve the display text from
     // the bare code/id we had to fall back to.
     if (changes['options'] && this.value) this.resolveQueryFromValue();
+    if (changes['options'] || changes['loading']) this.pickOnlyOption();
+  }
+
+  private pickOnlyOption() {
+    if (!this.autoPickSingle || this.disabled || this.loading || this.value) return;
+    const real = this.options.filter((o) => !o.heading);
+    if (real.length !== 1) return;
+    const only = real[0];
+    // After this change-detection pass: a parent reacting to valueChanges must
+    // not update its own bindings mid-check.
+    Promise.resolve().then(() => {
+      if (this.value || this.disabled) return;
+      if (this.options.filter((o) => !o.heading).length !== 1) return;
+      this.value = only.value;
+      this.query = only.label;
+      this.onChange(this.value);
+      this.cdr.markForCheck();
+    });
   }
 
   ngAfterViewInit() {
@@ -169,7 +192,10 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
   }
   registerOnChange(fn: (v: string | null) => void): void { this.onChange = fn; }
   registerOnTouched(fn: () => void): void { this.onTouchedFn = fn; }
-  setDisabledState(isDisabled: boolean): void { this.disabled = isDisabled; }
+  setDisabledState(isDisabled: boolean): void {
+    this.disabled = isDisabled;
+    if (!isDisabled) this.pickOnlyOption();
+  }
 
   private resolveQueryFromValue() {
     const opt = this.options.find((o) => o.value === this.value);

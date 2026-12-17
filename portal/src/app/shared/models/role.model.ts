@@ -172,6 +172,15 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove an account product from the catalog.' },
     ],
   },
+  {
+    key: 'document-templates', label: 'Forms & Reports', group: 'Banking Operations',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the standard and the bank’s own forms (passbook, statements, certificates) and preview them.' },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Design a new form or copy a standard one.' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Change the bank’s own forms and choose which form each page prints.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Delete a form the bank made (not one that is in use).' },
+    ],
+  },
   // ── Loan Operations ──────────────────────────────────────────────────────
   {
     key: 'loans', label: 'Loan Applications', group: 'Loan Operations',
@@ -408,7 +417,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     key: 'reports', label: 'Reports', group: 'Analytics & Audit',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',        description: 'View bank/branch reports (interest summary, loan-interest summary, NPA/overdue register).' },
-      { key: 'export', label: 'Export', icon: 'pi-download',   description: 'Download a report as CSV/PDF (interest summary, loan certificate, NPA register, balance confirmation).' },
+      { key: 'export', label: 'Export', icon: 'pi-download',   description: 'Download a report as PDF (interest summary, loan certificate, NPA register, balance confirmation).' },
     ],
   },
   {
@@ -432,6 +441,13 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',      description: 'View the licence, updates, backups and download the support file (office-server installations).' },
       { key: 'update', label: 'Manage', icon: 'pi-cog',      description: 'Install a licence file, upload and install updates, start a backup, resend waiting messages.' },
+    ],
+  },
+  {
+    key: 'platform-customers', label: 'Customers & Office Servers', group: 'Analytics & Audit',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye', description: 'Platform only: customer analytics (cloud vs office server), bank admins, office servers, licences and releases.' },
+      { key: 'update', label: 'Manage', icon: 'pi-cog', description: 'Platform only: issue office-server licences and publish or withdraw releases.' },
     ],
   },
   {
@@ -501,6 +517,7 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'promotions',            label: 'Promotions',                  order: 120 },
   { key: 'number-ranges',         label: 'Number Ranges',                order: 130 },
   { key: 'geography',             label: 'Geography',                   order: 140 },
+  { key: 'document-templates',    label: 'Forms & Reports',             order: 145 },
   { key: 'currencies',            label: 'Currencies',                  order: 150 },
   { key: 'master-data',           label: 'Document Types',              order: 160 },
   { key: 'custom-fields',         label: 'Custom Fields',                order: 170 },
@@ -511,6 +528,7 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'system-logs',           label: 'System Logs',                 order: 220 },
   { key: 'record-locks',          label: 'Record Locks',                order: 230 },
   { key: 'system-maintenance',    label: 'System (office server)',      order: 235 },
+  { key: 'platform-customers',    label: 'Customers & Office Servers',  order: 236 },
   { key: 'reports',               label: 'Reports',                     order: 240 },
   { key: 'messages',              label: 'System Messages',             order: 250 },
   { key: 'support-access',        label: 'Support Access / My Requests', order: 260 },

@@ -50,6 +50,8 @@ import {
   parseDuplicateKeyMessage,
 } from '../../common/utils/error-handler.util';
 import { ReferenceValueService } from '../reference-data/reference-value.service';
+import { TenantLifecycleService } from '../tenant-lifecycle/tenant-lifecycle.service';
+import { isOnPremise } from '../deployment/deployment.config';
 import { ReferenceListKey } from '../reference-data/entities/reference-list-entry.entity';
 import {
   sanitizeLocalizedNames,
@@ -143,6 +145,7 @@ export class BanksService {
     @Inject(forwardRef(() => NumberRangeService))
     private readonly numberRangeService: NumberRangeService,
     private readonly referenceValues: ReferenceValueService,
+    private readonly lifecycle: TenantLifecycleService,
   ) {}
 
   /**
@@ -260,9 +263,19 @@ export class BanksService {
       // BankSubscriptionEntity, not columns on BankEntity itself —
       // destructured out here so they're never accidentally spread onto the
       // bank row.
-      const { planId, billingCycle, promoCode, localizedNames, ...bankFields } = dto;
+      const { planId, billingCycle, promoCode, localizedNames, hostingModel: requestedHosting, ...bankFields } = dto;
+      // An office server only ever holds its own bank; on our cloud the
+      // platform picks (docs/on-premise.md, section 1).
+      const hostingModel = isOnPremise() ? 'ON_PREMISE' : (requestedHosting ?? 'CLOUD');
+      // On our cloud, an office-server bank is a customer record only.
+      const recordOnly = !isOnPremise() && hostingModel === 'ON_PREMISE';
+      // Plans are only billed on our cloud; an office server runs on its licence.
+      if (hostingModel === 'CLOUD' && !planId) {
+        throw new CodedBadRequestException('BANKS.PLAN_REQUIRED', 'Choose a subscription plan for this bank.');
+      }
       const bank = this.bankRepo.create({
         ...bankFields,
+        hostingModel,
         slug: bankSlug,
         taxIdentifier: normalizedTaxId,
         ifscPrefix: normalizedIfsc,
@@ -318,13 +331,18 @@ export class BanksService {
         // a live reference to the catalog, and BankSubscriptionService.
         // calculateCharge() for how the resulting charge is derived from
         // usage.
-        subscription = await this.subscriptionService.createForBank(
-          savedBank.id,
-          planId,
-          billingCycle ?? BillingCycle.MONTHLY,
-          requester.id,
-          promoCode,
-        );
+        // Office servers pay by licence/AMC, not a monthly plan: a plan is
+        // optional there, and nothing is ever billed for a bank that is
+        // never deployed on this cloud.
+        subscription = planId
+          ? await this.subscriptionService.createForBank(
+              savedBank.id,
+              planId,
+              billingCycle ?? BillingCycle.MONTHLY,
+              requester.id,
+              promoCode,
+            )
+          : (null as any);
 
         // Branches/users/roles/number-ranges are walled off from Platform
         // Owner's standing access the same way customers/loans/accounting
@@ -362,7 +380,9 @@ export class BanksService {
             preferences: { language: dto.adminUser.language ?? 'en' },
           },
           requester,
-          { skipPlatformGrantCheck: true, skipReportsToCheck: true },
+          // Record-only office-server customer: keep the admin as the
+          // contact, but with no cloud login and no welcome email.
+          { skipPlatformGrantCheck: true, skipReportsToCheck: true, contactOnly: recordOnly },
         );
       } catch (provisionError) {
         await this.subscriptionService.deleteForBank(savedBank.id).catch(() => {});
@@ -380,6 +400,12 @@ export class BanksService {
       this.logger.log(
         `[TENANT_ONBOARD_SUCCESS]: ${savedBank.name} provisioned with Slug: ${savedBank.slug}, first admin ${dto.adminUser.email}`,
       );
+      await this.lifecycle.record({
+        bankId: savedBank.id,
+        action: 'ONBOARDED',
+        actor: requester,
+        details: { hostingModel, recordOnly, planId: planId ?? null },
+      });
 
       // 6. RETURN SUCCESSFUL RICH RESPONSE
       return {
@@ -429,6 +455,7 @@ export class BanksService {
     search?: string,
     isActive?: boolean,
     deploymentStatus?: BankDeploymentStatus,
+    hostingModel?: 'CLOUD' | 'ON_PREMISE',
   ) {
     try {
       // 🛡️ TENANT SCOPING: non-platform callers (Bank Admin, Branch Manager/Staff)
@@ -468,6 +495,10 @@ export class BanksService {
         query.andWhere('bank.deploymentStatus = :deploymentStatus', {
           deploymentStatus,
         });
+      }
+
+      if (hostingModel) {
+        query.andWhere('bank.hostingModel = :hostingModel', { hostingModel });
       }
 
       // Newest-first, matching the sort convention every other primary
@@ -614,6 +645,7 @@ export class BanksService {
     if (!admin) {
       throw new CodedNotFoundException('BANKS.NO_ADMIN_FOUND', 'No Bank Admin account exists for this bank.');
     }
+    await this.assertAdminLivesHere(bankId);
     await this.usersService.resendWelcomeCredentials(admin.id, requester);
     return { success: true, ...codedMessage('BANKS.ADMIN_WELCOME_RESENT', `Welcome email resent to ${admin.email || admin.username}.`, { identifier: admin.email || admin.username }) };
   }
@@ -627,12 +659,26 @@ export class BanksService {
    * having independently established "this really is the bank's own admin"
    * via the same earliest-BANK_ADMIN lookup as getPrimaryAdmin().
    */
-  async resetPrimaryAdminPassword(bankId: string, requester: UserEntity) {
+  async resetPrimaryAdminPassword(bankId: string, requester: UserEntity, deliver: 'email' | 'screen' = 'email') {
     const admin = await this.userRepo.findOne({ where: { bankId, roleType: UserRole.BANK_ADMIN }, order: { createdAt: 'ASC' } });
     if (!admin) {
       throw new CodedNotFoundException('BANKS.NO_ADMIN_FOUND', 'No Bank Admin account exists for this bank.');
     }
-    const { delivered, sentTo } = await this.usersService.resetPasswordBypassingGrant(admin.id, requester);
+    await this.assertAdminLivesHere(bankId);
+    // Showing a password on screen is only allowed on an office server,
+    // where email may not exist; on the cloud it is always emailed
+    // (the long-standing "platform never sees a password" rule).
+    if (deliver === 'screen' && !isOnPremise()) {
+      throw new CodedBadRequestException('BANKS.RESET_SCREEN_OFFICE_ONLY', 'On the cloud the new password is always emailed to the admin.');
+    }
+    const { delivered, sentTo, temporaryPassword } = await this.usersService.resetPasswordBypassingGrant(admin.id, requester, deliver);
+    if (deliver === 'screen') {
+      return {
+        success: true,
+        ...codedMessage('BANKS.ADMIN_PASSWORD_RESET_SHOWN', 'A new temporary password was made. Give it to the admin in person or by phone; they must change it when they sign in.'),
+        data: { temporaryPassword, username: admin.username },
+      };
+    }
     return {
       success: true,
       ...codedMessage(
@@ -643,6 +689,20 @@ export class BanksService {
         { sentTo: sentTo ?? '' },
       ),
     };
+  }
+
+  /**
+   * An office-server customer recorded on our cloud has no login here: its
+   * admin's password lives on the bank's own server.
+   */
+  private async assertAdminLivesHere(bankId: string): Promise<void> {
+    const b = await this.bankRepo.findOne({ where: { id: bankId }, select: ['id', 'hostingModel'] });
+    if (b?.hostingModel === 'ON_PREMISE' && !isOnPremise()) {
+      throw new CodedBadRequestException(
+        'BANKS.ADMIN_ON_OFFICE_SERVER',
+        "This bank runs on its own office server. Its admin's password is reset on that server (System page), not here.",
+      );
+    }
   }
 
   /**
@@ -772,7 +832,9 @@ export class BanksService {
   /**
    * 🛑 UPDATE STATUS: Boolean Toggle
    */
-  async updateStatus(id: string, isActive: boolean, user: UserEntity) {
+  async updateStatus(id: string, isActive: boolean, user: UserEntity, reason: { reasonCode?: string; note?: string } = {}) {
+    // Switching a bank off always says why (docs/on-premise.md → lifecycle).
+    if (!isActive) this.lifecycle.assertReason('SUSPENDED', reason.reasonCode, reason.note);
     try {
       // Passing `user` here (not just the controller's own bankId resolution)
       // is defense in depth — findOne()'s own tenant check is what actually
@@ -802,6 +864,15 @@ export class BanksService {
       this.logger.log(
         `[STATUS_CHANGE]: Bank ${bank.slug} set to ${isActive} by ${user.email}`,
       );
+      if (wasActive !== isActive) {
+        await this.lifecycle.record({
+          bankId: id,
+          action: isActive ? 'REACTIVATED' : 'SUSPENDED',
+          reasonCode: isActive ? null : reason.reasonCode,
+          note: reason.note,
+          actor: user,
+        });
+      }
 
       return {
         success: true,
@@ -948,6 +1019,15 @@ export class BanksService {
    * profile-update endpoint can never reach this column.
    */
   async deploy(id: string, user: UserEntity) {
+    // A bank on its own office server runs there; on our cloud its row is a
+    // customer record and must never go live here (docs/on-premise.md).
+    const target = await this.bankRepo.findOne({ where: { id }, select: ['id', 'hostingModel'] });
+    if (target?.hostingModel === 'ON_PREMISE' && !isOnPremise()) {
+      throw new CodedBadRequestException(
+        'BANKS.ON_PREMISE_NOT_DEPLOYABLE',
+        'This bank runs on its own office server, so it is deployed there, not on the cloud. Change it to Cloud first if it is moving here.',
+      );
+    }
     const checklistResult = await this.getDeployChecklist(id, user);
     const { ready, checklist } = checklistResult.data;
 
@@ -973,6 +1053,7 @@ export class BanksService {
     this.logger.log(
       `[BANK_DEPLOYED]: ${saved.name} moved to ACTIVE by ${user.email}`,
     );
+    await this.lifecycle.record({ bankId: saved.id, action: 'DEPLOYED', actor: user });
 
     return {
       success: true,
@@ -986,6 +1067,68 @@ export class BanksService {
   }
 
   /**
+   * Cloud ↔ office server (platform only, with a reason). Moving to an
+   * office server needs the bank undeployed here first (its data then moves
+   * to the server: DEPLOY.md section 7). Moving to the cloud turns the
+   * contact-only admin into a real login and sends the welcome email; a
+   * plan is needed then if the bank has none.
+   */
+  async changeHosting(
+    id: string,
+    to: 'CLOUD' | 'ON_PREMISE',
+    user: UserEntity,
+    body: { reasonCode?: string; note?: string; planId?: string },
+  ) {
+    this.lifecycle.assertReason('HOSTING_CHANGED', body.reasonCode, body.note);
+    const bank = (await this.findOne(id, user)).data;
+    const from = bank.hostingModel ?? 'CLOUD';
+    if (from === to) {
+      return { success: true, ...codedMessage('BANKS.HOSTING_UNCHANGED', `'${bank.name}' already runs there.`, { name: bank.name }), data: { hostingModel: to } };
+    }
+    if (to === 'ON_PREMISE' && BankDeployment.getStatus(bank) !== BankDeploymentStatus.DRAFT) {
+      throw new CodedBadRequestException(
+        'BANKS.UNDEPLOY_BEFORE_MOVE',
+        'Undeploy this bank first (with the reason "Moved to an office server"), then move its data to the office server.',
+      );
+    }
+    let welcomeSentTo: string | null = null;
+    if (to === 'CLOUD') {
+      const hasSub = await this.subscriptionService.getForBank(id).then(() => true).catch(() => false);
+      if (!hasSub) {
+        if (!body.planId) {
+          throw new CodedBadRequestException('BANKS.PLAN_REQUIRED', 'Choose a subscription plan for this bank.');
+        }
+        await this.subscriptionService.createForBank(id, body.planId, BillingCycle.MONTHLY, user.id);
+      }
+    }
+    // Column update only: findOne() loads relations (subscription) that save() would try to rewrite.
+    await this.bankRepo.update(id, { hostingModel: to, updatedBy: user.id });
+    if (to === 'CLOUD') {
+      const admin = await this.userRepo.findOne({ where: { bankId: id, roleType: UserRole.BANK_ADMIN }, order: { createdAt: 'ASC' } });
+      if (admin && !admin.isActive && !admin.lastLoginAt) {
+        await this.userRepo.update(admin.id, { isActive: true, updatedBy: user.id });
+        await this.usersService.resendWelcomeCredentials(admin.id, user).catch(() => undefined);
+        welcomeSentTo = admin.email ?? admin.username;
+      }
+    }
+    await this.lifecycle.record({
+      bankId: id, action: 'HOSTING_CHANGED', reasonCode: body.reasonCode, note: body.note, actor: user,
+      details: { from, to, welcomeSentTo },
+    });
+    return {
+      success: true,
+      ...codedMessage(
+        to === 'CLOUD' ? 'BANKS.HOSTING_TO_CLOUD' : 'BANKS.HOSTING_TO_OFFICE',
+        to === 'CLOUD'
+          ? `'${bank.name}' now runs on the cloud. Deploy it when its setup is ready.`
+          : `'${bank.name}' is now recorded as an office-server customer. Issue its licence from the Licences tab.`,
+        { name: bank.name },
+      ),
+      data: { hostingModel: to, welcomeSentTo },
+    };
+  }
+
+  /**
    * ⏸️ UNDEPLOY: moves an ACTIVE bank back to DRAFT, re-blocking new
    * customer/account/loan activity (see BankDeployment.assertDeployed()).
    * Deliberately does NOT touch any child entity (branches, users, roles,
@@ -993,7 +1136,8 @@ export class BanksService {
    * is not a bank-wide deactivation. Re-deploying afterwards works
    * immediately since the underlying setup is untouched.
    */
-  async undeploy(id: string, user: UserEntity) {
+  async undeploy(id: string, user: UserEntity, reason: { reasonCode?: string; note?: string } = {}) {
+    this.lifecycle.assertReason('UNDEPLOYED', reason.reasonCode, reason.note);
     const result = await this.findOne(id, user);
     const bank = result.data;
 
@@ -1012,6 +1156,9 @@ export class BanksService {
     this.logger.warn(
       `[BANK_UNDEPLOYED]: ${saved.name} moved back to DRAFT by ${user.email}`,
     );
+    await this.lifecycle.record({
+      bankId: saved.id, action: 'UNDEPLOYED', reasonCode: reason.reasonCode, note: reason.note, actor: user,
+    });
     // A whole tenant going offline is exactly the kind of thing platform
     // staff monitoring across every bank need to see without having to
     // grep server console output for it.
@@ -1019,7 +1166,7 @@ export class BanksService {
       .logError({
         severity: 'WARNING',
         category: 'BUSINESS_LOGIC',
-        message: `Bank '${saved.name}' undeployed (moved back to Draft) — new banking activity is now blocked.`,
+        message: `Bank '${saved.name}' undeployed (moved back to Draft) — new banking activity is now blocked. Reason: ${reason.reasonCode}${reason.note ? ' — ' + reason.note : ''}.`,
         operation: 'BanksService.undeploy',
         bankId: saved.id,
         userId: user.id,

@@ -182,19 +182,19 @@ export class ReportsComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.isLoading = false;
-          this.messageService.add({ severity: 'error', summary: 'Failed to load report', detail: extractErrorMessage(err) });
+          this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.REPORT_LOAD_FAILED'), detail: extractErrorMessage(err) });
           this.cdr.markForCheck();
         },
       });
   }
 
-  async downloadCsv() {
+  async downloadPdf() {
     const path = this.tab === 'INTEREST' ? '/reports/interest-summary/export'
       : this.tab === 'LOAN_INTEREST' ? '/reports/loan-interest-summary/export'
       : '/reports/npa/export';
-    const filename = this.tab === 'INTEREST' ? 'interest-summary.csv'
-      : this.tab === 'LOAN_INTEREST' ? 'loan-interest-summary.csv'
-      : 'npa-overdue-report.csv';
+    const filename = this.tab === 'INTEREST' ? 'interest-summary.pdf'
+      : this.tab === 'LOAN_INTEREST' ? 'loan-interest-summary.pdf'
+      : 'npa-overdue-report.pdf';
 
     let params = this.baseParams();
     if (this.tab !== 'NPA') {
@@ -208,7 +208,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
     try {
       await downloadFile(this.http, path, params, filename);
     } catch (err) {
-      this.messageService.add({ severity: 'error', summary: 'Download failed', detail: extractErrorMessage(err) });
+      this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.DOWNLOAD_FAILED'), detail: extractErrorMessage(err) });
     } finally {
       this.isDownloading = false;
       this.cdr.markForCheck();
@@ -225,7 +225,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
     try {
       await downloadFile(this.http, `/reports/loan-interest-summary/${row.loanId}/certificate`, params, `loan-interest-certificate-${row.loanNumber}.pdf`);
     } catch (err) {
-      this.messageService.add({ severity: 'error', summary: 'Download failed', detail: extractErrorMessage(err) });
+      this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.DOWNLOAD_FAILED'), detail: extractErrorMessage(err) });
     } finally {
       this.isDownloading = false;
       this.cdr.markForCheck();
@@ -268,7 +268,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
     try {
       await downloadFile(this.http, '/reports/balance-confirmation', params, `balance-confirmation-${this.selectedAccount.accountNumber}.pdf`);
     } catch (err) {
-      this.messageService.add({ severity: 'error', summary: 'Download failed', detail: extractErrorMessage(err) });
+      this.messageService.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.DOWNLOAD_FAILED'), detail: extractErrorMessage(err) });
     } finally {
       this.isDownloading = false;
       this.cdr.markForCheck();

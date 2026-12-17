@@ -149,6 +149,11 @@ export class CreateBankDto {
   @MaxLength(100, { message: 'Village cannot exceed 100 characters.' })
   village?: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(100, { message: 'Taluk cannot exceed 100 characters.' })
+  taluk?: string;
+
   @IsNotEmpty({ message: 'State is a mandatory field.' })
   @IsString()
   @MaxLength(100, { message: 'State cannot exceed 100 characters.' })

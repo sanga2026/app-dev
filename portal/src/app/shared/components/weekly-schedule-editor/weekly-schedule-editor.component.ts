@@ -41,13 +41,13 @@ export class WeeklyScheduleEditorComponent implements ControlValueAccessor {
   readonly cdr = inject(ChangeDetectorRef);
 
   readonly days: { key: DayOfWeek; label: string }[] = [
-    { key: 'MONDAY',    label: 'Monday' },
-    { key: 'TUESDAY',   label: 'Tuesday' },
-    { key: 'WEDNESDAY', label: 'Wednesday' },
-    { key: 'THURSDAY',  label: 'Thursday' },
-    { key: 'FRIDAY',    label: 'Friday' },
-    { key: 'SATURDAY',  label: 'Saturday' },
-    { key: 'SUNDAY',    label: 'Sunday' },
+    { key: 'MONDAY',    label: 'COMMON.DAYS.MONDAY' },
+    { key: 'TUESDAY',   label: 'COMMON.DAYS.TUESDAY' },
+    { key: 'WEDNESDAY', label: 'COMMON.DAYS.WEDNESDAY' },
+    { key: 'THURSDAY',  label: 'COMMON.DAYS.THURSDAY' },
+    { key: 'FRIDAY',    label: 'COMMON.DAYS.FRIDAY' },
+    { key: 'SATURDAY',  label: 'COMMON.DAYS.SATURDAY' },
+    { key: 'SUNDAY',    label: 'COMMON.DAYS.SUNDAY' },
   ];
 
   value: WeeklySchedule = structuredClone(DEFAULT_SCHEDULE);

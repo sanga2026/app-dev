@@ -128,6 +128,7 @@ const NAV_PLATFORM = {
   messages: true,
   'custom-fields': true,
   'account-products': true,
+  'document-templates': true,
   'number-ranges': false,
   tickets: true,
   'support-team': true,
@@ -135,6 +136,7 @@ const NAV_PLATFORM = {
   'system-logs': true,
   // System page (licence, updates, backups) — Bank Admin only sees it on an on-premise installation.
   'system-maintenance': true,
+  'platform-customers': true,
   'record-locks': true,
   // Two distinct platform-native nav items key off this same resource —
   // "Request Access" (raise a new grant against a bank/branch) and "My
@@ -166,12 +168,14 @@ const NAV_BANK = {
   'gl-catalogue': false,
   'custom-fields': true,
   'account-products': true,
+  'document-templates': true,
   tickets: true,
   billing: true,
   'system-jobs': true,
   'system-logs': true,
   // System page (licence, updates, backups) — Bank Admin only sees it on an on-premise installation.
   'system-maintenance': true,
+  'platform-customers': false,
   'record-locks': true,
   // "Access Requests" — this bank's own support-access queue (bank-wide
   // requests decidable here; branch-targeted ones shown read-only, see
@@ -313,6 +317,7 @@ const NAV_SUPPORT = {
   messages: true,
   'custom-fields': true,
   'account-products': false,
+  'document-templates': false,
   tickets: true,
   billing: false,
 };
@@ -336,7 +341,8 @@ export async function seedSystemRoles() {
         // [PLATFORM_OWNER, SUPPORT] slug list.
         hierarchy: { platformIdentity: true },
         platform: FULL_ACCESS,
-        banks: FULL_ACCESS,
+        // viewAdmin: see and help each bank's primary admin (resend welcome, reset password) — Users → Bank admins.
+        banks: { ...FULL_ACCESS, viewAdmin: true },
         // Platform billing config (the plan catalog banks subscribe
         // against) — deliberately Platform-Owner-only, never even read-only
         // for any tenant role, unlike `banks` itself which Bank Admin/
@@ -348,6 +354,7 @@ export async function seedSystemRoles() {
         'system-logs': { read: true, update: true },
         // Licence, updates, backups, support file (docs/on-premise.md). Bank Admin: on-premise only, enforced in DeploymentController.
         'system-maintenance': { read: true, update: true },
+        'platform-customers': READ_WRITE,
         'record-locks': { read: true, update: true },
         'working-date': NO_ACCESS,
         // Every branch belongs to exactly one bank — no platform-wide
@@ -382,6 +389,7 @@ export async function seedSystemRoles() {
         // TenantScope.assertPlatformResourceGrant() in
         // AccountProductsService.
         'account-products': FULL_ACCESS,
+        'document-templates': FULL_ACCESS,
         // Balances, transaction history, statements — same NO_ACCESS
         // reasoning as customers/loans above.
         accounting: NO_ACCESS,
@@ -480,6 +488,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'system-maintenance': NO_ACCESS,
+        'platform-customers': READ_ONLY,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: NO_ACCESS,
@@ -488,6 +497,7 @@ export async function seedSystemRoles() {
         'loan-approval-limits': NO_ACCESS,
         'bank-products': NO_ACCESS,
         'account-products': NO_ACCESS,
+        'document-templates': READ_ONLY,
         accounting: NO_ACCESS,
         users: NO_ACCESS,
         roles: NO_ACCESS,
@@ -549,6 +559,7 @@ export async function seedSystemRoles() {
         'system-logs': { read: true, update: true },
         // Licence, updates, backups, support file (docs/on-premise.md). Bank Admin: on-premise only, enforced in DeploymentController.
         'system-maintenance': { read: true, update: true },
+        'platform-customers': NO_ACCESS,
         'record-locks': { read: true, update: true },
         'working-date': NO_ACCESS,
         branches: { read: true, create: true, update: true, delete: false },
@@ -607,6 +618,8 @@ export async function seedSystemRoles() {
           update: true,
           delete: false,
         },
+        // Forms & Reports: the bank's own forms (standard forms stay read-only).
+        'document-templates': FULL_ACCESS,
         users: { read: true, create: true, update: true, delete: false },
         roles: { read: true, create: true, update: true, delete: false },
         geography: READ_ONLY,
@@ -693,6 +706,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'system-maintenance': NO_ACCESS,
+        'platform-customers': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,
@@ -701,6 +715,7 @@ export async function seedSystemRoles() {
         'loan-approval-limits': READ_ONLY,
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
+        'document-templates': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,
@@ -708,7 +723,7 @@ export async function seedSystemRoles() {
         'master-data': READ_ONLY,
         'gl-catalogue': NO_ACCESS,
         'number-ranges': NO_ACCESS,
-        'custom-fields': NO_ACCESS,
+        'custom-fields': READ_ONLY, // definitions only — their customer screens read them
         accounting: READ_ONLY,
         audit: READ_ONLY,
         'global-settings': NO_ACCESS,
@@ -753,6 +768,7 @@ export async function seedSystemRoles() {
         // mark-resolved only, same as Bank Admin.
         'system-logs': { read: true, update: true },
         'system-maintenance': NO_ACCESS,
+        'platform-customers': NO_ACCESS,
         'record-locks': { read: true, update: true },
         // Work on a past date (back-dated entries, e.g. a missed year-end closure). Branch-tier only — see working-date.policy.ts.
         'working-date': { read: true, update: true },
@@ -801,6 +817,7 @@ export async function seedSystemRoles() {
         'loan-approval-limits': FULL_ACCESS,
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
+        'document-templates': READ_ONLY,
         users: { read: true, create: true, update: true, delete: false },
         // Branch Manager may define their own bank-scoped custom roles (e.g. a
         // branch-specific variant of Staff) — system role templates remain
@@ -897,6 +914,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'system-maintenance': NO_ACCESS,
+        'platform-customers': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,
@@ -926,6 +944,7 @@ export async function seedSystemRoles() {
         'loan-approval-limits': NO_ACCESS,
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
+        'document-templates': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,
@@ -933,7 +952,7 @@ export async function seedSystemRoles() {
         'master-data': READ_ONLY,
         'gl-catalogue': NO_ACCESS,
         'number-ranges': NO_ACCESS,
-        'custom-fields': NO_ACCESS,
+        'custom-fields': READ_ONLY, // definitions only — their customer screens read them
         accounting: READ_ONLY,
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
@@ -970,6 +989,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'system-maintenance': NO_ACCESS,
+        'platform-customers': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,
@@ -985,6 +1005,7 @@ export async function seedSystemRoles() {
         'loan-approval-limits': NO_ACCESS,
         'bank-products': NO_ACCESS,
         'account-products': READ_ONLY,
+        'document-templates': READ_ONLY,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,
@@ -992,7 +1013,7 @@ export async function seedSystemRoles() {
         'master-data': READ_ONLY,
         'gl-catalogue': NO_ACCESS,
         'number-ranges': NO_ACCESS,
-        'custom-fields': NO_ACCESS,
+        'custom-fields': READ_ONLY, // definitions only — their customer screens read them
         accounting: NO_ACCESS,
         audit: NO_ACCESS,
         'global-settings': NO_ACCESS,
@@ -1026,6 +1047,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'system-maintenance': NO_ACCESS,
+        'platform-customers': NO_ACCESS,
         'record-locks': NO_ACCESS,
         // Work on a past date (back-dated entries, e.g. a missed year-end closure). Branch-tier only — see working-date.policy.ts.
         'working-date': { read: true, update: true },
@@ -1080,6 +1102,7 @@ export async function seedSystemRoles() {
         'loan-approval-limits': NO_ACCESS,
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
+        'document-templates': READ_ONLY,
         // The "Manage Users" screen (branch staff directory) is withheld from
         // Branch Staff — it's a Branch Manager+ administrative screen, not a
         // day-to-day teller task. See layout.component.ts's NAV.MANAGE_USERS
@@ -1190,6 +1213,7 @@ export async function seedSystemRoles() {
         'system-jobs': NO_ACCESS,
         'system-logs': NO_ACCESS,
         'system-maintenance': NO_ACCESS,
+        'platform-customers': NO_ACCESS,
         'record-locks': NO_ACCESS,
         'working-date': NO_ACCESS,
         branches: READ_ONLY,
@@ -1217,6 +1241,7 @@ export async function seedSystemRoles() {
         'loan-approval-limits': NO_ACCESS,
         'bank-products': READ_ONLY,
         'account-products': READ_ONLY,
+        'document-templates': NO_ACCESS,
         users: NO_ACCESS,
         roles: NO_ACCESS,
         geography: READ_ONLY,

@@ -18,7 +18,7 @@
                    hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all shrink-0">
       <i class="pi pi-filter-slash text-xs"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
-    <app-report-download-menu [csvUrl]="exportUrl" [getParams]="buildExportParams" filenamePrefix="customer-transactions"></app-report-download-menu>
+    <app-report-download-menu [listUrl]="exportUrl" [documents]="docTarget" [getParams]="buildExportParams" filenamePrefix="customer-transactions"></app-report-download-menu>
 
     <div class="relative w-full sm:w-64 sm:ml-auto">
       <i class="pi pi-search absolute left-3.5 pointer-events-none z-10 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>

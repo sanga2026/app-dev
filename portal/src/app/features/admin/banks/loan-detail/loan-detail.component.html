@@ -144,7 +144,7 @@
               <small *ngIf="isFieldInvalid('minLoanAmount')" class="text-red-500 text-[10px]">{{ errorMsg('minLoanAmount', 'Minimum Loan Amount') }}</small>
             </div>
             <div class="form-group">
-              <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_LOAN_AMOUNT_EDIT' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+              <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.MAX_LOAN_AMOUNT_EDIT' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="number" formControlName="maxLoanAmount" class="font-mono" />
             </div>
             <div class="form-group">
@@ -164,7 +164,7 @@
 
         <div class="form-group">
           <label>{{ 'LOAN_DETAIL.GENERAL.LABELS.DESCRIPTION_EDIT' | translate }}
-            <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span>
+            <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span>
           </label>
           <textarea formControlName="description" rows="3"></textarea>
         </div>
@@ -220,14 +220,14 @@
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div class="form-group">
-            <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+            <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PROCESSING_FEE' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
             <div class="flex w-full gap-2">
               <app-search-select formControlName="processingFeeType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
               <input type="number" formControlName="processingFeeValue" placeholder="0" class="flex-1 font-mono" />
             </div>
           </div>
           <div class="form-group">
-            <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+            <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.SHARE_CREDIT' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
             <div class="flex w-full gap-2">
               <app-search-select formControlName="shareCreditType" [options]="feeTypeOptions" class="w-40 shrink-0"></app-search-select>
               <input type="number" formControlName="shareCreditValue" placeholder="0" class="flex-1 font-mono" />
@@ -237,7 +237,7 @@
         </div>
 
         <div class="form-group">
-          <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+          <label>{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
           <input type="number" formControlName="penalInterestRate" placeholder="0" class="font-mono" />
           <small class="text-slate-400 text-[10px]">{{ 'BANK_DETAIL.PRODUCTS.LOAN_MODAL.PENAL_INTEREST_RATE_HINT' | translate }}</small>
         </div>

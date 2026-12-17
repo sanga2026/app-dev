@@ -60,7 +60,7 @@
             {{ c.firstName }} {{ c.middleName ? c.middleName + ' ' : '' }}{{ c.lastName }}
           </p>
           <div class="flex items-center gap-2 mt-0.5">
-            <span class="text-[10px] font-mono text-slate-400">CIF: {{ c.customerNumber }}</span>
+            <span class="text-[10px] font-mono text-slate-400">{{ 'CUSTOMER_SEARCH.CIF' | translate: { n: c.customerNumber } }}</span>
             <span class="text-[10px] text-slate-300">·</span>
             <span class="text-[10px] text-slate-400 font-mono">{{ c.phoneNumber }}</span>
           </div>

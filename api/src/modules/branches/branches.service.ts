@@ -28,6 +28,7 @@ import {
   CodedConflictException,
 } from '../../common/utils/coded-exception.util';
 import { RecordLockService } from '../record-locks/record-lock.service';
+import { TenantLifecycleService } from '../tenant-lifecycle/tenant-lifecycle.service';
 import { ReferenceValueService } from '../reference-data/reference-value.service';
 import { ReferenceListKey } from '../reference-data/entities/reference-list-entry.entity';
 import {
@@ -59,6 +60,7 @@ export class BranchesService {
     private readonly branchSubscriptionService: BranchSubscriptionService,
     private readonly changeLogService: EntityChangeLogService,
     private readonly referenceValues: ReferenceValueService,
+    private readonly lifecycle: TenantLifecycleService,
   ) {}
 
   // 403s aren't in the global exception filter's NOTEWORTHY_4XX set
@@ -906,7 +908,10 @@ export class BranchesService {
     branchId: string,
     isActive: boolean,
     user: UserEntity,
+    reason: { reasonCode?: string; note?: string } = {},
   ) {
+    // Suspending a branch always says why (closed, merged, temporary, …).
+    if (!isActive) this.lifecycle.assertReason('BRANCH_SUSPENDED', reason.reasonCode, reason.note);
     const result = await this.findOne(bankId, branchId, user);
     const branch = result.data;
 
@@ -940,6 +945,15 @@ export class BranchesService {
     this.logger.warn(
       `[BRANCH_STATUS] ${saved.ifsc} set to ${isActive} by ${user.email}`,
     );
+    if (wasActive !== isActive) {
+      await this.lifecycle.record({
+        bankId, branchId,
+        action: isActive ? 'BRANCH_REACTIVATED' : 'BRANCH_SUSPENDED',
+        reasonCode: isActive ? null : reason.reasonCode,
+        note: reason.note,
+        actor: user,
+      });
+    }
 
     return {
       success: true,
@@ -1173,6 +1187,7 @@ export class BranchesService {
     this.logger.log(
       `[BRANCH_DEPLOYED] '${saved.name}' activated by ${user.email}`,
     );
+    await this.lifecycle.record({ bankId, branchId, action: 'BRANCH_DEPLOYED', actor: user });
 
     return {
       success: true,

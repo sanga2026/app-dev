@@ -375,6 +375,21 @@ const NAME_BOOK: Record<string, { kn: string; hi: string }> = {
   bengaluru: { kn: 'ಬೆಂಗಳೂರು', hi: 'बेंगलूरु' },
   mysore: { kn: 'ಮೈಸೂರು', hi: 'मैसूरु' },
   belgaum: { kn: 'ಬೆಳಗಾವಿ', hi: 'बेळगावी' },
+  // Mudalgi taluk (Belagavi district) and its villages
+  belagavi: { kn: 'ಬೆಳಗಾವಿ', hi: 'बेळगावी' },
+  mudalgi: { kn: 'ಮೂಡಲಗಿ', hi: 'मूडलगी' },
+  dharmatti: { kn: 'ಧರ್ಮಟ್ಟಿ', hi: 'धर्मट्टी' },
+  gujanatti: { kn: 'ಗುಜನಟ್ಟಿ', hi: 'गुजनट्टी' },
+  gurlapur: { kn: 'ಗುರ್ಲಾಪುರ', hi: 'गुर्लापुर' },
+  hallur: { kn: 'ಹಳ್ಳೂರ', hi: 'हल्लूर' },
+  jokanatti: { kn: 'ಜೋಕಾನಟ್ಟಿ', hi: 'जोकानट्टी' },
+  kamaladinni: { kn: 'ಕಮಲದಿನ್ನಿ', hi: 'कमलदिन्नी' },
+  khanatti: { kn: 'ಖಾನಟ್ಟಿ', hi: 'खानट्टी' },
+  masaguppi: { kn: 'ಮಸಗುಪ್ಪಿ', hi: 'मसगुप्पी' },
+  munyal: { kn: 'ಮುನ್ಯಾಳ', hi: 'मुन्याल' },
+  patagundi: { kn: 'ಪಟಗುಂದಿ', hi: 'पटगुंदी' },
+  rangapur: { kn: 'ರಂಗಾಪುರ', hi: 'रंगापुर' },
+  rural: { kn: 'ಗ್ರಾಮೀಣ', hi: 'ग्रामीण' },
   hubli: { kn: 'ಹುಬ್ಬಳ್ಳಿ', hi: 'हुब्बळ्ळी' },
 };
 

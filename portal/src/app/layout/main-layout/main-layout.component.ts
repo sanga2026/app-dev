@@ -199,6 +199,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.FEATURE_ACCESS', route: '/feature-access', icon: 'pi-sliders-v', group: 'Admin', resource: 'feature-access' },
     { label: 'NAV.NUMBER_RANGES', route: '/number-ranges', icon: 'pi-sort-numeric-up', group: 'Banking', resource: 'number-ranges', noBranch: true },
     { label: 'NAV.REPORTS', route: '/reports', icon: 'pi-chart-bar', group: 'Banking', resource: 'reports', noBranch: true },
+    { label: 'NAV.DOCUMENT_TEMPLATES', route: '/document-templates', icon: 'pi-file-edit', group: 'Banking', resource: 'document-templates', noBranch: true },
     // Admin
     { label: 'NAV.GEOGRAPHY',   route: '/geography',   icon: 'pi-map',    group: 'Admin', resource: 'geography'   },
     { label: 'NAV.CURRENCIES',  route: '/currencies',  icon: 'pi-dollar', group: 'Admin', resource: 'currencies'  },
@@ -208,6 +209,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'NAV.SYSTEM_MESSAGES', route: '/system-messages', icon: 'pi-comments', group: 'Admin', resource: 'messages' },
     { label: 'NAV.CUSTOM_FIELDS', route: '/custom-fields', icon: 'pi-sliders-h', group: 'Admin', resource: 'custom-fields' },
     { label: 'NAV.ROLES',       route: '/roles',       icon: 'pi-shield', group: 'Admin', resource: 'roles'       },
+    { label: 'NAV.OFFICE_SERVERS', route: '/office-servers', icon: 'pi-server', group: 'Admin', resource: 'platform-customers', cloudOnly: true },
     { label: 'NAV.SUPPORT_TEAM', route: '/support-team', icon: 'pi-headphones', group: 'Admin', resource: 'support-team' },
     { label: 'NAV.PLATFORM_SETTINGS', route: '/platform-settings', icon: 'pi-sliders-v', group: 'Admin', resource: 'global-settings' },
     { label: 'NAV.SYSTEM_JOBS', route: '/system-jobs', icon: 'pi-cog', group: 'Admin', resource: 'system-jobs' },

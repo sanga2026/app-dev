@@ -154,4 +154,6 @@
   (confirm)="confirmStatusToggle()"
   (visibleChange)="cancelStatusToggle()">
   {{ (pendingStatusToggle?.isActive ? 'COMMON.CONFIRM.DEACTIVATE_BODY' : 'COMMON.CONFIRM.ACTIVATE_BODY') | translate }} branch <strong>{{ pendingStatusToggle?.name }}</strong>?
+  <app-lifecycle-reason *ngIf="pendingStatusToggle?.isActive" action="BRANCH_SUSPENDED"
+    [(value)]="statusReason" [showError]="statusReasonError"></app-lifecycle-reason>
 </app-confirm-modal>

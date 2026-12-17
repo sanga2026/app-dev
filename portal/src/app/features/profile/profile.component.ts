@@ -308,7 +308,8 @@ export class ProfileComponent implements OnInit, OnDestroy {
       firstName: this.user.firstName.trim(),
       middleName: this.user.middleName?.trim() || null,
       lastName: this.user.lastName.trim(),
-      phoneNumber: `${this.user.countryCode}${this.user.phoneNumber.trim()}`,
+      // No phone on file → leave it out; a bare country code ("+91") is refused by the server.
+      ...(this.user.phoneNumber?.trim() ? { phoneNumber: `${this.user.countryCode}${this.user.phoneNumber.trim()}` } : {}),
       preferences: {
         theme: this.user.isDarkMode ? 'dark' : 'light',
         language: this.user.language,

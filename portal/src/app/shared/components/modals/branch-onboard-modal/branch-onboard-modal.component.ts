@@ -14,7 +14,7 @@ import { takeUntil, finalize } from 'rxjs/operators';
 import { AppValidators } from '../../../../core/utils/app-validators.util';
 import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.constant';
 import { GeographyService } from '../../../../shared/services/geography.service';
-import { Country, State, Town, Village } from '../../../../shared/models/geography.model';
+import { Country, State, Town, Taluk, Village } from '../../../../shared/models/geography.model';
 import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../../core/utils/form-scroll.util';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
 import { SubscriptionPlansService } from '../../../../shared/services/subscription-plans.service';
@@ -167,11 +167,13 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   public countries:            Country[] = [];
   public branchStates:         State[]   = [];
   public filteredBranchCities: Town[]    = [];
+  public filteredBranchTaluks:   Taluk[]   = [];
   public filteredBranchVillages: Village[] = [];
   public isLoadingCountries  = false;
   public isLoadingStates     = false;
   public isLoadingCities     = false;
   public isLoadingVillages   = false;
+  public isLoadingTaluks     = false;
   public get countryOptions(): SearchSelectOption[] {
     return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
   }
@@ -180,6 +182,9 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   }
   public get cityOptions(): SearchSelectOption[] {
     return this.filteredBranchCities.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get talukOptions(): SearchSelectOption[] {
+    return this.filteredBranchTaluks.map((t) => ({ value: t.id, label: t.name }));
   }
   public get villageOptions(): SearchSelectOption[] {
     return this.filteredBranchVillages.map((v) => ({ value: v.id, label: v.name }));
@@ -243,6 +248,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     this.branchForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
     this.branchForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onBranchStateChange(stateId));
     this.branchForm.get('city')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onBranchCityChange(townId));
+    this.branchForm.get('taluk')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((talukId) => this.onBranchTalukChange(talukId));
     this.branchForm.get('village')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onBranchVillageChange(villageId));
   }
 
@@ -282,6 +288,8 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       countryCode: ['', Validators.required],
       stateId:     [{ value: '', disabled: true }, Validators.required],
       city:        [{ value: '', disabled: true }, Validators.required],
+      // Required only when the district has taluks on file.
+      taluk:       [{ value: '', disabled: true }],
       village:     [{ value: '', disabled: true }],
       postalCode:  ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
 
@@ -321,11 +329,12 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       planId: this.availablePlans[0]?.id ?? '', billingCycle: 'MONTHLY',
       managerUser: { phoneCode: '+91', language: defaultLangCode },
     });
-    ['stateId','city','village'].forEach(f => {
+    ['stateId','city','taluk','village'].forEach(f => {
       this.branchForm?.get(f)?.disable();
       this.branchForm?.get(f)?.setValue('');
     });
-    this.branchStates = []; this.filteredBranchCities = []; this.filteredBranchVillages = [];
+    this.branchStates = []; this.filteredBranchCities = []; this.filteredBranchTaluks = []; this.filteredBranchVillages = [];
+    this.pickOnlyCountry();
     this.apiError = null;
   }
 
@@ -334,7 +343,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   get stepFields(): string[][] {
     const fields = [
       ['name','branchType','openingDate','tier','ifsc','micrCode','swiftCode'],
-      ['phoneCode','phone','email','addressLine1','addressLine2','countryCode','stateId','city','postalCode'],
+      ['phoneCode','phone','email','addressLine1','addressLine2','countryCode','stateId','city','taluk','postalCode'],
       ['managerUser.firstName','managerUser.lastName','managerUser.email','managerUser.phoneNumber','managerUser.language'],
       [],
       ['planId','billingCycle'],
@@ -374,7 +383,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.LOCATION.EMAIL_LABEL'), value: val.email || '—' },
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_1_LABEL'), value: val.addressLine1 || '—' },
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_2_LABEL'), value: val.addressLine2 || '—' },
-          { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.STEPS.LOCATION'), value: [selectedVillage?.name, selectedCity?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') || '—' },
+          { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.STEPS.LOCATION'), value: [selectedVillage?.name, this.filteredBranchTaluks.find(t => t.id === val.taluk)?.name, selectedCity?.name, selectedState?.name, selectedCountry?.name].filter(Boolean).join(', ') || '—' },
           { label: this.translate.instant('BANK_DETAIL.BRANCH_MODAL.LOCATION.PIN_LABEL'), value: val.postalCode || '—' },
         ],
       },
@@ -446,34 +455,52 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     this.isLoadingCountries = true;
     this.geoSvc.getCountries(true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCountries = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (c) => { this.countries = c; this.cdr.detectChanges(); } });
+      .subscribe({ next: (c) => { this.countries = c; this.pickOnlyCountry(); this.cdr.detectChanges(); } });
+  }
+
+  // Only one country kept → choose it; each level below does the same.
+  private pickOnlyCountry() {
+    const cc = this.branchForm?.get('countryCode');
+    if (this.countries.length === 1 && cc && !cc.value) cc.setValue(this.countries[0].code);
   }
 
   public onCountryChange(code: string) {
     const s = this.branchForm.get('stateId'); const c = this.branchForm.get('city'); const v = this.branchForm.get('village');
     this.branchStates = []; this.filteredBranchCities = []; this.filteredBranchVillages = [];
     s?.setValue(''); s?.disable(); c?.setValue(''); c?.disable(); v?.setValue(''); v?.disable();
+    this.resetBranchTaluk();
     if (!code) return;
     this.isLoadingStates = true;
     this.geoSvc.getStates(code, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (st) => { this.branchStates = st; if (st.length) s?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (st) => { this.branchStates = st; if (st.length) s?.enable(); if (st.length === 1) s?.setValue(st[0].id); this.cdr.detectChanges(); } });
   }
 
   public onBranchStateChange(stateId: string) {
     const c = this.branchForm.get('city'); const v = this.branchForm.get('village');
     this.filteredBranchCities = []; this.filteredBranchVillages = [];
     c?.setValue(''); c?.disable(); v?.setValue(''); v?.disable();
+    this.resetBranchTaluk();
     if (!stateId) return;
     this.isLoadingCities = true;
     this.geoSvc.getTowns(stateId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCities = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (t) => { this.filteredBranchCities = t; if (t.length) c?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (t) => { this.filteredBranchCities = t; if (t.length) c?.enable(); if (t.length === 1) c?.setValue(t[0].id); this.cdr.detectChanges(); } });
   }
 
+  private resetBranchTaluk() {
+    const tk = this.branchForm.get('taluk');
+    this.filteredBranchTaluks = [];
+    tk?.setValue('', { emitEvent: false }); tk?.disable({ emitEvent: false });
+    tk?.clearValidators(); tk?.updateValueAndValidity({ emitEvent: false });
+  }
+
+  // District → Taluk → Village.
   public onBranchCityChange(townId: string) {
     const v = this.branchForm.get('village');
+    const tk = this.branchForm.get('taluk');
     this.filteredBranchVillages = []; v?.setValue(''); v?.disable();
+    this.resetBranchTaluk();
 
     const town = this.filteredBranchCities.find(t => t.id === townId);
     if (town?.pinCode) {
@@ -481,10 +508,27 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     }
 
     if (!townId) return;
+    this.isLoadingTaluks = true;
+    this.geoSvc.getTaluks(townId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (tl) => {
+        this.filteredBranchTaluks = tl;
+        if (tl.length) { tk?.setValidators(Validators.required); tk?.enable(); }
+        if (tl.length === 1) tk?.setValue(tl[0].id);
+        this.cdr.detectChanges();
+      } });
+  }
+
+  public onBranchTalukChange(talukId: string) {
+    const v = this.branchForm.get('village');
+    this.filteredBranchVillages = []; v?.setValue(''); v?.disable();
+    const taluk = this.filteredBranchTaluks.find(t => t.id === talukId);
+    if (taluk?.pinCode) this.branchForm.get('postalCode')?.setValue(taluk.pinCode);
+    if (!talukId) return;
     this.isLoadingVillages = true;
-    this.geoSvc.getVillages(townId, true)
+    this.geoSvc.getTalukVillages(talukId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (vl) => { this.filteredBranchVillages = vl; if (vl.length) v?.enable(); this.cdr.detectChanges(); } });
+      .subscribe({ next: (vl) => { this.filteredBranchVillages = vl; if (vl.length) v?.enable(); if (vl.length === 1) v?.setValue(vl[0].id); this.cdr.detectChanges(); } });
   }
 
   public onBranchVillageChange(villageId: string) {
@@ -525,6 +569,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       country:      selectedCountry?.name ?? vals.countryCode,
       state:        selectedState?.name   ?? '',
       city:         selectedCity?.name    ?? vals.city,
+      taluk:        this.filteredBranchTaluks.find(t => t.id === vals.taluk)?.name ?? null,
       village:      selectedVillage?.name ?? null,
       postalCode:   vals.postalCode.trim(),
       phone:        `${vals.phoneCode}${vals.phone.trim()}`,

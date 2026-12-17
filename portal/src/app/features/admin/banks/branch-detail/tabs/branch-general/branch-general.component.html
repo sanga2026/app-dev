@@ -118,7 +118,7 @@
             <div class="form-group">
               <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.MICR' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
               <input type="text" formControlName="micrCode"
-                     placeholder="9-digit code" maxlength="9"
+                     [placeholder]="'BRANCH_DETAIL.GENERAL.MICR_PLACEHOLDER' | translate" maxlength="9"
                      style="text-transform:uppercase"
                      [class.border-red-400]="isFieldInvalid('micrCode')" />
               <p *ngIf="isFieldInvalid('micrCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -128,7 +128,7 @@
             <div class="form-group">
               <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.SWIFT' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
               <input type="text" formControlName="swiftCode"
-                     placeholder="8 or 11 chars" maxlength="11"
+                     [placeholder]="'BRANCH_DETAIL.GENERAL.SWIFT_PLACEHOLDER' | translate" maxlength="11"
                      style="text-transform:uppercase"
                      [class.border-red-400]="isFieldInvalid('swiftCode')" />
               <p *ngIf="isFieldInvalid('swiftCode')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -173,7 +173,7 @@
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
               {{ branch?.addressLine1 }}<br *ngIf="branch?.addressLine1" />
               <span *ngIf="branch?.addressLine2">{{ branch?.addressLine2 }}<br /></span>
-              {{ branch?.city }}<span *ngIf="branch?.village"> ({{ branch?.village }})</span>,
+              <span *ngIf="branch?.village">{{ branch?.village }}, </span><span *ngIf="branch?.taluk">{{ branch?.taluk }}, </span>{{ branch?.city }},
               {{ branch?.state }} — {{ branch?.postalCode }}
               <span *ngIf="branch?.country">, {{ branch?.country }}</span>
             </p>
@@ -197,7 +197,7 @@
               </p>
             </div>
             <div class="form-group">
-              <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+              <label>{{ 'COMMON.FORM.EMAIL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <div class="input-icon-wrap">
                 <i class="pi pi-envelope"></i>
                 <input type="email" formControlName="email" maxlength="150"
@@ -224,13 +224,13 @@
               </p>
             </div>
             <div class="form-group">
-              <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_2_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+              <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.ADDRESS_2_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
               <input type="text" formControlName="addressLine2" maxlength="255" />
               <app-translit-preview [text]="editForm.get('addressLine2')?.value"></app-translit-preview>
             </div>
           </div>
 
-          <!-- Country → State → City → Village (2-col) -->
+          <!-- Country → State → District → Taluk → Village (2-col) -->
           <div class="grid grid-cols-2 gap-3">
             <div class="form-group">
               <label>{{ 'BANKS.FORM.COUNTRY' | translate }} <span class="text-red-500">*</span></label>
@@ -249,19 +249,27 @@
               </p>
             </div>
             <div class="form-group">
-              <label>{{ 'BANKS.FORM.CITY' | translate }} <span class="text-red-500">*</span></label>
+              <label>{{ 'ADDRESS.DISTRICT' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="city" [options]="cityOptions" [loading]="isLoadingCities"
                       [class.border-red-400]="isFieldInvalid('city')"></app-search-select>
               <p *ngIf="isFieldInvalid('city')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('city', 'City') }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('city', ('ADDRESS.DISTRICT' | translate)) }}
               </p>
             </div>
             <div class="form-group">
-              <label>{{ 'BANKS.FORM.VILLAGE' | translate }} <span class="text-red-500">*</span></label>
+              <label>{{ 'ADDRESS.TALUK' | translate }} <span *ngIf="filteredTaluks.length" class="text-red-500">*</span></label>
+              <app-search-select formControlName="taluk" [options]="talukOptions" [loading]="isLoadingTaluks"
+                      [class.border-red-400]="isFieldInvalid('taluk')"></app-search-select>
+              <p *ngIf="isFieldInvalid('taluk')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('taluk', ('ADDRESS.TALUK' | translate)) }}
+              </p>
+            </div>
+            <div class="form-group">
+              <label>{{ 'ADDRESS.VILLAGE' | translate }} <span class="text-red-500">*</span></label>
               <app-search-select formControlName="village" [options]="villageOptions" [loading]="isLoadingVillages"
                       [class.border-red-400]="isFieldInvalid('village')"></app-search-select>
               <p *ngIf="isFieldInvalid('village')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('village', ('BANKS.FORM.VILLAGE' | translate)) }}
+                <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('village', ('ADDRESS.VILLAGE' | translate)) }}
               </p>
             </div>
           </div>
@@ -421,7 +429,7 @@
 
             <!-- Branch Manager — optional, searchable autocomplete scoped to bank+branch -->
             <div class="form-group manager-autocomplete">
-              <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }} <span class="text-[10px] text-slate-400 font-normal">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+              <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.MANAGER' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
 
               <div class="relative">
                 <div class="flex gap-2">
@@ -504,13 +512,13 @@
             <!-- GSTIN + Vault -->
             <div class="grid grid-cols-2 gap-3">
               <div class="form-group">
-                <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.GSTIN' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+                <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.GSTIN' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
                 <input type="text" formControlName="gstin"
                        [placeholder]="'BANK_DETAIL.BRANCH_MODAL.OPERATIONS.GSTIN_PLACEHOLDER' | translate" maxlength="15"
                        style="text-transform:uppercase" />
               </div>
               <div class="form-group">
-                <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.VAULT_LIMIT' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Optional)</span></label>
+                <label>{{ 'BRANCH_DETAIL.GENERAL.LABELS.VAULT_LIMIT' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
                 <div class="relative">
                   <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold pointer-events-none z-10">₹</span>
                   <input type="number" formControlName="cashRetentionLimit"

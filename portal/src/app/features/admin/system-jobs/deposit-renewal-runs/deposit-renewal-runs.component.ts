@@ -140,7 +140,7 @@ export class DepositRenewalRunsComponent implements OnInit {
       },
       error: (err) => {
         this.loadingRenewalRunDetail = false;
-        this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Failed to load run details.' });
+        this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOAST.LOAD_FAILED') });
         this.cdr.detectChanges();
       },
     });

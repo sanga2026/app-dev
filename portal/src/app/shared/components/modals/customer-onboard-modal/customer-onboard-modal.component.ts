@@ -16,7 +16,7 @@ import { DROPDOWN_OPTIONS } from '../../../../shared/constants/dropdown-options.
 import { GeographyService } from '../../../../shared/services/geography.service';
 import { MasterDataService } from '../../../../shared/services/master-data.service';
 import { CustomFieldsService } from '../../../../shared/services/custom-fields.service';
-import { Country, State, Town, Village } from '../../../../shared/models/geography.model';
+import { Country, State, Town, Taluk, Village } from '../../../../shared/models/geography.model';
 import { CustomFieldDefinition } from '../../../../shared/models/custom-field.model';
 import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../../core/utils/form-scroll.util';
 import { notFutureDateValidator, todayIsoDate } from '../../../../core/utils/date-validators.util';
@@ -165,11 +165,13 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   public countries:  Country[] = [];
   public states:     State[]   = [];
   public towns:      Town[]    = [];
+  public taluks:     Taluk[]   = [];
   public villages:   Village[] = [];
   public isLoadingCountries = false;
   public isLoadingStates    = false;
   public isLoadingTowns     = false;
   public isLoadingVillages  = false;
+  public isLoadingTaluks    = false;
   public get countryOptions(): SearchSelectOption[] {
     return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${this.inReadersScript(c.name)}` }));
   }
@@ -178,6 +180,9 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   }
   public get townOptions(): SearchSelectOption[] {
     return this.towns.map((t) => ({ value: t.id, label: this.inReadersScript(t.name) }));
+  }
+  public get talukOptions(): SearchSelectOption[] {
+    return this.taluks.map((t) => ({ value: t.id, label: this.inReadersScript(t.name) }));
   }
   public get villageOptions(): SearchSelectOption[] {
     return this.villages.map((v) => ({ value: v.id, label: this.inReadersScript(v.name) }));
@@ -213,6 +218,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     this.customerForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
     this.customerForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
     this.customerForm.get('townId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onTownChange(townId));
+    this.customerForm.get('talukId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((talukId) => this.onTalukChange(talukId));
     this.customerForm.get('villageId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
   }
 
@@ -291,6 +297,8 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       // Optional — a customer's postal address may resolve down only to the
       // town/city level (no distinct village/locality on file), and forcing
       // a selection here blocked exactly that common case.
+      // Required only when the district has taluks on file (see onTownChange).
+      talukId:              [{ value: '', disabled: true }],
       villageId:            [{ value: '', disabled: true }],
       pinCode:              ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
 
@@ -317,12 +325,13 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       autoCreateSavingsAccount: true, autoCreateShareAccount: true,
     });
     this.documents = [];
-    ['stateId','townId','villageId'].forEach(f => {
+    ['stateId','townId','talukId','villageId'].forEach(f => {
       this.customerForm.get(f)?.disable();
       this.customerForm.get(f)?.setValue('');
     });
-    this.states = []; this.towns = []; this.villages = [];
+    this.states = []; this.towns = []; this.taluks = []; this.villages = [];
     this.currentStep = 0;
+    this.pickOnlyCountry();
     this.apiError = null;
   }
 
@@ -331,7 +340,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
   get stepFields(): string[][] {
     const fields = [
       ['title','firstName','lastName','dateOfBirth','gender','maritalStatus','customerCategory'],
-      ['phoneNumber','addressLine1','countryCode','stateId','townId','pinCode'],
+      ['phoneNumber','addressLine1','countryCode','stateId','townId','talukId','pinCode'],
       ['governmentIdType','governmentId'],
     ];
     if (this.hasCustomFields) {
@@ -358,6 +367,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     const selectedCountry = this.countries.find(c => c.code === val.countryCode);
     const selectedState   = this.states.find(s => s.id === val.stateId);
     const selectedTown    = this.towns.find(t => t.id === val.townId);
+    const selectedTaluk   = this.taluks.find(t => t.id === val.talukId);
     const selectedVillage = this.villages.find(v => v.id === val.villageId);
     const selectedDoc     = this.documentTypes.find(d => d.id === val.governmentIdType);
 
@@ -403,7 +413,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.EMAIL'), value: val.email || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_1'), value: asSaved('addressLine1', val.addressLine1) || '—' },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.ADDRESS_2'), value: asSaved('addressLine2', val.addressLine2) || '—' },
-          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.LOCATION'), value: [selectedVillage?.name, selectedTown?.name, selectedState?.name, selectedCountry?.name]
+          { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.LOCATION'), value: [selectedVillage?.name, selectedTaluk?.name, selectedTown?.name, selectedState?.name, selectedCountry?.name]
               .filter(Boolean).map((n) => this.inReadersScript(String(n))).join(', ') },
           { label: t('CUSTOMER_ONBOARD_MODAL.REVIEW_LABELS.PIN_CODE'), value: val.pinCode || '—' },
         ],
@@ -489,7 +499,13 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     this.isLoadingCountries = true;
     this.geoSvc.getCountries(true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCountries = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (c) => { this.countries = c; this.cdr.detectChanges(); } });
+      .subscribe({ next: (c) => { this.countries = c; this.pickOnlyCountry(); this.cdr.detectChanges(); } });
+  }
+
+  /** When only one value is kept at a level, choose it so the clerk starts at the next one. */
+  private pickOnlyCountry() {
+    const c = this.customerForm?.get('countryCode');
+    if (this.countries.length === 1 && c && !c.value) c.setValue(this.countries[0].code);
   }
 
   private loadDocumentTypes() {
@@ -505,33 +521,40 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     const s = this.customerForm.get('stateId');
     const t = this.customerForm.get('townId');
     const v = this.customerForm.get('villageId');
-    this.states = []; this.towns = []; this.villages = [];
+    const k = this.customerForm.get('talukId');
+    this.states = []; this.towns = []; this.taluks = []; this.villages = [];
     s?.setValue(''); s?.disable();
     t?.setValue(''); t?.disable();
+    k?.setValue(''); k?.disable();
     v?.setValue(''); v?.disable();
     if (!code) return;
     this.isLoadingStates = true;
     this.geoSvc.getStates(code, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (st) => { this.states = st; if (st.length) s?.enable(); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
+      .subscribe({ next: (st) => { this.states = st; if (st.length) s?.enable(); if (st.length === 1) s?.setValue(st[0].id); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
   }
 
   public onStateChange(stateId: string) {
     const t = this.customerForm.get('townId');
     const v = this.customerForm.get('villageId');
-    this.towns = []; this.villages = [];
+    const k = this.customerForm.get('talukId');
+    this.towns = []; this.taluks = []; this.villages = [];
     t?.setValue(''); t?.disable();
+    k?.setValue(''); k?.disable();
     v?.setValue(''); v?.disable();
     if (!stateId) return;
     this.isLoadingTowns = true;
     this.geoSvc.getTowns(stateId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTowns = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (tw) => { this.towns = tw; if (tw.length) t?.enable(); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
+      .subscribe({ next: (tw) => { this.towns = tw; if (tw.length) t?.enable(); if (tw.length === 1) t?.setValue(tw[0].id); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
   }
 
+  /** District chosen → load its taluks (required when the district has any). */
   public onTownChange(townId: string) {
+    const k = this.customerForm.get('talukId');
     const v = this.customerForm.get('villageId');
-    this.villages = [];
+    this.taluks = []; this.villages = [];
+    k?.setValue(''); k?.disable(); k?.clearValidators(); k?.updateValueAndValidity({ emitEvent: false });
     v?.setValue(''); v?.disable();
 
     const town = this.towns.find(t => t.id === townId);
@@ -540,10 +563,29 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     }
 
     if (!townId) return;
+    this.isLoadingTaluks = true;
+    this.geoSvc.getTaluks(townId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.detectChanges(); }))
+      .subscribe({ next: (tl) => {
+        this.taluks = tl;
+        if (tl.length) { k?.setValidators(Validators.required); k?.enable(); }
+        if (tl.length === 1) k?.setValue(tl[0].id);
+        this.cdr.detectChanges();
+      }, error: () => this.cdr.detectChanges() });
+  }
+
+  /** Taluk chosen → load its villages. */
+  public onTalukChange(talukId: string) {
+    const v = this.customerForm.get('villageId');
+    this.villages = [];
+    v?.setValue(''); v?.disable();
+    const taluk = this.taluks.find(t => t.id === talukId);
+    if (taluk?.pinCode) this.customerForm.get('pinCode')?.setValue(taluk.pinCode);
+    if (!talukId) return;
     this.isLoadingVillages = true;
-    this.geoSvc.getVillages(townId, true)
+    this.geoSvc.getTalukVillages(talukId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: (vl) => { this.villages = vl; if (vl.length) v?.enable(); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
+      .subscribe({ next: (vl) => { this.villages = vl; if (vl.length) v?.enable(); if (vl.length === 1) v?.setValue(vl[0].id); this.cdr.detectChanges(); }, error: () => this.cdr.detectChanges() });
   }
 
   public onVillageChange(villageId: string) {
@@ -627,6 +669,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
     const selectedCountry = this.countries.find(c => c.code === val.countryCode);
     const selectedState   = this.states.find(s => s.id === val.stateId);
     const selectedTown    = this.towns.find(t => t.id === val.townId);
+    const selectedTaluk   = this.taluks.find(t => t.id === val.talukId);
     const selectedVillage = this.villages.find(v => v.id === val.villageId);
 
     const payload: any = {
@@ -653,6 +696,7 @@ export class CustomerOnboardModalComponent implements OnInit, OnDestroy, OnChang
       country:          selectedCountry?.name ?? val.countryCode,
       state:            selectedState?.name   ?? '',
       city:             selectedTown?.name    ?? '',
+      taluk:            selectedTaluk?.name   ?? null,
       village:          selectedVillage?.name ?? null,
       pinCode:          val.pinCode.trim(),
       governmentIdType: val.governmentIdType,

@@ -5,6 +5,7 @@ import { CustomerEntity } from '../customers/entities/customer.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
 import { CsvColumn, toCsv } from '../../common/utils/csv-export.util';
+import type { PdfColumn } from '../document-templates/table-pdf';
 
 // Real banks only ever issue a passbook for a "running" deposit/current-type
 // account a customer transacts on day to day — never for a Fixed Deposit
@@ -134,6 +135,23 @@ export function transactionCsvColumns(
     { header: 'Note', value: (t) => t.note },
   );
   return columns;
+}
+
+/** Same columns as the old CSV export, for the PDF list (amounts right-aligned). */
+export function transactionPdfColumns(
+  opts: {
+    includeAccount?: boolean;
+    includeCustomer?: boolean;
+    includeBranch?: boolean;
+    includeBank?: boolean;
+  } = {},
+): PdfColumn<TransactionEntity>[] {
+  return transactionCsvColumns(opts).map((c) => ({
+    header: c.header === 'Running Balance' ? 'Balance' : c.header,
+    value: c.value,
+    align: c.header === 'Amount' || c.header === 'Running Balance' ? 'right' : 'left',
+    width: c.header === 'Note' || c.header === 'Customer Name' ? 1.4 : c.header === 'Type' || c.header === 'Channel' ? 0.8 : 1,
+  }));
 }
 
 export function transactionsToCsv(

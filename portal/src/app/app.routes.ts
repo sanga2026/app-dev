@@ -458,6 +458,20 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         data: { resource: 'messages' },
       },
+      // ─── FORMS & REPORTS ──────────────────────────────────────────────────
+      // Standard forms (platform) and each bank's own forms; the designer.
+      {
+        path: 'document-templates',
+        loadComponent: () => import('./features/document-templates/document-templates.component').then(m => m.DocumentTemplatesComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'document-templates' },
+      },
+      {
+        path: 'document-templates/:id',
+        loadComponent: () => import('./features/document-templates/designer/document-designer.component').then(m => m.DocumentDesignerComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'document-templates' },
+      },
       {
         path: 'geography',
         loadComponent: () => import('./features/admin/geography/geography.component').then(m => m.GeographyComponent),
@@ -571,6 +585,12 @@ export const routes: Routes = [
       // Onboard/manage platform-wide Support agents. Gated on 'support-team',
       // a permission only the PLATFORM_OWNER system role has — Support itself
       // never sees this screen (it manages tickets, not its own roster).
+      {
+        path: 'office-servers',
+        loadComponent: () => import('./features/admin/office-servers/office-servers.component').then(m => m.OfficeServersComponent),
+        canActivate: [permissionGuard],
+        data: { resource: 'platform-customers' },
+      },
       {
         path: 'support-team',
         loadComponent: () => import('./features/admin/support-team/support-team.component').then(m => m.SupportTeamComponent),

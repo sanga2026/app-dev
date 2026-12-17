@@ -83,9 +83,17 @@ Full rules and wording: [docs/offline-mode.md](../docs/offline-mode.md).
   - the branch's customer and account list, copies of pages opened on that PC, and the look-up lists the forms need, all encrypted and erased at sign-out;
   - entries waiting to be sent, kept until they are sent, even across sign-out and restarts;
   - sent entries, kept 7 days for reprints.
-- **Before replacing or wiping a PC:** click **Waiting entries** in the strip at the top (or check that it doesn't appear). Make sure nothing is *Waiting to send*, and use **Export list** to keep a copy.
+- **Before replacing or wiping a PC:** click **Waiting entries** in the strip at the top (or check that it doesn't appear). Make sure nothing is *Waiting to send*, and use **Save list as PDF** to keep a copy.
 - **Manager's job afterwards:** some entries can't go in as taken, for example a closed account, a duplicate account, or a customer form the server rejects. The manager's strip shows **Review now**. Each one is posted/created today or rejected with a reason; for money, the cash is then returned or re-entered.
 - **Use the installed app** on counter PCs, and open the pages staff use during the day while online. The app's screens are kept on the PC by the installed app, and so is a copy of each page opened while online.
+
+### Printed forms (passbook, statements, certificates)
+
+Every download in the app is a PDF; there are no CSV files. Passbooks, statements, interest certificates, FD receipts, balance confirmations, account summaries and letters print with the form each bank chooses in **Forms & Reports**. If the bank hasn't chosen one, the platform's standard form is used.
+
+- **Language of the PDF:** text in Kannada or Hindi and the ₹ sign need a Unicode font. The API image includes Debian's Noto fonts and uses **Kannada** by default. For a Hindi-speaking bank, set `DOCUMENT_FONT_FILE` and `DOCUMENT_FONT_BOLD_FILE` to the Devanagari files (see `deploy/.env.example`). One server prints one Indian script; English always works.
+- **Check after installing:** open any account, choose **Download → Passbook**, and look at the PDF. Bank-written Kannada or Hindi text should show as letters, not boxes or `?`.
+- **Not yet tried on Linux:** the Noto fonts have only been chosen, not tested, because the Docker images haven't been built yet. The PDFs were checked on Windows with Nirmala UI.
 
 ## 4. Backups
 
@@ -157,7 +165,12 @@ docker load -i images.tar.gz
 docker compose up -d --no-build                      # also starts the updater
 ```
 
-Then sign in as the bank admin → **System → Licence** and install the licence file (made with `node tools/release-keys.mjs licence …`). Until then it runs as a 30-day trial.
+Then sign in as the bank admin → **System → Licence** and install the licence file. Issue it on our platform (bank page → **Licences**, or **Office servers**), or with `node tools/release-keys.mjs licence …`. Until then it runs as a 30-day trial.
+
+**On our platform (cloud), once:**
+- Onboard the bank with **"Own office server"** on the plan step. It becomes a customer record only (no plan, contact-only admin, never deployed or billed here); see docs/on-premise.md section 10.
+- To issue licences from the screen, mount the licence private key read-only into the API container and set `LICENCE_SIGNING_KEY_FILE` to its path in `.env`. Never put the key in the image or in git.
+- Publish each release under **Office servers → Releases** (paste the `.feed.json` printed by `package-offline.sh`), and give office servers `UPDATE_FEED_URL=https://<platform>/api/v1/releases/feed`.
 
 - **HTTPS on a closed network:** in the `Caddyfile`, remove the `#` before `tls internal`. Then install Caddy's root certificate on each branch PC once; it's in the `caddy-data` volume at `/data/caddy/pki/authorities/local/root.crt`.
 - **Later updates:** the bank admin does them in **System → Updates**, either "Check for updates" (server has internet, `UPDATE_FEED_URL` set) or by uploading the `.tar.gz` + `.sig` from a USB stick. The updater backs up first, and goes back to the old version by itself if the new one does not answer within 5 minutes.

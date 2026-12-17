@@ -227,6 +227,11 @@ export class CreateBranchDto {
   @MaxLength(100)
   village?: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  taluk?: string;
+
   @IsNotEmpty({ message: 'State is mandatory.' })
   @IsString()
   @MaxLength(100)

@@ -159,7 +159,7 @@ under `OFFLINE.*`.
 
 **Waiting entries** (from the strip) opens the list of everything taken on
 this PC: state, receipt number, amount, the number a customer or account was
-created as, **Reprint**, **Export list** (CSV, to keep a copy on a USB stick)
+created as, **Reprint**, **Save list as PDF** (prints the list; choose "Save as PDF" to keep a copy on a USB stick)
 and **Send now**. Managers also get the **Review** tab there.
 
 ## The receipt the member gets
@@ -246,7 +246,7 @@ Written for: bank management, to share with branch staff and members.
     loan repayment, reject/post-today, permissions, other-branch access.
 - 2026-12-16 — Portal built.
   - Offline counter at `/offline-counter`. It has three tabs: take money in,
-    entries on this computer (with reprint and CSV export), and review for
+    entries on this computer (with reprint and save-as-PDF list), and review for
     managers while online.
   - The banner on every page, the sign-in page notice, and the blocking
     "Connection lost" box now hidden for staff holding a valid offline pass.

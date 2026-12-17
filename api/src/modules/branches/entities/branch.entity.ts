@@ -232,6 +232,10 @@ export class BranchEntity extends BaseBankingEntity {
   @Column({ type: 'varchar', length: 100, nullable: true })
   village: string;
 
+  /** Taluk (tehsil / block) between the district (`city`) and the village. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  taluk: string;
+
   @Column({ type: 'varchar', length: 100 })
   state: string;
 

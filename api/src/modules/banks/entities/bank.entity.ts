@@ -188,6 +188,16 @@ export class BankEntity extends BaseBankingEntity {
   @Column({ type: 'timestamptz', nullable: true })
   suspendedForNonPaymentAt: Date | null;
 
+  /**
+   * Where this bank's system runs: CLOUD (hosted by us, everything on this
+   * database) or ON_PREMISE (the bank's own office server; this row is the
+   * customer record for licences and analytics only). Chosen at
+   * onboarding; changed only through PATCH /banks/:id/hosting, with a
+   * reason (docs/on-premise.md).
+   */
+  @Column({ type: 'varchar', length: 20, default: 'CLOUD' })
+  hostingModel: 'CLOUD' | 'ON_PREMISE';
+
   // Date the institution was originally established/incorporated (as
   // distinct from `createdAt`, which is when its record was created in
   // THIS platform) — standard on a banking institution's regulatory
@@ -216,6 +226,10 @@ export class BankEntity extends BaseBankingEntity {
   // 🚀 ADDED: Village field to sync with our UI and DTO updates
   @Column({ type: 'varchar', length: 100, nullable: true })
   village: string;
+
+  /** Taluk (tehsil / block) between the district (`city`) and the village. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  taluk: string;
 
   @Column({ type: 'varchar', length: 100 })
   state: string;

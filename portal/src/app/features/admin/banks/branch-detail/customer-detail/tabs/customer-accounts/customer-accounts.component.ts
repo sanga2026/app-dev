@@ -457,8 +457,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     const fmt = (n: number) => '₹' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
     if (min != null && max != null) return `${fmt(min)} – ${fmt(max)}`;
     if (min != null) return `${fmt(min)}+`;
-    if (max != null) return `Up to ${fmt(max)}`;
-    return 'No limit';
+    if (max != null) return this.translate.instant('COMMON.LIMITS.UP_TO', { max: fmt(max) });
+    return this.translate.instant('COMMON.LIMITS.NONE');
   }
 
   /** Same fallback handling as formatAmountRange(), for tenure bounds.
@@ -881,8 +881,8 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
             this.selectedProduct = null;
             this.form.patchValue({ productId: '' });
             this.msg.add({
-              severity: 'warn', summary: 'Product No Longer Available',
-              detail: 'The product you had selected was just deactivated or removed — please choose another.',
+              severity: 'warn', summary: this.translate.instant('CUSTOMER_ACCOUNTS.TOAST.PRODUCT_GONE_TITLE'),
+              detail: this.translate.instant('CUSTOMER_ACCOUNTS.TOAST.PRODUCT_GONE'),
             });
           }
           this.cdr.detectChanges();
@@ -1620,11 +1620,11 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
     ).pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
       .subscribe({
         next: () => {
-          this.msg.add({ severity: 'success', summary: 'Status Updated', detail: `Account is now ${this.newStatus}.` });
+          this.msg.add({ severity: 'success', summary: this.translate.instant('CUSTOMER_ACCOUNTS.TOAST.STATUS_TITLE'), detail: this.translate.instant('CUSTOMER_ACCOUNTS.TOAST.STATUS', { status: this.translate.instant('DROPDOWN_VALUES.ACCOUNT_STATUSES.' + this.newStatus) }) });
           this.showStatusDialog = false;
           this.loadAccounts();
         },
-        error: (err) => this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Operation failed. Please try again.' }),
+        error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOAST.TRY_AGAIN') }),
       });
   }
 
@@ -1642,12 +1642,12 @@ export class CustomerAccountsComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isDeleting = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: () => {
-          this.msg.add({ severity: 'success', summary: 'Deleted', detail: `Account ${acc.accountNumber} deleted.` });
+          this.msg.add({ severity: 'success', summary: this.translate.instant('COMMON.TOAST.DELETED'), detail: this.translate.instant('CUSTOMER_ACCOUNTS.TOAST.DELETED', { number: acc.accountNumber }) });
           this.showDeleteDialog = false;
           this.deletingAccount = null;
           this.loadAccounts();
         },
-        error: (err) => this.msg.add({ severity: 'error', summary: 'Error', detail: err?.error?.message || 'Operation failed. Please try again.' }),
+        error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.ERROR'), detail: err?.error?.message || this.translate.instant('COMMON.TOAST.TRY_AGAIN') }),
       });
   }
 

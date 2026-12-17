@@ -6,7 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { Subject, interval } from 'rxjs';
+import { Observable, Subject, interval } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 
 import { AppValidators } from '../../../../../../core/utils/app-validators.util';
@@ -18,7 +18,7 @@ import { DigitsOnlyDirective } from '../../../../../../shared/directives/digits-
 import { getFieldErrorMessage } from '../../../../../../shared/utils/validation.util';
 import { RecordLockService } from '../../../../../../shared/services/record-lock.service';
 import { GeographyService } from '../../../../../../shared/services/geography.service';
-import { State, Town, Village } from '../../../../../../shared/models/geography.model';
+import { State, Town, Taluk, Village } from '../../../../../../shared/models/geography.model';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 import { ReferenceListService, DropdownOption } from '../../../../../../core/services/reference-list.service';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
@@ -125,11 +125,13 @@ export class BankGeneralComponent implements OnInit {
   public countries:        any[]     = [];
   public states:           State[]   = [];
   public filteredCities:   Town[]    = [];
+  public filteredTaluks:   Taluk[]   = [];
   public filteredVillages: Village[] = [];
   public isLoadingCountries = false;
   public isLoadingStates    = false;
   public isLoadingCities    = false;
   public isLoadingVillages  = false;
+  public isLoadingTaluks    = false;
   public get countryOptions(): SearchSelectOption[] {
     return this.countries.map((c) => ({ value: c.code, label: `${c.flag} ${c.name}` }));
   }
@@ -138,6 +140,9 @@ export class BankGeneralComponent implements OnInit {
   }
   public get cityOptions(): SearchSelectOption[] {
     return this.filteredCities.map((t) => ({ value: t.id, label: t.name }));
+  }
+  public get talukOptions(): SearchSelectOption[] {
+    return this.filteredTaluks.map((t) => ({ value: t.id, label: t.name }));
   }
   public get villageOptions(): SearchSelectOption[] {
     return this.filteredVillages.map((v) => ({ value: v.id, label: v.name }));
@@ -186,6 +191,7 @@ export class BankGeneralComponent implements OnInit {
       countryCode: ['', Validators.required],
       stateId: [{ value: '', disabled: true }, Validators.required],
       city: [{ value: '', disabled: true }, Validators.required],
+      taluk: [{ value: '', disabled: true }],
       village: [{ value: '', disabled: true }],
       postalCode: ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]]
     });
@@ -201,6 +207,7 @@ export class BankGeneralComponent implements OnInit {
     this.editBankForm.get('countryCode')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((code) => this.onCountryChange(code));
     this.editBankForm.get('stateId')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((stateId) => this.onStateChange(stateId));
     this.editBankForm.get('city')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((townId) => this.onCityChange(townId));
+    this.editBankForm.get('taluk')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((talukId) => this.onTalukChange(talukId));
     this.editBankForm.get('village')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((villageId) => this.onVillageChange(villageId));
 
     // Keep the edit lock alive while the form stays open.
@@ -225,45 +232,75 @@ export class BankGeneralComponent implements OnInit {
     const stateCtrl   = this.editBankForm.get('stateId');
     const cityCtrl    = this.editBankForm.get('city');
     const villageCtrl = this.editBankForm.get('village');
-    this.states = []; this.filteredCities = []; this.filteredVillages = [];
+    this.states = []; this.filteredCities = []; this.filteredTaluks = []; this.filteredVillages = [];
     stateCtrl?.setValue('');   stateCtrl?.disable();
     cityCtrl?.setValue('');    cityCtrl?.disable();
+    this.resetTaluk();
     villageCtrl?.setValue(''); villageCtrl?.disable();
     if (!countryCode) return;
     this.isLoadingStates = true;
     this.geoService.getStates(countryCode, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingStates = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (s) => { this.states = s; if (s.length) stateCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (s) => { this.states = s; if (s.length) stateCtrl?.enable(); if (s.length === 1) stateCtrl?.setValue(s[0].id); this.cdr.markForCheck(); } });
   }
 
   // Cascading Dropdown: State → City
   public onStateChange(stateId: string) {
     const cityCtrl    = this.editBankForm.get('city');
     const villageCtrl = this.editBankForm.get('village');
-    this.filteredCities = []; this.filteredVillages = [];
+    this.filteredCities = []; this.filteredTaluks = []; this.filteredVillages = [];
     cityCtrl?.setValue('');    cityCtrl?.disable();
+    this.resetTaluk();
     villageCtrl?.setValue(''); villageCtrl?.disable();
     if (!stateId) return;
     this.isLoadingCities = true;
     this.geoService.getTowns(stateId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingCities = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (t) => { this.filteredCities = t; if (t.length) cityCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (t) => { this.filteredCities = t; if (t.length) cityCtrl?.enable(); if (t.length === 1) cityCtrl?.setValue(t[0].id); this.cdr.markForCheck(); } });
   }
 
-  // Cascading Dropdown: City → Village (optional)
+  private resetTaluk() {
+    const talukCtrl = this.editBankForm.get('taluk');
+    this.filteredTaluks = [];
+    talukCtrl?.setValue('', { emitEvent: false }); talukCtrl?.disable({ emitEvent: false });
+    talukCtrl?.clearValidators(); talukCtrl?.updateValueAndValidity({ emitEvent: false });
+  }
+
+  // Cascading Dropdown: District → Taluk → Village. Taluk is required only
+  // when the district has taluks on file; a single option is chosen for you.
   public onCityChange(townId: string) {
     const villageCtrl = this.editBankForm.get('village');
+    const talukCtrl   = this.editBankForm.get('taluk');
     this.filteredVillages = [];
     villageCtrl?.setValue(''); villageCtrl?.disable();
+    this.resetTaluk();
 
     const town = this.filteredCities.find(t => t.id === townId);
     if (town?.pinCode) this.editBankForm.get('postalCode')?.setValue(town.pinCode);
 
     if (!townId) return;
+    this.isLoadingTaluks = true;
+    this.geoService.getTaluks(townId, true)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.markForCheck(); }))
+      .subscribe({ next: (tl) => {
+        this.filteredTaluks = tl;
+        if (tl.length) { talukCtrl?.setValidators(Validators.required); talukCtrl?.enable(); }
+        if (tl.length === 1) talukCtrl?.setValue(tl[0].id);
+        this.cdr.markForCheck();
+      } });
+  }
+
+  public onTalukChange(talukId: string) {
+    const villageCtrl = this.editBankForm.get('village');
+    this.filteredVillages = [];
+    villageCtrl?.setValue(''); villageCtrl?.disable();
+    const taluk = this.filteredTaluks.find(t => t.id === talukId);
+    if (taluk?.pinCode) this.editBankForm.get('postalCode')?.setValue(taluk.pinCode);
+    if (!talukId) return;
     this.isLoadingVillages = true;
-    this.geoService.getVillages(townId, true)
+    this.geoService.getTalukVillages(talukId, true)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.markForCheck(); }))
-      .subscribe({ next: (v) => { this.filteredVillages = v; if (v.length) villageCtrl?.enable(); this.cdr.markForCheck(); } });
+      .subscribe({ next: (v) => { this.filteredVillages = v; if (v.length) villageCtrl?.enable(); if (v.length === 1) villageCtrl?.setValue(v[0].id); this.cdr.markForCheck(); } });
   }
 
   public onVillageChange(villageId: string) {
@@ -314,6 +351,19 @@ export class BankGeneralComponent implements OnInit {
   // onCityChange valueChanges subscriptions (wired for live user
   // interaction) would kick off a second, redundant fetch chain per level
   // and race to clear the very value being set here.
+  private loadPrefillVillages(source: Observable<Village[]>) {
+    this.isLoadingVillages = true;
+    source
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.markForCheck(); }))
+      .subscribe({ next: (villages) => {
+        this.filteredVillages = villages;
+        this.editBankForm.get('village')?.enable({ emitEvent: false });
+        const villageObj = villages.find(v => v.name === this.bank?.village);
+        if (villageObj) this.editBankForm.patchValue({ village: villageObj.id }, { emitEvent: false });
+        this.cdr.markForCheck();
+      }});
+  }
+
   private prefillGeography() {
     const patchCountry = (countries: any[]) => {
       this.countries = countries;
@@ -341,15 +391,22 @@ export class BankGeneralComponent implements OnInit {
               this.editBankForm.get('city')?.enable();
               this.editBankForm.patchValue({ city: cityObj.id }, { emitEvent: false });
 
-              this.isLoadingVillages = true;
-              this.geoService.getVillages(cityObj.id, true)
-                .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingVillages = false; this.cdr.markForCheck(); }))
-                .subscribe({ next: (villages) => {
-                  this.filteredVillages = villages;
-                  this.editBankForm.get('village')?.enable();
-                  const villageObj = villages.find(v => v.name === this.bank?.village);
-                  if (villageObj) this.editBankForm.patchValue({ village: villageObj.id }, { emitEvent: false });
-                  this.cdr.markForCheck();
+              this.isLoadingTaluks = true;
+              this.geoService.getTaluks(cityObj.id, true)
+                .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingTaluks = false; this.cdr.markForCheck(); }))
+                .subscribe({ next: (taluks) => {
+                  this.filteredTaluks = taluks;
+                  const talukCtrl = this.editBankForm.get('taluk');
+                  // District has no taluks yet → villages hang straight off it.
+                  if (!taluks.length) {
+                    this.loadPrefillVillages(this.geoService.getVillages(cityObj.id, true));
+                    return;
+                  }
+                  talukCtrl?.setValidators(Validators.required); talukCtrl?.enable({ emitEvent: false });
+                  const talukObj = taluks.find(t => t.name === this.bank?.taluk) ?? (taluks.length === 1 ? taluks[0] : undefined);
+                  if (!talukObj) { this.cdr.markForCheck(); return; }
+                  this.editBankForm.patchValue({ taluk: talukObj.id }, { emitEvent: false });
+                  this.loadPrefillVillages(this.geoService.getTalukVillages(talukObj.id, true));
                 }});
             }});
         }});
@@ -397,6 +454,7 @@ export class BankGeneralComponent implements OnInit {
       country: this.countries.find(c => c.code === vals.countryCode)?.name || this.bank?.country || vals.countryCode,
       state:   this.states.find(s => s.id === vals.stateId)?.name || this.bank?.state || vals.stateId,
       city:    this.filteredCities.find(t => t.id === vals.city)?.name || this.bank?.city || vals.city,
+      taluk:   this.filteredTaluks.find(t => t.id === vals.taluk)?.name || (this.filteredTaluks.length ? null : this.bank?.taluk) || null,
       village: this.filteredVillages.find(v => v.id === vals.village)?.name || this.bank?.village || null,
       postalCode: vals.postalCode.trim(),
     };

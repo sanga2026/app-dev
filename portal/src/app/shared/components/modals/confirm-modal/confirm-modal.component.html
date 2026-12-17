@@ -10,10 +10,10 @@
   </ng-container>
 
   <ng-container modal-footer *ngIf="visible">
-    <app-button [label]="cancelText || ('CONFIRM_MODAL.DEFAULT_CANCEL' | translate)" variant="secondary"
+    <app-button data-testid="confirm-cancel" [label]="cancelText || ('CONFIRM_MODAL.DEFAULT_CANCEL' | translate)" variant="secondary"
                 customClass="w-full sm:w-auto" [disabled]="isProcessing" (onClick)="close()"></app-button>
 
-    <app-button [label]="isProcessing ? (processingText || ('CONFIRM_MODAL.DEFAULT_PROCESSING' | translate)) : (confirmText || ('CONFIRM_MODAL.DEFAULT_CONFIRM' | translate))"
+    <app-button data-testid="confirm-ok" [label]="isProcessing ? (processingText || ('CONFIRM_MODAL.DEFAULT_PROCESSING' | translate)) : (confirmText || ('CONFIRM_MODAL.DEFAULT_CONFIRM' | translate))"
                 [variant]="confirmVariant" customClass="w-full sm:w-auto" [loading]="isProcessing" [disabled]="isProcessing" (onClick)="onConfirm()"></app-button>
   </ng-container>
 </app-modal-shell>

@@ -35,6 +35,12 @@ import { seedSystemMessagesBatch23 } from './33-system-messages-batch23.seed';
 import { seedSystemMessagesBatch24 } from './35-system-messages-batch24.seed';
 import { seedSystemMessagesBatch25 } from './36-system-messages-batch25.seed';
 import { seedSystemMessagesBatch26 } from './37-system-messages-batch26.seed';
+import { seedSystemMessagesBatch27 } from './38-system-messages-batch27.seed';
+import { seedSystemMessagesBatch28 } from './39-system-messages-batch28.seed';
+import { seedSystemMessagesBatch29 } from './40-system-messages-batch29.seed';
+import { seedGeographyMudalgi } from './41-geography-mudalgi.seed';
+import { seedStandardDocumentTemplates } from './42-standard-document-templates.seed';
+import { seedSystemMessagesBatch30 } from './43-system-messages-batch30.seed';
 import { seedGlCatalogue } from './34-gl-catalogue.seed';
 
 async function runSeeds() {
@@ -143,6 +149,12 @@ async function runSeeds() {
     console.log('▶  Running: System Messages (batch 25)');
     await seedSystemMessagesBatch25();
     await seedSystemMessagesBatch26();
+    await seedSystemMessagesBatch27();
+    await seedSystemMessagesBatch28();
+    await seedSystemMessagesBatch29();
+    await seedGeographyMudalgi();
+    await seedStandardDocumentTemplates();
+    await seedSystemMessagesBatch30();
 
     // Last, because it links the banks' existing chart rows back to the
     // catalogue and wants every other reference table already in place.

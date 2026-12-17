@@ -110,7 +110,7 @@
            transaction search box lives down on the tabs row instead (see
            below), not here — it should always sit with the tabs it filters,
            not up here with unrelated account actions. -->
-      <app-report-download-menu [csvUrl]="txnExportUrl" [pdfUrl]="statementUrl"
+      <app-report-download-menu [listUrl]="txnExportUrl" [documents]="docTarget"
                                  [passbookEligible]="isPassbookEligible()"
                                  [getParams]="buildExportParams" [filenamePrefix]="account.accountNumber"></app-report-download-menu>
 

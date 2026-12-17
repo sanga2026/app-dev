@@ -62,8 +62,8 @@
       </ng-container>
     </div>
 
-    <app-button *ngIf="canExport" [label]="'REPORTS.PAGE.DOWNLOAD_CSV' | translate" icon="pi-download" variant="secondary" size="sm"
-                customClass="ml-auto" [loading]="isDownloading" [disabled]="isDownloading" (onClick)="downloadCsv()"></app-button>
+    <app-button *ngIf="canExport" [label]="'REPORTS.PAGE.DOWNLOAD_PDF' | translate" icon="pi-file-pdf" variant="secondary" size="sm"
+                customClass="ml-auto" [loading]="isDownloading" [disabled]="isDownloading" (onClick)="downloadPdf()"></app-button>
   </div>
 
   <app-loading-skeleton *ngIf="isLoading" [lines]="6"></app-loading-skeleton>

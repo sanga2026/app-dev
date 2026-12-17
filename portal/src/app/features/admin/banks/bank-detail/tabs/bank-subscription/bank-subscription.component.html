@@ -14,7 +14,7 @@
          BankSubscriptionService.recordPayment()), so it only appears once
          a plan is assigned. -->
     <div class="flex items-center gap-2" *ngIf="isPlatformScoped() && !isLoading">
-      <app-button *ngIf="detail" variant="secondary" icon="pi-wallet"
+      <app-button data-testid="record-payment-open" *ngIf="detail" variant="secondary" icon="pi-wallet"
         [label]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT' | translate"
         (onClick)="openRecordPaymentModal()">
       </app-button>
@@ -531,7 +531,7 @@
     <div>
       <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE' | translate }}</p>
       <div class="flex gap-2">
-        <button type="button" (click)="recordPaymentType = 'INITIAL_DEPOSIT'"
+        <button type="button" data-testid="payment-type-initial" (click)="recordPaymentType = 'INITIAL_DEPOSIT'"
                 class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border-2 transition-all"
                 [class.border-primary-500]="recordPaymentType === 'INITIAL_DEPOSIT'" [class.bg-primary-50]="recordPaymentType === 'INITIAL_DEPOSIT'"
                 [class.dark:bg-primary-900/20]="recordPaymentType === 'INITIAL_DEPOSIT'" [class.text-primary-700]="recordPaymentType === 'INITIAL_DEPOSIT'"
@@ -558,7 +558,7 @@
 
     <div class="form-group">
       <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_AMOUNT' | translate }}</label>
-      <input type="number" min="0.01" step="0.01" [(ngModel)]="recordPaymentAmount" [ngModelOptions]="{standalone:true}"
+      <input data-testid="payment-amount" type="number" min="0.01" step="0.01" [(ngModel)]="recordPaymentAmount" [ngModelOptions]="{standalone:true}"
              [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_AMOUNT_PLACEHOLDER' | translate" />
     </div>
 
@@ -569,7 +569,7 @@
 
     <div class="form-group">
       <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_REFERENCE' | translate }}</label>
-      <input type="text" [(ngModel)]="recordPaymentReference" [ngModelOptions]="{standalone:true}"
+      <input data-testid="payment-ref" type="text" [(ngModel)]="recordPaymentReference" [ngModelOptions]="{standalone:true}"
              [placeholder]="'BANK_DETAIL.SUBSCRIPTION.PAYMENT_REFERENCE_PLACEHOLDER' | translate" />
     </div>
 

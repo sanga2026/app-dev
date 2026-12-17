@@ -244,6 +244,7 @@
                 {{ (customer | localizedName:'addressLine1') }}
                 <span *ngIf="customer.addressLine2">, {{ (customer | localizedName:'addressLine2') }}</span>
                 <span *ngIf="customer.village">, {{ customer.village | localizedText }}</span>
+                <span *ngIf="customer.taluk">, {{ customer.taluk | localizedText }}</span>
                 <span *ngIf="customer.city">, {{ customer.city | localizedText }}</span>
                 <span *ngIf="customer.state">, {{ customer.state | localizedText }}</span>
                 <span *ngIf="customer.country"> — {{ customer.country | localizedText }}</span>
@@ -541,7 +542,7 @@
                 </p>
               </div>
               <div class="form-group">
-                <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.TOWN_LABEL' | translate }} <span class="text-red-500">*</span></label>
+                <label>{{ 'ADDRESS.DISTRICT' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="townId" [options]="townOptions" [loading]="isLoadingTowns"
                         [class.border-red-400]="isInvalid('townId')"></app-search-select>
                 <p *ngIf="isInvalid('townId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
@@ -549,7 +550,15 @@
                 </p>
               </div>
               <div class="form-group">
-                <label>{{ 'CUSTOMER_ONBOARD_MODAL.CONTACT.VILLAGE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
+                <label>{{ 'ADDRESS.TALUK' | translate }} <span *ngIf="taluks.length" class="text-red-500">*</span></label>
+                <app-search-select formControlName="talukId" [options]="talukOptions" [loading]="isLoadingTaluks"
+                        [class.border-red-400]="isInvalid('talukId')"></app-search-select>
+                <p *ngIf="isInvalid('talukId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('talukId') }}
+                </p>
+              </div>
+              <div class="form-group">
+                <label>{{ 'ADDRESS.VILLAGE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
                 <app-search-select formControlName="villageId" [options]="villageOptions" [loading]="isLoadingVillages"
                         [class.border-red-400]="isInvalid('villageId')"></app-search-select>
                 <p *ngIf="isInvalid('villageId')" class="text-xs text-red-500 mt-1 flex items-center gap-1">

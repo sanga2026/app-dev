@@ -1,0 +1,442 @@
+<app-loading-skeleton *ngIf="loading" [lines]="8"></app-loading-skeleton>
+
+<div *ngIf="!loading" class="designer flex flex-col gap-3 animate-fade-in-up">
+
+  <!-- Top bar -->
+  <div class="card px-4 py-3 flex flex-wrap items-center gap-3">
+    <button type="button" (click)="back()" data-testid="designer-back"
+            class="h-9 w-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+      <i class="pi pi-arrow-left"></i>
+    </button>
+    <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" [ngClass]="icons[documentType]?.tone">
+      <i class="pi {{ icons[documentType]?.icon }}"></i>
+    </div>
+    <div class="min-w-0 flex-1">
+      <input type="text" [(ngModel)]="name" (ngModelChange)="touch()" [disabled]="!editable" maxlength="120"
+             data-testid="designer-name" [placeholder]="'DOCS.LIST.FORM_NAME' | translate"
+             class="!border-0 !bg-transparent !p-0 !shadow-none text-base font-bold text-slate-800 dark:text-slate-100 w-full outline-none focus:!ring-0" />
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
+        {{ typeLabel() }}
+        <span *ngIf="template?.isStandard" class="font-bold uppercase tracking-wider text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{{ 'DOCS.LIST.STANDARD' | translate }}</span>
+        <span *ngIf="dirty && editable" class="text-amber-600 dark:text-amber-400 font-semibold">· {{ 'DOCS.DESIGNER.UNSAVED' | translate }}</span>
+      </p>
+    </div>
+    <app-button [label]="'DOCS.LIST.PREVIEW' | translate" icon="pi-eye" variant="secondary" size="sm" (onClick)="preview()"
+                data-testid="designer-preview"></app-button>
+    <app-button *ngIf="!editable && canCreate && template" [label]="'DOCS.DESIGNER.COPY_TO_EDIT' | translate" icon="pi-copy" size="sm"
+                (onClick)="askCopy()" data-testid="designer-copy"></app-button>
+    <app-button *ngIf="editable" [label]="'COMMON.ACTIONS.SAVE' | translate" icon="pi-check" size="sm" [loading]="saving"
+                [disabled]="!canSave" (onClick)="save()" data-testid="designer-save"></app-button>
+  </div>
+
+  <div *ngIf="!editable" class="px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300"
+       data-testid="designer-readonly">
+    <i class="pi pi-lock"></i>
+    {{ (template?.isStandard && !isPlatform ? 'DOCS.DESIGNER.READONLY_STANDARD' : 'DOCS.DESIGNER.READONLY') | translate }}
+  </div>
+
+  <div class="designer-body grid gap-3">
+
+    <!-- Left: blocks + values -->
+    <aside class="card flex flex-col min-h-0 overflow-hidden">
+      <div class="flex p-1.5 gap-1 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <button *ngFor="let t of ['BLOCKS', 'VALUES']" type="button" (click)="leftTab = $any(t)" [attr.data-testid]="'tab-' + t"
+                class="flex-1 py-1.5 rounded-lg text-xs font-bold transition-all"
+                [ngClass]="leftTab === t ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'">
+          {{ ('DOCS.DESIGNER.TAB_' + t) | translate }}
+        </button>
+      </div>
+
+      <!-- Blocks palette -->
+      <div *ngIf="leftTab === 'BLOCKS'" class="p-3 overflow-y-auto modal-scrollbar">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2">{{ 'DOCS.DESIGNER.BLOCKS_HINT' | translate }}</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button *ngFor="let p of palette" type="button" [draggable]="editable && canUse(p.type)" (dragstart)="dragPalette($event, p.type)"
+                  (click)="addBlock(p.type)" [disabled]="!editable || !canUse(p.type)" [attr.data-testid]="'palette-' + p.type"
+                  class="palette-item flex flex-col items-center gap-1.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900
+                         text-slate-600 dark:text-slate-300 hover:border-primary-400 hover:text-primary-600 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+            <i class="pi {{ p.icon }} text-base"></i>
+            <span class="text-[11px] font-semibold leading-tight text-center">{{ ('DOCS.BLOCK.' + p.type) | translate }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Values catalogue -->
+      <div *ngIf="leftTab === 'VALUES'" class="flex flex-col min-h-0 flex-1">
+        <div class="p-3 space-y-2 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'DOCS.DESIGNER.VALUES_HINT' | translate }}</p>
+          <input type="text" [(ngModel)]="valueSearch" [placeholder]="'DOCS.DESIGNER.SEARCH_VALUES' | translate" class="w-full text-xs"
+                 data-testid="values-search" />
+          <label class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            {{ 'DOCS.DESIGNER.INSERT_AS' | translate }}
+            <select [(ngModel)]="insertFormat" class="flex-1 text-xs py-1" data-testid="insert-format">
+              <option value="">{{ 'DOCS.FORMAT.DEFAULT' | translate }}</option>
+              <option *ngFor="let f of catalog?.formats" [value]="f">{{ ('DOCS.FORMAT.' + f) | translate }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="overflow-y-auto modal-scrollbar p-2 flex-1">
+          <div *ngFor="let g of filteredGroups" class="mb-1">
+            <button type="button" (click)="toggleGroup(g.key)"
+                    class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800">
+              {{ g.label }}
+              <i class="pi text-[10px]" [ngClass]="openGroups.has(g.key) || valueSearch ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+            </button>
+            <div *ngIf="openGroups.has(g.key) || valueSearch" class="flex flex-wrap gap-1.5 px-1 pb-2 pt-1">
+              <button *ngFor="let f of g.fields" type="button" draggable="true" (dragstart)="dragField($event, f)"
+                      (click)="insertValue(f)" [title]="token(f.key)" [attr.data-testid]="'value-' + f.key"
+                      class="value-chip px-2 py-1 rounded-lg text-[11px] font-semibold bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300
+                             hover:bg-primary-100 dark:hover:bg-primary-900/50 cursor-grab active:cursor-grabbing">
+                {{ f.name }}
+              </button>
+            </div>
+          </div>
+          <div *ngIf="tableSources.length" class="mt-2 px-2 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 dark:text-slate-400">
+            <i class="pi pi-table text-[10px] mr-1"></i>{{ 'DOCS.DESIGNER.ROW_VALUES_HINT' | translate }}
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Centre: the page -->
+    <section class="canvas-wrap min-h-0 overflow-auto rounded-2xl bg-slate-200/70 dark:bg-slate-950/60 p-6" (click)="clearSelection()">
+      <div class="sheet mx-auto bg-white text-left relative shadow-lift"
+           data-sheet="1" data-testid="designer-sheet"
+           [style.width.px]="sheetWidth" [style.min-height.px]="sheetMinHeight"
+           [style.padding.px]="0"
+           [style.paddingTop.px]="layout.page.margins.top * scale" [style.paddingRight.px]="layout.page.margins.right * scale"
+           [style.paddingBottom.px]="layout.page.margins.bottom * scale" [style.paddingLeft.px]="layout.page.margins.left * scale"
+           [style.fontFamily]="fontCss[layout.page.font]" [style.fontSize.px]="pt(layout.page.fontSize)" [style.color]="layout.page.color"
+           (dragover)="overSheet($event)" (dragleave)="leaveSheet($event)" (drop)="drop($event)">
+
+        <div *ngIf="layout.page.watermark" class="watermark" [style.fontSize.px]="pt(60)">{{ layout.page.watermark }}</div>
+
+        <div *ngIf="!layout.blocks.length" data-sheet="1" class="h-40 flex flex-col items-center justify-center text-slate-400 border-2 border-dashed border-slate-200 rounded-xl">
+          <i class="pi pi-download text-xl mb-2"></i>
+          <span class="text-xs font-semibold">{{ 'DOCS.DESIGNER.EMPTY_PAGE' | translate }}</span>
+        </div>
+
+        <ng-container *ngFor="let b of layout.blocks; let i = index; trackBy: trackBlock">
+          <div *ngIf="dropIndex === i" class="drop-line"></div>
+          <div class="block-wrap group relative" [class.is-selected]="selectedId === b.id" [attr.data-testid]="'block-' + i"
+               [attr.data-type]="b.type" [draggable]="editable" (dragstart)="dragBlock($event, b)" (dragover)="overBlock($event, i)"
+               (click)="select(b, $event)"
+               [style.marginTop.px]="(b.style?.marginTop ?? 0) * scale" [style.marginBottom.px]="(b.style?.marginBottom ?? 1.5) * scale">
+
+            <!-- Block toolbar -->
+            <div *ngIf="editable" class="block-tools">
+              <span class="tool-label">{{ ('DOCS.BLOCK.' + b.type) | translate }}</span>
+              <button type="button" (click)="move(b, -1, $event)" [disabled]="i === 0" [title]="'DOCS.DESIGNER.MOVE_UP' | translate"><i class="pi pi-arrow-up"></i></button>
+              <button type="button" (click)="move(b, 1, $event)" [disabled]="i === layout.blocks.length - 1" [title]="'DOCS.DESIGNER.MOVE_DOWN' | translate"><i class="pi pi-arrow-down"></i></button>
+              <button type="button" (click)="duplicate(b, $event)" [title]="'DOCS.DESIGNER.DUPLICATE' | translate"><i class="pi pi-copy"></i></button>
+              <button type="button" (click)="remove(b, $event)" [title]="'COMMON.ACTIONS.DELETE' | translate" data-testid="block-delete"><i class="pi pi-trash"></i></button>
+            </div>
+
+            <div [style.textAlign]="b.style?.align || null" [style.color]="b.style?.color || null"
+                 [style.fontWeight]="b.style?.bold ? 700 : null" [style.fontStyle]="b.style?.italic ? 'italic' : null"
+                 [style.fontSize.px]="b.style?.fontSize && b.type !== 'heading' ? pt(b.style?.fontSize) : null">
+              <ng-container [ngSwitch]="b.type">
+
+                <div *ngSwitchCase="'heading'" class="font-bold leading-tight" [style.fontSize.px]="headingSize(b)"
+                     [style.color]="b.style?.color || layout.page.accentColor">
+                  <ng-container *ngTemplateOutlet="rich; context: { $implicit: b.text }"></ng-container>
+                </div>
+
+                <div *ngSwitchCase="'text'" class="whitespace-pre-wrap leading-snug">
+                  <ng-container *ngTemplateOutlet="rich; context: { $implicit: b.text }"></ng-container>
+                </div>
+
+                <div *ngSwitchCase="'box'" class="whitespace-pre-wrap leading-snug rounded-md"
+                     [style.padding.px]="3 * scale" [style.background]="b.style?.background || '#f1f5f9'"
+                     [style.border]="b.style?.borderColor ? '1px solid ' + b.style?.borderColor : null">
+                  <ng-container *ngTemplateOutlet="rich; context: { $implicit: b.text }"></ng-container>
+                </div>
+
+                <div *ngSwitchCase="'fields'" class="grid gap-x-6 gap-y-1"
+                     [style.gridTemplateColumns]="'repeat(' + (b.columns || 2) + ', minmax(0, 1fr))'">
+                  <div *ngFor="let it of b.items" class="flex gap-2 min-w-0">
+                    <span class="shrink-0 text-slate-500" [style.width.%]="42">{{ it.label }}</span>
+                    <span class="font-semibold min-w-0 break-words"><ng-container *ngTemplateOutlet="rich; context: { $implicit: it.value }"></ng-container></span>
+                  </div>
+                </div>
+
+                <table *ngSwitchCase="'table'" class="w-full border-collapse doc-table">
+                  <thead>
+                    <tr [style.background]="layout.page.accentColor">
+                      <th *ngFor="let c of b.columns" class="text-white font-semibold" [style.textAlign]="c.align || 'left'">{{ c.header }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let r of [1, 2]; let odd = odd" [style.background]="b.zebra && odd ? '#f5f7fb' : null">
+                      <td *ngFor="let c of b.columns" [style.textAlign]="c.align || 'left'">
+                        <ng-container *ngTemplateOutlet="rich; context: { $implicit: c.value }"></ng-container>
+                      </td>
+                    </tr>
+                    <tr *ngIf="b.totals" class="font-bold border-t-2" [style.borderColor]="layout.page.accentColor">
+                      <td *ngFor="let c of b.columns; let ci = index" [style.textAlign]="c.align || 'left'">
+                        <ng-container *ngTemplateOutlet="rich; context: { $implicit: b.totals?.[ci] }"></ng-container>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div *ngSwitchCase="'columns'" class="grid grid-cols-2 gap-6">
+                  <div class="whitespace-pre-wrap leading-snug"><ng-container *ngTemplateOutlet="rich; context: { $implicit: b.left }"></ng-container></div>
+                  <div class="whitespace-pre-wrap leading-snug text-right"><ng-container *ngTemplateOutlet="rich; context: { $implicit: b.right }"></ng-container></div>
+                </div>
+
+                <div *ngSwitchCase="'divider'" [style.borderTop]="(b.thickness || 0.75) + 'px solid ' + (b.style?.color || layout.page.accentColor)"></div>
+
+                <div *ngSwitchCase="'spacer'" class="spacer" [style.height.px]="(b.height || 6) * scale"></div>
+
+                <div *ngSwitchCase="'signature'" class="flex gap-6" [style.paddingTop.px]="12 * scale">
+                  <div *ngFor="let s of b.items" class="flex-1 text-center border-t border-slate-500 pt-1 text-slate-600">
+                    <ng-container *ngTemplateOutlet="rich; context: { $implicit: s }"></ng-container>
+                  </div>
+                </div>
+
+                <div *ngSwitchCase="'pageBreak'" class="page-break"><span>{{ 'DOCS.BLOCK.pageBreak' | translate }}</span></div>
+              </ng-container>
+            </div>
+          </div>
+        </ng-container>
+        <div *ngIf="dropIndex === layout.blocks.length && layout.blocks.length" class="drop-line"></div>
+
+        <!-- Footer preview -->
+        <div *ngIf="layout.page.footer || layout.page.showPageNumbers" class="sheet-footer flex justify-between gap-4 text-slate-400"
+             [style.left.px]="layout.page.margins.left * scale" [style.right.px]="layout.page.margins.right * scale"
+             [style.bottom.px]="(layout.page.margins.bottom * scale) / 2" [style.fontSize.px]="pt(7)">
+          <span class="truncate"><ng-container *ngTemplateOutlet="rich; context: { $implicit: layout.page.footer }"></ng-container></span>
+          <span *ngIf="layout.page.showPageNumbers" class="shrink-0">{{ 'DOCS.DESIGNER.PAGE_X_OF_Y' | translate }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: properties -->
+    <aside class="card min-h-0 overflow-y-auto modal-scrollbar" (focusin)="onFocusIn($event)" (click)="onFocusIn($event)" (keyup)="onFocusIn($event)" (input)="onFocusIn($event)" data-testid="designer-props">
+      <fieldset [disabled]="!editable" class="p-4 space-y-4 min-w-0">
+
+        <!-- Block properties -->
+        <ng-container *ngIf="selected as b; else pageProps">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">{{ ('DOCS.BLOCK.' + b.type) | translate }}</h3>
+            <button type="button" (click)="clearSelection()" class="text-[11px] font-bold text-primary-600 hover:underline">{{ 'DOCS.DESIGNER.PAGE_SETUP' | translate }}</button>
+          </div>
+
+          <!-- Heading -->
+          <ng-container *ngIf="b.type === 'heading'">
+            <label class="prop"><span>{{ 'DOCS.PROP.TEXT' | translate }}</span>
+              <input type="text" data-tokens="1" [(ngModel)]="b.text" (ngModelChange)="touch()" maxlength="400" data-testid="prop-text" /></label>
+            <label class="prop"><span>{{ 'DOCS.PROP.LEVEL' | translate }}</span>
+              <select [(ngModel)]="b.level" (ngModelChange)="touch()">
+                <option [ngValue]="1">{{ 'DOCS.PROP.LEVEL_1' | translate }}</option>
+                <option [ngValue]="2">{{ 'DOCS.PROP.LEVEL_2' | translate }}</option>
+                <option [ngValue]="3">{{ 'DOCS.PROP.LEVEL_3' | translate }}</option>
+              </select></label>
+          </ng-container>
+
+          <!-- Text / box -->
+          <label *ngIf="b.type === 'text' || b.type === 'box'" class="prop"><span>{{ 'DOCS.PROP.TEXT' | translate }}</span>
+            <textarea data-tokens="1" rows="7" [(ngModel)]="b.text" (ngModelChange)="touch()" maxlength="4000" data-testid="prop-text"></textarea>
+            <small>{{ 'DOCS.PROP.TEXT_HINT' | translate }}</small></label>
+
+          <!-- Columns -->
+          <ng-container *ngIf="b.type === 'columns'">
+            <label class="prop"><span>{{ 'DOCS.PROP.LEFT' | translate }}</span>
+              <textarea data-tokens="1" rows="4" [(ngModel)]="b.left" (ngModelChange)="touch()" maxlength="2000"></textarea></label>
+            <label class="prop"><span>{{ 'DOCS.PROP.RIGHT' | translate }}</span>
+              <textarea data-tokens="1" rows="4" [(ngModel)]="b.right" (ngModelChange)="touch()" maxlength="2000"></textarea></label>
+          </ng-container>
+
+          <!-- Fields -->
+          <ng-container *ngIf="b.type === 'fields'">
+            <label class="prop"><span>{{ 'DOCS.PROP.COLUMNS' | translate }}</span>
+              <select [(ngModel)]="b.columns" (ngModelChange)="touch()">
+                <option [ngValue]="1">1</option><option [ngValue]="2">2</option><option [ngValue]="3">3</option>
+              </select></label>
+            <div class="space-y-2">
+              <p class="text-[11px] font-semibold text-slate-500">{{ 'DOCS.PROP.LINES' | translate }}</p>
+              <div *ngFor="let it of b.items; let k = index; trackBy: trackIndex" class="item-row">
+                <input type="text" [(ngModel)]="it.label" (ngModelChange)="touch()" maxlength="120" [placeholder]="'DOCS.PROP.LABEL' | translate" />
+                <input type="text" data-tokens="1" [(ngModel)]="it.value" (ngModelChange)="touch()" maxlength="400" [placeholder]="'DOCS.PROP.VALUE' | translate" />
+                <button type="button" class="row-del" (click)="removeItem(b, k)"><i class="pi pi-times"></i></button>
+              </div>
+              <button type="button" class="add-link" (click)="addItem(b)"><i class="pi pi-plus"></i> {{ 'DOCS.PROP.ADD_LINE' | translate }}</button>
+            </div>
+          </ng-container>
+
+          <!-- Signature -->
+          <div *ngIf="b.type === 'signature'" class="space-y-2">
+            <p class="text-[11px] font-semibold text-slate-500">{{ 'DOCS.PROP.SIGNERS' | translate }}</p>
+            <div *ngFor="let s of b.items; let k = index; trackBy: trackIndex" class="item-row two">
+              <input type="text" data-tokens="1" [ngModel]="s" (ngModelChange)="setSignature(b, k, $event)" maxlength="120" />
+              <button type="button" class="row-del" (click)="removeItem(b, k)"><i class="pi pi-times"></i></button>
+            </div>
+            <button type="button" class="add-link" (click)="addSignature(b)"><i class="pi pi-plus"></i> {{ 'DOCS.PROP.ADD_SIGNER' | translate }}</button>
+          </div>
+
+          <!-- Table -->
+          <ng-container *ngIf="b.type === 'table'">
+            <label class="prop"><span>{{ 'DOCS.PROP.ROWS_FROM' | translate }}</span>
+              <select [ngModel]="b.source" (ngModelChange)="changeSource(b, $event)">
+                <option *ngFor="let t of tableSources" [value]="t.key">{{ t.label }}</option>
+              </select></label>
+            <div class="space-y-2">
+              <p class="text-[11px] font-semibold text-slate-500">{{ 'DOCS.PROP.TABLE_COLUMNS' | translate }}</p>
+              <div *ngFor="let c of b.columns; let k = index; trackBy: trackIndex" class="col-card">
+                <div class="flex items-center gap-1">
+                  <input type="text" [(ngModel)]="c.header" (ngModelChange)="touch()" maxlength="80" class="flex-1" [placeholder]="'DOCS.PROP.HEADER' | translate" />
+                  <button type="button" class="row-del" (click)="moveColumn(b, k, -1)" [disabled]="k === 0"><i class="pi pi-arrow-up"></i></button>
+                  <button type="button" class="row-del" (click)="moveColumn(b, k, 1)" [disabled]="k === b.columns.length - 1"><i class="pi pi-arrow-down"></i></button>
+                  <button type="button" class="row-del" (click)="removeColumn(b, k)"><i class="pi pi-times"></i></button>
+                </div>
+                <input type="text" data-tokens="1" [(ngModel)]="c.value" (ngModelChange)="touch()" maxlength="400" [placeholder]="'DOCS.PROP.VALUE' | translate" />
+                <div class="flex gap-1">
+                  <select [(ngModel)]="c.align" (ngModelChange)="touch()" class="flex-1">
+                    <option *ngFor="let a of aligns" [value]="a">{{ ('DOCS.PROP.ALIGN_' + a) | translate }}</option>
+                  </select>
+                  <input type="number" [(ngModel)]="c.width" (ngModelChange)="touch()" min="0.2" max="10" step="0.1" class="w-20" [placeholder]="'DOCS.PROP.WIDTH' | translate" />
+                </div>
+              </div>
+              <select #addCol (change)="addColumn(b, addCol.value); addCol.value = ''" class="w-full text-xs" data-testid="add-column">
+                <option value="">+ {{ 'DOCS.PROP.ADD_COLUMN' | translate }}</option>
+                <option *ngFor="let f of rowFields" [value]="f.key">{{ f.name }}</option>
+              </select>
+            </div>
+            <label class="check"><input type="checkbox" [(ngModel)]="b.zebra" (ngModelChange)="touch()" /> {{ 'DOCS.PROP.ZEBRA' | translate }}</label>
+            <label class="check"><input type="checkbox" [ngModel]="!!b.totals" (ngModelChange)="toggleTotals(b, $event)" /> {{ 'DOCS.PROP.TOTALS' | translate }}</label>
+            <div *ngIf="b.totals" class="space-y-1.5">
+              <div *ngFor="let c of b.columns; let k = index; trackBy: trackIndex" class="flex items-center gap-2">
+                <span class="text-[11px] text-slate-500 w-20 truncate">{{ c.header }}</span>
+                <input type="text" data-tokens="1" [ngModel]="b.totals[k]" (ngModelChange)="setTotal(b, k, $event)" maxlength="200" class="flex-1" />
+              </div>
+            </div>
+            <label class="prop"><span>{{ 'DOCS.PROP.EMPTY_TEXT' | translate }}</span>
+              <input type="text" [(ngModel)]="b.emptyText" (ngModelChange)="touch()" maxlength="200" /></label>
+          </ng-container>
+
+          <label *ngIf="b.type === 'divider'" class="prop"><span>{{ 'DOCS.PROP.THICKNESS' | translate }}</span>
+            <input type="number" [(ngModel)]="b.thickness" (ngModelChange)="touch()" min="0.25" max="6" step="0.25" /></label>
+          <label *ngIf="b.type === 'spacer'" class="prop"><span>{{ 'DOCS.PROP.HEIGHT_MM' | translate }}</span>
+            <input type="number" [(ngModel)]="b.height" (ngModelChange)="touch()" min="1" max="200" /></label>
+          <p *ngIf="b.type === 'pageBreak'" class="text-xs text-slate-500">{{ 'DOCS.PROP.PAGE_BREAK_HINT' | translate }}</p>
+
+          <!-- Style -->
+          <div *ngIf="b.type !== 'pageBreak' && b.type !== 'spacer'" class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">{{ 'DOCS.PROP.STYLE' | translate }}</h4>
+            <div *ngIf="b.type !== 'divider'" class="flex items-center gap-1">
+              <button *ngFor="let a of aligns" type="button" class="seg" [class.on]="(style(b).align || 'left') === a"
+                      (click)="style(b).align = a; touch()" [title]="('DOCS.PROP.ALIGN_' + a) | translate">
+                <i class="pi" [ngClass]="'pi-align-' + a"></i></button>
+              <span class="w-2"></span>
+              <button type="button" class="seg font-bold" [class.on]="style(b).bold" (click)="style(b).bold = !style(b).bold; touch()">B</button>
+              <button type="button" class="seg italic" [class.on]="style(b).italic" (click)="style(b).italic = !style(b).italic; touch()">I</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <label *ngIf="b.type !== 'divider'" class="prop"><span>{{ 'DOCS.PROP.FONT_SIZE' | translate }}</span>
+                <input type="number" [(ngModel)]="style(b).fontSize" (ngModelChange)="touch()" min="5" max="48" [placeholder]="layout.page.fontSize + ''" /></label>
+              <label class="prop"><span>{{ 'DOCS.PROP.COLOR' | translate }}</span>
+                <input type="color" [ngModel]="style(b).color || layout.page.color" (ngModelChange)="style(b).color = $event; touch()" /></label>
+              <ng-container *ngIf="b.type === 'box'">
+                <label class="prop"><span>{{ 'DOCS.PROP.BACKGROUND' | translate }}</span>
+                  <input type="color" [ngModel]="style(b).background || '#f1f5f9'" (ngModelChange)="style(b).background = $event; touch()" /></label>
+                <label class="prop"><span>{{ 'DOCS.PROP.BORDER' | translate }}</span>
+                  <input type="color" [ngModel]="style(b).borderColor || '#cbd5e1'" (ngModelChange)="style(b).borderColor = $event; touch()" /></label>
+              </ng-container>
+              <label class="prop"><span>{{ 'DOCS.PROP.SPACE_ABOVE' | translate }}</span>
+                <input type="number" [(ngModel)]="style(b).marginTop" (ngModelChange)="touch()" min="0" max="60" placeholder="0" /></label>
+              <label class="prop"><span>{{ 'DOCS.PROP.SPACE_BELOW' | translate }}</span>
+                <input type="number" [(ngModel)]="style(b).marginBottom" (ngModelChange)="touch()" min="0" max="60" placeholder="1.5" /></label>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- Page setup -->
+        <ng-template #pageProps>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">{{ 'DOCS.DESIGNER.PAGE_SETUP' | translate }}</h3>
+          <label class="prop"><span>{{ 'DOCS.PROP.DESCRIPTION' | translate }}</span>
+            <textarea rows="2" [(ngModel)]="description" (ngModelChange)="touch()" maxlength="500"></textarea></label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="prop"><span>{{ 'DOCS.PROP.SIZE' | translate }}</span>
+              <select [(ngModel)]="layout.page.size" (ngModelChange)="touch()" data-testid="page-size">
+                <option *ngFor="let s of sizes" [value]="s">{{ ('DOCS.SIZE.' + s) | translate }}</option>
+              </select></label>
+            <label class="prop"><span>{{ 'DOCS.PROP.ORIENTATION' | translate }}</span>
+              <select [(ngModel)]="layout.page.orientation" (ngModelChange)="touch()">
+                <option value="portrait">{{ 'DOCS.PROP.PORTRAIT' | translate }}</option>
+                <option value="landscape">{{ 'DOCS.PROP.LANDSCAPE' | translate }}</option>
+              </select></label>
+            <ng-container *ngIf="layout.page.size === 'CUSTOM'">
+              <label class="prop"><span>{{ 'DOCS.PROP.WIDTH_MM' | translate }}</span>
+                <input type="number" [(ngModel)]="layout.page.widthMm" (ngModelChange)="touch()" min="50" max="600" /></label>
+              <label class="prop"><span>{{ 'DOCS.PROP.HEIGHT_MM' | translate }}</span>
+                <input type="number" [(ngModel)]="layout.page.heightMm" (ngModelChange)="touch()" min="50" max="900" /></label>
+            </ng-container>
+          </div>
+          <div>
+            <p class="text-[11px] font-semibold text-slate-500 mb-1">{{ 'DOCS.PROP.MARGINS' | translate }}</p>
+            <div class="grid grid-cols-4 gap-1.5">
+              <label *ngFor="let m of ['top', 'right', 'bottom', 'left']" class="prop"><span class="!text-[10px]">{{ ('DOCS.PROP.M_' + m) | translate }}</span>
+                <input type="number" [(ngModel)]="$any(layout.page.margins)[m]" (ngModelChange)="touch()" min="0" max="60" /></label>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="prop"><span>{{ 'DOCS.PROP.FONT' | translate }}</span>
+              <select [(ngModel)]="layout.page.font" (ngModelChange)="touch()">
+                <option *ngFor="let f of fonts" [value]="f">{{ ('DOCS.FONT.' + f) | translate }}</option>
+              </select></label>
+            <label class="prop"><span>{{ 'DOCS.PROP.FONT_SIZE' | translate }}</span>
+              <input type="number" [(ngModel)]="layout.page.fontSize" (ngModelChange)="touch()" min="6" max="20" /></label>
+            <label class="prop"><span>{{ 'DOCS.PROP.TEXT_COLOR' | translate }}</span>
+              <input type="color" [(ngModel)]="layout.page.color" (ngModelChange)="touch()" /></label>
+            <label class="prop"><span>{{ 'DOCS.PROP.ACCENT' | translate }}</span>
+              <input type="color" [(ngModel)]="layout.page.accentColor" (ngModelChange)="touch()" data-testid="page-accent" /></label>
+          </div>
+          <label class="prop"><span>{{ 'DOCS.PROP.WATERMARK' | translate }}</span>
+            <input type="text" [(ngModel)]="layout.page.watermark" (ngModelChange)="touch()" maxlength="40" [placeholder]="'DOCS.PROP.WATERMARK_HINT' | translate" /></label>
+          <label class="prop"><span>{{ 'DOCS.PROP.REPEAT_HEADER' | translate }}</span>
+            <input type="text" data-tokens="1" [(ngModel)]="layout.page.repeatHeader" (ngModelChange)="touch()" maxlength="300" />
+            <small>{{ 'DOCS.PROP.REPEAT_HEADER_HINT' | translate }}</small></label>
+          <label class="prop"><span>{{ 'DOCS.PROP.FOOTER' | translate }}</span>
+            <textarea data-tokens="1" rows="2" [(ngModel)]="layout.page.footer" (ngModelChange)="touch()" maxlength="600"></textarea></label>
+          <label class="check"><input type="checkbox" [(ngModel)]="layout.page.showPageNumbers" (ngModelChange)="touch()" /> {{ 'DOCS.PROP.PAGE_NUMBERS' | translate }}</label>
+          <p class="text-[11px] text-slate-400">{{ 'DOCS.DESIGNER.SELECT_HINT' | translate }}</p>
+        </ng-template>
+      </fieldset>
+    </aside>
+  </div>
+</div>
+
+<!-- A text with its values shown as chips -->
+<ng-template #rich let-text>
+  <ng-container *ngFor="let p of text | tokenParts: labels"><span *ngIf="p.kind === 'text'">{{ p.text }}</span><span
+    *ngIf="p.kind === 'token'" class="token-chip" [title]="p.text">{{ p.label }}<small *ngIf="p.format"> · {{ ('DOCS.FORMAT.' + p.format) | translate }}</small></span></ng-container>
+</ng-template>
+
+<!-- Preview -->
+<app-modal-shell [visible]="previewOpen" (visibleChange)="!$event && closePreview()" size="2xl" contentClass="!max-h-[94vh]"
+                 [headerTitle]="name || ('DOCS.LIST.PREVIEW' | translate)" [headerSubtitle]="'DOCS.LIST.PREVIEW_HINT' | translate" headerIcon="pi-eye">
+  <div *ngIf="previewLoading" class="h-[70vh] flex items-center justify-center text-slate-400"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+  <iframe *ngIf="previewUrl" [src]="previewUrl" class="w-full h-[74vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"
+          data-testid="preview-frame" title="PDF"></iframe>
+</app-modal-shell>
+
+<!-- Copy (read-only form) -->
+<app-modal-shell [visible]="copyOpen" (visibleChange)="copyOpen = $event" size="sm" [showFooter]="true"
+                 [headerTitle]="'DOCS.LIST.COPY_TITLE' | translate" [headerSubtitle]="name" headerIcon="pi-copy">
+  <div class="space-y-3" *ngIf="copyOpen">
+    <label class="form-label block">{{ 'DOCS.LIST.FORM_NAME' | translate }}</label>
+    <input type="text" [(ngModel)]="copyName" maxlength="120" class="w-full" data-testid="copy-name" />
+    <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'DOCS.LIST.COPY_HINT' | translate }}</p>
+  </div>
+  <div modal-footer class="contents">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="copyOpen = false"></app-button>
+    <app-button [label]="'DOCS.LIST.COPY_AND_EDIT' | translate" icon="pi-copy" customClass="w-full sm:w-auto" [loading]="copying"
+                [disabled]="copying || copyName.trim().length < 3" (onClick)="doCopy()" data-testid="copy-confirm"></app-button>
+  </div>
+</app-modal-shell>
+
+<app-confirm-modal [(visible)]="confirmLeave" [title]="'DOCS.DESIGNER.LEAVE_TITLE' | translate"
+                   [confirmText]="'DOCS.DESIGNER.LEAVE' | translate" (confirm)="leave()">
+  <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'DOCS.DESIGNER.LEAVE_BODY' | translate }}</p>
+</app-confirm-modal>

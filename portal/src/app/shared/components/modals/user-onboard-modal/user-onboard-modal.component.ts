@@ -714,8 +714,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     const ctrl = this.userForm.get(field);
     if (!ctrl?.errors) return '';
     if (ctrl.errors['pattern']) {
-      if (field === 'email')    return 'Enter a valid email address.';
-      if (field === 'phone')    return 'Enter a valid 10-digit mobile number.';
+      if (field === 'email')    return this.translate.instant('USER_ONBOARD_MODAL.INVALID_EMAIL');
+      if (field === 'phone')    return this.translate.instant('USER_ONBOARD_MODAL.INVALID_PHONE');
     }
     return getFieldErrorMessage(ctrl, label, this.translate);
   }

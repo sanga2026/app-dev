@@ -30,7 +30,7 @@
               {{ 'BANK_DETAIL.BRANCH_MODAL.TITLE' | translate }}
             </h3>
             <p class="text-[11px] text-slate-400 mt-0.5">
-              {{ 'COMMON.MISC.STEP' | translate }} {{ currentStep + 1 }} {{ 'COMMON.MISC.OF' | translate }} {{ steps.length }}
+              {{ 'COMMON.MISC.STEP_X_OF_Y' | translate: { current: currentStep + 1, total: steps.length } }}
             </p>
           </div>
         </div>
@@ -216,7 +216,7 @@
               </div>
             </div>
 
-            <!-- Country → State → City → Village -->
+            <!-- Country → State → District → Taluk → Village -->
             <div class="grid grid-cols-2 gap-3">
               <div class="form-group">
                 <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.COUNTRY_LABEL' | translate }} <span class="text-red-500">*</span></label>
@@ -235,18 +235,26 @@
                 </p>
               </div>
               <div class="form-group">
-                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.CITY_LABEL' | translate }} <span class="text-red-500">*</span></label>
+                <label>{{ 'ADDRESS.DISTRICT' | translate }} <span class="text-red-500">*</span></label>
                 <app-search-select formControlName="city" [options]="cityOptions" [loading]="isLoadingCities"
                         [class.border-red-400]="isInvalid('city')"></app-search-select>
                 <p *ngIf="isInvalid('city')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('city', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.CITY_LABEL') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('city', 'ADDRESS.DISTRICT') }}
                 </p>
               </div>
               <div class="form-group">
-                <label>{{ 'BANK_DETAIL.BRANCH_MODAL.LOCATION.VILLAGE_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+                <label>{{ 'ADDRESS.TALUK' | translate }} <span *ngIf="filteredBranchTaluks.length" class="text-red-500">*</span></label>
+                <app-search-select formControlName="taluk" [options]="talukOptions" [loading]="isLoadingTaluks"
+                        [class.border-red-400]="isInvalid('taluk')"></app-search-select>
+                <p *ngIf="isInvalid('taluk')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('taluk', 'ADDRESS.TALUK') }}
+                </p>
+              </div>
+              <div class="form-group">
+                <label>{{ 'ADDRESS.VILLAGE' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
                 <app-search-select formControlName="village" [options]="villageOptions" [loading]="isLoadingVillages"></app-search-select>
                 <p *ngIf="isInvalid('village')" class="text-xs text-red-500 mt-1 flex items-center gap-1">
-                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('village', 'BANK_DETAIL.BRANCH_MODAL.LOCATION.VILLAGE_LABEL') }}
+                  <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('village', 'ADDRESS.VILLAGE') }}
                 </p>
               </div>
             </div>
@@ -282,7 +290,7 @@
                 </p>
               </div>
               <div class="form-group">
-                <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">({{ 'COMMON.FORM.OPTIONAL' | translate }})</span></label>
+                <label>{{ 'COMMON.FORM.MIDDLE_NAME' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
                 <input type="text" formControlName="middleName" placeholder="Kumar" autocomplete="off" maxlength="100" />
               </div>
               <div class="form-group">

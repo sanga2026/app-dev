@@ -5,7 +5,7 @@
              (change)="onOpenToggle(day.key, $event)"
              [disabled]="disabled"
              class="w-4 h-4 rounded accent-primary-600" />
-      <span class="detail-value">{{ day.label }}</span>
+      <span class="detail-value">{{ day.label | translate }}</span>
     </label>
 
     <ng-container *ngIf="value[day.key].isOpen; else closedLabel">

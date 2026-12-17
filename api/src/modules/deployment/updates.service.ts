@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { CodedBadRequestException, CodedConflictException } from '../../common/utils/coded-exception.util';
 import { InstallationStateEntity } from './entities/installation-state.entity';
 import { releasePublicKey } from './deployment-keys';
+import { LicenceService } from './licence.service';
 import { appVersion, compareVersions, isOnPremise, updateFeedUrl, updatesDir } from './deployment.config';
 
 /** One release, as the feed announces it or as read from an uploaded package. */
@@ -50,7 +51,22 @@ const LAST_CHECK_KEY = 'updateCheck';
 export class UpdatesService {
   private readonly logger = new Logger(UpdatesService.name);
 
-  constructor(@InjectRepository(InstallationStateEntity) private readonly state: Repository<InstallationStateEntity>) {}
+  constructor(
+    @InjectRepository(InstallationStateEntity) private readonly state: Repository<InstallationStateEntity>,
+    private readonly licences: LicenceService,
+  ) {}
+
+  /** The feed URL plus our licence id and version, so the provider sees which version each office server runs. */
+  private async feedUrlWithCheckIn(base: string): Promise<string> {
+    let licenceId = '';
+    try {
+      licenceId = (await this.licences.status()).licence?.licenceId ?? '';
+    } catch { /* no licence yet: check anyway */ }
+    const u = new URL(base);
+    if (licenceId) u.searchParams.set('licence', licenceId);
+    u.searchParams.set('version', appVersion());
+    return u.toString();
+  }
 
   private dir(sub = ''): string {
     const d = join(updatesDir(), sub);
@@ -83,7 +99,7 @@ export class UpdatesService {
     }
     let feed: ReleaseInfo;
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(await this.feedUrlWithCheckIn(url), { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       feed = (await res.json()) as ReleaseInfo;
     } catch (e: any) {

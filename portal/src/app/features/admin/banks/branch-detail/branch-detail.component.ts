@@ -27,10 +27,12 @@ import { SupportGrantsService } from '../../../../core/services/support-grants.s
 import { BranchDeployChecklist } from '../../../../shared/models/bank.model';
 import { ChangeHistoryModalComponent } from '../../../../shared/components/modals/change-history-modal/change-history-modal.component';
 
+import { LifecycleReasonComponent, emptyReason, reasonComplete } from '../../../../shared/components/ui/lifecycle-reason/lifecycle-reason.component';
 @Component({
   selector: 'app-branch-detail',
   standalone: true,
   imports: [
+    LifecycleReasonComponent,
     CommonModule,
     TranslateModule,
     RouterModule,
@@ -254,7 +256,12 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
       });
   }
 
+  public undeployReason = emptyReason();
+  public undeployReasonError = false;
+
   public requestUndeploy() {
+    this.undeployReason = emptyReason();
+    this.undeployReasonError = false;
     this.showUndeployConfirm = true;
   }
 
@@ -263,8 +270,13 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
   }
 
   public undeployBranch() {
+    if (!reasonComplete(this.undeployReason)) {
+      this.undeployReasonError = true;
+      this.cdr.markForCheck();
+      return;
+    }
     this.isUndeploying = true;
-    this.http.patch<any>(`/banks/${this.bankId}/branches/${this.branchId}/status`, { isActive: false })
+    this.http.patch<any>(`/banks/${this.bankId}/branches/${this.branchId}/status`, { isActive: false, ...this.undeployReason })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isUndeploying = false; this.showUndeployConfirm = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res) => {
@@ -307,13 +319,13 @@ export class BranchDetailComponent implements OnInit, OnDestroy {
   // so visibility here matches exactly who can already reach that same data
   // via /accounting or /loans.
  private readonly allBranchTabs = [
-    { id: 'general', label: 'General Info', icon: 'pi-info-circle', resource: 'branches', action: 'read' },
-    { id: 'users', label: 'Branch Staff', icon: 'pi-users', resource: 'users', action: 'read' },
-    { id: 'customers', label: 'Customers', icon: 'pi-id-card', resource: 'customers', action: 'read' },
-    { id: 'loan-approvals', label: 'Loan Approvers', icon: 'pi-shield', resource: 'loan-approval-limits', action: 'read' },
-    { id: 'accounting', label: 'Accounting', icon: 'pi-chart-line', resource: 'accounting', action: 'read' },
-    { id: 'loans', label: 'Loans', icon: 'pi-file', resource: 'loans', action: 'read' },
-    { id: 'subscription', label: 'Subscription & Activation', icon: 'pi-wallet', resource: 'branches', action: 'read' },
+    { id: 'general', label: 'BRANCH_DETAIL.TABS.GENERAL', icon: 'pi-info-circle', resource: 'branches', action: 'read' },
+    { id: 'users', label: 'BRANCH_DETAIL.TABS.USERS', icon: 'pi-users', resource: 'users', action: 'read' },
+    { id: 'customers', label: 'BRANCH_DETAIL.TABS.CUSTOMERS', icon: 'pi-id-card', resource: 'customers', action: 'read' },
+    { id: 'loan-approvals', label: 'BRANCH_DETAIL.TABS.LOAN_APPROVALS', icon: 'pi-shield', resource: 'loan-approval-limits', action: 'read' },
+    { id: 'accounting', label: 'BRANCH_DETAIL.TABS.ACCOUNTING', icon: 'pi-chart-line', resource: 'accounting', action: 'read' },
+    { id: 'loans', label: 'BRANCH_DETAIL.TABS.LOANS', icon: 'pi-file', resource: 'loans', action: 'read' },
+    { id: 'subscription', label: 'BRANCH_DETAIL.TABS.SUBSCRIPTION', icon: 'pi-wallet', resource: 'branches', action: 'read' },
   ];
   
 

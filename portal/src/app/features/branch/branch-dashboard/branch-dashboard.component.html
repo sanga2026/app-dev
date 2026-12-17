@@ -35,7 +35,7 @@
         </h1>
         <p class="text-white/60 mt-2 text-sm">
           <span *ngIf="pendingCount > 0" class="text-amber-200 font-bold">
-            {{ pendingCount }} pending approval{{ pendingCount !== 1 ? 's' : '' }} ·
+            {{ 'DASHBOARD.TXT.PENDING_APPROVALS' | translate: { n: pendingCount } }}
           </span>
           {{ 'BRANCH_DASHBOARD.SUBTITLE' | translate }}
         </p>
@@ -201,7 +201,7 @@
         </div>
         <div>
           <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.CUSTOMER_GROWTH' | translate }}</p>
-          <p class="text-[11px] text-slate-400">New onboarding · {{ period() }}</p>
+          <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.TXT.NEW_ONBOARDING' | translate: { period: period() } }}</p>
         </div>
         <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" customClass="ml-auto" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
                     [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
@@ -314,7 +314,7 @@
           </div>
           <div>
             <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.LOAN_PIPELINE' | translate }}</p>
-            <p class="text-[11px] text-slate-400">Status breakdown · {{ period() }} · click a slice to filter</p>
+            <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.TXT.STATUS_BREAKDOWN' | translate: { period: period() } }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -344,12 +344,12 @@
           </div>
           <div>
             <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'DASHBOARD.CHARTS.SUPPORT_TICKETS' | translate }}</p>
-            <p class="text-[11px] text-slate-400">Status · {{ period() }}</p>
+            <p class="text-[11px] text-slate-400">{{ 'DASHBOARD.TXT.STATUS_PERIOD' | translate: { period: period() } }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
           <a *ngIf="authService.hasPermission('tickets','read')" routerLink="/tickets"
-             class="text-xs font-semibold text-primary-600 hover:underline">View →</a>
+             class="text-xs font-semibold text-primary-600 hover:underline">{{ 'DASHBOARD.TXT.VIEW' | translate }}</a>
           <app-button icon="pi-window-maximize" [iconOnly]="true" size="sm" variant="ghost" [ariaLabel]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate"
                       [pTooltip]="'DASHBOARD.CHARTS.VIEW_LARGER_TOOLTIP' | translate" tooltipPosition="top"
                       (onClick)="expandChart('ticketBreakdown', 'DASHBOARD.CHARTS.SUPPORT_TICKETS')"></app-button>

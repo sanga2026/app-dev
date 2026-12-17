@@ -337,9 +337,9 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   public emptyStateMessage(): string {
-    if (this.activeTab === 'PENDING') return 'Nothing awaiting your review right now.';
+    if (this.activeTab === 'PENDING') return this.translate.instant('MY_TASKS.EMPTY_PENDING');
     const status = this.translate.instant(`MY_TASKS.TABS.${this.activeTab}`).toLowerCase();
-    return `No ${status} items to show.`;
+    return this.translate.instant('MY_TASKS.EMPTY_STATUS', { status });
   }
 
   // ── Merged fetch: pull the next slice from whichever source(s) still have more ──

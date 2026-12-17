@@ -99,6 +99,31 @@ export class UpdateTownDto {
   isActive?: boolean;
 }
 
+export class CreateTalukDto {
+  @ApiProperty({ example: 'Mudalgi' })
+  @IsString()
+  @Length(1, 150, { message: 'Taluk name must be between 1 and 150 characters.' })
+  name: string;
+
+  @ApiPropertyOptional({ example: '591312' })
+  @IsOptional()
+  @IsString()
+  pinCode?: string;
+}
+
+export class UpdateTalukDto {
+  @IsOptional()
+  @IsString()
+  @Length(1, 150, { message: 'Taluk name must be between 1 and 150 characters.' })
+  name?: string;
+  @IsOptional()
+  @IsString()
+  pinCode?: string;
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
 export class CreateVillageDto {
   @ApiProperty({ example: 'Koramangala' })
   @IsString()
