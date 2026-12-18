@@ -60,7 +60,8 @@ export class BranchLoanApprovalsComponent implements OnInit, OnDestroy {
       // name. Fall back to whatever identifier the user actually has, and
       // drop the parenthetical entirely when there's nothing to put in it.
       const identifier = u.email || u.staffId || u.username || '';
-      return { value: u.id, label: identifier ? `${name} (${identifier})` : name };
+      // Same row as the KYC / voucher / adjustment pickers: name, ID under it.
+      return { value: u.id, label: name || identifier, sublabel: identifier, searchText: `${u.email ?? ''} ${u.staffId ?? ''} ${u.username ?? ''}` };
     });
   }
 

@@ -1,32 +1,40 @@
-<div class="max-w-[1400px] mx-auto animate-fade-in-up space-y-5">
+<div class="w-full animate-fade-in-up space-y-5">
 
-  <!-- Both of this branch's approval tables live here as tabs — same pill
+  <!-- All of this branch's approval tables live here as tabs — same pill
        tab styling the account-detail page uses. -->
   <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
-    <button type="button" (click)="activeTab = 'LOAN'"
+    <button type="button" (click)="activeTab = 'LOAN'" data-testid="approvals-tab-loan"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="activeTab === 'LOAN'" [class.dark:bg-slate-700]="activeTab === 'LOAN'"
             [class.shadow-sm]="activeTab === 'LOAN'" [class.text-slate-900]="activeTab === 'LOAN'"
             [class.dark:text-white]="activeTab === 'LOAN'" [class.text-slate-500]="activeTab !== 'LOAN'">
       {{ 'BRANCH_DETAIL.LOAN_APPROVALS.TAB_LABEL' | translate }}
     </button>
-    <button type="button" (click)="activeTab = 'KYC'"
+    <button type="button" (click)="activeTab = 'KYC'" data-testid="approvals-tab-kyc"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="activeTab === 'KYC'" [class.dark:bg-slate-700]="activeTab === 'KYC'"
             [class.shadow-sm]="activeTab === 'KYC'" [class.text-slate-900]="activeTab === 'KYC'"
             [class.dark:text-white]="activeTab === 'KYC'" [class.text-slate-500]="activeTab !== 'KYC'">
       {{ 'BRANCH_DETAIL.KYC_APPROVERS.TAB_LABEL' | translate }}
     </button>
-    <button type="button" (click)="activeTab = 'VOUCHER'"
+    <button type="button" (click)="activeTab = 'VOUCHER'" data-testid="approvals-tab-voucher"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="activeTab === 'VOUCHER'" [class.dark:bg-slate-700]="activeTab === 'VOUCHER'"
             [class.shadow-sm]="activeTab === 'VOUCHER'" [class.text-slate-900]="activeTab === 'VOUCHER'"
             [class.dark:text-white]="activeTab === 'VOUCHER'" [class.text-slate-500]="activeTab !== 'VOUCHER'">
       {{ 'BRANCH_DETAIL.VOUCHER_APPROVERS.TAB_LABEL' | translate }}
     </button>
+    <button type="button" (click)="activeTab = 'ADJUSTMENT'" data-testid="approvals-tab-adjustment"
+            class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
+            [class.bg-white]="activeTab === 'ADJUSTMENT'" [class.dark:bg-slate-700]="activeTab === 'ADJUSTMENT'"
+            [class.shadow-sm]="activeTab === 'ADJUSTMENT'" [class.text-slate-900]="activeTab === 'ADJUSTMENT'"
+            [class.dark:text-white]="activeTab === 'ADJUSTMENT'" [class.text-slate-500]="activeTab !== 'ADJUSTMENT'">
+      {{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.TAB_LABEL' | translate }}
+    </button>
   </div>
 
-  <app-branch-loan-approvals *ngIf="activeTab === 'LOAN'" [bankId]="bankId" [branchId]="branchId"></app-branch-loan-approvals>
-  <app-branch-kyc-approvers *ngIf="activeTab === 'KYC'" [bankId]="bankId" [branchId]="branchId"></app-branch-kyc-approvers>
-  <app-branch-voucher-approvers *ngIf="activeTab === 'VOUCHER'" [bankId]="bankId" [branchId]="branchId"></app-branch-voucher-approvers>
+  <app-branch-loan-approvals class="block" *ngIf="activeTab === 'LOAN'" [bankId]="bankId" [branchId]="branchId"></app-branch-loan-approvals>
+  <app-branch-kyc-approvers class="block" *ngIf="activeTab === 'KYC'" [bankId]="bankId" [branchId]="branchId"></app-branch-kyc-approvers>
+  <app-branch-voucher-approvers class="block" *ngIf="activeTab === 'VOUCHER'" [bankId]="bankId" [branchId]="branchId"></app-branch-voucher-approvers>
+  <app-branch-adjustment-approvers class="block" *ngIf="activeTab === 'ADJUSTMENT'" [bankId]="bankId" [branchId]="branchId"></app-branch-adjustment-approvers>
 </div>

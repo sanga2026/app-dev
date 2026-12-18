@@ -5,7 +5,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject } from 'rxjs';
 import { finalize, takeUntil } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -53,7 +53,7 @@ export interface AdjustStart {
   selector: 'app-ledger-adjustments',
   standalone: true,
   imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ModalShellComponent,
-            SearchSelectComponent, ConfirmModalComponent, InfiniteScrollDirective],
+            SearchSelectComponent, ConfirmModalComponent, InfiniteScrollDirective, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ledger-adjustments.component.html',
 })
@@ -86,7 +86,7 @@ export class LedgerAdjustmentsComponent implements OnInit, OnChanges, OnDestroy 
   /** The form was closed (saved or not). */
   @Output() formClosed = new EventEmitter<void>();
   /** An adjustment was saved: its number, and whether it waits for approval. */
-  @Output() saved = new EventEmitter<{ number: string; queued: boolean }>();
+  @Output() saved = new EventEmitter<{ number: string; queued: boolean; selfApproved?: boolean }>();
 
   readonly statuses: Array<Status | ''> = ['', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
   status: Status | '' = '';
@@ -104,8 +104,6 @@ export class LedgerAdjustmentsComponent implements OnInit, OnChanges, OnDestroy 
     return this.auth.hasPermission('general-ledger', 'adjustEntries') && !!this.ownBranchId && !!this.year && !this.year.closed;
   }
   get canApprove(): boolean { return this.auth.hasPermission('general-ledger', 'approveAdjustment'); }
-  /** The approver list is the bank's to keep (bank-level users only). */
-  get canManageApprovers(): boolean { return this.canApprove && !this.ownBranchId; }
 
   ngOnInit() {
     const id = this.route.snapshot.queryParamMap.get('adjustment');
@@ -115,7 +113,6 @@ export class LedgerAdjustmentsComponent implements OnInit, OnChanges, OnDestroy 
   ngOnChanges(ch: SimpleChanges) {
     if ((ch['year'] || ch['branchId'] || ch['bankId']) && !this.formOnly) {
       this.reload();
-      this.loadApprovers();
     }
     if (ch['start'] && this.start) this.applyStart(this.start);
   }
@@ -588,8 +585,8 @@ export class LedgerAdjustmentsComponent implements OnInit, OnChanges, OnDestroy 
           this.confirmSubmit = false;
           this.showForm = false;
           const no = r?.data?.adjustmentNumber ?? '';
-          this.toast('success', this.translate.instant(r?.queued ? 'LEDGER.ADJ.SENT_FOR_APPROVAL' : 'LEDGER.ADJ.POSTED', { number: no }));
-          this.saved.emit({ number: no, queued: !!r?.queued });
+          this.toast('success', this.translate.instant(r?.queued ? 'LEDGER.ADJ.SENT_FOR_APPROVAL' : (r?.selfApproved ? 'LEDGER.ADJ.POSTED_SELF' : 'LEDGER.ADJ.POSTED'), { number: no }));
+          this.saved.emit({ number: no, queued: !!r?.queued, selfApproved: !!r?.selfApproved });
           this.formClosed.emit();
           this.reload();
         },
@@ -599,61 +596,27 @@ export class LedgerAdjustmentsComponent implements OnInit, OnChanges, OnDestroy 
 
   // ── Who approves ─────────────────────────────────────────────────────
 
-  approvers: any = null;
-  eligible: any[] = [];
-  pickApprover: string | null = null;
-  savingApprover = false;
-  showApprovers = false;
-
-  /** The branch the list is about: the viewer's own, or the one picked above. */
+  /** The branch the approver list is about: the viewer's own, or the one picked above. */
   get approverBranch(): string | null { return this.ownBranchId || this.branchId; }
 
-  loadApprovers() {
-    const b = this.approverBranch;
-    this.approvers = null;
-    if (!this.bankId || !b) return;
-    this.http.get<any>(`${this.base()}/branches/${b}/adjustment-approvers`).pipe(takeUntil(this.destroy$)).subscribe({
-      next: (r) => { this.approvers = r?.data ?? null; this.cdr.detectChanges(); },
-      error: () => { this.approvers = null; },
-    });
-    if (this.canManageApprovers) {
-      this.http.get<any>(`${this.base()}/branches/${b}/adjustment-approvers/eligible`).pipe(takeUntil(this.destroy$)).subscribe({
-        next: (r) => { this.eligible = r?.data ?? []; this.cdr.detectChanges(); },
-        error: () => { this.eligible = []; },
-      });
-    }
+  /** The list is kept on Approvers & limits (the Ledger adjustments tab). */
+  get approversLink(): string[] {
+    return this.ownBranchId
+      ? ['/branch/loan-approvals']
+      : ['/banks', this.bankId, 'branches', this.approverBranch || ''];
+  }
+  get approversQuery(): Record<string, string> {
+    return this.ownBranchId ? { approvals: 'ADJUSTMENT' } : { tab: 'loan-approvals', approvals: 'ADJUSTMENT' };
   }
 
-  get eligibleOptions(): SearchSelectOption[] {
-    return this.eligible.map((u) => ({
-      value: u.id,
-      label: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username,
-      sublabel: `${u.username}${u.bankLevel ? ' · ' + this.translate.instant('LEDGER.ADJ.BANK_LEVEL') : ''}`,
-    }));
+  approverNames(list: Array<{ name?: string }>): string {
+    return (list ?? []).map((a) => a?.name).filter(Boolean).join(', ');
   }
 
-  addApprover() {
-    const b = this.approverBranch;
-    if (!b || !this.pickApprover) return;
-    this.savingApprover = true;
-    this.http.post<any>(`${this.base()}/branches/${b}/adjustment-approvers`, { approverId: this.pickApprover })
-      .pipe(takeUntil(this.destroy$), finalize(() => { this.savingApprover = false; this.cdr.detectChanges(); }))
-      .subscribe({ next: () => { this.pickApprover = null; this.loadApprovers(); }, error: (e) => this.toastError(e) });
-  }
-
-  toggleApprover(a: any) {
-    this.http.patch<any>(`${this.base()}/adjustment-approvers/${a.id}`, { isActive: !a.isActive })
-      .pipe(takeUntil(this.destroy$)).subscribe({ next: () => this.loadApprovers(), error: (e) => this.toastError(e) });
-  }
-
-  removeApprover(a: any) {
-    this.http.delete<any>(`${this.base()}/adjustment-approvers/${a.id}`)
-      .pipe(takeUntil(this.destroy$)).subscribe({ next: () => this.loadApprovers(), error: (e) => this.toastError(e) });
-  }
-
-  personName(u: any): string {
-    if (!u) return '';
-    return `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username || '';
+  /** True when this adjustment reaches the books the moment it is saved. */
+  get willPostNow(): boolean {
+    const ap = this.preview?.approval;
+    return !!ap && (!ap.required || ap.selfApproved);
   }
 
   // ── Messages ─────────────────────────────────────────────────────────

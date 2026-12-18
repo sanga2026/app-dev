@@ -519,6 +519,16 @@ export class AuthService {
   }
 
   setSidebarState(isCollapsed: boolean) { this.sidebarState$.next(isCollapsed); }
+
+  /** Save the sidebar choice to the profile (preferences.is_sidebar_collapsed,
+   *  merged server-side) and the cached session, without a session refresh. */
+  saveSidebarPreference(isCollapsed: boolean) {
+    const profile = this.getUserProfile();
+    if (!profile?.id) return;
+    this.updateCachedPreferences({ is_sidebar_collapsed: isCollapsed });
+    this.http.patch(`${environment.apiUrl}/users/${profile.id}/profile`, { preferences: { is_sidebar_collapsed: isCollapsed } })
+      .subscribe({ error: () => { /* kept on this PC; saved again next click */ } });
+  }
   setLanguageState(lang: string) { this.language$.next(lang); this.translate.use(lang); }
   setDashboardLayoutState(layout: string) { this.dashboardLayout$.next(layout); }
   setNavLayoutState(layout: string) { this.navLayout$.next(layout); }

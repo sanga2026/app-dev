@@ -73,6 +73,10 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
    * [autoPickSingle]="false" where leaving it empty means something. */
   @Input() autoPickSingle = true;
 
+  /** How many choices the open list shows before the person types; the rest
+   * are found by typing (the list says how many more there are). */
+  @Input() maxSuggestions = 20;
+
   readonly cdr = inject(ChangeDetectorRef);
   private readonly el = inject(ElementRef<HTMLElement>);
 
@@ -267,7 +271,6 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
 
   /** How many rows the dropdown will show. Beyond this it says how many
    *  more matched rather than silently truncating. */
-  private static readonly MAX_SUGGESTIONS = 20;
   /** How many matched in total, so the list can admit it is not showing all. */
   public matchCount = 0;
 
@@ -277,7 +280,7 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
       // Headings are furniture: they label the sections but are not choices,
       // so they must not inflate the "N more" tally either.
       this.matchCount = this.options.filter((o) => !o.heading).length;
-      this.suggestions = this.options.slice(0, SearchSelectComponent.MAX_SUGGESTIONS);
+      this.suggestions = this.options.slice(0, this.maxSuggestions);
       return;
     }
     const hits = this.options.filter((o) => !o.heading && (
@@ -290,7 +293,7 @@ export class SearchSelectComponent implements ControlValueAccessor, Validator, O
       .sort((a, b) => (a.r - b.r) || (a.i - b.i))
       .map((x) => x.o);
     this.matchCount = ranked.length;
-    this.suggestions = ranked.slice(0, SearchSelectComponent.MAX_SUGGESTIONS);
+    this.suggestions = ranked.slice(0, this.maxSuggestions);
   }
 
   select(opt: SearchSelectOption) {

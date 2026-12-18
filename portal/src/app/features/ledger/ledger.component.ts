@@ -255,14 +255,14 @@ export class LedgerComponent implements OnInit, OnDestroy {
   }
 
   /** After an adjustment is saved from another tab: its number, and a way to the register. */
-  adjustNotice: { number: string; queued: boolean } | null = null;
+  adjustNotice: { number: string; queued: boolean; selfApproved?: boolean } | null = null;
 
   onAdjustClosed() {
     this.adjustStart = null;
     this.cdr.detectChanges();
   }
 
-  onAdjustSaved(e: { number: string; queued: boolean }) {
+  onAdjustSaved(e: { number: string; queued: boolean; selfApproved?: boolean }) {
     this.adjustNotice = e;
     this.cdr.detectChanges();
   }

@@ -115,6 +115,14 @@ export class UpdateProfileDto {
 
   @IsOptional()
   @IsBoolean()
+  isVoucherApprover?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isAdjustmentApprover?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   isManager?: boolean;
 
   @IsOptional()

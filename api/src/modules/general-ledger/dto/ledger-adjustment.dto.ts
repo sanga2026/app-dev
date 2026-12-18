@@ -104,9 +104,17 @@ export class DecideLedgerAdjustmentDto {
 export class AddAdjustmentApproverDto {
   @IsUUID()
   approverId: string;
+
+  /** Up to this amount (₹); leave out for no limit. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000_000_000)
+  maxAmount?: number | null;
 }
 
+/** Switch an approver on or off, and/or change their limit (null = no limit). */
 export class SetAdjustmentApproverActiveDto {
-  @IsBoolean()
-  isActive: boolean;
+  @IsOptional() @IsBoolean()
+  isActive?: boolean;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000_000_000)
+  maxAmount?: number | null;
 }

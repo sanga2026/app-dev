@@ -135,7 +135,7 @@ export class LedgerAdjustmentController {
     return this.svc.cancel(bankId, id, user);
   }
 
-  // ── Who approves (bank admin) ────────────────────────────────────────
+  // ── Who approves: same rights as the loan, KYC and voucher approver tables ──
 
   @Get('branches/:branchId/adjustment-approvers')
   @RequirePermissions('general-ledger', 'read')
@@ -148,7 +148,7 @@ export class LedgerAdjustmentController {
   }
 
   @Get('branches/:branchId/adjustment-approvers/eligible')
-  @RequirePermissions('general-ledger', 'approveAdjustment')
+  @RequirePermissions('loan-approval-limits', 'read')
   async eligible(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('branchId', ParseUUIDPipe) branchId: string,
@@ -158,29 +158,29 @@ export class LedgerAdjustmentController {
   }
 
   @Post('branches/:branchId/adjustment-approvers')
-  @RequirePermissions('general-ledger', 'approveAdjustment')
+  @RequirePermissions('loan-approval-limits', 'create')
   add(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('branchId', ParseUUIDPipe) branchId: string,
     @Body() dto: AddAdjustmentApproverDto,
     @CurrentUser() user: UserEntity,
   ) {
-    return this.svc.addApprover(bankId, branchId, dto.approverId, user);
+    return this.svc.addApprover(bankId, branchId, dto.approverId, user, dto.maxAmount ?? null);
   }
 
   @Patch('adjustment-approvers/:id')
-  @RequirePermissions('general-ledger', 'approveAdjustment')
+  @RequirePermissions('loan-approval-limits', 'update')
   setActive(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SetAdjustmentApproverActiveDto,
     @CurrentUser() user: UserEntity,
   ) {
-    return this.svc.setApproverActive(bankId, id, dto.isActive, user);
+    return this.svc.setApproverActive(bankId, id, { isActive: dto.isActive, maxAmount: dto.maxAmount }, user);
   }
 
   @Delete('adjustment-approvers/:id')
-  @RequirePermissions('general-ledger', 'approveAdjustment')
+  @RequirePermissions('loan-approval-limits', 'delete')
   remove(
     @Param('bankId', ParseUUIDPipe) bankId: string,
     @Param('id', ParseUUIDPipe) id: string,

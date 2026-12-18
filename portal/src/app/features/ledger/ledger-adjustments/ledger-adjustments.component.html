@@ -62,7 +62,7 @@
               </span>
             </td>
             <td class="px-4 py-2.5 whitespace-nowrap">{{ (a.entryDate || a.originalDate) | date:'dd MMM yyyy' }}</td>
-            <td class="px-4 py-2.5 text-right tabular-nums font-semibold">₹{{ (a.action === 'REMOVE' ? a.originalAmount : a.totalAmount) | number:'1.2-2' }}</td>
+            <td class="px-4 py-2.5 text-right tabular-nums font-semibold">₹{{ (a.action === 'REMOVE' ? a.originalAmount : a.totalAmount) | number:'1.2-2':'en-IN' }}</td>
             <td class="px-4 py-2.5 max-w-xs truncate" [title]="a.reason">{{ a.reason }}</td>
             <td class="px-4 py-2.5 whitespace-nowrap text-xs">{{ a.createdByName }}<div class="text-slate-400">{{ a.createdAt | date:'dd MMM, HH:mm' }}</div></td>
             <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold" [ngClass]="statusTone(a.status)">{{ 'LEDGER.ADJ.STATUS.' + a.status | translate }}</span></td>
@@ -81,43 +81,16 @@
     </div>
   </div>
 
-  <!-- Who approves -->
-  <div *ngIf="approverBranch || canManageApprovers" class="card p-4" data-testid="adj-approvers">
-    <button type="button" class="w-full flex items-center justify-between text-left" (click)="showApprovers = !showApprovers">
-      <span class="flex items-center gap-2 text-sm font-bold text-ink-900 dark:text-white">
-        <i class="pi pi-users text-primary-600"></i>{{ 'LEDGER.ADJ.APPROVERS.TITLE' | translate }}
-      </span>
-      <i class="pi text-xs text-slate-400" [ngClass]="showApprovers ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
-    </button>
-    <p *ngIf="showApprovers && !approverBranch" class="mt-3 text-xs text-slate-500" data-testid="adj-approvers-pick-branch">
-      <i class="pi pi-info-circle mr-1"></i>{{ 'LEDGER.ADJ.APPROVERS.PICK_BRANCH' | translate }}</p>
-    <div *ngIf="showApprovers && approverBranch" class="mt-3 space-y-3">
-      <p class="text-xs text-slate-500 leading-relaxed">{{ 'LEDGER.ADJ.APPROVERS.HELP' | translate }}</p>
-      <div *ngIf="approvers?.items?.length; else fallbackTpl" class="divide-y divide-ink-100 dark:divide-slate-800 rounded-xl border border-ink-100 dark:border-slate-800">
-        <div *ngFor="let a of approvers.items" class="flex items-center justify-between px-3 py-2 text-sm" data-testid="adj-approver-row">
-          <span>{{ a.name || a.username }} <span class="text-xs text-slate-400">{{ a.username }}</span>
-            <span *ngIf="!a.isActive" class="ml-2 text-[11px] font-bold text-amber-600">{{ 'LEDGER.ADJ.APPROVERS.PAUSED' | translate }}</span></span>
-          <span *ngIf="canManageApprovers" class="flex gap-2">
-            <button type="button" class="text-xs font-semibold text-primary-600 hover:underline" (click)="toggleApprover(a)">
-              {{ (a.isActive ? 'LEDGER.ADJ.APPROVERS.PAUSE' : 'LEDGER.ADJ.APPROVERS.RESUME') | translate }}</button>
-            <button type="button" class="text-xs font-semibold text-rose-600 hover:underline" (click)="removeApprover(a)">
-              {{ 'LEDGER.ADJ.APPROVERS.REMOVE' | translate }}</button>
-          </span>
-        </div>
-      </div>
-      <ng-template #fallbackTpl>
-        <p class="text-xs text-slate-600 dark:text-slate-300" data-testid="adj-approver-fallback">
-          {{ 'LEDGER.ADJ.APPROVERS.FALLBACK' | translate }}
-          <b>{{ (approvers?.fallback ?? []).map(personName).join(', ') || ('LEDGER.ADJ.APPROVERS.NOBODY' | translate) }}</b>
-        </p>
-      </ng-template>
-      <div *ngIf="canManageApprovers" class="flex flex-wrap items-center gap-2">
-        <div class="w-72"><app-search-select [(ngModel)]="pickApprover" name="pickApprover" [options]="eligibleOptions"
-             [placeholder]="'LEDGER.ADJ.APPROVERS.PICK' | translate"></app-search-select></div>
-        <app-button size="sm" icon="pi-user-plus" data-testid="adj-approver-add" [label]="'LEDGER.ADJ.APPROVERS.ADD' | translate"
-                    [disabled]="!pickApprover" [loading]="savingApprover" (onClick)="addApprover()"></app-button>
-      </div>
-    </div>
+  <!-- Who approves: the list now lives on Approvers & limits, next to the
+       loan, KYC and voucher approvers. -->
+  <div *ngIf="approverBranch" class="card p-4 flex flex-wrap items-center justify-between gap-3" data-testid="adj-approvers">
+    <p class="text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2">
+      <i class="pi pi-users text-primary-600 mt-0.5"></i>
+      <span>{{ 'LEDGER.ADJ.APPROVERS.MOVED' | translate }}</span>
+    </p>
+    <a class="text-xs font-semibold text-primary-600 hover:underline whitespace-nowrap" data-testid="adj-approvers-link"
+       [routerLink]="approversLink" [queryParams]="approversQuery">
+      {{ 'LEDGER.ADJ.APPROVERS.OPEN' | translate }} <i class="pi pi-arrow-right text-[10px]"></i></a>
   </div>
 </div>
 
@@ -145,7 +118,7 @@
         <div class="flex items-baseline justify-between gap-3 flex-wrap">
           <p class="text-sm font-bold">{{ target.name }}</p>
           <p class="text-xs text-slate-500">{{ 'LEDGER.ADJ.TARGET.NOW' | translate: { date: (target.asOn | date:'dd MMM yyyy') } }}
-            <span class="font-mono font-bold text-slate-800 dark:text-slate-100 ml-1" data-testid="adj-target-now">₹{{ target.balance | number:'1.2-2' }}</span></p>
+            <span class="font-mono font-bold text-slate-800 dark:text-slate-100 ml-1" data-testid="adj-target-now">₹{{ target.balance | number:'1.2-2':'en-IN' }}</span></p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <div>
@@ -157,7 +130,7 @@
             <p class="field-label">{{ 'LEDGER.ADJ.TARGET.DIFF' | translate }}</p>
             <p class="font-mono font-bold py-2" data-testid="adj-target-diff"
                [class.text-emerald-700]="targetDiffPaise > 0" [class.text-rose-600]="targetDiffPaise < 0">
-              {{ targetDiffPaise > 0 ? '+' : targetDiffPaise < 0 ? '−' : '' }}₹{{ rupees(targetDiffPaise < 0 ? -targetDiffPaise : targetDiffPaise) | number:'1.2-2' }}</p>
+              {{ targetDiffPaise > 0 ? '+' : targetDiffPaise < 0 ? '−' : '' }}₹{{ rupees(targetDiffPaise < 0 ? -targetDiffPaise : targetDiffPaise) | number:'1.2-2':'en-IN' }}</p>
           </div>
           <p class="text-xs text-slate-500 sm:col-span-1">{{ 'LEDGER.ADJ.TARGET.HOW' | translate }}</p>
         </div>
@@ -189,15 +162,15 @@
         <div *ngIf="original" class="rounded-xl border p-3 text-sm"
              [ngClass]="original.adjustable ? 'border-ink-200 dark:border-slate-700' : 'border-rose-200 bg-rose-50/60 dark:bg-rose-900/20'" data-testid="adj-original">
           <p class="font-semibold">{{ original.entryNumber }} · {{ original.entryDate | date:'dd MMM yyyy' }} · {{ 'LEDGER.VOUCHER.' + original.voucherType | translate }}
-            · ₹{{ original.totalAmount | number:'1.2-2' }}</p>
+            · ₹{{ original.totalAmount | number:'1.2-2':'en-IN' }}</p>
           <p *ngIf="original.narration" class="text-xs text-slate-500 mt-0.5">{{ original.narration }}</p>
           <p *ngIf="!original.adjustable" class="text-xs text-rose-700 dark:text-rose-300 mt-1" data-testid="adj-not-adjustable">
             <i class="pi pi-ban mr-1"></i>{{ ('LEDGER.ADJ.WHY.' + original.notAdjustableCode?.replace('LEDGER.', '')) | translate }}</p>
           <table *ngIf="original.adjustable && action === 'REMOVE'" class="w-full text-xs mt-2">
             <tr *ngFor="let l of original.lines" class="border-t border-ink-100 dark:border-slate-800">
               <td class="py-1">{{ l.code }} · {{ l.name }}</td>
-              <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2') + ' Dr') : '' }}</td>
-              <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2') + ' Cr') : '' }}</td>
+              <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN') + ' Dr') : '' }}</td>
+              <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN') + ' Cr') : '' }}</td>
             </tr>
           </table>
         </div>
@@ -250,11 +223,11 @@
                 <td class="px-3 py-2"><button type="button" (click)="addLine()" class="text-xs font-bold text-primary-600 hover:underline" data-testid="adj-add-line">
                   <i class="pi pi-plus text-[10px] mr-1"></i>{{ 'LEDGER.ADJ.FORM.ADD_LINE' | translate }}</button></td>
                 <td class="px-3 py-2 text-right text-xs text-slate-500">{{ 'LEDGER.ADJ.FORM.TOTAL' | translate }}</td>
-                <td class="px-3 py-2 text-right tabular-nums">₹{{ rupees(debitPaise) | number:'1.2-2' }}</td>
-                <td class="px-3 py-2 text-right tabular-nums">₹{{ rupees(creditPaise) | number:'1.2-2' }}</td><td></td>
+                <td class="px-3 py-2 text-right tabular-nums">₹{{ rupees(debitPaise) | number:'1.2-2':'en-IN' }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">₹{{ rupees(creditPaise) | number:'1.2-2':'en-IN' }}</td><td></td>
               </tr>
               <tr *ngIf="diffPaise !== 0"><td colspan="5" class="px-3 pb-2 text-right text-xs text-rose-600" data-testid="adj-diff">
-                {{ 'LEDGER.ADJ.FORM.OUT_BY' | translate: { amount: (rupees(diffPaise < 0 ? -diffPaise : diffPaise) | number:'1.2-2') } }}</td></tr>
+                {{ 'LEDGER.ADJ.FORM.OUT_BY' | translate: { amount: (rupees(diffPaise < 0 ? -diffPaise : diffPaise) | number:'1.2-2':'en-IN') } }}</td></tr>
             </tfoot>
           </table>
         </div>
@@ -276,16 +249,16 @@
       <div class="rounded-xl bg-ink-50 dark:bg-slate-800/60 p-4 space-y-2 text-sm" data-testid="adj-review">
         <p class="font-bold">{{ 'LEDGER.ADJ.REVIEW.HEAD_' + action | translate: { entry: original?.entryNumber, year: year?.code } }}</p>
         <ol class="list-decimal ml-5 space-y-1 text-slate-600 dark:text-slate-300">
-          <li *ngIf="action !== 'ADD'">{{ 'LEDGER.ADJ.REVIEW.REVERSE' | translate: { entry: original?.entryNumber, amount: (original?.totalAmount | number:'1.2-2'), date: (original?.entryDate | date:'dd MMM yyyy') } }}</li>
-          <li *ngIf="action !== 'REMOVE'">{{ 'LEDGER.ADJ.REVIEW.POST' | translate: { amount: (rupees(debitPaise) | number:'1.2-2'), date: (entryDate | date:'dd MMM yyyy') } }}</li>
+          <li *ngIf="action !== 'ADD'">{{ 'LEDGER.ADJ.REVIEW.REVERSE' | translate: { entry: original?.entryNumber, amount: (original?.totalAmount | number:'1.2-2':'en-IN'), date: (original?.entryDate | date:'dd MMM yyyy') } }}</li>
+          <li *ngIf="action !== 'REMOVE'">{{ 'LEDGER.ADJ.REVIEW.POST' | translate: { amount: (rupees(debitPaise) | number:'1.2-2':'en-IN'), date: (entryDate | date:'dd MMM yyyy') } }}</li>
           <li>{{ 'LEDGER.ADJ.REVIEW.REGISTER' | translate }}</li>
         </ol>
         <table *ngIf="action !== 'REMOVE'" class="w-full text-xs mt-2">
           <tr *ngFor="let l of lines" class="border-t border-ink-200/60 dark:border-slate-700">
             <ng-container *ngIf="l.glAccountId">
               <td class="py-1">{{ headLabel(l.glAccountId) }}<span *ngIf="l.particular" class="text-slate-400"> · {{ l.particular }}</span></td>
-              <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2') + ' Dr') : '' }}</td>
-              <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2') + ' Cr') : '' }}</td>
+              <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN') + ' Dr') : '' }}</td>
+              <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN') + ' Cr') : '' }}</td>
             </ng-container>
           </tr>
         </table>
@@ -323,11 +296,11 @@
                     <span class="font-mono text-primary-600 mr-1">{{ h.code }}</span>{{ h.name }}
                     <span class="ml-1 text-[10px] text-slate-400">{{ (h.statement === 'PROFIT_LOSS' ? 'LEDGER.ADJ.PREVIEW.PL' : 'LEDGER.ADJ.PREVIEW.BS') | translate }}</span>
                   </td>
-                  <td class="py-1.5 text-right tabular-nums">₹{{ h.before | number:'1.2-2' }}</td>
+                  <td class="py-1.5 text-right tabular-nums">₹{{ h.before | number:'1.2-2':'en-IN' }}</td>
                   <td class="py-1.5 text-right tabular-nums font-semibold"
                       [class.text-emerald-600]="h.change > 0" [class.text-red-600]="h.change < 0">{{ signed(h.change) }}
                     <span *ngIf="drCr(h)" class="block text-[10px] font-normal text-slate-400" data-testid="adj-preview-drcr">{{ drCr(h) }}</span></td>
-                  <td class="py-1.5 text-right tabular-nums font-bold">₹{{ h.after | number:'1.2-2' }}</td>
+                  <td class="py-1.5 text-right tabular-nums font-bold">₹{{ h.after | number:'1.2-2':'en-IN' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -336,9 +309,9 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" data-testid="adj-preview-totals">
             <div *ngFor="let k of ['netProfit', 'liabilitiesTotal', 'assetsTotal']" class="rounded-lg bg-ink-50 dark:bg-slate-800/60 px-3 py-2">
               <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ 'LEDGER.ADJ.PREVIEW.' + k.toUpperCase() | translate }}</p>
-              <p class="text-xs tabular-nums text-slate-500 mt-0.5">₹{{ preview.before[k] | number:'1.2-2' }}
+              <p class="text-xs tabular-nums text-slate-500 mt-0.5">₹{{ preview.before[k] | number:'1.2-2':'en-IN' }}
                 <i class="pi pi-arrow-right text-[9px] mx-1"></i>
-                <b class="text-slate-800 dark:text-slate-100">₹{{ preview.after[k] | number:'1.2-2' }}</b></p>
+                <b class="text-slate-800 dark:text-slate-100">₹{{ preview.after[k] | number:'1.2-2':'en-IN' }}</b></p>
               <p class="text-[11px] font-semibold tabular-nums" [class.text-emerald-600]="diffOf(k) > 0" [class.text-red-600]="diffOf(k) < 0"
                  [class.text-slate-400]="diffOf(k) === 0">{{ diffOf(k) === 0 ? ('LEDGER.ADJ.PREVIEW.NO_CHANGE' | translate) : signed(diffOf(k)) }}</p>
             </div>
@@ -353,6 +326,26 @@
         </ng-container>
       </div>
 
+      <!-- Who decides, before anything is saved -->
+      <div *ngIf="preview?.approval as ap" class="rounded-xl border px-3 py-2.5 text-xs flex items-start gap-2" data-testid="adj-approval-plan"
+           [class.border-emerald-200]="!ap.required || ap.selfApproved" [class.bg-emerald-50]="!ap.required || ap.selfApproved"
+           [class.border-amber-200]="ap.required && !ap.selfApproved" [class.bg-amber-50]="ap.required && !ap.selfApproved">
+        <i class="pi mt-0.5" [class.pi-check-circle]="!ap.required || ap.selfApproved" [class.text-emerald-600]="!ap.required || ap.selfApproved"
+           [class.pi-user-edit]="ap.required && !ap.selfApproved" [class.text-amber-600]="ap.required && !ap.selfApproved"></i>
+        <span class="text-slate-700">
+          <ng-container *ngIf="!ap.required && !ap.selfApproved">{{ 'LEDGER.ADJ.APPROVAL.NOT_NEEDED' | translate }}</ng-container>
+          <ng-container *ngIf="ap.selfApproved">
+            {{ (ap.limit == null ? 'LEDGER.ADJ.APPROVAL.SELF_NO_LIMIT' : 'LEDGER.ADJ.APPROVAL.SELF_LIMIT') | translate: { limit: (ap.limit | number:'1.2-2':'en-IN') } }}
+          </ng-container>
+          <ng-container *ngIf="ap.required && !ap.selfApproved">
+            <ng-container *ngIf="ap.approvers?.length; else nobody">
+              {{ 'LEDGER.ADJ.APPROVAL.GOES_TO' | translate }} <b>{{ approverNames(ap.approvers) }}</b>
+            </ng-container>
+            <ng-template #nobody>{{ 'LEDGER.ADJ.APPROVAL.NOBODY' | translate }}</ng-template>
+          </ng-container>
+        </span>
+      </div>
+
       <label class="flex items-start gap-2 text-sm cursor-pointer select-none">
         <input type="checkbox" [(ngModel)]="checked" class="mt-0.5 w-4 h-4 accent-primary-600" data-testid="adj-checked" />
         <span>{{ 'LEDGER.ADJ.REVIEW.CHECKED' | translate }}</span>
@@ -365,7 +358,7 @@
                 [disabled]="submitting" (onClick)="step === 'EDIT' ? closeForm() : (step = 'EDIT')"></app-button>
     <app-button *ngIf="step === 'EDIT'" icon="pi-arrow-right" iconPos="right" data-testid="adj-review-btn" [label]="'LEDGER.ADJ.FORM.REVIEW' | translate"
                 [disabled]="problems.length > 0" (onClick)="review()"></app-button>
-    <app-button *ngIf="step === 'REVIEW'" icon="pi-send" data-testid="adj-submit" [label]="'LEDGER.ADJ.FORM.SUBMIT' | translate"
+    <app-button *ngIf="step === 'REVIEW'" icon="pi-send" data-testid="adj-submit" [label]="(willPostNow ? 'LEDGER.ADJ.FORM.SUBMIT_POST' : 'LEDGER.ADJ.FORM.SUBMIT') | translate"
                 [disabled]="!checked || previewing" (onClick)="askSubmit()"></app-button>
   </ng-container>
 </app-modal-shell>
@@ -390,15 +383,15 @@
       <p class="text-xs font-bold uppercase text-slate-500 mb-1">{{ 'LEDGER.ADJ.DETAIL.BEFORE' | translate }} · {{ detail.original.entryNumber }} · {{ detail.original.entryDate | date:'dd MMM yyyy' }}</p>
       <table class="w-full text-xs"><tr *ngFor="let l of detail.original.lines" class="border-t border-ink-100 dark:border-slate-800">
         <td class="py-1">{{ l.code }} · {{ l.name }}</td>
-        <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2') + ' Dr') : '' }}</td>
-        <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2') + ' Cr') : '' }}</td></tr></table>
+        <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN') + ' Dr') : '' }}</td>
+        <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN') + ' Cr') : '' }}</td></tr></table>
     </div>
     <div *ngIf="detailLines.length" class="rounded-xl border border-primary-200 dark:border-primary-800 p-3">
       <p class="text-xs font-bold uppercase text-primary-600 mb-1">{{ (detail.action === 'ADD' ? 'LEDGER.ADJ.DETAIL.NEW' : 'LEDGER.ADJ.DETAIL.AFTER') | translate }} · {{ detail.entryDate | date:'dd MMM yyyy' }}</p>
       <table class="w-full text-xs"><tr *ngFor="let l of detailLines" class="border-t border-ink-100 dark:border-slate-800">
         <td class="py-1">{{ l.code }} · {{ l.name }}<span *ngIf="l.particular" class="text-slate-400"> · {{ l.particular }}</span></td>
-        <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2') + ' Dr') : '' }}</td>
-        <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2') + ' Cr') : '' }}</td></tr></table>
+        <td class="py-1 text-right tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN') + ' Dr') : '' }}</td>
+        <td class="py-1 text-right tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN') + ' Cr') : '' }}</td></tr></table>
     </div>
 
     <p *ngIf="detail.status === 'PENDING' && detail.waitingOn?.length" class="text-xs text-amber-700 dark:text-amber-300">

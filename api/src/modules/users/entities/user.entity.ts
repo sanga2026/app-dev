@@ -143,6 +143,19 @@ export class UserEntity extends BaseBankingEntity {
   isKycApprover: boolean;
 
   /**
+   * Whether this user can be named a voucher approver at their branch. As
+   * with the two flags above, the role must also allow approving vouchers.
+   * Null until the seed fills it from the role (existing users keep what
+   * their role gave them); the admin then sets it on the user.
+   */
+  @Column({ type: 'boolean', nullable: true, default: null })
+  isVoucherApprover: boolean | null;
+
+  /** Same, for ledger (year-end) adjustment approvers. */
+  @Column({ type: 'boolean', nullable: true, default: null })
+  isAdjustmentApprover: boolean | null;
+
+  /**
    * Whether this user is eligible to be picked as someone's manager via the
    * "Reports To" picker. Separate from hierarchyLevel/reportsToUserId — this is
    * just an eligibility flag so the picker's search doesn't offer every user in

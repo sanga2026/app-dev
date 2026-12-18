@@ -563,7 +563,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
     return 'NAV.GROUP.' + group.toUpperCase().replace(/[^A-Z_]/g, '_');
   }
 
-  toggleSidebar() { this.authService.setSidebarState(!this.isSidebarCollapsed); }
+  /** Collapse / expand, and remember it on the user's profile so every
+   *  page and the next sign-in open the same way. */
+  toggleSidebar() {
+    const next = !this.isSidebarCollapsed;
+    this.authService.setSidebarState(next);
+    this.authService.saveSidebarPreference(next);
+  }
   toggleMobileMenu() { this.isMobileMenuOpen = !this.isMobileMenuOpen; }
   closeMobileMenu()  { this.isMobileMenuOpen = false; }
 

@@ -256,7 +256,7 @@ export class LedgerAdjustmentService {
         };
       }
     }
-    const pending = a.status === 'PENDING' ? await this.deciders(bankId, a.branchId, a.createdBy ?? '') : [];
+    const pending = a.status === 'PENDING' ? await this.deciders(bankId, a.branchId, a.createdBy ?? '', this.rowAmount(a)) : [];
     return {
       ...this.present(a, user),
       lines: (a.lines ?? []).map((l) => ({
@@ -480,8 +480,8 @@ export class LedgerAdjustmentService {
     const originalAmount = original ? Number(original.totalAmount) : null;
     const bank = await this.bankRepo.findOne({ where: { id: bankId } });
     if (!bank) throw new CodedNotFoundException('BANK.NOT_FOUND', 'Bank not found.');
-    const needs = this.needsApproval(bank, Math.max(total, originalAmount ?? 0));
-    const deciders = needs.required ? await this.deciders(bankId, branchId, user.id) : [];
+    const needs = await this.approvalPlan(bank, branchId, user, Math.max(total, originalAmount ?? 0));
+    const deciders = needs.required ? needs.approvers : [];
     if (needs.required && deciders.length === 0) {
       throw new CodedBadRequestException(
         'LEDGER.ADJUSTMENT_NO_APPROVER',
@@ -516,9 +516,13 @@ export class LedgerAdjustmentService {
         } as Partial<LedgerAdjustmentEntity>),
       );
       if (!needs.required) {
-        const applied = await this.apply(row, user, null, true);
+        // An approver's own adjustment within their limit is recorded as
+        // approved by them; otherwise the bank's rules posted it directly.
+        const applied = needs.selfApproved
+          ? await this.apply(row, user, 'Approved by the person who raised it, within their adjustment approval limit.')
+          : await this.apply(row, user, null, true);
         this.logger.log(`[ADJUSTMENT_POSTED] bank ${bankId} ${number} ${action} by ${user.email} — ${needs.reason}`);
-        return { success: true, queued: false, reason: needs.reason, data: applied };
+        return { success: true, queued: false, selfApproved: needs.selfApproved, reason: needs.reason, data: applied };
       }
       for (const p of deciders) {
         await this.notifications.notify(
@@ -551,6 +555,9 @@ export class LedgerAdjustmentService {
    */
   async preview(bankId: string, user: UserEntity, input: AdjustmentInput) {
     const { branchId, fy, original, lines, entryDate } = await this.prepare(bankId, user, input);
+    const bank = await this.bankRepo.findOne({ where: { id: bankId } });
+    if (!bank) throw new CodedNotFoundException('BANK.NOT_FOUND', 'Bank not found.');
+    const plan = await this.approvalPlan(bank, branchId, user, Math.max(this.totals(lines).debit, original ? Number(original.totalAmount) : 0));
 
     // Credit-minus-debit movement per head, in paise.
     const move = new Map<string, number>();
@@ -637,6 +644,13 @@ export class LedgerAdjustmentService {
         after,
         balancedBefore: before.liabilitiesTotal === before.assetsTotal,
         balancedAfter: after.liabilitiesTotal === after.assetsTotal,
+        approval: {
+          required: plan.required,
+          selfApproved: plan.selfApproved,
+          limit: plan.limit,
+          reason: plan.reason,
+          approvers: plan.approvers.map((u: any) => ({ id: u.id, name: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username })),
+        },
       },
     };
   }
@@ -797,7 +811,7 @@ export class LedgerAdjustmentService {
     if (row.createdBy === user.id) {
       throw new CodedForbiddenException('LEDGER.ADJUSTMENT_SELF_APPROVAL', 'You raised this adjustment, so somebody else has to decide it.');
     }
-    const ids = (await this.deciders(row.bankId, row.branchId, row.createdBy ?? '')).map((d) => d.id);
+    const ids = (await this.deciders(row.bankId, row.branchId, row.createdBy ?? '', this.rowAmount(row))).map((d) => d.id);
     if (!ids.includes(user.id)) {
       throw new CodedForbiddenException('LEDGER.ADJUSTMENT_NOT_APPROVER', "You are not an adjustment approver for this branch.");
     }
@@ -827,23 +841,96 @@ export class LedgerAdjustmentService {
    * adjustment approvers, or — if none are named — the bank-level officers
    * holding approveAdjustment. The maker is never included.
    */
-  async deciders(bankId: string, branchId: string, makerId: string) {
-    const select = { id: true, firstName: true, lastName: true, username: true } as const;
-    const named = await this.approverRepo.find({ where: { bankId, branchId, isActive: true, deletedAt: IsNull() }, select: ['approverId'] });
-    const namedIds = named.map((n) => n.approverId).filter((id) => id !== makerId);
+  /**
+   * Who approves adjustments at this branch, each with their limit (null =
+   * no limit). The named list when the bank has set one; otherwise the
+   * branch's own staff whose role may approve adjustments (the branch
+   * manager), with no limit.
+   */
+  private async approverPool(bankId: string, branchId: string): Promise<Array<{ id: string; limit: number | null; source: 'NAMED' | 'BRANCH' }>> {
+    const named = await this.approverRepo.find({ where: { bankId, branchId, isActive: true, deletedAt: IsNull() }, select: ['approverId', 'maxAmount'] });
     if (named.length) {
-      if (!namedIds.length) return [];
-      return this.userRepo.find({ where: { id: In(namedIds), bankId, isActive: true }, select, order: { firstName: 'ASC' } });
+      const live = await this.userRepo.find({ where: { id: In(named.map((n) => n.approverId)), bankId, isActive: true }, select: { id: true } });
+      const ok = new Set(live.map((u) => u.id));
+      return named.filter((n) => ok.has(n.approverId))
+        .map((n) => ({ id: n.approverId, limit: n.maxAmount == null ? null : Number(n.maxAmount), source: 'NAMED' as const }));
     }
+    const staff = await this.userRepo.find({ where: { bankId, branchId, isActive: true }, select: { id: true, roleId: true }, take: 200 });
+    const allowed = await this.rolesAllowing(staff.map((u) => u.roleId).filter(Boolean) as string[]);
+    return staff.filter((u) => !!u.roleId && allowed.has(u.roleId)).map((u) => ({ id: u.id, limit: null, source: 'BRANCH' as const }));
+  }
+
+  private static covers(limit: number | null, amount: number): boolean {
+    return limit === null || Math.round(amount * 100) <= Math.round(limit * 100);
+  }
+
+  /** The bank's own officers (bank level, role may approve adjustments): the last resort. */
+  private async bankOfficers(bankId: string, makerId: string) {
     const candidates = await this.userRepo.find({
       where: { bankId, branchId: IsNull() as any, isActive: true },
-      select: { ...select, roleId: true },
+      select: { id: true, firstName: true, lastName: true, username: true, roleId: true },
       take: 200,
     });
     const allowed = await this.rolesAllowing(candidates.map((u) => u.roleId).filter(Boolean) as string[]);
     return candidates
       .filter((u) => u.id !== makerId && !!u.roleId && allowed.has(u.roleId))
       .map(({ id, firstName, lastName, username }) => ({ id, firstName, lastName, username }));
+  }
+
+  /**
+   * Who may decide an adjustment of this amount raised by makerId — never
+   * the maker. Approvers whose limit covers it; when nobody at the branch
+   * does, the bank's own officers.
+   */
+  async deciders(bankId: string, branchId: string, makerId: string, amount = 0) {
+    const pool = await this.approverPool(bankId, branchId);
+    const ids = pool.filter((p) => p.id !== makerId && LedgerAdjustmentService.covers(p.limit, amount)).map((p) => p.id);
+    if (ids.length) {
+      return this.userRepo.find({
+        where: { id: In(ids), bankId, isActive: true },
+        select: { id: true, firstName: true, lastName: true, username: true },
+        order: { firstName: 'ASC' },
+      });
+    }
+    return this.bankOfficers(bankId, makerId);
+  }
+
+  /** The larger of the new voucher and the one it replaces: what an approver signs for. */
+  private rowAmount(row: { totalAmount?: string | number | null; originalAmount?: string | number | null }): number {
+    return Math.max(Number(row.totalAmount ?? 0) || 0, Number(row.originalAmount ?? 0) || 0);
+  }
+
+  /**
+   * What happens when this person saves an adjustment of this amount:
+   * posted straight away (the bank's rules don't ask for approval, or they
+   * are an approver here and it is within their limit), or sent to whom.
+   */
+  async approvalPlan(bank: BankEntity, branchId: string, user: UserEntity, amount: number) {
+    const rule = this.needsApproval(bank, amount);
+    if (!rule.required) return { required: false, selfApproved: false, reason: rule.reason, limit: null as number | null, approvers: [] as any[] };
+    const pool = await this.approverPool(bank.id, branchId);
+    const own = pool.find((p) => p.id === user.id);
+    if (own && LedgerAdjustmentService.covers(own.limit, amount)) {
+      return {
+        required: false,
+        selfApproved: true,
+        limit: own.limit,
+        reason: own.limit === null
+          ? 'You approve adjustments for this branch, so it is posted straight away and recorded as approved by you.'
+          : `You approve adjustments for this branch up to ₹${own.limit.toFixed(2)}, so it is posted straight away and recorded as approved by you.`,
+        approvers: [] as any[],
+      };
+    }
+    const approvers = await this.deciders(bank.id, branchId, user.id, amount);
+    return {
+      required: true,
+      selfApproved: false,
+      limit: own ? own.limit : null,
+      reason: own
+        ? `Above your approval limit of ₹${(own.limit ?? 0).toFixed(2)}, so it goes to an approver whose limit covers it.`
+        : rule.reason,
+      approvers,
+    };
   }
 
   private async rolesAllowing(roleIds: string[]): Promise<Set<string>> {
@@ -863,7 +950,7 @@ export class LedgerAdjustmentService {
     const pending = await this.repo.find({ where: { bankId, status: 'PENDING', deletedAt: IsNull() }, order: { createdAt: 'ASC' }, take: 200, relations: ['creator'] });
     const mine: any[] = [];
     for (const p of pending) {
-      const ids = (await this.deciders(bankId, p.branchId, p.createdBy ?? '')).map((d) => d.id);
+      const ids = (await this.deciders(bankId, p.branchId, p.createdBy ?? '', this.rowAmount(p))).map((d) => d.id);
       if (ids.includes(user.id)) mine.push(this.present(p, user));
     }
     return mine;
@@ -879,12 +966,18 @@ export class LedgerAdjustmentService {
       order: { createdAt: 'ASC' },
       take: 100,
     });
-    const fallback = rows.some((r) => r.isActive) ? [] : await this.deciders(bankId, branchId, '');
+    const pool = rows.some((r) => r.isActive) ? [] : await this.approverPool(bankId, branchId);
+    const fallback = rows.some((r) => r.isActive) ? [] : pool.length
+      ? await this.userRepo.find({ where: { id: In(pool.map((p) => p.id)), bankId }, select: { id: true, firstName: true, lastName: true, username: true } })
+      : await this.bankOfficers(bankId, '');
     return {
+      /** BRANCH: nobody named, the branch manager approves (no limit). BANK: nobody at the branch can, the bank's officers do. */
+      fallbackKind: rows.some((r) => r.isActive) ? null : pool.length ? 'BRANCH' : 'BANK',
       items: rows.map((r) => ({
         id: r.id,
         approverId: r.approverId,
         isActive: r.isActive,
+        maxAmount: r.maxAmount == null ? null : Number(r.maxAmount),
         name: `${r.approver?.firstName ?? ''} ${r.approver?.lastName ?? ''}`.trim(),
         username: r.approver?.username ?? null,
       })),
@@ -895,14 +988,15 @@ export class LedgerAdjustmentService {
 
   /** Staff who could be named: active, this branch or bank level, role allows approveAdjustment. */
   async eligibleApprovers(bankId: string, branchId: string, user: UserEntity) {
-    this.assertBankOfficer(user, bankId);
+    this.assertMayKeepList(user, bankId, branchId);
     const [users, taken] = await Promise.all([
       this.userRepo.find({
+        // The profile flag says who may be named; the role must also allow it.
         where: [
-          { bankId, branchId, isActive: true },
-          { bankId, branchId: IsNull() as any, isActive: true },
+          { bankId, branchId, isActive: true, isAdjustmentApprover: true },
+          { bankId, branchId: IsNull() as any, isActive: true, isAdjustmentApprover: true },
         ],
-        select: { id: true, firstName: true, lastName: true, username: true, roleId: true, branchId: true },
+        select: { id: true, firstName: true, lastName: true, username: true, email: true, roleId: true, branchId: true },
         order: { firstName: 'ASC' },
         take: 300,
       }),
@@ -912,34 +1006,38 @@ export class LedgerAdjustmentService {
     const used = new Set(taken.map((t) => t.approverId));
     return users
       .filter((u) => !!u.roleId && allowed.has(u.roleId) && !used.has(u.id))
-      .map(({ id, firstName, lastName, username, branchId: b }) => ({ id, firstName, lastName, username, bankLevel: !b }));
+      .map(({ id, firstName, lastName, username, email, branchId: b }) => ({ id, firstName, lastName, username, email, bankLevel: !b }));
   }
 
-  async addApprover(bankId: string, branchId: string, approverId: string, user: UserEntity) {
-    this.assertBankOfficer(user, bankId);
+  async addApprover(bankId: string, branchId: string, approverId: string, user: UserEntity, maxAmount: number | null = null) {
+    this.assertMayKeepList(user, bankId, branchId);
+    this.assertNotOwnRow(user, approverId);
     const eligible = await this.eligibleApprovers(bankId, branchId, user);
     if (!eligible.some((e) => e.id === approverId)) {
-      throw new CodedBadRequestException('LEDGER.ADJUSTMENT_APPROVER_NOT_ELIGIBLE', 'That person cannot be named: they must be active, at this branch or the bank, and their role must allow approving adjustments.');
+      throw new CodedBadRequestException('LEDGER.ADJUSTMENT_APPROVER_NOT_ELIGIBLE', 'That person cannot be named: they must be active, at this branch or the bank, have "Ledger adjustment approver" turned on, and their role must allow approving adjustments.');
     }
     const row = await this.approverRepo.save(
-      this.approverRepo.create({ bankId, branchId, approverId, isActive: true, createdBy: user.id, updatedBy: user.id } as any),
+      this.approverRepo.create({ bankId, branchId, approverId, isActive: true, maxAmount: maxAmount == null ? null : Number(maxAmount).toFixed(2), createdBy: user.id, updatedBy: user.id } as any),
     );
     return { success: true, data: row };
   }
 
-  async setApproverActive(bankId: string, id: string, isActive: boolean, user: UserEntity) {
-    this.assertBankOfficer(user, bankId);
+  async setApproverActive(bankId: string, id: string, change: { isActive?: boolean; maxAmount?: number | null }, user: UserEntity) {
     const row = await this.approverRepo.findOne({ where: { id, bankId, deletedAt: IsNull() } });
     if (!row) throw new CodedNotFoundException('LEDGER.ADJUSTMENT_APPROVER_NOT_FOUND', 'That approver was not found.');
-    row.isActive = !!isActive;
+    this.assertMayKeepList(user, bankId, row.branchId);
+    this.assertNotOwnRow(user, row.approverId);
+    if (change.isActive !== undefined) row.isActive = !!change.isActive;
+    if (change.maxAmount !== undefined) row.maxAmount = change.maxAmount == null ? null : Number(change.maxAmount).toFixed(2);
     row.updatedBy = user.id;
     return { success: true, data: await this.approverRepo.save(row) };
   }
 
   async removeApprover(bankId: string, id: string, user: UserEntity) {
-    this.assertBankOfficer(user, bankId);
     const row = await this.approverRepo.findOne({ where: { id, bankId, deletedAt: IsNull() } });
     if (!row) throw new CodedNotFoundException('LEDGER.ADJUSTMENT_APPROVER_NOT_FOUND', 'That approver was not found.');
+    this.assertMayKeepList(user, bankId, row.branchId);
+    this.assertNotOwnRow(user, row.approverId);
     row.deletedBy = user.id;
     await this.approverRepo.save(row);
     await this.approverRepo.softDelete(row.id);
@@ -955,12 +1053,21 @@ export class LedgerAdjustmentService {
     return user.branchId;
   }
 
-  private assertBankOfficer(user: UserEntity, bankId: string) {
-    TenantScope.assertBankAccess(user, bankId, "this bank's ledger");
-    if (user.branchId || user.bankId !== bankId) {
-      throw new CodedForbiddenException('LEDGER.ADJUSTMENT_APPROVERS_BANK_ONLY', 'The bank admin names who approves adjustments.');
+  /** Like the loan, KYC and voucher tables: bank-level users for any branch,
+   *  branch users (the manager) for their own branch only. */
+  private assertMayKeepList(user: UserEntity, bankId: string, branchId: string) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's adjustment approver list");
+  }
+
+  /** A branch user never names themselves or changes their own limit: the
+   *  limit is what lets their own adjustment post without anyone else. */
+  private assertNotOwnRow(user: UserEntity, approverId: string) {
+    if (user.branchId && approverId === user.id) {
+      throw new CodedForbiddenException('LEDGER.ADJUSTMENT_APPROVER_OWN_ROW', 'You cannot add yourself or change your own approval limit. The bank admin does that.');
     }
   }
+
+
 
   /** A closed year is read-only for everyone. */
   private async assertYearOpen(bankId: string, user: UserEntity, code: string) {

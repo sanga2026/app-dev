@@ -112,6 +112,14 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsBoolean()
+  isVoucherApprover?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isAdjustmentApprover?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   isManager?: boolean;
 
   /* =========================================================================

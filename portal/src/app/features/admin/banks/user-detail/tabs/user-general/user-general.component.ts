@@ -285,6 +285,8 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       roleId:     ['', Validators.required],
       isLoanApprover: [false],
       isKycApprover: [false],
+      isVoucherApprover: [false],
+      isAdjustmentApprover: [false],
       isManager: [false],
     });
   }
@@ -411,6 +413,8 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       roleId: currentRoleId,
       isLoanApprover: !!this.user.isLoanApprover,
       isKycApprover: !!this.user.isKycApprover,
+      isVoucherApprover: !!this.user.isVoucherApprover,
+      isAdjustmentApprover: !!this.user.isAdjustmentApprover,
       isManager: !!this.user.isManager,
     });
 
@@ -463,6 +467,8 @@ export class UserGeneralComponent implements OnInit, OnChanges, OnDestroy {
       localizedNames: this.localizedNames() ?? undefined,
       isLoanApprover: !!vals.isLoanApprover,
       isKycApprover: !!vals.isKycApprover,
+      isVoucherApprover: !!vals.isVoucherApprover,
+      isAdjustmentApprover: !!vals.isAdjustmentApprover,
       isManager: !!vals.isManager,
       // Merged into the existing preferences server-side (see
       // UsersService.update()'s "SAFE JSON PREFERENCES MERGE") — doesn't

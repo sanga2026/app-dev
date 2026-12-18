@@ -123,7 +123,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       { key: 'adjustEntries', label: 'Adjust Year-end Books', icon: 'pi-sliders-h', sensitive: true,
         description: "Raise an adjustment for a financial year that is not yet closed: add a voucher, or change or remove an existing hand-entered one. Nothing is ever edited or deleted: a change reverses the original and posts the corrected voucher, and every adjustment is kept in the year's adjustment register with its reason. Follows the bank's voucher approval rules." },
       { key: 'approveAdjustment', label: 'Approve Year-end Adjustments', icon: 'pi-verified', sensitive: true,
-        description: "Pass somebody else's year-end adjustment into the books or send it back with a reason, and keep each branch's adjustment approver list. Nobody can approve their own adjustment." },
+        description: "Approve year-end adjustments at the branch, up to the limit set on the Loan Approval Limits page (no limit while the bank has named nobody). Their own adjustment within that limit posts straight away and is recorded as approved by them; above it, or someone else's, it goes to an approver whose limit covers it. The list and limits are kept on Approvers & limits (Loan Approval Limits rights); nobody at a branch can add themselves or change their own limit." },
       { key: 'closePeriod', label: 'Close Accounting Period', icon: 'pi-lock', sensitive: true,
         description: 'Lock a day, month or financial year so nothing can be posted into it afterwards. Irreversible without a fresh opening entry, and the point at which the books become the audited record.' },
     ],
@@ -228,10 +228,10 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   {
     key: 'loan-approval-limits', label: 'Loan Approval Limits', group: 'Loan Operations',
     actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the per-branch loan-amount thresholds that route approvals.' },
-      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add a new approval-limit rule for a branch.' },
-      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Edit an existing approval-limit rule.' },
-      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove an approval-limit rule.' },
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'View the branch\'s approver lists: loan limits, KYC, voucher and ledger adjustment approvers.' },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Add an approver to one of the branch\'s lists (branch users: their own branch only, never themselves for ledger adjustments).' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Change an approver\'s limit, or pause and resume them.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Remove an approver from a list.' },
     ],
   },
   // ── Customer Management ──────────────────────────────────────────────────

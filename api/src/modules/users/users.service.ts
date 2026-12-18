@@ -587,6 +587,9 @@ export class UsersService {
         roleId: targetRole.id, // Foreign Key to the Role entity
         roleType: targetRole.role, // String identifier for Guards
         hierarchyLevel: computedLevel,
+        // Not chosen on the form: eligible when the role allows approving.
+        isVoucherApprover: dto.isVoucherApprover ?? ((targetRole.permissions as any)?.['general-ledger']?.approveVoucher === true),
+        isAdjustmentApprover: dto.isAdjustmentApprover ?? ((targetRole.permissions as any)?.['general-ledger']?.approveAdjustment === true),
         localizedNames: sanitizeLocalizedNames(dto.localizedNames, USER_LOCALIZABLE_NAME_FIELDS),
         // contactOnly: an office-server bank's admin recorded on our cloud —
         // a contact, never a working login here (docs/on-premise.md).
@@ -994,6 +997,8 @@ export class UsersService {
           'user.reportsToUserId',
           'user.isLoanApprover',
           'user.isKycApprover',
+          'user.isVoucherApprover',
+          'user.isAdjustmentApprover',
           'user.isManager',
           'user.preferences',
           'user.createdBy',
@@ -1336,6 +1341,8 @@ export class UsersService {
           reportsToUserId: true,
           isLoanApprover: true,
           isKycApprover: true,
+          isVoucherApprover: true,
+          isAdjustmentApprover: true,
           isManager: true,
           preferences: true,
           localizedNames: true,
@@ -1880,7 +1887,11 @@ export class UsersService {
     // the computed level so the mandatory-unless-L1 rule and "must report to
     // someone one tier senior" rule reflect the role/branch this update is
     // actually landing on, not the user's pre-update state.
-    if ('reportsToUserId' in dto) {
+    // DTO classes define every field (ES2022 class fields), so `'x' in dto` is
+    // always true; only check a value the caller really sent and changed. An
+    // older user with no "reports to" saved can still be edited (other fields)
+    // without being forced to pick one.
+    if (dto.reportsToUserId !== undefined && (dto.reportsToUserId ?? null) !== (user.reportsToUserId ?? null)) {
       await this.validateReportsTo(dto.reportsToUserId, {
         selfId: user.id,
         bankId: user.bankId,

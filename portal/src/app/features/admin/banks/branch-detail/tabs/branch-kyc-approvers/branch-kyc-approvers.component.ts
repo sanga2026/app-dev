@@ -11,6 +11,7 @@ import { RealtimeService } from '../../../../../../core/services/realtime.servic
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../../../../shared/components/ui/modal-shell/modal-shell.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
+import { SearchSelectComponent, SearchSelectOption } from '../../../../../../shared/components/ui/search-select/search-select.component';
 
 /**
  * A branch's KYC approval table — the deliberate twin of
@@ -27,7 +28,7 @@ import { ConfirmModalComponent } from '../../../../../../shared/components/modal
 @Component({
   selector: 'app-branch-kyc-approvers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, ButtonComponent, ModalShellComponent, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective, ButtonComponent, ModalShellComponent, ConfirmModalComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './branch-kyc-approvers.component.html',
 })
@@ -66,6 +67,11 @@ export class BranchKycApproversComponent implements OnInit, OnDestroy {
 
   /** Name/email/staff-ID substring match, so a large branch roster stays
    * navigable in the picker without leaving the modal. */
+  /** The picker's choices: name, with the staff ID / email under it. */
+  get approverOptions(): SearchSelectOption[] {
+    return this.eligible.map((u) => ({ value: u.id, label: this.fullName(u), sublabel: this.identifier(u), searchText: `${u.email ?? ''} ${u.username ?? ''}` }));
+  }
+
   get filteredEligible(): any[] {
     const q = this.approverSearch.trim().toLowerCase();
     if (!q) return this.eligible;

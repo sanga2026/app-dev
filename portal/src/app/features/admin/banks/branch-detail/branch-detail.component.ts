@@ -14,7 +14,7 @@ import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 import { BranchUsersComponent } from './tabs/branch-users/branch-users.component';
 import { BranchCustomersComponent } from './tabs/branch-customers/branch-customers.component';
-import { BranchLoanApprovalsComponent } from './tabs/branch-loan-approvals/branch-loan-approvals.component';
+import { BranchLoanApprovalLimitsComponent } from '../../../branch/branch-loan-approval-limits/branch-loan-approval-limits.component';
 import { BranchSubscriptionComponent } from './tabs/branch-subscription/branch-subscription.component';
 import { GlobalAccountingComponent } from '../../../global-accounting/global-accounting.component';
 import { GlobalLoansComponent } from '../../../global-loans/global-loans.component';
@@ -40,7 +40,7 @@ import { LifecycleReasonComponent, emptyReason, reasonComplete } from '../../../
     BranchGeneralComponent, // 👈 The General Tab,
     BranchUsersComponent,
     BranchCustomersComponent,
-    BranchLoanApprovalsComponent,
+    BranchLoanApprovalLimitsComponent,
     BranchSubscriptionComponent,
     GlobalAccountingComponent,
     GlobalLoansComponent,

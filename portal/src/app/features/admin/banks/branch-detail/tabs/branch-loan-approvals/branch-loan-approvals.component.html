@@ -102,9 +102,9 @@
     <div class="space-y-4">
       <div class="form-group">
         <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{{ 'BRANCH_DETAIL.LOAN_APPROVALS.MODAL.APPROVER_LABEL' | translate }}</label>
-        <app-search-select [(ngModel)]="newApproverId" [options]="approverOptions"
+        <app-search-select [(ngModel)]="newApproverId" [options]="approverOptions" [maxSuggestions]="10"
                 [disabled]="eligibleApprovers.length === 0"
-                placeholder="BRANCH_DETAIL.LOAN_APPROVALS.MODAL.SELECT_PLACEHOLDER"></app-search-select>
+                [autoPickSingle]="false" [placeholder]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.SEARCH_PLACEHOLDER' | translate"></app-search-select>
       </div>
 
       <div class="form-group">

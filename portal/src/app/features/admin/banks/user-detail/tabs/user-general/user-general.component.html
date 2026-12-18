@@ -138,6 +138,26 @@
 
         <div>
           <p class="field-label mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.VOUCHER_APPROVER' | translate }}
+          </p>
+          <span class="badge" [class.badge-green]="user?.isVoucherApprover" [class.badge-gray]="!user?.isVoucherApprover" data-testid="user-isVoucherApprover">
+            <i class="pi" [class.pi-check-circle]="user?.isVoucherApprover" [class.pi-times-circle]="!user?.isVoucherApprover"></i>
+            {{ (user?.isVoucherApprover ? 'COMMON.YES' : 'COMMON.NO') | translate }}
+          </span>
+        </div>
+
+        <div>
+          <p class="field-label mb-1.5">
+            {{ 'USER_DETAIL.GENERAL.ADJUSTMENT_APPROVER' | translate }}
+          </p>
+          <span class="badge" [class.badge-green]="user?.isAdjustmentApprover" [class.badge-gray]="!user?.isAdjustmentApprover" data-testid="user-isAdjustmentApprover">
+            <i class="pi" [class.pi-check-circle]="user?.isAdjustmentApprover" [class.pi-times-circle]="!user?.isAdjustmentApprover"></i>
+            {{ (user?.isAdjustmentApprover ? 'COMMON.YES' : 'COMMON.NO') | translate }}
+          </span>
+        </div>
+
+        <div>
+          <p class="field-label mb-1.5">
             {{ 'USER_DETAIL.GENERAL.IS_MANAGER' | translate }}
           </p>
           <span class="badge" [class.badge-green]="user?.isManager" [class.badge-gray]="!user?.isManager">
@@ -339,6 +359,26 @@
               <p-inputSwitch formControlName="isKycApprover"></p-inputSwitch>
               <span class="text-xs text-slate-500 dark:text-slate-400">
                 {{ (editForm.get('isKycApprover')?.value ? 'USER_DETAIL.GENERAL.KYC_APPROVER_ON' : 'USER_DETAIL.GENERAL.KYC_APPROVER_OFF') | translate }}
+              </span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'USER_DETAIL.GENERAL.VOUCHER_APPROVER' | translate }}</label>
+            <div class="flex items-center gap-3 h-[42px]">
+              <p-inputSwitch formControlName="isVoucherApprover"></p-inputSwitch>
+              <span class="text-xs text-slate-500 dark:text-slate-400">
+                {{ (editForm.get('isVoucherApprover')?.value ? 'USER_DETAIL.GENERAL.VOUCHER_APPROVER_ON' : 'USER_DETAIL.GENERAL.VOUCHER_APPROVER_OFF') | translate }}
+              </span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>{{ 'USER_DETAIL.GENERAL.ADJUSTMENT_APPROVER' | translate }}</label>
+            <div class="flex items-center gap-3 h-[42px]">
+              <p-inputSwitch formControlName="isAdjustmentApprover"></p-inputSwitch>
+              <span class="text-xs text-slate-500 dark:text-slate-400">
+                {{ (editForm.get('isAdjustmentApprover')?.value ? 'USER_DETAIL.GENERAL.ADJUSTMENT_APPROVER_ON' : 'USER_DETAIL.GENERAL.ADJUSTMENT_APPROVER_OFF') | translate }}
               </span>
             </div>
           </div>

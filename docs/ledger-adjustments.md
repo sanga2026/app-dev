@@ -25,12 +25,12 @@ Branch managers can correct a financial year's books until the year is closed. N
 
 | Person | Can |
 |---|---|
-| Branch Manager | raise adjustments (`adjustEntries`) |
-| Bank Admin | approve or send back (`approveAdjustment`); manage the approver list |
-| Named approvers | approve for their branch, when the bank adds them to the list |
+| Branch Manager | raise adjustments (`adjustEntries`) and approve them for their branch (`approveAdjustment`), within their limit; keep their branch's approver list, except their own entry |
+| Bank Admin | approve or send back; keep any branch's approver list and limits |
+| Named approvers | approve for their branch up to their limit, when the bank adds them to the list |
 | Everyone else with Ledger read | view the register and details only |
 
-A person never approves their own adjustment. Roles can be changed in the Roles editor.
+Nobody approves another person's adjustment above their limit, and nobody decides their own adjustment once it is queued. Roles can be changed in the Roles editor.
 
 ### Three kinds
 
@@ -62,7 +62,16 @@ Member transactions (deposits, withdrawals, loan postings) can't be changed here
 
 ### Approval
 
-- Follows the bank's voucher approval setting. Kittur uses "always", so every adjustment waits.
+The bank's voucher approval setting comes first: "never" posts every adjustment straight away, "above an amount" only asks for approval above it. When approval is needed:
+
+1. **The approver list for the branch** is kept on **Approvers & limits** (a branch manager's sidebar item, and the bank admin's Branch Detail tab of the same name), on the **Ledger adjustments** tab next to Loan, KYC and Voucher approvers. Each approver has an "up to ₹" limit; blank means no limit. The list uses the same rights as the loan, KYC and voucher tabs (`loan-approval-limits` view / create / edit / delete): the bank admin for any branch, the branch manager for his own branch. A branch user can't add himself or change, pause or remove his own entry (`LEDGER.ADJUSTMENT_APPROVER_OWN_ROW`); his own limit is set by the bank admin, because it is what lets his own adjustment post without anyone else.
+2. **Empty list:** the branch's staff whose role has `approveAdjustment` (the branch manager) approve, with no limit.
+3. **Raiser is an approver and the amount is within their limit:** it posts when they save, recorded in the register as approved by them, with the note "Approved by the person who raised it, within their adjustment approval limit."
+4. **Otherwise** it waits for an approver whose limit covers it (never the raiser). If nobody on the list covers it, the bank's bank-level officers (the bank admin) approve.
+5. The amount compared is the larger of the new voucher and the voucher it changes or removes.
+
+The Review step says which of these applies before anything is saved ("posts when you save, recorded as approved by you" or "Goes for approval to: names"), and the button reads **Save and post** when it posts straight away.
+
 - While it waits, nothing changes in the books. The approvers get a bell message; the raiser gets one when it is posted or sent back (a note is required to send back). The raiser can withdraw it while it waits.
 - Each adjustment is numbered `ADJ-<year>-<5 digits>`.
 
@@ -102,8 +111,14 @@ Loan deductions (processing fee, insurance, share money and so on) already post 
 - Browser, voucher list and balance box: 22 checks — the list holds the new voucher and nothing it shouldn't, search by number, a teller is refused; Change and Remove pick from the list and load the lines; no Adjust on member-control heads; Statutory Reserve Fund opens with the same ₹15,00,000.00 as the Balance Sheet, and asking for ₹100 more puts ₹100 credit on the reserve and ₹100 debit on the second line; Kannada wording.
 - Ledger preview (2026-12-18): API 23 of 23. The figures before match the Balance Sheet and Profit & Loss; a preview saves nothing; after a real save and approval, the reports show exactly the preview's figures (Salaries, Cash, net profit and both totals, to the paisa); Change and Remove count the reversal; the same refusals as saving; a teller is refused. Browser: 18 of 18 in English and Kannada, nothing saved. The adjustment test was rerun after the change, 56 of 56.
 - Every test voucher was reversed afterwards, so the Kittur books end where they began.
+- Approvers and limits (2026-12-18): API 22 of 22 — empty list: the manager's own posts at once, recorded as decided by him; the manager and a teller can't change the list; named list with a ₹100 limit: ₹50 posts at once, ₹100.01 goes to the admin and the manager can't approve it; nobody covering it falls to the bank's officers; raising the limit to ₹1,000 lets ₹500 post at once; a paused manager's ₹5 goes to the named admin; a 3-decimal limit is refused. Earlier tests rerun: adjustments 56 of 56 (now naming the admin first so the queue is still walked), preview 22 of 22. Browser: 28 of 28 — lakh grouping on the Balance Sheet, the Review panel and "Save and post", the link from the Adjustments tab, the read-only tab for the manager with his name as approver meanwhile, four tabs on both pages, the sidebar's "Approvers & limits", Kannada and Hindi, and the admin adding the manager with a ₹5,000 limit that the manager then sees. Test approver rows were removed afterwards.
 
 ## Change log
+
+- **2026-12-18 (late night):** Two new flags on every user, like Loan approver and KYC approver: **Voucher approver** and **Ledger adjustment approver**. They are shown on the user page, can be changed there by the bank admin, and are ticked in the add-user window from the role (on for bank admin and branch manager). Only flagged people are offered on the Voucher and Adjustment approver lists; naming someone without the flag is refused with a message saying which flag to turn on. Existing users were filled from their role by seed 48. Fixed on the way: editing a user whose "Reports To" was empty was refused even when only another field changed. The sidebar's collapsed/expanded state is saved per user and pages use the full width. Tests: flags API 12/12, approver rules 25/25, browser 20/20.
+- **2026-12-18 (night):** The branch manager keeps his branch's adjustment approver list like the other three tabs (not his own entry). All four Approvers & limits tabs use the same add window: a search dropdown showing the first 10 people, the rest found by typing.
+
+- **2026-12-18 (evening):** Ledger amounts use Indian grouping (₹15,00,000.00). Ledger adjustment approvers with "up to ₹" limits move to **Approvers & limits** as a fourth tab (also on the bank admin's Branch Detail); the branch manager approves his own within his limit (posted at once, recorded as approved by him); above it, or when he isn't on the list, it goes to an approver whose limit covers it, then to the bank's officers. Review says who decides; the old approver card on the Adjustments tab became a link. Sidebar and Branch Detail tab renamed "Approvers & limits". Migration `1787400000000-AdjustmentApproverLimits` adds `maxAmount`; the Branch Manager role now has `approveAdjustment`.
 
 - **2026-12-18 (later):** Review shows how the ledger will look after approval: each head's balance now, change and after, net profit and balance sheet totals before and after, and whether the sheet still agrees.
 - **2026-12-18:** Adjust / Edit / Remove open the form over the current tab, with a notice and an Open Adjustments button after saving (no jump to the Adjustments tab); the row search shows only on Trial Balance, Day Book and Chart of Accounts, and the PDF button sits at the right of the filter bar on every tab; no Edit / Remove on reversed vouchers in the Day Book.

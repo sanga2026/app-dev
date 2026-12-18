@@ -371,6 +371,9 @@ export class BranchesService {
               // just removes the redundant, easy-to-forget flag-setting step,
               // it doesn't silently hand out an unconfigured approval ceiling.
               isLoanApprover: true,
+              // Eligible to be named a voucher / ledger adjustment approver too.
+              isVoucherApprover: true,
+              isAdjustmentApprover: true,
               preferences: { language: dto.managerUser.language ?? 'en' },
             },
             user,

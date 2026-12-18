@@ -111,7 +111,9 @@ export class VoucherApproverService {
     );
     const [candidates, configured] = await Promise.all([
       this.userRepo.find({
-        where: { bankId, branchId, isActive: true },
+        // The profile flag says who may be named, like isLoanApprover /
+        // isKycApprover; the role still has to allow approving vouchers.
+        where: { bankId, branchId, isActive: true, isVoucherApprover: true },
         select: ['id', 'firstName', 'middleName', 'lastName', 'email', 'staffId', 'username', 'roleId'],
         order: { firstName: 'ASC' },
         take: 200,
@@ -161,6 +163,13 @@ export class VoucherApproverService {
       throw new CodedBadRequestException(
         'VOUCHER_APPROVERS.APPROVER_INACTIVE',
         `${approver.firstName} ${approver.lastName} is currently inactive and cannot be designated as an approver.`,
+        { firstName: approver.firstName, lastName: approver.lastName },
+      );
+    }
+    if (approver.isVoucherApprover !== true) {
+      throw new CodedBadRequestException(
+        'VOUCHER_APPROVERS.NOT_FLAGGED',
+        `Turn on "Voucher approver" on ${approver.firstName} ${approver.lastName}'s user page first.`,
         { firstName: approver.firstName, lastName: approver.lastName },
       );
     }

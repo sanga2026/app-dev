@@ -503,6 +503,8 @@ export class AuthService {
         isManager: user.isManager,
         isLoanApprover: user.isLoanApprover,
         isKycApprover: user.isKycApprover,
+        isVoucherApprover: user.isVoucherApprover,
+        isAdjustmentApprover: user.isAdjustmentApprover,
         preferences: user.preferences,
         mustChangePassword: user.mustChangePassword,
         // Set only while a platform user works inside a bank under an

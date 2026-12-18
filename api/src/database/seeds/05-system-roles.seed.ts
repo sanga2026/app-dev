@@ -864,9 +864,11 @@ export async function seedSystemRoles() {
           read: true, manageChart: false, postVoucher: true,
           reverseEntry: true, reconcile: true, closePeriod: false,
           approveVoucher: true, openBooks: true,
-          // The branch manager is the one who adjusts the year's books.
-          // Passing them sits with someone else (see LedgerAdjustmentService).
-          adjustEntries: true, approveAdjustment: false,
+          // The branch manager adjusts the year's books and approves the
+          // branch's adjustments: their own post straight away unless the bank
+          // names approvers with limits on the Loan Approval Limits page
+          // (see LedgerAdjustmentService.approvalPlan).
+          adjustEntries: true, approveAdjustment: true,
           bankTransfer: true,
           // The other half of not having manageChart. A branch that finds a
           // head missing describes what it needs and why; the bank decides

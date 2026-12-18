@@ -1,4 +1,4 @@
-<div class="max-w-[1400px] mx-auto space-y-5 animate-fade-in-up">
+<div class="w-full space-y-5 animate-fade-in-up">
 
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
@@ -62,7 +62,7 @@
       <i class="pi pi-exclamation-triangle text-amber-600 mt-0.5 text-base"></i>
       <div>
         <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">
-          {{ 'LEDGER.SUSPENSE_ALERT.TITLE' | translate: { amount: (suspense.balance < 0 ? -suspense.balance : suspense.balance) | number:'1.2-2' } }}
+          {{ 'LEDGER.SUSPENSE_ALERT.TITLE' | translate: { amount: (suspense.balance < 0 ? -suspense.balance : suspense.balance) | number:'1.2-2':'en-IN' } }}
         </p>
         <p class="text-xs text-slate-500 mt-0.5 max-w-3xl leading-relaxed">
           {{ 'LEDGER.SUSPENSE_ALERT.BODY' | translate: { count: suspense.lineCount, since: (suspense.oldest | date:'dd MMM yyyy') } }}
@@ -199,7 +199,7 @@
          class="card px-4 py-3 flex flex-wrap items-center gap-3 border-l-4 border-l-emerald-500">
       <i class="pi pi-check-circle text-emerald-600"></i>
       <p class="text-sm text-slate-700 dark:text-slate-200 flex-1 min-w-0">
-        {{ (adjustNotice.queued ? 'LEDGER.ADJ.NOTICE.QUEUED' : 'LEDGER.ADJ.NOTICE.POSTED') | translate: { number: adjustNotice.number } }}
+        {{ (adjustNotice.queued ? 'LEDGER.ADJ.NOTICE.QUEUED' : (adjustNotice.selfApproved ? 'LEDGER.ADJ.NOTICE.POSTED_SELF' : 'LEDGER.ADJ.NOTICE.POSTED')) | translate: { number: adjustNotice.number } }}
       </p>
       <app-button size="sm" variant="secondary" icon="pi-list" data-testid="adj-notice-open"
                   [label]="'LEDGER.ADJ.NOTICE.OPEN' | translate" (onClick)="openAdjustmentsTab()"></app-button>
@@ -264,29 +264,29 @@
         <div class="flex flex-wrap items-stretch gap-2">
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.LIAB_FUNDS' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.computation?.liabilitiesExclProfit | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.computation?.liabilitiesExclProfit | number:'1.2-2':'en-IN' }}</p>
           </div>
           <span class="self-center text-base font-bold text-slate-400 px-0.5">+</span>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ (balanceSheet.netProfit < 0 ? 'LEDGER.SUM.THIS_YEAR_LOSS' : 'LEDGER.SUM.THIS_YEAR') | translate: { from: (balanceSheet.computation?.fyFrom | date:'dd MMM yyyy') } }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 " [class.text-emerald-700]="balanceSheet.netProfit > 0" [class.text-red-600]="balanceSheet.netProfit < 0">₹{{ balanceSheet.netProfit | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 " [class.text-emerald-700]="balanceSheet.netProfit > 0" [class.text-red-600]="balanceSheet.netProfit < 0">₹{{ balanceSheet.netProfit | number:'1.2-2':'en-IN' }}</p>
           </div>
           <ng-container *ngIf="balanceSheet.earlierYears?.total">
           <span class="self-center text-base font-bold text-slate-400 px-0.5">+</span>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] !border-amber-300 dark:!border-amber-700">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.EARLIER' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">₹{{ balanceSheet.earlierYears.total | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">₹{{ balanceSheet.earlierYears.total | number:'1.2-2':'en-IN' }}</p>
           </div>
           </ng-container>
           <span class="self-center text-base font-bold text-slate-400 px-0.5">=</span>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] !border-primary-300 dark:!border-primary-700">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.TOTAL_LIAB' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.liabilitiesTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.liabilitiesTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <span class="self-center text-xs font-bold text-slate-400 px-1">{{ 'LEDGER.SUM.VS' | translate }}</span>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] !border-primary-300 dark:!border-primary-700">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.TOTAL_ASSETS' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.assetsTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ balanceSheet.assetsTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl px-3 py-2 min-w-[8.5rem] flex flex-col justify-center"
                [class.bg-emerald-50]="balanceSheet.inBalance" [class.dark:bg-emerald-900/20]="balanceSheet.inBalance"
@@ -298,7 +298,7 @@
             <p class="text-sm font-bold font-mono tabular-nums mt-0.5"
                [class.text-emerald-700]="balanceSheet.inBalance" [class.text-red-600]="!balanceSheet.inBalance">
               <i *ngIf="balanceSheet.inBalance" class="pi pi-check-circle text-xs"></i>
-              ₹{{ (balanceSheet.difference < 0 ? -balanceSheet.difference : balanceSheet.difference) | number:'1.2-2' }}
+              ₹{{ (balanceSheet.difference < 0 ? -balanceSheet.difference : balanceSheet.difference) | number:'1.2-2':'en-IN' }}
             </p>
           </div>
         </div>
@@ -324,7 +324,7 @@
            class="mx-5 mt-4 rounded-2xl bg-primary-50 dark:bg-primary-900/20 px-4 py-3 flex items-start gap-3">
         <i class="pi pi-info-circle text-primary-600 text-sm mt-0.5 shrink-0"></i>
         <p class="text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
-          {{ 'LEDGER.EARLIER.CLOSED_BRANCH' | translate: { amount: (balanceSheet.earlierYears.total | number:'1.2-2') } }}
+          {{ 'LEDGER.EARLIER.CLOSED_BRANCH' | translate: { amount: (balanceSheet.earlierYears.total | number:'1.2-2':'en-IN') } }}
         </p>
       </div>
 
@@ -351,13 +351,13 @@
         <i class="pi pi-info-circle text-primary-600 dark:text-primary-400 text-sm mt-0.5 shrink-0"></i>
         <div class="flex-1 min-w-[16rem]">
           <p class="text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
-            {{ 'LEDGER.OUT_OF_SCOPE.HELD' | translate: { amount: (oos.total | number:'1.2-2') } }}
+            {{ 'LEDGER.OUT_OF_SCOPE.HELD' | translate: { amount: (oos.total | number:'1.2-2':'en-IN') } }}
           </p>
           <!-- Named, not characterised: the reader can see exactly what it is
                instead of being told what it mostly is. -->
           <p *ngIf="oos.heads?.length" class="text-[11px] text-ink-500 dark:text-slate-400 mt-1">
             <span *ngFor="let h of oos.heads; let last = last">
-              {{ h.nameEn }} {{ h.amount < 0 ? '-' : '' }}₹{{ (h.amount < 0 ? -h.amount : h.amount) | number:'1.2-2' }}{{ last ? '' : ' · ' }}
+              {{ h.nameEn }} {{ h.amount < 0 ? '-' : '' }}₹{{ (h.amount < 0 ? -h.amount : h.amount) | number:'1.2-2':'en-IN' }}{{ last ? '' : ' · ' }}
             </span>
           </p>
         </div>
@@ -396,7 +396,7 @@
                 [title]="'LEDGER.BALANCE_CHECK.HINT' | translate">
           <i class="pi pi-exclamation-triangle"></i>
           {{ 'LEDGER.OUT_OF_BALANCE' | translate }}
-          <span class="tabular-nums font-bold">₹{{ (balanceSheet.difference < 0 ? -balanceSheet.difference : balanceSheet.difference) | number:'1.2-2' }}</span>
+          <span class="tabular-nums font-bold">₹{{ (balanceSheet.difference < 0 ? -balanceSheet.difference : balanceSheet.difference) | number:'1.2-2':'en-IN' }}</span>
           <i class="pi pi-search text-[9px] opacity-70"></i>
         </button>
       </div>
@@ -425,9 +425,9 @@
                 </p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
-                    {{ prevGroupTotal(balanceSheet.previous.liabilities, g.code) === null ? '—' : ('₹' + (prevGroupTotal(balanceSheet.previous.liabilities, g.code) | number:'1.2-2')) }}
+                    {{ prevGroupTotal(balanceSheet.previous.liabilities, g.code) === null ? '—' : ('₹' + (prevGroupTotal(balanceSheet.previous.liabilities, g.code) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
@@ -437,9 +437,9 @@
                           (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'CREDIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
-                    {{ prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) | number:'1.2-2')) }}
+                    {{ prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
             </div>
@@ -448,9 +448,9 @@
             <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
             <div class="flex items-baseline gap-4 shrink-0">
               <p *ngIf="compare && balanceSheet.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
-                ₹{{ balanceSheet.previous.liabilitiesTotal | number:'1.2-2' }}
+                ₹{{ balanceSheet.previous.liabilitiesTotal | number:'1.2-2':'en-IN' }}
               </p>
-              <p class="text-sm font-bold font-mono tabular-nums">₹{{ balanceSheet.liabilitiesTotal | number:'1.2-2' }}</p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ balanceSheet.liabilitiesTotal | number:'1.2-2':'en-IN' }}</p>
             </div>
           </div>
         </div>
@@ -473,9 +473,9 @@
                 </p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
-                    {{ prevGroupTotal(balanceSheet.previous.assets, g.code) === null ? '—' : ('₹' + (prevGroupTotal(balanceSheet.previous.assets, g.code) | number:'1.2-2')) }}
+                    {{ prevGroupTotal(balanceSheet.previous.assets, g.code) === null ? '—' : ('₹' + (prevGroupTotal(balanceSheet.previous.assets, g.code) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
@@ -485,9 +485,9 @@
                           (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'DEBIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
-                    {{ prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) | number:'1.2-2')) }}
+                    {{ prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
             </div>
@@ -496,9 +496,9 @@
             <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
             <div class="flex items-baseline gap-4 shrink-0">
               <p *ngIf="compare && balanceSheet.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
-                ₹{{ balanceSheet.previous.assetsTotal | number:'1.2-2' }}
+                ₹{{ balanceSheet.previous.assetsTotal | number:'1.2-2':'en-IN' }}
               </p>
-              <p class="text-sm font-bold font-mono tabular-nums">₹{{ balanceSheet.assetsTotal | number:'1.2-2' }}</p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ balanceSheet.assetsTotal | number:'1.2-2':'en-IN' }}</p>
             </div>
           </div>
         </div>
@@ -513,12 +513,12 @@
         <div class="flex flex-wrap items-stretch gap-2">
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.INCOME' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ profitLoss.incomeTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ profitLoss.incomeTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <span class="self-center text-base font-bold text-slate-400 px-0.5">−</span>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.EXPENDITURE' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ profitLoss.expenditureTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ profitLoss.expenditureTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <span class="self-center text-base font-bold text-slate-400 px-0.5">=</span>
           <div class="rounded-xl px-3 py-2 min-w-[8.5rem]"
@@ -530,7 +530,7 @@
             </p>
             <p class="text-sm font-bold font-mono tabular-nums mt-0.5"
                [class.text-emerald-700]="profitLoss.netProfit >= 0" [class.text-red-600]="profitLoss.netProfit < 0">
-              ₹{{ (profitLoss.netProfit < 0 ? -profitLoss.netProfit : profitLoss.netProfit) | number:'1.2-2' }}
+              ₹{{ (profitLoss.netProfit < 0 ? -profitLoss.netProfit : profitLoss.netProfit) | number:'1.2-2':'en-IN' }}
             </p>
           </div>
           <p class="self-center text-[11px] text-slate-400 max-w-sm leading-relaxed ml-1">{{ 'LEDGER.SUM.PL_NOTE' | translate }}</p>
@@ -560,9 +560,9 @@
                 <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ g.nameEn }}</p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
-                    {{ prevGroupTotal(profitLoss.previous.expenditure, g.code) === null ? '—' : ('₹' + (prevGroupTotal(profitLoss.previous.expenditure, g.code) | number:'1.2-2')) }}
+                    {{ prevGroupTotal(profitLoss.previous.expenditure, g.code) === null ? '—' : ('₹' + (prevGroupTotal(profitLoss.previous.expenditure, g.code) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
@@ -572,9 +572,9 @@
                           (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'DEBIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
-                    {{ prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) | number:'1.2-2')) }}
+                    {{ prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
             </div>
@@ -584,9 +584,9 @@
               <p class="text-sm font-bold text-emerald-600 dark:text-emerald-400">{{ 'LEDGER.PL.NET_PROFIT' | translate }}</p>
               <div class="flex items-baseline gap-4 shrink-0">
                 <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
-                  {{ profitLoss.previous.netProfit > 0 ? ('₹' + (profitLoss.previous.netProfit | number:'1.2-2')) : '—' }}
+                  {{ profitLoss.previous.netProfit > 0 ? ('₹' + (profitLoss.previous.netProfit | number:'1.2-2':'en-IN')) : '—' }}
                 </p>
-                <p class="text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">₹{{ profitLoss.netProfit | number:'1.2-2' }}</p>
+                <p class="text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">₹{{ profitLoss.netProfit | number:'1.2-2':'en-IN' }}</p>
               </div>
             </div>
           </div>
@@ -594,9 +594,9 @@
             <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
             <div class="flex items-baseline gap-4 shrink-0">
               <p *ngIf="compare && profitLoss.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
-                ₹{{ (profitLoss.previous.incomeTotal > profitLoss.previous.expenditureTotal ? profitLoss.previous.incomeTotal : profitLoss.previous.expenditureTotal) | number:'1.2-2' }}
+                ₹{{ (profitLoss.previous.incomeTotal > profitLoss.previous.expenditureTotal ? profitLoss.previous.incomeTotal : profitLoss.previous.expenditureTotal) | number:'1.2-2':'en-IN' }}
               </p>
-              <p class="text-sm font-bold font-mono tabular-nums">₹{{ profitLoss.grandTotal | number:'1.2-2' }}</p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ profitLoss.grandTotal | number:'1.2-2':'en-IN' }}</p>
             </div>
           </div>
         </div>
@@ -614,9 +614,9 @@
                 <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ g.nameEn }}</p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
-                    {{ prevGroupTotal(profitLoss.previous.income, g.code) === null ? '—' : ('₹' + (prevGroupTotal(profitLoss.previous.income, g.code) | number:'1.2-2')) }}
+                    {{ prevGroupTotal(profitLoss.previous.income, g.code) === null ? '—' : ('₹' + (prevGroupTotal(profitLoss.previous.income, g.code) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2' }}</p>
+                  <p class="text-sm font-bold font-mono tabular-nums">₹{{ g.total | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
@@ -626,9 +626,9 @@
                           (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'CREDIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
-                    {{ prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) | number:'1.2-2')) }}
+                    {{ prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) | number:'1.2-2':'en-IN')) }}
                   </p>
-                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2' }}</p>
+                  <p class="text-xs font-mono tabular-nums text-slate-500">₹{{ a.balance | number:'1.2-2':'en-IN' }}</p>
                 </div>
               </div>
             </div>
@@ -636,9 +636,9 @@
               <p class="text-sm font-bold text-red-600 dark:text-red-400">{{ 'LEDGER.PL.NET_LOSS' | translate }}</p>
               <div class="flex items-baseline gap-4 shrink-0">
                 <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-400 w-28 text-right">
-                  {{ profitLoss.previous.netProfit < 0 ? ('₹' + (-profitLoss.previous.netProfit | number:'1.2-2')) : '—' }}
+                  {{ profitLoss.previous.netProfit < 0 ? ('₹' + (-profitLoss.previous.netProfit | number:'1.2-2':'en-IN')) : '—' }}
                 </p>
-                <p class="text-sm font-bold font-mono tabular-nums text-red-600 dark:text-red-400">₹{{ -profitLoss.netProfit | number:'1.2-2' }}</p>
+                <p class="text-sm font-bold font-mono tabular-nums text-red-600 dark:text-red-400">₹{{ -profitLoss.netProfit | number:'1.2-2':'en-IN' }}</p>
               </div>
             </div>
           </div>
@@ -646,9 +646,9 @@
             <p class="text-sm font-bold">{{ 'LEDGER.TOTAL' | translate }}</p>
             <div class="flex items-baseline gap-4 shrink-0">
               <p *ngIf="compare && profitLoss.previous" class="text-xs font-bold font-mono tabular-nums text-slate-400 w-28 text-right">
-                ₹{{ (profitLoss.previous.incomeTotal > profitLoss.previous.expenditureTotal ? profitLoss.previous.incomeTotal : profitLoss.previous.expenditureTotal) | number:'1.2-2' }}
+                ₹{{ (profitLoss.previous.incomeTotal > profitLoss.previous.expenditureTotal ? profitLoss.previous.incomeTotal : profitLoss.previous.expenditureTotal) | number:'1.2-2':'en-IN' }}
               </p>
-              <p class="text-sm font-bold font-mono tabular-nums">₹{{ profitLoss.grandTotal | number:'1.2-2' }}</p>
+              <p class="text-sm font-bold font-mono tabular-nums">₹{{ profitLoss.grandTotal | number:'1.2-2':'en-IN' }}</p>
             </div>
           </div>
         </div>
@@ -663,17 +663,17 @@
         <div class="flex flex-wrap items-stretch gap-2">
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.DEBITS' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ trialBalance.debitTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ trialBalance.debitTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <span class="self-center text-base font-bold text-slate-400 px-0.5">−</span>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.CREDITS' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ trialBalance.creditTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 ">₹{{ trialBalance.creditTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <span class="self-center text-base font-bold text-slate-400 px-0.5">=</span>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ (trialBalance.inBalance ? 'LEDGER.SUM.BALANCED' : 'LEDGER.SUM.DIFF') | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 " [class.text-emerald-700]="trialBalance.inBalance" [class.text-red-600]="!trialBalance.inBalance">₹{{ ((trialBalance.debitTotal - trialBalance.creditTotal) < 0 ? -(trialBalance.debitTotal - trialBalance.creditTotal) : (trialBalance.debitTotal - trialBalance.creditTotal)) | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 " [class.text-emerald-700]="trialBalance.inBalance" [class.text-red-600]="!trialBalance.inBalance">₹{{ ((trialBalance.debitTotal - trialBalance.creditTotal) < 0 ? -(trialBalance.debitTotal - trialBalance.creditTotal) : (trialBalance.debitTotal - trialBalance.creditTotal)) | number:'1.2-2':'en-IN' }}</p>
           </div>
           <p class="self-center text-[11px] text-slate-400 max-w-sm leading-relaxed ml-1">{{ 'LEDGER.SUM.TB_NOTE' | translate: { count: trialBalance.rows?.length ?? 0 } }}</p>
         </div>
@@ -709,8 +709,8 @@
                         [title]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate"
                         (click)="startAdjustment('ADD', { headId: r.glAccountId, date: asOn, head: tbHead(r) })"><i class="pi pi-sliders-h text-xs"></i></button></td>
               <td class="text-xs text-slate-400">{{ r.groupNameEn }}</td>
-              <td class="text-right font-mono text-sm tabular-nums">{{ r.debit ? ('₹' + (r.debit | number:'1.2-2')) : '—' }}</td>
-              <td class="text-right font-mono text-sm tabular-nums">{{ r.credit ? ('₹' + (r.credit | number:'1.2-2')) : '—' }}</td>
+              <td class="text-right font-mono text-sm tabular-nums">{{ r.debit ? ('₹' + (r.debit | number:'1.2-2':'en-IN')) : '—' }}</td>
+              <td class="text-right font-mono text-sm tabular-nums">{{ r.credit ? ('₹' + (r.credit | number:'1.2-2':'en-IN')) : '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -733,11 +733,11 @@
         <div class="flex flex-wrap items-stretch gap-2">
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.RECEIPTS' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-400">₹{{ dayBook.creditTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-400">₹{{ dayBook.creditTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.PAYMENTS' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">₹{{ dayBook.debitTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">₹{{ dayBook.debitTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 min-w-[8.5rem] ">
             <p class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.SUM.VOUCHERS' | translate }}</p>
@@ -764,7 +764,7 @@
                  [pTooltip]="'LEDGER.DB.HINT_OPENING' | translate" tooltipPosition="top"
                  [tooltipStyleClass]="'max-w-xs text-xs'"></i>
             </p>
-            <p class="detail-value font-mono tabular-nums">₹{{ dayBook.cash.opening | number:'1.2-2' }}</p>
+            <p class="detail-value font-mono tabular-nums">₹{{ dayBook.cash.opening | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/10 px-4 py-3">
             <p class="field-label flex items-center gap-1">
@@ -773,7 +773,7 @@
                  [pTooltip]="'LEDGER.DB.HINT_RECEIPTS' | translate" tooltipPosition="top"
                  [tooltipStyleClass]="'max-w-xs text-xs'"></i>
             </p>
-            <p class="detail-value font-mono tabular-nums text-emerald-700 dark:text-emerald-400">+ ₹{{ dayBook.cash.receipts | number:'1.2-2' }}</p>
+            <p class="detail-value font-mono tabular-nums text-emerald-700 dark:text-emerald-400">+ ₹{{ dayBook.cash.receipts | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl bg-amber-50 dark:bg-amber-900/10 px-4 py-3">
             <p class="field-label flex items-center gap-1">
@@ -782,7 +782,7 @@
                  [pTooltip]="'LEDGER.DB.HINT_PAYMENTS' | translate" tooltipPosition="top"
                  [tooltipStyleClass]="'max-w-xs text-xs'"></i>
             </p>
-            <p class="detail-value font-mono tabular-nums text-amber-700 dark:text-amber-400">− ₹{{ dayBook.cash.payments | number:'1.2-2' }}</p>
+            <p class="detail-value font-mono tabular-nums text-amber-700 dark:text-amber-400">− ₹{{ dayBook.cash.payments | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl bg-primary-50 dark:bg-primary-900/20 px-4 py-3">
             <p class="field-label flex items-center gap-1">
@@ -791,7 +791,7 @@
                  [pTooltip]="'LEDGER.DB.HINT_CLOSING' | translate" tooltipPosition="top"
                  [tooltipStyleClass]="'max-w-xs text-xs'"></i>
             </p>
-            <p class="detail-value font-mono tabular-nums font-bold text-primary-700 dark:text-primary-300">₹{{ dayBook.cash.closing | number:'1.2-2' }}</p>
+            <p class="detail-value font-mono tabular-nums font-bold text-primary-700 dark:text-primary-300">₹{{ dayBook.cash.closing | number:'1.2-2':'en-IN' }}</p>
           </div>
         </div>
         <!-- Their ನಗದು ಅಂತೂ / ಹೊಂದಾಣಿಕೆ ಅಂತೂ: how much of the day actually
@@ -806,9 +806,9 @@
                  [tooltipStyleClass]="'max-w-xs text-xs'"></i>
             </p>
             <p class="text-sm font-mono tabular-nums mt-0.5">
-              {{ 'LEDGER.COL.RECEIPT' | translate }} ₹{{ dayBook.cash.cashReceipt | number:'1.2-2' }}
+              {{ 'LEDGER.COL.RECEIPT' | translate }} ₹{{ dayBook.cash.cashReceipt | number:'1.2-2':'en-IN' }}
               <span class="text-slate-300 mx-2">·</span>
-              {{ 'LEDGER.COL.PAYMENT' | translate }} ₹{{ dayBook.cash.cashPayment | number:'1.2-2' }}
+              {{ 'LEDGER.COL.PAYMENT' | translate }} ₹{{ dayBook.cash.cashPayment | number:'1.2-2':'en-IN' }}
             </p>
           </div>
           <div class="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
@@ -819,9 +819,9 @@
                  [tooltipStyleClass]="'max-w-xs text-xs'"></i>
             </p>
             <p class="text-sm font-mono tabular-nums mt-0.5">
-              {{ 'LEDGER.COL.RECEIPT' | translate }} ₹{{ dayBook.cash.contraReceipt | number:'1.2-2' }}
+              {{ 'LEDGER.COL.RECEIPT' | translate }} ₹{{ dayBook.cash.contraReceipt | number:'1.2-2':'en-IN' }}
               <span class="text-slate-300 mx-2">·</span>
-              {{ 'LEDGER.COL.PAYMENT' | translate }} ₹{{ dayBook.cash.contraPayment | number:'1.2-2' }}
+              {{ 'LEDGER.COL.PAYMENT' | translate }} ₹{{ dayBook.cash.contraPayment | number:'1.2-2':'en-IN' }}
             </p>
           </div>
         </div>
@@ -880,28 +880,28 @@
                 <td class="font-mono text-xs text-ink-400 text-center">{{ l.docNo }}</td>
                 <!-- Receipt is the credit on the head named, payment the
                      debit — the day book lists the side opposite the cash. -->
-                <td class="text-right font-mono text-sm tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN')) : '' }}</td>
                 <td class="text-center" [title]="'LEDGER.COL.CONTRA_HINT' | translate">
                   <span class="badge text-[10px]" [class.badge-amber]="l.contra" [class.badge-gray]="!l.contra">
                     {{ (l.contra ? 'LEDGER.COL.MODE_CONTRA' : 'LEDGER.COL.MODE_CASH') | translate }}
                   </span>
                 </td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN')) : '' }}</td>
               </tr>
               <tr class="border-b-2 border-slate-100 dark:border-slate-800">
                 <td colspan="4" class="text-xs font-bold text-slate-400 text-right">{{ 'LEDGER.DB.SUBTOTAL' | translate }}</td>
-                <td class="text-right font-mono text-xs font-bold tabular-nums">₹{{ g.creditTotal | number:'1.2-2' }}</td>
+                <td class="text-right font-mono text-xs font-bold tabular-nums">₹{{ g.creditTotal | number:'1.2-2':'en-IN' }}</td>
                 <td></td>
-                <td class="text-right font-mono text-xs font-bold tabular-nums">₹{{ g.debitTotal | number:'1.2-2' }}</td>
+                <td class="text-right font-mono text-xs font-bold tabular-nums">₹{{ g.debitTotal | number:'1.2-2':'en-IN' }}</td>
               </tr>
             </ng-container>
           </tbody>
           <tfoot class="hidden print:table-footer-group">
             <tr class="border-t-2 border-slate-300 dark:border-slate-600">
               <td colspan="4" class="font-bold text-sm">{{ 'LEDGER.DB.TOTAL_CF' | translate }}</td>
-              <td class="text-right font-mono text-sm font-bold tabular-nums">₹{{ dayBook.creditTotal | number:'1.2-2' }}</td>
+              <td class="text-right font-mono text-sm font-bold tabular-nums">₹{{ dayBook.creditTotal | number:'1.2-2':'en-IN' }}</td>
               <td></td>
-              <td class="text-right font-mono text-sm font-bold tabular-nums">₹{{ dayBook.debitTotal | number:'1.2-2' }}</td>
+              <td class="text-right font-mono text-sm font-bold tabular-nums">₹{{ dayBook.debitTotal | number:'1.2-2':'en-IN' }}</td>
             </tr>
           </tfoot>
         </table>
@@ -1009,7 +1009,7 @@
             <span class="font-mono mr-1.5">{{ cashBank.cash.code }}</span>{{ cashBank.cash.name }}
           </p>
           <p class="text-2xl font-bold font-mono tabular-nums mt-1.5"
-             [class.text-red-600]="cashBank.cash.balance < 0">₹{{ cashBank.cash.balance | number:'1.2-2' }}</p>
+             [class.text-red-600]="cashBank.cash.balance < 0">₹{{ cashBank.cash.balance | number:'1.2-2':'en-IN' }}</p>
           <p class="text-xs text-slate-400 mt-1">{{ 'LEDGER.CASH_BANK.CASH_NOTE' | translate }}</p>
         </div>
 
@@ -1021,7 +1021,7 @@
                 <span class="font-mono text-[10px] text-slate-400 mr-1.5">{{ b.code }}</span>{{ b.name }}
               </span>
               <span class="text-sm font-mono font-semibold tabular-nums shrink-0"
-                    [class.text-red-600]="b.balance < 0">₹{{ b.balance | number:'1.2-2' }}</span>
+                    [class.text-red-600]="b.balance < 0">₹{{ b.balance | number:'1.2-2':'en-IN' }}</span>
             </div>
           </div>
           <ng-template #noBankHead>
@@ -1093,12 +1093,12 @@
                 <span class="font-semibold">{{ b.nameEn }}</span>
                 <span class="text-slate-400 ml-2">
                   {{ 'LEDGER.RC.LEDGER_VS' | translate: {
-                       ledger: (b.ledgerBalance | number:'1.2-2'),
-                       members: (b.subsidiaryBalance | number:'1.2-2') } }}
+                       ledger: (b.ledgerBalance | number:'1.2-2':'en-IN'),
+                       members: (b.subsidiaryBalance | number:'1.2-2':'en-IN') } }}
                 </span>
               </span>
               <span class="flex items-center gap-2 shrink-0">
-                <span class="font-mono font-bold text-red-600">₹{{ b.difference | number:'1.2-2' }}</span>
+                <span class="font-mono font-bold text-red-600">₹{{ b.difference | number:'1.2-2':'en-IN' }}</span>
                 <i class="pi pi-arrow-right text-[10px] text-primary-600"></i>
               </span>
             </button>
@@ -1115,7 +1115,7 @@
         <div *ngFor="let u of reconciliation.unmapped" class="flex items-center justify-between gap-3 text-xs py-1">
           <span class="font-mono">{{ u.accountType }}</span>
           <div class="flex items-center gap-3">
-            <span class="text-slate-500">{{ u.accountCount }} · ₹{{ u.balance | number:'1.2-2' }}</span>
+            <span class="text-slate-500">{{ u.accountCount }} · ₹{{ u.balance | number:'1.2-2':'en-IN' }}</span>
             <!-- The fix for an unmapped type is a head for it, so offer that
                  here rather than making someone find the Chart tab and work
                  out what to create. -->
@@ -1158,11 +1158,11 @@
                 <td class="font-mono text-xs text-primary-600">{{ r.code }}</td>
                 <td class="text-sm font-semibold">{{ r.nameEn }}</td>
                 <td class="text-right text-xs text-slate-400">{{ r.accountCount }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.ledgerBalance | number:'1.2-2' }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.subsidiaryBalance | number:'1.2-2' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.ledgerBalance | number:'1.2-2':'en-IN' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.subsidiaryBalance | number:'1.2-2':'en-IN' }}</td>
                 <td class="text-right font-mono text-sm font-bold tabular-nums"
                     [class.text-emerald-600]="!r.difference" [class.text-red-600]="r.difference">
-                  {{ r.difference ? ('₹' + (r.difference | number:'1.2-2')) : '—' }}
+                  {{ r.difference ? ('₹' + (r.difference | number:'1.2-2':'en-IN')) : '—' }}
                 </td>
               </tr>
             </tbody>
@@ -1221,9 +1221,9 @@
             </div>
             <div class="flex items-center gap-4 text-xs shrink-0">
               <span class="text-slate-400">{{ 'LEDGER.DET.OPENING' | translate }}
-                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ ledgerDetails.opening | number:'1.2-2' }} {{ drCr(ledgerDetails.opening) }}</span></span>
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ ledgerDetails.opening | number:'1.2-2':'en-IN' }} {{ drCr(ledgerDetails.opening) }}</span></span>
               <span class="text-slate-400">{{ 'LEDGER.DET.CLOSING' | translate }}
-                <span class="font-mono font-bold text-primary-600 ml-1">₹{{ ledgerDetails.closing | number:'1.2-2' }} {{ drCr(ledgerDetails.closing) }}</span></span>
+                <span class="font-mono font-bold text-primary-600 ml-1">₹{{ ledgerDetails.closing | number:'1.2-2':'en-IN' }} {{ drCr(ledgerDetails.closing) }}</span></span>
             </div>
           </div>
 
@@ -1248,10 +1248,10 @@
                   <td class="text-sm whitespace-nowrap">{{ l.entryDate | date:'dd/MM/yyyy' }}</td>
                   <td class="font-mono text-xs text-slate-400">{{ l.docNo }}</td>
                   <td class="text-sm text-slate-600 dark:text-slate-400">{{ l.particular || '—' }}</td>
-                  <td class="text-right font-mono text-sm tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
-                  <td class="text-right font-mono text-sm tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                  <td class="text-right font-mono text-sm tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN')) : '' }}</td>
+                  <td class="text-right font-mono text-sm tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN')) : '' }}</td>
                   <td class="text-right font-mono text-sm font-bold tabular-nums whitespace-nowrap">
-                    ₹{{ l.balance | number:'1.2-2' }} <span class="text-[10px] text-slate-400">{{ drCr(l.balance) }}</span>
+                    ₹{{ l.balance | number:'1.2-2':'en-IN' }} <span class="text-[10px] text-slate-400">{{ drCr(l.balance) }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -1276,13 +1276,13 @@
             </p>
             <div class="flex items-center gap-4 text-xs">
               <span class="text-slate-400">{{ 'LEDGER.CP.HELD' | translate }}
-                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ cpStatement.totals.held | number:'1.2-2' }}</span></span>
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ cpStatement.totals.held | number:'1.2-2':'en-IN' }}</span></span>
               <span class="text-slate-400">{{ 'LEDGER.CP.OWED' | translate }}
-                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ cpStatement.totals.owed | number:'1.2-2' }}</span></span>
+                <span class="font-mono font-bold text-slate-700 dark:text-slate-200 ml-1">₹{{ cpStatement.totals.owed | number:'1.2-2':'en-IN' }}</span></span>
               <span class="text-slate-400">{{ 'LEDGER.CP.NET' | translate }}
                 <span class="font-mono font-bold ml-1"
                       [class.text-emerald-600]="cpStatement.totals.net >= 0"
-                      [class.text-red-600]="cpStatement.totals.net < 0">₹{{ cpStatement.totals.net | number:'1.2-2' }}</span></span>
+                      [class.text-red-600]="cpStatement.totals.net < 0">₹{{ cpStatement.totals.net | number:'1.2-2':'en-IN' }}</span></span>
             </div>
           </div>
 
@@ -1295,13 +1295,13 @@
               </div>
               <div class="flex items-center gap-4 text-xs shrink-0">
                 <span class="text-slate-400">{{ 'LEDGER.CP.HELD' | translate }}
-                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.held | number:'1.2-2' }}</span></span>
+                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.held | number:'1.2-2':'en-IN' }}</span></span>
                 <span *ngIf="cp.owed" class="text-slate-400">{{ 'LEDGER.CP.OWED' | translate }}
-                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.owed | number:'1.2-2' }}</span></span>
+                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.owed | number:'1.2-2':'en-IN' }}</span></span>
                 <span *ngIf="cp.earned" class="text-slate-400">{{ 'LEDGER.CP.EARNED' | translate }}
-                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.earned | number:'1.2-2' }}</span></span>
+                  <span class="font-mono text-slate-600 dark:text-slate-300 ml-1">₹{{ cp.earned | number:'1.2-2':'en-IN' }}</span></span>
                 <span class="font-mono font-bold"
-                      [class.text-emerald-600]="cp.net >= 0" [class.text-red-600]="cp.net < 0">₹{{ cp.net | number:'1.2-2' }}</span>
+                      [class.text-emerald-600]="cp.net >= 0" [class.text-red-600]="cp.net < 0">₹{{ cp.net | number:'1.2-2':'en-IN' }}</span>
               </div>
             </div>
             <table class="w-full text-xs">
@@ -1310,7 +1310,7 @@
                   <td class="px-5 py-1.5 font-mono text-primary-600 w-16">{{ h.code }}</td>
                   <td class="px-5 py-1.5">{{ h.nameEn }}</td>
                   <td class="px-5 py-1.5 w-32 text-slate-400">{{ 'LEDGER.CP.R.' + h.role | translate }}</td>
-                  <td class="px-5 py-1.5 text-right font-mono tabular-nums w-32">₹{{ h.balance | number:'1.2-2' }}</td>
+                  <td class="px-5 py-1.5 text-right font-mono tabular-nums w-32">₹{{ h.balance | number:'1.2-2':'en-IN' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1325,7 +1325,7 @@
           <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">{{ 'LEDGER.SCH.SUMMARY_HEADING' | translate }}</p>
           <span class="ml-auto text-sm" data-testid="sch-total">
             <span class="text-xs text-slate-500">{{ 'LEDGER.SUM.MEMBER_TOTAL' | translate }}</span>
-            <span class="font-mono font-bold tabular-nums ml-2">₹{{ scheduleSummary.memberGrandTotal | number:'1.2-2' }}</span>
+            <span class="font-mono font-bold tabular-nums ml-2">₹{{ scheduleSummary.memberGrandTotal | number:'1.2-2':'en-IN' }}</span>
           </span>
           <span class="badge text-[10px]" [class.badge-green]="!scheduleSummary.breakCount" [class.badge-red]="scheduleSummary.breakCount">
             <i class="pi" [class.pi-check-circle]="!scheduleSummary.breakCount" [class.pi-exclamation-triangle]="scheduleSummary.breakCount"></i>
@@ -1350,11 +1350,11 @@
                 <td class="font-mono text-xs text-primary-600">{{ r.code }}</td>
                 <td class="text-sm font-semibold">{{ r.nameEn }}</td>
                 <td class="text-right text-xs text-slate-400">{{ r.liveAccountCount }} / {{ r.accountCount }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.memberTotal | number:'1.2-2' }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ r.ledgerBalance === null ? '—' : ('₹' + (r.ledgerBalance | number:'1.2-2')) }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.memberTotal | number:'1.2-2':'en-IN' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ r.ledgerBalance === null ? '—' : ('₹' + (r.ledgerBalance | number:'1.2-2':'en-IN')) }}</td>
                 <td class="text-right font-mono text-sm font-bold tabular-nums"
                     [class.text-emerald-600]="!r.difference" [class.text-red-600]="r.difference">
-                  {{ r.difference ? ('₹' + (r.difference | number:'1.2-2')) : '—' }}
+                  {{ r.difference ? ('₹' + (r.difference | number:'1.2-2':'en-IN')) : '—' }}
                 </td>
                 <td class="text-right">
                   <button type="button" (click)="openSchedule(r.glAccountId)"
@@ -1401,9 +1401,9 @@
             {{ (scheduleDetail.proves ? 'LEDGER.SCH.PROVES' : 'LEDGER.SCH.DOES_NOT_PROVE') | translate }}
           </p>
           <p class="text-xs font-mono tabular-nums">
-            {{ 'LEDGER.SCH.MEMBER_TOTAL' | translate }} ₹{{ scheduleDetail.memberTotal | number:'1.2-2' }}
+            {{ 'LEDGER.SCH.MEMBER_TOTAL' | translate }} ₹{{ scheduleDetail.memberTotal | number:'1.2-2':'en-IN' }}
             &nbsp;&middot;&nbsp;
-            {{ 'LEDGER.COL.LEDGER_BAL' | translate }} ₹{{ scheduleDetail.ledgerBalance | number:'1.2-2' }}
+            {{ 'LEDGER.COL.LEDGER_BAL' | translate }} ₹{{ scheduleDetail.ledgerBalance | number:'1.2-2':'en-IN' }}
           </p>
         </div>
 
@@ -1424,7 +1424,7 @@
                 <td class="text-sm">{{ r.memberName }}<span *ngIf="r.customerNumber" class="text-xs text-slate-400 ml-2">{{ r.customerNumber }}</span></td>
                 <td class="text-xs text-slate-500">{{ r.branchName }}</td>
                 <td><span class="badge text-[10px]" [class.badge-green]="r.status === 'ACTIVE'">{{ r.status }}</span></td>
-                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.balance | number:'1.2-2' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">₹{{ r.balance | number:'1.2-2':'en-IN' }}</td>
               </tr>
               <tr *ngIf="!scheduleDetail.rows.length">
                 <td colspan="5" class="text-center text-sm text-slate-400 py-8">{{ 'LEDGER.SCH.NO_ROWS' | translate }}</td>
@@ -1456,9 +1456,9 @@
             <span class="text-xs text-slate-400 ml-2">{{ subsidiaryDayBook.date | date:'dd MMM yyyy' }}</span>
           </p>
           <p class="text-xs text-slate-500 font-mono tabular-nums">
-            {{ 'LEDGER.COL.CREDIT' | translate }} ₹{{ subsidiaryDayBook.creditTotal | number:'1.2-2' }}
+            {{ 'LEDGER.COL.CREDIT' | translate }} ₹{{ subsidiaryDayBook.creditTotal | number:'1.2-2':'en-IN' }}
             &nbsp;&middot;&nbsp;
-            {{ 'LEDGER.COL.DEBIT' | translate }} ₹{{ subsidiaryDayBook.debitTotal | number:'1.2-2' }}
+            {{ 'LEDGER.COL.DEBIT' | translate }} ₹{{ subsidiaryDayBook.debitTotal | number:'1.2-2':'en-IN' }}
           </p>
         </div>
         <div class="overflow-x-auto">
@@ -1478,9 +1478,9 @@
                 <td class="font-mono text-xs text-primary-600">{{ r.accountNumber }}</td>
                 <td class="text-sm">{{ r.memberName }}</td>
                 <td class="text-xs text-slate-500">{{ r.note }}<span *ngIf="r.channel" class="ml-2 text-slate-400">{{ r.channel }}</span></td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ r.type === 'DEBIT' ? ('₹' + (r.amount | number:'1.2-2')) : '' }}</td>
-                <td class="text-right font-mono text-sm tabular-nums">{{ r.type === 'CREDIT' ? ('₹' + (r.amount | number:'1.2-2')) : '' }}</td>
-                <td class="text-right font-mono text-xs tabular-nums text-slate-500">{{ r.balanceAfter === null ? '' : ('₹' + (r.balanceAfter | number:'1.2-2')) }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ r.type === 'DEBIT' ? ('₹' + (r.amount | number:'1.2-2':'en-IN')) : '' }}</td>
+                <td class="text-right font-mono text-sm tabular-nums">{{ r.type === 'CREDIT' ? ('₹' + (r.amount | number:'1.2-2':'en-IN')) : '' }}</td>
+                <td class="text-right font-mono text-xs tabular-nums text-slate-500">{{ r.balanceAfter === null ? '' : ('₹' + (r.balanceAfter | number:'1.2-2':'en-IN')) }}</td>
               </tr>
               <tr *ngIf="!subsidiaryDayBook.rows.length">
                 <td colspan="6" class="text-center text-sm text-slate-400 py-8">{{ 'LEDGER.SCH.NO_MOVEMENT' | translate }}</td>
@@ -1616,7 +1616,7 @@
               <span *ngIf="e.isReversed" class="badge badge-red text-[10px] shrink-0">{{ 'LEDGER.DIRECT.REVERSED' | translate }}</span>
               <span class="text-xs text-slate-400 truncate">{{ 'LEDGER.VOUCHER.' + e.voucherType | translate }} &middot; {{ e.entryDate | date:'dd MMM yyyy' }}</span>
             </div>
-            <p class="text-sm font-bold font-mono tabular-nums shrink-0">₹{{ e.totalAmount | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums shrink-0">₹{{ e.totalAmount | number:'1.2-2':'en-IN' }}</p>
           </div>
 
           <div class="px-5 py-3">
@@ -1633,8 +1633,8 @@
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                   <tr *ngFor="let l of e.lines">
                     <td class="px-4 py-2"><span class="text-primary-600 font-mono text-xs mr-2">{{ l.code }}</span>{{ l.nameEn }}</td>
-                    <td class="px-4 py-2 text-right font-mono">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
-                    <td class="px-4 py-2 text-right font-mono">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                    <td class="px-4 py-2 text-right font-mono">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN')) : '' }}</td>
+                    <td class="px-4 py-2 text-right font-mono">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN')) : '' }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -1687,7 +1687,7 @@
             </span>
             <span class="text-xs text-slate-400 truncate">{{ 'LEDGER.VOUCHER.' + v.voucherType | translate }} &middot; {{ v.entryDate | date:'dd MMM yyyy' }}</span>
           </div>
-          <p class="text-sm font-bold font-mono tabular-nums shrink-0">₹{{ v.totalAmount | number:'1.2-2' }}</p>
+          <p class="text-sm font-bold font-mono tabular-nums shrink-0">₹{{ v.totalAmount | number:'1.2-2':'en-IN' }}</p>
         </div>
 
         <div class="px-5 py-3">
@@ -1709,8 +1709,8 @@
                     <span class="font-mono text-xs text-primary-600 mr-2">{{ l.code }}</span>{{ l.nameEn }}
                     <span *ngIf="l.particular" class="text-xs text-slate-400 ml-2">{{ l.particular }}</span>
                   </td>
-                  <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums w-32">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
-                  <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums w-32">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+                  <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums w-32">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN')) : '' }}</td>
+                  <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums w-32">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN')) : '' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1861,7 +1861,7 @@
                 </td>
                 <td class="text-right font-mono text-sm tabular-nums"
                     [class.text-emerald-600]="p.netProfit > 0" [class.text-red-600]="p.netProfit < 0">
-                  {{ p.netProfit === null ? '—' : ('₹' + (p.netProfit | number:'1.2-2')) }}
+                  {{ p.netProfit === null ? '—' : ('₹' + (p.netProfit | number:'1.2-2':'en-IN')) }}
                 </td>
                 <td class="text-xs text-slate-500">
                   {{ p.creator?.firstName }} {{ p.creator?.lastName }}
@@ -1964,12 +1964,12 @@
          [class.bg-emerald-50]="voucherBalanced" [class.dark:bg-emerald-900/10]="voucherBalanced"
          [class.bg-amber-50]="!voucherBalanced" [class.dark:bg-amber-900/10]="!voucherBalanced">
       <div class="flex items-center gap-4 text-sm font-mono tabular-nums">
-        <span>{{ 'LEDGER.COL.DEBIT' | translate }} ₹{{ voucherDebitTotal | number:'1.2-2' }}</span>
-        <span>{{ 'LEDGER.COL.CREDIT' | translate }} ₹{{ voucherCreditTotal | number:'1.2-2' }}</span>
+        <span>{{ 'LEDGER.COL.DEBIT' | translate }} ₹{{ voucherDebitTotal | number:'1.2-2':'en-IN' }}</span>
+        <span>{{ 'LEDGER.COL.CREDIT' | translate }} ₹{{ voucherCreditTotal | number:'1.2-2':'en-IN' }}</span>
       </div>
       <span class="text-xs font-bold" [class.text-emerald-700]="voucherBalanced" [class.text-amber-700]="!voucherBalanced">
         <ng-container *ngIf="voucherBalanced">{{ 'LEDGER.VOUCHER.BALANCED' | translate }}</ng-container>
-        <ng-container *ngIf="!voucherBalanced">{{ 'LEDGER.VOUCHER.OUT_BY' | translate: { amount: (voucherDifference | number:'1.2-2') } }}</ng-container>
+        <ng-container *ngIf="!voucherBalanced">{{ 'LEDGER.VOUCHER.OUT_BY' | translate: { amount: (voucherDifference | number:'1.2-2':'en-IN') } }}</ng-container>
       </span>
     </div>
 
@@ -2002,17 +2002,17 @@
       <div class="grid grid-cols-3 gap-3">
         <div>
           <p class="field-label">{{ 'LEDGER.SUM.TOTAL_LIAB' | translate }}</p>
-          <p class="text-base font-bold font-mono tabular-nums">₹{{ balanceCheck.liabilitiesTotal | number:'1.2-2' }}</p>
+          <p class="text-base font-bold font-mono tabular-nums">₹{{ balanceCheck.liabilitiesTotal | number:'1.2-2':'en-IN' }}</p>
         </div>
         <div>
           <p class="field-label">{{ 'LEDGER.SUM.TOTAL_ASSETS' | translate }}</p>
-          <p class="text-base font-bold font-mono tabular-nums">₹{{ balanceCheck.assetsTotal | number:'1.2-2' }}</p>
+          <p class="text-base font-bold font-mono tabular-nums">₹{{ balanceCheck.assetsTotal | number:'1.2-2':'en-IN' }}</p>
         </div>
         <div>
           <p class="field-label">{{ (balanceCheck.inBalance ? 'LEDGER.SUM.BALANCED' : 'LEDGER.BALANCE_CHECK.DIFFERENCE') | translate }}</p>
           <p class="text-base font-bold font-mono tabular-nums"
              [class.text-emerald-600]="balanceCheck.inBalance" [class.text-red-600]="!balanceCheck.inBalance">
-            ₹{{ (balanceCheck.difference < 0 ? -balanceCheck.difference : balanceCheck.difference) | number:'1.2-2' }}
+            ₹{{ (balanceCheck.difference < 0 ? -balanceCheck.difference : balanceCheck.difference) | number:'1.2-2':'en-IN' }}
           </p>
         </div>
       </div>
@@ -2045,7 +2045,7 @@
         </div>
         <p *ngIf="f.amount" class="text-sm font-bold tabular-nums shrink-0"
            [class.text-red-600]="f.severity === 'error'" [class.text-amber-600]="f.severity !== 'error'">
-          ₹{{ (f.amount < 0 ? -f.amount : f.amount) | number:'1.2-2' }}
+          ₹{{ (f.amount < 0 ? -f.amount : f.amount) | number:'1.2-2':'en-IN' }}
         </p>
       </div>
 
@@ -2056,7 +2056,7 @@
           <span class="font-mono text-primary-600 shrink-0">{{ h.code }}</span>
           <span class="text-ink-700 dark:text-slate-300 truncate">{{ h.nameEn }}</span>
           <span class="ml-auto font-mono tabular-nums text-ink-600 dark:text-slate-400">
-            ₹{{ ((h.net ?? h.drift) < 0 ? -(h.net ?? h.drift) : (h.net ?? h.drift)) | number:'1.2-2' }}
+            ₹{{ ((h.net ?? h.drift) < 0 ? -(h.net ?? h.drift) : (h.net ?? h.drift)) | number:'1.2-2':'en-IN' }}
           </span>
         </div>
       </div>
@@ -2262,7 +2262,7 @@
             <td class="px-4 py-1.5 font-mono text-primary-600 w-14">{{ h.code }}</td>
             <td class="px-4 py-1.5">{{ h.nameEn }}</td>
             <td class="px-4 py-1.5 w-28 text-slate-400">{{ 'LEDGER.CP.R.' + h.role | translate }}</td>
-            <td class="px-4 py-1.5 text-right font-mono tabular-nums w-32">₹{{ h.balance | number:'1.2-2' }}</td>
+            <td class="px-4 py-1.5 text-right font-mono tabular-nums w-32">₹{{ h.balance | number:'1.2-2':'en-IN' }}</td>
           </tr>
         </tbody>
       </table>
@@ -2316,7 +2316,7 @@
     <p class="text-sm text-slate-500 leading-relaxed">{{ 'LEDGER.REVERSE.BODY' | translate }}</p>
     <p class="text-sm mt-3">
       <span class="font-mono text-primary-600 font-bold mr-2">{{ reverseTarget.entryNumber }}</span>
-      <span class="font-bold">₹{{ reverseTarget.totalAmount | number:'1.2-2' }}</span>
+      <span class="font-bold">₹{{ reverseTarget.totalAmount | number:'1.2-2':'en-IN' }}</span>
       <span class="text-slate-400 ml-2">{{ 'LEDGER.DIRECT.POSTED_BY' | translate }}
         {{ reverseTarget.postedBy?.firstName }} {{ reverseTarget.postedBy?.lastName }}</span>
     </p>
@@ -2384,8 +2384,8 @@
             <td class="px-3 py-1.5">
               <span class="font-mono text-xs text-primary-600 mr-2">{{ l.code }}</span>{{ l.nameEn }}
             </td>
-            <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2')) : '' }}</td>
-            <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2')) : '' }}</td>
+            <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums">{{ l.debit ? ('₹' + (l.debit | number:'1.2-2':'en-IN')) : '' }}</td>
+            <td class="px-3 py-1.5 text-right font-mono text-xs tabular-nums">{{ l.credit ? ('₹' + (l.credit | number:'1.2-2':'en-IN')) : '' }}</td>
           </tr>
         </tbody>
         <tfoot class="bg-slate-50 dark:bg-slate-800/50">
@@ -2393,8 +2393,8 @@
                close up as the operator fills the holdings in. -->
           <tr class="border-t-2 border-slate-200 dark:border-slate-700">
             <td class="px-3 py-2 font-bold text-xs">{{ 'LEDGER.TOTAL' | translate }}</td>
-            <td class="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">₹{{ openingDebitTotal | number:'1.2-2' }}</td>
-            <td class="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">₹{{ openingCreditTotal | number:'1.2-2' }}</td>
+            <td class="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">₹{{ openingDebitTotal | number:'1.2-2':'en-IN' }}</td>
+            <td class="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">₹{{ openingCreditTotal | number:'1.2-2':'en-IN' }}</td>
           </tr>
         </tfoot>
       </table>
@@ -2446,7 +2446,7 @@
     <div *ngIf="openingPreview && openingDifference" class="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 mt-3">
       <i class="pi pi-info-circle text-amber-600 mt-0.5 shrink-0 text-sm"></i>
       <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-        {{ 'LEDGER.OPENING.DIFFERENCE_NOTE' | translate: { amount: (openingDifference | number:'1.2-2') } }}
+        {{ 'LEDGER.OPENING.DIFFERENCE_NOTE' | translate: { amount: (openingDifference | number:'1.2-2':'en-IN') } }}
       </p>
     </div>
 
@@ -2487,11 +2487,11 @@
         <div class="grid grid-cols-3 gap-3 mt-4">
           <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.PL.INCOME' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-1">₹{{ closePreview.incomeTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-1">₹{{ closePreview.incomeTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'LEDGER.PL.EXPENDITURE' | translate }}</p>
-            <p class="text-sm font-bold font-mono tabular-nums mt-1">₹{{ closePreview.expenditureTotal | number:'1.2-2' }}</p>
+            <p class="text-sm font-bold font-mono tabular-nums mt-1">₹{{ closePreview.expenditureTotal | number:'1.2-2':'en-IN' }}</p>
           </div>
           <div class="rounded-xl px-4 py-3"
                [class.bg-emerald-50]="closePreview.netProfit >= 0" [class.dark:bg-emerald-900/20]="closePreview.netProfit >= 0"
@@ -2501,7 +2501,7 @@
             </p>
             <p class="text-sm font-bold font-mono tabular-nums mt-1"
                [class.text-emerald-700]="closePreview.netProfit >= 0" [class.text-red-700]="closePreview.netProfit < 0">
-              ₹{{ (closePreview.netProfit < 0 ? -closePreview.netProfit : closePreview.netProfit) | number:'1.2-2' }}
+              ₹{{ (closePreview.netProfit < 0 ? -closePreview.netProfit : closePreview.netProfit) | number:'1.2-2':'en-IN' }}
             </p>
           </div>
         </div>
@@ -2549,11 +2549,11 @@
             <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">{{ 'LEDGER.PERIOD.RETAINED' | translate }}</p>
             <div class="flex items-baseline gap-5">
               <p class="text-xs text-slate-400">
-                {{ 'LEDGER.PERIOD.ALLOCATED' | translate }} <span class="font-mono tabular-nums font-bold">₹{{ appropriatedTotal | number:'1.2-2' }}</span>
+                {{ 'LEDGER.PERIOD.ALLOCATED' | translate }} <span class="font-mono tabular-nums font-bold">₹{{ appropriatedTotal | number:'1.2-2':'en-IN' }}</span>
               </p>
               <p class="text-sm font-bold font-mono tabular-nums"
                  [class.text-red-600]="unappropriated < 0" [class.text-slate-700]="unappropriated >= 0" [class.dark:text-slate-200]="unappropriated >= 0">
-                ₹{{ unappropriated | number:'1.2-2' }}
+                ₹{{ unappropriated | number:'1.2-2':'en-IN' }}
               </p>
             </div>
           </div>
@@ -2598,7 +2598,7 @@
         {{ reopenTarget.fromDate | date:'dd MMM yyyy' }} &ndash; {{ reopenTarget.toDate | date:'dd MMM yyyy' }}
       </p>
       <p *ngIf="reopenTarget.netProfit !== null" class="text-xs text-slate-500 mt-0.5">
-        {{ 'LEDGER.PERIOD.SURPLUS' | translate }}: <span class="font-mono tabular-nums">₹{{ reopenTarget.netProfit | number:'1.2-2' }}</span>
+        {{ 'LEDGER.PERIOD.SURPLUS' | translate }}: <span class="font-mono tabular-nums">₹{{ reopenTarget.netProfit | number:'1.2-2':'en-IN' }}</span>
       </p>
     </div>
 
@@ -2629,7 +2629,7 @@
     <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
       <p class="text-sm font-semibold">
         <span class="font-mono text-primary-600 mr-2">{{ rejectTarget.requestNumber }}</span>
-        ₹{{ rejectTarget.totalAmount | number:'1.2-2' }}
+        ₹{{ rejectTarget.totalAmount | number:'1.2-2':'en-IN' }}
       </p>
       <p class="text-xs text-slate-500 mt-0.5">
         {{ 'LEDGER.VR.RAISED_BY' | translate }} {{ rejectTarget.maker?.firstName }} {{ rejectTarget.maker?.lastName }}
@@ -2925,8 +2925,8 @@
       <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
         {{ 'LEDGER.CASH_BANK.REMAINING' | translate: {
              head: transferFrom.name,
-             before: (transferFrom.balance | number:'1.2-2'),
-             after: (transferRemaining | number:'1.2-2') } }}
+             before: (transferFrom.balance | number:'1.2-2':'en-IN'),
+             after: (transferRemaining | number:'1.2-2':'en-IN') } }}
       </p>
     </div>
 
@@ -2936,8 +2936,8 @@
       <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
         {{ 'LEDGER.CASH_BANK.SHORT' | translate: {
              head: transferFrom?.name,
-             available: (transferFrom?.balance | number:'1.2-2'),
-             amount: (transferForm.amount | number:'1.2-2') } }}
+             available: (transferFrom?.balance | number:'1.2-2':'en-IN'),
+             amount: (transferForm.amount | number:'1.2-2':'en-IN') } }}
       </p>
     </div>
 
@@ -2963,8 +2963,8 @@
       <span class="font-bold text-ink-900 dark:text-white">{{ 'LEDGER.EARLIER.FY' | translate: { fy: y.label } }}</span>
       <span class="font-mono tabular-nums text-ink-600 dark:text-slate-300">
         {{ 'LEDGER.EARLIER.CALC' | translate: {
-             income: (y.income | number:'1.2-2'), exp: (y.expenditure | number:'1.2-2'),
-             net: ((y.net < 0 ? -y.net : y.net) | number:'1.2-2'),
+             income: (y.income | number:'1.2-2':'en-IN'), exp: (y.expenditure | number:'1.2-2':'en-IN'),
+             net: ((y.net < 0 ? -y.net : y.net) | number:'1.2-2':'en-IN'),
              word: ((y.net < 0 ? 'LEDGER.PL.NET_LOSS' : 'LEDGER.PL.NET_PROFIT') | translate) } }}
       </span>
       <span class="ml-auto flex items-center gap-3 shrink-0">

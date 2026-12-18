@@ -507,7 +507,7 @@
     "CUSTOM_FIELDS": "Custom Fields",
     "MANAGE_USERS": "Manage Users",
     "MANAGE_BANK_PRODUCTS": "Bank Products",
-    "LOAN_APPROVAL_LIMITS": "Loan Approval Limits",
+    "LOAN_APPROVAL_LIMITS": "Approvers & limits",
     "BILLING": "Billing & Usage",
     "BANK_PROFILE": "Bank Profile",
     "BRANCH_PROFILE": "Branch Profile",
@@ -2959,7 +2959,11 @@
       "PROVISION_FAILED": "Unknown error."
     },
     "INVALID_EMAIL": "Enter a valid email address.",
-    "INVALID_PHONE": "Enter a valid 10-digit mobile number."
+    "INVALID_PHONE": "Enter a valid 10-digit mobile number.",
+    "IS_VOUCHER_APPROVER": "Voucher Approver",
+    "IS_VOUCHER_APPROVER_HINT": "Can be named a voucher approver at their branch (their role must also allow approving vouchers).",
+    "IS_ADJUSTMENT_APPROVER": "Ledger Adjustment Approver",
+    "IS_ADJUSTMENT_APPROVER_HINT": "Can be named a year-end ledger adjustment approver (their role must also allow approving adjustments)."
   },
   "CUSTOMER_ONBOARD_MODAL": {
     "TITLE": "Onboard New Customer",
@@ -3141,7 +3145,13 @@
         "RESET_PASSWORD_FAILED": "Unable to reset password.",
         "ACCESS_REVOKED": "Administrator access revoked.",
         "DELETE_FAILED": "Deletion failed."
-      }
+      },
+      "VOUCHER_APPROVER": "Voucher Approver",
+      "VOUCHER_APPROVER_ON": "Can be named a voucher approver",
+      "VOUCHER_APPROVER_OFF": "Not a voucher approver",
+      "ADJUSTMENT_APPROVER": "Ledger Adjustment Approver",
+      "ADJUSTMENT_APPROVER_ON": "Can be named an adjustment approver",
+      "ADJUSTMENT_APPROVER_OFF": "Not an adjustment approver"
     },
     "RESET_MODAL": {
       "TITLE": "Reset Password",
@@ -3577,7 +3587,8 @@
         "NO_ELIGIBLE_DESC": "Enable \"KYC Approver\" on a staff member's profile first, then add them here.",
         "NO_MATCH": "No one matches “{{term}}”.",
         "SELECT_APPROVER_ERROR": "Select a staff member to designate.",
-        "ADD_BTN": "Add Approver"
+        "ADD_BTN": "Add Approver",
+        "APPROVER_LABEL": "Approver"
       },
       "TOASTS": {
         "LOAD_FAILED": "Could not load this branch's KYC approvers.",
@@ -3610,13 +3621,14 @@
       "REMOVE_TITLE": "Remove this approver",
       "MODAL": {
         "TITLE": "Add Voucher Approver",
-        "SUBTITLE": "Only this branch's staff whose role allows approving vouchers can be designated.",
+        "SUBTITLE": "Only this branch's staff with \"Voucher Approver\" turned on (and a role that allows approving vouchers) can be designated.",
         "SEARCH_PLACEHOLDER": "Search by name, email or staff ID...",
         "NO_ELIGIBLE_TITLE": "No eligible staff at this branch",
-        "NO_ELIGIBLE_DESC": "Grant “Approve Voucher” on a staff member's role first, then add them here.",
+        "NO_ELIGIBLE_DESC": "Turn on \"Voucher Approver\" on a staff member's user page first, then add them here.",
         "NO_MATCH": "No one matches “{{term}}”.",
         "SELECT_APPROVER_ERROR": "Select a staff member to designate.",
-        "ADD_BTN": "Add Approver"
+        "ADD_BTN": "Add Approver",
+        "APPROVER_LABEL": "Approver"
       },
       "TOASTS": {
         "LOAD_FAILED": "Could not load this branch's voucher approvers.",
@@ -3640,10 +3652,57 @@
       "GENERAL": "General info",
       "USERS": "Branch staff",
       "CUSTOMERS": "Customers",
-      "LOAN_APPROVALS": "Loan approvers",
+      "LOAN_APPROVALS": "Approvers & limits",
       "ACCOUNTING": "Accounting",
       "LOANS": "Loans",
       "SUBSCRIPTION": "Subscription & activation"
+    },
+    "ADJUSTMENT_APPROVERS": {
+      "TAB_LABEL": "Ledger adjustments",
+      "TITLE": "Ledger adjustment approvers",
+      "SUBTITLE": "People who approve year-end ledger adjustments for this branch, each up to their own limit.",
+      "SUBTITLE_EMPHASIS": "An approver's own adjustment within their limit posts straight away, recorded as approved by them. Nobody approves their own adjustment above their limit.",
+      "ADD_BTN": "Add approver",
+      "BANK_LEVEL": "Bank level",
+      "UP_TO": "Up to ₹",
+      "NO_LIMIT": "No limit",
+      "SAVE_TITLE": "Save the limit",
+      "ACTIVATE_TITLE": "Resume",
+      "DEACTIVATE_TITLE": "Pause",
+      "REMOVE_TITLE": "Remove",
+      "READ_ONLY": "Your role can see this list but not change it.",
+      "EMPTY_TITLE": "No approvers named yet",
+      "EMPTY_BRANCH": "Until someone is added, the branch's managers approve with no limit: {{names}}.",
+      "EMPTY_BANK": "Nobody at this branch can approve adjustments, so the bank's officers approve: {{names}}.",
+      "EMPTY_NOBODY": "Nobody can approve adjustments for this branch yet. Add an approver.",
+      "MODAL": {
+        "TITLE": "Add an adjustment approver",
+        "SUBTITLE": "Only staff with \"Ledger Adjustment Approver\" turned on (and a role that allows approving adjustments) can be picked. Set the largest adjustment they may approve, if you like.",
+        "APPROVER_LABEL": "Approver",
+        "SELECT_PLACEHOLDER": "Search by name or user ID",
+        "MAX_AMOUNT_LABEL": "Approves up to (₹)",
+        "AMOUNT_HINT": "Leave blank for no limit. The largest line of the adjustment is compared.",
+        "NO_ELIGIBLE_TITLE": "Nobody to add",
+        "NO_ELIGIBLE": "Nobody left to add. Turn on \"Ledger Adjustment Approver\" on a user's page first.",
+        "ADD_BTN": "Add",
+        "SELECT_ERROR": "Pick a person first.",
+        "AMOUNT_ERROR": "Enter an amount of ₹0 or more with at most 2 decimals, or leave it blank."
+      },
+      "TOASTS": {
+        "ADDED": "Approver added.",
+        "SAVED": "Limit saved.",
+        "REMOVED": "Approver removed.",
+        "LOAD_FAILED": "Could not load the approvers.",
+        "UPDATE_FAILED": "Could not save the change."
+      },
+      "REMOVE_CONFIRM": {
+        "TITLE": "Remove approver?",
+        "MESSAGE": "{{name}} will no longer approve ledger adjustments for this branch.",
+        "CONFIRM_BTN": "Remove",
+        "PROCESSING": "Removing…",
+        "LAST_WARNING": "This is the last approver. After this, the branch's managers (or the bank's officers) approve."
+      },
+      "OWN_ROW": "Your own limit is set by the bank admin"
     }
   },
   "CUSTOMER_DETAIL": {
@@ -6800,7 +6859,8 @@
         "ENTRY_PICK": "Search this year’s vouchers by number, amount or narration",
         "ENTRY_NONE": "No voucher of this year can be changed or removed.",
         "ENTRY_TYPE": "Type the number instead",
-        "ENTRY_LIST": "Pick from the list"
+        "ENTRY_LIST": "Pick from the list",
+        "SUBMIT_POST": "Save and post"
       },
       "PROBLEM": {
         "NEED_ENTRY": "Find the voucher to change or remove.",
@@ -6876,7 +6936,9 @@
         "REMOVE": "Remove",
         "PICK": "Choose a person",
         "ADD": "Add approver",
-        "PICK_BRANCH": "Choose a branch in the filter above to see and change who approves its adjustments."
+        "PICK_BRANCH": "Choose a branch in the filter above to see and change who approves its adjustments.",
+        "MOVED": "Who approves adjustments, and up to what amount, is set on Approvers & limits, next to the loan, KYC and voucher approvers.",
+        "OPEN": "Open Approvers & limits"
       },
       "ROW": {
         "EDIT": "Edit",
@@ -6895,7 +6957,8 @@
       "NOTICE": {
         "QUEUED": "Adjustment {{number}} is saved and waiting for approval. The books change once it is approved.",
         "POSTED": "Adjustment {{number}} is posted to the books.",
-        "OPEN": "Open Adjustments"
+        "OPEN": "Open Adjustments",
+        "POSTED_SELF": "Adjustment {{number}} is posted to the books and recorded as approved by you."
       },
       "PREVIEW": {
         "TITLE": "How the ledger will look after approval",
@@ -6917,6 +6980,14 @@
         "NOTE": "This is only a preview. Nothing changes in the books until the adjustment is approved.",
         "DR": "Dr {{amount}}",
         "CR": "Cr {{amount}}"
+      },
+      "POSTED_SELF": "Adjustment {{number}} is posted. You approved it within your limit.",
+      "APPROVAL": {
+        "NOT_NEEDED": "No approval needed under the bank's voucher rules. It posts when you save.",
+        "SELF_NO_LIMIT": "You approve adjustments for this branch, so it posts when you save, recorded as approved by you.",
+        "SELF_LIMIT": "It is within your approval limit (up to ₹{{limit}}), so it posts when you save, recorded as approved by you.",
+        "GOES_TO": "Goes for approval to:",
+        "NOBODY": "Nobody can approve it yet. Ask the bank admin to add an approver."
       }
     },
     "PDF": "Download PDF"

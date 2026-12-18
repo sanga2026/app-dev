@@ -213,12 +213,13 @@
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'loan-approvals'">
-      <app-branch-loan-approvals
+      <!-- The same Approvers & limits page a branch manager has (Loan, KYC,
+           Voucher, Ledger adjustments), for this branch. -->
+      <app-branch-loan-approval-limits
         class="block animate-fade-in-up"
         [bankId]="bankId"
-        [branchId]="branchId"
-        [currentLayout]="currentLayout">
-      </app-branch-loan-approvals>
+        [branchId]="branchId">
+      </app-branch-loan-approval-limits>
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'accounting'">

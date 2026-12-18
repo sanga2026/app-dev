@@ -371,6 +371,22 @@
         </label>
 
         <label class="flex items-start gap-2.5 cursor-pointer">
+          <input type="checkbox" formControlName="isVoucherApprover" class="mt-0.5 w-4 h-4 rounded" data-testid="onboard-voucher-approver" />
+          <span>
+            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_VOUCHER_APPROVER' | translate }}</span>
+            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_VOUCHER_APPROVER_HINT' | translate }}</span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input type="checkbox" formControlName="isAdjustmentApprover" class="mt-0.5 w-4 h-4 rounded" data-testid="onboard-adjustment-approver" />
+          <span>
+            <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_ADJUSTMENT_APPROVER' | translate }}</span>
+            <span class="block text-[11px] text-slate-400">{{ 'USER_ONBOARD_MODAL.IS_ADJUSTMENT_APPROVER_HINT' | translate }}</span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-2.5 cursor-pointer">
           <input type="checkbox" formControlName="isManager" class="mt-0.5 w-4 h-4 rounded" />
           <span>
             <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ 'USER_ONBOARD_MODAL.IS_MANAGER' | translate }}</span>

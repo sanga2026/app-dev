@@ -1,0 +1,133 @@
+<div class="space-y-5" data-testid="adj-approvers-tab">
+
+  <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+    <div>
+      <h2 class="section-title">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.TITLE' | translate }}</h2>
+      <p class="text-xs text-slate-400 mt-1 max-w-xl">
+        {{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.SUBTITLE' | translate }}
+        <span class="font-semibold">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.SUBTITLE_EMPHASIS' | translate }}</span>
+      </p>
+    </div>
+    <app-button *ngIf="canEdit" variant="primary" icon="pi-plus" customClass="shrink-0" data-testid="adj-approver-add"
+                [label]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.ADD_BTN' | translate" (onClick)="openAddModal()"></app-button>
+  </div>
+
+  <p *ngIf="!canEdit" class="text-xs text-slate-500 flex items-center gap-1.5" data-testid="adj-approver-readonly">
+    <i class="pi pi-lock text-[10px]"></i>{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.READ_ONLY' | translate }}
+  </p>
+
+  <div *ngIf="isLoading" class="flex justify-center py-10">
+    <i class="pi pi-spin pi-spinner text-xl text-slate-400"></i>
+  </div>
+
+  <!-- Nobody named: say exactly who approves meanwhile. -->
+  <div *ngIf="!isLoading && rows.length === 0" class="card p-10 text-center border-dashed" data-testid="adj-approver-empty">
+    <div class="w-14 h-14 rounded-2xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mx-auto mb-3">
+      <i class="pi pi-info-circle text-xl text-primary-500"></i>
+    </div>
+    <p class="font-semibold text-slate-700 dark:text-slate-300">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.EMPTY_TITLE' | translate }}</p>
+    <p class="text-sm text-slate-400 mt-1 max-w-lg mx-auto">
+      {{ (fallbackKind === 'BRANCH' ? 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.EMPTY_BRANCH'
+          : fallback.length ? 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.EMPTY_BANK'
+          : 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.EMPTY_NOBODY') | translate: { names: fallbackNames } }}
+    </p>
+  </div>
+
+  <div *ngIf="!isLoading && rows.length > 0" class="card divide-y divide-slate-100 dark:divide-slate-800">
+    <div *ngFor="let row of rows" class="p-4 flex items-center gap-4" data-testid="adj-approver-row">
+      <div class="h-10 w-10 shrink-0 rounded-full bg-primary-600 flex items-center justify-center text-white text-xs font-bold">
+        {{ initials(row) }}
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="font-bold text-sm text-slate-900 dark:text-white truncate">{{ row.name || row.username }}</p>
+        <p class="text-xs text-slate-400 truncate">{{ row.username }}</p>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.UP_TO' | translate }}</span>
+        <input *ngIf="canEditRow(row)" type="number" [(ngModel)]="row._editAmount" min="0" step="0.01" data-testid="adj-approver-limit"
+               [placeholder]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.NO_LIMIT' | translate"
+               class="w-36 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
+                      text-sm px-2.5 py-1.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
+                      text-slate-800 dark:text-slate-100 font-mono" />
+        <span *ngIf="!canEditRow(row)" class="text-sm font-mono text-slate-700 dark:text-slate-200">
+          {{ row.maxAmount == null ? ('BRANCH_DETAIL.ADJUSTMENT_APPROVERS.NO_LIMIT' | translate) : ('₹' + (row.maxAmount | number:'1.2-2':'en-IN')) }}
+        </span>
+      </div>
+
+      <span class="badge shrink-0" [class.badge-green]="row.isActive" [class.badge-gray]="!row.isActive">
+        {{ (row.isActive ? 'COMMON.STATUS.ACTIVE' : 'COMMON.STATUS.INACTIVE') | translate }}
+      </span>
+
+      <span *ngIf="isOwnRow(row)" class="text-[11px] text-slate-400 shrink-0 flex items-center gap-1" data-testid="adj-approver-own">
+        <i class="pi pi-lock text-[10px]"></i>{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.OWN_ROW' | translate }}</span>
+      <div *ngIf="canEditRow(row)" class="flex items-center gap-1.5 shrink-0">
+        <app-button icon="pi-check" variant="ghost" size="sm" [iconOnly]="true" [loading]="row._saving" [disabled]="row._saving" data-testid="adj-approver-save"
+                    [label]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.SAVE_TITLE' | translate" [ariaLabel]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.SAVE_TITLE' | translate"
+                    customClass="!text-emerald-600 hover:!bg-emerald-50 dark:hover:!bg-emerald-900/20" (onClick)="saveAmount(row)"></app-button>
+        <app-button [icon]="row.isActive ? 'pi-pause' : 'pi-play'" variant="ghost" size="sm" [iconOnly]="true" [disabled]="row._saving"
+                    [label]="(row.isActive ? 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.DEACTIVATE_TITLE' : 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.ACTIVATE_TITLE') | translate"
+                    [ariaLabel]="(row.isActive ? 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.DEACTIVATE_TITLE' : 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.ACTIVATE_TITLE') | translate"
+                    customClass="!text-amber-600 hover:!bg-amber-50 dark:hover:!bg-amber-900/20" (onClick)="toggleActive(row)"></app-button>
+        <app-button icon="pi-trash" variant="ghost" size="sm" [iconOnly]="true" [disabled]="row._saving"
+                    [label]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.REMOVE_TITLE' | translate" [ariaLabel]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.REMOVE_TITLE' | translate"
+                    customClass="!text-red-600 hover:!bg-red-50 dark:hover:!bg-red-900/20" (onClick)="askRemove(row)"></app-button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<app-modal-shell [visible]="showAddModal" (visibleChange)="showAddModal = $event" size="lg" [dismissible]="!isAdding" [showFooter]="true"
+                 [headerTitle]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.TITLE' | translate" headerIcon="pi-sliders-h"
+                 [headerSubtitle]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.SUBTITLE' | translate">
+  <div *ngIf="showAddModal && addError" modal-error class="flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 px-4 py-3">
+    <i class="pi pi-exclamation-triangle text-red-500 text-sm mt-0.5 shrink-0"></i>
+    <p class="text-sm text-red-700 dark:text-red-300 flex-1">{{ addError }}</p>
+    <button type="button" (click)="addError = ''" class="text-red-400 hover:text-red-600 shrink-0"><i class="pi pi-times text-xs"></i></button>
+  </div>
+
+  <ng-container *ngIf="showAddModal">
+    <div *ngIf="eligibleLoading" class="flex justify-center py-8"><i class="pi pi-spin pi-spinner text-lg text-slate-400"></i></div>
+
+    <div *ngIf="!eligibleLoading && eligible.length === 0"
+         class="rounded-xl border border-dashed border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10 px-4 py-6 text-center mb-4">
+      <i class="pi pi-user-plus text-amber-500 text-xl block mb-2"></i>
+      <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.NO_ELIGIBLE_TITLE' | translate }}</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.NO_ELIGIBLE' | translate }}</p>
+    </div>
+
+    <div *ngIf="!eligibleLoading" class="space-y-4">
+      <div class="form-group" data-testid="adj-approver-pick">
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.APPROVER_LABEL' | translate }}</label>
+        <app-search-select [(ngModel)]="newApproverId" [options]="approverOptions" [maxSuggestions]="10" [disabled]="eligible.length === 0" [autoPickSingle]="false"
+                           [placeholder]="'BRANCH_DETAIL.KYC_APPROVERS.MODAL.SEARCH_PLACEHOLDER' | translate"></app-search-select>
+      </div>
+      <div class="form-group">
+        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.MAX_AMOUNT_LABEL' | translate }}</label>
+        <input type="number" [(ngModel)]="newMaxAmount" min="0" step="0.01" [disabled]="eligible.length === 0" data-testid="adj-approver-new-limit"
+               [placeholder]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.NO_LIMIT' | translate"
+               class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60
+                      text-sm px-3 py-2.5 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20
+                      text-slate-800 dark:text-slate-100 font-mono disabled:opacity-60 disabled:cursor-not-allowed" />
+        <p class="text-[11px] text-slate-400 mt-1">{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.AMOUNT_HINT' | translate }}</p>
+      </div>
+    </div>
+  </ng-container>
+
+  <div modal-footer *ngIf="showAddModal" class="flex gap-3 mt-6">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" [disabled]="isAdding" (onClick)="closeAddModal()"></app-button>
+    <app-button [label]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.MODAL.ADD_BTN' | translate" variant="primary" customClass="w-full sm:w-auto" data-testid="adj-approver-confirm"
+                [loading]="isAdding" [disabled]="isAdding || !newApproverId" (onClick)="confirmAdd()"></app-button>
+  </div>
+</app-modal-shell>
+
+<app-confirm-modal [visible]="!!removeTarget" (visibleChange)="removeTarget = null" [isProcessing]="isRemoving"
+                   [title]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.REMOVE_CONFIRM.TITLE' | translate"
+                   [confirmText]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.REMOVE_CONFIRM.CONFIRM_BTN' | translate"
+                   [processingText]="'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.REMOVE_CONFIRM.PROCESSING' | translate"
+                   (confirm)="confirmRemove()">
+  <span>{{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.REMOVE_CONFIRM.MESSAGE' | translate: { name: removeTarget?.name || removeTarget?.username } }}</span>
+  <span *ngIf="isRemovingLastApprover" class="block mt-3 text-amber-600 dark:text-amber-400 text-sm font-semibold">
+    {{ 'BRANCH_DETAIL.ADJUSTMENT_APPROVERS.REMOVE_CONFIRM.LAST_WARNING' | translate }}
+  </span>
+</app-confirm-modal>

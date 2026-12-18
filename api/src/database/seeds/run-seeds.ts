@@ -45,6 +45,7 @@ import { seedSystemMessagesHindi } from './44-system-messages-hindi.seed';
 import { seedStandardMessages } from './45-standard-messages.seed';
 import { seedSystemMessagesBatch31 } from './46-system-messages-batch31.seed';
 import { seedSystemMessagesBatch32 } from './47-system-messages-batch32.seed';
+import { seedApproverFlags } from './48-approver-flags.seed';
 import { seedGlCatalogue } from './34-gl-catalogue.seed';
 
 async function runSeeds() {
@@ -162,6 +163,7 @@ async function runSeeds() {
     await seedSystemMessagesBatch30();
     await seedSystemMessagesBatch31();
     await seedSystemMessagesBatch32();
+    await seedApproverFlags();
     // After every message batch, so it can fill Hindi on all of them.
     await seedSystemMessagesHindi();
 

@@ -364,6 +364,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       roleId:     ['', Validators.required],
       isLoanApprover: [false],
       isKycApprover:  [false],
+      isVoucherApprover:    [false],
+      isAdjustmentApprover: [false],
       isManager:      [false],
     });
 
@@ -404,6 +406,11 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       this.userForm.get('isKycApprover')?.setValue(true);
       this.userForm.get('isLoanApprover')?.setValue(true);
     }
+    // Voucher / ledger adjustment eligibility follows what the role can approve
+    // (the admin can still untick it).
+    const gl = ((this.resolvedRole as any)?.permissions ?? {})['general-ledger'] ?? {};
+    this.userForm.get('isVoucherApprover')?.setValue(gl.approveVoucher === true || !!isBankAdminOrBranchManager);
+    this.userForm.get('isAdjustmentApprover')?.setValue(gl.approveAdjustment === true || !!isBankAdminOrBranchManager);
   }
 
   // ── Reports-To requirement (mandatory unless L1 — top of the org chart) ───
@@ -471,7 +478,7 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
     this.availableRoles   = [];
     this.resolvedRole = null; this.roleQuery = '';
     const defaultLangCode = this.languages.find(l => l.isDefault)?.code ?? this.languages[0]?.code ?? '';
-    this.userForm?.reset({ phoneCode: '+91', language: defaultLangCode, roleId: '', isLoanApprover: false, isKycApprover: false, isManager: false });
+    this.userForm?.reset({ phoneCode: '+91', language: defaultLangCode, roleId: '', isLoanApprover: false, isKycApprover: false, isVoucherApprover: false, isAdjustmentApprover: false, isManager: false });
     this.resolvedReportsTo    = null;
     this.reportsToQuery       = '';
     this.reportsToSuggestions = [];
@@ -670,6 +677,8 @@ export class UserOnboardModalComponent implements OnInit, OnDestroy, OnChanges {
       localizedNames: this.localizedNames() ?? undefined,
       isLoanApprover: val.isLoanApprover,
       isKycApprover:  val.isKycApprover,
+      isVoucherApprover:    !!val.isVoucherApprover,
+      isAdjustmentApprover: !!val.isAdjustmentApprover,
       isManager:      val.isManager,
       // Same preferences.language slot the user's own Profile page later
       // reads/writes via self-service — see auth.service.ts's login-time
