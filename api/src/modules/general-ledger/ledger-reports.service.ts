@@ -59,7 +59,7 @@ export class LedgerReportsService {
    * toast that announces it can never disagree about what language the
    * person is in.
    */
-  private langOf(user: UserEntity): string {
+  langOf(user: UserEntity): string {
     // The language being VIEWED wins over the one saved on the profile: a
     // person who switches language mid-session expects the ledger to follow,
     // and every other localised path in the app already resolves the header
@@ -134,6 +134,10 @@ export class LedgerReportsService {
         'e.narration AS "narration"',
         'e."transactionId" AS "transactionId"',
         'e.id AS "entryId"',
+        // Whether a branch manager may still correct this voucher from the
+        // Day Book: not a member transaction, not already reversed, not a
+        // reversal or the opening entry itself.
+        `(e."transactionId" IS NULL AND e."isReversed" = false AND e."reversalOfEntryId" IS NULL AND e.source NOT IN ('OPENING', 'REVERSAL')) AS "adjustable"`,
         'l.particular AS "particular"',
         'l.debit AS "debit"',
         'l.credit AS "credit"',
@@ -275,6 +279,7 @@ export class LedgerReportsService {
         // name. Only head-level lines fall back to what was written.
         particular: info?.holderName ?? r.particular ?? r.narration,
         transactionId: r.transactionId,
+        adjustable: r.adjustable === true || r.adjustable === 't',
         // Their Acno column.
         accountNumber: info?.accountNumber ?? null,
         // Their C column: this entry never touched the cash head.

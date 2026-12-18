@@ -643,16 +643,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (!d) return [];
     const cards: any[] = [];
     const can = (r: string) => this.authService.hasPermission(r, 'read');
+    // Every tile opens the list its number came from, with the same filter,
+    // so the list's own count matches the tile.
+    const t = (k: string) => this.translate.instant('DASHBOARD.TILE.' + k);
     if (d.scope === 'PLATFORM_OWNER') {
-      if (can('banks'))     cards.push({ label:this.translate.instant('DASHBOARD.TXT.TENANTS'),  value:d.totalBanks,       icon:'pi-building-columns', iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600 dark:text-blue-400',    route:'/banks',     permResource:'banks'     });
-      if (can('branches'))  cards.push({ label:this.translate.instant('DASHBOARD.TXT.BRANCHES'), value:d.totalBranches,    icon:'pi-sitemap',      iconBg:'bg-indigo-50 dark:bg-indigo-900/20', iconColor:'text-indigo-600 dark:text-indigo-400', route:'/banks',     permResource:'branches'  });
-      if (can('customers')) cards.push({ label:this.translate.instant('DASHBOARD.TXT.CUSTOMERS'),value:d.totalCustomers,   icon:'pi-id-card',      iconBg:'bg-violet-50 dark:bg-violet-900/20', iconColor:'text-violet-600 dark:text-violet-400', route:'/customers', permResource:'customers' });
-      if (can('users'))     cards.push({ label:this.translate.instant('DASHBOARD.TXT.USERS'),    value:d.totalActiveUsers, icon:'pi-users',        iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600 dark:text-emerald-400',route:'/users',     permResource:'users'     });
+      if (can('bank-management') || can('banks'))
+        cards.push({ label: t('LIVE_BANKS'), value: d.activeBanks, route: '/banks', query: { status: 'true' } });
+      if (can('branches'))  cards.push({ label: t('ACTIVE_BRANCHES'), value: d.totalBranches, route: '/branches', query: { status: 'true' } });
+      if (can('tickets'))   cards.push({ label: t('OPEN_TICKETS'), value: d.openTickets ?? 0, route: '/tickets', query: { status: 'OPEN' } });
+      if (can('customers')) cards.push({ label: t('ACTIVE_CUSTOMERS'), value: d.totalCustomers, route: '/customers', query: { status: 'true' } });
+      if (can('users'))     cards.push({ label: t('PLATFORM_STAFF'), value: d.platformStaff ?? 0, route: '/users', query: { status: 'active' } });
     } else if (d.scope === 'BANK_ADMIN') {
-      if (can('branches'))  cards.push({ label:this.translate.instant('DASHBOARD.TXT.BRANCHES'),  value:d.totalBranches, icon:'pi-sitemap', iconBg:'bg-blue-50 dark:bg-blue-900/20',     iconColor:'text-blue-600',    route:'/branches',     permResource:'branches'  });
-      if (can('customers')) cards.push({ label:this.translate.instant('DASHBOARD.TXT.CUSTOMERS'), value:d.totalCustomers,icon:'pi-id-card', iconBg:'bg-violet-50 dark:bg-violet-900/20',  iconColor:'text-violet-600',  route:'/customers',    permResource:'customers' });
-      if (can('accounting'))cards.push({ label:this.translate.instant('DASHBOARD.TXT.ACCOUNTS'),  value:d.totalAccounts, icon:'pi-wallet',  iconBg:'bg-emerald-50 dark:bg-emerald-900/20',iconColor:'text-emerald-600', route:'/accounting',   permResource:'accounting' });
-      if (can('users'))     cards.push({ label:this.translate.instant('DASHBOARD.TXT.STAFF'),     value:d.totalStaff,    icon:'pi-users',   iconBg:'bg-amber-50 dark:bg-amber-900/20',    iconColor:'text-amber-600',   route:'/manage-users', permResource:'users'     });
+      if (can('branches'))  cards.push({ label: t('ACTIVE_BRANCHES'), value: d.totalBranches, route: '/branches', query: { status: 'true' } });
+      if (can('customers')) cards.push({ label: t('ACTIVE_CUSTOMERS'), value: d.totalCustomers, route: '/customers', query: { status: 'true' } });
+      if (can('accounting'))cards.push({ label: t('ACTIVE_ACCOUNTS'), value: d.totalAccounts, route: '/accounting', query: { tab: 'ACCOUNTS', accountStatus: 'ACTIVE' } });
+      if (can('loans'))     cards.push({ label: t('LIVE_LOANS'), value: d.loansByStatus?.['DISBURSED'] ?? 0, route: '/loans', query: { status: 'DISBURSED' } });
+      if (can('users'))     cards.push({ label: t('ACTIVE_STAFF'), value: d.totalStaff, route: '/users', query: { status: 'active' } });
     } else if (d.scope === 'BRANCH') {
       // Reached only via a Platform Owner / Bank Admin drill-down into a
       // specific branch — no route links (the target lists aren't

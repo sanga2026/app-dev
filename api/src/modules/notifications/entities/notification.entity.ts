@@ -30,6 +30,9 @@ export type NotificationType =
   | 'VOUCHER_PENDING_APPROVAL'
   | 'VOUCHER_APPROVED'
   | 'VOUCHER_REJECTED'
+  | 'LEDGER_ADJUSTMENT_PENDING'
+  | 'LEDGER_ADJUSTMENT_APPROVED'
+  | 'LEDGER_ADJUSTMENT_REJECTED'
   // A branch asking the bank for a ledger head, and the two decisions that
   // end that wait. Raised to whoever holds manageChart at bank level; the
   // decisions go back to the branch person who asked.

@@ -30,6 +30,8 @@ export interface PageSetup {
   showPageNumbers: boolean;
   /** Page number wording; {page} and {pages} are filled in. Default "Page {page} of {pages}". */
   pageNumberText?: string | null;
+  /** Language the form is written in; the words the system fills in follow it. Unset: read from the form's text. */
+  language?: 'en' | 'kn' | 'hi' | null;
   /** End the page right after the last block (slips, receipts): one page, no empty space below. */
   fitToContent?: boolean;
   /** Top margin for pages after the first (mm), e.g. to leave room for a pinned header there. */
@@ -194,6 +196,7 @@ export function sanitizeLayout(input: any): DocumentLayout {
     footer: str(p.footer, 500) || null,
     showPageNumbers: p.showPageNumbers !== false,
     pageNumberText: str(p.pageNumberText, 40) || null,
+    language: ['en', 'kn', 'hi'].includes(p.language) ? p.language : null,
     fitToContent: p.fitToContent === true || undefined,
     restTopMargin: p.restTopMargin != null && p.restTopMargin !== '' ? clamp(p.restTopMargin, 0, 150, 15) : null,
     footerPages: PIN_PAGES.includes(p.footerPages) && p.footerPages !== 'all' ? p.footerPages : undefined,

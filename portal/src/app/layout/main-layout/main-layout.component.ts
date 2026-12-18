@@ -477,27 +477,90 @@ export class LayoutComponent implements OnInit, OnDestroy {
       this.customNavOrder(perms, item.resource) ?? this.defaultNavOrder(item, declarationIndex);
     this.filteredMenuItems = [...this.filteredMenuItems].sort((a, b) => rank(a) - rank(b));
 
-    // Platform-tier viewer (Platform Owner/Support — no bankId, no branchId):
-    // 'Banks' (the multi-tenant list, route '/banks') is the only item that
-    // stays under the "Banking" section header for this tier — everything
-    // else tagged group:'Banking' on the shared item (Bank Admin sees the
-    // SAME items correctly grouped under "Banking" for running their OWN
-    // bank) gets re-tagged to 'Admin' for THIS tier's header only, since for
-    // a platform-tier viewer none of it is routine banking operations —
-    // it's either platform administration (billing config, promotions,
-    // number ranges) or a bank/branch-specific operational item they only
-    // ever reach via Banks -> a specific tenant anyway (customers, loans,
-    // accounting, tickets, users, branches, bank products), most of which
-    // this role has no default data access to at all (see the role's own
-    // description — PLATFORM_RESTRICTED_RESOURCE_KEYS). Re-tagging a local
-    // clone, never `allMenuItems`'s shared objects — other roles' buildMenu()
-    // calls reuse the same object references. Purely a header-label change;
-    // the flat rank() sort above already placed every item by its own
-    // sequence number regardless of tier.
+    // Platform-tier viewer (Platform Owner / Support — no bankId, no
+    // branchId): the sidebar follows PLATFORM_LAYOUT — fixed sections in a
+    // fixed sequence, each section's header printed exactly once. Inside a
+    // section, a role's own saved sequence (Roles editor) still wins;
+    // otherwise the layout's own order. Items are cloned, never the shared
+    // `allMenuItems` objects (other tiers reuse them).
     if (!user?.bankId && !hasBranchId) {
-      this.filteredMenuItems = this.filteredMenuItems.map(i =>
-        (i.group === 'Banking' && i.route !== '/banks') ? { ...i, group: 'Admin' } : i);
+      const L = LayoutComponent.PLATFORM_LAYOUT;
+      // Before the shared sort above ran, every item already passed the
+      // permission / navigation-matrix filter — this only re-orders.
+      const sectionIdx = (g: string) => Math.max(0, LayoutComponent.PLATFORM_SECTIONS.indexOf(g));
+      const placed = this.filteredMenuItems.map(i => {
+        const spot = L[i.route] ?? (i.resource ? ['SYSTEM', 900] as const : ['', 9999] as const);
+        const within = this.customNavOrder(perms, i.resource) ?? spot[1];
+        const key = i.resource ? sectionIdx(spot[0]) * 100000 + within : Number.MAX_SAFE_INTEGER;
+        return { item: { ...i, group: spot[0] }, key };
+      });
+      placed.sort((a, b) => a.key - b.key);
+      this.filteredMenuItems = placed.map(p => p.item);
+    } else if (!hasBranchId) {
+      // Bank tier: keep each section together (header printed once) —
+      // Banking, then Admin — with the rank order above inside a section,
+      // and the header-less utility links (About) last.
+      const order = ['', 'Banking', 'Admin'];
+      const sec = (i: NavItem) => !i.resource ? order.length : Math.max(0, order.indexOf(i.group ?? ''));
+      const pos = new Map(this.filteredMenuItems.map((i, idx) => [i, idx]));
+      this.filteredMenuItems = [...this.filteredMenuItems]
+        .sort((a, b) => sec(a) - sec(b) || pos.get(a)! - pos.get(b)!);
     }
+  }
+
+  /** Platform sections, in sidebar order. '' = no header (Dashboard). */
+  private static readonly PLATFORM_SECTIONS = ['', 'CUSTOMERS', 'SUPPORT', 'CONTENT', 'SETUP', 'ACCESS', 'BANK_DATA', 'SYSTEM'];
+
+  /** Platform tier: route -> [section, order within section]. */
+  private static readonly PLATFORM_LAYOUT: Record<string, readonly [string, number]> = {
+    '/dashboard':           ['', 10],
+    // Our customers and what they pay
+    '/banks':               ['CUSTOMERS', 10],
+    '/office-servers':      ['CUSTOMERS', 20],
+    '/billing-overview':    ['CUSTOMERS', 30],
+    '/subscription-plans':  ['CUSTOMERS', 40],
+    '/promotions':          ['CUSTOMERS', 50],
+    '/feature-access':      ['CUSTOMERS', 60],
+    // Helping banks
+    '/tickets':             ['SUPPORT', 10],
+    '/support-access/mine': ['SUPPORT', 20],
+    '/support-team':        ['SUPPORT', 30],
+    // What banks print and send
+    '/document-templates':  ['CONTENT', 10],
+    '/message-templates':   ['CONTENT', 20],
+    '/reports':             ['CONTENT', 30],
+    '/system-messages':     ['CONTENT', 40],
+    // Shared set-up every bank uses
+    '/geography':           ['SETUP', 10],
+    '/currencies':          ['SETUP', 20],
+    '/master-data':         ['SETUP', 30],
+    '/reference-data':      ['SETUP', 40],
+    '/gl-catalogue':        ['SETUP', 50],
+    '/number-ranges':       ['SETUP', 60],
+    '/custom-fields':       ['SETUP', 70],
+    '/account-products':    ['SETUP', 80],
+    // Who can do what
+    '/users':               ['ACCESS', 10],
+    '/roles':               ['ACCESS', 20],
+    // Bank records (only for platform roles explicitly given them)
+    '/my-tasks':            ['BANK_DATA', 10],
+    '/customers':           ['BANK_DATA', 20],
+    '/accounting':          ['BANK_DATA', 30],
+    '/ledger':              ['BANK_DATA', 40],
+    '/loans':               ['BANK_DATA', 50],
+    '/investments':         ['BANK_DATA', 60],
+    '/branches':            ['BANK_DATA', 70],
+    // Running the platform
+    '/platform-settings':   ['SYSTEM', 10],
+    '/system-jobs':         ['SYSTEM', 20],
+    '/system-logs':         ['SYSTEM', 30],
+    '/record-locks':        ['SYSTEM', 40],
+    '/system':              ['SYSTEM', 50],
+  };
+
+  /** i18n key for a section header ('Banking' -> NAV.GROUP.BANKING). */
+  groupLabel(group: string): string {
+    return 'NAV.GROUP.' + group.toUpperCase().replace(/[^A-Z_]/g, '_');
   }
 
   toggleSidebar() { this.authService.setSidebarState(!this.isSidebarCollapsed); }

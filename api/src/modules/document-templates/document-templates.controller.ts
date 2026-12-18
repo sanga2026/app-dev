@@ -135,10 +135,48 @@ export class DocumentsController {
     @Query('asOf') asOf?: string,
     @Query('inline') inline?: string,
   ) {
-    if (!(DOCUMENT_TYPES as readonly string[]).includes(documentType)) {
+    if (!(DOCUMENT_TYPES as readonly string[]).includes(documentType) || documentType.startsWith('LEDGER_')) {
       throw new CodedBadRequestException('DOCUMENTS.UNKNOWN_TYPE', 'Unknown document.');
     }
     const { pdf, fileName } = await this.svc.print(bankId, documentType as DocumentType, { accountId, customerId, templateId, dateFrom, dateTo, financialYear, asOf }, user);
+    sendPdf(res, pdf, fileName, inline === 'true');
+  }
+}
+
+/** The Ledger tabs as PDF, through the bank's chosen ledger forms. */
+@ApiTags('Documents')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller('banks/:bankId/documents/ledger')
+export class LedgerDocumentsController {
+  constructor(private readonly svc: DocumentTemplatesService) {}
+
+  @Get(':documentType')
+  @RequirePermissions('general-ledger', 'read')
+  @ApiOperation({ summary: 'Print a ledger report (balance sheet, P&L, trial balance, day book …) as PDF' })
+  async print(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('documentType') documentType: string,
+    @CurrentUser() user: UserEntity,
+    @Res() res: Response,
+    @Query('templateId', new ParseUUIDPipe({ optional: true })) templateId?: string,
+    @Query('branchId', new ParseUUIDPipe({ optional: true })) branchId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('financialYear') financialYear?: string,
+    @Query('asOf') asOf?: string,
+    @Query('inline') inline?: string,
+    @Query('glAccountId', new ParseUUIDPipe({ optional: true })) glAccountId?: string,
+    @Query('status') status?: string,
+  ) {
+    if (!(DOCUMENT_TYPES as readonly string[]).includes(documentType) || !documentType.startsWith('LEDGER_')) {
+      throw new CodedBadRequestException('DOCUMENTS.UNKNOWN_TYPE', 'Unknown document.');
+    }
+    const { pdf, fileName } = await this.svc.print(bankId, documentType as DocumentType, {
+      templateId, branchId, dateFrom, dateTo, financialYear, asOf, glAccountId,
+      // Only the statuses the approvals list itself offers.
+      status: ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'ALL', 'DIRECT'].includes(String(status ?? '').toUpperCase()) ? String(status).toUpperCase() : undefined,
+    }, user);
     sendPdf(res, pdf, fileName, inline === 'true');
   }
 }

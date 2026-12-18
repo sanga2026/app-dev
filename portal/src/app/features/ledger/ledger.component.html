@@ -82,6 +82,10 @@
         <!-- Something waiting for a decision is the one thing on this screen
              that needs chasing, so it is shown on the tab rather than only
              once you open it. -->
+        <span *ngIf="t === 'ADJUSTMENTS' && pendingAdjustments"
+              class="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold">
+          {{ pendingAdjustments }}
+        </span>
         <span *ngIf="t === 'VOUCHERS' && pendingVouchers"
               class="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold">
           {{ pendingVouchers }}
@@ -104,6 +108,22 @@
         <app-search-select [(ngModel)]="viewBranchId" (ngModelChange)="onBranchChange()"
                            name="viewBranch" [options]="branchOptions"
                            [placeholder]="'LEDGER.ALL_BRANCHES' | translate"></app-search-select>
+      </div>
+
+      <!-- The financial year. Picking one moves every date into it; a closed
+           year is shown as read-only. New years appear on their own. -->
+      <div *ngIf="showsYear" class="flex items-center gap-1.5 shrink-0">
+        <label class="field-label mb-0">{{ 'LEDGER.FY.LABEL' | translate }}</label>
+        <select [(ngModel)]="selectedFy" (ngModelChange)="onYearChange()" data-testid="ledger-fy"
+                class="rounded-xl border border-ink-200 dark:border-slate-700 bg-ink-100/60 dark:bg-slate-800 text-sm px-3 py-2 outline-none focus:border-primary-500">
+          <option *ngFor="let y of years" [value]="y.code">
+            {{ 'LEDGER.FY.OPTION' | translate: { code: y.code } }}{{ y.isCurrent ? ' · ' + ('LEDGER.FY.CURRENT' | translate) : '' }}{{ y.closed ? ' · ' + ('LEDGER.FY.CLOSED' | translate) : '' }}
+          </option>
+        </select>
+        <span *ngIf="selectedYear?.closed" data-testid="ledger-fy-locked"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+          <i class="pi pi-lock text-[10px]"></i>{{ 'LEDGER.FY.VIEW_ONLY' | translate }}
+        </span>
       </div>
 
       <!-- Day Book reads one day; everything else reads up to a date. -->
@@ -157,15 +177,34 @@
       <!-- Narrows what is already on screen, by head name or code. The
            reports return whole statements, so this is a reader's filter
            rather than a query — which is also why it needs no round trip. -->
-      <div *ngIf="searchableTab" class="relative w-full sm:w-64 sm:ml-auto">
-        <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400 text-sm pointer-events-none z-10"></i>
-        <input type="text" [(ngModel)]="rowFilter" (ngModelChange)="onRowFilter()"
-               [placeholder]="'LEDGER.SEARCH_ROWS' | translate"
-               style="padding-left: 2.5rem !important"
-               class="w-full rounded-xl border border-ink-200 dark:border-slate-700
-                      bg-ink-100/60 dark:bg-slate-800 text-sm py-2 pr-3 outline-none
-                      focus:border-primary-500" />
+      <!-- Right-hand side: the row search (only where it filters something)
+           and the PDF of what is on screen. -->
+      <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+        <div *ngIf="searchableTab" class="relative w-full sm:w-64">
+          <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400 text-sm pointer-events-none z-10"></i>
+          <input type="text" [(ngModel)]="rowFilter" (ngModelChange)="onRowFilter()"
+                 [placeholder]="'LEDGER.SEARCH_ROWS' | translate"
+                 style="padding-left: 2.5rem !important"
+                 class="w-full rounded-xl border border-ink-200 dark:border-slate-700
+                        bg-ink-100/60 dark:bg-slate-800 text-sm py-2 pr-3 outline-none
+                        focus:border-primary-500" />
+        </div>
+        <app-button *ngIf="printable" size="sm" variant="secondary" icon="pi-file-pdf" data-testid="ledger-pdf"
+                    [label]="'LEDGER.PDF' | translate" [loading]="downloadingPdf" (onClick)="downloadPdf()"></app-button>
       </div>
+    </div>
+
+    <!-- Saved from a report: say so, and offer the register (never jump there). -->
+    <div *ngIf="adjustNotice && activeTab !== 'ADJUSTMENTS'" data-testid="adj-notice"
+         class="card px-4 py-3 flex flex-wrap items-center gap-3 border-l-4 border-l-emerald-500">
+      <i class="pi pi-check-circle text-emerald-600"></i>
+      <p class="text-sm text-slate-700 dark:text-slate-200 flex-1 min-w-0">
+        {{ (adjustNotice.queued ? 'LEDGER.ADJ.NOTICE.QUEUED' : 'LEDGER.ADJ.NOTICE.POSTED') | translate: { number: adjustNotice.number } }}
+      </p>
+      <app-button size="sm" variant="secondary" icon="pi-list" data-testid="adj-notice-open"
+                  [label]="'LEDGER.ADJ.NOTICE.OPEN' | translate" (onClick)="openAdjustmentsTab()"></app-button>
+      <button type="button" class="text-slate-400 hover:text-slate-600 w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="adjustNotice = null"><i class="pi pi-times text-xs"></i></button>
     </div>
 
     <!-- ── What am I looking at? ──────────────────────────────────────────
@@ -392,7 +431,10 @@
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">{{ a.nameEn }}
+                  <button *ngIf="canAdjustOn(asOn) && canAdjustHead(a.glAccountId)" type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-slate-800 align-middle print:hidden" data-testid="head-adjust"
+                          [title]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate"
+                          (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'CREDIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
                     {{ prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.liabilities, g.code, a.glAccountId) | number:'1.2-2')) }}
@@ -437,7 +479,10 @@
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">{{ a.nameEn }}
+                  <button *ngIf="canAdjustOn(asOn) && canAdjustHead(a.glAccountId)" type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-slate-800 align-middle print:hidden" data-testid="head-adjust"
+                          [title]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate"
+                          (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'DEBIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && balanceSheet.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
                     {{ prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(balanceSheet.previous.assets, g.code, a.glAccountId) | number:'1.2-2')) }}
@@ -521,7 +566,10 @@
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">{{ a.nameEn }}
+                  <button *ngIf="canAdjustOn(asOn) && canAdjustHead(a.glAccountId)" type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-slate-800 align-middle print:hidden" data-testid="head-adjust"
+                          [title]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate"
+                          (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'DEBIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
                     {{ prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.expenditure, g.code, a.glAccountId) | number:'1.2-2')) }}
@@ -572,7 +620,10 @@
                 </div>
               </div>
               <div *ngFor="let a of g.accounts" class="flex items-baseline justify-between gap-3 pl-4 mt-0.5">
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ a.nameEn }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">{{ a.nameEn }}
+                  <button *ngIf="canAdjustOn(asOn) && canAdjustHead(a.glAccountId)" type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-slate-800 align-middle print:hidden" data-testid="head-adjust"
+                          [title]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate"
+                          (click)="startAdjustment('ADD', { headId: a.glAccountId, date: asOn, head: { name: a.nameEn, balance: a.balance, nature: 'CREDIT' } })"><i class="pi pi-sliders-h text-xs"></i></button></p>
                 <div class="flex items-baseline gap-4 shrink-0">
                   <p *ngIf="compare && profitLoss.previous" class="text-xs font-mono tabular-nums text-slate-300 dark:text-slate-600 w-28 text-right">
                     {{ prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) === null ? '—' : ('₹' + (prevAccountBalance(profitLoss.previous.income, g.code, a.glAccountId) | number:'1.2-2')) }}
@@ -653,7 +704,10 @@
           <tbody>
             <tr *ngFor="let r of trialBalance.rows" [hidden]="!matchesFilter(r)">
               <td class="font-mono text-xs text-primary-600">{{ r.code }}</td>
-              <td class="text-sm font-semibold">{{ r.nameEn }}</td>
+              <td class="text-sm font-semibold">{{ r.nameEn }}
+                <button *ngIf="canAdjustOn(asOn) && canAdjustHead(r.glAccountId)" type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-slate-800 align-middle ml-1.5 print:hidden" data-testid="head-adjust"
+                        [title]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.ADJUST_HINT' | translate"
+                        (click)="startAdjustment('ADD', { headId: r.glAccountId, date: asOn, head: tbHead(r) })"><i class="pi pi-sliders-h text-xs"></i></button></td>
               <td class="text-xs text-slate-400">{{ r.groupNameEn }}</td>
               <td class="text-right font-mono text-sm tabular-nums">{{ r.debit ? ('₹' + (r.debit | number:'1.2-2')) : '—' }}</td>
               <td class="text-right font-mono text-sm tabular-nums">{{ r.credit ? ('₹' + (r.credit | number:'1.2-2')) : '—' }}</td>
@@ -813,7 +867,16 @@
                      balance. An empty cell reads as missing data; a dash says
                      "none applies", which is the truth. -->
                 <td class="font-mono text-xs text-slate-500">{{ l.accountNumber || '—' }}</td>
-                <td class="text-sm text-ink-700 dark:text-slate-300 break-words">{{ l.particular || '—' }}</td>
+                <td class="text-sm text-ink-700 dark:text-slate-300 break-words">
+                  <!-- A hand-entered voucher can be changed or removed from
+                       here; member transactions are corrected on the account. -->
+                  <span *ngIf="canAdjustOn(dayBook.date) && l.entryId && l.adjustable" class="float-right inline-flex gap-1 ml-2 print:hidden">
+                    <button type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-slate-800 align-middle" data-testid="db-edit" [title]="'LEDGER.ADJ.ROW.EDIT_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.EDIT_HINT' | translate"
+                        (click)="startAdjustment('CHANGE', { ref: l.entryId, date: dayBook.date })"><i class="pi pi-pencil text-xs"></i></button>
+                    <button type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-slate-800 align-middle" data-testid="db-remove" [title]="'LEDGER.ADJ.ROW.REMOVE_HINT' | translate" [attr.aria-label]="'LEDGER.ADJ.ROW.REMOVE_HINT' | translate"
+                        (click)="startAdjustment('REMOVE', { ref: l.entryId, date: dayBook.date })"><i class="pi pi-trash text-xs"></i></button>
+                  </span>
+                  {{ l.particular || '—' }}</td>
                 <td class="font-mono text-xs text-ink-400 text-center">{{ l.docNo }}</td>
                 <!-- Receipt is the credit on the head named, payment the
                      debit — the day book lists the side opposite the cash. -->
@@ -1583,8 +1646,16 @@
                 <span class="font-semibold">{{ e.postedBy?.firstName }} {{ e.postedBy?.lastName }}</span>,
                 {{ e.createdAt | date:'dd MMM yyyy, HH:mm' }}
               </p>
-              <app-button *ngIf="canReverse && !e.isReversed" [label]="'LEDGER.REVERSE.BTN' | translate"
+<div class="flex items-center gap-2">
+                <ng-container *ngIf="canAdjustOn(e.entryDate) && !e.isReversed">
+                  <app-button [label]="'LEDGER.ADJ.ROW.EDIT' | translate" icon="pi-pencil" variant="secondary" size="sm" data-testid="direct-edit"
+                              (onClick)="startAdjustment('CHANGE', { ref: e.id, date: e.entryDate })"></app-button>
+                  <app-button [label]="'LEDGER.ADJ.ROW.REMOVE' | translate" icon="pi-trash" variant="secondary" size="sm" data-testid="direct-remove"
+                              (onClick)="startAdjustment('REMOVE', { ref: e.id, date: e.entryDate })"></app-button>
+                </ng-container>
+                            <app-button *ngIf="canReverse && !e.isReversed" [label]="'LEDGER.REVERSE.BTN' | translate"
                           icon="pi-replay" variant="danger-light" size="sm" (onClick)="openReverse(e)"></app-button>
+              </div>
             </div>
           </div>
         </div>
@@ -1677,6 +1748,13 @@
 
             <!-- An approved voucher's entry is an ordinary entry, and has to
                  be correctable from where someone can actually find it. -->
+            <div *ngIf="v.status === 'APPROVED' && v.postedEntryId && !v.postedEntryReversed && canAdjustOn(v.entryDate)"
+                 class="shrink-0 flex items-center gap-2">
+              <app-button [label]="'LEDGER.ADJ.ROW.EDIT' | translate" icon="pi-pencil" variant="secondary" size="sm" data-testid="voucher-edit"
+                          (onClick)="startAdjustment('CHANGE', { ref: v.postedEntryId, date: v.entryDate })"></app-button>
+              <app-button [label]="'LEDGER.ADJ.ROW.REMOVE' | translate" icon="pi-trash" variant="secondary" size="sm" data-testid="voucher-remove"
+                          (onClick)="startAdjustment('REMOVE', { ref: v.postedEntryId, date: v.entryDate })"></app-button>
+            </div>
             <div *ngIf="v.status === 'APPROVED' && v.postedEntryId && !v.postedEntryReversed && canReverse"
                  class="shrink-0">
               <app-button [label]="'LEDGER.REVERSE.BTN' | translate" icon="pi-replay"
@@ -1713,6 +1791,16 @@
     </div>
 
     <!-- ══════════════ CLOSING THE BOOKS ══════════════ -->
+    <app-ledger-adjustments *ngIf="activeTab === 'ADJUSTMENTS' && selectedYear"
+                            [bankId]="bankId" [branchId]="viewBranchId" [year]="selectedYear"
+                            (pendingChange)="onPendingAdjustments($event)"></app-ledger-adjustments>
+
+    <!-- Adjust / Edit / Remove clicked on a report: only the form, over the
+         tab being read. Closing it leaves the reader where they were. -->
+    <app-ledger-adjustments *ngIf="adjustStart && selectedYear" [formOnly]="true"
+                            [bankId]="bankId" [branchId]="viewBranchId" [year]="selectedYear" [start]="adjustStart"
+                            (formClosed)="onAdjustClosed()" (saved)="onAdjustSaved($event)"></app-ledger-adjustments>
+
     <div *ngIf="!loading && activeTab === 'PERIODS'" class="space-y-4">
 
       <!-- What is locked, stated plainly. In the legacy system this is the

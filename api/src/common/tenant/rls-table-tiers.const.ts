@@ -67,6 +67,8 @@ export const RLS_TABLE_TIERS: Record<string, RlsTier> = {
   // Who may pass a voucher at a branch. Tier A with the rest of the books:
   // it decides who can move money, so it is as sensitive as the entries.
   voucher_approvers: 'A',
+  ledger_adjustments: 'A',
+  ledger_adjustment_approvers: 'A',
   // Who a society banks with, and what it holds there. As sensitive as the
   // entries themselves, so Tier A with the rest of the books.
   gl_counterparties: 'A',

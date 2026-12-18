@@ -17,6 +17,7 @@ import { TimeAgoPipe } from '../../shared/pipes/time-ago.pipe';
   imports: [CommonModule, TranslateModule, InfiniteScrollDirective, ConfirmModalComponent, RecordCountComponent, TimeAgoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './notifications.component.html',
+  host: { class: 'block h-full' },
 })
 export class NotificationsComponent implements OnInit, OnDestroy {
   private notificationsService = inject(NotificationsService);

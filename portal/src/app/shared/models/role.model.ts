@@ -120,6 +120,10 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
         description: 'Compare each control head against the member accounts beneath it and see where the two disagree.' },
       { key: 'openBooks', label: 'Open the Books', icon: 'pi-book',
         description: "State what a set of books started with — the balances the ledger begins from. A branch user opening the books can only ever open their OWN branch. Separate from Manage Chart of Accounts because stating an opening position is not the same as being allowed to restructure the chart itself." },
+      { key: 'adjustEntries', label: 'Adjust Year-end Books', icon: 'pi-sliders-h', sensitive: true,
+        description: "Raise an adjustment for a financial year that is not yet closed: add a voucher, or change or remove an existing hand-entered one. Nothing is ever edited or deleted: a change reverses the original and posts the corrected voucher, and every adjustment is kept in the year's adjustment register with its reason. Follows the bank's voucher approval rules." },
+      { key: 'approveAdjustment', label: 'Approve Year-end Adjustments', icon: 'pi-verified', sensitive: true,
+        description: "Pass somebody else's year-end adjustment into the books or send it back with a reason, and keep each branch's adjustment approver list. Nobody can approve their own adjustment." },
       { key: 'closePeriod', label: 'Close Accounting Period', icon: 'pi-lock', sensitive: true,
         description: 'Lock a day, month or financial year so nothing can be posted into it afterwards. Irreversible without a fresh opening entry, and the point at which the books become the audited record.' },
     ],
@@ -182,7 +186,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
-    key: 'message-templates', label: 'Email, SMS & WhatsApp', group: 'Banking Operations',
+    key: 'message-templates', label: 'Communication (email, SMS & WhatsApp)', group: 'Banking Operations',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the messages sent to customers, staff and banks, their wording and what went out.' },
       { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Write a new message or copy a standard one.' },
@@ -527,7 +531,7 @@ export const NAVIGATION_RESOURCES: NavResourceDef[] = [
   { key: 'number-ranges',         label: 'Number Ranges',                order: 130 },
   { key: 'geography',             label: 'Geography',                   order: 140 },
   { key: 'document-templates',    label: 'Forms & Reports',             order: 145 },
-  { key: 'message-templates',     label: 'Email, SMS & WhatsApp',       order: 146 },
+  { key: 'message-templates',     label: 'Communication (email, SMS & WhatsApp)',       order: 146 },
   { key: 'currencies',            label: 'Currencies',                  order: 150 },
   { key: 'master-data',           label: 'Document Types',              order: 160 },
   { key: 'custom-fields',         label: 'Custom Fields',                order: 170 },

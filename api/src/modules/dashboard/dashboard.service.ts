@@ -987,7 +987,8 @@ export class DashboardService {
     ] = await Promise.all([
       this.dataSource.query(`SELECT COUNT(*) as count FROM banks`),
       this.dataSource.query(
-        `SELECT COUNT(*) as count FROM banks WHERE "isActive" = true`,
+        // Deleted banks are left out, as on the Banks list.
+        `SELECT COUNT(*) as count FROM banks WHERE "isActive" = true AND deleted_at IS NULL`,
       ),
       this.dataSource.query(
         `SELECT COUNT(*) as count FROM users WHERE "isActive" = true`,
@@ -1027,8 +1028,19 @@ export class DashboardService {
          ORDER BY DATE_TRUNC('month', created_at)`,
       ),
     ]);
+    // Open tickets — the "Open tickets" tile; matches /tickets?status=OPEN
+    // (a platform viewer's ticket list spans every bank).
+    const openTickets = await this.dataSource.query(
+      `SELECT COUNT(*) as count FROM support_tickets WHERE status = 'OPEN'`,
+    );
+    // The platform's own staff — what the Users list shows a platform viewer.
+    const platformStaff = await this.dataSource.query(
+      `SELECT COUNT(*) as count FROM users WHERE "bankId" IS NULL AND "isActive" = true AND deleted_at IS NULL`,
+    );
     return {
       scope: 'PLATFORM_OWNER',
+      openTickets: +openTickets[0].count,
+      platformStaff: +platformStaff[0].count,
       totalBanks: +banks[0].count,
       activeBanks: +activeBanks[0].count,
       totalActiveUsers: +users[0].count,

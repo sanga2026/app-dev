@@ -5,7 +5,8 @@ import { environment } from '../../../environments/environment';
 
 export type DocumentType =
   | 'PASSBOOK' | 'ACCOUNT_STATEMENT' | 'LOAN_STATEMENT' | 'ACCOUNT_SUMMARY' | 'INTEREST_CERTIFICATE'
-  | 'FD_CERTIFICATE' | 'LOAN_INTEREST_CERTIFICATE' | 'BALANCE_CONFIRMATION' | 'CUSTOMER_LETTER';
+  | 'FD_CERTIFICATE' | 'LOAN_INTEREST_CERTIFICATE' | 'BALANCE_CONFIRMATION' | 'CUSTOMER_LETTER'
+  | 'LEDGER_BALANCE_SHEET' | 'LEDGER_PROFIT_LOSS' | 'LEDGER_TRIAL_BALANCE' | 'LEDGER_DAY_BOOK' | 'LEDGER_CASH_BANK' | 'LEDGER_CHART' | 'LEDGER_ADJUSTMENTS';
 
 export type BlockType = 'heading' | 'text' | 'box' | 'fields' | 'table' | 'columns' | 'divider' | 'spacer' | 'signature' | 'pageBreak';
 export type Align = 'left' | 'center' | 'right' | 'justify';
@@ -83,7 +84,7 @@ export interface DocumentTemplate {
 
 export interface CatalogField { key: string; label: string; kind: string; sample?: string | number }
 export interface DocumentCatalog {
-  types: { type: DocumentType; label: string; subject: 'ACCOUNT' | 'CUSTOMER'; period: 'NONE' | 'RANGE' | 'FINANCIAL_YEAR' | 'AS_OF'; groups: string[]; tables: string[]; accountTypes?: string[] }[];
+  types: { type: DocumentType; label: string; subject: 'ACCOUNT' | 'CUSTOMER' | 'LOAN' | 'LEDGER'; period: 'NONE' | 'RANGE' | 'FINANCIAL_YEAR' | 'AS_OF'; groups: string[]; tables: string[]; accountTypes?: string[] }[];
   groups: { key: string; label: string; fields: CatalogField[] }[];
   tables: { key: string; label: string; fields: CatalogField[]; sampleRows?: Record<string, string | number>[] }[];
   formats: string[];

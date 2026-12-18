@@ -1,4 +1,4 @@
-<div class="max-w-[1400px] mx-auto space-y-5 stagger">
+<div class="max-w-[1400px] mx-auto h-full min-h-0 flex flex-col gap-5 stagger">
 
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up">
     <div>
@@ -21,13 +21,13 @@
 
   <app-loading-skeleton *ngIf="isLoading && grants.length === 0" [lines]="5" class="animate-fade-in-up"></app-loading-skeleton>
 
-  <app-empty-state *ngIf="!isLoading && grants.length === 0"
+  <app-empty-state *ngIf="!isLoading && grants.length === 0 && !statusFilter"
                    icon="pi-shield"
                    [title]="'SUPPORT_ACCESS.MINE_EMPTY' | translate"
                    class="animate-fade-in-up">
   </app-empty-state>
 
-  <div *ngIf="!isLoading && grants.length > 0" class="flex flex-wrap items-center gap-2 animate-fade-in-up">
+  <div *ngIf="grants.length > 0 || statusFilter" class="shrink-0 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-40 shrink-0">
       <app-search-select [options]="statusOptions" [ngModel]="statusFilter"
                           (ngModelChange)="statusFilter = $event ?? ''"
@@ -39,18 +39,19 @@
       <i class="pi pi-filter-slash text-[10px]"></i> {{ 'COMMON.ACTIONS.CLEAR_FILTERS' | translate }}
     </button>
     <div class="ml-auto">
-      <app-record-count [loaded]="filteredGrants.length" [total]="grants.length" (refresh)="load()" [refreshing]="isLoading"></app-record-count>
+      <app-record-count [loaded]="grants.length" [total]="total" (refresh)="load()" [refreshing]="isLoading"></app-record-count>
     </div>
   </div>
 
-  <app-empty-state *ngIf="!isLoading && grants.length > 0 && filteredGrants.length === 0"
+  <app-empty-state *ngIf="!isLoading && statusFilter && grants.length === 0"
                    icon="pi-filter-slash"
                    [title]="'SUPPORT_ACCESS.MINE_NO_MATCH' | translate"
                    class="animate-fade-in-up">
   </app-empty-state>
 
-  <div *ngIf="!isLoading && filteredGrants.length > 0" class="card overflow-x-auto animate-fade-in-up">
-    <table class="w-full data-table">
+  <div *ngIf="grants.length > 0" #grantsScroll data-testid="mine-scroll"
+       class="card flex-1 min-h-0 overflow-auto animate-fade-in-up">
+    <table class="w-full data-table [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-[5] [&_thead_th]:bg-white dark:[&_thead_th]:bg-slate-900">
       <thead>
         <tr>
           <th>{{ 'SUPPORT_ACCESS.COL_STATUS' | translate }}</th>
@@ -106,6 +107,13 @@
         </tr>
       </tbody>
     </table>
+    <div *ngIf="hasMore" appInfiniteScroll [appInfiniteScrollRoot]="grantsScroll" [scrollDisabled]="isLoadingMore" (scrolled)="loadMore()"
+         data-testid="mine-more" class="p-3 flex justify-center items-center gap-2 min-h-[40px]">
+      <ng-container *ngIf="isLoadingMore">
+        <i class="pi pi-spinner animate-spin text-slate-400 text-sm"></i>
+        <span class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+      </ng-container>
+    </div>
   </div>
 </div>
 

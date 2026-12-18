@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, In, IsNull, Repository } from 'typeorm';
+import { FindOptionsWhere, ILike, In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { SupportAccessGrantEntity } from './entities/support-access-grant.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { BankEntity } from '../banks/entities/bank.entity';
@@ -49,6 +49,10 @@ const APPROVAL_DEADLINE_HOURS = 24;
  * performed under an active grant is fully audited (see AuditInterceptor's
  * grant-aware branch) — this is meant to be loud, not quiet.
  */
+/** Paging and filter for the grant lists. */
+export interface GrantListOptions { limit?: number | string; offset?: number | string; status?: string; id?: string }
+export interface GrantPage { items: SupportAccessGrantEntity[]; total: number; limit: number; offset: number }
+
 @Injectable()
 export class SupportAccessService {
   constructor(
@@ -767,45 +771,50 @@ export class SupportAccessService {
   /** Every grant against this bank — bank-wide AND branch-targeted alike,
    * for the Bank Admin's own oversight/transparency even though they can
    * only decide the bank-wide ones (see assertDecider()). */
-  async findForBank(bankId: string): Promise<SupportAccessGrantEntity[]> {
-    const grants = await this.repo.find({
-      where: { bankId },
-      relations: ['bank', 'requestedBy', 'revokedBy', 'decidedBy', 'branch'],
-      order: { createdAt: 'DESC' },
-      take: 50,
-    });
-    return Promise.all(grants.map((g) => this.reflectExpiry(g))).then((gs) =>
-      gs.map((g) => this.projectActors(g)),
-    );
+  async findForBank(bankId: string, opts: GrantListOptions = {}): Promise<GrantPage> {
+    return this.pageGrants({ bankId }, opts, ['bank', 'requestedBy', 'revokedBy', 'decidedBy', 'branch']);
   }
 
   /** Only the grants actually targeting this one branch — the Branch
    * Manager's own queue. */
-  async findForBranch(bankId: string, branchId: string): Promise<SupportAccessGrantEntity[]> {
-    const grants = await this.repo.find({
-      where: { bankId, branchId },
-      relations: ['bank', 'requestedBy', 'revokedBy', 'decidedBy', 'branch'],
-      order: { createdAt: 'DESC' },
-      take: 50,
-    });
-    return Promise.all(grants.map((g) => this.reflectExpiry(g))).then((gs) =>
-      gs.map((g) => this.projectActors(g)),
-    );
+  async findForBranch(bankId: string, branchId: string, opts: GrantListOptions = {}): Promise<GrantPage> {
+    return this.pageGrants({ bankId, branchId }, opts, ['bank', 'requestedBy', 'revokedBy', 'decidedBy', 'branch']);
   }
 
   /** Every grant the current platform user has ever requested, any status —
    * their own "My Requests" history, distinct from findMine() (active-only,
    * used for the standing-grant banner). */
-  async findMineHistory(user: UserEntity): Promise<SupportAccessGrantEntity[]> {
-    const grants = await this.repo.find({
-      where: { requestedByUserId: user.id },
-      relations: ['bank', 'branch', 'requestedBy', 'decidedBy', 'revokedBy'],
-      order: { createdAt: 'DESC' },
-      take: 100,
-    });
-    return Promise.all(grants.map((g) => this.reflectExpiry(g))).then((gs) =>
-      gs.map((g) => this.projectActors(g)),
+  async findMineHistory(user: UserEntity, opts: GrantListOptions = {}): Promise<GrantPage> {
+    return this.pageGrants({ requestedByUserId: user.id }, opts, ['bank', 'branch', 'requestedBy', 'decidedBy', 'revokedBy']);
+  }
+
+  /**
+   * One page of grants, newest first. Rows whose time ran out are marked
+   * EXPIRED first, so the status filter and the total are true. `status`
+   * uses the screen's words: ACTIVE = approved and still running.
+   */
+  private async pageGrants(
+    base: FindOptionsWhere<SupportAccessGrantEntity>,
+    opts: GrantListOptions,
+    relations: string[],
+  ): Promise<GrantPage> {
+    await this.repo.update(
+      { ...base, status: In(['PENDING', 'APPROVED']), expiresAt: LessThanOrEqual(new Date()) } as any,
+      { status: 'EXPIRED' },
     );
+    const limit = Math.min(Math.max(Number(opts.limit) || 25, 1), 100);
+    const offset = Math.max(Number(opts.offset) || 0, 0);
+    const where: FindOptionsWhere<SupportAccessGrantEntity> = { ...base };
+    const status = String(opts.status ?? '').toUpperCase();
+    const statusMap: Record<string, SupportAccessGrantEntity['status']> = {
+      PENDING: 'PENDING', ACTIVE: 'APPROVED', DENIED: 'DENIED', EXPIRED: 'EXPIRED', REVOKED: 'REVOKED',
+    };
+    if (statusMap[status]) where.status = statusMap[status];
+    if (opts.id && /^[0-9a-f-]{36}$/i.test(opts.id)) where.id = opts.id;
+    const [rows, total] = await this.repo.findAndCount({
+      where, relations, order: { createdAt: 'DESC' }, take: limit, skip: offset,
+    });
+    return { items: rows.map((g) => this.projectActors(g)), total, limit, offset };
   }
 
   /** Minimal {id, name} branch list for the request form's branch picker —

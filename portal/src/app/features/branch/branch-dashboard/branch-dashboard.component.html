@@ -42,7 +42,7 @@
       </div>
       <!-- Live stat chips — each navigates to the page that number belongs to -->
       <div class="flex items-center gap-3 flex-wrap justify-end">
-        <a *ngFor="let stat of heroStats()" [routerLink]="stat.route"
+        <a *ngFor="let stat of heroStats()" [routerLink]="stat.route" [queryParams]="stat.query" data-testid="hero-tile"
            class="px-4 py-2.5 bg-white/15 hover:bg-white/25 rounded-2xl border border-white/20 backdrop-blur-sm text-center shrink-0 transition-all group no-underline relative">
           <span *ngIf="stat.urgent && stat.value > 0"
                 class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-amber-400 text-amber-900 text-[9px] font-bold flex items-center justify-center animate-pulse">!</span>

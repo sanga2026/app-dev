@@ -229,14 +229,22 @@ export class BranchDashboardComponent implements OnInit, OnDestroy {
    * acts on either (Staff can view/read there even without approve rights). */
   heroStats(): any[] {
     const d = this.dashData;
-    const t = (key: string) => this.translate.instant(key);
-    return [
-      { label: t('BRANCH_DASHBOARD.STATS.TOTAL_CUSTOMERS'),   value: d?.totalCustomers    ?? '—', route: ['/branch', 'customers'] },
-      { label: t('BRANCH_DASHBOARD.STATS.ACTIVE_ACCOUNTS'),   value: d?.totalAccounts     ?? '—', route: ['/branch', 'accounts']  },
-      { label: t('BRANCH_DASHBOARD.STATS.PENDING_APPROVALS'), value: d?.pendingApprovals  ?? '—', route: ['/my-tasks'], urgent: (d?.pendingApprovals ?? 0) > 0 },
-      { label: t('BRANCH_DASHBOARD.STATS.LOANS'),             value: d?.totalLoans        ?? '—', route: ['/branch', 'loans'] },
+    const t = (key: string) => this.translate.instant('DASHBOARD.TILE.' + key);
+    const p = this.authService.getUserProfile();
+    // Only someone who approves sees the approvals tile (for anyone else
+    // the server sends 0); everyone else gets the KYC still to finish.
+    const approver = !!p?.isLoanApprover; // the count is loan applications only
+    const stats: any[] = [
+      { label: t('ACTIVE_CUSTOMERS'), value: d?.totalCustomers ?? '—', route: ['/branch', 'customers'], query: { status: 'true' } },
+      { label: t('ACTIVE_ACCOUNTS'),  value: d?.totalAccounts  ?? '—', route: ['/branch', 'accounts'],  query: { status: 'ACTIVE' } },
+      approver
+        ? { label: t('LOANS_TO_APPROVE'), value: d?.pendingApprovals ?? '—', route: ['/my-tasks'], query: null, urgent: (d?.pendingApprovals ?? 0) > 0 }
+        : { label: t('KYC_PENDING'), value: d?.kycBreakdown?.['PENDING'] ?? 0, route: ['/branch', 'customers'], query: { status: 'true', kycStatus: 'PENDING' } },
+      { label: t('LIVE_LOANS'),       value: d?.totalLoans     ?? '—', route: ['/branch', 'loans'],     query: { status: 'DISBURSED' } },
     ];
+    return stats;
   }
+
 
   greeting(): string {
     const h = new Date().getHours();

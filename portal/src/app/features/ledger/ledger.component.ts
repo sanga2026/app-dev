@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectio
 import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { takeUntil, finalize } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -18,6 +18,10 @@ import { ModalShellComponent } from '../../shared/components/ui/modal-shell/moda
 import { SearchSelectComponent, SearchSelectOption } from '../../shared/components/ui/search-select/search-select.component';
 import { ConfirmModalComponent } from '../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { LoadingSkeletonComponent } from '../../shared/components/ui/loading-skeleton/loading-skeleton.component';
+import { AdjustStart, LedgerAdjustmentsComponent, LedgerYear } from './ledger-adjustments/ledger-adjustments.component';
+import { downloadFile } from '../../shared/utils/file-download.util';
+import { extractErrorMessage } from '../../shared/utils/error.util';
+import { environment } from '../../../environments/environment';
 
 /**
  * Today, on the reader's own calendar.
@@ -31,7 +35,7 @@ function localDay(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-type Tab = 'BALANCE_SHEET' | 'PROFIT_LOSS' | 'TRIAL_BALANCE' | 'DAY_BOOK' | 'CASH_BANK' | 'SCHEDULES' | 'CHART' | 'RECONCILIATION' | 'VOUCHERS' | 'PERIODS';
+type Tab = 'BALANCE_SHEET' | 'PROFIT_LOSS' | 'TRIAL_BALANCE' | 'DAY_BOOK' | 'CASH_BANK' | 'SCHEDULES' | 'CHART' | 'RECONCILIATION' | 'VOUCHERS' | 'ADJUSTMENTS' | 'PERIODS';
 type PeriodType = 'DAY' | 'MONTH' | 'YEAR';
 
 /**
@@ -54,7 +58,7 @@ type PeriodType = 'DAY' | 'MONTH' | 'YEAR';
   imports: [
     CommonModule, FormsModule, TranslateModule, TooltipModule,
     HasPermissionDirective, ButtonComponent, ModalShellComponent,
-    SearchSelectComponent, LoadingSkeletonComponent, ConfirmModalComponent,
+    SearchSelectComponent, LoadingSkeletonComponent, ConfirmModalComponent, LedgerAdjustmentsComponent,
   ],
   providers: [MessageService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -100,7 +104,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
   // acts only for those who may.
   // Cash & Bank sits beside the Day Book: both are the cash side of the
   // books, and someone closing the drawer moves between the two.
-  readonly tabs: Tab[] = ['BALANCE_SHEET', 'PROFIT_LOSS', 'TRIAL_BALANCE', 'DAY_BOOK', 'CASH_BANK', 'SCHEDULES', 'CHART', 'RECONCILIATION', 'VOUCHERS', 'PERIODS'];
+  readonly tabs: Tab[] = ['BALANCE_SHEET', 'PROFIT_LOSS', 'TRIAL_BALANCE', 'DAY_BOOK', 'CASH_BANK', 'SCHEDULES', 'CHART', 'RECONCILIATION', 'VOUCHERS', 'ADJUSTMENTS', 'PERIODS'];
 
   loading = false;
   /** Null until the status probe answers — the difference between "this bank
@@ -116,6 +120,220 @@ export class LedgerComponent implements OnInit, OnDestroy {
   /** Period start for the flow statements. Blank = the financial year to date. */
   fromDate = '';
   dayBookDate = localDay();
+
+  // ── Financial year ───────────────────────────────────────────────────
+  //
+  // The books' years from the server, newest first. A new year appears on
+  // its own on 1 April because the server derives the list from today and
+  // the books' opening date. Picking one moves every statement's dates into
+  // it; a closed year is read-only everywhere.
+  years: LedgerYear[] = [];
+  selectedFy = '';
+  /** A ?fy= deep link waits here until the years have loaded. */
+  private pendingFy: string | null = null;
+  pendingAdjustments = 0;
+
+  get selectedYear(): LedgerYear | null {
+    return this.years.find((y) => y.code === this.selectedFy) ?? null;
+  }
+
+  /** Tabs that read within a year, so the year picker means something there. */
+  get showsYear(): boolean {
+    return this.years.length > 0 && ['BALANCE_SHEET', 'PROFIT_LOSS', 'TRIAL_BALANCE', 'DAY_BOOK', 'ADJUSTMENTS'].includes(this.activeTab);
+  }
+
+  private fyCodeOf(d: string): string {
+    const start = Number(this.fyStartOf(d).slice(0, 4));
+    return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+  }
+
+  private loadYears() {
+    this.http.get<any>(`${this.base()}/financial-years`).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (r) => {
+        this.years = r?.data ?? [];
+        const wanted = this.pendingFy && this.years.some((y) => y.code === this.pendingFy) ? this.pendingFy : null;
+        this.pendingFy = null;
+        if (wanted && wanted !== this.fyCodeOf(this.asOn)) { this.selectedFy = wanted; this.onYearChange(); return; }
+        this.syncYear();
+        this.loadPendingAdjustments();
+        this.cdr.detectChanges();
+      },
+      error: () => { this.years = []; },
+    });
+  }
+
+  /** The tab badge: adjustments of the current year waiting for a decision. */
+  private loadPendingAdjustments() {
+    const cur = this.years.find((y) => y.isCurrent) ?? this.years[0];
+    if (!cur) return;
+    const params: Record<string, string> = { financialYear: cur.code, status: 'PENDING', limit: '1' };
+    if (this.viewBranchId) params['branchId'] = this.viewBranchId;
+    this.http.get<any>(`${this.base()}/adjustments`, { params }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (r) => { this.pendingAdjustments = r?.data?.total ?? 0; this.cdr.detectChanges(); },
+      error: () => {},
+    });
+  }
+
+  /** Keep the picker on the year the dates on screen fall in. */
+  private syncYear() {
+    if (!this.years.length) return;
+    const d = this.activeTab === 'DAY_BOOK' ? this.dayBookDate : this.asOn;
+    const code = this.fyCodeOf(d || localDay());
+    if (this.years.some((y) => y.code === code)) this.selectedFy = code;
+  }
+
+  /** Move every date into the chosen year: its end (or today), from its start. */
+  onYearChange() {
+    const y = this.selectedYear;
+    if (!y) return;
+    const today = localDay();
+    const end = y.to < today ? y.to : today;
+    this.asOn = end;
+    this.fromDate = y.from;
+    if (this.dayBookDate < y.from || this.dayBookDate > end) this.dayBookDate = end;
+    this.compareTo = '';
+    this.loadTab();
+  }
+
+  onPendingAdjustments(n: number) { this.pendingAdjustments = n; this.cdr.detectChanges(); }
+
+  // ── PDF of the tab on screen ─────────────────────────────────────────
+  //
+  // Printed through the bank's chosen ledger form (Forms & Reports), with
+  // the same dates and branch the screen shows, so the paper matches.
+  private readonly printTypes: Partial<Record<Tab, string>> = {
+    BALANCE_SHEET: 'LEDGER_BALANCE_SHEET', PROFIT_LOSS: 'LEDGER_PROFIT_LOSS', TRIAL_BALANCE: 'LEDGER_TRIAL_BALANCE',
+    DAY_BOOK: 'LEDGER_DAY_BOOK', CASH_BANK: 'LEDGER_CASH_BANK', CHART: 'LEDGER_CHART', ADJUSTMENTS: 'LEDGER_ADJUSTMENTS',
+    SCHEDULES: 'LEDGER_SCHEDULES', RECONCILIATION: 'LEDGER_RECONCILIATION', VOUCHERS: 'LEDGER_VOUCHERS', PERIODS: 'LEDGER_PERIODS',
+  };
+  downloadingPdf = false;
+  get printable(): boolean { return !!this.printTypes[this.activeTab]; }
+
+  /** The form a tab prints: a head's own schedule when one head is open on Schedules. */
+  private printTypeNow(): string | undefined {
+    if (this.activeTab === 'SCHEDULES' && this.scheduleView === 'SCHEDULE' && this.scheduleHeadId) return 'LEDGER_SCHEDULE_HEAD';
+    return this.printTypes[this.activeTab];
+  }
+
+  // ── Adjust from where the figure is ───────────────────────────────────
+
+  /** Handed to the Adjustments tab to open its form already filled in. */
+  adjustStart: AdjustStart | null = null;
+
+  /** A branch manager with the right, in a year that is still open. */
+  get canAdjustEntries(): boolean {
+    return this.auth.hasPermission('general-ledger', 'adjustEntries') && !!this.auth.getUserProfile()?.branchId;
+  }
+
+  /** Whether the year holding this date can still be adjusted. */
+  canAdjustOn(date?: string | null): boolean {
+    if (!this.canAdjustEntries) return false;
+    const y = this.years.find((x) => x.code === this.fyCodeOf(String(date || this.asOn).slice(0, 10)));
+    return !!y && !y.closed;
+  }
+
+  /**
+   * Open the adjustment form from a row: Change or Remove a voucher, or Add
+   * a voucher on a head. The form still shows the review step and both
+   * confirmations; nothing changes the books until it is approved.
+   */
+  startAdjustment(action: AdjustStart['action'], opts: { ref?: string; headId?: string; date?: string | null; head?: AdjustStart['head'] }) {
+    const date = String(opts.date || this.asOn).slice(0, 10);
+    const code = this.fyCodeOf(date);
+    const y = this.years.find((x) => x.code === code);
+    if (!y || y.closed || !this.canAdjustEntries) return;
+    if (code !== this.selectedFy) {
+      this.selectedFy = code;
+      const today = localDay();
+      this.asOn = y.to < today ? y.to : today;
+      this.fromDate = y.from;
+      this.loadTab();
+    }
+    // The form opens over the tab being read; the reader stays where they were.
+    this.adjustNotice = null;
+    this.adjustStart = { action, ref: opts.ref, headId: opts.headId, head: opts.head ? { ...opts.head, asOn: date } : undefined, nonce: Date.now() };
+  }
+
+  /** After an adjustment is saved from another tab: its number, and a way to the register. */
+  adjustNotice: { number: string; queued: boolean } | null = null;
+
+  onAdjustClosed() {
+    this.adjustStart = null;
+    this.cdr.detectChanges();
+  }
+
+  onAdjustSaved(e: { number: string; queued: boolean }) {
+    this.adjustNotice = e;
+    this.cdr.detectChanges();
+  }
+
+  openAdjustmentsTab() {
+    this.adjustNotice = null;
+    this.setTab('ADJUSTMENTS');
+  }
+
+  /** A head on a report that an adjustment can be raised on (not a made-up total row). */
+  isRealHead(id: unknown): boolean {
+    return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id);
+  }
+
+  /**
+   * Control heads (deposits, loans, member share) must always equal the
+   * member accounts beneath them, so they are corrected on the accounts, not
+   * here: Adjust is offered on every other head only.
+   */
+  private controlHeadIds: Set<string> | null = null;
+  private loadingControlHeads = false;
+  canAdjustHead(id: unknown): boolean {
+    if (!this.isRealHead(id)) return false;
+    if (!this.controlHeadIds) { this.loadControlHeads(); return false; }
+    return !this.controlHeadIds.has(id as string);
+  }
+  private loadControlHeads() {
+    if (this.loadingControlHeads || !this.canAdjustEntries) return;
+    this.loadingControlHeads = true;
+    this.http.get<any>(`${this.base()}/accounts`).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (r) => {
+        this.controlHeadIds = new Set((r?.data ?? []).filter((h: any) => h.kind === 'CONTROL').map((h: any) => h.id));
+        this.cdr.detectChanges();
+      },
+      error: () => { this.loadingControlHeads = false; },
+    });
+  }
+
+  /** A trial balance row as a head with its balance read the natural way round. */
+  tbHead(r: any): AdjustStart['head'] {
+    const creditNatured = r.groupType === 'LIABILITY' || r.groupType === 'INCOME';
+    const bal = Number(r.balance) || 0; // credit minus debit
+    return { name: r.nameEn, balance: creditNatured ? bal : -bal, nature: creditNatured ? 'CREDIT' : 'DEBIT' };
+  }
+
+  async downloadPdf() {
+    const type = this.printTypeNow();
+    if (!type || this.downloadingPdf) return;
+    let params = new HttpParams();
+    const set = (k: string, v: string | null | undefined) => { if (v) params = params.set(k, v); };
+    set('branchId', this.viewBranchId);
+    if (this.activeTab === 'DAY_BOOK') set('asOf', this.dayBookDate);
+    else if (this.activeTab === 'PROFIT_LOSS') { set('dateFrom', this.fromDate); set('dateTo', this.asOn); }
+    else if (this.activeTab === 'TRIAL_BALANCE') { set('asOf', this.asOn); set('dateFrom', this.fromDate); }
+    else if (this.activeTab === 'BALANCE_SHEET') set('asOf', this.asOn);
+    else if (this.activeTab === 'ADJUSTMENTS') set('financialYear', this.selectedFy);
+    else if (this.activeTab === 'VOUCHERS') set('status', this.voucherFilter);
+    if (type === 'LEDGER_SCHEDULE_HEAD') set('glAccountId', this.scheduleHeadId);
+    const day = this.activeTab === 'DAY_BOOK' ? this.dayBookDate : this.activeTab === 'ADJUSTMENTS' ? this.selectedFy : this.asOn;
+    const url = `${environment.apiUrl}/banks/${this.bankId}/documents/ledger/${type}`;
+    this.downloadingPdf = true;
+    this.cdr.detectChanges();
+    try {
+      await downloadFile(this.http, url, params, `${type.toLowerCase().replace(/_/g, '-')}-${day}.pdf`);
+    } catch (err) {
+      this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.TOAST.DOWNLOAD_FAILED'), detail: extractErrorMessage(err) });
+    } finally {
+      this.downloadingPdf = false;
+      this.cdr.detectChanges();
+    }
+  }
 
   balanceSheet: any = null;
   profitLoss: any = null;
@@ -452,6 +670,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
             // shows the head's name rather than its id.
             const linkedHead = !this.deepLinkUsed && !!this.route.snapshot.queryParamMap.get('head');
             if (!linkedHead && !this.applyDeepLink()) this.loadTab();
+            this.loadYears();
             this.loadVoucherPolicy();
             // The schedule and voucher head pickers both need the chart, and
             // the operator may never open the Chart tab.
@@ -524,8 +743,8 @@ export class LedgerComponent implements OnInit, OnDestroy {
 
   /** Tabs with enough rows on screen for narrowing them to help. */
   get searchableTab(): boolean {
-    return ['TRIAL_BALANCE', 'DAY_BOOK', 'CHART', 'SCHEDULES', 'RECONCILIATION']
-      .includes(this.activeTab);
+    // Only the tabs whose rows the box actually filters (see matchesFilter).
+    return ['TRIAL_BALANCE', 'DAY_BOOK', 'CHART'].includes(this.activeTab);
   }
 
   /** Free text applied to what is already rendered — see `matchesFilter`. */
@@ -558,7 +777,7 @@ export class LedgerComponent implements OnInit, OnDestroy {
    */
   get hasFilterBar(): boolean {
     return this.canChooseBranch || this.searchableTab || this.showsAsOn
-      || this.activeTab === 'DAY_BOOK';
+      || this.activeTab === 'DAY_BOOK' || this.showsYear || this.printable;
   }
 
   /**
@@ -658,7 +877,9 @@ export class LedgerComponent implements OnInit, OnDestroy {
     this.deepLinkUsed = true;
     const qp = this.route.snapshot.queryParamMap;
     const tab = qp.get('tab') as Tab | null;
-    const valid: Tab[] = ['BALANCE_SHEET', 'PROFIT_LOSS', 'TRIAL_BALANCE', 'DAY_BOOK', 'CASH_BANK', 'SCHEDULES', 'CHART', 'RECONCILIATION', 'VOUCHERS', 'PERIODS'];
+    const valid: Tab[] = ['BALANCE_SHEET', 'PROFIT_LOSS', 'TRIAL_BALANCE', 'DAY_BOOK', 'CASH_BANK', 'SCHEDULES', 'CHART', 'RECONCILIATION', 'VOUCHERS', 'ADJUSTMENTS', 'PERIODS'];
+    const fy = qp.get('fy');
+    if (fy) this.pendingFy = fy;
     if (!tab || !valid.includes(tab)) return false;
     const head = qp.get('head');
     if (tab === 'SCHEDULES' && head) {
@@ -858,6 +1079,9 @@ export class LedgerComponent implements OnInit, OnDestroy {
    *  paint wait on five things nobody is looking at. */
   loadTab() {
     if (!this.enabled) return;
+    this.syncYear();
+    // The register loads itself, inside its own component.
+    if (this.activeTab === 'ADJUSTMENTS') { this.loading = false; this.cdr.detectChanges(); return; }
     this.loading = true;
     this.cdr.detectChanges();
     const done = () => { this.loading = false; this.cdr.detectChanges(); };

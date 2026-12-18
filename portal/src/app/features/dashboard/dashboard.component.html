@@ -111,7 +111,7 @@
       </div>
       <!-- Live stat chips — each navigates to the page that number belongs to -->
       <div *ngIf="!loading()" class="flex items-center gap-3 flex-wrap lg:justify-end">
-        <a *ngFor="let card of statCards()" [routerLink]="card.route"
+        <a *ngFor="let card of statCards()" [routerLink]="card.route" [queryParams]="card.query" data-testid="hero-tile" [attr.data-tile-route]="card.route"
            class="px-4 py-2.5 bg-white/15 hover:bg-white/25 rounded-2xl border border-white/20 backdrop-blur-sm text-center shrink-0 transition-all group no-underline">
           <p class="text-white/60 text-[10px] font-bold uppercase tracking-widest">{{ card.label }}</p>
           <p class="text-white font-bold text-xl leading-none mt-0.5 group-hover:underline">{{ card.value | number }}</p>

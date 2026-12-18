@@ -4,6 +4,7 @@ import { GlCatalogueHeadEntity } from '../../modules/general-ledger/entities/gl-
 import {
   SEED_GROUPS,
   SEED_ACCOUNTS,
+  STANDARD_HINDI_NAMES,
 } from '../../modules/general-ledger/chart-of-accounts.const';
 
 /**
@@ -41,6 +42,7 @@ export async function seedGlCatalogue() {
       let changed = false;
       if (!names['en'] && g.nameEn) { names['en'] = g.nameEn; changed = true; }
       if (!names['kn'] && g.nameKn) { names['kn'] = g.nameKn; changed = true; }
+      if (!names['hi'] && STANDARD_HINDI_NAMES[g.nameEn]) { names['hi'] = STANDARD_HINDI_NAMES[g.nameEn]; changed = true; }
       if (changed) existing.names = names;
       await groupRepo.save(existing);
       groupsSynced++;
@@ -48,6 +50,7 @@ export async function seedGlCatalogue() {
     }
     const names: Record<string, string> = { en: g.nameEn };
     if (g.nameKn) names['kn'] = g.nameKn;
+    if (STANDARD_HINDI_NAMES[g.nameEn]) names['hi'] = STANDARD_HINDI_NAMES[g.nameEn];
     await groupRepo.save(
       groupRepo.create({
         type: g.type,
@@ -76,6 +79,7 @@ export async function seedGlCatalogue() {
       let changed = false;
       if (!names['en'] && a.nameEn) { names['en'] = a.nameEn; changed = true; }
       if (!names['kn'] && a.nameKn) { names['kn'] = a.nameKn; changed = true; }
+      if (!names['hi'] && STANDARD_HINDI_NAMES[a.nameEn]) { names['hi'] = STANDARD_HINDI_NAMES[a.nameEn]; changed = true; }
       if (changed) existing.names = names;
       await headRepo.save(existing);
       headsSynced++;
@@ -83,6 +87,7 @@ export async function seedGlCatalogue() {
     }
     const names: Record<string, string> = { en: a.nameEn };
     if (a.nameKn) names['kn'] = a.nameKn;
+    if (STANDARD_HINDI_NAMES[a.nameEn]) names['hi'] = STANDARD_HINDI_NAMES[a.nameEn];
     await headRepo.save(
       headRepo.create({
         groupType: a.groupType,
@@ -119,6 +124,19 @@ export async function seedGlCatalogue() {
        AND c."code" = a."code"
     RETURNING a."id"
   `);
+
+  // Banks' own charts: fill the Hindi slot only where it is empty and the
+  // bank still uses the standard English name (a renamed head is the bank's).
+  await AppDataSource.query(`SELECT set_config('app.platform_scope', 'on', false)`);
+  const hi = JSON.stringify(STANDARD_HINDI_NAMES);
+  const headsHi = await AppDataSource.query(
+    `UPDATE gl_accounts SET names = names || jsonb_build_object('hi', ($1::jsonb) ->> (names ->> 'en'))
+      WHERE NOT (names ? 'hi') AND ($1::jsonb) ? (names ->> 'en') RETURNING id`, [hi]);
+  const groupsHi = await AppDataSource.query(
+    `UPDATE gl_groups SET names = names || jsonb_build_object('hi', ($1::jsonb) ->> (names ->> 'en'))
+      WHERE NOT (names ? 'hi') AND ($1::jsonb) ? (names ->> 'en') RETURNING id`, [hi]);
+  const count = (r: any) => (Array.isArray(r?.[0]) ? r[0].length : (r?.length ?? 0));
+  console.log(`   GL Hindi names: ${count(headsHi)} bank head(s), ${count(groupsHi)} group(s) filled in.`);
 
   console.log(
     `   GL catalogue: ${groupsAdded} group(s) added, ${groupsSynced} synced; ` +

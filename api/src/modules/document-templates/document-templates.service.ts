@@ -255,7 +255,7 @@ export class DocumentTemplatesService {
     TenantScope.assertBankAccess(user, bankId, 'this bank');
     const template = await this.resolveTemplate(bankId, documentType, req.templateId);
     if (!template) throw new CodedNotFoundException('DOCUMENTS.NO_FORM', 'No form is set up for this document yet.');
-    const { ctx, title, fileName } = await this.context.build(documentType, bankId, req, user);
+    const { ctx, title, fileName } = await this.context.build(documentType, bankId, { ...req, language: formLanguage(template.layout) }, user);
     const pdf = await renderDocument(sanitizeLayout(template.layout), ctx, { title });
     return { pdf, fileName };
   }
@@ -310,4 +310,20 @@ export class DocumentTemplatesService {
     await this.repo.update({ bankId: IsNull(), documentType: t.documentType }, { isDefault: false });
     await this.repo.update({ id: t.id }, { isDefault: true, isActive: true });
   }
+}
+
+/**
+ * The language a form is written in, so the words the system fills in
+ * (sides, statuses, head names) match the form's own wording. A layout may say
+ * so itself (page.language); otherwise its text decides: a form written in
+ * Kannada or Devanagari script is a Kannada or Hindi form.
+ */
+export function formLanguage(layout: any): 'en' | 'kn' | 'hi' {
+  const said = layout?.page?.language;
+  if (said === 'kn' || said === 'hi' || said === 'en') return said;
+  const text = JSON.stringify(layout?.blocks ?? []);
+  const kn = (text.match(/[\u0C80-\u0CFF]/g) ?? []).length;
+  const hi = (text.match(/[\u0900-\u097F]/g) ?? []).length;
+  if (!kn && !hi) return 'en';
+  return kn >= hi ? 'kn' : 'hi';
 }

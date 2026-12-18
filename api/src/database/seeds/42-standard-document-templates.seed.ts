@@ -1,6 +1,7 @@
 import { AppDataSource } from '../../config/data-source';
 import { Block, DocumentLayout, PageSetup, DEFAULT_PAGE } from '../../modules/document-templates/document-layout';
 import { FORM_LANGUAGES, STD_NAMES, translateLayout } from './42-standard-document-templates-languages';
+import { LEDGER_TEMPLATES, LEDGER_NAMES, LEDGER_KN, LEDGER_HI } from './42-standard-ledger-forms';
 
 /**
  * Standard forms delivered with the platform (bankId NULL). Banks print them
@@ -311,16 +312,22 @@ export const STANDARD_TEMPLATES: { code: string; name: string; description: stri
 ];
 
 /** Kannada and Hindi versions of every standard form (same layout, translated wording). */
+// The ledger reports' forms join the member forms here, so seeding,
+// translation and "copy to change" work for them in exactly the same way.
+STANDARD_TEMPLATES.push(...LEDGER_TEMPLATES);
+const NAMES = { ...STD_NAMES, ...LEDGER_NAMES };
+
 export const LANGUAGE_TEMPLATES = STANDARD_TEMPLATES.flatMap((t) =>
   FORM_LANGUAGES.map((l) => {
-    const names = STD_NAMES[t.code][l.suffix === '_KN' ? 'kn' : 'hi'];
+    const names = NAMES[t.code][l.suffix === '_KN' ? 'kn' : 'hi'];
     return {
       code: t.code + l.suffix,
       name: `${names[0]} (${l.label})`,
       description: names[1],
       documentType: t.documentType,
       layout: (() => {
-        const layout = translateLayout(t.layout, l.phrases, t.code + l.suffix);
+        const extra = t.code.startsWith('STD_LEDGER_') ? (l.suffix === '_KN' ? LEDGER_KN : LEDGER_HI) : {};
+        const layout = translateLayout(t.layout, { ...l.phrases, ...extra }, t.code + l.suffix);
         return { ...layout, page: { ...layout.page, pageNumberText: l.pageNumberText } };
       })(),
     };

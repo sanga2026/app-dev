@@ -10,11 +10,19 @@ import { BranchEntity } from '../branches/entities/branch.entity';
 import { AccountProductEntity } from '../account-products/entities/account-product.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
-import { CodedBadRequestException, CodedNotFoundException } from '../../common/utils/coded-exception.util';
+import { CodedBadRequestException, CodedForbiddenException, CodedNotFoundException } from '../../common/utils/coded-exception.util';
 import { CustomFieldDefinitionEntity } from '../custom-fields/entities/custom-field-definition.entity';
 import {
   DOCUMENT_TYPE_INFO, DocumentContext, DocumentType, MORE_FIELD_PROPS, MoreFieldColumn, customFieldKey, fieldKind, registerMoreFields,
 } from './document-catalog';
+import { LedgerReportsService } from '../general-ledger/ledger-reports.service';
+import { CashBankService } from '../general-ledger/cash-bank.service';
+import { GeneralLedgerService } from '../general-ledger/general-ledger.service';
+import { LedgerAdjustmentService } from '../general-ledger/ledger-adjustment.service';
+import { LedgerSchedulesService } from '../general-ledger/ledger-schedules.service';
+import { VoucherApprovalService } from '../general-ledger/voucher-approval.service';
+import { PeriodCloseService } from '../general-ledger/period-close.service';
+import { LEDGER_WORDS, LedgerLang } from './ledger-words';
 
 export interface PrintRequest {
   accountId?: string;
@@ -24,6 +32,14 @@ export interface PrintRequest {
   /** Financial year as "2025-26" (1 Apr 2025 – 31 Mar 2026). */
   financialYear?: string;
   asOf?: string;
+  /** Ledger reports: whose books (bank users only; a branch user is fixed to theirs). */
+  branchId?: string;
+  /** Schedule of one head: which head. */
+  glAccountId?: string;
+  /** Voucher approvals: which status (PENDING, APPROVED, REJECTED, CANCELLED, ALL). */
+  status?: string;
+  /** Language the form is written in (en, kn, hi): words the system fills in follow it. */
+  language?: string;
 }
 
 const LOAN_TYPE = /LOAN|MICROFINANCE|WORKING_CAPITAL|TRADE_FINANCE|BILL_DISCOUNTING|CASH_CREDIT|OVERDRAFT/;
@@ -50,6 +66,13 @@ export class DocumentContextService {
     @InjectRepository(BranchEntity) private readonly branches: Repository<BranchEntity>,
     @InjectRepository(AccountProductEntity) private readonly products: Repository<AccountProductEntity>,
     @InjectRepository(CustomFieldDefinitionEntity) private readonly customFields: Repository<CustomFieldDefinitionEntity>,
+    private readonly ledgerReports: LedgerReportsService,
+    private readonly cashBank: CashBankService,
+    private readonly gl: GeneralLedgerService,
+    private readonly adjustments: LedgerAdjustmentService,
+    private readonly schedules: LedgerSchedulesService,
+    private readonly vouchers: VoucherApprovalService,
+    private readonly periods: PeriodCloseService,
   ) {
     const cols = (r: Repository<any>): MoreFieldColumn[] =>
       r.metadata.columns
@@ -119,7 +142,11 @@ export class DocumentContextService {
     let fileKey = type.toLowerCase().replace(/_/g, '-');
     let branchId: string | null = null;
 
-    if (info.subject === 'ACCOUNT') {
+    if (info.subject === 'LEDGER') {
+      branchId = TenantScope.resolveBranchScope(user, req.branchId || null);
+      await this.putLedger(ctx, type, bankId, branchId, req, user);
+      fileKey += `-${String(ctx.values['ledger.asOn'] || ctx.values['ledger.to'] || ctx.values['ledger.financialYear'] || ymd(new Date()))}`;
+    } else if (info.subject === 'ACCOUNT') {
       if (!req.accountId) throw new CodedBadRequestException('DOCUMENTS.ACCOUNT_REQUIRED', 'Choose the account to print this for.');
       const account = await this.accounts.findOne({ where: { id: req.accountId, bankId }, relations: ['customer', 'branch'] });
       if (!account) throw new CodedNotFoundException('DOCUMENTS.ACCOUNT_NOT_FOUND', 'Account not found.');
@@ -161,6 +188,201 @@ export class DocumentContextService {
       'document.reference': `DOC-${ymd(now).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
     });
     return { ctx, title: info.label, fileName: `${fileKey}.pdf` };
+  }
+
+  // ── Ledger reports ─────────────────────────────────────────────────
+
+  /**
+   * Fill a ledger report from the same service the Ledger screen reads, so
+   * the PDF and the screen can never disagree. Every figure stays in paise
+   * precision as the service returns it; nothing is re-added here except the
+   * row serials.
+   */
+  private async putLedger(ctx: DocumentContext, type: DocumentType, bankId: string, branchId: string | null, req: PrintRequest, user: UserEntity) {
+    const un = (r: any) => (r && typeof r === 'object' && 'data' in r ? r.data : r);
+    const today = ymd(new Date());
+    const day = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '');
+    const asOn = day(req.asOf) || today;
+    const fyOf = (d: string) => { const x = new Date(d); const y = x.getMonth() >= 3 ? x.getFullYear() : x.getFullYear() - 1; return { start: y, code: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, from: `${y}-04-01`, to: `${y + 1}-03-31` }; };
+    const rows: Record<string, string | number | null | undefined>[] = [];
+    const push = (r: Record<string, string | number | null | undefined>) => rows.push({ serial: rows.length + 1, ...r });
+    const v = ctx.values;
+
+    // Words the system fills in, and head/group names, in the form's language.
+    const lang = (['en', 'kn', 'hi'].includes(req.language ?? '') ? req.language : 'en') as LedgerLang;
+    const w = (key: string) => LEDGER_WORDS[key]?.[lang] ?? LEDGER_WORDS[key]?.en ?? key;
+    const names = await this.ledgerNames(bankId);
+    // The balance sheet's year-result row is made up by the report, not a chart head.
+    const made = (en: string | null | undefined) => (en === 'Net Profit' ? w('NET_PROFIT') : en === 'Net Loss' ? w('NET_LOSS') : null);
+    const headName = (code: unknown, en: string) => (lang === 'en' ? en : made(en) ?? (names.heads.get(String(code))?.[lang] || en));
+    const groupName = (en: string | null | undefined) => (!en || lang === 'en' ? en ?? '' : made(en) ?? (names.groups.get(en)?.[lang] || en));
+    const side = (t: string | null | undefined) => (t ? w(`SIDE_${t}`) : '');
+    const who = (u?: { firstName?: string; lastName?: string } | null) => (u ? `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() : '');
+
+    v['ledger.scope'] = branchId ? (await this.branches.findOne({ where: { id: branchId } }))?.name ?? '' : w('ALL_BRANCHES');
+
+    const groupsInto = (section: string, groups: any[]) => {
+      for (const g of groups ?? []) {
+        for (const a of g.accounts ?? []) push({ section, group: groupName(g.nameEn), code: a.code, head: headName(a.code, a.nameEn), amount: a.balance, balance: a.balance });
+      }
+    };
+
+    if (type === 'LEDGER_BALANCE_SHEET') {
+      const d = un(await this.ledgerReports.balanceSheet(bankId, user, { asOn, branchId }));
+      v['ledger.asOn'] = d.asOn; v['ledger.financialYear'] = fyOf(d.asOn).code;
+      v['ledger.liabilitiesTotal'] = d.liabilitiesTotal; v['ledger.assetsTotal'] = d.assetsTotal;
+      v['ledger.netProfit'] = d.netProfit; v['ledger.difference'] = d.difference ?? 0;
+      groupsInto(w('SIDE_LIABILITY'), d.liabilities);
+      // The year's profit is already one of the liabilities rows the sheet
+      // returns (its Net Profit head), exactly as the screen shows it.
+      groupsInto(w('SIDE_ASSET'), d.assets);
+    } else if (type === 'LEDGER_PROFIT_LOSS') {
+      const to = day(req.dateTo) || asOn;
+      const from = day(req.dateFrom) || fyOf(to).from;
+      const d = un(await this.ledgerReports.profitAndLoss(bankId, user, { from, to, branchId }));
+      v['ledger.from'] = d.from; v['ledger.to'] = d.to; v['ledger.financialYear'] = fyOf(d.to).code;
+      v['ledger.incomeTotal'] = d.incomeTotal; v['ledger.expenditureTotal'] = d.expenditureTotal; v['ledger.netProfit'] = d.netProfit;
+      groupsInto(w('SIDE_INCOME'), d.income);
+      groupsInto(w('SIDE_EXPENDITURE'), d.expenditure);
+    } else if (type === 'LEDGER_TRIAL_BALANCE') {
+      const from = day(req.dateFrom) || undefined;
+      const d = un(await this.ledgerReports.trialBalance(bankId, user, { asOn, from, branchId }));
+      v['ledger.asOn'] = d.asOn; v['ledger.from'] = d.from; v['ledger.financialYear'] = fyOf(d.asOn).code;
+      v['ledger.totalDebit'] = d.debitTotal; v['ledger.totalCredit'] = d.creditTotal;
+      v['ledger.difference'] = Math.round((Number(d.debitTotal) - Number(d.creditTotal)) * 100) / 100;
+      for (const r of d.rows ?? []) push({ section: side(r.groupType), group: groupName(r.groupNameEn), code: r.code, head: headName(r.code, r.nameEn), debit: r.debit || '', credit: r.credit || '', balance: r.balance });
+    } else if (type === 'LEDGER_DAY_BOOK') {
+      const d = un(await this.ledgerReports.dayBook(bankId, user, { date: asOn, branchId: branchId ?? undefined }));
+      v['ledger.asOn'] = d.date; v['ledger.financialYear'] = fyOf(d.date).code;
+      v['ledger.totalDebit'] = d.debitTotal; v['ledger.totalCredit'] = d.creditTotal;
+      if (d.cash) { v['ledger.cashOpening'] = d.cash.opening; v['ledger.cashReceipts'] = d.cash.receipts; v['ledger.cashPayments'] = d.cash.payments; v['ledger.cashClosing'] = d.cash.closing; }
+      for (const g of d.groups ?? []) {
+        const hn = headName(g.ledgerCode, g.ledgerNameEn);
+        for (const l of g.lines ?? []) push({ section: '', group: `${g.ledgerCode} ${hn}`, code: g.ledgerCode, head: hn, date: d.date, reference: l.entryNumber, narration: [l.particular, l.accountNumber].filter(Boolean).join(' · '), debit: l.debit || '', credit: l.credit || '' });
+      }
+    } else if (type === 'LEDGER_CASH_BANK') {
+      const d = un(await this.cashBank.overview(bankId, user, branchId ?? undefined));
+      v['ledger.asOn'] = today;
+      if (d.cash) { push({ section: w('CASH'), code: d.cash.code, head: headName(d.cash.code, d.cash.name), balance: d.cash.balance, amount: d.cash.balance }); v['ledger.cashClosing'] = d.cash.balance; }
+      let banks = 0;
+      for (const b of d.banks ?? []) { push({ section: w('BANKS'), code: b.code, head: headName(b.code, b.name), balance: b.balance, amount: b.balance }); banks += Math.round(Number(b.balance || 0) * 100); }
+      v['ledger.bankBalance'] = banks / 100;
+    } else if (type === 'LEDGER_CHART') {
+      const d = un(await this.gl.listAccounts(bankId, user, {}));
+      v['ledger.asOn'] = today;
+      for (const a of d ?? []) push({ section: side(a.group?.type), group: groupName(a.group?.nameEn), code: a.code, head: headName(a.code, a.nameEn), status: a.isActive === false ? w('INACTIVE') : a.kind === 'CONTROL' ? w('CONTROL_HEAD') : '' });
+    } else if (type === 'LEDGER_ADJUSTMENTS') {
+      const fy = /^\d{4}-\d{2}$/.test(req.financialYear ?? '') ? req.financialYear! : fyOf(today).code;
+      v['ledger.financialYear'] = fy;
+      let offset = 0; let total = 0;
+      do {
+        const page = await this.adjustments.list(bankId, user, { branchId, financialYear: fy, limit: 100, offset });
+        total = page.total;
+        for (const a of page.items as any[]) {
+          push({ section: w(`ADJ_${a.action}`), reference: a.adjustmentNumber, date: a.entryDate || a.originalDate, narration: `${a.originalEntryNumber ? a.originalEntryNumber + ' · ' : ''}${a.reason}`, amount: a.action === 'REMOVE' ? a.originalAmount : a.totalAmount, status: w(`ADJ_ST_${a.status}`), by: a.createdByName });
+        }
+        offset += 100;
+      } while (offset < total && offset < 5000);
+    } else if (type === 'LEDGER_SCHEDULES') {
+      const d = un(await this.schedules.summary(bankId, user, branchId ?? undefined));
+      v['ledger.asOn'] = today;
+      v['ledger.memberTotal'] = d.memberGrandTotal; v['ledger.breaks'] = d.breakCount;
+      let ledger = 0;
+      for (const r of d.rows ?? []) {
+        push({ section: side(r.groupType), group: groupName(r.groupNameEn), code: r.code, head: headName(r.code, r.nameEn), count: r.accountCount, amount: r.memberTotal, balance: r.ledgerBalance ?? '', difference: r.difference ?? '', status: r.difference != null && Math.abs(r.difference) > 0.005 ? w('DOES_NOT_AGREE') : w('AGREES') });
+        ledger += Math.round(Number(r.ledgerBalance ?? 0) * 100);
+      }
+      v['ledger.ledgerBalance'] = ledger / 100;
+    } else if (type === 'LEDGER_SCHEDULE_HEAD') {
+      if (!req.glAccountId) throw new CodedBadRequestException('DOCUMENTS.HEAD_REQUIRED', 'Choose the ledger head to print its schedule.');
+      v['ledger.asOn'] = today;
+      let page = 1; let total = 0; let d: any;
+      do {
+        d = un(await this.schedules.schedule(bankId, user, { glAccountId: req.glAccountId, branchId: branchId ?? undefined, page, limit: 100, includeZero: false }));
+        total = d.total;
+        for (const r of d.rows ?? []) push({ reference: r.accountNumber, narration: [r.memberName, r.customerNumber].filter(Boolean).join(' · '), group: r.branchName, date: r.openedAt ? String(r.openedAt).slice(0, 10) : '', status: r.status, amount: r.balance, balance: r.balance });
+        page++;
+      } while ((page - 1) * 100 < total && page <= 100);
+      v['ledger.head'] = `${d.head?.code ?? ''} ${headName(d.head?.code, d.head?.nameEn ?? '')}`.trim();
+      v['ledger.memberTotal'] = d.memberTotal; v['ledger.ledgerBalance'] = d.ledgerBalance; v['ledger.difference'] = d.difference;
+    } else if (type === 'LEDGER_RECONCILIATION') {
+      const perms = (user as any).role?.permissions?.['general-ledger'];
+      if (user.bankId && perms && perms.reconcile !== true) {
+        throw new CodedForbiddenException('DOCUMENTS.NO_RECONCILE_RIGHT', 'Your role cannot see the reconciliation.');
+      }
+      const d = un(await this.gl.reconcile(bankId, user));
+      v['ledger.asOn'] = today;
+      v['ledger.breaks'] = d.breakCount; v['ledger.difference'] = d.totalDifference;
+      let led = 0; let mem = 0;
+      for (const r of d.rows ?? []) {
+        push({ section: side(r.groupType), code: r.code, head: headName(r.code, r.nameEn), count: r.accountCount, balance: r.ledgerBalance, amount: r.subsidiaryBalance, difference: r.difference, status: Math.abs(r.difference) > 0.005 ? w('DOES_NOT_AGREE') : w('AGREES') });
+        led += Math.round(Number(r.ledgerBalance) * 100); mem += Math.round(Number(r.subsidiaryBalance) * 100);
+      }
+      for (const u of d.unmapped ?? []) push({ section: w('NOT_CHECKED'), head: u.accountType, count: u.accountCount, amount: u.balance, status: w('NO_CONTROL_HEAD') });
+      v['ledger.ledgerBalance'] = led / 100; v['ledger.memberTotal'] = mem / 100;
+    } else if (type === 'LEDGER_VOUCHERS') {
+      const status = req.status ?? 'PENDING';
+      v['ledger.status'] = w(`V_ST_${status}`);
+      v['ledger.asOn'] = today;
+      let sum = 0;
+      if (status === 'DIRECT') {
+        // Posted straight to the books (no approval needed for them).
+        let offset = 0; let total = 0;
+        do {
+          const page = await this.vouchers.directEntries(bankId, user, 100, offset, branchId ?? undefined);
+          total = page.meta.total;
+          for (const e of page.data as any[]) {
+            const heads = (e.lines ?? []).map((l: any) => headName(l.code, l.nameEn)).filter(Boolean);
+            push({ reference: e.entryNumber, date: String(e.entryDate ?? '').slice(0, 10), section: w(`VT_${e.voucherType}`), narration: [e.narration, [...new Set(heads)].join(', ')].filter(Boolean).join(' · '), amount: Number(e.totalAmount), status: e.isReversed ? w('REVERSED') : w('V_ST_DIRECT'), by: who(e.postedBy) });
+            sum += Math.round(Number(e.totalAmount) * 100);
+          }
+          offset += 100;
+        } while (offset < total && offset < 5000);
+        v['ledger.totalDebit'] = sum / 100;
+        DocumentContextService.noNegativeZero(rows);
+        v['ledger.count'] = rows.length;
+        ctx.tables['ledgerRows'] = rows;
+        return;
+      }
+      const d = un(await this.vouchers.list(bankId, user, status, branchId ?? undefined));
+      for (const r of (d ?? []) as any[]) {
+        const heads = (r.lines ?? []).map((l: any) => headName(l.code, l.nameEn)).filter(Boolean);
+        push({ reference: r.requestNumber, date: String(r.entryDate ?? '').slice(0, 10), section: w(`VT_${r.voucherType}`), narration: [r.narration, [...new Set(heads)].join(', ')].filter(Boolean).join(' · '), amount: Number(r.totalAmount), status: w(`V_ST_${r.status}`), by: who(r.maker), head: who(r.checker), group: r.postedEntryNumber ?? r.decisionReason ?? '' });
+        sum += Math.round(Number(r.totalAmount) * 100);
+      }
+      v['ledger.totalDebit'] = sum / 100;
+    } else if (type === 'LEDGER_PERIODS') {
+      const d = await this.periods.list(bankId, user);
+      v['ledger.asOn'] = today;
+      v['ledger.lockedUpTo'] = d.lockedUpTo ?? '';
+      for (const c of (d.data ?? []) as any[]) {
+        push({ section: w(`PERIOD_${c.periodType}`), date: String(c.toDate).slice(0, 10), reference: `${String(c.fromDate).slice(0, 10)} – ${String(c.toDate).slice(0, 10)}`, amount: c.netProfit ?? '', status: c.isReopened ? w('REOPENED') : w('CLOSED'), by: who(c.creator), narration: c.isReopened ? c.reopenReason ?? '' : c.notes ?? '' });
+      }
+    }
+    DocumentContextService.noNegativeZero(rows);
+    v['ledger.count'] = rows.length;
+    ctx.tables['ledgerRows'] = rows;
+  }
+
+  /** "-0.00" is a rounding artefact, not a figure: print it as 0. */
+  private static noNegativeZero(rows: Record<string, unknown>[]) {
+    for (const r of rows) {
+      for (const k of ['amount', 'balance', 'difference', 'debit', 'credit']) {
+        const x = r[k];
+        if (typeof x === 'number' && Math.abs(x) < 0.005) r[k] = 0;
+      }
+    }
+  }
+
+  /** Every head's and group's names in all languages, for this bank. */
+  private async ledgerNames(bankId: string) {
+    const heads = await this.accounts.manager.query(`SELECT code::text AS code, names, "nameEn", "nameKn" FROM gl_accounts WHERE "bankId" = $1 AND deleted_at IS NULL`, [bankId]);
+    const groups = await this.accounts.manager.query(`SELECT names, "nameEn", "nameKn" FROM gl_groups WHERE ("bankId" = $1 OR "bankId" IS NULL) AND deleted_at IS NULL`, [bankId]);
+    const pack = (r: any) => ({ en: r.nameEn, kn: r.names?.kn || r.nameKn || '', hi: r.names?.hi || '' });
+    return {
+      heads: new Map<string, Record<string, string>>(heads.map((r: any) => [String(r.code), pack(r)])),
+      groups: new Map<string, Record<string, string>>(groups.map((r: any) => [r.nameEn, pack(r)])),
+    };
   }
 
   private period(kind: string, req: PrintRequest) {

@@ -1,5 +1,5 @@
-<div class="max-w-3xl mx-auto stagger space-y-5">
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in-up">
+<div class="max-w-[1400px] mx-auto h-full min-h-0 flex flex-col gap-5 stagger">
+  <div class="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in-up">
     <div>
       <h1 class="page-title">{{ 'NOTIFICATIONS.TITLE' | translate }}</h1>
       <p class="text-sm text-slate-400 mt-1">{{ (total === 1 ? 'NOTIFICATIONS.COUNT_ONE' : 'NOTIFICATIONS.COUNT_OTHER') | translate: { count: total } }}</p>
@@ -17,7 +17,7 @@
   </div>
 
   <!-- Bulk action bar -->
-  <div *ngIf="items.length > 0" class="flex items-center justify-between bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3 animate-fade-in-up">
+  <div *ngIf="items.length > 0" class="shrink-0 flex items-center justify-between bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm px-4 py-3 animate-fade-in-up">
     <label class="flex items-center gap-2 cursor-pointer select-none">
       <input type="checkbox" [checked]="isAllSelected()" (change)="toggleSelectAll()"
              class="h-4 w-4 rounded accent-primary-600 cursor-pointer" />
@@ -40,8 +40,8 @@
   </div>
 
   <!-- List -->
-  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden animate-fade-in-up">
-    <div *ngIf="items.length > 0" class="flex items-center justify-end px-4 py-2 border-b border-slate-50 dark:border-slate-800/60">
+  <div class="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm overflow-hidden animate-fade-in-up">
+    <div *ngIf="items.length > 0" class="shrink-0 flex items-center justify-end px-4 py-2 border-b border-slate-50 dark:border-slate-800/60">
       <app-record-count [loaded]="items.length" [total]="total" (refresh)="load(true)" [refreshing]="isLoading"></app-record-count>
     </div>
     <div *ngIf="isLoading" class="py-16 flex justify-center">
@@ -56,7 +56,7 @@
     <!-- Independent scroll region — see system-logs.component.html's
          identical comment. #notifScrollBox is the infinite-scroll
          sentinel's intersection root below. -->
-    <div #notifScrollBox *ngIf="items.length > 0" class="max-h-[65vh] overflow-y-auto">
+    <div #notifScrollBox *ngIf="items.length > 0" data-testid="notif-scroll" class="flex-1 min-h-0 overflow-y-auto">
       <div *ngFor="let n of items; trackBy: trackById"
            class="flex gap-3 items-start px-4 py-3.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0
                   hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"

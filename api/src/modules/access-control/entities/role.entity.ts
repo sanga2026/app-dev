@@ -144,7 +144,15 @@ export type PermissionAction =
     //                 OWN branch — the scope resolver sees to that.
   | 'closePeriod'
   | 'approveVoucher'
-  | 'openBooks';
+  | 'openBooks'
+  //  adjustEntries — raise a year-end adjustment for an OPEN financial year:
+  //                 add a voucher, or change/remove one by reversing it and
+  //                 posting the correction. Branch manager by default.
+  //  approveAdjustment — pass or send back somebody else's adjustment, and
+  //                 keep the branch's adjustment approver list. Nobody
+  //                 approves their own — see LedgerAdjustmentService.
+  | 'adjustEntries'
+  | 'approveAdjustment';
 
 export type ResourcePermissions = Partial<Record<PermissionAction, boolean>>;
 

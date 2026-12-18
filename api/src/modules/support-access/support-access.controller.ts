@@ -9,6 +9,7 @@ import { SupportAccessService } from './support-access.service';
 import { CreateSupportAccessGrantDto } from './dto/create-support-access-grant.dto';
 import { DenySupportAccessGrantDto } from './dto/deny-support-access-grant.dto';
 import { ApproveSupportAccessGrantDto } from './dto/approve-support-access-grant.dto';
+import { GrantListQueryDto } from './dto/grant-list-query.dto';
 import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
 import { TenantScope } from '../../common/utils/tenant-scope.util';
 
@@ -120,17 +121,17 @@ export class SupportAccessController {
   @Get('support-access/mine/history')
   @RequirePermissions('support-access', 'read')
   @ApiOperation({ summary: "Every support-access grant the caller has ever requested, any status — the 'My Requests' page" })
-  async findMineHistory(@CurrentUser() user: UserEntity) {
-    const grants = await this.service.findMineHistory(user);
+  async findMineHistory(@CurrentUser() user: UserEntity, @Query() q: GrantListQueryDto) {
+    const grants = await this.service.findMineHistory(user, q);
     return { success: true, data: grants };
   }
 
   @Get('banks/:bankId/support-access')
   @RequirePermissions('support-access', 'read')
   @ApiOperation({ summary: "List a bank's support-access grant history (bank-wide and branch-targeted alike)" })
-  async findForBank(@Param('bankId') bankId: string, @CurrentUser() user: UserEntity) {
+  async findForBank(@Param('bankId') bankId: string, @CurrentUser() user: UserEntity, @Query() q: GrantListQueryDto) {
     TenantScope.assertBankAccess(user, bankId, 'this bank\'s support-access history');
-    const grants = await this.service.findForBank(bankId);
+    const grants = await this.service.findForBank(bankId, q);
     return { success: true, data: grants };
   }
 
@@ -141,9 +142,10 @@ export class SupportAccessController {
     @Param('bankId') bankId: string,
     @Param('branchId') branchId: string,
     @CurrentUser() user: UserEntity,
+    @Query() q: GrantListQueryDto,
   ) {
     TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's support-access history");
-    const grants = await this.service.findForBranch(bankId, branchId);
+    const grants = await this.service.findForBranch(bankId, branchId, q);
     return { success: true, data: grants };
   }
 }

@@ -347,3 +347,41 @@ export const GL_RESERVED_CODE_MAX_DEFAULT = 199;
 /** The number-range type a bank's own head numbering is issued from, so the
  *  first bank-created head lands at reserved+1 and never inside our band. */
 export const GL_HEAD_NUMBER_RANGE_TYPE = 'GL_HEAD';
+
+/**
+ * Hindi names of the standard groups and heads, by their English name. The
+ * catalogue seed fills them into the language slot nobody has filled yet, in
+ * the catalogue and in each bank's own chart (only where the bank kept the
+ * standard English name), so Hindi screens and forms read in Hindi.
+ */
+export const STANDARD_HINDI_NAMES: Record<string, string> = {
+  'Share Capital': 'शेयर पूंजी', 'Funds': 'निधियाँ', 'Deposits': 'जमा', 'Others Payables': 'अन्य देय',
+  'Profit & Loss A/c': 'लाभ-हानि खाता', 'Employee Welfare Fund': 'कर्मचारी कल्याण निधि', 'Contribution A/c': 'अंशदान खाता',
+  'Cash in Hand': 'हाथ में नकद', 'Loans and Advance': 'ऋण और अग्रिम', 'Bank Balances': 'बैंक शेष', 'Investments': 'निवेश',
+  'Fixed Assets': 'स्थायी परिसंपत्तियाँ', 'Others Receivables': 'अन्य प्राप्य',
+  'Interest Received on Investment': 'निवेश पर प्राप्त ब्याज', 'Interest Received on Member Loans': 'सदस्य ऋणों पर प्राप्त ब्याज',
+  'Others Income': 'अन्य आय', 'Interest Paid on Deposits': 'जमा पर दिया ब्याज', 'Establishment Expenses': 'स्थापना व्यय',
+  'Other Expenses': 'अन्य व्यय', 'Provisions & Write-offs': 'प्रावधान और बट्टे खाते',
+  'Member Share A/c': 'सदस्य शेयर खाता', 'Building Fund': 'भवन निधि', 'Statutory Reserve Fund': 'वैधानिक आरक्षित निधि',
+  'Bad & Doubtful Debt Reserve': 'अशोध्य और संदिग्ध ऋण आरक्षित', 'Dividend Equalisation Fund': 'लाभांश समकरण निधि',
+  'Retained Surplus': 'प्रतिधारित अधिशेष', 'Mallikarjun Cash Certificate': 'मल्लिकार्जुन नकद प्रमाणपत्र',
+  'Fixed Deposit A/c': 'सावधि जमा खाता', 'Recurring Deposit A/c': 'आवर्ती जमा खाता', 'Pigmy Deposit A/c': 'पिग्मी जमा खाता',
+  'Savings Bank A/c': 'बचत खाता', 'Savings Bank A/c (Basic)': 'बचत खाता (मूल)', 'Current A/c': 'चालू खाता',
+  'NRE Savings A/c': 'एनआरई बचत खाता', 'NRO Savings A/c': 'एनआरओ बचत खाता', 'Interest Payable on Deposits': 'जमा पर देय ब्याज',
+  'Sundry Creditors': 'विविध लेनदार', 'Suspense A/c': 'उचंत खाता',
+  'Vehicle Loan': 'वाहन ऋण', 'Gold Loan': 'स्वर्ण ऋण', 'M T Loan A/c': 'मध्यम अवधि ऋण खाता', 'Personal Loan': 'व्यक्तिगत ऋण',
+  'Loan Against Deposit': 'जमा पर ऋण', 'Cash Credit Loan': 'नकद साख ऋण', 'Agriculture Loan': 'कृषि ऋण', 'Home Loan': 'गृह ऋण',
+  'Education Loan': 'शिक्षा ऋण', 'Overdraft': 'ओवरड्राफ्ट', 'Microfinance Loan': 'सूक्ष्म वित्त ऋण',
+  'Consumer Durable Loan': 'उपभोक्ता टिकाऊ वस्तु ऋण', 'Working Capital Loan': 'कार्यशील पूंजी ऋण', 'Trade Finance': 'व्यापार वित्त',
+  'Syndicated Loan': 'सिंडिकेटेड ऋण', 'Bill Discounting': 'बिल भुनाई',
+  'Balance with Apex / Scheduled Banks': 'शीर्ष / अनुसूचित बैंकों में शेष',
+  'Interest Receivable on Advances': 'अग्रिमों पर प्राप्य ब्याज', 'Sundry Debtors': 'विविध देनदार',
+  'Opening Balance Difference': 'प्रारंभिक शेष अंतर', 'Head Office / Inter-Branch A/c': 'प्रधान कार्यालय / अंतर-शाखा खाता',
+  'Interest on Investments': 'निवेश पर ब्याज', 'Interest on Member Loans': 'सदस्य ऋणों पर ब्याज', 'Penal Interest': 'दंड ब्याज',
+  'Loan Processing Fees': 'ऋण प्रक्रिया शुल्क', 'Share Fee': 'शेयर शुल्क', 'Admission Fee': 'प्रवेश शुल्क',
+  'Foreclosure & Prepayment Charges': 'पूर्व-बंदी और अग्रिम भुगतान शुल्क', 'Service & Ledger Folio Charges': 'सेवा और खाता फोलियो शुल्क',
+  'Other Receipt': 'अन्य प्राप्ति', 'Rounding Income': 'पूर्णांकन आय', 'Salaries & Allowances': 'वेतन और भत्ते',
+  'Rent, Rates & Taxes': 'किराया, दरें और कर', 'Printing, Stationery & Postage': 'मुद्रण, लेखन सामग्री और डाक',
+  'Audit Fees & Professional Charges': 'लेखा परीक्षा शुल्क और पेशेवर प्रभार', 'Agent Commission': 'एजेंट कमीशन',
+  'Provision for Bad & Doubtful Debts': 'अशोध्य और संदिग्ध ऋणों के लिए प्रावधान', 'Depreciation': 'मूल्यह्रास',
+};

@@ -37,6 +37,10 @@ import { GeneralLedgerController } from './general-ledger.controller';
 import { VoucherApproverController } from './voucher-approver.controller';
 import { GlCounterpartyController } from './gl-counterparty.controller';
 import { BackdatedPostingService } from '../accounting/backdated-posting.service';
+import { LedgerAdjustmentEntity } from './entities/ledger-adjustment.entity';
+import { LedgerAdjustmentApproverEntity } from './entities/ledger-adjustment-approver.entity';
+import { LedgerAdjustmentService } from './ledger-adjustment.service';
+import { LedgerAdjustmentController } from './ledger-adjustment.controller';
 
 /**
  * JournalService is exported because the posting paths that produce entries
@@ -66,6 +70,8 @@ import { BackdatedPostingService } from '../accounting/backdated-posting.service
       AccountEntity,
       UserEntity,
       RoleEntity,
+      LedgerAdjustmentEntity,
+      LedgerAdjustmentApproverEntity,
     ]),
     // Vouchers tell their approvers they are waiting, and tell the maker how
     // it went — same inbox loans and KYC already use.
@@ -74,8 +80,8 @@ import { BackdatedPostingService } from '../accounting/backdated-posting.service
     // language before saving it, which is the only slot anything depends on.
     PlatformLanguageModule,
   ],
-  controllers: [GeneralLedgerController, VoucherApproverController, GlCounterpartyController, GlCatalogueController],
-  providers: [CashBankService, GeneralLedgerService, LedgerReportsService, JournalService, LedgerPostingService, PeriodCloseService, VoucherApprovalService, LedgerSchedulesService, VoucherApproverService, GlCounterpartyService, GlCatalogueService, GlHeadRequestService, BackdatedPostingService],
-  exports: [JournalService, LedgerPostingService, GeneralLedgerService, GlCatalogueService, BackdatedPostingService],
+  controllers: [GeneralLedgerController, VoucherApproverController, GlCounterpartyController, GlCatalogueController, LedgerAdjustmentController],
+  providers: [CashBankService, GeneralLedgerService, LedgerReportsService, JournalService, LedgerPostingService, PeriodCloseService, VoucherApprovalService, LedgerSchedulesService, VoucherApproverService, GlCounterpartyService, GlCatalogueService, GlHeadRequestService, BackdatedPostingService, LedgerAdjustmentService],
+  exports: [JournalService, LedgerPostingService, GeneralLedgerService, GlCatalogueService, BackdatedPostingService, LedgerReportsService, CashBankService, LedgerAdjustmentService, LedgerSchedulesService, VoucherApprovalService, PeriodCloseService],
 })
 export class GeneralLedgerModule {}

@@ -532,7 +532,18 @@
     "SYSTEM": "System",
     "OFFICE_SERVERS": "Office servers",
     "DOCUMENT_TEMPLATES": "Forms & Reports",
-    "MESSAGE_TEMPLATES": "Email, SMS & WhatsApp"
+    "MESSAGE_TEMPLATES": "Communication",
+    "GROUP": {
+      "BANKING": "Banking",
+      "ADMIN": "Admin",
+      "CUSTOMERS": "Banks & billing",
+      "SUPPORT": "Support",
+      "CONTENT": "Forms & messages",
+      "SETUP": "Shared set-up",
+      "ACCESS": "Users & roles",
+      "BANK_DATA": "Bank records",
+      "SYSTEM": "System"
+    }
   },
   "ATTACHMENTS": {
     "UPLOADING_ONE": "Uploading document, please wait...",
@@ -1930,6 +1941,19 @@
       "VERIFICATION": "Verification status · click a slice to filter",
       "PENDING_APPROVALS": "{{n}} pending approval(s) ·",
       "VIEW": "View →"
+    },
+    "TILE": {
+      "LIVE_BANKS": "Live banks",
+      "ACTIVE_BRANCHES": "Active branches",
+      "ACTIVE_USERS": "Active users",
+      "OPEN_TICKETS": "Open tickets",
+      "ACTIVE_CUSTOMERS": "Active customers",
+      "ACTIVE_ACCOUNTS": "Active accounts",
+      "LIVE_LOANS": "Live loans",
+      "ACTIVE_STAFF": "Active staff",
+      "KYC_PENDING": "KYC pending",
+      "LOANS_TO_APPROVE": "Loans to approve",
+      "PLATFORM_STAFF": "Platform staff"
     }
   },
   "BANKS": {
@@ -5982,7 +6006,8 @@
       "PERIODS": "Closing",
       "VOUCHERS": "Approvals",
       "SCHEDULES": "Schedules",
-      "CASH_BANK": "Cash & Bank"
+      "CASH_BANK": "Cash & Bank",
+      "ADJUSTMENTS": "Adjustments"
     },
     "GROUP_TYPE": {
       "LIABILITY": "Liabilities",
@@ -6703,7 +6728,198 @@
         "After the close, this line disappears and the amount shows under Reserves / Retained Surplus. Note: once a year is closed, nobody can back-date entries into it."
       ],
       "CLOSED_BRANCH": "This branch's earlier-year surplus of ₹{{amount}} is shown as “Surplus of earlier years”. Those years have been closed for the society as a whole, so the reserves they went into are held at bank level, not in this branch's books."
-    }
+    },
+    "FY": {
+      "LABEL": "Financial year",
+      "OPTION": "FY {{code}}",
+      "CURRENT": "current",
+      "CLOSED": "closed",
+      "VIEW_ONLY": "Closed · view only"
+    },
+    "ADJ": {
+      "TITLE": "Year-end adjustments · FY {{year}}",
+      "YEAR_CLOSED": "This year was closed on {{date}}. Its books and this register can be viewed but no longer changed.",
+      "YEAR_OPEN_MANAGER": "Until this year is closed you can add a voucher, or change or remove a hand-entered one. Nothing is deleted: a change reverses the original and posts the correction, and every adjustment stays here with its reason.",
+      "YEAR_OPEN_VIEW": "Adjustments made to this year by the branch manager. You can view them; only the branch manager raises them.",
+      "NEW": "New adjustment",
+      "SHOWING": "{{shown}} of {{total}} adjustments",
+      "EMPTY": "No adjustments for FY {{year}}.",
+      "CLOSE": "Close",
+      "TOAST_OK": "Done",
+      "TOAST_ERR": "Could not complete",
+      "BANK_LEVEL": "bank level",
+      "STATUS": {
+        "ALL": "All",
+        "PENDING": "Waiting",
+        "APPROVED": "Posted",
+        "REJECTED": "Sent back",
+        "CANCELLED": "Withdrawn"
+      },
+      "ACTION": {
+        "ADD": "Add a voucher",
+        "CHANGE": "Change a voucher",
+        "REMOVE": "Remove a voucher"
+      },
+      "ACTION_HELP": {
+        "ADD": "Post a new voucher into this year, for something that was never booked.",
+        "CHANGE": "Correct the heads, amounts or date of a voucher. The original is reversed and the corrected one is posted.",
+        "REMOVE": "Cancel a voucher that should not be in the books. It is reversed; the original stays visible."
+      },
+      "COL": {
+        "NUMBER": "No.",
+        "WHAT": "What",
+        "DATE": "Date",
+        "AMOUNT": "Amount",
+        "REASON": "Reason",
+        "BY": "Raised by",
+        "STATUS": "Status"
+      },
+      "FORM": {
+        "TITLE": "New adjustment · FY {{year}}",
+        "STEP1": "Step 1 of 2 · enter the adjustment",
+        "STEP2": "Step 2 of 2 · check and confirm",
+        "ENTRY": "Entry number",
+        "ENTRY_PH": "e.g. JV-2026-000123",
+        "LOOKUP": "Find",
+        "DATE": "Voucher date",
+        "TYPE": "Voucher type",
+        "NARRATION": "Narration",
+        "HEAD": "Ledger head",
+        "PARTICULAR": "Particular",
+        "DEBIT": "Debit (₹)",
+        "CREDIT": "Credit (₹)",
+        "PICK_HEAD": "Choose a head",
+        "ADD_LINE": "Add line",
+        "REMOVE_LINE": "Remove line",
+        "TOTAL": "Total",
+        "OUT_BY": "Out of balance by ₹{{amount}}",
+        "REASON": "Reason",
+        "REASON_PH": "Why is this needed? The approver and the auditor read this.",
+        "REVIEW": "Review",
+        "SUBMIT": "Save and send",
+        "ENTRY_PICK": "Search this year’s vouchers by number, amount or narration",
+        "ENTRY_NONE": "No voucher of this year can be changed or removed.",
+        "ENTRY_TYPE": "Type the number instead",
+        "ENTRY_LIST": "Pick from the list"
+      },
+      "PROBLEM": {
+        "NEED_ENTRY": "Find the voucher to change or remove.",
+        "REASON": "Write the reason (at least 5 characters).",
+        "TWO_LINES": "Enter at least two lines.",
+        "HEAD": "Choose a head on every line.",
+        "AMOUNT": "Enter an amount on every line.",
+        "PAISE": "Amounts can have at most two decimals (paise).",
+        "BALANCE": "Debits and credits must be equal.",
+        "DATE": "The date must be inside the financial year and not in the future."
+      },
+      "WHY": {
+        "ADJUST_ALREADY_REVERSED": "This entry has already been reversed, so there is nothing left to change.",
+        "ADJUST_IS_REVERSAL": "This entry is itself a reversal. Change the original entry instead.",
+        "ADJUST_IS_OPENING": "Opening balances are not changed by an adjustment. Use Open the Books instead.",
+        "ADJUST_MEMBER_TXN": "This entry came from a member's transaction. Correct it on that member's account so the member and the books stay equal.",
+        "ADJUST_CONTROL_HEAD": "This entry moves a control head that must equal the member accounts beneath it. Correct it on the member's account instead.",
+        "ADJUST_PENDING_EXISTS": "An adjustment for this entry is already waiting for approval.",
+        "ADJUST_YEAR_CLOSED": "This voucher is in a financial year that has been closed. A closed year can only be viewed."
+      },
+      "REVIEW": {
+        "HEAD_ADD": "A new voucher will be added to FY {{year}}.",
+        "HEAD_CHANGE": "Voucher {{entry}} will be changed.",
+        "HEAD_REMOVE": "Voucher {{entry}} will be removed.",
+        "REVERSE": "{{entry}} (₹{{amount}}, {{date}}) is reversed by an equal and opposite entry. The original stays in the books, marked reversed.",
+        "POST": "A voucher of ₹{{amount}} dated {{date}} is posted with the lines below.",
+        "REGISTER": "The adjustment is recorded in this year's register with your reason. If approval is needed it goes to the approver first; nothing reaches the books until then.",
+        "CHECKED": "I have checked the heads, amounts and date, and this is what the books should say."
+      },
+      "CONFIRM": {
+        "TITLE": "Save this adjustment?",
+        "YES": "Yes, save it",
+        "BODY": "Once saved it is recorded in the register for good. If the bank needs approval it waits for the approver; otherwise it is posted to the books now."
+      },
+      "SENT_FOR_APPROVAL": "Adjustment {{number}} is waiting for approval.",
+      "POSTED": "Adjustment {{number}} is posted to the books.",
+      "REJECT_NEEDS_NOTE": "Write why you are sending it back.",
+      "DONE_APPROVE": "Adjustment approved and posted.",
+      "DONE_REJECT": "Adjustment sent back.",
+      "DONE_CANCEL": "Adjustment withdrawn.",
+      "DETAIL": {
+        "RAISED": "Raised by {{name}} on {{at}}",
+        "BEFORE": "Before",
+        "AFTER": "After",
+        "NEW": "New voucher",
+        "WAITING": "Waiting for: {{names}}",
+        "DECIDED": "Decided by {{name}} on {{at}}",
+        "AUTO": "the bank's voucher rules (posted directly)",
+        "NOTE": "Note (needed to send back)",
+        "APPROVE": "Approve and post",
+        "REJECT": "Send back",
+        "CANCEL": "Withdraw"
+      },
+      "DECIDE": {
+        "TITLE_APPROVE": "Approve this adjustment?",
+        "YES_APPROVE": "Yes, approve and post",
+        "BODY_APPROVE": "{{number}} will be posted to the books now. This cannot be undone except by another adjustment.",
+        "TITLE_REJECT": "Send this adjustment back?",
+        "YES_REJECT": "Yes, send back",
+        "BODY_REJECT": "{{number}} will not reach the books. The branch manager sees your note.",
+        "TITLE_CANCEL": "Withdraw this adjustment?",
+        "YES_CANCEL": "Yes, withdraw",
+        "BODY_CANCEL": "{{number}} will be withdrawn and stays in the register as withdrawn."
+      },
+      "APPROVERS": {
+        "TITLE": "Who approves adjustments",
+        "HELP": "When the bank needs vouchers approved, an adjustment goes to the people named here. While nobody is named, the bank's officers who may approve adjustments decide. Nobody approves their own.",
+        "FALLBACK": "Nobody is named for this branch, so these decide:",
+        "NOBODY": "nobody yet",
+        "PAUSED": "paused",
+        "PAUSE": "Pause",
+        "RESUME": "Resume",
+        "REMOVE": "Remove",
+        "PICK": "Choose a person",
+        "ADD": "Add approver",
+        "PICK_BRANCH": "Choose a branch in the filter above to see and change who approves its adjustments."
+      },
+      "ROW": {
+        "EDIT": "Edit",
+        "REMOVE": "Remove",
+        "EDIT_HINT": "Change this voucher (opens the adjustment form; goes for approval)",
+        "REMOVE_HINT": "Remove this voucher (an opposite entry cancels it; goes for approval)",
+        "ADJUST_HINT": "Adjust this head (add a voucher on it; goes for approval)"
+      },
+      "TARGET": {
+        "NOW": "Balance as on {{date}}",
+        "NEW": "Balance it should show",
+        "DIFF": "Difference to post",
+        "HOW": "The difference goes on this head. Choose the other head on the second line, then write the reason.",
+        "NARRATION": "Balance of {{head}} adjusted"
+      },
+      "NOTICE": {
+        "QUEUED": "Adjustment {{number}} is saved and waiting for approval. The books change once it is approved.",
+        "POSTED": "Adjustment {{number}} is posted to the books.",
+        "OPEN": "Open Adjustments"
+      },
+      "PREVIEW": {
+        "TITLE": "How the ledger will look after approval",
+        "AS_ON": "As on {{date}}, this branch",
+        "LOADING": "Working out the effect on the books…",
+        "FAILED": "The preview could not be worked out. Check the voucher and try again.",
+        "HEAD": "Head",
+        "NOW": "Balance now",
+        "CHANGE": "Change",
+        "AFTER": "Balance after",
+        "BS": "Balance Sheet",
+        "PL": "Profit & Loss",
+        "NETPROFIT": "Net profit for the year",
+        "LIABILITIESTOTAL": "Total liabilities",
+        "ASSETSTOTAL": "Total assets",
+        "NO_CHANGE": "No change",
+        "AGREES": "The balance sheet will still agree: liabilities equal assets.",
+        "NOT_AGREE": "The balance sheet will not agree after this. Check the voucher before saving.",
+        "NOTE": "This is only a preview. Nothing changes in the books until the adjustment is approved.",
+        "DR": "Dr {{amount}}",
+        "CR": "Cr {{amount}}"
+      }
+    },
+    "PDF": "Download PDF"
   },
   "INVESTMENTS": {
     "TITLE": "Investments",
@@ -8048,7 +8264,14 @@
       "FD_CERTIFICATE": "Fixed deposit receipt",
       "LOAN_INTEREST_CERTIFICATE": "Loan interest certificate",
       "BALANCE_CONFIRMATION": "Balance confirmation",
-      "CUSTOMER_LETTER": "Letter to a customer"
+      "CUSTOMER_LETTER": "Letter to a customer",
+      "LEDGER_BALANCE_SHEET": "Balance sheet",
+      "LEDGER_PROFIT_LOSS": "Profit & loss",
+      "LEDGER_TRIAL_BALANCE": "Trial balance",
+      "LEDGER_DAY_BOOK": "Day book",
+      "LEDGER_CASH_BANK": "Cash & bank position",
+      "LEDGER_CHART": "Chart of accounts",
+      "LEDGER_ADJUSTMENTS": "Adjustment register"
     },
     "G": {
       "bank": "Bank",
@@ -8066,7 +8289,9 @@
       "customerMore": "Customer – more fields",
       "accountMore": "Account – more fields",
       "loanMore": "Loan – more fields",
-      "customerCustom": "Your customer fields"
+      "customerCustom": "Your customer fields",
+      "ledger": "Ledger report",
+      "ledgerRows": "Ledger rows"
     },
     "BLOCK": {
       "heading": "Heading",
@@ -8372,7 +8597,32 @@
       "row_openedOn": "Opened on",
       "row_status": "Status",
       "row_interestRate": "Interest rate",
-      "row_maturityDate": "Maturity date"
+      "row_maturityDate": "Maturity date",
+      "ledger_scope": "Branch (or \"All branches\")",
+      "ledger_financialYear": "Financial year",
+      "ledger_asOn": "As on date",
+      "ledger_from": "From date",
+      "ledger_to": "To date",
+      "ledger_totalDebit": "Total debit",
+      "ledger_totalCredit": "Total credit",
+      "ledger_difference": "Difference",
+      "ledger_assetsTotal": "Total assets",
+      "ledger_liabilitiesTotal": "Total liabilities",
+      "ledger_incomeTotal": "Total income",
+      "ledger_expenditureTotal": "Total expenditure",
+      "ledger_netProfit": "Net profit (loss is negative)",
+      "ledger_cashOpening": "Opening cash",
+      "ledger_cashReceipts": "Cash received",
+      "ledger_cashPayments": "Cash paid",
+      "ledger_cashClosing": "Closing cash",
+      "ledger_bankBalance": "Balance in banks",
+      "ledger_count": "Number of rows",
+      "row_section": "Section",
+      "row_group": "Group",
+      "row_code": "Head code",
+      "row_head": "Head name",
+      "row_amount": "Amount",
+      "row_by": "By"
     },
     "STD": {
       "STD_PASSBOOK": {
@@ -8410,6 +8660,34 @@
       "STD_CUSTOMER_LETTER": {
         "NAME": "Letter to a customer",
         "DESC": "A plain letter on the bank letterhead — a starting point for your own letters."
+      },
+      "STD_LEDGER_BALANCE_SHEET": {
+        "NAME": "Balance sheet",
+        "DESC": "Liabilities and assets head by head, with the year’s profit, as on a date."
+      },
+      "STD_LEDGER_PROFIT_LOSS": {
+        "NAME": "Profit & loss",
+        "DESC": "Income and expenditure head by head for a period, with the net profit."
+      },
+      "STD_LEDGER_TRIAL_BALANCE": {
+        "NAME": "Trial balance",
+        "DESC": "Debit and credit of every head, with totals that must agree."
+      },
+      "STD_LEDGER_DAY_BOOK": {
+        "NAME": "Day book",
+        "DESC": "Every entry of one day by ledger head, with the cash position."
+      },
+      "STD_LEDGER_CASH_BANK": {
+        "NAME": "Cash & bank position",
+        "DESC": "Cash in hand and the balance in each bank account."
+      },
+      "STD_LEDGER_CHART": {
+        "NAME": "Chart of accounts",
+        "DESC": "Every ledger group and head with its code."
+      },
+      "STD_LEDGER_ADJUSTMENTS": {
+        "NAME": "Adjustment register",
+        "DESC": "Every year-end adjustment of a financial year with its reason and decision."
       }
     },
     "CALC": {
@@ -8649,7 +8927,7 @@
       "APP_SIGNIN": "Sign-in page"
     },
     "LIST": {
-      "TITLE": "Email, SMS & WhatsApp",
+      "TITLE": "Communication",
       "SUBTITLE_PLATFORM": "Every email, SMS and WhatsApp the system sends, with the standard wording every bank gets.",
       "SUBTITLE_BANK": "Every email, SMS and WhatsApp sent to your customers and staff. Switch off what you don't need, or write your own wording.",
       "NEW": "New template",

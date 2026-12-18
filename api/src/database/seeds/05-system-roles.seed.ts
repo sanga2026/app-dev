@@ -662,6 +662,9 @@ export async function seedSystemRoles() {
           read: true, manageChart: true, postVoucher: true,
           reverseEntry: true, reconcile: true, closePeriod: true,
           approveVoucher: true, openBooks: true,
+          // Year-end adjustments: the branch manager raises them, a bank
+          // officer passes them (unless the bank names other approvers).
+          adjustEntries: false, approveAdjustment: true,
           // Banking the cash is a branch job, but a bank officer needs it
           // to correct or stand in for one.
           bankTransfer: true,
@@ -861,6 +864,9 @@ export async function seedSystemRoles() {
           read: true, manageChart: false, postVoucher: true,
           reverseEntry: true, reconcile: true, closePeriod: false,
           approveVoucher: true, openBooks: true,
+          // The branch manager is the one who adjusts the year's books.
+          // Passing them sits with someone else (see LedgerAdjustmentService).
+          adjustEntries: true, approveAdjustment: false,
           bankTransfer: true,
           // The other half of not having manageChart. A branch that finds a
           // head missing describes what it needs and why; the bank decides
@@ -1156,6 +1162,7 @@ export async function seedSystemRoles() {
           read: true, manageChart: false, postVoucher: true,
           reverseEntry: false, reconcile: true, closePeriod: false,
           approveVoucher: false, openBooks: false,
+          adjustEntries: false, approveAdjustment: false,
           // The person who counts the drawer at close of day is the one
           // who walks the surplus to the bank, so this is theirs. It moves
           // money between two of the society's OWN heads and can reach no

@@ -9,4 +9,11 @@ export const DOC_TYPE_ICONS: Record<string, { icon: string; tone: string }> = {
   LOAN_INTEREST_CERTIFICATE: { icon: 'pi-percentage', tone: 'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-900/30 dark:text-fuchsia-400' },
   BALANCE_CONFIRMATION: { icon: 'pi-check-circle', tone: 'bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400' },
   CUSTOMER_LETTER: { icon: 'pi-envelope', tone: 'bg-teal-50 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400' },
+  LEDGER_BALANCE_SHEET: { icon: 'pi-chart-pie', tone: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+  LEDGER_PROFIT_LOSS: { icon: 'pi-chart-line', tone: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+  LEDGER_TRIAL_BALANCE: { icon: 'pi-calculator', tone: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+  LEDGER_DAY_BOOK: { icon: 'pi-calendar', tone: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+  LEDGER_CASH_BANK: { icon: 'pi-wallet', tone: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+  LEDGER_CHART: { icon: 'pi-sitemap', tone: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+  LEDGER_ADJUSTMENTS: { icon: 'pi-sliders-h', tone: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
 };

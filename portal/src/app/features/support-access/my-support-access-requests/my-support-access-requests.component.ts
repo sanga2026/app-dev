@@ -17,6 +17,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../shared/compo
 import { RealtimeService } from '../../../core/services/realtime.service';
 import { SupportAccessGrant, SupportAccessStatusLabel, grantStatusLabel, grantActorName, isGrantActive, areaKey } from '../../../shared/components/support-access/support-access.types';
 import { SupportViewService } from '../../../core/support-view/support-view.service';
+import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 
 /**
  * The platform's own request history, across every bank/branch it has ever
@@ -30,8 +31,9 @@ import { SupportViewService } from '../../../core/support-view/support-view.serv
 @Component({
   selector: 'app-my-support-access-requests',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, SupportAccessDetailModalComponent, RequestSupportAccessComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, SupportAccessDetailModalComponent, RequestSupportAccessComponent, RecordCountComponent, SearchSelectComponent, InfiniteScrollDirective],
   templateUrl: './my-support-access-requests.component.html',
+  host: { class: 'block h-full' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
@@ -57,14 +59,30 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
   // Client-side status filter — findMineHistory() already caps at 100 rows
   // for one platform user's own request history, so no server round-trip
   // is needed just to narrow by status.
-  public statusFilter = '';
-  public readonly statusOptions: SearchSelectOption[] = (
-    ['PENDING', 'ACTIVE', 'DENIED', 'EXPIRED', 'REVOKED'] as SupportAccessStatusLabel[]
-  ).map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() }));
-
-  public get filteredGrants(): SupportAccessGrant[] {
-    return this.statusFilter ? this.grants.filter((g) => this.statusLabel(g) === this.statusFilter) : this.grants;
+  private _statusFilter = '';
+  /** Filtered on the server, so the count and paging stay true. */
+  public get statusFilter(): string { return this._statusFilter; }
+  public set statusFilter(v: string) {
+    if (v === this._statusFilter) return;
+    this._statusFilter = v;
+    this.load();
   }
+  public total = 0;
+  public isLoadingMore = false;
+  private readonly pageSize = 25;
+  get hasMore(): boolean { return this.grants.length < this.total; }
+  private static readonly STATUSES: SupportAccessStatusLabel[] = ['PENDING', 'ACTIVE', 'DENIED', 'EXPIRED', 'REVOKED'];
+  /** Filled in ngOnInit in the screen's language. */
+  public statusOptions: SearchSelectOption[] = [];
+  private watchStatusLabels() {
+    const keys = MySupportAccessRequestsComponent.STATUSES.map((s) => 'SUPPORT_ACCESS.STATUS_' + s);
+    this.translate.stream(keys).pipe(takeUntil(this.destroy$)).subscribe((t: Record<string, string>) => {
+      this.statusOptions = MySupportAccessRequestsComponent.STATUSES.map((s) => ({ value: s, label: t['SUPPORT_ACCESS.STATUS_' + s] }));
+      this.cdr.markForCheck();
+    });
+  }
+
+  public get filteredGrants(): SupportAccessGrant[] { return this.grants; }
 
   public showDetailModal = false;
   public selectedGrant: SupportAccessGrant | null = null;
@@ -76,6 +94,7 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
   private pendingRevokeId: string | null = null;
 
   ngOnInit() {
+    this.watchStatusLabels();
     this.endedNote = this.supportView.takeEndedNote();
     this.load();
     // Any support-access change anywhere (a bank/branch admin approving,
@@ -95,13 +114,39 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  private query(offset: number) {
+    const params: Record<string, string> = { limit: String(this.pageSize), offset: String(offset) };
+    if (this.statusFilter) params['status'] = this.statusFilter;
+    return this.http.get<any>('/support-access/mine/history', { params });
+  }
+
+  /** First page again (filter change, refresh, live update). */
   load() {
     this.isLoading = true;
-    this.http.get<any>('/support-access/mine/history')
+    this.cdr.markForCheck();
+    this.query(0)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
       .subscribe({
-        next: (res) => { this.grants = res.data ?? res ?? []; },
-        error: () => { this.grants = []; },
+        next: (res) => { const d = res.data ?? res; this.grants = d.items ?? []; this.total = d.total ?? this.grants.length; },
+        error: () => { this.grants = []; this.total = 0; },
+      });
+  }
+
+  /** Next page, when the table is scrolled to its end. */
+  loadMore() {
+    if (this.isLoadingMore || this.isLoading || !this.hasMore) return;
+    this.isLoadingMore = true;
+    this.cdr.markForCheck();
+    this.query(this.grants.length)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingMore = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          const d = res.data ?? res;
+          const seen = new Set(this.grants.map((g) => g.id));
+          this.grants = [...this.grants, ...(d.items ?? []).filter((g: SupportAccessGrant) => !seen.has(g.id))];
+          this.total = d.total ?? this.total;
+        },
+        error: () => {},
       });
   }
 

@@ -23,11 +23,24 @@ export const DOCUMENT_TYPES = [
   'LOAN_INTEREST_CERTIFICATE',
   'BALANCE_CONFIRMATION',
   'CUSTOMER_LETTER',
+  // The society's own books, one per Ledger tab.
+  'LEDGER_BALANCE_SHEET',
+  'LEDGER_PROFIT_LOSS',
+  'LEDGER_TRIAL_BALANCE',
+  'LEDGER_DAY_BOOK',
+  'LEDGER_CASH_BANK',
+  'LEDGER_CHART',
+  'LEDGER_ADJUSTMENTS',
+  'LEDGER_SCHEDULES',
+  'LEDGER_SCHEDULE_HEAD',
+  'LEDGER_RECONCILIATION',
+  'LEDGER_VOUCHERS',
+  'LEDGER_PERIODS',
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 /** What the printed form is about — decides which id the print call needs. */
-export type DocumentSubject = 'ACCOUNT' | 'CUSTOMER' | 'LOAN';
+export type DocumentSubject = 'ACCOUNT' | 'CUSTOMER' | 'LOAN' | 'LEDGER';
 
 export type FieldKind = 'text' | 'amount' | 'number' | 'date' | 'percent';
 
@@ -195,7 +208,67 @@ export const FIELD_GROUPS: Record<string, CatalogGroup> = {
   },
 };
 
+/** The ledger reports' figures. Added to FIELD_GROUPS below. */
+const LEDGER_GROUP: CatalogGroup = {
+  key: 'ledger',
+  label: 'Ledger report',
+  fields: [
+    f('ledger.scope', 'Branch (or "All branches")', 'text', 'Kittur Main Branch'),
+    f('ledger.financialYear', 'Financial year', 'text', '2026-27'),
+    f('ledger.asOn', 'As on date', 'date', '2026-12-17'),
+    f('ledger.from', 'From date', 'date', '2026-04-01'),
+    f('ledger.to', 'To date', 'date', '2026-12-17'),
+    f('ledger.totalDebit', 'Total debit', 'amount', 563936.78),
+    f('ledger.totalCredit', 'Total credit', 'amount', 563936.78),
+    f('ledger.difference', 'Difference', 'amount', 0),
+    f('ledger.assetsTotal', 'Total assets', 'amount', 1949933.01),
+    f('ledger.liabilitiesTotal', 'Total liabilities', 'amount', 1949933.01),
+    f('ledger.incomeTotal', 'Total income', 'amount', 300),
+    f('ledger.expenditureTotal', 'Total expenditure', 'amount', 7.57),
+    f('ledger.netProfit', 'Net profit (loss is negative)', 'amount', 292.43),
+    f('ledger.cashOpening', 'Opening cash', 'amount', 1398811.01),
+    f('ledger.cashReceipts', 'Cash received', 'amount', 569.1),
+    f('ledger.cashPayments', 'Cash paid', 'amount', 547.1),
+    f('ledger.cashClosing', 'Closing cash', 'amount', 1398833.01),
+    f('ledger.bankBalance', 'Balance in banks', 'amount', 512000),
+    f('ledger.count', 'Number of rows', 'number', 12),
+    f('ledger.head', 'Ledger head (schedule of one head)', 'text', '16 Savings Bank A/c'),
+    f('ledger.memberTotal', 'Total of member accounts', 'amount', 512000),
+    f('ledger.ledgerBalance', 'Ledger balance of the head(s)', 'amount', 512000),
+    f('ledger.breaks', 'Heads that do not agree', 'number', 0),
+    f('ledger.status', 'Status shown (all, waiting…)', 'text', 'All'),
+    f('ledger.lockedUpTo', 'Books closed up to', 'date', '2026-03-31'),
+  ],
+};
+
 export const TABLES: Record<string, CatalogTable> = {
+  ledgerRows: {
+    key: 'ledgerRows',
+    label: 'Ledger rows',
+    fields: [
+      f('row.serial', 'Serial number', 'number', ''),
+      f('row.section', 'Section', 'text', ''),
+      f('row.group', 'Group', 'text', ''),
+      f('row.code', 'Head code', 'text', ''),
+      f('row.head', 'Head name', 'text', ''),
+      f('row.date', 'Date', 'date', ''),
+      f('row.reference', 'Entry / reference', 'text', ''),
+      f('row.narration', 'Particulars', 'text', ''),
+      f('row.debit', 'Debit', 'amount', ''),
+      f('row.credit', 'Credit', 'amount', ''),
+      f('row.amount', 'Amount', 'amount', ''),
+      f('row.balance', 'Balance', 'amount', ''),
+      f('row.status', 'Status', 'text', ''),
+      f('row.by', 'By', 'text', ''),
+      f('row.count', 'Number of accounts', 'number', ''),
+      f('row.difference', 'Difference', 'amount', ''),
+    ],
+    sampleRows: [
+      { serial: 1, section: 'Liabilities', group: 'Share Capital', code: 1, head: 'Member Share A/c', date: '2026-12-17', reference: 'JV-2026-000135', narration: 'Share money', debit: '', credit: 2000, amount: 2000, balance: 2000, status: '', by: '' },
+      { serial: 2, section: 'Liabilities', group: 'Deposits', code: 16, head: 'Savings Bank A/c', date: '2026-12-17', reference: 'JV-2026-000136', narration: 'Cash deposit', debit: '', credit: 5000, amount: 5000, balance: 7000, status: '', by: '' },
+      { serial: 3, section: 'Assets', group: 'Cash in Hand', code: 30, head: 'Cash in Hand', date: '2026-12-17', reference: 'JV-2026-000137', narration: 'Cash paid out', debit: 7000, credit: '', amount: 7000, balance: 7000, status: '', by: '' },
+    ],
+  },
   transactions: {
     key: 'transactions',
     label: 'Transactions',
@@ -243,7 +316,22 @@ export const TABLES: Record<string, CatalogTable> = {
   },
 };
 
+FIELD_GROUPS['ledger'] = LEDGER_GROUP;
+
+const LEDGER_GROUPS = ['bank', 'branch', 'ledger', 'document'];
 export const DOCUMENT_TYPE_INFO: Record<DocumentType, DocumentTypeInfo> = {
+  LEDGER_BALANCE_SHEET: { type: 'LEDGER_BALANCE_SHEET', label: 'Balance sheet', subject: 'LEDGER', period: 'AS_OF', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_PROFIT_LOSS: { type: 'LEDGER_PROFIT_LOSS', label: 'Profit & loss', subject: 'LEDGER', period: 'RANGE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_TRIAL_BALANCE: { type: 'LEDGER_TRIAL_BALANCE', label: 'Trial balance', subject: 'LEDGER', period: 'AS_OF', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_DAY_BOOK: { type: 'LEDGER_DAY_BOOK', label: 'Day book', subject: 'LEDGER', period: 'AS_OF', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_CASH_BANK: { type: 'LEDGER_CASH_BANK', label: 'Cash & bank position', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_CHART: { type: 'LEDGER_CHART', label: 'Chart of accounts', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_ADJUSTMENTS: { type: 'LEDGER_ADJUSTMENTS', label: 'Adjustment register', subject: 'LEDGER', period: 'FINANCIAL_YEAR', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_SCHEDULES: { type: 'LEDGER_SCHEDULES', label: 'Schedule summary', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_SCHEDULE_HEAD: { type: 'LEDGER_SCHEDULE_HEAD', label: 'Schedule of one head', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_RECONCILIATION: { type: 'LEDGER_RECONCILIATION', label: 'Reconciliation', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_VOUCHERS: { type: 'LEDGER_VOUCHERS', label: 'Voucher approvals', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  LEDGER_PERIODS: { type: 'LEDGER_PERIODS', label: 'Closing register', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
   PASSBOOK: { type: 'PASSBOOK', label: 'Passbook', subject: 'ACCOUNT', period: 'NONE', groups: ['bank', 'branch', 'customer', 'account', 'totals', 'document'], tables: ['transactions'] },
   ACCOUNT_STATEMENT: { type: 'ACCOUNT_STATEMENT', label: 'Account statement', subject: 'ACCOUNT', period: 'RANGE', groups: ['bank', 'branch', 'customer', 'account', 'period', 'totals', 'document'], tables: ['transactions'] },
   LOAN_STATEMENT: { type: 'LOAN_STATEMENT', label: 'Loan statement', subject: 'ACCOUNT', period: 'RANGE', groups: ['bank', 'branch', 'customer', 'account', 'loan', 'period', 'totals', 'document'], tables: ['transactions'], accountTypes: ['LOAN'] },

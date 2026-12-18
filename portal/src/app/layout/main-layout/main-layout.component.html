@@ -76,7 +76,7 @@
                rail is one undivided column of twenty icons. -->
           <p *ngIf="!effectiveCollapsed && item.group && item.group !== filteredMenuItems[i-1]?.group"
              class="section-label mt-3">
-            {{ item.group }}
+            {{ groupLabel(item.group) | translate }}
           </p>
           <div *ngIf="effectiveCollapsed && i > 0 && item.group && item.group !== filteredMenuItems[i-1]?.group"
                class="h-px bg-ink-200 dark:bg-slate-700/70 mx-3 my-2.5"></div>

@@ -30,11 +30,14 @@ import { ActivatedRoute } from '@angular/router';
  * assertDecider() re-enforces this server-side regardless of what the UI
  * shows/hides).
  */
+import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
+
 @Component({
   selector: 'app-support-access-queue',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, SupportAccessDetailModalComponent, RecordCountComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ConfirmModalComponent, LoadingSkeletonComponent, EmptyStateComponent, SupportAccessDetailModalComponent, RecordCountComponent, SearchSelectComponent, InfiniteScrollDirective],
   templateUrl: './support-access-queue.component.html',
+  host: { class: 'block h-full' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SupportAccessQueueComponent implements OnInit, OnDestroy {
@@ -53,14 +56,30 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
   readonly statusLabel = grantStatusLabel;
   readonly actorName = grantActorName;
 
-  public statusFilter = '';
-  public readonly statusOptions: SearchSelectOption[] = (
-    ['PENDING', 'ACTIVE', 'DENIED', 'EXPIRED', 'REVOKED'] as SupportAccessStatusLabel[]
-  ).map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() }));
-
-  public get filteredGrants(): SupportAccessGrant[] {
-    return this.statusFilter ? this.grants.filter((g) => this.statusLabel(g) === this.statusFilter) : this.grants;
+  private _statusFilter = '';
+  /** Filtered on the server, so the count and paging stay true. */
+  public get statusFilter(): string { return this._statusFilter; }
+  public set statusFilter(v: string) {
+    if (v === this._statusFilter) return;
+    this._statusFilter = v;
+    this.load();
   }
+  public total = 0;
+  public isLoadingMore = false;
+  private readonly pageSize = 25;
+  get hasMore(): boolean { return this.grants.length < this.total; }
+  private static readonly STATUSES: SupportAccessStatusLabel[] = ['PENDING', 'ACTIVE', 'DENIED', 'EXPIRED', 'REVOKED'];
+  /** Filled in ngOnInit in the screen's language. */
+  public statusOptions: SearchSelectOption[] = [];
+  private watchStatusLabels() {
+    const keys = SupportAccessQueueComponent.STATUSES.map((s) => 'SUPPORT_ACCESS.STATUS_' + s);
+    this.translate.stream(keys).pipe(takeUntil(this.destroy$)).subscribe((t: Record<string, string>) => {
+      this.statusOptions = SupportAccessQueueComponent.STATUSES.map((s) => ({ value: s, label: t['SUPPORT_ACCESS.STATUS_' + s] }));
+      this.cdr.markForCheck();
+    });
+  }
+
+  public get filteredGrants(): SupportAccessGrant[] { return this.grants; }
 
   public showDetailModal = false;
   public selectedGrant: SupportAccessGrant | null = null;
@@ -86,6 +105,7 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
   private hasUpdatePermission = false;
 
   ngOnInit() {
+    this.watchStatusLabels();
     this.hasUpdatePermission = this.authService.hasPermission('support-access', 'update');
     const profile = this.authService.getUserProfile();
     this.isBranchScoped = !!profile?.branchId;
@@ -111,25 +131,64 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  load() {
+  private listUrl(): string | null {
     const profile = this.authService.getUserProfile();
-    if (!profile?.bankId) return;
-    this.isLoading = true;
-    const url = profile.branchId
+    if (!profile?.bankId) return null;
+    return profile.branchId
       ? `/banks/${profile.bankId}/branches/${profile.branchId}/support-access`
       : `/banks/${profile.bankId}/support-access`;
-    this.http.get<any>(url)
+  }
+
+  private query(offset: number, extra: Record<string, string> = {}) {
+    const params: Record<string, string> = { limit: String(this.pageSize), offset: String(offset), ...extra };
+    if (this.statusFilter && !extra['id']) params['status'] = this.statusFilter;
+    return this.http.get<any>(this.listUrl()!, { params });
+  }
+
+  /** First page again (filter change, refresh, live update). */
+  load() {
+    if (!this.listUrl()) return;
+    this.isLoading = true;
+    this.cdr.markForCheck();
+    this.query(0)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
       .subscribe({
         next: (res) => {
-          this.grants = res.data ?? res ?? [];
-          if (this.openGrantId) {
-            const g = this.grants.find((x) => x.id === this.openGrantId);
-            this.openGrantId = null;
-            if (g) this.openDetailModal(g);
-          }
+          const d = res.data ?? res;
+          this.grants = d.items ?? [];
+          this.total = d.total ?? this.grants.length;
+          if (this.openGrantId) this.openLinkedGrant(this.openGrantId);
         },
-        error: () => { this.grants = []; },
+        error: () => { this.grants = []; this.total = 0; },
+      });
+  }
+
+  /** The bell's link names one request; it may sit past the first page. */
+  private openLinkedGrant(id: string) {
+    this.openGrantId = null;
+    const g = this.grants.find((x) => x.id === id);
+    if (g) { this.openDetailModal(g); return; }
+    this.query(0, { id, limit: '1' }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res) => { const one = (res.data ?? res).items?.[0]; if (one) { this.openDetailModal(one); this.cdr.markForCheck(); } },
+      error: () => {},
+    });
+  }
+
+  /** Next page, when the table is scrolled to its end. */
+  loadMore() {
+    if (this.isLoadingMore || this.isLoading || !this.hasMore) return;
+    this.isLoadingMore = true;
+    this.cdr.markForCheck();
+    this.query(this.grants.length)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingMore = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (res) => {
+          const d = res.data ?? res;
+          const seen = new Set(this.grants.map((g) => g.id));
+          this.grants = [...this.grants, ...(d.items ?? []).filter((g: SupportAccessGrant) => !seen.has(g.id))];
+          this.total = d.total ?? this.total;
+        },
+        error: () => {},
       });
   }
 
