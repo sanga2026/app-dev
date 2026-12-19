@@ -15,7 +15,7 @@ import { RecordCountComponent } from '../../../shared/components/ui/record-count
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { RealtimeService } from '../../../core/services/realtime.service';
 import { SupportAccessGrant, SupportAccessStatusLabel, grantStatusLabel, grantActorName, areaKey, durationParts } from '../../../shared/components/support-access/support-access.types';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
 /**
  * Bank Admin's / Branch Manager's own approval queue — which endpoint it
@@ -100,6 +100,7 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
   readonly areaKey = areaKey;
   readonly durationParts = durationParts;
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private openGrantId: string | null = null;
 
   private hasUpdatePermission = false;
@@ -109,9 +110,14 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
     this.hasUpdatePermission = this.authService.hasPermission('support-access', 'update');
     const profile = this.authService.getUserProfile();
     this.isBranchScoped = !!profile?.branchId;
-    // A notification links straight to one request.
+    // A notification links straight to one request — also when this page is
+    // already open (the bell then only changes ?grant=).
     this.openGrantId = this.route.snapshot.queryParamMap.get('grant');
     this.load();
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe((m) => {
+      const id = m.get('grant');
+      if (id && id !== this.openGrantId && !this.isLoading) this.openLinkedGrant(id);
+    });
 
     // Live-refresh the queue whenever a request for this bank changes —
     // a new PENDING request lands, a colleague on another tab decides one,
@@ -166,6 +172,7 @@ export class SupportAccessQueueComponent implements OnInit, OnDestroy {
   /** The bell's link names one request; it may sit past the first page. */
   private openLinkedGrant(id: string) {
     this.openGrantId = null;
+    this.router.navigate([], { relativeTo: this.route, queryParams: { grant: null }, queryParamsHandling: 'merge', replaceUrl: true });
     const g = this.grants.find((x) => x.id === id);
     if (g) { this.openDetailModal(g); return; }
     this.query(0, { id, limit: '1' }).pipe(takeUntil(this.destroy$)).subscribe({

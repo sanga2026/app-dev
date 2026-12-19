@@ -273,47 +273,25 @@ export function computeAccrual(
     };
   }
 
-  // Split elapsed periods into "before due date" (base rate) vs
-  // "on/after due date" (base + penalty rate) — periodsBeforeDue uses the
-  // SAME mode-aware counting as the main elapsed-periods count above, so a
-  // calendar-boundary product splits the due date at a calendar boundary
-  // too, not a rolling 24h one.
-  let periodsAtBaseRate = elapsedPeriods;
-  let periodsAtPenaltyRate = 0;
+  // Every elapsed period is charged at the base rate; the penalty rate is
+  // added only for the DAYS after the due date. (Splitting by whole periods
+  // charged the penalty for a whole month when the due date fell inside it.)
   const dueDate = loan.dueDate ? new Date(loan.dueDate) : null;
-  if (dueDate) {
-    if (dueDate.getTime() <= anchor.getTime()) {
-      periodsAtBaseRate = 0;
-      periodsAtPenaltyRate = elapsedPeriods;
-    } else if (dueDate.getTime() < asOf.getTime()) {
-      const periodsBeforeDue = resolveElapsedPeriods(
-        anchor,
-        dueDate,
-        frequency,
-        periodDays,
-        mode,
-      ).elapsedPeriods;
-      periodsAtBaseRate = Math.min(
-        elapsedPeriods,
-        Math.max(0, periodsBeforeDue),
-      );
-      periodsAtPenaltyRate = elapsedPeriods - periodsAtBaseRate;
-    }
+  const periodInterest = (rate: number) => principal * (rate / 100) * (periodDays / 365);
+  const baseInterest = elapsedPeriods * periodInterest(baseAnnualRate);
+  let penaltyFraction = 0;
+  if (dueDate && penaltyRate > 0) {
+    const spanStart = anchor.getTime();
+    const spanEnd = newAnchor.getTime();
+    const from = Math.max(spanStart, dueDate.getTime());
+    penaltyFraction = spanEnd > spanStart && spanEnd > from ? (spanEnd - from) / (spanEnd - spanStart) : 0;
   }
-
-  const baseInterest =
-    periodsAtBaseRate * principal * (baseAnnualRate / 100) * (periodDays / 365);
-  const penaltyInterest =
-    periodsAtPenaltyRate *
-    principal *
-    ((baseAnnualRate + penaltyRate) / 100) *
-    (periodDays / 365);
+  const penaltyInterest = elapsedPeriods * periodInterest(penaltyRate) * penaltyFraction;
   const accrued = baseInterest + penaltyInterest;
   // The PURE surcharge — just the penaltyRate slice of the penalty-period
   // periods, with the base-rate portion those same periods cost regardless
   // subtracted out.
-  const penaltyOnly =
-    periodsAtPenaltyRate * principal * (penaltyRate / 100) * (periodDays / 365);
+  const penaltyOnly = penaltyInterest;
 
   return {
     newInterestOutstanding: Number((currentInterest + accrued).toFixed(2)),
@@ -321,6 +299,57 @@ export function computeAccrual(
     nextAccrualAt: nextBoundaryAt,
     penaltyInterestAccrued: Number(penaltyOnly.toFixed(2)),
     elapsedDays: elapsedPeriods * periodDays,
+  };
+}
+
+/**
+ * computeAccrual() plus the part-period: every whole period is charged as
+ * usual, then the whole days since the last posting are charged pro rata
+ * (principal x rate x days / 365, the penalty rate for days after the due
+ * date). This is the "charge every day" rule the bank uses whenever money is
+ * settled or terms change: closing a loan, any payment, Edit terms, and the
+ * "pay on this date" figures on screen. The posting cycle then restarts from
+ * that day, so nothing is charged twice and nothing is skipped.
+ *
+ * Calendar-boundary products charge a full period for any part of it, so a
+ * restarted cycle would charge the same days again. For them the part-period
+ * is charged only when the loan is being closed (`forClosure`).
+ */
+export function computeAccrualToDate(
+  loan: Parameters<typeof computeAccrual>[0],
+  asOf: Date,
+  opts: { forClosure?: boolean } = {},
+): AccrualResult & { stubDays: number; stubInterest: number } {
+  const a = computeAccrual(loan, asOf);
+  const mode = (loan.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H';
+  if (mode === 'CALENDAR_BOUNDARY' && !opts.forClosure) return { ...a, stubDays: 0, stubInterest: 0 };
+  const DAY = 86_400_000;
+  const from = new Date(a.newLastAccrualDate);
+  const days = Math.floor((asOf.getTime() - from.getTime()) / DAY);
+  if (days <= 0) return { ...a, stubDays: 0, stubInterest: 0 };
+  const owedBefore = a.newInterestOutstanding;
+  const base =
+    loan.interestCalculationMethod === InterestCalculationMethod.COMPOUND
+      ? Number(loan.principalOutstanding ?? 0) + owedBefore
+      : Number(loan.principalOutstanding ?? 0);
+  const rate = Number(loan.interestRate ?? 0);
+  const pen = Number(loan.penalInterestRate ?? 0);
+  const due = loan.dueDate ? new Date(loan.dueDate) : null;
+  const daysBeforeDue = !due ? days : Math.min(days, Math.max(0, Math.floor((due.getTime() - from.getTime()) / DAY)));
+  const daysAfterDue = days - daysBeforeDue;
+  const normal = (base * rate * days) / 36500;
+  const penalty = (base * pen * daysAfterDue) / 36500;
+  const stub = normal + penalty;
+  const newAnchor = new Date(from.getTime() + days * DAY);
+  const next = computeAccrual({ ...loan, lastInterestAccrualDate: newAnchor, interestOutstanding: owedBefore } as any, asOf).nextAccrualAt;
+  return {
+    newInterestOutstanding: Number((owedBefore + stub).toFixed(2)),
+    newLastAccrualDate: newAnchor,
+    nextAccrualAt: next,
+    penaltyInterestAccrued: Number((a.penaltyInterestAccrued + penalty).toFixed(2)),
+    elapsedDays: a.elapsedDays + days,
+    stubDays: days,
+    stubInterest: Number(stub.toFixed(2)),
   };
 }
 
@@ -344,4 +373,113 @@ export function computeIndicativeEmi(
   const factor = Math.pow(1 + monthlyRate, tenureMonths);
   const emi = (principal * monthlyRate * factor) / (factor - 1);
   return Number(emi.toFixed(2));
+}
+
+/** One row of a loan's period-by-period projection (account page). */
+export interface LoanPeriodRow {
+  /** NOW = what is owed today; PERIOD = an interest posting date; DUE = the due date. */
+  kind: 'NOW' | 'PERIOD' | 'DUE';
+  date: Date;
+  /** Which period of the loan this posting closes (1 = first after disbursal). */
+  periodNo: number | null;
+  /** Interest added at this row (0 on NOW). */
+  interest: number;
+  /** Of `interest`, the overdue surcharge. */
+  penalty: number;
+  /** Unpaid interest after this row. */
+  interestOwed: number;
+  principal: number;
+  /** Principal + unpaid interest if nothing more is paid. */
+  payable: number;
+  pastDue: boolean;
+}
+
+/**
+ * The loan's future, one row per real interest posting, in the loan's own
+ * frequency and timing mode (a MONTHLY loan shows each month's posting date,
+ * a DAILY loan each day). Every figure comes from computeAccrual over the
+ * loan as it stands now — principal already repaid, interest already paid or
+ * owed — so a part payment or an interest-only payment changes it at once.
+ *
+ * Rows run to the due date and `periodsAfterDue` postings past it (the
+ * penalty), capped at `maxRows`; when the cap cuts in before the due date the
+ * due-date row is still added at the end, computed directly.
+ */
+export function buildLoanPeriodSchedule(
+  loan: Parameters<typeof computeAccrual>[0],
+  now: Date,
+  disbursedAt: Date | null,
+  opts: { maxRows?: number; periodsAfterDue?: number } = {},
+): LoanPeriodRow[] {
+  const maxRows = opts.maxRows ?? 36;
+  const afterDue = opts.periodsAfterDue ?? 3;
+  const principal = Number(loan.principalOutstanding ?? 0);
+  const due = loan.dueDate ? new Date(loan.dueDate) : null;
+  const frequency = loan.interestAccrualFrequency ?? 'MONTHLY';
+  const periodDays = PERIOD_DAYS[frequency] ?? PERIOD_DAYS.MONTHLY;
+  const mode = (loan.accrualTimingMode as AccrualTimingMode) ?? 'ROLLING_24H';
+  const r2 = (n: number) => Number(n.toFixed(2));
+  // Rolling periods are numbered by whole periods since disbursal, rounded so a
+  // loan whose anchor moved a few days (back-dated posting) still reads right.
+  const periodNoAt = (at: Date) => {
+    if (!disbursedAt) return null;
+    if (mode === 'CALENDAR_BOUNDARY') {
+      return resolveElapsedPeriods(new Date(disbursedAt), at, frequency, periodDays, mode).elapsedPeriods;
+    }
+    const days = (at.getTime() - new Date(disbursedAt).getTime()) / 86_400_000;
+    return Math.max(1, Math.round(days / periodDays));
+  };
+
+  // Dates come from the posting cycle; every figure is "owed if paid on that
+  // date", i.e. all days charged (computeAccrualToDate).
+  const walk = computeAccrual(loan, now);
+  const start = computeAccrualToDate(loan, now, { forClosure: true });
+  const rows: LoanPeriodRow[] = [{
+    kind: 'NOW', date: now, periodNo: null, interest: 0, penalty: 0,
+    interestOwed: start.newInterestOutstanding, principal,
+    payable: r2(principal + start.newInterestOutstanding),
+    pastDue: !!due && now.getTime() > due.getTime(),
+  }];
+  // Nothing left to grow on: a closed or fully repaid loan shows only today.
+  if (principal <= 0 && start.newInterestOutstanding <= 0) return rows;
+  let owed = start.newInterestOutstanding;
+  let penaltySoFar = start.penaltyInterestAccrued;
+  let at = walk.nextAccrualAt;
+  let dueShown = !!due && due.getTime() <= now.getTime();
+  let pastDuePostings = 0;
+  // Already overdue: show the coming postings (with penalty) for up to a year's
+  // worth of rows; otherwise a few past the due date.
+  const afterDueLimit = dueShown ? 12 : afterDue;
+  const push = (kind: 'PERIOD' | 'DUE', when: Date) => {
+    const a = computeAccrualToDate(loan, when, { forClosure: true });
+    const w = computeAccrual(loan, when);
+    const pen = r2(a.penaltyInterestAccrued - penaltySoFar);
+    rows.push({
+      kind, date: when, periodNo: kind === 'PERIOD' ? periodNoAt(when) : null,
+      interest: r2(a.newInterestOutstanding - owed), penalty: Math.max(0, pen),
+      interestOwed: a.newInterestOutstanding, principal,
+      payable: r2(principal + a.newInterestOutstanding),
+      pastDue: !!due && when.getTime() > due.getTime(),
+    });
+    owed = a.newInterestOutstanding;
+    penaltySoFar = a.penaltyInterestAccrued;
+    return w;
+  };
+
+  for (let guard = 0; guard < 2000 && rows.length < maxRows; guard++) {
+    if (!at || at.getTime() <= now.getTime()) break;
+    if (due && !dueShown && due.getTime() <= at.getTime()) {
+      dueShown = true;
+      // The due date falls on this posting: one row, marked as the due date.
+      if (due.getTime() === at.getTime()) { const a = push('DUE', at); rows[rows.length - 1].periodNo = periodNoAt(at); at = a.nextAccrualAt; continue; }
+      push('DUE', due);
+      continue;
+    }
+    if (dueShown && due) { if (pastDuePostings >= afterDueLimit) break; pastDuePostings++; }
+    const a = push('PERIOD', at);
+    at = a.nextAccrualAt;
+    if (!due && rows.length >= 13) break; // open-ended loan: a year of postings
+  }
+  if (due && !dueShown && due.getTime() > now.getTime()) push('DUE', due);
+  return rows;
 }

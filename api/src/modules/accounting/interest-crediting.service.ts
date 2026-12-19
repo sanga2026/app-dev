@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { alertMoney } from '../notifications/alert-values';
 import {
   CodedForbiddenException,
   CodedBadRequestException,
@@ -693,6 +694,8 @@ export class InterestCreditingService implements OnModuleInit {
                 title: 'Interest credited',
                 message: `₹${credited.toFixed(2)} interest credited to ${account.accountNumber}.`,
                 link: `/branch/accounts/${account.id}`,
+                alert: 'INAPP_INTEREST_CREDITED',
+                values: { 'alert.account': account.accountNumber, 'alert.amount': alertMoney(credited) },
               });
             }
           }, account.bankId);

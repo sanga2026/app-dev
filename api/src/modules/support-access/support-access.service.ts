@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { alertTime, personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, ILike, In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { SupportAccessGrantEntity } from './entities/support-access-grant.entity';
@@ -261,7 +262,7 @@ export class SupportAccessService {
     // resolves bank-vs-branch from the logged-in viewer's own bankId/
     // branchId, not a URL param) — a bank-level decider and a branch
     // manager both land here and each see only their own scope's queue.
-    const scopeLink = `/support-access/queue`;
+    const scopeLink = `/support-access/queue?grant=${grant.id}`;
     for (const u of decidingUsers) {
       await this.notificationsService
         .notify(
@@ -272,6 +273,11 @@ export class SupportAccessService {
                 title: `Platform support access requested for ${scopeLabel}`,
                 message: `${requester.firstName} ${requester.lastName} is requesting a ${requestedDurationMinutes}-minute support-access grant covering ${dto.resources.join(', ')} — ticket "${ticketDisplay}". Reason: ${grant.reason}`,
                 link: scopeLink,
+                alert: 'INAPP_SUPPORT_REQUESTED',
+                values: {
+                  'alert.by': personName(requester), 'alert.branch': scopeLabel, 'alert.minutes': requestedDurationMinutes,
+                  'alert.areas': dto.resources.join(', '), 'alert.ticket': ticketDisplay, 'alert.reason': grant.reason,
+                },
               }
             : {
                 type: 'SUPPORT_ACCESS_GRANTED',
@@ -327,7 +333,9 @@ export class SupportAccessService {
           type: 'SUPPORT_ACCESS_APPROVED',
           title: 'Support-access request approved',
           message: `Your support-access request was approved and is active until ${saved.expiresAt.toLocaleString()}.`,
-          link: `/support-access/mine`,
+          link: `/support-access/mine?grant=${grant.id}`,
+          alert: 'INAPP_SUPPORT_APPROVED',
+          values: { 'alert.bank': await this.bankName(grant.bankId), 'alert.time': alertTime(saved.expiresAt), 'alert.by': personName(requester) },
         },
         requester.id,
       )
@@ -372,7 +380,9 @@ export class SupportAccessService {
           message: reason
             ? `Your support-access request was denied: ${reason}`
             : 'Your support-access request was denied.',
-          link: `/support-access/mine`,
+          link: `/support-access/mine?grant=${grant.id}`,
+          alert: 'INAPP_SUPPORT_DENIED',
+          values: { 'alert.bank': await this.bankName(grant.bankId), 'alert.by': personName(requester), 'alert.reason': reason || '—' },
         },
         requester.id,
       )
@@ -462,7 +472,9 @@ export class SupportAccessService {
             type: 'SUPPORT_ACCESS_REVOKED',
             title: 'Support access ended by the bank',
             message: `${requester.firstName} ${requester.lastName} ended your support access${grant.ticketReference ? ` for "${grant.ticketReference}"` : ''}.`,
-            link: `/support-access/mine`,
+            link: `/support-access/mine?grant=${grant.id}`,
+            alert: 'INAPP_SUPPORT_REVOKED',
+            values: { 'alert.bank': await this.bankName(grant.bankId), 'alert.by': personName(requester), 'alert.ticket': grant.ticketReference || '—' },
           },
           requester.id,
         )
@@ -472,6 +484,8 @@ export class SupportAccessService {
         type: 'SUPPORT_ACCESS_ENDED',
         title: 'Platform support access ended',
         message: `${requester.firstName} ${requester.lastName} ended their support access${grant.ticketReference ? ` for "${grant.ticketReference}"` : ''}. Pages opened: ${grant.viewCount}.`,
+        alert: 'INAPP_SUPPORT_ENDED',
+        values: { 'alert.by': personName(requester), 'alert.ticket': grant.ticketReference || '—', 'alert.views': grant.viewCount },
       });
     }
 
@@ -574,6 +588,11 @@ export class SupportAccessService {
 
   /** Bank-side people who decide (and hear about) a request — the
    * branch's managers for a branch request, else the bank-level staff. */
+  private async bankName(bankId: string): Promise<string> {
+    const [b] = await this.repo.manager.query(`SELECT name FROM banks WHERE id = $1`, [bankId]).catch(() => [] as any[]);
+    return b?.name ?? '';
+  }
+
   private async deciderIds(grant: { bankId: string; branchId: string | null }): Promise<string[]> {
     const users = grant.branchId
       ? await this.userRepo
@@ -595,7 +614,7 @@ export class SupportAccessService {
   private async notifyDeciders(
     grant: SupportAccessGrantEntity,
     actor: UserEntity,
-    n: { type: NotificationType; title: string; message: string },
+    n: { type: NotificationType; title: string; message: string; alert?: string; values?: Record<string, unknown> },
   ): Promise<void> {
     for (const id of await this.deciderIds(grant)) {
       await this.notificationsService
@@ -651,6 +670,8 @@ export class SupportAccessService {
         type: 'SUPPORT_ACCESS_ENTERED',
         title: 'Platform support is now viewing your data',
         message: `${user.firstName} ${user.lastName} opened your bank's screens under the request you approved${grant.ticketReference ? ` ("${grant.ticketReference}")` : ''}. Access ends at ${grant.expiresAt.toLocaleString()}. Every page they open is listed on the request, and you can end it at any time.`,
+        alert: 'INAPP_SUPPORT_ENTERED',
+        values: { 'alert.by': personName(user), 'alert.ticket': grant.ticketReference || '—', 'alert.time': alertTime(grant.expiresAt) },
       });
     }
     this.broadcastGrantChange(grant, 'updated');

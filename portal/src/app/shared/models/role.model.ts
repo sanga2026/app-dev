@@ -186,6 +186,15 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     ],
   },
   {
+    key: 'help-articles', label: 'Help articles', group: 'Banking Operations',
+    actions: [
+      { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'Read and search the Help articles (everyone can, even without this).' },
+      { key: 'create', label: 'Create', icon: 'pi-plus-circle', description: 'Write a new Help article (the platform: for every bank; a bank: for its own staff).' },
+      { key: 'update', label: 'Edit',   icon: 'pi-pencil',      description: 'Change an article you wrote, or hide it as a draft.' },
+      { key: 'delete', label: 'Delete', icon: 'pi-trash',       description: 'Delete an article you wrote (never a standard one).' },
+    ],
+  },
+  {
     key: 'message-templates', label: 'Communication (email, SMS & WhatsApp)', group: 'Banking Operations',
     actions: [
       { key: 'read',   label: 'View',   icon: 'pi-eye',         description: 'See the messages sent to customers, staff and banks, their wording and what went out.' },

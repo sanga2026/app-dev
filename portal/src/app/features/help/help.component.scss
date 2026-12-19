@@ -1,0 +1,57 @@
+.help-chip {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.4rem 0.8rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600;
+  background: #fff; color: #475569; border: 1px solid #e2e8f0; transition: all .15s;
+  i { font-size: 0.75rem; }
+  .count { font-size: 0.7rem; padding: 0 0.4rem; border-radius: 9999px; background: #f1f5f9; color: #64748b; }
+  &:hover { border-color: #94a3b8; }
+  &.active { background: #0f766e; color: #fff; border-color: #0f766e; .count { background: rgb(255 255 255 / .2); color: #fff; } }
+}
+:host-context(.dark) .help-chip { background: #1e293b; color: #cbd5e1; border-color: #334155; .count { background: #0f172a; color: #94a3b8; } }
+
+.help-card {
+  display: block; width: 100%; padding: 1rem; border-radius: 1rem; background: #fff;
+  border: 1px solid #e2e8f0; transition: box-shadow .15s, border-color .15s, transform .15s;
+  &:hover, &:focus-visible { border-color: #14b8a6; box-shadow: 0 6px 20px -8px rgb(15 118 110 / .35); transform: translateY(-1px); }
+}
+:host-context(.dark) .help-card { background: #1e293b; border-color: #334155; }
+.help-card-icon {
+  width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; background: #f0fdfa; color: #0f766e;
+}
+:host-context(.dark) .help-card-icon { background: rgb(20 184 166 / .15); color: #5eead4; }
+
+.help-badge {
+  font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  padding: 0.1rem 0.45rem; border-radius: 0.35rem; background: #f1f5f9; color: #475569;
+  &.own { background: #eef2ff; color: #4338ca; }
+  &.draft { background: #fffbeb; color: #b45309; }
+}
+
+.help-lang-tab {
+  padding: 0.5rem 0.9rem; font-size: 0.8rem; font-weight: 600; color: #64748b; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  &.active { color: #0f766e; border-bottom-color: #0f766e; }
+}
+
+.help-body {
+  color: #334155; font-size: 0.95rem; line-height: 1.7;
+  ::ng-deep {
+    h2 { font-size: 1.25rem; font-weight: 700; margin: 1.5rem 0 0.5rem; color: #0f172a; }
+    h3 { font-size: 1.05rem; font-weight: 700; margin: 1.25rem 0 0.4rem; color: #0f172a; }
+    h4 { font-size: 0.95rem; font-weight: 700; margin: 1rem 0 0.3rem; }
+    p { margin: 0.6rem 0; }
+    ul, ol { margin: 0.6rem 0 0.6rem 1.4rem; }
+    ul { list-style: disc; } ol { list-style: decimal; }
+    li { margin: 0.25rem 0; }
+    strong { font-weight: 700; color: #0f172a; }
+    code { font-family: ui-monospace, monospace; font-size: 0.85em; background: #f1f5f9; padding: 0.05rem 0.35rem; border-radius: 0.3rem; }
+    a { color: #0f766e; text-decoration: underline; }
+    table { width: 100%; border-collapse: collapse; margin: 0.8rem 0; font-size: 0.875rem; }
+    th, td { border: 1px solid #e2e8f0; padding: 0.45rem 0.7rem; text-align: left; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 700; }
+  }
+}
+:host-context(.dark) .help-body {
+  color: #cbd5e1;
+  ::ng-deep { h2, h3, strong { color: #f1f5f9; } code { background: #0f172a; } th { background: #0f172a; } th, td { border-color: #334155; } a { color: #5eead4; } }
+}

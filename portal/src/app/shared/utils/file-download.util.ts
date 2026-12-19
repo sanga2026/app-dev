@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { PdfPreviewService } from '../services/pdf-preview.service';
 
 // Extracts the server-suggested filename from a Content-Disposition header
 // (`attachment; filename="foo.csv"`) — falls back to the caller's default
@@ -37,6 +38,13 @@ export async function downloadFile(http: HttpClient, url: string, params: HttpPa
   ).catch(normalizeBlobError);
   const blob = response.body as Blob;
   const filename = filenameFromContentDisposition(response.headers.get('Content-Disposition'), fallbackFilename);
+
+  // PDFs open in the preview window first; the person prints or saves from there.
+  const isPdf = (blob?.type ?? '').includes('pdf') || /\.pdf$/i.test(filename);
+  if (isPdf && PdfPreviewService.instance) {
+    PdfPreviewService.instance.open(blob, filename);
+    return;
+  }
 
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');

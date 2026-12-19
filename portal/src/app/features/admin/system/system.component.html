@@ -22,7 +22,7 @@
 
   <div class="animate-fade-in-up">
     <nav class="tab-strip">
-      <button *ngFor="let t of tabs" type="button" class="tab" [class.tab-active]="tab() === t.id"
+      <button role="tab" *ngFor="let t of tabs" type="button" class="tab" [class.tab-active]="tab() === t.id"
               (click)="setTab(t.id)" [attr.data-testid]="'system-tab-' + t.id">
         <i class="pi {{ t.icon }} text-sm"></i>
         <span>{{ t.label | translate }}</span>

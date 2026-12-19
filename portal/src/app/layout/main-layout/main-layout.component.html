@@ -197,6 +197,8 @@
         <router-outlet></router-outlet>
       </div>
     </main>
+    <app-keyboard-help [visible]="showKeyboardHelp" (visibleChange)="showKeyboardHelp = $event"></app-keyboard-help>
+    <app-pdf-preview></app-pdf-preview>
   </div>
 
   <app-chat-widget #chatWidget></app-chat-widget>

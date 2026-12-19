@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -595,6 +596,8 @@ export class TicketsService {
           title: 'New reply on your ticket',
           message: `${user.firstName} ${user.lastName} replied on "${ticket.title}".`,
           link: `/tickets/${ticket.id}`,
+          alert: 'INAPP_TICKET_REPLY',
+          values: { 'alert.by': personName(user), 'alert.ticket': ticket.title },
         },
         user.id,
       );

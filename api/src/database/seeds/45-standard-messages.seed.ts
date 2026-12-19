@@ -17,7 +17,7 @@ export async function seedStandardMessages() {
   await AppDataSource.query(`SELECT set_config('app.platform_scope', 'on', false)`);
   let added = 0;
   let updated = 0;
-  for (const event of MESSAGE_EVENTS) {
+  for (const event of MESSAGE_EVENTS.filter((e) => !e.channels)) {
     const texts = STANDARD_MESSAGES[event.key];
     if (!texts) {
       console.warn(`⚠️  No standard wording for message ${event.key}`);

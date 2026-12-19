@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, IsNull, In } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
@@ -185,6 +186,8 @@ export class GlHeadRequestService {
             message: `${saved.requestNumber}: ${user.firstName} ${user.lastName} needs `
               + `“${names['en']}” under ${group.nameEn}.`,
             link: '/my-tasks',
+            alert: 'INAPP_HEAD_REQUEST_PENDING',
+            values: { 'alert.ref': saved.requestNumber, 'alert.by': personName(user), 'alert.head': names['en'], 'alert.group': group.nameEn },
           },
           user.id,
         );
@@ -351,6 +354,8 @@ export class GlHeadRequestService {
             title: 'Your ledger head has been created',
             message: `${req.requestNumber}: “${req.names['en']}” is now head ${created.data.code}.`,
             link: '/ledger',
+            alert: 'INAPP_HEAD_REQUEST_APPROVED',
+            values: { 'alert.ref': req.requestNumber, 'alert.head': req.names['en'], 'alert.code': created.data.code },
           },
           user.id,
         );
@@ -390,6 +395,8 @@ export class GlHeadRequestService {
           title: 'Your ledger head request was sent back',
           message: `${req.requestNumber} (“${req.names['en']}”): ${text}`,
           link: '/ledger',
+          alert: 'INAPP_HEAD_REQUEST_REJECTED',
+          values: { 'alert.ref': req.requestNumber, 'alert.head': req.names['en'], 'alert.reason': text },
         },
         user.id,
       );

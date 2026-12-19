@@ -78,7 +78,7 @@
 
     <!-- Tabs -->
     <div class="flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 w-fit animate-fade-in-up" role="tablist">
-      <button *ngFor="let t of (isPlatform ? ['messages', 'templates', 'sent'] : ['messages', 'templates', 'sent', 'settings'])" type="button" role="tab"
+      <button *ngFor="let t of (isPlatform ? ['messages', 'alerts', 'templates', 'sent'] : ['messages', 'alerts', 'templates', 'sent', 'settings'])" type="button" role="tab"
               (click)="setTab($any(t))" [attr.aria-selected]="tab() === t" [attr.data-testid]="'tab-' + t"
               class="px-4 py-2 rounded-xl text-xs font-bold transition-all"
               [ngClass]="tab() === t ? 'bg-white dark:bg-slate-900 text-primary-700 dark:text-primary-400 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'">
@@ -145,6 +145,77 @@
       </div>
     </ng-container>
 
+    <!-- ── In-app alerts: who gets which bell message ────────────────── -->
+    <ng-container *ngIf="tab() === 'alerts'">
+      <div class="card p-4 flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-in-up" data-testid="alerts-intro">
+        <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" [ngClass]="channelIcon['IN_APP'].tone"><i class="pi pi-bell"></i></div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ 'MSG.ALERTS.ON_COUNT' | translate: { on: alertsOn(), total: alertsTotal() } }}</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">{{ (isPlatform ? 'MSG.ALERTS.HINT_PLATFORM' : 'MSG.ALERTS.HINT_BANK') | translate }}</p>
+        </div>
+        <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 shrink-0">
+          <i class="pi pi-shield text-[9px] mr-0.5"></i>{{ 'MSG.ALERTS.ONLY_PERMITTED' | translate }}
+        </span>
+      </div>
+
+      <div *ngFor="let s of alertSections()" class="card overflow-hidden animate-fade-in-up" [attr.data-testid]="'alert-section-' + s.key">
+        <div class="flex flex-col md:flex-row md:items-center gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30">
+          <div class="flex items-center gap-3 flex-1 min-w-0">
+            <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ sectionName(s.key) }}</h2>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+              {{ ('MSG.AUDIENCE.' + s.audience) | translate }}
+            </span>
+          </div>
+          <div *ngIf="sectionToggleable(s)" class="flex items-center gap-1 shrink-0">
+            <button type="button" class="mt-mini" (click)="askBulk(s, 'IN_APP', true)" [attr.title]="'MSG.LIST.ALL_ON' | translate"
+                    [attr.aria-label]="'MSG.LIST.ALL_ON' | translate" [attr.data-testid]="'bulk-on-' + s.key + '-IN_APP'"><i class="pi pi-check text-[9px]"></i></button>
+            <button type="button" class="mt-mini" (click)="askBulk(s, 'IN_APP', false)" [attr.title]="'MSG.LIST.ALL_OFF' | translate"
+                    [attr.aria-label]="'MSG.LIST.ALL_OFF' | translate" [attr.data-testid]="'bulk-off-' + s.key + '-IN_APP'"><i class="pi pi-ban text-[9px]"></i></button>
+          </div>
+        </div>
+
+        <div *ngFor="let item of s.events" class="flex flex-col lg:flex-row lg:items-center gap-3 px-5 py-3.5 border-b last:border-b-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors"
+             [attr.data-testid]="'alert-' + item.event.key">
+          <button type="button" class="lg:w-72 shrink-0 min-w-0 text-left group" (click)="openEvent(item.event)" [attr.data-testid]="'open-alert-' + item.event.key">
+            <div class="flex items-center gap-2 flex-wrap">
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 group-hover:text-primary-700 dark:group-hover:text-primary-400">{{ eventName(item.event.key) }}</p>
+              <span *ngIf="item.event.required" class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400">
+                <i class="pi pi-lock text-[8px]"></i> {{ 'MSG.ALERTS.ALWAYS' | translate }}
+              </span>
+              <i class="pi pi-chevron-right text-[10px] text-slate-300 group-hover:text-primary-500"></i>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{{ eventHint(item.event.key) }}</p>
+          </button>
+          <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ 'MSG.ALERTS.FROM' | translate }}</p>
+              <p class="text-slate-600 dark:text-slate-300" [attr.data-testid]="'alert-from-' + item.event.key">{{ alertFrom(item.event.key) }}</p>
+            </div>
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ 'MSG.ALERTS.TO' | translate }}</p>
+              <p class="text-slate-600 dark:text-slate-300" [attr.data-testid]="'alert-to-' + item.event.key">{{ alertTo(item.event.key) }}</p>
+            </div>
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ 'MSG.ALERTS.OPENS' | translate }}</p>
+              <p class="text-slate-600 dark:text-slate-300"><i class="pi pi-arrow-up-right text-[9px]"></i> {{ alertOpens(item.event.key) }}</p>
+            </div>
+          </div>
+          <div class="flex lg:flex-col items-center gap-2 lg:gap-1 lg:w-24 shrink-0">
+            <div class="flex items-center gap-1.5" [attr.title]="lockHint(item.row?.channels?.['IN_APP'])">
+              <button type="button" role="switch" class="mt-switch" [class.on]="item.row?.channels?.['IN_APP']?.enabled"
+                      [attr.aria-checked]="!!item.row?.channels?.['IN_APP']?.enabled"
+                      [attr.aria-label]="eventName(item.event.key)"
+                      [disabled]="!canToggle(item.row?.channels?.['IN_APP']) || busy() === item.event.key + '|IN_APP'"
+                      (click)="toggle(item.event, 'IN_APP', item.row?.channels?.['IN_APP'])"
+                      [attr.data-testid]="'switch-' + item.event.key + '-IN_APP'"><span></span></button>
+              <i *ngIf="item.row?.channels?.['IN_APP']?.lock" class="pi pi-lock text-[10px] text-slate-400"></i>
+            </div>
+            <span class="text-[10px] text-slate-400 tabular-nums">{{ 'MSG.LIST.SENT_N' | translate: { n: item.row?.channels?.['IN_APP']?.sentThisMonth ?? 0 } }}</span>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+
     <!-- ── Templates ───────────────────────────────────────────────── -->
     <ng-container *ngIf="tab() === 'templates'">
       <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
@@ -155,7 +226,7 @@
         </div>
         <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
           <button type="button" (click)="channelFilter.set(null)" class="mt-chip" [class.active]="!channelFilter()">{{ 'MSG.LIST.ALL' | translate }}</button>
-          <button *ngFor="let ch of channels" type="button" (click)="channelFilter.set(ch)" class="mt-chip" [class.active]="channelFilter() === ch"
+          <button *ngFor="let ch of allChannels" type="button" (click)="channelFilter.set(ch)" class="mt-chip" [class.active]="channelFilter() === ch"
                   [attr.data-testid]="'filter-channel-' + ch">
             <i class="pi {{ channelIcon[ch].icon }} text-[10px]"></i> {{ ('MSG.CHANNEL.' + ch) | translate }}
           </button>
@@ -196,7 +267,7 @@
             </div>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 whitespace-pre-line bg-slate-50 dark:bg-slate-800/40 rounded-xl px-3 py-2"
-             [class.font-semibold]="t.channel === 'EMAIL'">{{ t.channel === 'EMAIL' ? t.subject : t.body }}</p>
+             [class.font-semibold]="t.channel === 'EMAIL'"><span *ngIf="t.channel === 'IN_APP'" class="font-semibold block">{{ t.subject }}</span>{{ t.channel === 'EMAIL' ? t.subject : t.body }}</p>
           <div class="flex flex-wrap gap-1.5">
             <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md"
                   [ngClass]="t.standard ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'">
@@ -206,7 +277,7 @@
             <span *ngIf="t.inUseByBank || (isPlatform && t.isDefault)" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400">
               <i class="pi pi-send text-[9px] mr-0.5"></i>{{ 'MSG.LIST.IN_USE' | translate }}
             </span>
-            <span *ngIf="t.channel !== 'EMAIL' && !t.providerTemplateId" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+            <span *ngIf="t.channel !== 'EMAIL' && t.channel !== 'IN_APP' && !t.providerTemplateId" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
                   [attr.title]="'MSG.LIST.NO_PROVIDER_ID_HINT' | translate">
               {{ 'MSG.LIST.NO_PROVIDER_ID' | translate }}
             </span>
@@ -363,10 +434,26 @@
                  [headerTitle]="drawerEvent ? eventName(drawerEvent.key) : ''" [headerSubtitle]="drawerEvent ? eventHint(drawerEvent.key) : ''" headerIcon="pi-send">
   <div *ngIf="drawerEvent as e" class="space-y-5" data-testid="event-drawer">
     <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 w-fit">
-      <button *ngFor="let ch of channels" type="button" (click)="drawerChannel = ch" class="mt-chip" [class.active]="drawerChannel === ch"
+      <button *ngFor="let ch of channelsFor(e)" type="button" (click)="drawerChannel = ch" class="mt-chip" [class.active]="drawerChannel === ch"
               [attr.data-testid]="'drawer-channel-' + ch">
         <i class="pi {{ channelIcon[ch].icon }} text-[10px]"></i> {{ ('MSG.CHANNEL.' + ch) | translate }}
       </button>
+    </div>
+
+    <!-- In-app alert: who sends it, who gets it, which page it opens -->
+    <div *ngIf="e.inApp" class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-testid="drawer-route">
+      <div class="rounded-2xl border border-slate-100 dark:border-slate-800 p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ 'MSG.ALERTS.FROM' | translate }}</p>
+        <p class="text-sm text-slate-700 dark:text-slate-200 mt-0.5">{{ alertFrom(e.key) }}</p>
+      </div>
+      <div class="rounded-2xl border border-slate-100 dark:border-slate-800 p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ 'MSG.ALERTS.TO' | translate }}</p>
+        <p class="text-sm text-slate-700 dark:text-slate-200 mt-0.5">{{ alertTo(e.key) }}</p>
+      </div>
+      <div class="rounded-2xl border border-slate-100 dark:border-slate-800 p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ 'MSG.ALERTS.OPENS' | translate }}</p>
+        <p class="text-sm text-slate-700 dark:text-slate-200 mt-0.5">{{ alertOpens(e.key) }}</p>
+      </div>
     </div>
 
     <ng-container *ngIf="rowOf(e.key)?.channels?.[drawerChannel] as st">

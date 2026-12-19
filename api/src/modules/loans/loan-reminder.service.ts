@@ -1,10 +1,12 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { alertMoney } from '../notifications/alert-values';
 import { CodedBadRequestException, CodedNotFoundException } from '../../common/utils/coded-exception.util';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { runAsPlatform } from '../../common/tenant/run-as-platform.util';
+import { AfterCommit } from '../../common/tenant/after-commit';
 import { randomUUID } from 'crypto';
 
 import { LoanApplicationEntity } from './entities/loan-application.entity';
@@ -59,9 +61,16 @@ export interface LoanReminderRunFilters {
   dateTo?: string;
 }
 
-interface SendOutcome {
+export interface SendOutcome {
   emailSent: boolean;
+  /** The customer's message goes out once the request has saved. */
+  emailQueued?: boolean;
   staffNotifiedCount: number;
+  errorMessage: string | null;
+}
+
+interface CustomerOutcome {
+  emailSent: boolean;
   errorMessage: string | null;
 }
 
@@ -77,6 +86,22 @@ const ACTION_HINTS: Record<LoanRiskBucket['code'], string> = {
   SMA_2: 'Escalate to collections — high risk of NPA classification within days.',
   SUBSTANDARD: 'Classify as NPA and route to the collections/recovery team.',
   DOUBTFUL: 'Long-overdue NPA — escalate for recovery/legal action or write-off review.',
+};
+
+/** The same stage names and next steps in Kannada and Hindi, for in-app alerts. */
+const BUCKET_LABELS_I18N: Record<LoanRiskBucket['code'], { en: string; kn: string; hi: string }> = {
+  SMA_0: { en: 'Early Overdue (SMA-0)', kn: 'ಆರಂಭಿಕ ಬಾಕಿ (SMA-0)', hi: 'प्रारंभिक बकाया (SMA-0)' },
+  SMA_1: { en: 'Overdue 31–60 Days (SMA-1)', kn: '31–60 ದಿನ ಬಾಕಿ (SMA-1)', hi: '31–60 दिन बकाया (SMA-1)' },
+  SMA_2: { en: 'Overdue 61–90 Days (SMA-2)', kn: '61–90 ದಿನ ಬಾಕಿ (SMA-2)', hi: '61–90 दिन बकाया (SMA-2)' },
+  SUBSTANDARD: { en: 'NPA — Substandard', kn: 'ಎನ್‌ಪಿಎ — ಕೆಳಮಟ್ಟದ', hi: 'एनपीए — अवमानक' },
+  DOUBTFUL: { en: 'NPA — Doubtful', kn: 'ಎನ್‌ಪಿಎ — ಸಂದೇಹಾಸ್ಪದ', hi: 'एनपीए — संदिग्ध' },
+};
+const ACTION_HINTS_I18N: Record<LoanRiskBucket['code'], { en: string; kn: string; hi: string }> = {
+  SMA_0: { en: 'Send the customer a payment reminder.', kn: 'ಗ್ರಾಹಕರಿಗೆ ಪಾವತಿ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿ.', hi: 'ग्राहक को भुगतान अनुस्मारक भेजें।' },
+  SMA_1: { en: 'A call or in-person follow-up is now advisable.', kn: 'ಈಗ ಕರೆ ಅಥವಾ ಖುದ್ದು ಭೇಟಿ ಮೂಲಕ ಅನುಸರಣೆ ಮಾಡುವುದು ಸೂಕ್ತ.', hi: 'अब फ़ोन या व्यक्तिगत रूप से संपर्क करना उचित है।' },
+  SMA_2: { en: 'Escalate to collections — high risk of NPA classification within days.', kn: 'ವಸೂಲಾತಿ ತಂಡಕ್ಕೆ ಒಪ್ಪಿಸಿ — ಕೆಲವೇ ದಿನಗಳಲ್ಲಿ ಎನ್‌ಪಿಎ ಆಗುವ ಅಪಾಯ ಹೆಚ್ಚು.', hi: 'वसूली टीम को सौंपें — कुछ ही दिनों में एनपीए होने का जोखिम अधिक है।' },
+  SUBSTANDARD: { en: 'Classify as NPA and route to the collections/recovery team.', kn: 'ಎನ್‌ಪಿಎ ಎಂದು ವರ್ಗೀಕರಿಸಿ ವಸೂಲಾತಿ ತಂಡಕ್ಕೆ ಒಪ್ಪಿಸಿ.', hi: 'एनपीए के रूप में वर्गीकृत करें और वसूली टीम को सौंपें।' },
+  DOUBTFUL: { en: 'Long-overdue NPA — escalate for recovery/legal action or write-off review.', kn: 'ದೀರ್ಘ ಬಾಕಿ ಎನ್‌ಪಿಎ — ವಸೂಲಾತಿ/ಕಾನೂನು ಕ್ರಮ ಅಥವಾ ಮನ್ನಾ ಪರಿಶೀಲನೆಗೆ ಒಪ್ಪಿಸಿ.', hi: 'लंबे समय से बकाया एनपीए — वसूली/कानूनी कार्रवाई या बट्टे खाते की समीक्षा के लिए भेजें।' },
 };
 
 const BUCKET_LABELS: Record<LoanRiskBucket['code'], string> = {
@@ -306,31 +331,24 @@ export class LoanReminderService implements OnModuleInit {
     overdueDays: number,
     triggeredBy: 'CRON' | 'MANUAL',
     triggeredByUserId: string | null,
+    customerResult?: CustomerOutcome,
   ): Promise<SendOutcome> {
-    let emailSent = false;
-    let errorMessage: string | null = null;
     const recipientEmail = loan.customer?.email ?? null;
+    // The customer's email/SMS waits on someone else's server, which can take
+    // longer than the database lets a transaction sit idle (30 s). So it is
+    // never sent with a transaction open: the sweep sends it before opening
+    // one (customerResult), a button press sends it after the request commits.
+    const deferCustomer = !customerResult && AfterCommit.active() && this.hasContact(loan);
+    const customer: CustomerOutcome = customerResult
+      ?? (deferCustomer ? { emailSent: false, errorMessage: null } : await this.sendToCustomer(loan, account.accountNumber, overdueDays));
+    const emailSent = customer.emailSent;
+    const errorMessage = customer.errorMessage;
 
-    if (!recipientEmail && !loan.customer?.phoneNumber) {
-      errorMessage = 'No email or mobile number on file for this customer.';
-    } else {
-      try {
-        // Wording, language and channels: the Messages page ("Loan overdue reminder").
-        const tally = await this.bankingMessages.loanOverdueNow(loan, account.accountNumber, overdueDays, 'Loan overdue reminder');
-        emailSent = tally.sent + tally.queued > 0;
-        if (!emailSent) {
-          errorMessage = 'No message went out: the reminder is switched off on the Messages page, or email/SMS is not set up.';
-        }
-      } catch (e: unknown) {
-        errorMessage = getErrorMessage(e);
-      }
-    }
-
-    // Branch staff + the bank's own bank-level admins — an operational
-    // "someone should follow up" nudge, not a managers-only alert (see
-    // class comment for why this deliberately doesn't reuse
-    // BillingReminderService's managerTier-only recipient set).
-    const staff = await this.userRepo
+    // Who follows up an overdue loan: the loan officer who made it, the
+    // branch's managers, and bank-level managers (the bank admin). Not every
+    // teller and auditor — they cannot act on it. notify() also drops anyone
+    // whose role cannot open the loan account.
+    const candidates = await this.userRepo
       .createQueryBuilder('user')
       .leftJoinAndSelect('user.role', 'role')
       .where('user.isActive = true')
@@ -339,25 +357,38 @@ export class LoanReminderService implements OnModuleInit {
         bankId: loan.bankId,
       })
       .getMany();
+    const staff = candidates.filter((u: any) =>
+      u.id === loan.makerId
+      || (u.branchId === loan.branchId && u.role?.permissions?.hierarchy?.managerTier === true)
+      // bank admins: bank-level, top of the bank's chart (L2)
+      || (!u.branchId && u.hierarchyLevel === 'L2'));
 
     const customerName = loan.customer ? `${loan.customer.firstName} ${loan.customer.lastName}`.trim() : 'Customer';
     const total = Number((Number(loan.principalOutstanding ?? 0) + Number(loan.interestOutstanding ?? 0)).toFixed(2));
     const staffTitle = `Loan overdue — ${BUCKET_LABELS[bucket.code]}`;
     const staffMessage = `${customerName}'s loan ${account.accountNumber} is ${overdueDays} day(s) overdue (₹${total.toFixed(2)} outstanding). ${ACTION_HINTS[bucket.code]}`;
+    let staffNotified = 0;
     for (const member of staff) {
-      await this.notificationsService.notify(member.id, {
+      const outcome = await this.notificationsService.notify(member.id, {
         type: 'LOAN_OVERDUE_REMINDER',
         title: staffTitle,
         message: staffMessage,
+        // Rewritten per person by notify(): branch staff get /branch/accounts/…
         link: `/banks/${loan.bankId}/branches/${loan.branchId}/accounts/${account.id}`,
-      });
+        alert: 'INAPP_LOAN_OVERDUE',
+        values: {
+          'alert.name': customerName, 'alert.account': account.accountNumber, 'alert.days': overdueDays,
+          'alert.amount': alertMoney(total), 'alert.stage': BUCKET_LABELS_I18N[bucket.code], 'alert.action': ACTION_HINTS_I18N[bucket.code],
+        },
+      }, triggeredByUserId ?? undefined);
+      if (outcome === 'SENT') staffNotified++;
     }
     // Email/SMS "please follow up" only to whoever made the loan and the
-    // branch's managers — not every teller (in-app covers everyone).
+    // branch's managers.
     const followUp = staff.filter((u: any) => u.id === loan.makerId || (u.branchId === loan.branchId && u.role?.permissions?.hierarchy?.managerTier === true));
     this.bankingMessages.loanOverdueStaff(loan, account.accountNumber, overdueDays, followUp, `/banks/${loan.bankId}/branches/${loan.branchId}/accounts/${account.id}`);
 
-    await this.logRepo.save(
+    const log = await this.logRepo.save(
       this.logRepo.create({
         bankId: loan.bankId,
         branchId: loan.branchId,
@@ -368,7 +399,7 @@ export class LoanReminderService implements OnModuleInit {
         channel: 'EMAIL',
         recipientEmail,
         emailSent,
-        staffNotifiedCount: staff.length,
+        staffNotifiedCount: staffNotified,
         errorMessage,
         triggeredBy,
         // BaseBankingEntity types createdBy/updatedBy as plain `string`
@@ -382,7 +413,32 @@ export class LoanReminderService implements OnModuleInit {
       }),
     );
 
-    return { emailSent, staffNotifiedCount: staff.length, errorMessage };
+    if (deferCustomer) {
+      AfterCommit.add(() => {
+        this.sendToCustomer(loan, account.accountNumber, overdueDays)
+          .then((r) => runAsPlatform(this.dataSource, () => this.logRepo.update(log.id, { emailSent: r.emailSent, errorMessage: r.errorMessage }), loan.bankId))
+          .catch((e) => this.logger.warn(`Overdue reminder for loan ${loan.id}: ${getErrorMessage(e)}`));
+      });
+    }
+
+    return { emailSent, emailQueued: deferCustomer, staffNotifiedCount: staffNotified, errorMessage };
+  }
+
+  private hasContact(loan: LoanApplicationEntity): boolean {
+    return !!(loan.customer?.email || loan.customer?.phoneNumber);
+  }
+
+  /** The member's own reminder (email/SMS/WhatsApp from the Messages page).
+   * Call it with no transaction open. Never throws. */
+  private async sendToCustomer(loan: LoanApplicationEntity, accountNumber: string, overdueDays: number): Promise<CustomerOutcome> {
+    if (!this.hasContact(loan)) return { emailSent: false, errorMessage: 'No email or mobile number on file for this customer.' };
+    try {
+      const tally = await this.bankingMessages.loanOverdueNow(loan, accountNumber, overdueDays, 'Loan overdue reminder');
+      const sent = tally.sent + tally.queued > 0;
+      return { emailSent: sent, errorMessage: sent ? null : 'No message went out: the reminder is switched off on the Messages page, or email/SMS is not set up.' };
+    } catch (e: unknown) {
+      return { emailSent: false, errorMessage: getErrorMessage(e) };
+    }
   }
 
   /** Manual single-loan retrigger — the account-detail "Send Reminder"/
@@ -394,7 +450,7 @@ export class LoanReminderService implements OnModuleInit {
     branchId: string,
     accountId: string,
     userId: string,
-  ): Promise<{ bucket: string; daysOverdue: number; emailSent: boolean; staffNotifiedCount: number; errorMessage: string | null }> {
+  ): Promise<{ bucket: string; daysOverdue: number } & SendOutcome> {
     const account = await this.accountRepo.findOne({ where: { id: accountId, bankId, branchId } });
     if (!account) throw new CodedNotFoundException('ACCOUNTS.NOT_FOUND', 'Account not found.');
     const loan = await this.loanRepo.findOne({
@@ -487,13 +543,13 @@ export class LoanReminderService implements OnModuleInit {
           const bucket = classifyLoanRisk(overdueDays);
           if (!bucket) continue;
 
+          const account = await runAsPlatform(this.dataSource, () => this.accountRepo.findOne({ where: { id: loan.loanAccountId! } }), loan.bankId);
+          if (!account) continue;
+          // Customer first, with no transaction open (see sendReminderForLoan).
+          const customer = await this.sendToCustomer(loan, account.accountNumber, overdueDays);
           const outcome = await runAsPlatform(
             this.dataSource,
-            async () => {
-              const account = await this.accountRepo.findOne({ where: { id: loan.loanAccountId! } });
-              if (!account) return null;
-              return this.sendReminderForLoan(loan, account, bucket, overdueDays, triggeredBy, triggeredByUserId);
-            },
+            () => this.sendReminderForLoan(loan, account, bucket, overdueDays, triggeredBy, triggeredByUserId, customer),
             loan.bankId,
           );
           if (!outcome) continue;

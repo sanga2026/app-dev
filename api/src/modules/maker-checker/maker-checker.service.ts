@@ -1,4 +1,5 @@
 import { Injectable, Logger, HttpException } from '@nestjs/common';
+import { alertMoney, personName } from '../notifications/alert-values';
 import { sanitizeLocalizedNames } from '../../common/utils/localized-names.util';
 import {
   CodedBadRequestException,
@@ -49,10 +50,10 @@ import { NumberRangeService } from '../number-ranges/number-range.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   computeAccrual,
+  computeAccrualToDate,
   computeIndicativeEmi,
   computeLoanDueDate,
-  resolveLoanProduct,
-} from '../loans/loan-interest.util';
+  resolveLoanProduct, buildLoanPeriodSchedule } from '../loans/loan-interest.util';
 import {
   SystemLogTrail,
   SystemLoggingService,
@@ -654,6 +655,8 @@ export class MakerCheckerService {
         title: 'New loan awaiting your approval',
         message: `Loan application ${notifyLoanNumber ?? ''} for ₹${notifyAmount.toLocaleString('en-IN')} is pending your approval.`,
         link: '/my-tasks',
+        alert: 'INAPP_LOAN_PENDING',
+        values: { 'alert.ref': notifyLoanNumber ?? '', 'alert.amount': alertMoney(notifyAmount), 'alert.by': await this.makerName(dto?.makerId) },
       });
       this.bankingMessages.approvalRequested(
         notifyApproverId, `Loan application ${notifyLoanNumber ?? ''}`.trim(),
@@ -675,12 +678,16 @@ export class MakerCheckerService {
         .andWhere('user.isActive = true')
         .andWhere(`(role.permissions->'loans'->>'bankWideApprover') = 'true'`)
         .getMany();
+      const [escBranch] = await this.dataSource.query(`SELECT name FROM branches WHERE id = $1`, [dto?.branchId ?? null]).catch(() => [] as any[]);
+      const escBy = await this.makerName(dto?.makerId);
       for (const admin of admins) {
         await this.notificationsService.notify(admin.id, {
           type: 'LOAN_PENDING_APPROVAL',
           title: 'Loan awaiting approval — exceeds branch limits',
           message: `Loan application ${notifyLoanNumber ?? ''} for ₹${notifyAmount.toLocaleString('en-IN')} exceeds every configured branch approver's limit and needs your review.`,
           link: '/my-tasks',
+          alert: 'INAPP_LOAN_ESCALATED',
+          values: { 'alert.ref': notifyLoanNumber ?? '', 'alert.amount': alertMoney(notifyAmount), 'alert.by': escBy, 'alert.branch': escBranch?.name ?? '' },
         });
       }
     }
@@ -871,6 +878,8 @@ export class MakerCheckerService {
         title: 'Loan application approved',
         message: `Loan application ${loanNumber ?? id} was approved.`,
         link: '/my-tasks',
+        alert: 'INAPP_LOAN_APPROVED',
+        values: { 'alert.ref': loanNumber ?? id, 'alert.by': personName(requester as any) },
       },
       requester.id,
     );
@@ -979,6 +988,8 @@ export class MakerCheckerService {
           title: 'Loan application approved',
           message: `Loan application ${loanNumber ?? id} was approved and disbursed.`,
           link: '/my-tasks',
+          alert: 'INAPP_LOAN_APPROVED',
+          values: { 'alert.ref': loanNumber ?? id, 'alert.by': personName(requester as any) },
         },
         requester.id,
       );
@@ -1028,6 +1039,8 @@ export class MakerCheckerService {
         title: 'Loan application rejected',
         message: `Loan application ${loanNumber ?? id} was rejected: ${reason}`,
         link: '/my-tasks',
+        alert: 'INAPP_LOAN_REJECTED',
+        values: { 'alert.ref': loanNumber ?? id, 'alert.by': personName(requester as any), 'alert.reason': reason },
       },
       requester.id,
     );
@@ -1330,6 +1343,8 @@ export class MakerCheckerService {
           title: 'Loan application resubmitted',
           message: `Loan application ${loanNumber ?? id} was corrected and is back for review`,
           link: '/my-tasks',
+          alert: 'INAPP_LOAN_RESUBMITTED',
+          values: { 'alert.ref': loanNumber ?? id, 'alert.by': personName(requester as any), 'alert.reason': '—' },
         },
         requester.id,
       );
@@ -1407,6 +1422,8 @@ export class MakerCheckerService {
         message: `Loan application ${loanNumber ?? id} was withdrawn by the branch`
           + `${reason ? `: ${reason}` : ''}`,
         link: '/my-tasks',
+        alert: 'INAPP_LOAN_WITHDRAWN',
+        values: { 'alert.ref': loanNumber ?? id, 'alert.by': personName(requester as any), 'alert.reason': reason || '—' },
       },
       requester.id,
     );
@@ -1527,6 +1544,8 @@ export class MakerCheckerService {
         message: `Loan application ${loanNumber ?? id} is back for review`
           + `${previousReason ? ` (previously rejected: ${previousReason})` : ''}`,
         link: '/my-tasks',
+        alert: 'INAPP_LOAN_RESUBMITTED',
+        values: { 'alert.ref': loanNumber ?? id, 'alert.by': personName(requester as any), 'alert.reason': previousReason ? `rejected — ${previousReason}` : '—' },
       },
       requester.id,
     );
@@ -2235,6 +2254,8 @@ export class MakerCheckerService {
         title: 'Loan disbursed',
         message: `Loan application ${loanNumber ?? id} has been disbursed.`,
         link: '/my-tasks',
+        alert: 'INAPP_LOAN_DISBURSED',
+        values: { 'alert.ref': loanNumber ?? id, 'alert.by': personName(requester as any) },
       },
       requester.id,
     );
@@ -2280,13 +2301,13 @@ export class MakerCheckerService {
   private async closeTodayFigures(loan: LoanApplicationEntity) {
     const product = await resolveLoanProduct(this.dataSource.manager, loan.productId);
     const principal = Number(loan.principalOutstanding ?? 0);
-    const interest = computeAccrual(loan, new Date()).newInterestOutstanding;
+    const interest = computeAccrualToDate(loan, new Date(), { forClosure: true }).newInterestOutstanding;
     const fcPct = Number(product?.foreclosureChargePercent ?? 0);
     const foreclosureCharge = fcPct > 0 ? Number((principal * fcPct / 100).toFixed(2)) : 0;
     const total = Number((principal + interest + foreclosureCharge).toFixed(2));
     // What was owed on the working date (interest accrued since taken back).
     const asOf = loanAsOf(loan, BusinessClock.now());
-    const interestOnDate = computeAccrual(asOf, BusinessClock.now()).newInterestOutstanding;
+    const interestOnDate = computeAccrualToDate(asOf, BusinessClock.now(), { forClosure: true }).newInterestOutstanding;
     const owedOnDate = Number((principal + interestOnDate + foreclosureCharge).toFixed(2));
     return { principal, interest, interestOnDate, foreclosureCharge, total, owedOnDate, rounded: roundToRupee(total).rounded };
   }
@@ -2401,7 +2422,10 @@ export class MakerCheckerService {
       const hasRealSplit = loan.principalOutstanding != null;
 
       if (loan.principalOutstanding != null) {
-        const { newInterestOutstanding, newLastAccrualDate, penaltyInterestAccrued: freshPenalty } = computeAccrual(
+        // Charge every day up to the payment: whole periods plus the days of
+        // the current period (computeAccrualToDate), so a payment never skips
+        // the part-month and the next posting starts from today.
+        const { newInterestOutstanding, newLastAccrualDate, penaltyInterestAccrued: freshPenalty } = computeAccrualToDate(
           loan,
           BusinessClock.now(),
         );
@@ -2680,9 +2704,12 @@ export class MakerCheckerService {
         // settlement-time charge, unlike the accrual terms inside
         // computeAccrual() which now read the loan's own locked snapshot.
         const product = await resolveLoanProduct(manager, loan.productId);
-        const { newInterestOutstanding, newLastAccrualDate, penaltyInterestAccrued: freshPenalty } = computeAccrual(
+        // Charge every day up to the settlement (see recordRepayment); a full
+        // settlement also charges a calendar product's part-period.
+        const { newInterestOutstanding, newLastAccrualDate, penaltyInterestAccrued: freshPenalty } = computeAccrualToDate(
           loan,
           BusinessClock.now(),
+          { forClosure: mode === 'FULL' },
         );
         // This call's own live delta (computed directly here, not via
         // realizeLoanAccrual()) — accumulate it into the persisted running
@@ -3350,7 +3377,7 @@ export class MakerCheckerService {
       loan.productId,
     );
     if (loan.status === 'DISBURSED' && loan.principalOutstanding != null) {
-      const accrual = computeAccrual(loanAsOf(loan, BusinessClock.now()), BusinessClock.now());
+      const accrual = computeAccrualToDate(loanAsOf(loan, BusinessClock.now()), BusinessClock.now(), { forClosure: true });
       principalOutstanding = Number(loan.principalOutstanding);
       interestOutstanding = accrual.newInterestOutstanding;
       totalOutstanding = Number(
@@ -3580,7 +3607,7 @@ export class MakerCheckerService {
       loan.productId,
     );
     const asOfDate = new Date(BusinessClock.now().getTime() + Math.max(0, days) * 86400000);
-    const accrual = computeAccrual(loanAsOf(loan, BusinessClock.now()), asOfDate);
+    const accrual = computeAccrualToDate(loanAsOf(loan, BusinessClock.now()), asOfDate, { forClosure: true });
 
     const principalOutstanding = Number(loan.principalOutstanding);
     const interestOutstanding = accrual.newInterestOutstanding;
@@ -3623,7 +3650,9 @@ export class MakerCheckerService {
             `SELECT COALESCE(SUM("principalComponent"), 0) AS principal,
                     COALESCE(SUM("interestComponent"), 0) AS interest
                FROM transactions
-              WHERE "accountId" = $1 AND type = 'DEBIT' AND deleted_at IS NULL`,
+              WHERE "accountId" = $1 AND type = 'DEBIT' AND deleted_at IS NULL
+                -- a repayment that was reversed did not happen
+                AND COALESCE(reversed, false) = false AND "reversalOfTransactionId" IS NULL`,
             [loan.loanAccountId],
           )
         : [];
@@ -3649,7 +3678,8 @@ export class MakerCheckerService {
     // it for the "Includes ₹x penalty" line on the loan header. Using the
     // delta alone reported ₹0.00 penalty on a loan 13 days overdue.
     const accruedPenaltyBefore = Number(loanAsOf(loan, now).penaltyInterestAccrued ?? 0);
-    const accrualNow = computeAccrual(loanAsOf(loan, now), now);
+    // Every day up to now is owed (see computeAccrualToDate).
+    const accrualNow = computeAccrualToDate(loanAsOf(loan, now), now, { forClosure: true });
     const interestNow = accrualNow.newInterestOutstanding;
     const penaltyNow = Number(
       (accruedPenaltyBefore + (accrualNow.penaltyInterestAccrued ?? 0)).toFixed(2),
@@ -3680,7 +3710,7 @@ export class MakerCheckerService {
     let previousPenalty: number | null = null;
     const schedule = ordered.map((d) => {
       const at = new Date(now.getTime() + d * DAY);
-      const a = computeAccrual(loanAsOf(loan, now), at);
+      const a = computeAccrualToDate(loanAsOf(loan, now), at, { forClosure: true });
       const interest = a.newInterestOutstanding;
       const cumulativePenalty = Number(
         (accruedPenaltyBefore + (a.penaltyInterestAccrued ?? 0)).toFixed(2),
@@ -3706,12 +3736,23 @@ export class MakerCheckerService {
       };
     });
 
-    // The three headline tiles are just rows of the same schedule, so they can
-    // never disagree with the table underneath them — which is exactly how the
-    // old card went wrong.
-    const quotes = [0, 7, 30]
-      .map((d) => schedule.find((r) => r.days === d))
-      .filter(Boolean);
+    // The loan's own postings (one row per real interest date, in its own
+    // frequency) — the schedule table, the next-posting line and the
+    // "if settled" tiles all read these, so they can never disagree.
+    const periods = buildLoanPeriodSchedule(loanAsOf(loan, now), now, loan.disbursedAt ? new Date(loan.disbursedAt) : null);
+    const nextPeriod = periods.find((r) => r.kind !== 'NOW' && r.interest > 0) ?? null;
+    const dueRow = periods.find((r) => r.kind === 'DUE') ?? null;
+    const quoteOf = (r: typeof periods[number], kind: 'TODAY' | 'AFTER_NEXT' | 'DUE') => ({
+      kind,
+      days: Math.max(0, Math.round((new Date(r.date).getTime() - now.getTime()) / DAY)),
+      date: r.date,
+      total: Number((r.payable + foreclosureCharge).toFixed(2)),
+    });
+    const quotes = [
+      quoteOf(periods[0], 'TODAY'),
+      ...(nextPeriod && nextPeriod !== dueRow ? [quoteOf(nextPeriod, 'AFTER_NEXT')] : []),
+      ...(dueRow ? [quoteOf(dueRow, 'DUE')] : []),
+    ];
     // Derived from two real quotes rather than assuming principal x rate /
     // 365: that assumption is only true for DAILY accrual, and this figure is
     // shown for every frequency.
@@ -3768,6 +3809,26 @@ export class MakerCheckerService {
       quotes,
       /** Period-by-period, for the schedule table. */
       schedule,
+      /** One row per real interest posting, in the loan's own frequency —
+       *  the account page's schedule (see buildLoanPeriodSchedule). */
+      periods,
+      /** The next interest posting: when, and how much it adds. */
+      // The posting itself (a whole period's interest), not the change from
+      // today's to-date figure, which already includes this period's days.
+      nextPosting: nextPeriod ? (() => {
+        const lo = loanAsOf(loan, now);
+        const before = computeAccrual(lo, now);
+        const after = computeAccrual(lo, new Date(nextPeriod.date));
+        return {
+          date: nextPeriod.date,
+          amount: Number((after.newInterestOutstanding - before.newInterestOutstanding).toFixed(2)),
+          penalty: Number((after.penaltyInterestAccrued - before.penaltyInterestAccrued).toFixed(2)),
+        };
+      })() : null,
+      accrualFrequency: loan.interestAccrualFrequency ?? 'MONTHLY',
+      accrualTimingMode: loan.accrualTimingMode ?? 'ROLLING_24H',
+      /** Interest charged since disbursal = paid + still owed. */
+      interestChargedSoFar: Number((repaidInterest + interestNow).toFixed(2)),
     };
   }
 

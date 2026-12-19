@@ -26,7 +26,7 @@ export class MessageTemplateEntity {
   eventKey: string;
 
   @Column({ type: 'varchar', length: 10 })
-  channel: 'EMAIL' | 'SMS' | 'WHATSAPP';
+  channel: 'EMAIL' | 'SMS' | 'WHATSAPP' | 'IN_APP';
 
   @Column({ type: 'varchar', length: 5, default: 'en' })
   language: string;

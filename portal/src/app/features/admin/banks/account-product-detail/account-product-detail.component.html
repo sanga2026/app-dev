@@ -24,6 +24,11 @@
       <span *ngIf="isPlatformTemplateViewedFromBank" class="badge badge-gray text-[11px] gap-1.5">
         <i class="pi pi-lock text-[10px]"></i> {{ 'ACCOUNT_PRODUCT_DETAIL.PLATFORM_TEMPLATE_READONLY' | translate }}
       </span>
+      <ng-container *ngIf="isPlatformTemplateViewedFromBank">
+        <app-button *appHasPermission="['account-products', 'create']" [label]="'COMMON.ORIGIN.COPY' | translate" icon="pi-copy"
+                    variant="primary" size="sm" data-testid="product-detail-copy"
+                    [routerLink]="['/account-products']" [queryParams]="{ copy: product.id }"></app-button>
+      </ng-container>
 
       <ng-container *ngIf="!isPlatformTemplateViewedFromBank">
         <!-- Status toggle — view mode only; moved here from the list row so the

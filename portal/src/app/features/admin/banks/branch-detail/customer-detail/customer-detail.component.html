@@ -128,7 +128,7 @@
   <!-- Tab navigation -->
   <div class="animate-fade-in-up">
     <nav class="tab-strip">
-      <button *ngFor="let tab of customerTabs" (click)="setTab(tab.id)" type="button"
+      <button role="tab" *ngFor="let tab of customerTabs" (click)="setTab(tab.id)" type="button"
               class="tab group"
               [class.tab-active]="activeTab === tab.id"
               [class.border-transparent]="activeTab !== tab.id">

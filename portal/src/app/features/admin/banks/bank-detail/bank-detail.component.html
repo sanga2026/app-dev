@@ -179,7 +179,7 @@
        to exactly one), since a tab strip with a single tab is just noise. -->
   <div *ngIf="shownTabs.length > 1" class="animate-fade-in-up">
     <nav class="tab-strip">
-      <button *ngFor="let tab of shownTabs"
+      <button role="tab" *ngFor="let tab of shownTabs"
               (click)="setTab(tab.id)"
               type="button"
               class="tab"

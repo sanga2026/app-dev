@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { alertDate, alertMoney, personName } from '../notifications/alert-values';
 import { sanitizeLocalizedNames } from '../../common/utils/localized-names.util';
 import {
   CodedNotFoundException,
@@ -45,7 +46,7 @@ import { roundToRupee, hasRoundingDifference, systemRoundingReason } from '../..
 import { LoanTermsChangeLogEntity } from '../loans/entities/loan-terms-change-log.entity';
 import {
   resolveLoanProduct,
-  computeAccrual,
+  computeAccrual, computeAccrualToDate,
 } from '../loans/loan-interest.util';
 import {
   realizeDepositInterest as realizeDepositInterestCore,
@@ -345,7 +346,7 @@ export class AccountsService {
       // "days since last credit" counts from the right anchor instead of
       // going negative.
       const asOfLoan = loanAsOf(loan, BusinessClock.now());
-      const accrual = computeAccrual(asOfLoan, BusinessClock.now());
+      const accrual = computeAccrualToDate(asOfLoan, BusinessClock.now(), { forClosure: true });
       const principalOutstanding = Number(loan.principalOutstanding);
       extras.loanApplicationId = loan.id;
       extras.loanNumber = loan.loanNumber ?? null;
@@ -430,7 +431,7 @@ export class AccountsService {
       // loan costs. A loan only closes at TODAY's amount (the society's
       // rule) — a payment recorded on the past date is a part payment.
       if (BusinessClock.isBackdated() && loan.status === 'DISBURSED') {
-        const todayAccrual = computeAccrual(loan, new Date());
+        const todayAccrual = computeAccrualToDate(loan, new Date(), { forClosure: true });
         const fcPct = Number(loanProduct?.foreclosureChargePercent ?? 0);
         const fc = fcPct > 0 ? Number((principalOutstanding * fcPct / 100).toFixed(2)) : 0;
         const closeToday = Number((principalOutstanding + todayAccrual.newInterestOutstanding + fc).toFixed(2));
@@ -739,7 +740,7 @@ export class AccountsService {
           accrualTimingMode: raw[i]?.loanAccrualTimingMode,
           penalInterestRate: raw[i]?.loanPenalInterestRate,
         } as any;
-        const accrual = computeAccrual(loanLike, BusinessClock.now());
+        const accrual = computeAccrualToDate(loanLike, BusinessClock.now(), { forClosure: true });
         totalOutstanding = Number((Number(principalOutstanding) + accrual.newInterestOutstanding).toFixed(2));
       }
 
@@ -1214,7 +1215,7 @@ export class AccountsService {
 
       // Anchor accrual to now, under the CURRENT terms, before anything below
       // changes them — see this method's own doc comment.
-      await realizeLoanAccrual(manager, loan, user.id);
+      await realizeLoanAccrual(manager, loan, user.id, BusinessClock.now(), { toDate: true });
 
       const changes: Record<string, { old: unknown; new: unknown }> = {};
       const applyField = (field: (typeof fieldsProvided)[number], newValue: unknown) => {
@@ -2578,6 +2579,8 @@ export class AccountsService {
           title: 'Deposit renewed',
           message: `${account.accountNumber} was renewed to ${dto.newInterestRate}% until ${toLocalDateString(result.newMaturityDate)}.`,
           link: `/branch/accounts/${account.id}`,
+          alert: 'INAPP_DEPOSIT_RENEWED',
+          values: { 'alert.account': account.accountNumber, 'alert.rate': `${dto.newInterestRate}%`, 'alert.date': alertDate(result.newMaturityDate), 'alert.by': personName(user) },
         },
         user.id,
       );
@@ -4002,6 +4005,8 @@ export class AccountsService {
           title: 'Deposit closed',
           message: `${account.accountNumber} was closed ${closure.isMatured ? 'at maturity' : 'prematurely'} — final payout ₹${closure.payoutAmount}.`,
           link: `/branch/accounts/${account.id}`,
+          alert: 'INAPP_DEPOSIT_CLOSED',
+          values: { 'alert.account': account.accountNumber, 'alert.how': closure.isMatured ? 'at maturity' : 'before maturity', 'alert.payout': alertMoney(closure.payoutAmount), 'alert.by': personName(user) },
         },
         user.id,
       );

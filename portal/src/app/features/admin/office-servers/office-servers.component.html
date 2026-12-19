@@ -9,10 +9,10 @@
   </div>
 
   <nav class="tab-strip">
-    <button type="button" class="tab" [class.tab-active]="tab === 'servers'" (click)="setTab('servers')">
+    <button role="tab" type="button" class="tab" [class.tab-active]="tab === 'servers'" (click)="setTab('servers')">
       <i class="pi pi-server text-sm"></i><span>{{ 'OFFICE_SERVERS.TAB_SERVERS' | translate }}</span>
     </button>
-    <button type="button" class="tab" [class.tab-active]="tab === 'releases'" (click)="setTab('releases')" data-testid="tab-releases">
+    <button role="tab" type="button" class="tab" [class.tab-active]="tab === 'releases'" (click)="setTab('releases')" data-testid="tab-releases">
       <i class="pi pi-box text-sm"></i><span>{{ 'OFFICE_SERVERS.TAB_RELEASES' | translate }}</span>
     </button>
   </nav>

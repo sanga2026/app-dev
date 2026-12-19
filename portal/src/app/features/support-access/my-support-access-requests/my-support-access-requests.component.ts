@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectio
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Subject, takeUntil, finalize, debounceTime } from 'rxjs';
@@ -43,6 +44,8 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
   private translate = inject(TranslateService);
   private realtimeService = inject(RealtimeService);
   private supportView = inject(SupportViewService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
   public openingId: string | null = null;
   /** Why support view ended by itself (shown once). */
   public endedNote: 'ENDED' | 'EXPIRED' | null = null;
@@ -97,6 +100,12 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
     this.watchStatusLabels();
     this.endedNote = this.supportView.takeEndedNote();
     this.load();
+    // A bell message links straight to one request (?grant=<id>) — also when
+    // this page is already open.
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe((m) => {
+      const id = m.get('grant');
+      if (id) this.openLinkedGrant(id);
+    });
     // Any support-access change anywhere (a bank/branch admin approving,
     // denying, or the grant simply expiring) is live-pushed here — see
     // SupportAccessService.broadcastGrantChange()'s direct-to-requester
@@ -114,9 +123,9 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  private query(offset: number) {
-    const params: Record<string, string> = { limit: String(this.pageSize), offset: String(offset) };
-    if (this.statusFilter) params['status'] = this.statusFilter;
+  private query(offset: number, extra: Record<string, string> = {}) {
+    const params: Record<string, string> = { limit: String(this.pageSize), offset: String(offset), ...extra };
+    if (this.statusFilter && !extra['id']) params['status'] = this.statusFilter;
     return this.http.get<any>('/support-access/mine/history', { params });
   }
 
@@ -173,6 +182,23 @@ export class MySupportAccessRequestsComponent implements OnInit, OnDestroy {
   openDetailModal(g: SupportAccessGrant) {
     this.selectedGrant = g;
     this.showDetailModal = true;
+    this.cdr.markForCheck();
+  }
+
+  /** Opens the request a bell message names, even past the loaded page, then
+   * drops ?grant= so a reload or the same bell click opens it again cleanly. */
+  private openLinkedGrant(id: string) {
+    this.router.navigate([], { relativeTo: this.route, queryParams: { grant: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    const g = this.grants.find((x) => x.id === id);
+    if (g) { this.openDetailModal(g); return; }
+    this.query(0, { id, limit: '1' }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res) => {
+        const one = (res.data ?? res).items?.[0];
+        if (one) this.openDetailModal(one);
+        else this.messageService.add({ severity: 'warn', summary: this.translate.instant('SUPPORT_ACCESS.LINK_NOT_FOUND') });
+      },
+      error: () => {},
+    });
   }
 
   openRevokeModal(id: string) {

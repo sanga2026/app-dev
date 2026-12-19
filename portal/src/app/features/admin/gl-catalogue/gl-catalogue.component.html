@@ -27,14 +27,14 @@
 
   <!-- Tabs -->
   <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit flex-wrap animate-fade-in-up">
-    <button type="button" (click)="activeTab = 'heads'"
+    <button role="tab" type="button" (click)="activeTab = 'heads'"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="activeTab === 'heads'" [class.dark:bg-slate-700]="activeTab === 'heads'"
             [class.shadow-sm]="activeTab === 'heads'" [class.text-slate-900]="activeTab === 'heads'"
             [class.dark:text-white]="activeTab === 'heads'" [class.text-slate-500]="activeTab !== 'heads'">
       {{ 'GL_CATALOGUE.TAB_HEADS' | translate }}
     </button>
-    <button type="button" (click)="activeTab = 'groups'"
+    <button role="tab" type="button" (click)="activeTab = 'groups'"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="activeTab === 'groups'" [class.dark:bg-slate-700]="activeTab === 'groups'"
             [class.shadow-sm]="activeTab === 'groups'" [class.text-slate-900]="activeTab === 'groups'"

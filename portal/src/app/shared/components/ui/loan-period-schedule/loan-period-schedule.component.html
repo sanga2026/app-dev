@@ -1,0 +1,60 @@
+<div *ngIf="rows.length" class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900" data-testid="loan-period-schedule">
+  <button type="button" (click)="toggle()" data-testid="loan-schedule-toggle"
+          class="w-full flex items-center justify-between gap-3 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">
+      {{ 'LOAN_SCHEDULE.TITLE' | translate: { freq: ('LOAN_SCHEDULE.FREQ.' + freqKey | translate) } }}
+      <span class="font-normal normal-case tracking-normal text-slate-400">· {{ 'LOAN_SCHEDULE.COUNT' | translate: { n: postings } }}</span>
+    </span>
+    <i class="pi text-xs text-slate-400" [class.pi-chevron-down]="!expanded" [class.pi-chevron-up]="expanded"></i>
+  </button>
+
+  <div *ngIf="expanded" class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap gap-x-6 gap-y-1 text-[11px]" data-testid="loan-schedule-summary">
+    <span *ngIf="chargedSoFar != null" class="text-slate-500">{{ 'LOAN_SCHEDULE.CHARGED' | translate }} <b class="font-mono text-slate-700 dark:text-slate-200">₹{{ chargedSoFar | number:'1.2-2':'en-IN' }}</b></span>
+    <span *ngIf="paidSoFar != null" class="text-slate-500">{{ 'LOAN_SCHEDULE.PAID' | translate }} <b class="font-mono text-emerald-600">₹{{ paidSoFar | number:'1.2-2':'en-IN' }}</b></span>
+    <span class="text-slate-500">{{ 'LOAN_SCHEDULE.OWED_NOW' | translate }} <b class="font-mono text-slate-700 dark:text-slate-200">₹{{ owedNow | number:'1.2-2':'en-IN' }}</b></span>
+  </div>
+
+  <div *ngIf="expanded" class="max-h-[360px] overflow-y-auto modal-scrollbar">
+    <table class="w-full">
+      <thead class="sticky top-0 z-10">
+        <tr class="border-b border-slate-100 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur">
+          <th class="text-left px-4 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">{{ 'LOAN_SCHEDULE.COL_WHEN' | translate }}</th>
+          <th class="text-right px-4 py-2 text-[10px] font-bold text-emerald-600 whitespace-nowrap">{{ 'LOAN_SCHEDULE.COL_ADDED' | translate }}</th>
+          <th *ngIf="hasPenalty" class="text-right px-4 py-2 text-[10px] font-bold text-red-500 whitespace-nowrap">{{ 'LOAN_SCHEDULE.COL_PENALTY' | translate }}</th>
+          <th class="text-right px-4 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ 'LOAN_SCHEDULE.COL_OWED' | translate }}</th>
+          <th class="text-right px-4 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{{ 'LOAN_SCHEDULE.COL_PRINCIPAL' | translate }}</th>
+          <th class="text-right px-4 py-2 text-[10px] font-bold text-slate-400 whitespace-nowrap">{{ 'LOAN_SCHEDULE.COL_PAYABLE' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let r of rows" class="border-b border-slate-50 dark:border-slate-800/60"
+            [class.bg-slate-50]="r.kind === 'NOW'" [class.dark:bg-slate-800/30]="r.kind === 'NOW'"
+            [class.bg-amber-50]="r.kind === 'DUE' || (r.pastDue && r.kind !== 'NOW')" [class.dark:bg-amber-900/10]="r.kind === 'DUE' || (r.pastDue && r.kind !== 'NOW')"
+            [attr.data-testid]="'loan-row-' + r.kind">
+          <td class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+            <ng-container [ngSwitch]="r.kind">
+              <span *ngSwitchCase="'NOW'">{{ 'LOAN_SCHEDULE.NOW' | translate }}</span>
+              <span *ngSwitchCase="'DUE'">{{ 'LOAN_SCHEDULE.DUE' | translate }}<ng-container *ngIf="r.periodNo"> · {{ ('LOAN_SCHEDULE.PERIOD.' + freqKey) | translate: { n: r.periodNo } }}</ng-container></span>
+              <span *ngSwitchDefault>{{ ('LOAN_SCHEDULE.PERIOD.' + freqKey) | translate: { n: r.periodNo } }}</span>
+            </ng-container>
+            <span class="block text-[9px] font-normal text-slate-400 mt-0.5">{{ r.date | date:'d MMM y' }}</span>
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-xs" [class.font-bold]="r.interest > 0" [class.text-emerald-600]="r.interest > 0" [class.text-slate-300]="r.interest <= 0">
+            {{ r.kind === 'NOW' ? '—' : (r.interest > 0 ? '+₹' + (r.interest | number:'1.2-2':'en-IN') : '₹0.00') }}
+          </td>
+          <td *ngIf="hasPenalty" class="px-4 py-2 text-right font-mono text-xs" [class.text-red-500]="r.penalty > 0" [class.text-slate-300]="!r.penalty">
+            {{ r.penalty > 0 ? '+₹' + (r.penalty | number:'1.2-2':'en-IN') : '—' }}
+          </td>
+          <td class="px-4 py-2 text-right font-mono text-xs text-slate-600 dark:text-slate-400">₹{{ r.interestOwed | number:'1.2-2':'en-IN' }}</td>
+          <td class="px-4 py-2 text-right font-mono text-xs text-slate-500">₹{{ r.principal | number:'1.2-2':'en-IN' }}</td>
+          <td class="px-4 py-2 text-right font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">₹{{ r.payable | number:'1.2-2':'en-IN' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div *ngIf="expanded" class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-400 space-y-0.5">
+    <p>{{ (timingMode === 'CALENDAR_BOUNDARY' ? 'LOAN_SCHEDULE.NOTE_CALENDAR' : 'LOAN_SCHEDULE.NOTE_ROLLING') | translate: { unit: ('LOAN_SCHEDULE.UNIT.' + freqKey | translate) } }}</p>
+    <p *ngIf="dueJumps">{{ 'LOAN_SCHEDULE.NOTE_JUMP' | translate }}</p>
+  </div>
+</div>

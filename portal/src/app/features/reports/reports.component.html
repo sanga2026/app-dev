@@ -7,28 +7,28 @@
 
   <!-- Tabs -->
   <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit flex-wrap animate-fade-in-up">
-    <button type="button" (click)="setTab('INTEREST')"
+    <button role="tab" type="button" (click)="setTab('INTEREST')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'INTEREST'" [class.dark:bg-slate-700]="tab === 'INTEREST'"
             [class.shadow-sm]="tab === 'INTEREST'" [class.text-slate-900]="tab === 'INTEREST'"
             [class.dark:text-white]="tab === 'INTEREST'" [class.text-slate-500]="tab !== 'INTEREST'">
       {{ 'REPORTS.PAGE.TABS.INTEREST' | translate }}
     </button>
-    <button type="button" (click)="setTab('LOAN_INTEREST')"
+    <button role="tab" type="button" (click)="setTab('LOAN_INTEREST')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'LOAN_INTEREST'" [class.dark:bg-slate-700]="tab === 'LOAN_INTEREST'"
             [class.shadow-sm]="tab === 'LOAN_INTEREST'" [class.text-slate-900]="tab === 'LOAN_INTEREST'"
             [class.dark:text-white]="tab === 'LOAN_INTEREST'" [class.text-slate-500]="tab !== 'LOAN_INTEREST'">
       {{ 'REPORTS.PAGE.TABS.LOAN_INTEREST' | translate }}
     </button>
-    <button type="button" (click)="setTab('NPA')"
+    <button role="tab" type="button" (click)="setTab('NPA')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'NPA'" [class.dark:bg-slate-700]="tab === 'NPA'"
             [class.shadow-sm]="tab === 'NPA'" [class.text-slate-900]="tab === 'NPA'"
             [class.dark:text-white]="tab === 'NPA'" [class.text-slate-500]="tab !== 'NPA'">
       {{ 'REPORTS.PAGE.TABS.NPA' | translate }}
     </button>
-    <button type="button" (click)="setTab('BALANCE_CONFIRMATION')"
+    <button role="tab" type="button" (click)="setTab('BALANCE_CONFIRMATION')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'BALANCE_CONFIRMATION'" [class.dark:bg-slate-700]="tab === 'BALANCE_CONFIRMATION'"
             [class.shadow-sm]="tab === 'BALANCE_CONFIRMATION'" [class.text-slate-900]="tab === 'BALANCE_CONFIRMATION'"

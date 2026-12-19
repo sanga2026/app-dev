@@ -1,4 +1,5 @@
 import { Injectable, Logger, HttpException } from '@nestjs/common';
+import { personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository, Brackets, In, IsNull } from 'typeorm';
 import { CustomerEntity, KycStatus } from './entities/customer.entity';
@@ -320,6 +321,8 @@ export class CustomersService {
             title: 'New customer awaiting KYC verification',
             message: `${saved.firstName} ${saved.lastName} (CIF ${saved.customerNumber}) is pending KYC verification.`,
             link: '/my-tasks',
+            alert: 'INAPP_KYC_PENDING',
+            values: { 'alert.name': `${saved.firstName} ${saved.lastName}`.trim(), 'alert.cif': saved.customerNumber, 'alert.by': personName(user) },
           });
           this.bankingMessages.approvalRequested(
             approver.id, `KYC check for ${saved.firstName} ${saved.lastName}`.trim(),
@@ -1101,6 +1104,8 @@ export class CustomersService {
           title: 'KYC verified',
           message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) has been verified.`,
           link: `/branch/customers/${saved.id}`,
+          alert: 'INAPP_KYC_VERIFIED',
+          values: { 'alert.name': `${saved.firstName} ${saved.lastName}`.trim(), 'alert.cif': saved.customerNumber, 'alert.by': personName(user) },
         },
         user.id,
       );
@@ -1155,6 +1160,8 @@ export class CustomersService {
           title: 'KYC rejected',
           message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) was rejected: ${reason}`,
           link: `/branch/customers/${saved.id}`,
+          alert: 'INAPP_KYC_REJECTED',
+          values: { 'alert.name': `${saved.firstName} ${saved.lastName}`.trim(), 'alert.cif': saved.customerNumber, 'alert.by': personName(user), 'alert.reason': reason },
         },
         user.id,
       );
@@ -1303,6 +1310,8 @@ export class CustomersService {
               `${saved.firstName} ${saved.lastName} (CIF ${saved.customerNumber}) has been corrected and is awaiting KYC verification again.` +
               (context ? ` ${context}` : ''),
             link: '/my-tasks',
+            alert: 'INAPP_KYC_RESUBMITTED',
+            values: { 'alert.name': `${saved.firstName} ${saved.lastName}`.trim(), 'alert.cif': saved.customerNumber, 'alert.by': personName(user), 'alert.reason': context || '—' },
           });
         }
       }
@@ -1318,6 +1327,8 @@ export class CustomersService {
             title: 'KYC verified',
             message: `KYC for customer ${saved.customerNumber} (${saved.firstName} ${saved.lastName}) has been verified.`,
             link: `/branch/customers/${saved.id}`,
+            alert: 'INAPP_KYC_VERIFIED',
+            values: { 'alert.name': `${saved.firstName} ${saved.lastName}`.trim(), 'alert.cif': saved.customerNumber, 'alert.by': personName(user) },
           },
           user.id,
         );

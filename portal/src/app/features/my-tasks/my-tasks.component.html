@@ -5,19 +5,19 @@
        vertical space, so the toolbar itself is now the top of the page. -->
   <div class="card p-4 flex flex-col sm:flex-row gap-3 items-center">
     <div class="flex gap-1 shrink-0">
-      <button type="button" (click)="setTab('PENDING')"
+      <button role="tab" type="button" (click)="setTab('PENDING')"
               class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
               [class.bg-primary-600]="activeTab === 'PENDING'" [class.text-white]="activeTab === 'PENDING'"
               [class.text-slate-500]="activeTab !== 'PENDING'">
         <i class="pi pi-clock text-xs"></i> {{ 'MY_TASKS.TABS.PENDING' | translate }}
       </button>
-      <button type="button" (click)="setTab('DONE')"
+      <button role="tab" type="button" (click)="setTab('DONE')"
               class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
               [class.bg-primary-600]="activeTab === 'DONE'" [class.text-white]="activeTab === 'DONE'"
               [class.text-slate-500]="activeTab !== 'DONE'">
         <i class="pi pi-check-circle text-xs"></i> {{ 'MY_TASKS.TABS.DONE' | translate }}
       </button>
-      <button type="button" (click)="setTab('REJECTED')"
+      <button role="tab" type="button" (click)="setTab('REJECTED')"
               class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2"
               [class.bg-primary-600]="activeTab === 'REJECTED'" [class.text-white]="activeTab === 'REJECTED'"
               [class.text-slate-500]="activeTab !== 'REJECTED'">

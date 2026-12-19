@@ -1,0 +1,13 @@
+<app-modal-shell [visible]="!!preview.state()" (visibleChange)="onVisible($event)" size="2xl"
+                 [headerTitle]="preview.state()?.title" [headerSubtitle]="'PDF_PREVIEW.SUBTITLE' | translate" headerIcon="pi-eye">
+  <div *ngIf="preview.state() as s" class="space-y-3" data-testid="pdf-preview">
+    <iframe #frame [src]="s.url" class="w-full h-[72vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"
+            data-testid="pdf-preview-frame" title="PDF"></iframe>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <span class="text-xs text-slate-500 mr-auto">{{ s.filename }}</span>
+      <app-button variant="secondary" icon="pi-times" [label]="'PDF_PREVIEW.CLOSE' | translate" (onClick)="preview.close()"></app-button>
+      <app-button variant="secondary" icon="pi-download" [label]="'PDF_PREVIEW.SAVE' | translate" data-testid="pdf-preview-save" (onClick)="preview.save()"></app-button>
+      <app-button icon="pi-print" [label]="'PDF_PREVIEW.PRINT' | translate" data-testid="pdf-preview-print" (onClick)="print()"></app-button>
+    </div>
+  </div>
+</app-modal-shell>

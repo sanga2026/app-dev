@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
@@ -532,6 +533,8 @@ export class LedgerAdjustmentService {
             title: 'A ledger adjustment is waiting for your approval',
             message: `${number} (${action.toLowerCase()}) for FY ${fy.code}, raised by ${user.firstName} ${user.lastName}: ${reason}`,
             link: `/ledger?tab=ADJUSTMENTS&fy=${fy.code}&adjustment=${row.id}`,
+            alert: 'INAPP_ADJUSTMENT_PENDING',
+            values: { 'alert.ref': number, 'alert.kind': action.toLowerCase(), 'alert.fy': fy.code, 'alert.by': personName(user), 'alert.reason': reason },
           },
           user.id,
         );
@@ -673,6 +676,8 @@ export class LedgerAdjustmentService {
           title: 'Your ledger adjustment was approved',
           message: `${row.adjustmentNumber} for FY ${row.financialYear} was approved by ${user.firstName} ${user.lastName} and is now in the books.`,
           link: `/ledger?tab=ADJUSTMENTS&fy=${row.financialYear}&adjustment=${row.id}`,
+          alert: 'INAPP_ADJUSTMENT_APPROVED',
+          values: { 'alert.ref': row.adjustmentNumber, 'alert.fy': row.financialYear, 'alert.by': personName(user) },
         },
         user.id,
       );
@@ -702,6 +707,8 @@ export class LedgerAdjustmentService {
           title: 'Your ledger adjustment was sent back',
           message: `${row.adjustmentNumber} was rejected by ${user.firstName} ${user.lastName}: ${row.decisionNote}`,
           link: `/ledger?tab=ADJUSTMENTS&fy=${row.financialYear}&adjustment=${row.id}`,
+          alert: 'INAPP_ADJUSTMENT_REJECTED',
+          values: { 'alert.ref': row.adjustmentNumber, 'alert.by': personName(user), 'alert.reason': row.decisionNote },
         },
         user.id,
       );

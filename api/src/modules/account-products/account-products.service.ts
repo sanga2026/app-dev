@@ -572,6 +572,7 @@ export class AccountProductsService {
   async findOneGlobal(
     id: string,
     user: UserEntity,
+    forRead = false,
   ): Promise<AccountProductEntity> {
     const product = await this.repo.findOne({
       where: { id },
@@ -581,7 +582,9 @@ export class AccountProductsService {
       throw new CodedNotFoundException('ACCOUNT_PRODUCTS.NOT_FOUND', `Account product '${id}' not found.`, { id });
     if (product.bankId) {
       this.assertScope(user, product.bankId, 'AccountProductsService.findOneGlobal');
-    } else if (!TenantScope.isPlatformUser(user)) {
+    } else if (!TenantScope.isPlatformUser(user) && !forRead) {
+      // Viewing a standard product (to use it, or to copy it) is fine for a
+      // bank; only changing or deleting one is reserved for the platform.
       this.logSecurityEvent({
         message:
           'Access denied: non-platform user tried to modify a platform-level product template.',

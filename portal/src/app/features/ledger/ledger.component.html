@@ -75,7 +75,7 @@
     <!-- Tabs + the date the statements are read at. Kept together because
          changing the date is the same gesture as changing the view. -->
     <div class="card p-2 flex flex-wrap items-center gap-1">
-      <button *ngFor="let t of tabs" type="button" (click)="setTab(t)"
+      <button role="tab" *ngFor="let t of tabs" type="button" (click)="setTab(t)"
               class="tab"
               [class.tab-active]="activeTab === t">
         {{ 'LEDGER.TAB.' + t | translate }}
@@ -310,11 +310,21 @@
         <div class="flex items-start gap-3">
           <i class="pi pi-exclamation-circle text-amber-600 text-sm mt-0.5 shrink-0"></i>
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-bold text-ink-900 dark:text-white">{{ 'LEDGER.EARLIER.TITLE' | translate }}</p>
-            <p class="text-xs text-ink-700 dark:text-slate-300 mt-1 leading-relaxed">{{ 'LEDGER.EARLIER.BODY' | translate }}</p>
+            <p class="text-sm font-bold text-ink-900 dark:text-white">
+              {{ 'LEDGER.EARLIER.TITLE_SHORT' | translate: { years: openEarlierYearLabels } }}
+            </p>
+            <p class="text-xs text-ink-700 dark:text-slate-300 mt-1 leading-relaxed">{{ 'LEDGER.EARLIER.WHY' | translate }}</p>
             <ng-container *ngTemplateOutlet="earlierYearRows; context: { $implicit: openEarlierYears }"></ng-container>
-            <p class="text-[11px] font-bold text-ink-600 dark:text-slate-300 uppercase tracking-wider mt-3">{{ 'LEDGER.BALANCE_CHECK.WHAT_TO_DO' | translate }}</p>
-            <ol class="list-decimal pl-5 mt-1 space-y-0.5 text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
+            <p class="text-xs mt-2.5 leading-relaxed" data-testid="bs-earlier-action">
+              <span class="font-bold text-ink-900 dark:text-white">{{ 'LEDGER.EARLIER.ACTION' | translate }}</span>
+              {{ (canClosePeriods ? 'LEDGER.EARLIER.ACTION_YOU' : 'LEDGER.EARLIER.ACTION_ADMIN') | translate: { years: openEarlierYearLabels } }}
+            </p>
+            <button type="button" (click)="showEarlierSteps = !showEarlierSteps" data-testid="bs-earlier-steps-toggle"
+                    class="mt-1.5 text-[11px] font-bold text-primary-600 hover:underline inline-flex items-center gap-1">
+              <i class="pi text-[10px]" [ngClass]="showEarlierSteps ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
+              {{ (showEarlierSteps ? 'LEDGER.EARLIER.HIDE_STEPS' : 'LEDGER.EARLIER.SHOW_STEPS') | translate }}
+            </button>
+            <ol *ngIf="showEarlierSteps" class="list-decimal pl-5 mt-1 space-y-0.5 text-xs text-ink-700 dark:text-slate-300 leading-relaxed">
               <li *ngFor="let st of stepsFor('LEDGER.EARLIER.STEPS')">{{ st }}</li>
             </ol>
           </div>
@@ -1670,7 +1680,7 @@
         <p class="text-sm text-slate-400 mt-2">{{ 'LEDGER.VR.NONE' | translate }}</p>
         <p class="text-xs text-slate-400 mt-2 max-w-lg mx-auto leading-relaxed">
           {{ 'LEDGER.VR.NONE_HINT' | translate }}
-          <button type="button" (click)="setTab('DAY_BOOK')"
+          <button role="tab" type="button" (click)="setTab('DAY_BOOK')"
                   class="text-primary-600 font-semibold hover:underline">{{ 'LEDGER.TAB.DAY_BOOK' | translate }}</button>.
         </p>
       </div>

@@ -94,7 +94,7 @@ export class AccountProductsGlobalController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
   ) {
-    return this.svc.findOneGlobal(id, user);
+    return this.svc.findOneGlobal(id, user, true);
   }
 
   @Patch(':id')

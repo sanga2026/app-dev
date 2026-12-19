@@ -6,7 +6,7 @@ import {
 
 import { CommonModule, DecimalPipe, TitleCasePipe } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { RouterLink, Router } from '@angular/router';
+import { RouterLink, Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
@@ -79,6 +79,7 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
   get showListBankFilter(): boolean { return this.isGlobalMode && !this.currentUserBankId; }
 
   private http = inject(HttpClient);
+  private copyRoute = inject(ActivatedRoute);
   private fb   = inject(FormBuilder);
   private cdr  = inject(ChangeDetectorRef);
   private msg  = inject(MessageService);
@@ -541,7 +542,14 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
     this.http.get<any>(url)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.loading.set(false); this.cdr.detectChanges(); }))
       .subscribe({
-        next: (r) => { this.products.set(r.data ?? r ?? []); this.cdr.detectChanges(); },
+        next: (r) => {
+          this.products.set(r.data ?? r ?? []);
+          this.cdr.detectChanges();
+          // "Copy" pressed on a standard product's own page arrives as ?copy=<id>.
+          const copyId = this.copyRoute.snapshot.queryParamMap.get('copy');
+          const src = copyId ? this.products().find((x: any) => x.id === copyId && !x.bankId) : null;
+          if (src) this.openCopyDialog(src);
+        },
         // Platform-scoped viewer with no active support-access grant for
         // this bank — see the identical note in bank-users.component.ts.
         error: (err) => {
@@ -1022,6 +1030,32 @@ export class BankAccountProductsComponent implements OnInit, OnDestroy, OnChange
     this.updateInterestMethodFieldState();
     this.saveError = null;
     this.showDialog = true;
+  }
+
+  /**
+   * "Copy" on a standard (platform) product: opens the new-product form filled
+   * with its settings, so the bank saves its own Custom product and can change
+   * anything. The standard product itself stays untouched. Products it links
+   * to (savings / share product) are left empty: the bank picks its own.
+   */
+  openCopyDialog(p: any, ev?: Event) {
+    ev?.stopPropagation();
+    ev?.preventDefault();
+    this.openCreateDialog();
+    const skip = new Set(['bankId', 'targetSavingsProductId', 'targetShareProductId']);
+    const patch: Record<string, any> = {};
+    for (const k of Object.keys(this.form.controls)) {
+      if (skip.has(k) || p[k] === undefined) continue;
+      patch[k] = p[k];
+    }
+    patch['productName'] = `${p.productName} (${this.translate.instant('BANK_ACCOUNT_PRODUCTS.COPY_SUFFIX')})`;
+    this.selectType(p.accountType);
+    this.form.patchValue(patch);
+    this.features = { ...(p.features ?? {}) };
+    this.applyTypeDependentValidators(p.accountType);
+    this.updateTargetShareValidator();
+    this.updateInterestMethodFieldState();
+    this.cdr.detectChanges();
   }
 
   /** Row/chevron destination — bank-scoped tab keeps its bankId-prefixed route; the

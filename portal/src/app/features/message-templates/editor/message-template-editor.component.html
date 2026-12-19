@@ -61,7 +61,7 @@
             <div>
               <label class="form-label">{{ 'MSG.EDITOR.CHANNEL' | translate }}</label>
               <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 w-fit">
-                <button *ngFor="let ch of channels" type="button" (click)="setChannel(ch)" class="me-chip" [class.active]="channel === ch"
+                <button *ngFor="let ch of eventChannels" type="button" (click)="setChannel(ch)" class="me-chip" [class.active]="channel === ch"
                         [disabled]="!isNew && channel !== ch" [attr.data-testid]="'editor-channel-' + ch">
                   <i class="pi {{ channelIcon[ch].icon }} text-[10px]"></i> {{ ('MSG.CHANNEL.' + ch) | translate }}
                 </button>
@@ -82,7 +82,7 @@
           </div>
 
           <!-- Provider template id (SMS: DLT; WhatsApp: approved template) -->
-          <div *ngIf="channel !== 'EMAIL'">
+          <div *ngIf="hasProviderId">
             <label class="form-label">{{ (channel === 'SMS' ? 'MSG.EDITOR.DLT_ID' : 'MSG.EDITOR.WA_NAME') | translate }}
               <span class="text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
             <input type="text" [(ngModel)]="providerTemplateId" (ngModelChange)="dirty = true" maxlength="100" class="form-input w-full font-mono"
@@ -94,16 +94,16 @@
 
         <!-- The wording -->
         <div class="card p-5 space-y-4 animate-fade-in-up">
-          <div *ngIf="channel === 'EMAIL'">
-            <label class="form-label">{{ 'MSG.EDITOR.SUBJECT' | translate }}</label>
+          <div *ngIf="hasTitle">
+            <label class="form-label">{{ (channel === 'IN_APP' ? 'MSG.EDITOR.ALERT_TITLE' : 'MSG.EDITOR.SUBJECT') | translate }}</label>
             <input #subjectBox type="text" [(ngModel)]="subject" (ngModelChange)="changed()" (focus)="target = 'subject'"
-                   [maxlength]="catalog.limits.subject" class="form-input w-full" [disabled]="!wordingEditable" data-testid="editor-subject" />
+                   [maxlength]="channel === 'IN_APP' ? catalog.limits.inAppTitle : catalog.limits.subject" class="form-input w-full" [disabled]="!wordingEditable" data-testid="editor-subject" />
           </div>
 
           <div>
             <div class="flex items-center justify-between gap-2 mb-1.5">
               <label class="form-label !mb-0">{{ 'MSG.EDITOR.BODY' | translate }}</label>
-              <div *ngIf="wordingEditable && channel !== 'SMS'" class="flex items-center gap-1">
+              <div *ngIf="wordingEditable && channel !== 'SMS' && channel !== 'IN_APP'" class="flex items-center gap-1">
                 <button type="button" class="me-tool" (click)="bold()" [attr.title]="'MSG.EDITOR.BOLD' | translate" [attr.aria-label]="'MSG.EDITOR.BOLD' | translate"
                         data-testid="tool-bold"><b>B</b></button>
                 <ng-container *ngIf="channel === 'EMAIL'">
@@ -161,7 +161,7 @@
 
           <ng-container *ngIf="preview">
             <app-message-preview [channel]="channel" [preview]="preview" [sender]="senderName"></app-message-preview>
-            <ng-container *ngIf="channel !== 'EMAIL'">
+            <ng-container *ngIf="channel !== 'EMAIL' && channel !== 'IN_APP'">
               <div *ngIf="channel === 'SMS'" class="mt-3 flex flex-wrap gap-2 text-[11px]">
                 <span class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">{{ 'MSG.EDITOR.CHARS' | translate: { n: preview.chars } }}</span>
                 <span class="px-2 py-1 rounded-lg tabular-nums font-bold" data-testid="preview-parts"

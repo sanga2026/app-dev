@@ -133,19 +133,19 @@
       <div class="card h-full flex flex-col">
         
         <div class="tab-strip flex-wrap border-b border-ink-200/50 dark:border-slate-700 px-5 py-2.5">
-          <button (click)="setTab('profile')" class="tab" [class.tab-active]="activeTab === 'profile'">
+          <button role="tab" (click)="setTab('profile')" class="tab" [class.tab-active]="activeTab === 'profile'">
             <i class="pi pi-user-edit"></i> {{ 'PROFILE.TABS.PROFILE_INFO' | translate }}
           </button>
-          <button (click)="setTab('security')" class="tab" [class.tab-active]="activeTab === 'security'">
+          <button role="tab" (click)="setTab('security')" class="tab" [class.tab-active]="activeTab === 'security'">
             <i class="pi pi-lock"></i> {{ 'PROFILE.TABS.SECURITY' | translate }}
           </button>
-          <button (click)="setTab('notifications')" class="tab" [class.tab-active]="activeTab === 'notifications'">
+          <button role="tab" (click)="setTab('notifications')" class="tab" [class.tab-active]="activeTab === 'notifications'">
             <i class="pi pi-bell"></i> {{ 'PROFILE.TABS.NOTIFICATIONS' | translate }}
           </button>
-          <button (click)="setTab('sessions')" class="tab" [class.tab-active]="activeTab === 'sessions'">
+          <button role="tab" (click)="setTab('sessions')" class="tab" [class.tab-active]="activeTab === 'sessions'">
             <i class="pi pi-desktop"></i> {{ 'PROFILE.TABS.SESSIONS' | translate }}
           </button>
-          <button (click)="setTab('logs')" class="tab" [class.tab-active]="activeTab === 'logs'">
+          <button role="tab" (click)="setTab('logs')" class="tab" [class.tab-active]="activeTab === 'logs'">
             <i class="pi pi-list"></i> {{ 'PROFILE.TABS.ACCESS_LOGS' | translate }}
           </button>
         </div>

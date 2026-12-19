@@ -81,7 +81,8 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
         notification.isRead = true;
       });
     }
-    if (notification.link) this.router.navigateByUrl(notification.link);
+    const link = this.notificationsService.linkFor(notification.link);
+    if (link) this.router.navigateByUrl(link);
   }
 
   markAllRead(event: Event) {

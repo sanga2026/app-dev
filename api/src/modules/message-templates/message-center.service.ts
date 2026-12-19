@@ -16,7 +16,7 @@ import { MessageTemplateDefaultEntity } from './entities/message-template-defaul
 import { MessageSettingEntity } from './entities/message-setting.entity';
 import { MessagePreferenceEntity } from './entities/message-preference.entity';
 import { MessageLogEntity, MessageLogStatus } from './entities/message-log.entity';
-import { EVENT_BY_KEY, MESSAGE_CHANNELS, MESSAGE_LANGUAGES, MessageChannel, MessageEventInfo } from './message-catalog';
+import { EVENT_BY_KEY, MESSAGE_CHANNELS, MESSAGE_LANGUAGES, OutsideChannel as MessageChannel, MessageEventInfo } from './message-catalog';
 import { emailHtml, emailPlain, fill, smsParts, smsVars } from './message-render';
 
 export interface MessageRecipient {

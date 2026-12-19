@@ -1,4 +1,4 @@
-import { computeAccrual, computeLoanDueDate, PERIOD_DAYS } from '../loans/loan-interest.util';
+import { computeAccrual, computeAccrualToDate, computeLoanDueDate, PERIOD_DAYS } from '../loans/loan-interest.util';
 import { computeDepositAccrual } from '../accounting/deposit-interest.util';
 import {
   AccrualTimingMode,
@@ -104,10 +104,11 @@ function walkAccrualMilestones(
     ? resolveElapsedPeriods(disbursedAt, dueDate, accrualFrequency, periodDays, accrualTimingMode).elapsedPeriods
     : null;
   const totalPeriods = dueDatePeriods != null
-    ? dueDatePeriods + Math.min(Math.max(dueDatePeriods, 1) * (DUE_DATE_MULTIPLE - 1), MAX_EXTRA_PAST_DUE)
+    // To the due date and three postings past it (enough to show the penalty).
+    ? dueDatePeriods + 3
     : DEFAULT_PERIODS_NO_DUE_DATE;
 
-  const evaluate = (asOf: Date, cursor: Date, interestOutstanding: number) => {
+  const evaluate = (asOf: Date, cursor: Date, interestOutstanding: number, toDate = false) => {
     const loan = {
       principalOutstanding: principal,
       interestOutstanding,
@@ -119,8 +120,10 @@ function walkAccrualMilestones(
       penalInterestRate,
       interestCalculationMethod: method,
     };
-    const withPenalty = computeAccrual(loan, asOf);
-    const withoutPenalty = computeAccrual({ ...loan, penalInterestRate: 0 }, asOf);
+    // The due-date row is "owed if repaid that day": every day is charged.
+    const acc = (l: typeof loan) => (toDate ? computeAccrualToDate(l, asOf, { forClosure: true }) : computeAccrual(l, asOf));
+    const withPenalty = acc(loan);
+    const withoutPenalty = acc({ ...loan, penalInterestRate: 0 });
     return {
       total: withPenalty.newInterestOutstanding,
       penalty: Number((withPenalty.newInterestOutstanding - withoutPenalty.newInterestOutstanding).toFixed(2)),
@@ -139,7 +142,7 @@ function walkAccrualMilestones(
     // elapsed since `cursor`, so the total is genuinely unchanged from the
     // last real row, not an approximation.
     if (dueDate && !dueDateRowInserted && dueDatePeriods === n - 1 && dueDate.getTime() > cursor.getTime()) {
-      const dueDateEval = evaluate(dueDate, cursor, interestOutstanding);
+      const dueDateEval = evaluate(dueDate, cursor, interestOutstanding, true);
       milestones.push({
         days: Math.round((dueDate.getTime() - disbursedAt.getTime()) / MS_PER_DAY),
         label: 'Due Date',
@@ -336,10 +339,12 @@ export function simulateLoanInterest(
         penalInterestRate: input.penalInterestRate,
         interestCalculationMethod: method,
       };
-      const withPenalty = computeAccrual(loan, asOf);
-      const withoutPenalty = computeAccrual(
+      // Owed if repaid on that date: every day charged (computeAccrualToDate).
+      const withPenalty = computeAccrualToDate(loan, asOf, { forClosure: true });
+      const withoutPenalty = computeAccrualToDate(
         { ...loan, penalInterestRate: 0 },
         asOf,
+        { forClosure: true },
       );
       return {
         total: withPenalty.newInterestOutstanding,
@@ -385,7 +390,13 @@ export function simulateLoanInterest(
       interestOutstanding = step.newInterestOutstanding;
       cursor = step.newLastAccrualDate;
     }
-    return { total: interestOutstanding, penalty: penaltyAccrued, date: asOf };
+    // The days after the last posting are owed too.
+    const tail = computeAccrualToDate({
+      principalOutstanding: principal, interestOutstanding, interestRate: input.annualRatePercent,
+      lastInterestAccrualDate: cursor, dueDate, interestAccrualFrequency: input.accrualFrequency,
+      accrualTimingMode: input.accrualTimingMode, penalInterestRate: input.penalInterestRate, interestCalculationMethod: method,
+    }, asOf, { forClosure: true });
+    return { total: tail.newInterestOutstanding, penalty: Number((penaltyAccrued + tail.penaltyInterestAccrued).toFixed(2)), date: asOf };
   };
 
   // Day-0 probe — computeAccrual() at asOf=disbursedAt has 0 elapsed

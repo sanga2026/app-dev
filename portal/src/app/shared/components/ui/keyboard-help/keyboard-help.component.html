@@ -1,0 +1,22 @@
+<app-modal-shell [visible]="visible" (visibleChange)="visibleChange.emit($event)" size="lg"
+                 [headerTitle]="'KEYBOARD.TITLE' | translate" [headerSubtitle]="'KEYBOARD.SUBTITLE' | translate"
+                 headerIcon="pi-th-large">
+  <div class="p-6 grid gap-6 sm:grid-cols-3" data-testid="keyboard-help">
+    <div *ngFor="let g of groups">
+      <p class="section-label mb-2">{{ g.title | translate }}</p>
+      <ul class="space-y-2.5">
+        <li *ngFor="let r of g.rows" class="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
+          <span class="flex gap-1 shrink-0">
+            <kbd *ngFor="let k of r.keys"
+                 class="min-w-[1.75rem] text-center px-1.5 py-0.5 rounded-md border border-slate-300 dark:border-slate-600
+                        bg-slate-50 dark:bg-slate-800 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{{ k }}</kbd>
+          </span>
+          <span>{{ r.text | translate }}</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+  <div class="px-6 pb-5 flex justify-end">
+    <button type="button" class="btn-secondary" (click)="close()">{{ 'KEYBOARD.CLOSE_BTN' | translate }}</button>
+  </div>
+</app-modal-shell>

@@ -1,3 +1,5 @@
+import { BusinessClock } from '../../common/business-date/business-clock';
+import { computeAccrualToDate } from '../loans/loan-interest.util';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -888,7 +890,9 @@ export class DashboardService {
     const shares = byType.filter((r: any) => r.type === 'SHARE');
     const lb = branchId ? `AND l."branchId" = $2` : '';
     const loans = await this.dataSource.query(
-      `SELECT l."principalOutstanding" AS p, l."interestOutstanding" AS i, l."dueDate" AS due
+      `SELECT l."principalOutstanding" AS p, l."interestOutstanding" AS i, l."dueDate" AS due,
+              l."interestRate", l."lastInterestAccrualDate", l."interestAccrualFrequency",
+              l."accrualTimingMode", l."penalInterestRate", l."interestCalculationMethod"
          FROM loan_applications l
         WHERE l."bankId" = $1 ${lb} AND l.status = 'DISBURSED' AND l.deleted_at IS NULL`,
       p,
@@ -907,7 +911,16 @@ export class DashboardService {
     for (const l of loans) {
       const pr = +l.p || 0;
       principal += pr;
-      interest += +l.i || 0;
+      // Interest owed today, every day charged — the same figure the loan's
+      // own page shows, not only what the nightly job has posted so far.
+      interest += pr > 0 || +l.i > 0
+        ? computeAccrualToDate({
+            principalOutstanding: pr, interestOutstanding: +l.i || 0, interestRate: l.interestRate,
+            lastInterestAccrualDate: l.lastInterestAccrualDate, dueDate: l.due,
+            interestAccrualFrequency: l.interestAccrualFrequency, accrualTimingMode: l.accrualTimingMode,
+            penalInterestRate: l.penalInterestRate, interestCalculationMethod: l.interestCalculationMethod,
+          } as any, BusinessClock.now(), { forClosure: true }).newInterestOutstanding
+        : 0;
       if (l.due && new Date(l.due).getTime() < now && pr > 0) {
         const days = Math.floor((now - new Date(l.due).getTime()) / DAY);
         overdueCount++;

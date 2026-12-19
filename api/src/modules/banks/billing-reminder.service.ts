@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { alertDate, alertMoney } from '../notifications/alert-values';
 import { CodedBadRequestException } from '../../common/utils/coded-exception.util';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
@@ -411,7 +412,10 @@ export class BillingReminderService implements OnModuleInit {
     const message = `'${bank.name}' has been automatically suspended because its subscription payment is overdue.${owedBank > 0 ? ` Amount outstanding: ${this.rupees(owedBank)}.` : ''} Contact the platform team to arrange payment and reactivate.`;
     const link = `/banks/${bank.id}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
+      await this.notificationsService.notify(manager.id, {
+        type: 'BILLING_REMINDER', title, message, link,
+        alert: 'INAPP_SERVICE_SUSPENDED', values: { 'alert.name': bank.name, 'alert.amount': alertMoney(owedBank) },
+      });
     }
     this.queueNotices(outbox, managers, title, message, link, [bank.name, 'suspended', this.rupees(owedBank, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
       { event: 'SERVICE_SUSPENDED', values: { 'bill.for': bank.name, 'bill.amount': msgMoney(owedBank), 'bill.dueDate': msgDate(now) } });
@@ -454,7 +458,10 @@ export class BillingReminderService implements OnModuleInit {
     const message = `'${branch.name}' has been automatically suspended because its subscription payment is overdue.${owedBranch > 0 ? ` Amount outstanding: ${this.rupees(owedBranch)}.` : ''} Contact the platform team to arrange payment and reactivate.`;
     const link = `/banks/${bankId}/branches/${branch.id}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
+      await this.notificationsService.notify(manager.id, {
+        type: 'BILLING_REMINDER', title, message, link,
+        alert: 'INAPP_SERVICE_SUSPENDED', values: { 'alert.name': branch.name, 'alert.amount': alertMoney(owedBranch) },
+      });
     }
     this.queueNotices(outbox, managers, title, message, link, [branch.name, 'suspended', this.rupees(owedBranch, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
       { event: 'SERVICE_SUSPENDED', values: { 'bill.for': branch.name, 'bill.amount': msgMoney(owedBranch), 'bill.dueDate': msgDate(now) } });
@@ -506,7 +513,10 @@ export class BillingReminderService implements OnModuleInit {
     const message = owed > 0 ? `${base} Amount outstanding: ${this.rupees(owed)}.` : base;
     const link = `/banks/${sub.bankId}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
+      await this.notificationsService.notify(manager.id, {
+        type: 'BILLING_REMINDER', title, message, link,
+        alert: 'INAPP_BILL_REMINDER', values: { 'alert.name': sub.bank?.name ?? '', 'alert.date': alertDate(sub.nextBillingDate), 'alert.amount': alertMoney(owed) },
+      });
     }
     this.queueNotices(outbox, managers, title, message, link,
       this.smsVars(stage, sub.bank?.name ?? 'Your bank', owed, sub.nextBillingDate),
@@ -642,7 +652,10 @@ export class BillingReminderService implements OnModuleInit {
     const message = owed > 0 ? `${base} Amount outstanding: ${this.rupees(owed)}.` : base;
     const link = `/banks/${sub.bankId}/branches/${sub.branchId}?tab=subscription`;
     for (const manager of managers) {
-      await this.notificationsService.notify(manager.id, { type: 'BILLING_REMINDER', title, message, link });
+      await this.notificationsService.notify(manager.id, {
+        type: 'BILLING_REMINDER', title, message, link,
+        alert: 'INAPP_BILL_REMINDER', values: { 'alert.name': sub.branch?.name ?? '', 'alert.date': alertDate(sub.nextBillingDate), 'alert.amount': alertMoney(owed) },
+      });
     }
     this.queueNotices(outbox, managers, title, message, link,
       this.smsVars(stage, sub.branch?.name ?? 'Your branch', owed, sub.nextBillingDate),

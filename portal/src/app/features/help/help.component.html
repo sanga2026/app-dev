@@ -1,0 +1,193 @@
+<div class="w-full stagger space-y-5">
+
+  <!-- Header + search -->
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-in-up">
+    <div>
+      <h1 class="page-title">{{ 'HELP.TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ 'HELP.SUBTITLE' | translate }}</p>
+    </div>
+    <div class="flex items-center gap-2 w-full lg:w-auto">
+      <div class="relative flex-1 lg:w-96">
+        <i class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+        <input type="search" class="input-field w-full pr-8" style="padding-left: 2.25rem" data-testid="help-search"
+               [placeholder]="'HELP.SEARCH' | translate" [ngModel]="query" (ngModelChange)="onSearch($event)" />
+        <button *ngIf="query" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                (click)="clearSearch()" [attr.aria-label]="'HELP.CLEAR' | translate"><i class="pi pi-times text-xs"></i></button>
+      </div>
+      <app-button *ngIf="canCreate" [label]="'HELP.NEW' | translate" icon="pi-plus" customClass="shrink-0"
+                  data-testid="help-new" (onClick)="newArticle()"></app-button>
+    </div>
+  </div>
+
+  <!-- Category chips -->
+  <div class="flex flex-wrap gap-2 animate-fade-in-up" data-testid="help-categories">
+    <button type="button" class="help-chip" [class.active]="!category" (click)="pickCategory('')">
+      <i class="pi pi-th-large"></i>{{ 'HELP.ALL' | translate }}<span class="count">{{ total }}</span>
+    </button>
+    <button *ngFor="let c of visibleCategories" type="button" class="help-chip" [class.active]="category === c"
+            [attr.data-testid]="'help-cat-' + c" (click)="pickCategory(c)">
+      <i class="pi {{ categoryIcon[c] }}"></i>{{ ('HELP.CAT.' + c) | translate }}<span class="count">{{ counts[c] }}</span>
+    </button>
+  </div>
+
+  <app-loading-skeleton *ngIf="loading && !open" [lines]="6"></app-loading-skeleton>
+
+  <!-- One article -->
+  <div *ngIf="open || openLoading" class="card p-0 overflow-hidden animate-fade-in-up" data-testid="help-article">
+    <app-loading-skeleton *ngIf="openLoading" [lines]="8" class="block p-6"></app-loading-skeleton>
+    <ng-container *ngIf="open && !openLoading">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700/60 flex flex-wrap items-center gap-3">
+        <button type="button" class="text-sm font-semibold text-primary-600 hover:underline flex items-center gap-1"
+                data-testid="help-back" (click)="back()"><i class="pi pi-arrow-left text-xs"></i>{{ 'HELP.BACK' | translate }}</button>
+        <span class="text-slate-300">|</span>
+        <span class="text-xs font-semibold text-slate-500 flex items-center gap-1">
+          <i class="pi {{ categoryIcon[open.category] }}"></i>{{ ('HELP.CAT.' + open.category) | translate }}
+        </span>
+        <span class="origin-badge" [class.custom]="open.own">{{ (open.own ? 'COMMON.ORIGIN.CUSTOM' : 'COMMON.ORIGIN.STANDARD') | translate }}</span>
+        <span *ngIf="!open.isPublished" class="help-badge draft">{{ 'HELP.DRAFT' | translate }}</span>
+        <div class="flex-1"></div>
+        <app-button *ngIf="open.canEdit && canUpdate" variant="secondary" size="sm" icon="pi-pencil" [label]="'HELP.EDIT' | translate"
+                    data-testid="help-edit" (onClick)="editOpen()"></app-button>
+        <app-button *ngIf="!open.own && !isPlatform && canCreate" variant="secondary" size="sm" icon="pi-copy" [label]="'HELP.COPY' | translate"
+                    data-testid="help-copy" (onClick)="copyOpen()"></app-button>
+        <app-button *ngIf="open.canEdit && canDelete" variant="danger" size="sm" icon="pi-trash" [label]="'HELP.DELETE' | translate"
+                    data-testid="help-delete" (onClick)="confirmDelete = true"></app-button>
+      </div>
+      <div class="px-6 py-6 max-w-4xl">
+        <h2 class="text-2xl font-bold text-slate-900 dark:text-white" data-testid="help-article-title">{{ pick(open.title) }}</h2>
+        <p *ngIf="pick(open.summary)" class="mt-1 text-slate-500 dark:text-slate-400">{{ pick(open.summary) }}</p>
+        <p *ngIf="showingEnglish" class="mt-3 text-xs text-amber-700 bg-amber-50 dark:bg-amber-900/20 dark:text-amber-300 rounded-lg px-3 py-2 inline-block"
+           data-testid="help-english-note">
+          <i class="pi pi-info-circle mr-1"></i>{{ 'HELP.ENGLISH_ONLY' | translate }}
+        </p>
+        <div class="help-body mt-5" data-testid="help-body" [innerHTML]="openHtml"></div>
+        <p class="mt-8 text-[11px] text-slate-400">{{ 'HELP.UPDATED' | translate: { date: (open.updatedAt | date: 'd MMM y') } }}</p>
+      </div>
+    </ng-container>
+  </div>
+
+  <!-- The list -->
+  <ng-container *ngIf="!loading && !open && !openLoading">
+    <div *ngIf="!articles.length" class="card p-10 text-center" data-testid="help-empty">
+      <i class="pi pi-search text-3xl text-slate-300"></i>
+      <p class="mt-3 font-semibold text-slate-700 dark:text-slate-200">{{ 'HELP.NONE' | translate }}</p>
+      <p class="text-sm text-slate-500">{{ 'HELP.NONE_HINT' | translate }}</p>
+    </div>
+
+    <p *ngIf="query && articles.length" class="text-sm text-slate-500" data-testid="help-result-count">
+      {{ 'HELP.RESULTS' | translate: { n: articles.length, q: query } }}
+    </p>
+
+    <section *ngFor="let g of grouped" class="space-y-3 animate-fade-in-up">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+        <i class="pi {{ categoryIcon[g.category] }}"></i>{{ ('HELP.CAT.' + g.category) | translate }}
+      </h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3">
+        <button *ngFor="let a of g.items" type="button" class="help-card text-left" data-testid="help-card" [attr.data-slug]="a.slug"
+                (click)="show(a)">
+          <div class="flex items-start gap-3">
+            <div class="help-card-icon"><i class="pi {{ categoryIcon[a.category] }}"></i></div>
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-slate-800 dark:text-slate-100">{{ pick(a.title) }}</p>
+              <p class="text-sm text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">{{ pick(a.summary) }}</p>
+              <div class="mt-2 flex gap-1.5">
+                <span class="origin-badge" [class.custom]="a.own">{{ (a.own ? 'COMMON.ORIGIN.CUSTOM' : 'COMMON.ORIGIN.STANDARD') | translate }}</span>
+                <span *ngIf="!a.isPublished" class="help-badge draft">{{ 'HELP.DRAFT' | translate }}</span>
+              </div>
+            </div>
+            <i class="pi pi-chevron-right text-xs text-slate-300 mt-1"></i>
+          </div>
+        </button>
+      </div>
+    </section>
+  </ng-container>
+</div>
+
+<!-- Editor -->
+<app-modal-shell [(visible)]="editorVisible" size="xl" [headerTitle]="((draft?.id ? 'HELP.EDITOR.EDIT_TITLE' : 'HELP.EDITOR.NEW_TITLE') | translate)"
+                 headerIcon="pi-book" [closeOnBackdrop]="false">
+  <div *ngIf="draft" class="space-y-4" data-testid="help-editor">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <label class="block">
+        <span class="form-label">{{ 'HELP.EDITOR.CATEGORY' | translate }}</span>
+        <select class="input-field w-full" [(ngModel)]="draft.category" data-testid="help-ed-category">
+          <option *ngFor="let c of categories" [value]="c">{{ ('HELP.CAT.' + c) | translate }}</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="form-label">{{ 'HELP.EDITOR.AUDIENCE' | translate }}</span>
+        <select class="input-field w-full" [(ngModel)]="draft.audience" data-testid="help-ed-audience">
+          <ng-container *ngFor="let a of audiences">
+            <option *ngIf="isPlatform || a !== 'PLATFORM'" [value]="a">{{ ('HELP.AUD.' + a) | translate }}</option>
+          </ng-container>
+        </select>
+      </label>
+      <label class="block">
+        <span class="form-label">{{ 'HELP.EDITOR.SLUG' | translate }}</span>
+        <input class="input-field w-full font-mono text-sm" maxlength="80" [(ngModel)]="draft.slug" data-testid="help-ed-slug"
+               placeholder="closing-the-year" />
+        <span class="text-[11px] text-slate-400">{{ 'HELP.EDITOR.SLUG_HINT' | translate }}</span>
+      </label>
+    </div>
+
+    <!-- Language tabs -->
+    <div class="flex items-center gap-1 border-b border-slate-200 dark:border-slate-700">
+      <button *ngFor="let l of langs" type="button" role="tab" class="help-lang-tab" [class.active]="editorLang === l"
+              [attr.data-testid]="'help-ed-lang-' + l" (click)="editorLang = l">
+        {{ langName[l] }}<span *ngIf="l === 'en'" class="text-rose-500">*</span>
+        <i *ngIf="draft.body[l] || draft.title[l]" class="pi pi-check-circle text-emerald-500 text-[10px] ml-1"></i>
+      </button>
+      <div class="flex-1"></div>
+      <label class="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-2 pb-1">
+        <input type="checkbox" [(ngModel)]="editorPreview" data-testid="help-ed-preview" />{{ 'HELP.EDITOR.PREVIEW' | translate }}
+      </label>
+    </div>
+    <p *ngIf="editorLang !== 'en'" class="text-[11px] text-slate-500">{{ 'HELP.EDITOR.LANG_HINT' | translate }}</p>
+
+    <label class="block">
+      <span class="form-label">{{ 'HELP.EDITOR.ARTICLE_TITLE' | translate }}</span>
+      <input class="input-field w-full" maxlength="150" [(ngModel)]="draft.title[editorLang]" (blur)="slugFromTitle()"
+             [attr.data-testid]="'help-ed-title-' + editorLang" />
+    </label>
+    <label class="block">
+      <span class="form-label">{{ 'HELP.EDITOR.SUMMARY' | translate }}</span>
+      <input class="input-field w-full" maxlength="400" [(ngModel)]="draft.summary[editorLang]" [attr.data-testid]="'help-ed-summary-' + editorLang" />
+    </label>
+    <div class="grid gap-3" [class.md:grid-cols-2]="editorPreview">
+      <label class="block">
+        <span class="form-label">{{ 'HELP.EDITOR.BODY' | translate }}</span>
+        <textarea class="input-field w-full font-mono text-[13px] leading-relaxed" rows="16" maxlength="60000"
+                  [(ngModel)]="draft.body[editorLang]" [attr.data-testid]="'help-ed-body-' + editorLang"></textarea>
+        <span class="text-[11px] text-slate-400">{{ 'HELP.EDITOR.FORMAT_HINT' | translate }}</span>
+      </label>
+      <div *ngIf="editorPreview" class="rounded-xl border border-slate-200 dark:border-slate-700 p-4 overflow-auto max-h-[28rem]">
+        <div class="help-body" data-testid="help-ed-preview-body" [innerHTML]="draftPreviewHtml"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+      <label class="block md:col-span-2">
+        <span class="form-label">{{ 'HELP.EDITOR.TAGS' | translate }}</span>
+        <input class="input-field w-full" maxlength="300" [(ngModel)]="draft.tags" [placeholder]="'HELP.EDITOR.TAGS_HINT' | translate" />
+      </label>
+      <label class="block">
+        <span class="form-label">{{ 'HELP.EDITOR.ORDER' | translate }}</span>
+        <input type="number" min="0" max="10000" class="input-field w-full" [(ngModel)]="draft.sortOrder" />
+      </label>
+    </div>
+    <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+      <input type="checkbox" [(ngModel)]="draft.isPublished" data-testid="help-ed-published" />{{ 'HELP.EDITOR.PUBLISHED' | translate }}
+    </label>
+
+    <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60">
+      <app-button variant="secondary" [label]="'HELP.EDITOR.CANCEL' | translate" (onClick)="editorVisible = false"></app-button>
+      <app-button icon="pi-check" [label]="'HELP.EDITOR.SAVE' | translate" [disabled]="!canSave" [loading]="saving"
+                  data-testid="help-ed-save" (onClick)="save()"></app-button>
+    </div>
+  </div>
+</app-modal-shell>
+
+<app-confirm-modal [(visible)]="confirmDelete" [title]="'HELP.DELETE_TITLE' | translate" [confirmText]="'HELP.DELETE' | translate"
+                   [isProcessing]="deleting" (confirm)="doDelete()">
+  <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'HELP.DELETE_TEXT' | translate: { title: pick(open?.title) } }}</p>
+</app-confirm-modal>

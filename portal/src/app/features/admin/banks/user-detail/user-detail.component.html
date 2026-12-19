@@ -69,7 +69,7 @@
   <!-- Tab navigation -->
   <div class="animate-fade-in-up">
     <nav class="tab-strip">
-      <button *ngFor="let tab of userTabs"
+      <button role="tab" *ngFor="let tab of userTabs"
               (click)="setTab(tab.id)"
               type="button"
               class="tab"

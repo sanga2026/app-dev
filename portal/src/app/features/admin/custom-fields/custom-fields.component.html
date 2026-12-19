@@ -103,12 +103,12 @@
           <td class="text-right" (click)="$event.stopPropagation()">
             <div class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <ng-container *appHasPermission="['custom-fields', 'update']">
-                <app-button icon="pi-pencil" [iconOnly]="true" variant="ghost" size="sm" [disabled]="f.bankId === null"
+                <app-button *ngIf="f.bankId !== null || viewerIsPlatform" icon="pi-pencil" [iconOnly]="true" variant="ghost" size="sm"
                             [ariaLabel]="(f.bankId === null ? 'CUSTOM_FIELDS_MODULE.GLOBAL_READONLY_HINT' : 'COMMON.EDIT') | translate"
                             label="" (onClick)="openDialog(f)"></app-button>
               </ng-container>
               <ng-container *appHasPermission="['custom-fields', 'delete']">
-                <app-button icon="pi-trash" [iconOnly]="true" variant="ghost" size="sm" [disabled]="f.bankId === null"
+                <app-button *ngIf="f.bankId !== null || viewerIsPlatform" icon="pi-trash" [iconOnly]="true" variant="ghost" size="sm"
                             customClass="hover:!text-red-500" [ariaLabel]="'COMMON.DELETE' | translate" label="" (onClick)="confirmDelete(f)"></app-button>
               </ng-container>
             </div>

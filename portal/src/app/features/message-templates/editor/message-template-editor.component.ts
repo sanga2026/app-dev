@@ -45,7 +45,11 @@ export class MessageTemplateEditorComponent implements OnInit, OnDestroy {
 
   readonly channelIcon = CHANNEL_ICON;
   readonly languageName = LANGUAGE_NAME;
-  readonly channels: MessageChannel[] = ['EMAIL', 'SMS', 'WHATSAPP'];
+  readonly channels: MessageChannel[] = ['EMAIL', 'SMS', 'WHATSAPP', 'IN_APP'];
+  /** Channels with a subject line: email subject, in-app title. */
+  get hasTitle(): boolean { return this.channel === 'EMAIL' || this.channel === 'IN_APP'; }
+  /** Only SMS and WhatsApp have an id at the provider. */
+  get hasProviderId(): boolean { return this.channel === 'SMS' || this.channel === 'WHATSAPP'; }
   readonly languages: MessageLanguage[] = ['en', 'kn', 'hi'];
   readonly isPlatform = !this.auth.getUserProfile()?.bankId;
   readonly canCreate = this.auth.hasPermission('message-templates', 'create');
@@ -93,7 +97,7 @@ export class MessageTemplateEditorComponent implements OnInit, OnDestroy {
           if (!this.eventKey || !this.body.trim()) return of(null);
           this.previewing = true;
           this.cdr.markForCheck();
-          return this.svc.preview({ eventKey: this.eventKey, channel: this.channel, subject: this.channel === 'EMAIL' ? this.subject : null, body: this.body })
+          return this.svc.preview({ eventKey: this.eventKey, channel: this.channel, subject: this.hasTitle ? this.subject : null, body: this.body })
             .pipe(catchError(() => of(null)));
         }),
       ).subscribe((p) => {
@@ -119,6 +123,7 @@ export class MessageTemplateEditorComponent implements OnInit, OnDestroy {
           this.eventKey = ev && cat.events.some((e) => e.key === ev) ? ev : null;
           const ch = q.get('channel') as MessageChannel | null;
           if (ch && this.channels.includes(ch)) this.channel = ch;
+          this.fitChannel();
           const lang = q.get('language') as MessageLanguage | null;
           if (lang && this.languages.includes(lang)) this.language = lang;
           this.loading = false;
@@ -189,13 +194,13 @@ export class MessageTemplateEditorComponent implements OnInit, OnDestroy {
   }
   get canSave(): boolean {
     return (this.wordingEditable || this.settingsEditable) && !!this.eventKey && this.name.trim().length >= 3 && !!this.body.trim()
-      && (this.channel !== 'EMAIL' || !!this.subject.trim()) && this.lengthOk;
+      && (!this.hasTitle || !!this.subject.trim()) && this.lengthOk;
   }
 
   get maxLength(): number {
     const l = this.catalog?.limits;
     if (!l) return 5000;
-    return this.channel === 'EMAIL' ? l.emailBody : this.channel === 'SMS' ? l.smsBody : l.whatsappBody;
+    return this.channel === 'EMAIL' ? l.emailBody : this.channel === 'SMS' ? l.smsBody : this.channel === 'IN_APP' ? l.inAppBody : l.whatsappBody;
   }
   get lengthOk(): boolean { return this.body.length <= this.maxLength; }
 
@@ -231,7 +236,20 @@ export class MessageTemplateEditorComponent implements OnInit, OnDestroy {
   setEvent(key: string | null) {
     if (!this.isNew) return;
     this.eventKey = key;
+    this.fitChannel();
     this.changed();
+  }
+
+  /** The channels the chosen event can use: in-app alerts only IN_APP, the rest email/SMS/WhatsApp. */
+  get eventChannels(): MessageChannel[] {
+    const e = this.event;
+    if (!e) return this.channels.filter((c) => c !== 'IN_APP');
+    return e.channels?.length ? e.channels : this.channels.filter((c) => c !== 'IN_APP');
+  }
+
+  private fitChannel() {
+    const allowed = this.eventChannels;
+    if (!allowed.includes(this.channel)) this.channel = allowed[0];
   }
 
   setChannel(ch: MessageChannel) {
@@ -249,7 +267,7 @@ export class MessageTemplateEditorComponent implements OnInit, OnDestroy {
   /** Puts a value (or markup) where the cursor is, in the box last used. */
   insert(text: string, wrap?: { before: string; after: string; placeholder: string }) {
     if (!this.wordingEditable) return;
-    const intoSubject = this.target === 'subject' && this.channel === 'EMAIL' && !wrap;
+    const intoSubject = this.target === 'subject' && this.hasTitle && !wrap;
     const el = intoSubject ? this.subjectBox?.nativeElement : this.bodyBox?.nativeElement;
     const current = intoSubject ? this.subject : this.body;
     const start = el?.selectionStart ?? current.length;
@@ -302,14 +320,14 @@ export class MessageTemplateEditorComponent implements OnInit, OnDestroy {
   save() {
     if (!this.canSave || this.saving) return;
     this.saving = true;
-    const providerTemplateId = this.channel === 'EMAIL' ? null : (this.providerTemplateId.trim() || null);
+    const providerTemplateId = !this.hasProviderId ? null : (this.providerTemplateId.trim() || null);
     const req = this.isNew
       ? this.svc.create({
         name: this.name.trim(), eventKey: this.eventKey!, channel: this.channel, language: this.language,
-        subject: this.channel === 'EMAIL' ? this.subject : null, body: this.body, providerTemplateId,
+        subject: this.hasTitle ? this.subject : null, body: this.body, providerTemplateId,
       })
       : this.svc.update(this.template!.id, this.wordingEditable
-        ? { name: this.name.trim(), language: this.language, subject: this.channel === 'EMAIL' ? this.subject : null, body: this.body, providerTemplateId, isActive: this.isActive }
+        ? { name: this.name.trim(), language: this.language, subject: this.hasTitle ? this.subject : null, body: this.body, providerTemplateId, isActive: this.isActive }
         : { providerTemplateId, isActive: this.isActive });
     req.subscribe({
       next: (t) => {

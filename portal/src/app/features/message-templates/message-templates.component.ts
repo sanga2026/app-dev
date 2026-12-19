@@ -17,9 +17,9 @@ import {
   MessageOverviewRow, MessagePreferences, MessagePreview, MessageTemplate, MessageTemplatesService, MessageUsage,
 } from '../../shared/services/message-templates.service';
 import { MessagePreviewComponent } from './preview/message-preview.component';
-import { CHANNEL_ICON, LANGUAGE_NAME, eventDescription, eventLabel, sectionLabel, templateName } from './message-text';
+import { CHANNEL_ICON, LANGUAGE_NAME, alertPart, eventDescription, eventLabel, isInApp, sectionLabel, templateName } from './message-text';
 
-type Tab = 'messages' | 'templates' | 'sent' | 'settings';
+type Tab = 'messages' | 'alerts' | 'templates' | 'sent' | 'settings';
 type Owner = 'ALL' | 'STANDARD' | 'OURS';
 
 /**
@@ -50,7 +50,10 @@ export class MessageTemplatesComponent implements OnInit, OnDestroy {
 
   readonly channelIcon = CHANNEL_ICON;
   readonly languageName = LANGUAGE_NAME;
+  /** Channels that leave the app (usage cards, the Messages tab). */
   readonly channels: MessageChannel[] = ['EMAIL', 'SMS', 'WHATSAPP'];
+  /** Every channel, with the bell (templates, drawer). */
+  readonly allChannels: MessageChannel[] = ['EMAIL', 'SMS', 'WHATSAPP', 'IN_APP'];
   readonly languages: MessageLanguage[] = ['en', 'kn', 'hi'];
   readonly isPlatform = !this.auth.getUserProfile()?.bankId;
   readonly canCreate = this.auth.hasPermission('message-templates', 'create');
@@ -93,10 +96,35 @@ export class MessageTemplatesComponent implements OnInit, OnDestroy {
     return cat.sections
       .map((s) => ({
         ...s,
-        events: cat.events.filter((e) => e.section === s.key).map((e) => ({ event: e, row: rows.get(e.key) })),
+        events: cat.events.filter((e) => e.section === s.key && !isInApp(e)).map((e) => ({ event: e, row: rows.get(e.key) })),
       }))
       .filter((s) => s.events.length);
   });
+
+  /** In-app alert sections (the In-app alerts tab). */
+  alertSections = computed(() => {
+    const cat = this.catalog();
+    if (!cat) return [];
+    const rows = new Map(this.overview().map((r) => [r.key, r]));
+    return cat.sections
+      .map((s) => ({
+        ...s,
+        events: cat.events.filter((e) => e.section === s.key && this.alertVisible(e)).map((e) => ({ event: e, row: rows.get(e.key) })),
+      }))
+      .filter((s) => s.events.length);
+  });
+
+  /** In-app alerts switched on (for the tab hint). */
+  alertsOn = computed(() => {
+    const shown = new Set((this.catalog()?.events ?? []).filter((e) => this.alertVisible(e)).map((e) => e.key));
+    return this.overview().filter((r) => shown.has(r.key) && r.channels['IN_APP']?.enabled).length;
+  });
+  alertsTotal = computed(() => (this.catalog()?.events ?? []).filter((e) => this.alertVisible(e)).length);
+
+  /** Alerts meant for platform staff are not shown to banks. */
+  private alertVisible(e: MessageEvent): boolean {
+    return isInApp(e) && (this.isPlatform || e.audience !== 'PLATFORM');
+  }
 
   /** Messages switched on, per channel (for the summary cards). */
   onCount = computed(() => {
@@ -150,7 +178,7 @@ export class MessageTemplatesComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     const t = this.route.snapshot.queryParamMap.get('tab') as Tab | null;
-    if (t && ['messages', 'templates', 'sent', 'settings'].includes(t) && !(t === 'settings' && this.isPlatform)) this.tab.set(t);
+    if (t && ['messages', 'alerts', 'templates', 'sent', 'settings'].includes(t) && !(t === 'settings' && this.isPlatform)) this.tab.set(t);
     this.load();
     this.langSub = this.translate.onLangChange.subscribe(() => { this.buildOptions(); this.cdr.markForCheck(); });
   }
@@ -261,7 +289,7 @@ export class MessageTemplatesComponent implements OnInit, OnDestroy {
 
   /** Can this section be switched on/off in one go (by this user)? */
   sectionToggleable(section: { audience: string }): boolean {
-    return this.canUpdate && (this.isPlatform || section.audience !== 'BANK');
+    return this.canUpdate && (this.isPlatform || (section.audience !== 'BANK' && section.audience !== 'PLATFORM'));
   }
 
   askBulk(section: { key: string }, channel: MessageChannel, enabled: boolean) {
@@ -293,7 +321,16 @@ export class MessageTemplatesComponent implements OnInit, OnDestroy {
   }
 
   // ── Event drawer: which template goes out ────────────────────────────
-  openEvent(e: MessageEvent, ch: MessageChannel = 'EMAIL') {
+  /** The channels one message goes out on. */
+  channelsFor(e: MessageEvent | null): MessageChannel[] {
+    return e?.channels ?? this.channels;
+  }
+
+  alertFrom(key: string): string { return alertPart(this.translate, this.catalog(), key, 'from'); }
+  alertTo(key: string): string { return alertPart(this.translate, this.catalog(), key, 'to'); }
+  alertOpens(key: string): string { return alertPart(this.translate, this.catalog(), key, 'opens'); }
+
+  openEvent(e: MessageEvent, ch: MessageChannel = e.channels?.[0] ?? 'EMAIL') {
     this.drawerEvent = e;
     this.drawerChannel = ch;
     this.buildPickers();
@@ -309,7 +346,7 @@ export class MessageTemplatesComponent implements OnInit, OnDestroy {
     if (!e) return;
     const std = this.translate.instant('MSG.LIST.STANDARD');
     const ours = this.translate.instant('MSG.LIST.OURS');
-    for (const ch of this.channels) {
+    for (const ch of this.channelsFor(e)) {
       for (const lang of this.languages) {
         this.pickerOptions[`${ch}|${lang}`] = this.templates()
           .filter((t) => t.eventKey === e.key && t.channel === ch && t.language === lang && t.isActive && (!this.isPlatform || t.standard))
@@ -364,7 +401,7 @@ export class MessageTemplatesComponent implements OnInit, OnDestroy {
     this.previewData = null;
     this.previewLoading = true;
     if (!this.isPlatform && !this.prefs) this.loadPrefs();
-    this.svc.preview({ eventKey: t.eventKey, channel: t.channel, subject: t.channel === 'EMAIL' ? t.subject : null, body: t.body }).subscribe({
+    this.svc.preview({ eventKey: t.eventKey, channel: t.channel, subject: t.channel === 'EMAIL' || t.channel === 'IN_APP' ? t.subject : null, body: t.body }).subscribe({
       next: (p) => { this.previewData = p; this.previewLoading = false; this.cdr.markForCheck(); },
       error: (e) => { this.previewLoading = false; this.previewTarget = null; this.fail(e); },
     });

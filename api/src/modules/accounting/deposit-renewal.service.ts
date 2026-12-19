@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { alertDate } from '../notifications/alert-values';
 import {
   CodedForbiddenException,
   CodedBadRequestException,
@@ -575,6 +576,8 @@ export class DepositRenewalService implements OnModuleInit {
                 title: 'Deposit auto-renewed',
                 message: `${account.accountNumber} matured and was automatically renewed to ${result.newInterestRate}% until ${toLocalDateString(result.newMaturityDate)}.`,
                 link: `/branch/accounts/${account.id}`,
+                alert: 'INAPP_DEPOSIT_AUTO_RENEWED',
+                values: { 'alert.account': account.accountNumber, 'alert.rate': `${result.newInterestRate}%`, 'alert.date': alertDate(result.newMaturityDate) },
               });
             }
           }, account.bankId);

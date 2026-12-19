@@ -845,6 +845,17 @@ export class LedgerComponent implements OnInit, OnDestroy {
   }
 
   /** A numbered list of steps kept in the translations as an array. */
+  /** Earlier-year notice: the close steps are folded away until asked for. */
+  showEarlierSteps = false;
+  /** Can this user close a year themselves (else they ask the bank admin)? */
+  get canClosePeriods(): boolean {
+    return this.auth.hasPermission('general-ledger', 'closePeriod');
+  }
+  /** "FY 2025-26" or "FY 2024-25, FY 2025-26" for the notice. */
+  get openEarlierYearLabels(): string {
+    return this.openEarlierYears.map((y: any) => 'FY ' + y.label).join(', ');
+  }
+
   stepsFor(key: string): string[] {
     const v = this.translate.instant(key);
     return Array.isArray(v) ? v : [];

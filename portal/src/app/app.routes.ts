@@ -73,6 +73,13 @@ export const routes: Routes = [
         loadComponent: () => import('./features/about/about.component').then(m => m.AboutComponent),
       },
 
+      // Help — articles for every role (each sees only its audience); editing
+      // is checked by the API's help-articles permission.
+      {
+        path: 'help',
+        loadComponent: () => import('./features/help/help.component').then(m => m.HelpComponent),
+      },
+
       // Notifications — a personal inbox every authenticated user has,
       // same "no extra route guard" treatment as /profile above.
       {
@@ -87,7 +94,7 @@ export const routes: Routes = [
         path: 'my-tasks',
         loadComponent: () => import('./features/my-tasks/my-tasks.component').then(m => m.MyTasksComponent),
         canActivate: [permissionGuard],
-        data: { resource: 'loans' },
+        data: { resource: 'loans', anyOf: ['loans', 'customers', 'general-ledger'] },
       },
 
       // ─── SUPPORT TICKETS ──────────────────────────────────────────────────

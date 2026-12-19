@@ -15,9 +15,10 @@ import { MessageSettingEntity } from './entities/message-setting.entity';
 import { MessagePreferenceEntity } from './entities/message-preference.entity';
 import { MessageLogEntity } from './entities/message-log.entity';
 import {
-  EVENT_BY_KEY, LIMITS, MESSAGE_CHANNELS, MESSAGE_EVENTS, MESSAGE_LANGUAGES, MESSAGE_SECTIONS, MessageChannel,
-  VALUE_GROUPS, sampleValues, valuesFor,
+  ALL_CHANNELS, EVENT_BY_KEY, LIMITS, MESSAGE_CHANNELS, MESSAGE_EVENTS, MESSAGE_LANGUAGES, MESSAGE_SECTIONS, MessageChannel,
+  VALUE_GROUPS, channelsOf, sampleValues, valuesFor,
 } from './message-catalog';
+import { NotificationsService } from '../notifications/notifications.service';
 import { dltText, emailHtml, emailPlain, fill, smsParts, smsVars, tokensIn } from './message-render';
 import { MessageCenterService } from './message-center.service';
 import {
@@ -25,7 +26,7 @@ import {
   SetMessageEnabledDto, SetMessagesEnabledDto, UpdateMessagePreferencesDto, UpdateMessageTemplateDto,
 } from './dto/message-template.dto';
 
-const FEATURE: Record<MessageChannel, string> = { EMAIL: 'email-notifications', SMS: 'sms-notifications', WHATSAPP: 'whatsapp-notifications' };
+const FEATURE: Partial<Record<MessageChannel, string>> = { EMAIL: 'email-notifications', SMS: 'sms-notifications', WHATSAPP: 'whatsapp-notifications' };
 
 /**
  * The Messages page — for the platform and for each bank.
@@ -54,6 +55,7 @@ export class MessageTemplatesService {
     private readonly featureAccess: FeatureAccessService,
     private readonly center: MessageCenterService,
     private readonly dataSource: DataSource,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private bankOf(user: UserEntity): string | null {
@@ -72,7 +74,7 @@ export class MessageTemplatesService {
     const platform = TenantScope.isPlatformUser(user);
     return {
       isPlatform: platform,
-      channels: MESSAGE_CHANNELS,
+      channels: ALL_CHANNELS,
       languages: MESSAGE_LANGUAGES,
       limits: LIMITS,
       sections: MESSAGE_SECTIONS,
@@ -85,6 +87,7 @@ export class MessageTemplatesService {
         EMAIL: this.mail.status().configured,
         SMS: this.sms.smsAccountReady(),
         WHATSAPP: this.sms.whatsappAccountReady(),
+        IN_APP: true,
       },
     };
   }
@@ -93,6 +96,7 @@ export class MessageTemplatesService {
    * template in use per language. */
   async overview(user: UserEntity) {
     this.assertStaff(user);
+    this.notifications.forgetCache();
     const bankId = this.bankOf(user);
     const [templates, platformSettings, bankSettings, chosen, excluded, counts] = await Promise.all([
       this.repo.find({ where: bankId ? [{ bankId: IsNull() }, { bankId }] : [{ bankId: IsNull() }] }),
@@ -102,20 +106,21 @@ export class MessageTemplatesService {
       bankId ? this.featureAccess.getExcludedFeaturesForBank(bankId).catch(() => [] as string[]) : Promise.resolve([] as string[]),
       this.monthCounts(bankId),
     ]);
+    const bellCounts = await this.bellCounts(bankId);
     return MESSAGE_EVENTS.map((e) => ({
       key: e.key,
       channels: Object.fromEntries(
-        MESSAGE_CHANNELS.map((ch) => {
+        channelsOf(e).map((ch) => {
           const platformOff = platformSettings.some((s) => s.eventKey === e.key && s.channel === ch && !s.enabled);
           const own = bankSettings.find((s) => s.eventKey === e.key && s.channel === ch);
-          const notInPlan = !!bankId && excluded.includes(FEATURE[ch]);
+          const notInPlan = !!bankId && !!FEATURE[ch] && excluded.includes(FEATURE[ch]!);
           const lock = e.required ? 'REQUIRED'
-            : bankId && e.audience === 'BANK' ? 'PLATFORM'
+            : bankId && (e.audience === 'BANK' || e.audience === 'PLATFORM') ? 'PLATFORM'
             : bankId && platformOff ? 'PLATFORM_OFF'
             : notInPlan ? 'NOT_IN_PLAN' : null;
           const enabled = e.required ? true
             : notInPlan ? false
-            : bankId ? !platformOff && (e.audience === 'BANK' || (own ? own.enabled : true))
+            : bankId ? !platformOff && (e.audience === 'BANK' || e.audience === 'PLATFORM' || (own ? own.enabled : true))
             : !platformOff;
           const list = templates.filter((t) => t.eventKey === e.key && t.channel === ch);
           const inUse = Object.fromEntries(
@@ -124,10 +129,24 @@ export class MessageTemplatesService {
               return [lang, t ? { id: t.id, name: t.name, language: t.language, standard: t.bankId === null, ownChoice: chosen.some((c) => c.eventKey === e.key && c.channel === ch && c.language === lang) } : null];
             }),
           );
-          return [ch, { enabled, lock, inUse, templates: list.length, sentThisMonth: counts[`${e.key}|${ch}`] ?? 0 }];
+          const sent = ch === 'IN_APP' ? bellCounts[e.inApp?.type ?? ''] ?? 0 : counts[`${e.key}|${ch}`] ?? 0;
+          return [ch, { enabled, lock, inUse, templates: list.length, sentThisMonth: sent }];
         }),
       ),
     }));
+  }
+
+  /** Bell messages delivered this month, per notification type (for this bank's staff). */
+  private async bellCounts(bankId: string | null): Promise<Record<string, number>> {
+    const from = new Date();
+    from.setDate(1);
+    from.setHours(0, 0, 0, 0);
+    const rows: { type: string; n: number }[] = await this.dataSource.query(
+      `SELECT n.type, COUNT(*)::int AS n FROM notifications n JOIN users u ON u.id = n."recipientId"
+        WHERE n.created_at >= $1 AND ($2::uuid IS NULL OR u."bankId" = $2) GROUP BY n.type`,
+      [from, bankId],
+    );
+    return Object.fromEntries(rows.map((r) => [r.type, Number(r.n)]));
   }
 
   private async monthCounts(bankId: string | null): Promise<Record<string, number>> {
@@ -162,6 +181,7 @@ export class MessageTemplatesService {
   }
 
   async get(id: string, user: UserEntity) {
+    this.notifications.forgetCache();
     const t = await this.findVisible(id, user);
     const bankId = this.bankOf(user);
     const chosen = bankId ? await this.defaults.find({ where: { bankId } }) : [];
@@ -193,10 +213,18 @@ export class MessageTemplatesService {
   }
 
   private checkBody(eventKey: string, channel: string, subject: string | null | undefined, body: string) {
-    const max = channel === 'EMAIL' ? LIMITS.emailBody : channel === 'SMS' ? LIMITS.smsBody : LIMITS.whatsappBody;
+    const e = EVENT_BY_KEY[eventKey];
+    if (!e || !channelsOf(e).includes(channel as MessageChannel)) {
+      throw new CodedBadRequestException('MESSAGES.WRONG_CHANNEL', 'This message is not sent on that channel.');
+    }
+    const max = channel === 'EMAIL' ? LIMITS.emailBody : channel === 'SMS' ? LIMITS.smsBody : channel === 'IN_APP' ? LIMITS.inAppBody : LIMITS.whatsappBody;
     if (!body.trim()) throw new CodedBadRequestException('MESSAGES.BODY_REQUIRED', 'Write the message text.');
     if (body.length > max) throw new CodedBadRequestException('MESSAGES.BODY_TOO_LONG', `This message is too long (at most ${max} characters).`, { max });
     if (channel === 'EMAIL' && !subject?.trim()) throw new CodedBadRequestException('MESSAGES.SUBJECT_REQUIRED', 'Write the email subject.');
+    if (channel === 'IN_APP' && !subject?.trim()) throw new CodedBadRequestException('MESSAGES.TITLE_REQUIRED', 'Write the alert title.');
+    if (channel === 'IN_APP' && (subject ?? '').length > LIMITS.inAppTitle) {
+      throw new CodedBadRequestException('MESSAGES.TITLE_TOO_LONG', `The alert title is too long (at most ${LIMITS.inAppTitle} characters).`, { max: LIMITS.inAppTitle });
+    }
     const allowed = new Set(valuesFor(eventKey).map((v) => v.key));
     const unknown = [...tokensIn(body), ...tokensIn(subject ?? '')].filter((k) => !allowed.has(k));
     if (unknown.length) {
@@ -204,7 +232,7 @@ export class MessageTemplatesService {
     }
     // A password never goes in an email: email is often read on shared
     // computers and kept for years. It goes only to the user's own phone.
-    if (channel === 'EMAIL' && [...tokensIn(body), ...tokensIn(subject ?? '')].includes('staff.password')) {
+    if (channel !== 'SMS' && channel !== 'WHATSAPP' && [...tokensIn(body), ...tokensIn(subject ?? '')].includes('staff.password')) {
       throw new CodedBadRequestException('MESSAGES.NO_PASSWORD_IN_EMAIL', 'The temporary password can only be sent by SMS or WhatsApp, never by email.');
     }
   }
@@ -215,8 +243,8 @@ export class MessageTemplatesService {
     this.checkBody(dto.eventKey, dto.channel, dto.subject, dto.body);
     const saved = await this.repo.save(this.repo.create({
       bankId, code: null, eventKey: dto.eventKey, channel: dto.channel as any, language: dto.language,
-      name: dto.name.trim(), subject: dto.channel === 'EMAIL' ? dto.subject?.trim() ?? null : null,
-      body: dto.body, providerTemplateId: dto.channel === 'EMAIL' ? null : dto.providerTemplateId?.trim() || null,
+      name: dto.name.trim(), subject: dto.channel === 'EMAIL' || dto.channel === 'IN_APP' ? dto.subject?.trim() ?? null : null,
+      body: dto.body, providerTemplateId: dto.channel === 'EMAIL' || dto.channel === 'IN_APP' ? null : dto.providerTemplateId?.trim() || null,
       isDefault: false, isActive: true, createdById: user.id, updatedById: user.id,
     }));
     return this.get(saved.id, user);
@@ -238,10 +266,10 @@ export class MessageTemplatesService {
     }
     if (dto.name !== undefined) t.name = dto.name.trim();
     if (dto.language !== undefined) t.language = dto.language;
-    if (dto.subject !== undefined && t.channel === 'EMAIL') t.subject = dto.subject.trim();
+    if (dto.subject !== undefined && (t.channel === 'EMAIL' || t.channel === 'IN_APP')) t.subject = dto.subject.trim();
     if (dto.body !== undefined) t.body = dto.body;
     if (wording) this.checkBody(t.eventKey, t.channel, t.subject, t.body);
-    if (dto.providerTemplateId !== undefined && t.channel !== 'EMAIL') t.providerTemplateId = dto.providerTemplateId.trim() || null;
+    if (dto.providerTemplateId !== undefined && t.channel !== 'EMAIL' && t.channel !== 'IN_APP') t.providerTemplateId = dto.providerTemplateId.trim() || null;
     if (dto.isActive !== undefined) {
       if (!dto.isActive && t.isDefault) throw new CodedBadRequestException('MESSAGES.DEFAULT_CANNOT_BE_OFF', 'Choose another message to send by default before switching this one off.');
       if (!dto.isActive && (await this.defaults.count({ where: { templateId: t.id } }))) {
@@ -336,7 +364,8 @@ export class MessageTemplatesService {
     const bankId = this.bankOf(user);
     const e = EVENT_BY_KEY[dto.eventKey];
     if (e.required) throw new CodedBadRequestException('MESSAGES.REQUIRED', 'Sign-in messages cannot be switched off: without them a new user cannot sign in.');
-    if (bankId && e.audience === 'BANK') throw new CodedForbiddenException('MESSAGES.PLATFORM_ONLY', 'Messages from the platform can only be switched off by the platform.');
+    if (bankId && (e.audience === 'BANK' || e.audience === 'PLATFORM')) throw new CodedForbiddenException('MESSAGES.PLATFORM_ONLY', 'Messages from the platform can only be switched off by the platform.');
+    if (!channelsOf(e).includes(dto.channel as MessageChannel)) throw new CodedBadRequestException('MESSAGES.WRONG_CHANNEL', 'This message is not sent on that channel.');
     await this.saveSetting(bankId, dto.eventKey, dto.channel, dto.enabled, user.id);
     return this.overview(user);
   }
@@ -345,9 +374,10 @@ export class MessageTemplatesService {
   async setManyEnabled(dto: SetMessagesEnabledDto, user: UserEntity) {
     this.assertStaff(user);
     const bankId = this.bankOf(user);
-    const events = MESSAGE_EVENTS.filter((e) => !e.required && (!dto.section || e.section === dto.section) && !(bankId && e.audience === 'BANK'));
+    const events = MESSAGE_EVENTS.filter((e) => !e.required && (!dto.section || e.section === dto.section) && !(bankId && (e.audience === 'BANK' || e.audience === 'PLATFORM')));
     for (const e of events) {
-      for (const ch of dto.channel ? [dto.channel] : MESSAGE_CHANNELS) await this.saveSetting(bankId, e.key, ch, dto.enabled, user.id);
+      const chs = channelsOf(e);
+      for (const ch of dto.channel ? [dto.channel].filter((c) => chs.includes(c as MessageChannel)) : chs) await this.saveSetting(bankId, e.key, ch, dto.enabled, user.id);
     }
     return this.overview(user);
   }
@@ -409,6 +439,7 @@ export class MessageTemplatesService {
     const allowed = new Set(valuesFor(dto.eventKey).map((v) => v.key));
     const unknown = [...tokensIn(dto.body), ...tokensIn(dto.subject ?? '')].filter((k) => !allowed.has(k));
     const text = fill(dto.body, values);
+    if (dto.channel === 'IN_APP') return { subject: fill(dto.subject ?? '', values), text, unknown };
     if (dto.channel === 'EMAIL') {
       const p = await this.getPreferences(user);
       const sender = p?.senderName || p?.bankName || 'Banking OS';
@@ -425,6 +456,11 @@ export class MessageTemplatesService {
   /** Sends one template to the signed-in user, with sample values. */
   async testSend(id: string, user: UserEntity) {
     const t = await this.findVisible(id, user);
+    if (t.channel === 'IN_APP') {
+      const values = await this.sample(t.eventKey, user);
+      await this.notifications.deliverTest(user.id, `[Test] ${fill(t.subject ?? '', values)}`, fill(t.body, values));
+      return { success: true, to: 'bell' };
+    }
     const address = t.channel === 'EMAIL' ? user.email : user.phoneNumber;
     if (!address) {
       throw t.channel === 'EMAIL'

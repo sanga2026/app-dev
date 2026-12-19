@@ -482,6 +482,11 @@
     "LIMITS": {
       "NONE": "No limit",
       "UP_TO": "Up to {{max}}"
+    },
+    "ORIGIN": {
+      "STANDARD": "Standard",
+      "CUSTOM": "Custom",
+      "COPY": "Copy"
     }
   },
   "NAV": {
@@ -543,7 +548,8 @@
       "ACCESS": "Users & roles",
       "BANK_DATA": "Bank records",
       "SYSTEM": "System"
-    }
+    },
+    "HELP": "Help"
   },
   "ATTACHMENTS": {
     "UPLOADING_ONE": "Uploading document, please wait...",
@@ -843,7 +849,7 @@
     },
     "LOADING": "Loading product details...",
     "PLATFORM_LABEL": "Platform",
-    "PLATFORM_TEMPLATE_READONLY": "Platform template — read-only here",
+    "PLATFORM_TEMPLATE_READONLY": "Standard product — read-only. Copy it to make your own.",
     "EDIT_MODE_BANNER": "You are in <strong>edit mode</strong> — make your changes and click <strong>Save Changes</strong>, or <strong>Cancel</strong> to discard.",
     "SAVE_CHANGES_BUTTON": "Save Changes",
     "STATUS_CONFIRM": {
@@ -1167,7 +1173,9 @@
       "DEPOSIT_ACCRUAL_FOOTNOTE": "Every real accrual period from opening through maturity — thinned to a manageable number of rows for a fine-grained frequency over a long tenure, always ending exactly at maturity.",
       "NO_GROWTH_CHART": "No growth to chart yet",
       "NO_ACCRUAL_CHART": "No accrual to chart yet"
-    }
+    },
+    "COPY_SUFFIX": "copy",
+    "COPY_HINT": "Make your own copy of this standard product and change anything"
   },
   "BRANCH_ONBOARD_MODAL": {
     "TOASTS": {
@@ -1236,7 +1244,7 @@
     "SEARCH_PLACEHOLDER": "Search roles by name or slug...",
     "FILTERS": {
       "SCOPE_LABEL": "All Scopes",
-      "SCOPE_SYSTEM": "System",
+      "SCOPE_SYSTEM": "Standard",
       "SCOPE_CUSTOM": "Custom"
     },
     "TABLE": {
@@ -1306,8 +1314,8 @@
       "NONE_DEFINED": "No custom fields defined yet",
       "NO_MATCH": "No custom fields match these filters"
     },
-    "SCOPE_GLOBAL": "Global",
-    "SCOPE_BANK": "This Bank",
+    "SCOPE_GLOBAL": "Standard",
+    "SCOPE_BANK": "Custom",
     "GLOBAL_READONLY_HINT": "Global templates cannot be edited",
     "EDIT_TITLE": "Edit Custom Field",
     "ADD_TITLE": "Add Custom Field",
@@ -2698,8 +2706,8 @@
         "ACTIONS": "Actions"
       },
       "SCOPE": {
-        "SYSTEM": "System Role",
-        "CUSTOM": "Custom Role",
+        "SYSTEM": "Standard role",
+        "CUSTOM": "Custom role",
         "PROTECTED": "System Protected"
       },
       "EMPTY_TITLE": "No Roles Configured",
@@ -2882,7 +2890,8 @@
     "QUEUE_TITLE": "Access Requests",
     "QUEUE_SUBTITLE_BANK": "Support-access requests for your bank, awaiting your review.",
     "QUEUE_SUBTITLE_BRANCH": "Support-access requests for your branch, awaiting your review.",
-    "QUEUE_EMPTY": "No support-access requests yet."
+    "QUEUE_EMPTY": "No support-access requests yet.",
+    "LINK_NOT_FOUND": "That request is no longer in your list."
   },
   "BRANCH_PROFILE_PAGE": {
     "TITLE": "Branch Profile",
@@ -4877,7 +4886,7 @@
       "TITLE_DEPOSIT": "What this account will earn",
       "TITLE_LOAN": "What this loan will cost",
       "SUBTITLE_DEPOSIT": "Projected from today to maturity, using this account’s own rate and frequency.",
-      "SUBTITLE_LOAN": "What was lent, what has been repaid, what is owed today — and what each further day adds.",
+      "SUBTITLE_LOAN": "What was lent, what has been repaid, what is owed today — and when the next interest is added.",
       "SHOW_BTN": "Show projection",
       "UNAVAILABLE": "A projection needs a rate and a maturity or due date on this account.",
       "PAYABLE_BY": "PAYABLE BY {{date}}",
@@ -4903,14 +4912,20 @@
       "OUTSTANDING_SPLIT": "principal ₹{{principal}} · interest ₹{{interest}}",
       "OVERDUE_BY": "Due {{date}} — {{days}} day(s) overdue",
       "DUE_ON": "Due {{date}}",
-      "ORDINARY_INTEREST": "Interest accrued",
+      "ORDINARY_INTEREST": "Interest owed",
       "PENALTY": "Penalty so far",
       "PER_DAY": "Growing by",
       "PER_DAY_HINT": "per day, interest and penalty",
       "IF_SETTLED": "If settled",
       "TODAY": "Today",
       "IN_DAYS": "In {{days}} days",
-      "FOOTNOTE": "Every figure is this loan’s own accrual, not an estimate: what was lent, what has been repaid, what is owed today, and what each further day adds. Settling sooner costs less."
+      "FOOTNOTE": "Every figure is this loan’s own accrual, not an estimate: what was lent, what has been repaid, what is owed today, and when the next interest is added. A part payment or an interest-only payment changes every figure at once.",
+      "NEXT_POSTING": "Next interest",
+      "NEXT_POSTING_ON": "added on {{date}}",
+      "CHARGED_SO_FAR": "Interest charged so far",
+      "CHARGED_HINT": "paid + still owed",
+      "AFTER_NEXT": "After the next interest date",
+      "ON_DUE": "On the due date"
     },
     "CLOSED_PAID_OUT_ON": "Paid out in full on {{date}} — nothing left in the account",
     "CLOSED_REPAID_ON": "Repaid in full on {{date}} — nothing owed",
@@ -4919,7 +4934,8 @@
       "SENT": "Email sent to the customer; {{n}} staff told.",
       "PARTIAL_TITLE": "Staff told, email not sent",
       "PARTIAL": "{{n}} staff told, but the email to the customer could not be sent.",
-      "FAILED": "Could not send the reminder."
+      "FAILED": "Could not send the reminder.",
+      "QUEUED": "Sending to the customer now; {{n}} staff told."
     }
   },
   "UNAUTHORIZED": {
@@ -5104,7 +5120,7 @@
     "BALANCE_AFTER": "Balance After"
   },
   "REPORTS": {
-    "DOWNLOAD": "Download",
+    "DOWNLOAD": "Preview",
     "DOWNLOAD_CSV": "Transaction list (PDF)",
     "DOWNLOAD_STATEMENT": "Statement (PDF)",
     "DOWNLOAD_PASSBOOK": "Passbook (PDF)",
@@ -5117,7 +5133,7 @@
         "NPA": "NPA & Overdue",
         "BALANCE_CONFIRMATION": "Balance Confirmation"
       },
-      "DOWNLOAD_CSV": "Download PDF",
+      "DOWNLOAD_CSV": "Preview PDF",
       "GRAND_TOTAL": "Grand Total",
       "INTEREST": {
         "EMPTY": "No interest credited in this period.",
@@ -5159,7 +5175,7 @@
         "GENERATE": "Generate Certificate",
         "NO_EXPORT_PERMISSION": "Your role can view reports but not download this certificate."
       },
-      "DOWNLOAD_PDF": "Download PDF"
+      "DOWNLOAD_PDF": "Preview PDF"
     },
     "DOWNLOAD_LIST": "Transaction list (PDF)",
     "PRINT_FORMS": "Print a form",
@@ -6786,7 +6802,14 @@
         "Choose how much of the surplus goes to Statutory Reserve and the other funds; whatever is not appropriated stays as Retained Surplus.",
         "After the close, this line disappears and the amount shows under Reserves / Retained Surplus. Note: once a year is closed, nobody can back-date entries into it."
       ],
-      "CLOSED_BRANCH": "This branch's earlier-year surplus of ₹{{amount}} is shown as “Surplus of earlier years”. Those years have been closed for the society as a whole, so the reserves they went into are held at bank level, not in this branch's books."
+      "CLOSED_BRANCH": "This branch's earlier-year surplus of ₹{{amount}} is shown as “Surplus of earlier years”. Those years have been closed for the society as a whole, so the reserves they went into are held at bank level, not in this branch's books.",
+      "TITLE_SHORT": "{{years}} has not been closed yet",
+      "WHY": "Its profit is not in the reserves yet, so it is shown on its own line, “Surplus of earlier years”, to keep both sides equal. Nothing is wrong with the entries.",
+      "ACTION": "What to do:",
+      "ACTION_YOU": "check that year’s Profit & Loss, then press “Close this year” and choose how much goes to the reserves. The line then moves into Reserves.",
+      "ACTION_ADMIN": "ask your bank admin to close {{years}} (General Ledger → Closing). Until then this line stays; your branch needs to do nothing else.",
+      "SHOW_STEPS": "How closing works",
+      "HIDE_STEPS": "Hide the steps"
     },
     "FY": {
       "LABEL": "Financial year",
@@ -6990,7 +7013,7 @@
         "NOBODY": "Nobody can approve it yet. Ask the bank admin to add an approver."
       }
     },
-    "PDF": "Download PDF"
+    "PDF": "Preview PDF"
   },
   "INVESTMENTS": {
     "TITLE": "Investments",
@@ -8417,7 +8440,7 @@
       "SEARCH": "Search forms",
       "EMPTY": "No forms match these filters.",
       "STANDARD": "Standard",
-      "OURS": "Ours",
+      "OURS": "Custom",
       "IN_USE": "Prints now",
       "INACTIVE": "Switched off",
       "PREVIEW": "Preview",
@@ -8816,17 +8839,20 @@
       "MESSAGES": "Messages",
       "TEMPLATES": "Templates",
       "SENT": "Sent",
-      "SETTINGS": "Look & language"
+      "SETTINGS": "Look & language",
+      "ALERTS": "In-app alerts"
     },
     "CHANNEL": {
       "EMAIL": "Email",
       "SMS": "SMS",
-      "WHATSAPP": "WhatsApp"
+      "WHATSAPP": "WhatsApp",
+      "IN_APP": "In-app"
     },
     "AUDIENCE": {
       "CUSTOMER": "To customers",
       "STAFF": "To staff",
-      "BANK": "To banks"
+      "BANK": "To banks",
+      "PLATFORM": "To platform staff"
     },
     "SECTION": {
       "TRANSACTIONS": "Transactions",
@@ -8834,7 +8860,14 @@
       "LOANS": "Loans",
       "DEPOSITS": "Fixed deposits",
       "STAFF": "Bank staff and branches",
-      "PLATFORM": "From the platform to banks"
+      "PLATFORM": "From the platform to banks",
+      "INAPP_CUSTOMERS": "Customers and KYC",
+      "INAPP_LOANS": "Loans",
+      "INAPP_ACCOUNTS": "Deposits and interest",
+      "INAPP_LEDGER": "Ledger and vouchers",
+      "INAPP_SUPPORT": "Support tickets and platform access",
+      "INAPP_PLATFORM": "From the platform to banks",
+      "INAPP_PLATFORM_STAFF": "To platform staff"
     },
     "LOCK": {
       "REQUIRED": "Always sent: without it a new user cannot sign in.",
@@ -9056,7 +9089,7 @@
       "EMPTY": "No templates match.",
       "DELIVERED": "Delivered",
       "STANDARD": "Standard",
-      "OURS": "Ours",
+      "OURS": "Custom",
       "IN_USE": "In use",
       "INACTIVE": "Off",
       "NO_PROVIDER_ID": "No provider id",
@@ -9156,7 +9189,9 @@
       "DELIVERED_PLATFORM_HINT": "You can set the provider template id and switch it on or off. Copy it to change the wording.",
       "SAVED": "Template saved.",
       "TEST": "Send me a test",
-      "TEST_SENT": "Test sent to {{to}}."
+      "TEST_SENT": "Test sent to {{to}}.",
+      "ALERT_TITLE": "Alert title",
+      "HELP_IN_APP": "Short and clear: it shows in the bell list. Plain text only."
     },
     "PREVIEW": {
       "PHONE": "Phone",
@@ -9165,7 +9200,19 @@
       "BUSINESS": "Business account",
       "INBOX": "Inbox",
       "TO_ME": "to me",
-      "HINT": "How it looks to the person who gets it, with sample values."
+      "HINT": "How it looks to the person who gets it, with sample values.",
+      "BELL": "Notifications",
+      "JUST_NOW": "Just now"
+    },
+    "ALERTS": {
+      "ON_COUNT": "{{on}} of {{total}} alerts are on",
+      "HINT_BANK": "Bell messages inside the app for your staff. Each one goes only to the people named under \"Goes to\", and only if their role can open the page it links to. Switch off the ones your bank does not need.",
+      "HINT_PLATFORM": "Bell messages inside the app. Banks can switch most of them off; the ones marked \"Always on\" cannot be switched off.",
+      "ONLY_PERMITTED": "Only to people who can open the page",
+      "FROM": "Sent by",
+      "TO": "Goes to",
+      "OPENS": "Opens",
+      "ALWAYS": "Always on"
     }
   },
   "SUPPORT_VIEW": {
@@ -9261,5 +9308,141 @@
       "FEATURE_ACCESS": "Features",
       "DEPLOYMENT": "Server"
     }
+  },
+  "LOAN_SCHEDULE": {
+    "TITLE": "Interest schedule — {{freq}}",
+    "COUNT": "next {{n}} postings",
+    "CHARGED": "Interest charged so far",
+    "PAID": "Interest paid",
+    "OWED_NOW": "Interest owed now",
+    "COL_WHEN": "When",
+    "COL_ADDED": "Interest added",
+    "COL_PENALTY": "Of which penalty",
+    "COL_OWED": "Interest owed",
+    "COL_PRINCIPAL": "Principal",
+    "COL_PAYABLE": "Payable",
+    "NOW": "Owed today",
+    "DUE": "Due date",
+    "NOTE_ROLLING": "Interest is added at the end of each full {{unit}}, counted from the disbursal date. Paying part-way through a {{unit}} does not add part of it. Each row assumes nothing more is paid; a part payment or an interest-only payment changes the rows at once.",
+    "NOTE_CALENDAR": "Interest is added at each calendar {{unit}} end. Each row assumes nothing more is paid; a part payment or an interest-only payment changes the rows at once.",
+    "NOTE_JUMP": "The due-date row includes every posting between the last listed row and the due date.",
+    "FREQ": {
+      "DAILY": "daily",
+      "WEEKLY": "weekly",
+      "MONTHLY": "monthly",
+      "QUARTERLY": "quarterly",
+      "HALF_YEARLY": "half-yearly",
+      "YEARLY": "yearly"
+    },
+    "UNIT": {
+      "DAILY": "day",
+      "WEEKLY": "week",
+      "MONTHLY": "month",
+      "QUARTERLY": "quarter",
+      "HALF_YEARLY": "half-year",
+      "YEARLY": "year"
+    },
+    "PERIOD": {
+      "DAILY": "Day {{n}}",
+      "WEEKLY": "Week {{n}}",
+      "MONTHLY": "Month {{n}}",
+      "QUARTERLY": "Quarter {{n}}",
+      "HALF_YEARLY": "Half-year {{n}}",
+      "YEARLY": "Year {{n}}"
+    }
+  },
+  "KEYBOARD": {
+    "TITLE": "Keyboard shortcuts",
+    "SUBTITLE": "Work without the mouse. Press ? any time to see this list.",
+    "CLOSE_BTN": "Close",
+    "GROUP": {
+      "MOVE": "Move around",
+      "LISTS": "Lists and menu",
+      "TABS": "Tabs and windows"
+    },
+    "SIDEBAR": "Go to the menu",
+    "PAGE": "Go to the page",
+    "COLLAPSE": "Collapse or expand the menu",
+    "SEARCH": "Search box on this page",
+    "TAB": "Next button or field (Shift+Tab: back)",
+    "ROWS": "Move between menu items or list rows",
+    "OPEN": "Open the selected item",
+    "FIRST_LAST": "First / last row",
+    "BACK_TO_MENU": "From a list back to the menu",
+    "MENU_TO_PAGE": "From the menu into the page",
+    "TABS": "Previous / next tab",
+    "CLOSE": "Close a window",
+    "BROWSER_BACK": "Back to the previous page",
+    "HELP": "Show these shortcuts"
+  },
+  "HELP": {
+    "TITLE": "Help",
+    "SUBTITLE": "Guides and articles for every part of the app, in one place.",
+    "SEARCH": "Search help — e.g. close year, offline, loan interest",
+    "CLEAR": "Clear search",
+    "NEW": "New article",
+    "ALL": "All",
+    "BACK": "All articles",
+    "STANDARD": "Standard",
+    "OWN": "Custom",
+    "DRAFT": "Draft",
+    "EDIT": "Edit",
+    "COPY": "Write our own version",
+    "DELETE": "Delete",
+    "ENGLISH_ONLY": "This article is not written in your language yet, so it is shown in English.",
+    "UPDATED": "Last updated {{date}}",
+    "NONE": "No articles found",
+    "NONE_HINT": "Try other words, or pick All.",
+    "RESULTS": "{{n}} articles match “{{q}}”",
+    "SAVED": "Article saved",
+    "DELETED": "Article deleted",
+    "DELETE_TITLE": "Delete this article?",
+    "DELETE_TEXT": "“{{title}}” will be removed for everyone in your bank. If it replaced a standard article, the standard one shows again.",
+    "CAT": {
+      "GETTING_STARTED": "Getting started",
+      "CUSTOMERS": "Customers",
+      "ACCOUNTS": "Accounts",
+      "LOANS": "Loans",
+      "LEDGER": "Ledger",
+      "REPORTS": "Forms & reports",
+      "COMMUNICATION": "Communication",
+      "OFFLINE": "Without internet",
+      "ADMIN": "Administration",
+      "PLATFORM": "Platform",
+      "SECURITY": "Security",
+      "BANK": "Your bank"
+    },
+    "AUD": {
+      "ALL": "Everyone",
+      "BANK": "Bank staff",
+      "BRANCH": "Branch staff only",
+      "PLATFORM": "Platform team only"
+    },
+    "EDITOR": {
+      "NEW_TITLE": "New help article",
+      "EDIT_TITLE": "Edit help article",
+      "CATEGORY": "Section",
+      "AUDIENCE": "Who can read it",
+      "SLUG": "Web name",
+      "SLUG_HINT": "Lower-case letters, numbers and dashes. Using a standard article’s web name replaces it for your bank.",
+      "PREVIEW": "Show preview",
+      "LANG_HINT": "Leave a language empty to show the English text there.",
+      "ARTICLE_TITLE": "Title",
+      "SUMMARY": "One-line summary",
+      "BODY": "Article text",
+      "FORMAT_HINT": "# Heading, - list, 1. steps, **bold**, | table |, [link](/path)",
+      "TAGS": "Search words",
+      "TAGS_HINT": "Extra words people may search for",
+      "ORDER": "Order in its section",
+      "PUBLISHED": "Published (others can read it)",
+      "CANCEL": "Cancel",
+      "SAVE": "Save article"
+    }
+  },
+  "PDF_PREVIEW": {
+    "SUBTITLE": "Check it, then print or save",
+    "PRINT": "Print",
+    "SAVE": "Save PDF",
+    "CLOSE": "Close"
   }
 }

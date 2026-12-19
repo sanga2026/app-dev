@@ -745,7 +745,7 @@
          and expanding it is what triggers the call, so a page load never pays
          for a projection nobody asked to see. -->
     <div *ngIf="canProject" class="card overflow-hidden animate-fade-in-up">
-      <button type="button" (click)="toggleProjection()"
+      <button type="button" (click)="toggleProjection()" data-testid="projection-toggle"
               class="w-full flex items-center justify-between gap-3 px-5 py-4 text-left
                      hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
         <span class="flex items-center gap-3">
@@ -802,29 +802,29 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
                 <p class="field-label">{{ 'ACCOUNT_DETAIL.POSITION.DISBURSED' | translate }}</p>
-                <p class="detail-value font-mono tabular-nums">₹{{ pos.disbursedAmount | number:'1.2-2' }}</p>
+                <p class="detail-value font-mono tabular-nums">₹{{ pos.disbursedAmount | number:'1.2-2':'en-IN' }}</p>
                 <p class="text-[10px] text-slate-400 mt-0.5">{{ pos.disbursedAt | date:'mediumDate' }}</p>
               </div>
               <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/10 px-4 py-3">
                 <p class="field-label">{{ 'ACCOUNT_DETAIL.POSITION.REPAID' | translate }}</p>
                 <p class="detail-value font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                  ₹{{ pos.repaidTotal | number:'1.2-2' }}
+                  ₹{{ pos.repaidTotal | number:'1.2-2':'en-IN' }}
                 </p>
                 <p class="text-[10px] text-slate-400 mt-0.5">
                   {{ 'ACCOUNT_DETAIL.POSITION.REPAID_SPLIT' | translate: {
-                       principal: (pos.repaidPrincipal | number:'1.2-2'),
-                       interest: (pos.repaidInterest | number:'1.2-2') } }}
+                       principal: (pos.repaidPrincipal | number:'1.2-2':'en-IN'),
+                       interest: (pos.repaidInterest | number:'1.2-2':'en-IN') } }}
                 </p>
               </div>
               <div class="rounded-xl bg-amber-50 dark:bg-amber-900/10 px-4 py-3">
                 <p class="field-label">{{ 'ACCOUNT_DETAIL.POSITION.OUTSTANDING_NOW' | translate }}</p>
                 <p class="detail-value font-mono tabular-nums font-bold text-amber-700 dark:text-amber-400">
-                  ₹{{ pos.totalOutstandingNow | number:'1.2-2' }}
+                  ₹{{ pos.totalOutstandingNow | number:'1.2-2':'en-IN' }}
                 </p>
                 <p class="text-[10px] text-slate-400 mt-0.5">
                   {{ 'ACCOUNT_DETAIL.POSITION.OUTSTANDING_SPLIT' | translate: {
-                       principal: (pos.principalOutstanding | number:'1.2-2'),
-                       interest: (pos.interestNow | number:'1.2-2') } }}
+                       principal: (pos.principalOutstanding | number:'1.2-2':'en-IN'),
+                       interest: (pos.interestNow | number:'1.2-2':'en-IN') } }}
                 </p>
               </div>
             </div>
@@ -845,7 +845,7 @@
                 <div>
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.ORDINARY_INTEREST' | translate }}</p>
                   <p class="font-semibold font-mono tabular-nums text-slate-800 dark:text-slate-200">
-                    ₹{{ pos.ordinaryInterestNow | number:'1.2-2' }}
+                    ₹{{ pos.ordinaryInterestNow | number:'1.2-2':'en-IN' }}
                   </p>
                   <p class="text-[10px] text-slate-400">{{ pos.interestRate }}% p.a.</p>
                 </div>
@@ -853,16 +853,23 @@
                   <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.PENALTY' | translate }}</p>
                   <p class="font-semibold font-mono tabular-nums"
                      [class.text-red-600]="pos.penaltyNow > 0" [class.text-slate-400]="pos.penaltyNow === 0">
-                    ₹{{ pos.penaltyNow | number:'1.2-2' }}
+                    ₹{{ pos.penaltyNow | number:'1.2-2':'en-IN' }}
                   </p>
                   <p class="text-[10px] text-slate-400">+{{ pos.penalInterestRate }}% p.a.</p>
                 </div>
-                <div>
-                  <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.PER_DAY' | translate }}</p>
+                <div *ngIf="closurePreview?.nextPosting as np" data-testid="loan-next-posting">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.NEXT_POSTING' | translate }}</p>
                   <p class="font-semibold font-mono tabular-nums text-slate-800 dark:text-slate-200">
-                    ₹{{ pos.perDay | number:'1.2-2' }}
+                    +₹{{ np.amount | number:'1.2-2':'en-IN' }}
                   </p>
-                  <p class="text-[10px] text-slate-400">{{ 'ACCOUNT_DETAIL.POSITION.PER_DAY_HINT' | translate }}</p>
+                  <p class="text-[10px] text-slate-400">{{ 'ACCOUNT_DETAIL.POSITION.NEXT_POSTING_ON' | translate: { date: (np.date | date:'d MMM y') } }}</p>
+                </div>
+                <div *ngIf="closurePreview?.interestChargedSoFar != null">
+                  <p class="text-slate-400 font-medium">{{ 'ACCOUNT_DETAIL.POSITION.CHARGED_SO_FAR' | translate }}</p>
+                  <p class="font-semibold font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                    ₹{{ closurePreview.interestChargedSoFar | number:'1.2-2':'en-IN' }}
+                  </p>
+                  <p class="text-[10px] text-slate-400">{{ 'ACCOUNT_DETAIL.POSITION.CHARGED_HINT' | translate }}</p>
                 </div>
               </div>
             </div>
@@ -875,14 +882,16 @@
                 {{ 'ACCOUNT_DETAIL.POSITION.IF_SETTLED' | translate }}
               </p>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div *ngFor="let q of loanQuotes"
+                <div *ngFor="let q of loanQuotes" [attr.data-testid]="'loan-quote-' + q.kind"
                      class="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
                   <p class="field-label">
-                    {{ (q.days === 0 ? 'ACCOUNT_DETAIL.POSITION.TODAY'
-                                     : 'ACCOUNT_DETAIL.POSITION.IN_DAYS') | translate: { days: q.days } }}
+                    {{ (q.kind === 'TODAY' ? 'ACCOUNT_DETAIL.POSITION.TODAY'
+                        : q.kind === 'AFTER_NEXT' ? 'ACCOUNT_DETAIL.POSITION.AFTER_NEXT'
+                        : q.kind === 'DUE' ? 'ACCOUNT_DETAIL.POSITION.ON_DUE'
+                        : 'ACCOUNT_DETAIL.POSITION.IN_DAYS') | translate: { days: q.days } }}
                   </p>
-                  <p class="detail-value font-mono tabular-nums">₹{{ q.total | number:'1.2-2' }}</p>
-                  <p class="text-[10px] text-slate-400 mt-0.5">{{ q.date | date:'mediumDate' }}</p>
+                  <p class="detail-value font-mono tabular-nums">₹{{ q.total | number:'1.2-2':'en-IN' }}</p>
+                  <p class="text-[10px] text-slate-400 mt-0.5">{{ q.date | date:'d MMM y' }}</p>
                 </div>
               </div>
             </div>
@@ -891,12 +900,12 @@
                  real accrual of THIS loan, so it agrees with the tiles above
                  it instead of walking a hypothetical new loan of the same
                  size. Same component the deposit side uses. -->
-            <app-accrual-schedule class="block mt-3"
-                                  mode="loan"
-                                  [milestones]="loanSchedule"
-                                  [frequencyLabel]="projectionUnitLabel"
-                                  [principal]="account.principalOutstanding"
-                                  [openedAt]="null"></app-accrual-schedule>
+            <app-loan-period-schedule class="block mt-3"
+                                      [rows]="closurePreview?.periods ?? []"
+                                      [frequency]="closurePreview?.accrualFrequency"
+                                      [timingMode]="closurePreview?.accrualTimingMode"
+                                      [chargedSoFar]="closurePreview?.interestChargedSoFar ?? null"
+                                      [paidSoFar]="closurePreview?.position?.repaidInterest ?? null"></app-loan-period-schedule>
 
             <p class="text-[11px] text-slate-400 mt-3">
               {{ 'ACCOUNT_DETAIL.POSITION.FOOTNOTE' | translate }}
@@ -987,14 +996,14 @@
          the tabs it filters, rather than up with unrelated account actions. -->
     <div class="flex items-center justify-between gap-3 flex-wrap animate-fade-in-up">
       <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
-        <button type="button" (click)="setTab('OVERVIEW')"
+        <button role="tab" type="button" (click)="setTab('OVERVIEW')"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
                 [class.bg-white]="activeTab === 'OVERVIEW'" [class.dark:bg-slate-700]="activeTab === 'OVERVIEW'"
                 [class.shadow-sm]="activeTab === 'OVERVIEW'" [class.text-slate-900]="activeTab === 'OVERVIEW'"
                 [class.dark:text-white]="activeTab === 'OVERVIEW'" [class.text-slate-500]="activeTab !== 'OVERVIEW'">
           {{ 'ACCOUNT_DETAIL.OVERVIEW_TAB' | translate }}
         </button>
-        <button type="button" (click)="setTab('TRANSACTIONS')"
+        <button role="tab" type="button" (click)="setTab('TRANSACTIONS')"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
                 [class.bg-white]="activeTab === 'TRANSACTIONS'" [class.dark:bg-slate-700]="activeTab === 'TRANSACTIONS'"
                 [class.shadow-sm]="activeTab === 'TRANSACTIONS'" [class.text-slate-900]="activeTab === 'TRANSACTIONS'"
@@ -1006,7 +1015,7 @@
             {{ txnTotal }}
           </span>
         </button>
-        <button *ngIf="account.loanApplicationId" type="button" (click)="setTab('ADJUSTMENTS')"
+        <button role="tab" *ngIf="account.loanApplicationId" type="button" (click)="setTab('ADJUSTMENTS')"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
                 [class.bg-white]="activeTab === 'ADJUSTMENTS'" [class.dark:bg-slate-700]="activeTab === 'ADJUSTMENTS'"
                 [class.shadow-sm]="activeTab === 'ADJUSTMENTS'" [class.text-slate-900]="activeTab === 'ADJUSTMENTS'"
@@ -1018,7 +1027,7 @@
             {{ adjTotal }}
           </span>
         </button>
-        <button *ngIf="account.loanApplicationId" type="button" (click)="setTab('TERMS_LOG')"
+        <button role="tab" *ngIf="account.loanApplicationId" type="button" (click)="setTab('TERMS_LOG')"
                 class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
                 [class.bg-white]="activeTab === 'TERMS_LOG'" [class.dark:bg-slate-700]="activeTab === 'TERMS_LOG'"
                 [class.shadow-sm]="activeTab === 'TERMS_LOG'" [class.text-slate-900]="activeTab === 'TERMS_LOG'"

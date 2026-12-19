@@ -29,6 +29,23 @@ export class NotificationsService {
 
   public unreadCount$ = new BehaviorSubject<number>(0);
 
+  /**
+   * The link as this user's own screens spell it. Bell messages saved before
+   * the server did this pointed branch staff at bank-admin pages
+   * (/banks/…/branches/…/accounts/…) they cannot open.
+   */
+  linkFor(link: string | null | undefined): string | null {
+    if (!link) return null;
+    const me = this.authService.getUserProfile();
+    const branchUser = !!me?.branchId;
+    const bankUser = !!me?.bankId && !me?.branchId;
+    let m = link.match(/^\/banks\/[^/]+\/branches\/[^/?]+\/(accounts|customers)\/([^/?]+)(\?.*)?$/);
+    if (m && branchUser) return `/branch/${m[1]}/${m[2]}${m[3] ?? ''}`;
+    if (branchUser && /^\/banks\/[^/]+\/branches\/[^/?]+\?tab=subscription$/.test(link)) return '/branch/subscription';
+    if (bankUser && /^\/banks\/[^/?]+\?tab=subscription$/.test(link)) return '/bank/subscription';
+    return link;
+  }
+
   constructor() {
     this.realtimeService.onNotification().subscribe((event) => {
       this.unreadCount$.next(event.unreadCount);

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { alertMoney, personName } from '../notifications/alert-values';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, In, DataSource } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
@@ -221,6 +222,8 @@ export class VoucherApprovalService {
             message: `${saved.requestNumber} for ${this.money(saved.totalAmount)} was raised by `
               + `${user.firstName} ${user.lastName} and needs a second pair of eyes.`,
             link: '/my-tasks',
+            alert: 'INAPP_VOUCHER_PENDING',
+            values: { 'alert.ref': saved.requestNumber, 'alert.amount': alertMoney(saved.totalAmount), 'alert.by': personName(user) },
           },
           user.id,
         );
@@ -557,6 +560,8 @@ export class VoucherApprovalService {
             + `${user.firstName} ${user.lastName} and is now in the books`
             + `${entry?.entryNumber ? ' as ' + entry.entryNumber : ''}.`,
           link: '/ledger',
+          alert: 'INAPP_VOUCHER_APPROVED',
+          values: { 'alert.ref': req.requestNumber, 'alert.amount': alertMoney(req.totalAmount), 'alert.by': personName(user), 'alert.entry': entry?.entryNumber ?? '' },
         },
         user.id,
       );
@@ -600,6 +605,8 @@ export class VoucherApprovalService {
         message: `${req.requestNumber} for ${this.money(req.totalAmount)} was rejected by `
           + `${user.firstName} ${user.lastName}: ${reason.trim()}`,
         link: '/ledger',
+        alert: 'INAPP_VOUCHER_REJECTED',
+        values: { 'alert.ref': req.requestNumber, 'alert.amount': alertMoney(req.totalAmount), 'alert.by': personName(user), 'alert.reason': reason.trim() },
       },
       user.id,
     );

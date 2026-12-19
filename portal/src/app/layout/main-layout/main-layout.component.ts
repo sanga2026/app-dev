@@ -18,6 +18,9 @@ import { NAVIGATION_RESOURCES } from '../../shared/models/role.model';
 import { Subject, takeUntil, filter, interval, debounceTime } from 'rxjs';
 import { SupportViewBarComponent } from '../../shared/components/support-access/support-view-bar/support-view-bar.component';
 import { SupportViewService } from '../../core/support-view/support-view.service';
+import { KeyboardNavService } from '../../core/services/keyboard-nav.service';
+import { KeyboardHelpComponent } from '../../shared/components/ui/keyboard-help/keyboard-help.component';
+import { PdfPreviewComponent } from '../../shared/components/ui/pdf-preview/pdf-preview.component';
 
 export interface ActiveSupportGrant {
   id: string;
@@ -58,11 +61,14 @@ interface NavItem {
 
 @Component({
   selector: 'app-layout', standalone: true,
-  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent, SupportViewBarComponent],
+  imports: [CommonModule, RouterModule, TranslateModule, HeaderComponent, ChatWidgetComponent, LoginApprovalModalComponent, WorkingDateBannerComponent, OfflineBannerComponent, OfflineEntriesPanelComponent, LicenceBannerComponent, SupportViewBarComponent, KeyboardHelpComponent, PdfPreviewComponent],
   templateUrl: './main-layout.component.html',
 })
 export class LayoutComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
+  private keyboard = inject(KeyboardNavService);
+  /** The keyboard-shortcuts list (opened with "?"). */
+  showKeyboardHelp = false;
   public supportView = inject(SupportViewService);
   enteringGrantId: string | null = null;
   private workingDate = inject(WorkingDateService);
@@ -251,10 +257,15 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // role sees unconditionally, regardless of tier/branch/permissions.
     // Kept last in the array (and `group: ''`, no divider) so it reads as a
     // footer-style link below whatever else that role's sidebar shows.
+    { label: 'NAV.HELP', route: '/help', icon: 'pi-question-circle', group: '' },
     { label: 'NAV.ABOUT', route: '/about', icon: 'pi-info-circle', group: '' },
   ];
 
   ngOnInit() {
+    // Keyboard control (arrows, Alt+S/M/B, /, ?) for every page.
+    this.keyboard.start();
+    this.keyboard.toggleSidebar$.pipe(takeUntil(this.destroy$)).subscribe(() => { this.toggleSidebar(); this.cdr.markForCheck(); });
+    this.keyboard.showHelp$.pipe(takeUntil(this.destroy$)).subscribe(() => { this.showKeyboardHelp = true; this.cdr.markForCheck(); });
     this.syncUIState();
     this.buildMenu();
     this.updateActiveContext();

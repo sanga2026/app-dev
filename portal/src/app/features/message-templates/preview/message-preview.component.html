@@ -10,7 +10,26 @@
   </div>
 
   <!-- ── Phone ─────────────────────────────────────────────────────── -->
-  <div *ngIf="device === 'phone'" class="mp-phone" data-testid="phone-frame">
+  <!-- ── In-app: the bell list in the app's top bar ─────────────────── -->
+  <div *ngIf="channel === 'IN_APP'" class="mp-bell" data-testid="inapp-frame">
+    <div class="mp-bell-head">
+      <span class="flex items-center gap-2 font-bold text-sm text-slate-800 dark:text-slate-100"><i class="pi pi-bell text-amber-500"></i> {{ 'MSG.PREVIEW.BELL' | translate }}</span>
+      <span class="mp-bell-dot">1</span>
+    </div>
+    <div class="mp-bell-item">
+      <span class="mp-bell-icon"><i class="pi pi-bell text-xs"></i></span>
+      <div class="min-w-0 flex-1">
+        <p class="text-[13px] font-bold text-slate-800 dark:text-slate-100 break-words" data-testid="inapp-title">{{ preview?.subject }}</p>
+        <p class="text-[12px] text-slate-600 dark:text-slate-300 mt-0.5 break-words" data-testid="inapp-text">
+          <ng-container *ngFor="let line of lines; let last = last"><ng-container *ngFor="let p of line">{{ p.text }}</ng-container><br *ngIf="!last"></ng-container>
+        </p>
+        <p class="text-[10px] text-slate-400 mt-1">{{ 'MSG.PREVIEW.JUST_NOW' | translate }}</p>
+      </div>
+      <span class="mp-bell-unread"></span>
+    </div>
+  </div>
+
+  <div *ngIf="device === 'phone' && channel !== 'IN_APP'" class="mp-phone" data-testid="phone-frame">
     <div class="mp-screen">
       <div class="mp-status" [class.mp-status-wa]="channel === 'WHATSAPP'">
         <span>{{ now | date: 'HH:mm' }}</span>

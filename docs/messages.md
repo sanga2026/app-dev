@@ -73,15 +73,39 @@ Enter the name of the template Meta approved in **WhatsApp template name**.
 - **Where banks see it:** the bank's **Subscription** tab has a "Messages this period" card: used vs free and the charge per channel. Its total charge, the billing progress and the platform Billing overview all include the message charge, worked out the same way as the bill.
 - **Price changes:** a subscription keeps the prices it was given (like every other plan term) until its plan changes. Subscriptions made before message prices existed got their plan's prices once, from the seed (`07-subscription-plans.seed.ts`).
 
+## In-app alerts (the bell)
+
+The Communication page has an **In-app alerts** tab next to Messages. It lists every bell message the app sends to staff: 34 alerts in 7 groups, each with who sends it, who gets it and which page it opens.
+
+| Group | Alerts | Goes to |
+|---|---|---|
+| Customers and KYC | waiting for KYC, sent back for KYC, verified, rejected | KYC approvers of the branch; the person who registered the customer |
+| Loans | waiting, above every branch limit, resubmitted, withdrawn, approved, rejected, disbursed, overdue | the approver whose limit covers it; the loan officer; for overdue also the branch managers and the bank admin |
+| Deposits and interest | renewed, auto-renewed, closed, interest credited | the person who opened the account |
+| Ledger and vouchers | voucher waiting/approved/rejected, adjustment waiting/approved/rejected, ledger head asked/created/sent back | the approvers on the list; the person who entered it |
+| Support | ticket reply; platform asked, opened, finished | the ticket raiser; bank admins or the branch managers |
+| From the platform to banks | bill reminder, service suspended | bank admins or the branch managers |
+| To platform staff | access approved, refused, ended | the platform person who asked |
+
+**Who gets a bell message.** It goes only to the people named for that alert, never to the whole bank. On top of that, every alert names the page it opens, and a person whose role cannot open that page does not get it. A branch user is sent to the branch's own page (`/branch/accounts/…`), never to a bank screen they cannot open; old bell messages stored with a bank-screen link are rewritten the same way when clicked. Nobody is told about their own action. A switched-off or inactive user gets nothing.
+
+**Switches.** A bank admin can switch any alert off for the bank, or a whole group. Two kinds are locked: the platform-access alerts (always on, so a bank always knows when support looks at its data) and the bill alerts (set by the platform). The platform can switch the bank alerts for all banks.
+
+**Wording.** Each alert has a delivered template in English, Kannada and Hindi (102 in all), read-only like the other standard templates. A bank can copy one, write its own title and text with values such as `{{alert.name}}`, `{{alert.amount}}` or `{{alert.stage}}`, and pick it as the bank's choice. The person gets the wording in their own app language. The editor shows the alert as it will look in the bell list.
+
+**Counting.** The tab shows how many bell messages each alert sent this month. Bell messages are free; they are not billed.
+
 ## Code
 
 - **API module:** `api/src/modules/message-templates/`.
   - `MessageCenterService`: the switches, choosing the template, filling it in, sending and logging. It always runs after the request has been saved and outside the request's transaction.
   - `BankingMessagesService`: the hooks called by accounts, customers, loans, deposits, interest and approvals.
 - **Portal:** `features/message-templates/`, with the list page and `editor/`.
+- **In-app alerts:** `inapp-catalog.ts` (the 34 alerts, who gets them, the page they open, the wording); `notifications.service.ts` `notify()` checks the switch, the permission and the link and fills the wording; seed `49-inapp-alerts.seed.ts`.
 - **Seeds:** `45-standard-messages.data.ts` holds the delivered wording in English, Kannada and Hindi. Run `npm run seed` after changing it; saved provider ids and on/off settings are kept.
 
 ## Change log
 
+- **2026-12-19:** In-app alerts on the Communication page: 34 bell alerts with sender, receiver and page, bank switches, 102 delivered templates in three languages, own wording, bell preview. Bell messages now go only to the named people who can open the page; branch users get branch links (fixes the manager's overdue alert opening Access Denied). Overdue reminder button no longer fails when the mail server is slow: the customer's message is sent after the save.
 - **2026-12-17:** Device preview: phone, WhatsApp chat, phone mail app and desktop browser. Message charges added to the Subscription tab, billing progress and platform Billing overview. Existing subscriptions given their plan's message prices. Sidebar item renamed "Email, SMS & WhatsApp" so it isn't confused with the system "Messages" page.
 - **2026-12-17:** First version: 20 messages, 180 delivered templates, per-bank switches, own templates, Look & language, Sent log, message prices on plans.

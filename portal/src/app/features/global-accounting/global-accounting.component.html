@@ -13,14 +13,14 @@
 
   <!-- Tabs -->
   <div class="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit animate-fade-in-up">
-    <button type="button" (click)="setTab('ACCOUNTS')"
+    <button role="tab" type="button" (click)="setTab('ACCOUNTS')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'ACCOUNTS'" [class.dark:bg-slate-700]="tab === 'ACCOUNTS'"
             [class.shadow-sm]="tab === 'ACCOUNTS'" [class.text-slate-900]="tab === 'ACCOUNTS'"
             [class.dark:text-white]="tab === 'ACCOUNTS'" [class.text-slate-500]="tab !== 'ACCOUNTS'">
       {{ 'NAV.ACCOUNTS' | translate }}
     </button>
-    <button type="button" (click)="setTab('TRANSACTIONS')"
+    <button role="tab" type="button" (click)="setTab('TRANSACTIONS')"
             class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all"
             [class.bg-white]="tab === 'TRANSACTIONS'" [class.dark:bg-slate-700]="tab === 'TRANSACTIONS'"
             [class.shadow-sm]="tab === 'TRANSACTIONS'" [class.text-slate-900]="tab === 'TRANSACTIONS'"

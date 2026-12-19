@@ -12,12 +12,14 @@ import { MessageCenterService } from './message-center.service';
 import { BankingMessagesService } from './banking-messages.service';
 import { MessageTemplatesController } from './message-templates.controller';
 import { GlobalSettingsModule } from '../global-settings/global-settings.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 /** @Global so any feature can send a message through MessageCenterService. */
 @Global()
 @Module({
   imports: [
     GlobalSettingsModule,
+    NotificationsModule,
     TypeOrmModule.forFeature([
       MessageTemplateEntity,
       MessageTemplateDefaultEntity,

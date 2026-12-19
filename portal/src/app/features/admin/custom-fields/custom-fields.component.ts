@@ -20,6 +20,7 @@ import { GlobalSettingsService } from '../../../core/services/global-settings.se
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
+import { AuthService } from '../../auth/auth.service';
 
 @Component({
   selector: 'app-custom-fields',
@@ -41,6 +42,8 @@ export class CustomFieldsComponent implements OnInit, OnDestroy {
   private translate = inject(TranslateService);
   private globalSettings = inject(GlobalSettingsService);
   readonly cdr  = inject(ChangeDetectorRef);
+  /** Platform staff look after the standard (all-bank) fields; a bank only changes its own. */
+  readonly viewerIsPlatform = !inject(AuthService).getUserProfile()?.bankId;
   private destroy$ = new Subject<void>();
 
   readonly pageSize = this.globalSettings.getDefaultPageSize();

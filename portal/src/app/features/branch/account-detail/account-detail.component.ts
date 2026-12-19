@@ -38,6 +38,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../shared/compo
 import { LoanGuarantorsInputComponent, mapGuarantorRowsForSubmit, buildGuarantorRow } from '../../../shared/components/ui/loan-guarantors-input/loan-guarantors-input.component';
 import { AccountNomineesInputComponent, mapNomineeRowsForSubmit, buildNomineeRow } from '../../../shared/components/ui/account-nominees-input/account-nominees-input.component';
 import { AccrualScheduleComponent } from '../../../shared/components/ui/accrual-schedule/accrual-schedule.component';
+import { LoanPeriodScheduleComponent } from '../../../shared/components/ui/loan-period-schedule/loan-period-schedule.component';
 import { TransliterationService } from '../../../core/services/transliteration.service';
 
 // Valid, translatable status-change reason codes — stored verbatim in
@@ -61,7 +62,7 @@ const PASSBOOK_ELIGIBLE_ACCOUNT_TYPES = [
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [NeedsInternetDirective, CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, QuickTransferModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, CloseDepositModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TimeUntilPipe, TimeAgoPipe, LoanGuarantorsInputComponent, AccountNomineesInputComponent, ChangeHistoryModalComponent, AccrualScheduleComponent],
+  imports: [NeedsInternetDirective, CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TranslateModule, HasPermissionDirective, InfiniteScrollDirective, LoadingSkeletonComponent, QuickTransactionModalComponent, QuickTransferModalComponent, BackButtonComponent, LoanSettleModalComponent, InterestApplyModalComponent, CloseDepositModalComponent, RecordCountComponent, ReportDownloadMenuComponent, CopyButtonComponent, AuditTrailComponent, ButtonComponent, ModalShellComponent, SearchSelectComponent, TimeUntilPipe, TimeAgoPipe, LoanGuarantorsInputComponent, AccountNomineesInputComponent, ChangeHistoryModalComponent, AccrualScheduleComponent, LoanPeriodScheduleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-detail.component.html',
 })
@@ -1238,7 +1239,11 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (r) => {
           const d = r.data ?? r;
-          if (d.emailSent) {
+          if (d.emailQueued) {
+            this.msg.add({ severity: 'success', summary: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.SENT_TITLE'), detail: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.QUEUED', { n: d.staffNotifiedCount }) });
+            // The customer's message finishes after the save; show its result.
+            setTimeout(() => this.loadReminderHistory(), 8000);
+          } else if (d.emailSent) {
             this.msg.add({ severity: 'success', summary: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.SENT_TITLE'), detail: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.SENT', { n: d.staffNotifiedCount }) });
           } else {
             this.msg.add({ severity: 'warn', summary: this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.PARTIAL_TITLE'), detail: d.errorMessage || this.translate.instant('ACCOUNT_DETAIL.REMINDER_TOAST.PARTIAL', { n: d.staffNotifiedCount }) });
@@ -1412,7 +1417,7 @@ export class AccountDetailComponent implements OnInit, OnDestroy {
       isLoan ? {
         title: t('GROUPS.LOAN_AMOUNTS'), icon: 'pi-wallet',
         rows: [
-          { label: t('LABELS.LOAN_NUMBER'), value: a.loanNumber, mono: true },
+          // Loan number is in the page header already.
           { label: t('LABELS.SANCTIONED_AMOUNT'), value: a.loanAmount != null ? '₹' + a.loanAmount : null, mono: true },
           {
             label: t('LABELS.DISBURSED_AMOUNT'),

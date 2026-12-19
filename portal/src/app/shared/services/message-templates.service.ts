@@ -3,9 +3,9 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
-export type MessageChannel = 'EMAIL' | 'SMS' | 'WHATSAPP';
+export type MessageChannel = 'EMAIL' | 'SMS' | 'WHATSAPP' | 'IN_APP';
 export type MessageLanguage = 'en' | 'kn' | 'hi';
-export type MessageAudience = 'CUSTOMER' | 'STAFF' | 'BANK';
+export type MessageAudience = 'CUSTOMER' | 'STAFF' | 'BANK' | 'PLATFORM';
 export type MessageLock = 'REQUIRED' | 'PLATFORM' | 'PLATFORM_OFF' | 'NOT_IN_PLAN' | null;
 
 export interface MessageValue { key: string; label: string; sample: string }
@@ -20,13 +20,17 @@ export interface MessageEvent {
   required?: boolean;
   values: MessageValue[];
   groups: MessageValueGroup[];
+  /** Channels this message goes out on (in-app alerts: only IN_APP). */
+  channels?: MessageChannel[];
+  /** In-app alerts: who sends it, who gets it, which page it opens. */
+  inApp?: { type: string; from: string; to: string; opens: string; requires?: { resource: string; action: string } };
 }
 
 export interface MessageCatalog {
   isPlatform: boolean;
   channels: MessageChannel[];
   languages: MessageLanguage[];
-  limits: { subject: number; emailBody: number; smsBody: number; whatsappBody: number };
+  limits: { subject: number; emailBody: number; smsBody: number; whatsappBody: number; inAppTitle: number; inAppBody: number };
   sections: { key: string; label: string; audience: MessageAudience }[];
   events: MessageEvent[];
   providers: Record<MessageChannel, boolean>;

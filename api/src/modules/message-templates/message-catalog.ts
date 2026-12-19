@@ -13,13 +13,19 @@
  * without them a new user cannot sign in. See docs/messages.md.
  */
 
+import { ALERT_VALUES, INAPP_ALERTS, INAPP_SECTIONS } from './inapp-catalog';
+
+/** Channels that leave the app (and can cost money). */
 export const MESSAGE_CHANNELS = ['EMAIL', 'SMS', 'WHATSAPP'] as const;
-export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
+export type OutsideChannel = (typeof MESSAGE_CHANNELS)[number];
+/** Every channel, including the bell inside the app. */
+export const ALL_CHANNELS = ['EMAIL', 'SMS', 'WHATSAPP', 'IN_APP'] as const;
+export type MessageChannel = (typeof ALL_CHANNELS)[number];
 
 export const MESSAGE_LANGUAGES = ['en', 'kn', 'hi'] as const;
 export type MessageLanguage = (typeof MESSAGE_LANGUAGES)[number];
 
-export type MessageAudience = 'CUSTOMER' | 'STAFF' | 'BANK';
+export type MessageAudience = 'CUSTOMER' | 'STAFF' | 'BANK' | 'PLATFORM';
 
 export interface MessageValue {
   key: string;
@@ -172,11 +178,17 @@ export interface MessageEventInfo {
   required?: boolean;
   /** Old per-purpose SMS/WhatsApp setting this message falls back to. */
   legacyPurpose?: 'WELCOME_PASSWORD' | 'WELCOME_LINK' | 'BILLING';
+  /** Channels this message goes out on (default: email, SMS, WhatsApp). */
+  channels?: MessageChannel[];
+  /** In-app alerts: who sends it, who gets it, what it opens. */
+  inApp?: { type: string; from: string; to: string; opens: string; requires?: { resource: string; action: string } };
+  /** Values of its own (in-app alerts), instead of value groups. */
+  values?: MessageValue[];
 }
 
 const C = ['bank', 'branch', 'customer', 'app'];
 
-export const MESSAGE_EVENTS: MessageEventInfo[] = [
+const OUTSIDE_EVENTS: MessageEventInfo[] = [
   // ── To customers ───────────────────────────────────────────────────────
   { key: 'CUSTOMER_WELCOME', audience: 'CUSTOMER', section: 'customers', label: 'New customer registered', description: 'Sent when a customer is registered and their customer number (CIF) is ready.', groups: C },
   { key: 'ACCOUNT_OPENED', audience: 'CUSTOMER', section: 'customers', label: 'Account opened', description: 'Sent when a new deposit or savings account is opened for the customer.', groups: [...C, 'account'] },
@@ -204,6 +216,21 @@ export const MESSAGE_EVENTS: MessageEventInfo[] = [
   { key: 'SERVICE_SUSPENDED', audience: 'BANK', section: 'platform', label: 'Service suspended', description: 'Sent when a bank or branch is suspended because payment is overdue.', groups: ['bill', 'app'], legacyPurpose: 'BILLING' },
 ];
 
+export const MESSAGE_EVENTS: MessageEventInfo[] = [
+  ...OUTSIDE_EVENTS,
+  ...INAPP_ALERTS.map((a): MessageEventInfo => ({
+    key: a.key, audience: a.audience, section: a.section, label: a.label, description: a.description,
+    groups: [], required: a.required, channels: ['IN_APP'],
+    inApp: { type: a.type, from: a.from, to: a.to, opens: a.opens, requires: a.requires },
+    values: a.values.map((k) => ALERT_VALUES[k]).filter(Boolean),
+  })),
+];
+
+/** The channels one message goes out on. */
+export function channelsOf(e: MessageEventInfo): MessageChannel[] {
+  return e.channels ?? [...MESSAGE_CHANNELS];
+}
+
 export const EVENT_BY_KEY: Record<string, MessageEventInfo> = Object.fromEntries(MESSAGE_EVENTS.map((e) => [e.key, e]));
 
 export const MESSAGE_SECTIONS: { key: string; label: string; audience: MessageAudience }[] = [
@@ -213,12 +240,14 @@ export const MESSAGE_SECTIONS: { key: string; label: string; audience: MessageAu
   { key: 'deposits', label: 'Fixed deposits', audience: 'CUSTOMER' },
   { key: 'staff', label: 'Bank staff and branches', audience: 'STAFF' },
   { key: 'platform', label: 'From the platform to banks', audience: 'BANK' },
+  ...INAPP_SECTIONS,
 ];
 
 /** Values an event may use, by key. */
 export function valuesFor(eventKey: string): MessageValue[] {
   const e = EVENT_BY_KEY[eventKey];
   if (!e) return [];
+  if (e.values) return e.values;
   return e.groups.flatMap((g) => VALUE_GROUPS[g]?.values ?? []);
 }
 
@@ -228,4 +257,4 @@ export function sampleValues(eventKey: string): Record<string, string> {
 }
 
 /** Length limits per channel. */
-export const LIMITS = { subject: 200, emailBody: 5000, smsBody: 640, whatsappBody: 1024 } as const;
+export const LIMITS = { subject: 200, emailBody: 5000, smsBody: 640, whatsappBody: 1024, inAppTitle: 200, inAppBody: 600 } as const;

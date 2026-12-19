@@ -1,6 +1,6 @@
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Type } from 'class-transformer';
-import { MESSAGE_CHANNELS, MESSAGE_EVENTS, MESSAGE_LANGUAGES } from '../message-catalog';
+import { ALL_CHANNELS as MESSAGE_CHANNELS, MESSAGE_EVENTS, MESSAGE_LANGUAGES } from '../message-catalog';
 
 const EVENTS = MESSAGE_EVENTS.map((e) => e.key);
 

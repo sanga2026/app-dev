@@ -100,7 +100,8 @@ export class NotificationsComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       });
     }
-    if (notification.link) this.router.navigateByUrl(notification.link);
+    const link = this.notificationsService.linkFor(notification.link);
+    if (link) this.router.navigateByUrl(link);
   }
 
   toggleSelect(id: string, event: Event) {

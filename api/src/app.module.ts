@@ -97,6 +97,8 @@ import { MessagePreferenceEntity } from './modules/message-templates/entities/me
 import { MessageLogEntity } from './modules/message-templates/entities/message-log.entity';
 import { SupportAccessViewEntity } from './modules/support-access/entities/support-access-view.entity';
 import { MessageTemplatesModule } from './modules/message-templates/message-templates.module';
+import { HelpArticlesModule } from './modules/help-articles/help-articles.module';
+import { HelpArticleEntity } from './modules/help-articles/entities/help-article.entity';
 import { BankProductEntity } from './modules/bank-products/entities/bank-product.entity';
 import { DocumentTypeEntity } from './modules/master-data/entities/document-type.entity';
 import { NumberRangeEntity } from './modules/number-ranges/entities/number-range.entity';
@@ -175,6 +177,7 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
           VillageEntity,
           TalukEntity,
           DocumentTemplateEntity,
+          HelpArticleEntity,
           DocumentTemplateDefaultEntity,
           MessageTemplateEntity,
           MessageTemplateDefaultEntity,
@@ -255,6 +258,7 @@ import { SupportAccessGrantEntity } from './modules/support-access/entities/supp
     OfflineSyncModule,
     DocumentTemplatesModule,
     MessageTemplatesModule,
+    HelpArticlesModule,
     DeploymentModule,
     TenantLifecycleModule,
     PlatformCustomersModule,

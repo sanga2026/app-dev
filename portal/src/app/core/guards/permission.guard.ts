@@ -23,6 +23,12 @@ export const permissionGuard: CanActivateFn = (route) => {
   if (resource && authService.hasPermission(resource, action)) {
     return true; // ✅ Authorized
   }
+  // A page that serves several areas (My Tasks: loans, KYC, vouchers) opens
+  // for anyone who may read one of them; each list is scoped by the API.
+  const anyOf = route.data['anyOf'] as string[] | undefined;
+  if (anyOf?.some((r) => !authService.isFeatureExcluded(r) && authService.hasPermission(r, action))) {
+    return true;
+  }
 
   const deny = () => router.createUrlTree(['/unauthorized'], { queryParams: { resource, action } });
 

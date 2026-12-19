@@ -37,6 +37,7 @@ import { TownEntity } from '../modules/geography/entities/town.entity';
 import { VillageEntity } from '../modules/geography/entities/village.entity';
 import { TalukEntity } from '../modules/geography/entities/taluk.entity';
 import { DocumentTemplateEntity } from '../modules/document-templates/entities/document-template.entity';
+import { HelpArticleEntity } from '../modules/help-articles/entities/help-article.entity';
 import { DocumentTemplateDefaultEntity } from '../modules/document-templates/entities/document-template-default.entity';
 import { MessageTemplateEntity } from '../modules/message-templates/entities/message-template.entity';
 import { MessageTemplateDefaultEntity } from '../modules/message-templates/entities/message-template-default.entity';
@@ -107,6 +108,7 @@ export const AppDataSource = new DataSource({
     VillageEntity,
     TalukEntity,
     DocumentTemplateEntity,
+    HelpArticleEntity,
     DocumentTemplateDefaultEntity,
     MessageTemplateEntity,
     MessageTemplateDefaultEntity,

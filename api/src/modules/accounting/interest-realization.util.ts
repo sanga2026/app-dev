@@ -7,7 +7,7 @@ import {
 } from './entities/transaction.entity';
 import { LoanApplicationEntity } from '../loans/entities/loan-application.entity';
 import { computeDepositAccrual } from './deposit-interest.util';
-import { computeAccrual } from '../loans/loan-interest.util';
+import { computeAccrual, computeAccrualToDate } from '../loans/loan-interest.util';
 import { generateReference } from '../../common/utils/reference-generator.util';
 
 /**
@@ -196,6 +196,7 @@ export async function realizeLoanAccrual(
   loan: LoanApplicationEntity,
   actorId: string | null,
   asOf: Date = BusinessClock.now(),
+  opts: { toDate?: boolean } = {},
 ): Promise<LoanAccrualResult> {
   if (loan.status !== 'DISBURSED' || loan.principalOutstanding == null) {
     return {
@@ -204,7 +205,9 @@ export async function realizeLoanAccrual(
       interestAccrualFrequency: null,
     };
   }
-  const accrual = computeAccrual(loan, asOf);
+  // toDate: also charge the days of the current period (Edit terms), so the
+  // old terms cover every day up to the change and the new ones start there.
+  const accrual = opts.toDate ? computeAccrualToDate(loan, asOf) : computeAccrual(loan, asOf);
   const delta = Number(
     (
       accrual.newInterestOutstanding - Number(loan.interestOutstanding ?? 0)
