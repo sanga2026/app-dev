@@ -196,19 +196,60 @@ export class BankSubscriptionService {
     if (!sub) {
       throw new CodedNotFoundException('BILLING.NO_SUBSCRIPTION_RECORD', 'No subscription record found for this bank.');
     }
+    const usage = await this.getCurrentMonthUsage(bankId);
+    const charge = this.calculateCharge(sub, usage);
+    const suspended = !!(await this.bankRepo.findOne({ where: { id: bankId }, select: ['id', 'suspendedForNonPaymentAt'] }))?.suspendedForNonPaymentAt;
+    return {
+      success: true,
+      data: await this.buildPaymentStatus({
+        bankId, branchId: null,
+        planName: sub.plan?.name ?? '',
+        billingCycle: sub.billingCycle,
+        nextBillingDate: sub.nextBillingDate,
+        charge: {
+          total: charge.total,
+          isEstimate: !!charge.isEstimate,
+          base: charge.base,
+          messageCharge: (charge as { messageCharge?: number }).messageCharge ?? 0,
+          overage: charge.overage,
+          discount: charge.discountAmount ?? 0,
+        },
+        suspended,
+      }),
+    };
+  }
+
+  /** The reminder job's day counts: first reminder `leadDays` before the due
+   * date, automatic suspension `graceDays` after it. */
+  async reminderDays(): Promise<{ leadDays: number; graceDays: number }> {
     const settings = await this.globalSettings.getAllSettings();
     const lead = Number(settings['BILLING_REMINDER_LEAD_DAYS']);
     const grace = Number(settings['BILLING_GRACE_PERIOD_DAYS']);
-    const leadDays = Number.isFinite(lead) && lead >= 2 ? Math.floor(lead) : 7;
-    const graceDays = Number.isFinite(grace) && grace >= 0 ? Math.floor(grace) : 5;
+    return {
+      leadDays: Number.isFinite(lead) && lead >= 2 ? Math.floor(lead) : 7,
+      graceDays: Number.isFinite(grace) && grace >= 0 ? Math.floor(grace) : 5,
+    };
+  }
 
-    const months = BILLING_CYCLE_MONTHS[sub.billingCycle] ?? 1;
-    const dueDate = new Date(sub.nextBillingDate);
+  /** "Your bill" for a bank or one branch: the current period, what it costs
+   * so far, its due date, unpaid earlier bills, and when reminders and the
+   * automatic suspension happen. Shared by the bank's and the branch's
+   * Billing tab so both follow the reminder job's own rules. */
+  async buildPaymentStatus(input: {
+    bankId: string;
+    branchId: string | null;
+    planName: string;
+    billingCycle: BillingCycle;
+    nextBillingDate: Date;
+    charge: { total: number; isEstimate: boolean; base: number; messageCharge: number; overage: number; discount: number };
+    suspended: boolean;
+  }) {
+    const { leadDays, graceDays } = await this.reminderDays();
+    const months = BILLING_CYCLE_MONTHS[input.billingCycle] ?? 1;
+    const dueDate = new Date(input.nextBillingDate);
     const periodStart = new Date(dueDate);
     periodStart.setMonth(periodStart.getMonth() - months);
-    const usage = await this.getCurrentMonthUsage(bankId);
-    const charge = this.calculateCharge(sub, usage);
-    const { bills, summary } = await this.billing.listBills(bankId, null, 100, 0);
+    const { bills, summary } = await this.billing.listBills(input.bankId, input.branchId, 100, 0);
 
     const dayMs = 24 * 60 * 60 * 1000;
     const dayOnly = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -240,33 +281,30 @@ export class BankSubscriptionService {
     const overdueSince = oldestUnpaidDue ? new Date(oldestUnpaidDue) : null;
 
     return {
-      success: true,
-      data: {
-        planName: sub.plan?.name ?? '',
-        billingCycle: sub.billingCycle,
-        cycleMonths: months,
-        periodStart,
-        periodEnd: dueDate,
-        dueDate,
-        daysUntilDue,
-        state,
-        thisPeriodSoFar: charge.total,
-        isEstimate: !!charge.isEstimate,
-        baseFee: charge.base,
-        messageCharge: (charge as { messageCharge?: number }).messageCharge ?? 0,
-        overage: charge.overage,
-        discount: charge.discountAmount ?? 0,
-        outstanding: summary.outstanding,
-        credit: summary.credit,
-        unpaidBills: unpaid,
-        leadDays,
-        graceDays,
-        firstReminderOn: addDays(dueDate, -leadDays),
-        overdueSince,
-        // The reminder job suspends once the due date is `graceDays` behind.
-        suspendOn: addDays(dueDate, graceDays),
-        suspended: !!(await this.bankRepo.findOne({ where: { id: bankId }, select: ['id', 'suspendedForNonPaymentAt'] }))?.suspendedForNonPaymentAt,
-      },
+      planName: input.planName,
+      billingCycle: input.billingCycle,
+      cycleMonths: months,
+      periodStart,
+      periodEnd: dueDate,
+      dueDate,
+      daysUntilDue,
+      state,
+      thisPeriodSoFar: input.charge.total,
+      isEstimate: input.charge.isEstimate,
+      baseFee: input.charge.base,
+      messageCharge: input.charge.messageCharge,
+      overage: input.charge.overage,
+      discount: input.charge.discount,
+      outstanding: summary.outstanding,
+      credit: summary.credit,
+      unpaidBills: unpaid,
+      leadDays,
+      graceDays,
+      firstReminderOn: addDays(dueDate, -leadDays),
+      overdueSince,
+      // The reminder job suspends once the due date is `graceDays` behind.
+      suspendOn: addDays(dueDate, graceDays),
+      suspended: input.suspended,
     };
   }
 

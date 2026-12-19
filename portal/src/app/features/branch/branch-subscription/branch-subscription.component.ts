@@ -1,4 +1,6 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { BillSummaryCardComponent } from '../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../../auth/auth.service';
@@ -23,14 +25,28 @@ import { BankSubscriptionComponent } from '../../admin/banks/bank-detail/tabs/ba
 @Component({
   selector: 'app-branch-subscription',
   standalone: true,
-  imports: [CommonModule, TranslateModule, BankSubscriptionComponent],
+  imports: [CommonModule, TranslateModule, BankSubscriptionComponent, BillSummaryCardComponent],
   templateUrl: './branch-subscription.component.html',
 })
-export class BranchSubscriptionComponent {
+export class BranchSubscriptionComponent implements OnInit {
+  private http = inject(HttpClient);
+  private cdr = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
   // A stable object reference (not an inline template literal) — the child's
   // ngOnChanges only re-fetches when the bound @Input()'s identity changes,
   // so a fresh `{ id: ... }` literal re-evaluated every CD cycle would
   // trigger an infinite refetch loop.
   public readonly bank = { id: this.authService.getUserProfile()?.bankId ?? null };
+
+  /** This branch's own bill — none (404) when the branch is billed on the bank's plan. */
+  public branchStatus: any = null;
+
+  ngOnInit(): void {
+    const profile = this.authService.getUserProfile();
+    if (!profile?.bankId || !profile?.branchId) return;
+    this.http.get<any>(`/banks/${profile.bankId}/branches/${profile.branchId}/subscription/payment-status`).subscribe({
+      next: (res) => { this.branchStatus = res?.data ?? null; this.cdr.markForCheck(); },
+      error: () => { this.branchStatus = null; },
+    });
+  }
 }

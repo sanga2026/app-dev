@@ -1,3 +1,6 @@
-<div class="w-full animate-fade-in-up">
+<div class="w-full animate-fade-in-up space-y-6">
+  <!-- The branch's own bill, when the branch is billed on its own plan. -->
+  <app-bill-summary-card *ngIf="branchStatus" [status]="branchStatus" [showMessages]="false"
+                         titleKey="BANK_DETAIL.SUBSCRIPTION.BILL.TITLE_BRANCH"></app-bill-summary-card>
   <app-bank-subscription [bank]="bank"></app-bank-subscription>
 </div>

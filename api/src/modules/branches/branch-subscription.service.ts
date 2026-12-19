@@ -250,6 +250,32 @@ export class BranchSubscriptionService {
    * single source of truth the frontend's branch Subscription tab renders.
    * No usage/overage component (see class comment) — `charge.total` is
    * simply the cycle's base fee less any promotion discount. */
+  /** "Your bill" for one branch — same card and rules as the bank's. */
+  async getPaymentStatus(branchId: string, bankId: string) {
+    const sub = await this.subscriptionRepo.findOne({ where: { branchId }, relations: ['plan'] });
+    if (!sub) {
+      throw new CodedNotFoundException(
+        'BILLING.NO_SUBSCRIPTION_RECORD_BRANCH',
+        'No subscription record found for this branch.',
+      );
+    }
+    const priced = this.billing.priceBranch(sub);
+    const branch = await this.branchRepo.findOne({ where: { id: branchId }, select: ['id', 'suspendedForNonPaymentAt'] });
+    return {
+      success: true,
+      data: await this.bankSubscriptionService.buildPaymentStatus({
+        bankId, branchId,
+        planName: sub.plan?.name ?? '',
+        billingCycle: sub.billingCycle,
+        nextBillingDate: sub.nextBillingDate,
+        // A branch pays its plan's fixed fee for the cycle; messages and
+        // other use are billed on the bank's own subscription.
+        charge: { total: priced.total, isEstimate: false, base: priced.base, messageCharge: 0, overage: 0, discount: priced.discount },
+        suspended: !!branch?.suspendedForNonPaymentAt,
+      }),
+    };
+  }
+
   async getForBranch(branchId: string) {
     try {
       const subscription = await this.subscriptionRepo.findOne({

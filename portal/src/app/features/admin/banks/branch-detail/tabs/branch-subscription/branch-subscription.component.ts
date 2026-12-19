@@ -1,3 +1,4 @@
+import { BillSummaryCardComponent } from '../../../../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { Component, Input, Output, EventEmitter, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { SubscriptionBillsComponent } from '../../../../../../shared/components/ui/subscription-bills/subscription-bills.component';
 import { formatCurrencyExact } from '../../../../../../shared/utils/format.util';
@@ -43,7 +44,7 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
 @Component({
   selector: 'app-branch-subscription',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent],
   templateUrl: './branch-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -147,7 +148,19 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
     return `/banks/${this.bankId}/branches/${this.branchId}`;
   }
 
+  /** The branch's current bill (GET …/subscription/payment-status). */
+  public paymentStatus: any = null;
+  public fetchPaymentStatus() {
+    this.http.get<any>(`${this.baseUrl}/subscription/payment-status`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => { this.paymentStatus = res.data ?? null; this.cdr.markForCheck(); },
+        error: () => { this.paymentStatus = null; this.cdr.markForCheck(); },
+      });
+  }
+
   public fetchSubscription() {
+    this.fetchPaymentStatus();
     this.isLoading = true;
     this.http.get<any>(`${this.baseUrl}/subscription`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))

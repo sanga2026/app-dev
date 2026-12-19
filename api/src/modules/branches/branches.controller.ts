@@ -326,6 +326,18 @@ export class BranchesController {
     return await this.branchSubscriptionService.getForBranch(branchId);
   }
 
+  @Get(':branchId/subscription/payment-status')
+  @RequirePermissions('branches', 'read')
+  @ApiOperation({ summary: "A branch's current bill: period, due date, unpaid bills, reminder and suspension dates" })
+  async getSubscriptionPaymentStatus(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    TenantScope.assertBranchAccess(user, bankId, branchId, "this branch's bill");
+    return await this.branchSubscriptionService.getPaymentStatus(branchId, bankId);
+  }
+
   @Patch(':branchId/subscription')
   @RequirePermissions('branches', 'update')
   @ApiOperation({ summary: "Change a branch's subscription plan/cycle" })

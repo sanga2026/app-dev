@@ -2579,7 +2579,9 @@
         "NEXT_OVERDUE": "Payment is overdue. Reminders go out every day. If it is still unpaid on {{date}}, the service is paused until it is paid.",
         "NEXT_SUSPENDED": "The service is paused for non-payment. It starts again as soon as the unpaid amount is received.",
         "UNPAID_NOT_DUE": "Bill raised — pay by its due date",
-        "IS_DUE": "due {{date}}"
+        "IS_DUE": "due {{date}}",
+        "TITLE_BRANCH": "This branch's bill",
+        "TITLE_BANK": "The bank's bill"
       },
       "MSG_USED_NO_FREE": "{{used}} sent · charged from the first message"
     },

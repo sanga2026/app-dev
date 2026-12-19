@@ -35,6 +35,8 @@
     <p class="text-sm">{{ 'BRANCH_DETAIL.SUBSCRIPTION.NO_SUBSCRIPTION' | translate }}</p>
   </div>
 
+  <app-bill-summary-card *ngIf="!isLoading && detail" [status]="paymentStatus" [showMessages]="false" titleKey="BANK_DETAIL.SUBSCRIPTION.BILL.TITLE_BRANCH"></app-bill-summary-card>
+
   <ng-container *ngIf="!isLoading && detail as d">
 
     <!-- Plan + charge, side by side -->
