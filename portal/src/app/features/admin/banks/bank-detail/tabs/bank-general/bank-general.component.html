@@ -18,13 +18,13 @@
       </ng-container>
       <ng-container *appHasPermission="['banks', 'update']">
         <app-button *ngIf="!isEditingBank" variant="primary" icon="pi-pencil"
-          [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditBankMode()">
+          [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditBankMode()" data-testid="bank-edit-open">
         </app-button>
         <app-button *ngIf="isEditingBank" variant="secondary"
           [label]="'COMMON.ACTIONS.CANCEL' | translate" [disabled]="isSavingBank" (onClick)="cancelEditBankMode()">
         </app-button>
         <app-button *ngIf="isEditingBank" variant="success" icon="pi-check"
-          [label]="'COMMON.ACTIONS.SAVE' | translate" [loading]="isSavingBank" (onClick)="saveBankDetails()">
+          [label]="'COMMON.ACTIONS.SAVE' | translate" [loading]="isSavingBank" (onClick)="saveBankDetails()" data-testid="bank-edit-save">
         </app-button>
       </ng-container>
     </div>
@@ -39,14 +39,11 @@
         {{ 'BANK_DETAIL.GENERAL.CORP_IDENTITY' | translate }}
       </h3>
 
-      <!-- Name + Established Date are the only Corporate Identity fields NOT
-           locked by BanksService's immutableFields check — everything else
-           in this section is a regulatory identifier fixed at onboarding,
-           so only these two get an editable input. -->
-      <div *ngIf="isEditingBank" class="grid grid-cols-1 md:grid-cols-2 gap-5 p-5 mb-4 bg-primary-50/30 dark:bg-primary-900/10 rounded-2xl border border-primary-100 dark:border-primary-900/30 animate-fade-in-up">
-        <div class="form-group">
+      <!-- Every field is the bank's to correct; only the bank's own id is fixed. -->
+      <div *ngIf="isEditingBank" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 p-5 mb-4 bg-primary-50/30 dark:bg-primary-900/10 rounded-2xl border border-primary-100 dark:border-primary-900/30 animate-fade-in-up">
+        <div class="form-group md:col-span-2">
           <label>{{ 'BANKS.FORM.BANK_NAME' | translate }} <span class="text-red-500">*</span></label>
-          <input type="text" formControlName="name" maxlength="255"
+          <input type="text" formControlName="name" maxlength="255" data-testid="bank-edit-name"
             [class.border-red-500]="isFieldInvalid(editBankForm, 'name')" />
           <small *ngIf="isFieldInvalid(editBankForm, 'name')" class="text-red-500 text-[10px]">
             {{ 'BANKS.VALIDATION.NAME_REQUIRED' | translate }}
@@ -56,9 +53,57 @@
           <label>{{ 'BANKS.FORM.ESTABLISHED_DATE' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
           <input type="date" formControlName="establishedDate" [max]="today" />
         </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.CATEGORY' | translate }} <span class="text-red-500">*</span></label>
+          <app-search-select formControlName="bankCategory" [options]="bankCategories" data-testid="bank-edit-bankCategory"></app-search-select>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.REGISTRATION_NUMBER' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <input type="text" formControlName="registrationNumber" placeholder="U74140KA2026PLC123456" maxlength="21" style="text-transform:uppercase" class="font-mono"
+            data-testid="bank-edit-registrationNumber" [class.border-red-500]="isFieldInvalid(editBankForm, 'registrationNumber')" />
+          <small *ngIf="isFieldInvalid(editBankForm, 'registrationNumber')" class="text-red-500 text-[10px]">{{ 'BANKS.VALIDATION.CIN_INVALID' | translate }}</small>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.TAX_ID' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <input type="text" formControlName="taxIdentifier" placeholder="27ABCDE1234F1Z5" maxlength="15" style="text-transform:uppercase" class="font-mono"
+            data-testid="bank-edit-taxIdentifier" [class.border-red-500]="isFieldInvalid(editBankForm, 'taxIdentifier')" />
+          <small *ngIf="isFieldInvalid(editBankForm, 'taxIdentifier')" class="text-red-500 text-[10px]">{{ 'BANKS.VALIDATION.TAX_INVALID' | translate }}</small>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.IFSC_PREFIX' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <input type="text" formControlName="ifscPrefix" placeholder="SBIN" maxlength="4" style="text-transform:uppercase" class="font-mono"
+            data-testid="bank-edit-ifscPrefix" [class.border-red-500]="isFieldInvalid(editBankForm, 'ifscPrefix')" />
+          <small *ngIf="isFieldInvalid(editBankForm, 'ifscPrefix')" class="text-red-500 text-[10px]">{{ 'BANKS.VALIDATION.IFSC_INVALID' | translate }}</small>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.RBI_LICENSE' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <input type="text" formControlName="rbiLicenseNumber" placeholder="BR.No.1234" maxlength="30" style="text-transform:uppercase" class="font-mono"
+            data-testid="bank-edit-rbiLicenseNumber" [class.border-red-500]="isFieldInvalid(editBankForm, 'rbiLicenseNumber')" />
+          <small *ngIf="isFieldInvalid(editBankForm, 'rbiLicenseNumber')" class="text-red-500 text-[10px]">{{ 'BANKS.VALIDATION.RBI_LICENSE_INVALID' | translate }}</small>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.SWIFT_CODE' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <input type="text" formControlName="swiftCode" placeholder="SBININBB" maxlength="11" style="text-transform:uppercase" class="font-mono"
+            data-testid="bank-edit-swiftCode" [class.border-red-500]="isFieldInvalid(editBankForm, 'swiftCode')" />
+          <small *ngIf="isFieldInvalid(editBankForm, 'swiftCode')" class="text-red-500 text-[10px]">{{ 'BANKS.VALIDATION.SWIFT_INVALID' | translate }}</small>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANKS.FORM.PAN' | translate }} <span class="text-[10px] text-slate-400 font-normal">{{ 'COMMON.FORM.OPTIONAL' | translate }}</span></label>
+          <input type="text" formControlName="panNumber" placeholder="ABCDE1234F" maxlength="10" style="text-transform:uppercase" class="font-mono"
+            data-testid="bank-edit-panNumber" [class.border-red-500]="isFieldInvalid(editBankForm, 'panNumber')" />
+          <small *ngIf="isFieldInvalid(editBankForm, 'panNumber')" class="text-red-500 text-[10px]">{{ 'BANKS.VALIDATION.PAN_INVALID' | translate }}</small>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANK_DETAIL.GENERAL.BASE_CURRENCY' | translate }} <span class="text-red-500">*</span></label>
+          <app-search-select formControlName="baseCurrency" [options]="currencyOptions" data-testid="bank-edit-baseCurrency"></app-search-select>
+        </div>
+        <div class="form-group">
+          <label>{{ 'BANK_DETAIL.GENERAL.TIMEZONE' | translate }} <span class="text-red-500">*</span></label>
+          <app-search-select formControlName="timezone" [options]="timezoneOptions" data-testid="bank-edit-timezone"></app-search-select>
+        </div>
       </div>
 
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
+      <div *ngIf="!isEditingBank" class="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
 
         <div>
           <p class="field-label">{{ 'BANKS.FORM.REGISTRATION_NUMBER' | translate }}</p>
@@ -406,6 +451,16 @@
 
   </form>
 </div>
+
+<app-confirm-modal
+  [(visible)]="showMoneySettingsConfirm"
+  [isProcessing]="isSavingBank"
+  [title]="'BANK_DETAIL.GENERAL.MONEY_CONFIRM.TITLE' | translate"
+  [confirmText]="'BANK_DETAIL.GENERAL.MONEY_CONFIRM.CONFIRM' | translate"
+  [processingText]="'COMMON.ACTIONS.SAVING' | translate"
+  (confirm)="saveBankDetails(true)">
+  {{ 'BANK_DETAIL.GENERAL.MONEY_CONFIRM.MESSAGE' | translate }}
+</app-confirm-modal>
 
 <app-confirm-modal
   [(visible)]="showTransliterationModal"

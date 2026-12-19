@@ -133,3 +133,29 @@ fieldset:disabled .add-link, fieldset:disabled .row-del, fieldset:disabled .seg 
   position: absolute; z-index: 7; transform: translateY(-120%); padding: 1px 6px; border-radius: 6px;
   background: #f59e0b; color: #fff; font: 700 10px/16px system-ui, sans-serif; pointer-events: none; white-space: nowrap;
 }
+
+/* Pictures */
+.img-frame { width: 100%; display: flex; align-items: center; overflow: hidden; }
+.img-frame img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.img-empty {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border: 1.5px dashed #cbd5e1; border-radius: 6px; color: #64748b; font-size: 11px; background: #f8fafc;
+  i { font-size: 18px; }
+  &:hover:not(:disabled) { border-color: #60a5fa; color: #2563eb; }
+}
+.img-thumb { border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px; background: #f8fafc; img { max-height: 90px; margin: 0 auto; display: block; } }
+
+/* Lines that show where a moving block lines up with others */
+.snap-line { position: absolute; pointer-events: none; z-index: 45; }
+.snap-line.v { top: 0; bottom: 0; width: 0; border-left: 1px dashed #db2777; }
+.snap-line.h { left: 0; right: 0; height: 0; border-top: 1px dashed #db2777; }
+
+/* Undo / redo */
+.hist-btn {
+  width: 32px; height: 32px; border-radius: 9999px; border: 1px solid #e2e8f0; background: #fff; color: #475569;
+  display: inline-flex; align-items: center; justify-content: center;
+  i { font-size: 13px; }
+  &:hover:not(:disabled) { background: #f1f5f9; color: #1d4ed8; }
+  &:disabled { opacity: 0.35; cursor: not-allowed; }
+}
+:host-context(.dark) .hist-btn { background: #1e293b; border-color: #334155; color: #cbd5e1; }

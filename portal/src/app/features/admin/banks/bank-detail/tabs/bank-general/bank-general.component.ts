@@ -24,6 +24,8 @@ import { ReferenceListService, DropdownOption } from '../../../../../../core/ser
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 import { AuthService } from '../../../../../auth/auth.service';
 import { TooltipModule } from 'primeng/tooltip';
+import { CurrenciesService } from '../../../../../../shared/services/currencies.service';
+import { Currency } from '../../../../../../shared/models/currency.model';
 
 @Component({
   selector: 'app-bank-general',
@@ -46,6 +48,24 @@ export class BankGeneralComponent implements OnInit {
   private geoService = inject(GeographyService);
   private referenceListSvc = inject(ReferenceListService);
   public authService = inject(AuthService);
+  private currenciesService = inject(CurrenciesService);
+
+  // Every profile field is editable (only the bank's own id is fixed).
+  public currencies: Currency[] = [];
+  public get currencyOptions(): SearchSelectOption[] {
+    const list = this.currencies.map((c) => ({ value: c.code, label: `${c.code} — ${this.currenciesService.resolveLabel(c)}`, sublabel: c.symbol }));
+    const cur = this.bank?.baseCurrency;
+    if (cur && !list.some((o) => o.value === cur)) list.unshift({ value: cur, label: cur, sublabel: '' });
+    return list;
+  }
+  public get timezoneOptions(): SearchSelectOption[] {
+    const zones = ['Asia/Kolkata'];
+    const cur = this.bank?.timezone;
+    if (cur && !zones.includes(cur)) zones.unshift(cur);
+    return zones.map((z) => ({ value: z, label: z }));
+  }
+  /** Currency or timezone changed: the save asks once more before sending. */
+  public showMoneySettingsConfirm = false;
 
   private destroy$ = new Subject<void>();
 
@@ -193,8 +213,19 @@ export class BankGeneralComponent implements OnInit {
       city: [{ value: '', disabled: true }, Validators.required],
       taluk: [{ value: '', disabled: true }],
       village: [{ value: '', disabled: true }],
-      postalCode: ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]]
+      postalCode: ['', [Validators.required, Validators.pattern(AppValidators.POSTAL_CODE_REGEX)]],
+      registrationNumber: ['', [Validators.pattern(AppValidators.CIN_REGEX)]],
+      taxIdentifier: ['', [Validators.pattern(AppValidators.TAX_ID_REGEX)]],
+      ifscPrefix: ['', [Validators.pattern(AppValidators.IFSC_PREFIX_REGEX)]],
+      rbiLicenseNumber: ['', [Validators.pattern(AppValidators.RBI_LICENSE_REGEX)]],
+      swiftCode: ['', [Validators.pattern(AppValidators.SWIFT_CODE_REGEX)]],
+      panNumber: ['', [Validators.pattern(AppValidators.PAN_REGEX)]],
+      bankCategory: ['', Validators.required],
+      baseCurrency: ['', Validators.required],
+      timezone: ['', Validators.required],
     });
+    this.currenciesService.getAll(true).pipe(takeUntil(this.destroy$))
+      .subscribe({ next: (c) => { this.currencies = c; this.cdr.markForCheck(); } });
 
     this.loadCountries();
     this.loadPrimaryAdmin();
@@ -329,7 +360,16 @@ export class BankGeneralComponent implements OnInit {
             hqPhone: this.bank.hqPhone,
             addressLine1: this.bank.addressLine1,
             addressLine2: this.bank.addressLine2,
-            postalCode: this.bank.postalCode
+            postalCode: this.bank.postalCode,
+            registrationNumber: this.bank.registrationNumber || '',
+            taxIdentifier: this.bank.taxIdentifier || '',
+            ifscPrefix: this.bank.ifscPrefix || '',
+            rbiLicenseNumber: this.bank.rbiLicenseNumber || '',
+            swiftCode: this.bank.swiftCode || '',
+            panNumber: this.bank.panNumber || '',
+            bankCategory: this.bank.bankCategory || '',
+            baseCurrency: this.bank.baseCurrency || 'INR',
+            timezone: this.bank.timezone || 'Asia/Kolkata',
           });
           this.isEditingBank = true;
           this.prefillGeography();
@@ -427,15 +467,20 @@ export class BankGeneralComponent implements OnInit {
     this.recordLockService.release('banks', this.bank.id).pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
   }
 
-  public saveBankDetails() {
+  public saveBankDetails(confirmed = false) {
     if (this.editBankForm.invalid) {
       this.editBankForm.markAllAsTouched();
       this.cdr.detectChanges();
       scrollToFirstInvalidField(document.body);
       return;
     }
+    const raw = this.editBankForm.getRawValue();
+    const moneyChanged = raw.baseCurrency !== (this.bank.baseCurrency || 'INR') || raw.timezone !== (this.bank.timezone || 'Asia/Kolkata');
+    if (moneyChanged && !confirmed) { this.showMoneySettingsConfirm = true; this.cdr.detectChanges(); return; }
+    this.showMoneySettingsConfirm = false;
     this.isSavingBank = true;
     const vals = this.editBankForm.getRawValue();
+    const up = (v: string | null | undefined) => (v && v.trim() ? v.trim().toUpperCase() : null);
 
     // Fall back to the bank's already-stored name (not the raw, possibly-empty
     // control value) when the cascade found no matching geography record —
@@ -457,6 +502,15 @@ export class BankGeneralComponent implements OnInit {
       taluk:   this.filteredTaluks.find(t => t.id === vals.taluk)?.name || (this.filteredTaluks.length ? null : this.bank?.taluk) || null,
       village: this.filteredVillages.find(v => v.id === vals.village)?.name || this.bank?.village || null,
       postalCode: vals.postalCode.trim(),
+      registrationNumber: up(vals.registrationNumber),
+      taxIdentifier: up(vals.taxIdentifier),
+      ifscPrefix: up(vals.ifscPrefix),
+      rbiLicenseNumber: up(vals.rbiLicenseNumber),
+      swiftCode: up(vals.swiftCode),
+      panNumber: up(vals.panNumber),
+      bankCategory: vals.bankCategory,
+      baseCurrency: vals.baseCurrency,
+      timezone: vals.timezone,
     };
 
     this.http.patch(`/banks/${this.bank.id}/update`, payload)

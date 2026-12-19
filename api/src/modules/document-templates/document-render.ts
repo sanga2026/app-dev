@@ -431,7 +431,7 @@ class Renderer {
 
   /** Chooses a font that can print this text, then sets size and colour. */
   private font(text: string, o: { bold?: boolean; italic?: boolean; size?: number; color?: string } = {}) {
-    const fam = STD_FONTS[this.page.font] ?? STD_FONTS.SANS;
+    const fam = STD_FONTS[(this.blockFont ?? this.page.font) as keyof typeof STD_FONTS] ?? STD_FONTS.SANS;
     const role = NEEDS_UNICODE.test(text) ? pickFont(text, this.fonts) : null;
     this.cur = { role, std: o.bold && o.italic ? fam.bi : o.bold ? fam.b : o.italic ? fam.i : fam.r, uni: role ? (o.bold ? 'UB_' : 'U_') + role : '' };
     this.doc.font(role ? this.cur.uni : this.cur.std);
@@ -447,6 +447,7 @@ class Renderer {
    * those stretches are drawn in the built-in font instead of as boxes.
    */
   private write(t: string, x: number, y: number, opts: PDFKit.Mixins.TextOptions) {
+    if (this.underline) opts = { ...opts, underline: true };
     if (!this.cur.role || !NEEDS_UNICODE.test(t) && this.covers(this.cur.uni, t)) {
       this.doc.text(t, x, y, opts);
       return;
@@ -535,7 +536,40 @@ class Renderer {
   }
 
   /** A block's own content, at this.left / this.width. */
+  /** Text style and underline of the block being drawn. */
+  private blockFont?: string;
+  private underline = false;
+
   private inner(b: Block, s: BlockStyle) {
+    const prev = [this.blockFont, this.underline] as const;
+    this.blockFont = s.font;
+    this.underline = !!s.underline;
+    try {
+      this.innerBody(b, s);
+    } finally {
+      [this.blockFont, this.underline] = prev;
+    }
+  }
+
+  private images = new Map<string, Buffer | null>();
+  /** The picture's bytes, only for real PNG or JPEG files. */
+  private imageBytes(src: string): Buffer | null {
+    if (!src) return null;
+    if (!this.images.has(src)) {
+      let buf: Buffer | null = null;
+      const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(src);
+      if (m) {
+        buf = Buffer.from(m[2], 'base64');
+        const png = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+        const jpg = buf[0] === 0xff && buf[1] === 0xd8;
+        if (!(m[1] === 'png' ? png : jpg)) buf = null;
+      }
+      this.images.set(src, buf);
+    }
+    return this.images.get(src) ?? null;
+  }
+
+  private innerBody(b: Block, s: BlockStyle) {
     switch (b.type) {
       case 'heading': {
         const size = s.fontSize ?? (b.level === 2 ? 13 : b.level === 3 ? 11 : 16);
@@ -600,6 +634,30 @@ class Renderer {
       case 'spacer':
         this.doc.y += mm(b.height);
         break;
+      case 'image': {
+        const h = mm(b.height ?? 25);
+        this.ensure(h);
+        const y = this.doc.y;
+        const w = this.width;
+        const img = this.imageBytes(b.src);
+        if (img) {
+          const align = s.align === 'center' ? 'center' : s.align === 'right' ? 'right' : undefined;
+          this.doc.save();
+          if (s.radius) this.doc.roundedRect(this.left, y, w, h, s.radius).clip();
+          else this.doc.rect(this.left, y, w, h).clip();
+          if (b.opacity != null && b.opacity < 1) this.doc.opacity(b.opacity);
+          try {
+            if (b.fit === 'cover') this.doc.image(img, this.left, y, { cover: [w, h], align: 'center', valign: 'center' });
+            else if (b.fit === 'stretch') this.doc.image(img, this.left, y, { width: w, height: h });
+            else this.doc.image(img, this.left, y, { fit: [w, h], align, valign: 'center' });
+          } catch {
+            // A damaged picture leaves its frame empty instead of failing the whole form.
+          }
+          this.doc.restore();
+        }
+        this.doc.y = y + h + 2;
+        break;
+      }
       case 'signature': {
         const items = b.items.length ? b.items : ['Authorised signatory'];
         this.ensure(60);

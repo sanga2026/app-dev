@@ -47,6 +47,9 @@ export interface BlockStyle {
   fontSize?: number;
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  /** Text style for this block; the page's font when not set. */
+  font?: FontFamily;
   align?: Align;
   color?: string;
   background?: string | null;
@@ -124,6 +127,21 @@ export interface DividerBlock extends BlockBase { type: 'divider'; thickness?: n
 export interface SpacerBlock extends BlockBase { type: 'spacer'; height: number }
 export interface SignatureBlock extends BlockBase { type: 'signature'; items: string[] }
 export interface PageBreakBlock extends BlockBase { type: 'pageBreak' }
+/**
+ * A picture the bank adds (its logo, a seal, a photo). The image is stored in
+ * the layout as a PNG or JPEG data URL, already cropped and shrunk in the
+ * browser, so it prints the same on our cloud and on an office server.
+ */
+export interface ImageBlock extends BlockBase {
+  type: 'image';
+  src: string;
+  /** Height on the page (mm); the width comes from the block's width. */
+  height?: number;
+  /** contain = whole picture, cover = fill the frame (edges trimmed), stretch = exact frame. */
+  fit?: 'contain' | 'cover' | 'stretch';
+  /** 0.1–1; lower for a faint background picture. */
+  opacity?: number;
+}
 
 export type Block =
   | HeadingBlock
@@ -135,9 +153,15 @@ export type Block =
   | DividerBlock
   | SpacerBlock
   | SignatureBlock
+  | ImageBlock
   | PageBreakBlock;
 
-export const BLOCK_TYPES = ['heading', 'text', 'box', 'fields', 'table', 'columns', 'divider', 'spacer', 'signature', 'pageBreak'] as const;
+export const BLOCK_TYPES = ['heading', 'text', 'box', 'fields', 'table', 'columns', 'divider', 'spacer', 'signature', 'image', 'pageBreak'] as const;
+
+/** Largest picture accepted (data URL length, about 600 KB of image). */
+export const IMAGE_MAX_CHARS = 820_000;
+export const IMAGE_MAX_COUNT = 8;
+const IMAGE_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export interface DocumentLayout {
   page: PageSetup;
@@ -202,6 +226,7 @@ export function sanitizeLayout(input: any): DocumentLayout {
     footerPages: PIN_PAGES.includes(p.footerPages) && p.footerPages !== 'all' ? p.footerPages : undefined,
   };
   const blocks: Block[] = [];
+  let images = 0;
   for (const b of Array.isArray(input?.blocks) ? input.blocks.slice(0, 200) : []) {
     const style = sanitizeStyle(b?.style);
     const id = str(b?.id, 40) || Math.random().toString(36).slice(2, 10);
@@ -254,6 +279,18 @@ export function sanitizeLayout(input: any): DocumentLayout {
       case 'signature':
         blocks.push({ id, type: 'signature', items: (Array.isArray(b.items) ? b.items : []).slice(0, 4).map((x: any) => str(x, 80)), style });
         break;
+      case 'image': {
+        if (images >= IMAGE_MAX_COUNT) break;
+        images++;
+        const src = typeof b.src === 'string' && b.src.length <= IMAGE_MAX_CHARS && IMAGE_RE.test(b.src) ? b.src : '';
+        blocks.push({
+          id, type: 'image', src, style,
+          height: clamp(b.height, 5, 250, 25),
+          fit: b.fit === 'cover' || b.fit === 'stretch' ? b.fit : 'contain',
+          opacity: b.opacity != null && Number(b.opacity) < 1 ? clamp(b.opacity, 0.1, 1, 1) : undefined,
+        });
+        break;
+      }
       case 'pageBreak':
         blocks.push({ id, type: 'pageBreak' });
         break;
@@ -278,6 +315,8 @@ function sanitizeStyle(s: any): BlockStyle | undefined {
     fontSize: s.fontSize != null ? clamp(s.fontSize, 6, 40, 10) : undefined,
     bold: !!s.bold || undefined,
     italic: !!s.italic || undefined,
+    underline: !!s.underline || undefined,
+    font: ['SANS', 'SERIF', 'MONO'].includes(s.font) ? s.font : undefined,
     align: ALIGNS.includes(s.align) ? s.align : undefined,
     color: colour(s.color, null) ?? undefined,
     background: colour(s.background, null),

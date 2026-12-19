@@ -1,5 +1,11 @@
 <div class="relative shrink-0">
-  <button #triggerBtn type="button" (click)="toggle()" [disabled]="isDownloading"
+  <button *ngIf="appearance === 'button'" #triggerBtn type="button" (click)="toggle()" [disabled]="isDownloading"
+          data-testid="preview-menu-button" class="btn-secondary btn-sm">
+    <i class="pi" [class.pi-eye]="!isDownloading" [class.pi-spin]="isDownloading" [class.pi-spinner]="isDownloading"></i>
+    {{ 'REPORTS.DOWNLOAD' | translate }}
+    <i class="pi pi-chevron-down text-[10px]"></i>
+  </button>
+  <button *ngIf="appearance !== 'button'" #triggerBtn type="button" (click)="toggle()" [disabled]="isDownloading"
           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700
                  bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-primary-400 hover:text-primary-600
                  dark:hover:text-primary-400 transition-all disabled:opacity-60 disabled:cursor-not-allowed">

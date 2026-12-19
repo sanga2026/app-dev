@@ -98,6 +98,8 @@ export class ReportDownloadMenuComponent implements OnDestroy {
   // A passbook only exists for a running deposit/current-type account in
   // real banking (never a Fixed Deposit or a loan).
   @Input() passbookEligible = true;
+  /** 'button' = same look and size as the page's other header buttons. */
+  @Input() appearance: 'chip' | 'button' = 'chip';
 
   readonly presets = DATE_RANGE_PRESETS;
 

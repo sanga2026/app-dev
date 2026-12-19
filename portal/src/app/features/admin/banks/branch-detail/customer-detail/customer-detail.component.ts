@@ -2,8 +2,10 @@ import { scrollToFirstInvalidField } from '../../../../../core/utils/form-scroll
 import { writeListFilters } from '../../../../../core/utils/list-filter-sync.util';
 import {
   Component, OnInit, OnDestroy, inject,
-  ChangeDetectorRef, ChangeDetectionStrategy
+  ChangeDetectorRef, ChangeDetectionStrategy, ViewChild
 } from '@angular/core';
+import { HttpParams } from '@angular/common/http';
+import { ReportDownloadMenuComponent, DocumentTarget } from '../../../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -61,13 +63,31 @@ import { SecureDocOpenDirective, SecureDocSrcDirective } from '../../../../../sh
     DialogModule, InputSwitchModule, HasPermissionDirective,
     CustomerAccountsComponent, CustomerTransactionsComponent, BackButtonComponent, AttachmentPickerComponent,
     DigitsOnlyDirective, CopyButtonComponent, SearchSelectComponent, AuditTrailComponent,
-    ButtonComponent, ModalShellComponent, ChangeHistoryModalComponent,
+    ButtonComponent, ModalShellComponent, ChangeHistoryModalComponent, ReportDownloadMenuComponent,
     TranslitPreviewComponent, LocalizedNamePipe, LocalizedTextPipe,
   ],
   templateUrl: './customer-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Default,
 })
 export class CustomerDetailComponent implements OnInit, OnDestroy {
+  /** The Transactions tab, when open — its filters shape the transaction-list preview. */
+  @ViewChild('txnTab') txnTab?: CustomerTransactionsComponent;
+
+  get customerTxnExportUrl(): string {
+    return `/banks/${this.bankId}/branches/${this.branchId}/customers/${this.customerId}/transactions/export`;
+  }
+
+  private _customerDocTarget: DocumentTarget | null = null;
+  get customerDocTarget(): DocumentTarget | null {
+    if (!this.bankId || !this.customerId) return null;
+    if (!this._customerDocTarget || this._customerDocTarget.customerId !== this.customerId) {
+      this._customerDocTarget = { bankId: this.bankId, customerId: this.customerId };
+    }
+    return this._customerDocTarget;
+  }
+
+  customerTxnParams = (): HttpParams => this.txnTab?.buildExportParams() ?? new HttpParams();
+
   private route   = inject(ActivatedRoute);
   private router  = inject(Router);
   private http    = inject(HttpClient);

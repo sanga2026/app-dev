@@ -456,9 +456,9 @@ export const INAPP_ALERTS: InAppAlertInfo[] = [
     from: 'The platform billing run', to: 'Bank admins (bank bill) or the branch managers (branch bill)', opens: 'Billing & Usage', requires: BANKS,
     values: ['alert.name', 'alert.date', 'alert.amount'],
     text: T(
-      ['Subscription payment — {{alert.name}}', 'The subscription payment for {{alert.name}} is due on {{alert.date}}. Amount outstanding: {{alert.amount}}. Please pay on time to avoid suspension.'],
-      ['ಚಂದಾ ಪಾವತಿ — {{alert.name}}', '{{alert.name}} ಚಂದಾ ಪಾವತಿಯ ಕೊನೆಯ ದಿನಾಂಕ {{alert.date}}. ಬಾಕಿ ಮೊತ್ತ: {{alert.amount}}. ಸ್ಥಗಿತ ತಪ್ಪಿಸಲು ಸಮಯಕ್ಕೆ ಪಾವತಿಸಿ.'],
-      ['सदस्यता भुगतान — {{alert.name}}', '{{alert.name}} के सदस्यता भुगतान की अंतिम तिथि {{alert.date}} है। बकाया राशि: {{alert.amount}}। निलंबन से बचने के लिए समय पर भुगतान करें।'],
+      ['Subscription payment — {{alert.name}}', 'The subscription payment for {{alert.name}} is due on {{alert.date}}. Amount to pay: {{alert.amount}}. Please pay on time to avoid suspension.'],
+      ['ಚಂದಾ ಪಾವತಿ — {{alert.name}}', '{{alert.name}} ಚಂದಾ ಪಾವತಿಯ ಕೊನೆಯ ದಿನಾಂಕ {{alert.date}}. ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ: {{alert.amount}}. ಸ್ಥಗಿತ ತಪ್ಪಿಸಲು ಸಮಯಕ್ಕೆ ಪಾವತಿಸಿ.'],
+      ['सदस्यता भुगतान — {{alert.name}}', '{{alert.name}} के सदस्यता भुगतान की अंतिम तिथि {{alert.date}} है। देय राशि: {{alert.amount}}। निलंबन से बचने के लिए समय पर भुगतान करें।'],
     ),
   },
   {

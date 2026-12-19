@@ -1,4 +1,5 @@
-import { PartialType } from '@nestjs/swagger';
+import { PartialType, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsBoolean, IsOptional } from 'class-validator';
 import { CreateSubscriptionPlanDto } from './create-subscription-plan.dto';
 
 /**
@@ -18,4 +19,12 @@ import { CreateSubscriptionPlanDto } from './create-subscription-plan.dto';
  */
 export class UpdateSubscriptionPlanDto extends PartialType(
   CreateSubscriptionPlanDto,
-) {}
+) {
+  /** Also give banks already on this plan the new message terms (free SMS,
+   * WhatsApp and emails per month, and the price of each after that). They
+   * count for the bill period those banks are in now. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  applyMessagePricesToSubscribers?: boolean;
+}

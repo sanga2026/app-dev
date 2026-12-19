@@ -58,6 +58,88 @@
 
   <ng-container *ngIf="!isLoading && detail as d">
 
+    <!-- Your bill: how often, this period, amount so far, due date, unpaid
+         earlier bills, and when reminders / suspension would happen. -->
+    <div *ngIf="paymentStatus as ps" class="card p-5 border-l-4" data-testid="bill-summary"
+         [ngClass]="{
+           'border-l-emerald-500': ps.state === 'UPCOMING' && !(ps.outstanding > 0),
+           'border-l-sky-500': ps.state === 'UPCOMING' && ps.outstanding > 0,
+           'border-l-amber-500': ps.state === 'DUE_SOON' || ps.state === 'DUE_TODAY',
+           'border-l-red-500': ps.state === 'OVERDUE'
+         }">
+      <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.TITLE' | translate }}</p>
+            <span class="badge text-[10px]" data-testid="bill-state"
+                  [ngClass]="{
+                    'badge-green': ps.state === 'UPCOMING' && !(ps.outstanding > 0),
+                    'badge-blue': ps.state === 'UPCOMING' && ps.outstanding > 0,
+                    'badge-amber': ps.state === 'DUE_SOON' || ps.state === 'DUE_TODAY',
+                    'badge-red': ps.state === 'OVERDUE'
+                  }">
+              {{ ('BANK_DETAIL.SUBSCRIPTION.BILL.STATE.' + (ps.state === 'UPCOMING' && ps.outstanding > 0 ? 'RAISED' : ps.state)) | translate: { days: ps.daysUntilDue < 0 ? -ps.daysUntilDue : ps.daysUntilDue } }}
+            </span>
+          </div>
+          <p class="text-[12px] text-slate-500 dark:text-slate-400 mt-1" data-testid="bill-cycle">
+            {{ 'BANK_DETAIL.SUBSCRIPTION.BILL.CYCLE_LINE' | translate: { plan: ps.planName, cycle: (cycleKey(ps.billingCycle) | translate) } }}
+          </p>
+          <p class="text-[12px] text-slate-500 dark:text-slate-400" data-testid="bill-period">
+            {{ 'BANK_DETAIL.SUBSCRIPTION.BILL.PERIOD_LINE' | translate: { from: (ps.periodStart | date:'d MMM yyyy'), to: (ps.periodEnd | date:'d MMM yyyy') } }}
+          </p>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0">
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.THIS_PERIOD' | translate }}</p>
+            <p class="text-lg font-bold text-slate-900 dark:text-white tabular-nums" data-testid="bill-this-period">{{ money(ps.thisPeriodSoFar) }}</p>
+            <p class="text-[10px] text-slate-400">{{ (ps.isEstimate ? 'BANK_DETAIL.SUBSCRIPTION.BILL.SO_FAR' : 'BANK_DETAIL.SUBSCRIPTION.BILL.FIXED') | translate }}</p>
+          </div>
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.DUE_ON' | translate }}</p>
+            <p class="text-lg font-bold tabular-nums" data-testid="bill-due-date"
+               [ngClass]="ps.state === 'OVERDUE' ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'">{{ ps.dueDate | date:'d MMM yyyy' }}</p>
+            <p class="text-[10px] text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.REMINDER_FROM' | translate: { date: (ps.firstReminderOn | date:'d MMM') } }}</p>
+          </div>
+          <div class="rounded-xl px-4 py-3"
+               [ngClass]="ps.outstanding > 0 ? (ps.state === 'OVERDUE' ? 'bg-red-50 dark:bg-red-900/15' : 'bg-amber-50 dark:bg-amber-900/15') : 'bg-emerald-50 dark:bg-emerald-900/15'">
+            <p class="text-[10px] font-bold uppercase tracking-widest" [ngClass]="ps.outstanding > 0 ? (ps.state === 'OVERDUE' ? 'text-red-500' : 'text-amber-600') : 'text-emerald-600'">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.UNPAID' | translate }}</p>
+            <p class="text-lg font-bold tabular-nums" data-testid="bill-outstanding"
+               [ngClass]="ps.outstanding > 0 ? (ps.state === 'OVERDUE' ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400') : 'text-emerald-700 dark:text-emerald-400'">{{ money(ps.outstanding) }}</p>
+            <p class="text-[10px] text-slate-400" *ngIf="ps.credit > 0">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.CREDIT' | translate: { amount: money(ps.credit) } }}</p>
+            <p class="text-[10px] text-slate-400" *ngIf="!(ps.credit > 0)">{{ (ps.outstanding > 0 ? (ps.state === 'OVERDUE' ? 'BANK_DETAIL.SUBSCRIPTION.BILL.UNPAID_HINT' : 'BANK_DETAIL.SUBSCRIPTION.BILL.UNPAID_NOT_DUE') : 'BANK_DETAIL.SUBSCRIPTION.BILL.ALL_PAID') | translate }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- What makes up this period's amount -->
+      <div class="flex flex-wrap gap-x-5 gap-y-1 mt-3 text-[11px] text-slate-500 dark:text-slate-400" data-testid="bill-parts">
+        <span>{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.PART_BASE' | translate }} <b class="text-slate-700 dark:text-slate-200 tabular-nums">{{ money(ps.baseFee) }}</b></span>
+        <span *ngIf="ps.overage > 0">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.PART_EXTRA' | translate }} <b class="text-slate-700 dark:text-slate-200 tabular-nums">{{ money(ps.overage) }}</b></span>
+        <span>{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.PART_MESSAGES' | translate }} <b class="text-slate-700 dark:text-slate-200 tabular-nums">{{ money(ps.messageCharge) }}</b></span>
+        <span *ngIf="ps.discount > 0">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.PART_DISCOUNT' | translate }} <b class="text-emerald-600 tabular-nums">−{{ money(ps.discount) }}</b></span>
+      </div>
+
+      <!-- Earlier bills still unpaid -->
+      <div *ngIf="ps.unpaidBills?.length" class="mt-4 rounded-xl border overflow-hidden" data-testid="bill-unpaid-list"
+           [ngClass]="ps.state === 'OVERDUE' ? 'border-red-100 dark:border-red-900/40' : 'border-amber-100 dark:border-amber-900/40'">
+        <div *ngFor="let b of ps.unpaidBills" class="flex items-center justify-between gap-3 px-4 py-2 text-[12px] border-b last:border-b-0 border-red-50 dark:border-red-900/30">
+          <span class="font-mono text-slate-600 dark:text-slate-300">{{ b.billNumber }}</span>
+          <span class="text-slate-500">{{ b.periodStart | date:'d MMM' }} – {{ b.periodEnd | date:'d MMM yyyy' }}</span>
+          <span class="text-slate-500">{{ (b.daysOverdue > 0 ? 'BANK_DETAIL.SUBSCRIPTION.BILL.WAS_DUE' : 'BANK_DETAIL.SUBSCRIPTION.BILL.IS_DUE') | translate: { date: (b.dueDate | date:'d MMM yyyy') } }}</span>
+          <span class="font-bold tabular-nums" [ngClass]="b.daysOverdue > 0 ? 'text-red-600' : 'text-amber-600'">{{ money(b.balance) }}</span>
+        </div>
+      </div>
+
+      <!-- What happens next -->
+      <p class="mt-3 text-[11px] flex items-start gap-1.5" data-testid="bill-next"
+         [ngClass]="ps.state === 'OVERDUE' ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-slate-500 dark:text-slate-400'">
+        <i class="pi text-[11px] mt-0.5" [ngClass]="ps.state === 'OVERDUE' ? 'pi-exclamation-triangle' : 'pi-bell'"></i>
+        <span *ngIf="ps.suspended">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_SUSPENDED' | translate }}</span>
+        <span *ngIf="!ps.suspended && ps.state === 'OVERDUE'">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_OVERDUE' | translate: { date: (ps.suspendOn | date:'d MMM yyyy') } }}</span>
+        <span *ngIf="!ps.suspended && ps.state !== 'OVERDUE'">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.NEXT_NORMAL' | translate: { reminder: (ps.firstReminderOn | date:'d MMM yyyy'), due: (ps.dueDate | date:'d MMM yyyy'), grace: ps.graceDays } }}</span>
+      </p>
+    </div>
+
     <!-- Plan + calculated charge -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <div class="card p-5">
@@ -82,7 +164,7 @@
         </p>
         <p class="text-[11px] font-semibold text-amber-500 mt-1 flex items-center gap-1">
           <i class="pi pi-bell text-[10px]"></i>
-          {{ 'BANK_DETAIL.SUBSCRIPTION.NEXT_REMINDER' | translate }} {{ d.subscription.nextBillingDate | date:'MMM dd, yyyy' }}
+          {{ 'BANK_DETAIL.SUBSCRIPTION.BILL.DUE_ON' | translate }}: {{ d.subscription.nextBillingDate | date:'d MMM yyyy' }}
         </p>
         <!-- Deposit gate — must be collected before this bank can deploy
              (BanksService.getDeployChecklist()'s SUBSCRIPTION_DEPOSIT
@@ -155,7 +237,7 @@
             <p class="text-sm font-bold tabular-nums" [ngClass]="m.amount > 0 ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500'">₹{{ m.amount | number: '1.2-2' }}</p>
           </div>
           <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2 tabular-nums">
-            {{ 'BANK_DETAIL.SUBSCRIPTION.MSG_USED' | translate: { used: (m.used | number), free: (m.included | number) } }}
+            {{ (m.included > 0 ? 'BANK_DETAIL.SUBSCRIPTION.MSG_USED' : 'BANK_DETAIL.SUBSCRIPTION.MSG_USED_NO_FREE') | translate: { used: (m.used | number), free: (m.included | number) } }}
           </p>
           <div *ngIf="m.included > 0" class="h-1.5 mt-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
             <div class="h-full rounded-full transition-all duration-700" [ngClass]="m.used > m.included ? 'bg-amber-400' : 'bg-violet-400'"

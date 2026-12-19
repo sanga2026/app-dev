@@ -8,11 +8,13 @@ export type DocumentType =
   | 'FD_CERTIFICATE' | 'LOAN_INTEREST_CERTIFICATE' | 'BALANCE_CONFIRMATION' | 'CUSTOMER_LETTER'
   | 'LEDGER_BALANCE_SHEET' | 'LEDGER_PROFIT_LOSS' | 'LEDGER_TRIAL_BALANCE' | 'LEDGER_DAY_BOOK' | 'LEDGER_CASH_BANK' | 'LEDGER_CHART' | 'LEDGER_ADJUSTMENTS';
 
-export type BlockType = 'heading' | 'text' | 'box' | 'fields' | 'table' | 'columns' | 'divider' | 'spacer' | 'signature' | 'pageBreak';
+export type BlockType = 'heading' | 'text' | 'box' | 'fields' | 'table' | 'columns' | 'divider' | 'spacer' | 'signature' | 'image' | 'pageBreak';
 export type Align = 'left' | 'center' | 'right' | 'justify';
 
 export interface BlockStyle {
-  fontSize?: number; bold?: boolean; italic?: boolean; align?: Align; color?: string;
+  fontSize?: number; bold?: boolean; italic?: boolean; underline?: boolean; align?: Align; color?: string;
+  /** Text style for this block; the page's font when not set. */
+  font?: 'SANS' | 'SERIF' | 'MONO';
   background?: string | null; borderColor?: string | null; marginTop?: number; marginBottom?: number;
   /** Share of the page width, 10–100. */
   width?: number;
@@ -48,6 +50,10 @@ export interface LayoutBlock {
   grid?: boolean;
   headerBackground?: string | null;
   headerColor?: string | null;
+  /** Picture block: PNG or JPEG data URL, height in mm, how it fills its frame, see-through level. */
+  src?: string;
+  fit?: 'contain' | 'cover' | 'stretch';
+  opacity?: number;
 }
 export interface PageSetup {
   size: 'A4' | 'A5' | 'LETTER' | 'LEGAL' | 'PASSBOOK' | 'CUSTOM';

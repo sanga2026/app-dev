@@ -288,6 +288,33 @@ export class SubscriptionBillingService {
     }
   }
 
+  /**
+   * The due date after a plan or cycle change, keeping bills back-to-back:
+   * a last bill still unpaid stays the one due; after a paid last bill the
+   * new period runs from its end; with no bill yet, from the start of the
+   * period running now; for a brand-new subscription, from now.
+   */
+  async dueDateAfterChange(
+    bankId: string,
+    branchId: string | null,
+    current: { nextBillingDate?: Date | null; billingCycle?: string | null } | null,
+    newCycle: string,
+    now: Date,
+  ): Promise<Date> {
+    const months = CYCLE_MONTHS[newCycle] ?? 1;
+    const last = await this.billRepo.findOne({ where: this.whereScope(bankId, branchId), order: { periodEnd: 'DESC' } });
+    if (last) {
+      return last.status === SubscriptionBillStatus.PAID
+        ? addMonths(new Date(last.periodEnd), months)
+        : new Date(last.periodEnd);
+    }
+    if (current?.nextBillingDate) {
+      const start = addMonths(new Date(current.nextBillingDate), -(CYCLE_MONTHS[current.billingCycle ?? 'MONTHLY'] ?? 1));
+      return addMonths(start, months);
+    }
+    return addMonths(now, months);
+  }
+
   async outstanding(bankId: string, branchId: string | null): Promise<number> {
     const bills = await this.billRepo.find({ where: this.whereScope(bankId, branchId) });
     return r2(bills.reduce((s, b) => s + Math.max(0, Number(b.totalAmount) - Number(b.amountPaid)), 0));

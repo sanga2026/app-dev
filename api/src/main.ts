@@ -126,6 +126,10 @@ async function bootstrap() {
     ],
   });
 
+  // Form layouts carry the bank's own logos and pictures (shrunk in the
+  // browser, at most 600 KB each), so only the Forms & Reports routes accept
+  // bigger bodies. Everything else keeps the tight limit.
+  app.use('/api/v1/document-templates', json({ limit: '4mb' }));
   app.use(json({ limit: '100kb' }));
 
   app.useGlobalPipes(

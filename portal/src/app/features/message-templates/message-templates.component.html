@@ -272,7 +272,7 @@
             <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md"
                   [ngClass]="t.standard ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'">
               <i class="pi text-[9px] mr-0.5" [ngClass]="t.delivered ? 'pi-lock' : 'pi-pencil'"></i>
-              {{ (t.delivered ? 'MSG.LIST.DELIVERED' : t.standard ? 'MSG.LIST.STANDARD' : 'MSG.LIST.OURS') | translate }}
+              {{ ((t.delivered || t.standard) ? 'MSG.LIST.STANDARD' : 'MSG.LIST.OURS') | translate }}
             </span>
             <span *ngIf="t.inUseByBank || (isPlatform && t.isDefault)" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400">
               <i class="pi pi-send text-[9px] mr-0.5"></i>{{ 'MSG.LIST.IN_USE' | translate }}
@@ -492,7 +492,7 @@
         <div *ngFor="let t of drawerTemplates()" class="flex items-center gap-3 px-3 py-2.5">
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ tplName(t) }}</p>
-            <p class="text-[11px] text-slate-500">{{ languageName[t.language] }} · {{ (t.delivered ? 'MSG.LIST.DELIVERED' : t.standard ? 'MSG.LIST.STANDARD' : 'MSG.LIST.OURS') | translate }}</p>
+            <p class="text-[11px] text-slate-500">{{ languageName[t.language] }} · {{ ((t.delivered || t.standard) ? 'MSG.LIST.STANDARD' : 'MSG.LIST.OURS') | translate }}</p>
           </div>
           <app-button [label]="'MSG.LIST.PREVIEW' | translate" icon="pi-eye" variant="ghost" size="sm" (onClick)="showPreview(t)"></app-button>
           <app-button [label]="'MSG.LIST.OPEN' | translate" icon="pi-external-link" variant="ghost" size="sm" (onClick)="open(t)"></app-button>

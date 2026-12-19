@@ -52,6 +52,12 @@
                     [loading]="isResubmitting" [disabled]="isResubmitting" (onClick)="openResubmitModal()"></app-button>
       </ng-container>
 
+      <!-- Preview: transaction list (with the Transactions tab's filters when
+           that tab is open) and the customer's printable forms. -->
+      <app-report-download-menu *ngIf="!isEditing && bankId && customerId" appearance="button"
+                                [listUrl]="customerTxnExportUrl" [documents]="customerDocTarget"
+                                [getParams]="customerTxnParams" filenamePrefix="customer-transactions"></app-report-download-menu>
+
       <!-- Change History — always last in this row, see app-change-history-modal's own doc comment. -->
       <app-button [label]="'COMMON.CHANGE_HISTORY.BUTTON' | translate" icon="pi-history" variant="secondary" size="sm"
                   (onClick)="showChangeHistory = true"></app-button>
@@ -634,7 +640,7 @@
     </ng-container>
 
     <ng-container *ngIf="activeTab === 'transactions'">
-      <app-customer-transactions
+      <app-customer-transactions #txnTab
         class="block animate-fade-in-up"
         [bankId]="bankId"
         [branchId]="branchId"

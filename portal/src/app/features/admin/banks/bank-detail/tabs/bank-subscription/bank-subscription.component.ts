@@ -264,7 +264,23 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
     return { recommended, hasMismatch };
   }
 
+  /** What is owed and by when (GET …/subscription/payment-status). */
+  public paymentStatus: any = null;
+  public fetchPaymentStatus() {
+    this.http.get<any>(`/banks/${this.bank.id}/subscription/payment-status`)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => { this.paymentStatus = res.data ?? null; this.cdr.markForCheck(); },
+        error: () => { this.paymentStatus = null; this.cdr.markForCheck(); },
+      });
+  }
+  /** Cycle code → the words on the page (Monthly, Every 3 months, …). */
+  public cycleKey(c: string | undefined): string {
+    return 'BANK_DETAIL.SUBSCRIPTION.BILL.CYCLE.' + (c || 'MONTHLY');
+  }
+
   public fetchSubscription() {
+    this.fetchPaymentStatus();
     this.isLoading = true;
     this.http.get<any>(`/banks/${this.bank.id}/subscription`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))

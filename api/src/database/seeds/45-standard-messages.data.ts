@@ -716,7 +716,7 @@ Please follow up with the member.
 
 The {{bill.plan}} subscription of **{{bill.for}}** is due in {{bill.daysLeft}} day(s), on {{bill.dueDate}}.
 
-Amount outstanding: Rs {{bill.amount}}
+Amount to pay: Rs {{bill.amount}}
 
 Please arrange payment before the due date.
 
@@ -729,7 +729,7 @@ Please arrange payment before the due date.
 
 **{{bill.for}}** ರ {{bill.plan}} ಚಂದಾದಾರಿಕೆ ಪಾವತಿ {{bill.daysLeft}} ದಿನಗಳಲ್ಲಿ, {{bill.dueDate}} ರಂದು ಮಾಡಬೇಕು.
 
-ಬಾಕಿ ಮೊತ್ತ: ರೂ {{bill.amount}}
+ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ: ರೂ {{bill.amount}}
 
 ದಯವಿಟ್ಟು ಕೊನೆಯ ದಿನಾಂಕದ ಮೊದಲು ಪಾವತಿಸಿ.
 
@@ -742,7 +742,7 @@ Please arrange payment before the due date.
 
 **{{bill.for}}** की {{bill.plan}} सदस्यता का भुगतान {{bill.daysLeft}} दिन में, {{bill.dueDate}} को देय है।
 
-बकाया राशि: रु. {{bill.amount}}
+देय राशि: रु. {{bill.amount}}
 
 कृपया देय तिथि से पहले भुगतान करें।
 

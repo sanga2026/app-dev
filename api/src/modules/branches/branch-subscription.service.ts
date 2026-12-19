@@ -317,7 +317,8 @@ export class BranchSubscriptionService {
         basePriceMonthly: plan.basePriceMonthly,
         ...promotionSnapshot,
         subscribedAt,
-        nextBillingDate: addBillingCycleMonths(subscribedAt, effectiveCycle),
+        // Back-to-back with the branch's last bill — see the bank version.
+        nextBillingDate: await this.billing.dueDateAfterChange(bankId, branchId, existing ?? null, effectiveCycle, subscribedAt),
         lastReminderStage: null,
         lastReminderSentAt: null,
         updatedBy: requesterId,

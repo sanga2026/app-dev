@@ -14,7 +14,6 @@ import { InfiniteScrollDirective } from '../../../../../../../shared/directives/
 import { LoadingSkeletonComponent } from '../../../../../../../shared/components/ui/loading-skeleton/loading-skeleton.component';
 import { EmptyStateComponent } from '../../../../../../../shared/components/ui/empty-state/empty-state.component';
 import { RecordCountComponent } from '../../../../../../../shared/components/ui/record-count/record-count.component';
-import { ReportDownloadMenuComponent } from '../../../../../../../shared/components/ui/report-download-menu/report-download-menu.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../../../../../shared/components/ui/search-select/search-select.component';
 
 /**
@@ -26,7 +25,7 @@ import { SearchSelectComponent, SearchSelectOption } from '../../../../../../../
 @Component({
   selector: 'app-customer-transactions',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, ReportDownloadMenuComponent, SearchSelectComponent],
+  imports: [CommonModule, FormsModule, TranslateModule, InfiniteScrollDirective, LoadingSkeletonComponent, EmptyStateComponent, RecordCountComponent, SearchSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './customer-transactions.component.html',
 })

@@ -27,6 +27,7 @@ import {
 } from './constants/api-call-tiers.constant';
 import { PromotionsService } from './promotion.service';
 import { SubscriptionBillingService, SettleResult } from './subscription-billing.service';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
 import { PromotionDiscountType } from './entities/promotion.entity';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
@@ -180,7 +181,94 @@ export class BankSubscriptionService {
     private readonly bankRepo: Repository<BankEntity>,
     private readonly promotionsService: PromotionsService,
     private readonly billing: SubscriptionBillingService,
+    private readonly globalSettings: GlobalSettingsService,
   ) {}
+
+  /**
+   * One plain answer for the Billing & Usage page: how often the bank is
+   * billed, the current period, what it has cost so far, when it is due,
+   * what is still unpaid from earlier bills, and when reminders and the
+   * automatic suspension would happen. Same rules the reminder job uses
+   * (BILLING_REMINDER_LEAD_DAYS / BILLING_GRACE_PERIOD_DAYS).
+   */
+  async getPaymentStatus(bankId: string) {
+    const sub = await this.subscriptionRepo.findOne({ where: { bankId }, relations: ['plan'] });
+    if (!sub) {
+      throw new CodedNotFoundException('BILLING.NO_SUBSCRIPTION_RECORD', 'No subscription record found for this bank.');
+    }
+    const settings = await this.globalSettings.getAllSettings();
+    const lead = Number(settings['BILLING_REMINDER_LEAD_DAYS']);
+    const grace = Number(settings['BILLING_GRACE_PERIOD_DAYS']);
+    const leadDays = Number.isFinite(lead) && lead >= 2 ? Math.floor(lead) : 7;
+    const graceDays = Number.isFinite(grace) && grace >= 0 ? Math.floor(grace) : 5;
+
+    const months = BILLING_CYCLE_MONTHS[sub.billingCycle] ?? 1;
+    const dueDate = new Date(sub.nextBillingDate);
+    const periodStart = new Date(dueDate);
+    periodStart.setMonth(periodStart.getMonth() - months);
+    const usage = await this.getCurrentMonthUsage(bankId);
+    const charge = this.calculateCharge(sub, usage);
+    const { bills, summary } = await this.billing.listBills(bankId, null, 100, 0);
+
+    const dayMs = 24 * 60 * 60 * 1000;
+    const dayOnly = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const today = dayOnly(new Date());
+    const daysBetween = (d: Date) => Math.round((dayOnly(d) - today) / dayMs);
+    const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+    const unpaid = bills
+      .map((b) => ({
+        billNumber: b.billNumber,
+        periodStart: b.periodStart,
+        periodEnd: b.periodEnd,
+        dueDate: b.periodEnd,
+        total: Number(b.totalAmount),
+        paid: Number(b.amountPaid),
+        balance: Math.round(Math.max(0, Number(b.totalAmount) - Number(b.amountPaid)) * 100) / 100,
+        status: b.status,
+        daysOverdue: Math.max(0, -daysBetween(new Date(b.periodEnd))),
+      }))
+      .filter((b) => b.balance > 0.004)
+      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+
+    const daysUntilDue = daysBetween(dueDate);
+    const oldestUnpaidDue = unpaid.find((b) => b.daysOverdue > 0)?.dueDate ?? (daysUntilDue < 0 ? dueDate : null);
+    const state: 'OVERDUE' | 'DUE_TODAY' | 'DUE_SOON' | 'UPCOMING' = oldestUnpaidDue
+      ? 'OVERDUE'
+      : daysUntilDue === 0 ? 'DUE_TODAY'
+      : daysUntilDue <= leadDays ? 'DUE_SOON' : 'UPCOMING';
+    const overdueSince = oldestUnpaidDue ? new Date(oldestUnpaidDue) : null;
+
+    return {
+      success: true,
+      data: {
+        planName: sub.plan?.name ?? '',
+        billingCycle: sub.billingCycle,
+        cycleMonths: months,
+        periodStart,
+        periodEnd: dueDate,
+        dueDate,
+        daysUntilDue,
+        state,
+        thisPeriodSoFar: charge.total,
+        isEstimate: !!charge.isEstimate,
+        baseFee: charge.base,
+        messageCharge: (charge as { messageCharge?: number }).messageCharge ?? 0,
+        overage: charge.overage,
+        discount: charge.discountAmount ?? 0,
+        outstanding: summary.outstanding,
+        credit: summary.credit,
+        unpaidBills: unpaid,
+        leadDays,
+        graceDays,
+        firstReminderOn: addDays(dueDate, -leadDays),
+        overdueSince,
+        // The reminder job suspends once the due date is `graceDays` behind.
+        suspendOn: addDays(dueDate, graceDays),
+        suspended: !!(await this.bankRepo.findOne({ where: { id: bankId }, select: ['id', 'suspendedForNonPaymentAt'] }))?.suspendedForNonPaymentAt,
+      },
+    };
+  }
 
   private async assertActivePlan(
     planId: string,
@@ -1213,6 +1301,7 @@ export class BankSubscriptionService {
       const effectiveCycle =
         billingCycle ?? subscription.billingCycle ?? BillingCycle.MONTHLY;
       const subscribedAt = new Date();
+      const dueDate = await this.billing.dueDateAfterChange(bankId, null, existing ?? null, effectiveCycle, subscribedAt);
       const promotionSnapshot = await this.resolvePromotionSnapshot(
         plan,
         effectiveCycle,
@@ -1225,10 +1314,10 @@ export class BankSubscriptionService {
         ...this.snapshotFields(plan),
         ...promotionSnapshot,
         subscribedAt,
-        // Changing plan/cycle restarts the due-date clock and the
-        // reminder sequence — the old cycle's countdown no longer applies
-        // once the terms themselves changed.
-        nextBillingDate: addBillingCycleMonths(subscribedAt, effectiveCycle),
+        // The new terms cover the period that follows the last bill (or the
+        // period running now), so no day is billed twice or left unbilled.
+        // The reminder sequence starts over for that period.
+        nextBillingDate: dueDate,
         lastReminderStage: null,
         lastReminderSentAt: null,
         updatedBy: requesterId,

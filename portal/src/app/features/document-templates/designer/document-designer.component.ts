@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, inject,
+  ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +7,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { ImageCropComponent } from './image-crop/image-crop.component';
 import { AuthService } from '../../auth/auth.service';
 import { extractErrorMessage } from '../../../shared/utils/error.util';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
@@ -34,6 +35,7 @@ const PALETTE: PaletteItem[] = [
   { type: 'table', icon: 'pi-table' },
   { type: 'columns', icon: 'pi-pause' },
   { type: 'signature', icon: 'pi-pencil' },
+  { type: 'image', icon: 'pi-image' },
   { type: 'divider', icon: 'pi-minus' },
   { type: 'spacer', icon: 'pi-arrows-v' },
   { type: 'pageBreak', icon: 'pi-file' },
@@ -82,7 +84,7 @@ const CALC_OPS = [
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterModule, TranslateModule, ButtonComponent, ModalShellComponent,
-    ConfirmModalComponent, LoadingSkeletonComponent, TokenPartsPipe,
+    ConfirmModalComponent, LoadingSkeletonComponent, TokenPartsPipe, ImageCropComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './document-designer.component.html',
@@ -102,6 +104,129 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   readonly icons = DOC_TYPE_ICONS;
   readonly sizes = ['A4', 'A5', 'LETTER', 'LEGAL', 'PASSBOOK', 'CUSTOM'];
   readonly fonts = ['SANS', 'SERIF', 'MONO'];
+  readonly imageFits: ('contain' | 'cover' | 'stretch')[] = ['contain', 'cover', 'stretch'];
+
+  // ── Pictures ──────────────────────────────────────────────────────────
+  @ViewChild('imageFile') imageFile?: ElementRef<HTMLInputElement>;
+  cropOpen = false;
+  cropSrc: string | null = null;
+  private imageTarget: LayoutBlock | null = null;
+
+  /** Blocks that hold text (and so take a text style, bold, italic, underline). */
+  hasText(b: LayoutBlock): boolean {
+    return !['divider', 'spacer', 'image', 'pageBreak'].includes(b.type);
+  }
+
+  pickImage(b: LayoutBlock) {
+    if (!this.editable) return;
+    this.imageTarget = b;
+    const input = this.imageFile?.nativeElement;
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  onImageFile(e: Event) {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!this.imageTarget && this.selected?.type === 'image') this.imageTarget = this.selected;
+    if (!file || !this.imageTarget) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      this.toast.add({ severity: 'warn', summary: this.translate.instant('DOCS.IMAGE.BAD_TYPE') });
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      this.toast.add({ severity: 'warn', summary: this.translate.instant('DOCS.IMAGE.FILE_TOO_BIG') });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.cropSrc = String(reader.result);
+      this.cropOpen = true;
+      this.cdr.markForCheck();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  openCrop(b: LayoutBlock) {
+    if (!this.editable || !b.src) return;
+    this.imageTarget = b;
+    this.cropSrc = b.src;
+    this.cropOpen = true;
+  }
+
+  cropDone(dataUrl: string) {
+    const b = this.imageTarget;
+    if (!b) return;
+    b.src = dataUrl;
+    // A new picture takes the frame's shape: height follows the width.
+    const img = new Image();
+    img.onload = () => {
+      const st = this.style(b);
+      const wMm = ((st.width ?? 100) / 100) * (this.pageMm[0] - this.layout.page.margins.left - this.layout.page.margins.right);
+      if (b.fit !== 'stretch' && img.naturalWidth) b.height = Math.max(5, Math.min(250, Math.round((wMm * img.naturalHeight) / img.naturalWidth)));
+      this.touch();
+    };
+    img.src = dataUrl;
+    this.touch();
+  }
+
+  imageObjectPosition(b: LayoutBlock): string {
+    const a = b.style?.align;
+    return `${a === 'center' ? 'center' : a === 'right' ? 'right' : 'left'} center`;
+  }
+
+  // ── Snap guides ───────────────────────────────────────────────────────
+  /** Lines shown while moving a block: where it lines up with others (mm). */
+  guides: { v: number[]; h: number[] } | null = null;
+
+  /** Edges and centres of the other blocks on the page, in mm from the page corner. */
+  private otherRects(sheet: HTMLElement, exclude: HTMLElement | null) {
+    const sr = sheet.getBoundingClientRect();
+    const k = this.scale;
+    return [...sheet.querySelectorAll<HTMLElement>('.block-wrap')]
+      .filter((el) => el !== exclude && !(exclude && (exclude.contains(el) || el.contains(exclude))))
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        const l = (r.left - sr.left) / k, t = (r.top - sr.top) / k, w = r.width / k, h = r.height / k;
+        return { l, t, r: l + w, b: t + h, cx: l + w / 2, cy: t + h / 2 };
+      })
+      .filter((r) => r.r - r.l > 1 && r.b - r.t > 1);
+  }
+
+  /**
+   * Pulls a block at (x, y) of size w × h onto the nearest line it can share
+   * with the page margins or another block: same left, right or centre, the
+   * same top, bottom or middle, or just below / beside it.
+   */
+  private snapToOthers(x: number, y: number, w: number, h: number, others: ReturnType<DocumentDesignerComponent['otherRects']>) {
+    const tol = 6 / this.scale;
+    const gap = 2;
+    const [pw, ph] = this.pageMm;
+    const m = this.layout.page.margins;
+    const xs = [m.left, pw - m.right, pw / 2];
+    const ys = [m.top, ph - m.bottom];
+    for (const o of others) {
+      xs.push(o.l, o.r, o.cx, o.r + gap, o.l - gap);
+      ys.push(o.t, o.b, o.cy, o.b + gap, o.t - gap);
+    }
+    const best = (pos: number, size: number, targets: number[]) => {
+      let r = { d: tol, shift: 0, line: NaN };
+      for (const t of targets) {
+        for (const a of [pos, pos + size / 2, pos + size]) {
+          const d = Math.abs(a - t);
+          if (d < r.d) r = { d, shift: t - a, line: t };
+        }
+      }
+      return r;
+    };
+    const bx = best(x, w, xs);
+    const by = best(y, h, ys);
+    return {
+      x: x + bx.shift, y: y + by.shift,
+      v: Number.isNaN(bx.line) ? [] : [bx.line],
+      h: Number.isNaN(by.line) ? [] : [by.line],
+    };
+  }
   readonly aligns: ('left' | 'center' | 'right' | 'justify')[] = ['left', 'center', 'right', 'justify'];
   readonly places: ('left' | 'center' | 'right')[] = ['left', 'center', 'right'];
   readonly calcOps = CALC_OPS;
@@ -220,6 +345,7 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     this.prepareCatalog();
     this.dirty = true;
     this.loading = false;
+    this.resetHistory();
     this.cdr.markForCheck();
   }
 
@@ -236,6 +362,7 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
         this.prepareCatalog();
         this.dirty = false;
         this.loading = false;
+        this.resetHistory();
         this.cdr.markForCheck();
       },
       error: (e) => {
@@ -261,7 +388,8 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     this.sampleTables = {};
     for (const t of cat.tables) this.sampleTables[t.key] = t.sampleRows ?? [];
     this.refreshLabels();
-    this.openGroups = new Set(this.groups.slice(0, 3).map((g) => g.key));
+    // Every group starts closed; searching opens the matching ones.
+    this.openGroups = new Set<string>();
   }
 
   /** Chip names for every value and calculation (a new object, so the pipe re-runs). */
@@ -367,6 +495,7 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
       case 'signature': return { id, type, items: [t('SIGN_1'), t('SIGN_2')] };
       case 'divider': return { id, type, thickness: 0.75 };
       case 'spacer': return { id, type, height: 8 };
+      case 'image': return { id, type, src: '', height: 25, fit: 'contain', style: { width: 30 } };
       default: return { id, type: 'pageBreak' };
     }
   }
@@ -381,6 +510,8 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     const i = at ?? (this.selected ? this.layout.blocks.indexOf(this.selected) + 1 : this.layout.blocks.length);
     this.layout.blocks.splice(i, 0, b);
     this.selectedId = b.id;
+    // A new picture asks for its file straight away.
+    if (type === 'image') setTimeout(() => this.pickImage(b));
     this.touch();
   }
 
@@ -423,7 +554,93 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
 
   touch() {
     this.dirty = true;
+    this.recordStep();
     this.cdr.markForCheck();
+  }
+
+  // ── Undo / redo ───────────────────────────────────────────────────────
+  private undoStack: string[] = [];
+  private redoStack: string[] = [];
+  /** The design as it was after the last recorded change. */
+  private lastSnap = '';
+  private lastChangeAt = 0;
+  private lastEditBox: EventTarget | null = null;
+  private static readonly MAX_STEPS = 100;
+
+  get canUndo(): boolean { return this.editable && this.undoStack.length > 0; }
+  get canRedo(): boolean { return this.editable && this.redoStack.length > 0; }
+
+  private snapshot(): string {
+    return JSON.stringify({ layout: this.layout, name: this.name, description: this.description });
+  }
+
+  /** Starts the history afresh (after the form loads). */
+  private resetHistory() {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.lastSnap = this.snapshot();
+  }
+
+  /**
+   * One click is one step. A drag, a slider, or typing in the same box
+   * without a pause counts as one step, so undo doesn't go letter by letter.
+   */
+  private recordStep() {
+    if (!this.lastSnap) return;
+    const now = this.snapshot();
+    if (now === this.lastSnap) return;
+    const t = Date.now();
+    const el = document.activeElement as HTMLInputElement | null;
+    const typing = !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'color', 'file'].includes(el.type)));
+    const sameGesture = (this.resizing || (typing && el === this.lastEditBox)) && t - this.lastChangeAt < 1200;
+    if (!sameGesture) {
+      this.undoStack.push(this.lastSnap);
+      if (this.undoStack.length > DocumentDesignerComponent.MAX_STEPS) this.undoStack.shift();
+    }
+    this.redoStack = [];
+    this.lastSnap = now;
+    this.lastChangeAt = t;
+    this.lastEditBox = typing ? el : null;
+  }
+
+  private restore(snap: string) {
+    const v = JSON.parse(snap);
+    this.layout = v.layout;
+    this.name = v.name;
+    this.description = v.description;
+    this.lastSnap = snap;
+    this.lastChangeAt = 0;
+    this.lastEditBox = null;
+    if (this.selectedId && !this.layout.blocks.some((b) => b.id === this.selectedId)) this.selectedId = null;
+    this.guides = null;
+    this.pinGuide = null;
+    this.dirty = true;
+    this.cdr.markForCheck();
+  }
+
+  undo() {
+    if (!this.canUndo) return;
+    this.redoStack.push(this.snapshot());
+    this.restore(this.undoStack.pop()!);
+  }
+
+  redo() {
+    if (!this.canRedo) return;
+    this.undoStack.push(this.snapshot());
+    this.restore(this.redoStack.pop()!);
+  }
+
+  /** Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z). Inside a text box the box's own undo is used. */
+  @HostListener('document:keydown', ['$event'])
+  onUndoKeys(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k !== 'z' && k !== 'y') return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox') || t.isContentEditable)) return;
+    e.preventDefault();
+    if (k === 'y' || e.shiftKey) this.redo();
+    else this.undo();
   }
 
   style(b: LayoutBlock) {
@@ -501,12 +718,11 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     const offY = e.clientY - br.top;
     const [sx, sy] = [e.clientX, e.clientY];
     const [pw, ph] = this.pageMm;
-    const m = this.layout.page.margins;
     let started = !!b.style?.pin;
+    const others = this.otherRects(sheet, wrap);
     this.resizing = true;
     this.selectedId = b.id;
     this.cdr.detectChanges();
-    const snap = (v: number, targets: number[]) => targets.find((t) => Math.abs(v - t) < 2) ?? v;
     const move = (ev: PointerEvent) => {
       if (!started) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
@@ -519,10 +735,10 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
       const hMm = (el?.offsetHeight ?? br.height) / this.scale;
       let x = (ev.clientX - sr.left - offX) / this.scale;
       let y = (ev.clientY - sr.top - offY) / this.scale;
-      x = snap(x, [m.left, pw - m.right - wMm, (pw - wMm) / 2]);
-      y = snap(y, [m.top, ph - m.bottom - hMm]);
-      x = Math.round(Math.min(Math.max(0, x), Math.max(0, pw - wMm)) * 2) / 2;
-      y = Math.round(Math.min(Math.max(0, y), Math.max(0, ph - hMm)) * 2) / 2;
+      const sn = this.snapToOthers(x, y, wMm, hMm, others);
+      this.guides = { v: sn.v, h: sn.h };
+      x = Math.round(Math.min(Math.max(0, sn.x), Math.max(0, pw - wMm)) * 2) / 2;
+      y = Math.round(Math.min(Math.max(0, sn.y), Math.max(0, ph - hMm)) * 2) / 2;
       const st = this.style(b);
       if (st.pin) { st.pin.x = x; st.pin.y = y; } else st.pin = { x, y, pages: 'first' };
       st.inline = undefined;
@@ -536,10 +752,48 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
       this.resizing = false;
       this.pinMoving = null;
       this.pinGuide = null;
+      this.guides = null;
       this.cdr.markForCheck();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+  }
+
+  /** Pin a block so its grabbed point lands under the pointer (mm from the page corner). */
+  /** Where a dragged block would land (mm), lined up with the others. */
+  private dropSpot(b: LayoutBlock, sheet: HTMLElement, clientX: number, clientY: number) {
+    const g = this.grab?.id === b.id ? this.grab : { offX: 0, offY: 0, w: 0, h: 0 };
+    const sr = sheet.getBoundingClientRect();
+    const [pw, ph] = this.pageMm;
+    const width = b.style?.pin || b.style?.width ? (b.style?.width ?? 100) : 40;
+    const wMm = Math.max(20, (width / 100) * this.contentPx) / this.scale;
+    const hMm = (g.h || 20) / this.scale;
+    const el = sheet.querySelector(`[data-testid="block-${this.layout.blocks.indexOf(b)}"]`) as HTMLElement | null;
+    const sn = this.snapToOthers((clientX - sr.left - g.offX) / this.scale, (clientY - sr.top - g.offY) / this.scale, wMm, hMm, this.otherRects(sheet, el));
+    return {
+      x: Math.round(Math.min(Math.max(0, sn.x), Math.max(0, pw - wMm)) * 2) / 2,
+      y: Math.round(Math.min(Math.max(0, sn.y), Math.max(0, ph - hMm)) * 2) / 2,
+      v: sn.v, h: sn.h,
+    };
+  }
+
+  private placeAt(b: LayoutBlock, sheet: HTMLElement, clientX: number, clientY: number) {
+    const { x, y } = this.dropSpot(b, sheet, clientX, clientY);
+    const st = this.style(b);
+    if (!st.pin && !st.width) st.width = 40;
+    this.guides = null;
+    this.pinGuide = null;
+    if (st.pin) { st.pin.x = x; st.pin.y = y; } else st.pin = { x, y, pages: 'first' };
+    st.inline = undefined;
+    this.grab = null;
+    this.selectedId = b.id;
+    this.touch();
+  }
+
+  /** Pinned blocks move by dragging anywhere on them, not only the grip. */
+  pinnedPointerDown(e: PointerEvent, b: LayoutBlock) {
+    if ((e.target as HTMLElement).closest('button, .resize-handle, .tool-grip')) return;
+    this.startPin(e, b);
   }
 
   /** Back into the top-to-bottom flow. */
@@ -849,9 +1103,19 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     e.dataTransfer!.effectAllowed = 'copy';
   }
 
+  /** Where the block was grabbed (px from its top-left), for placing it on drop. */
+  private grab: { id: string; offX: number; offY: number; w: number; h: number } | null = null;
+
   dragBlock(e: DragEvent, b: LayoutBlock) {
     if (!this.editable) { e.preventDefault(); return; }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.grab = { id: b.id, offX: e.clientX - r.left, offY: e.clientY - r.top, w: r.width, h: r.height };
     e.dataTransfer!.setData(MIME_MOVE, b.id);
+    (e.currentTarget as HTMLElement).addEventListener('dragend', () => {
+      this.guides = null;
+      this.pinGuide = null;
+      this.cdr.markForCheck();
+    }, { once: true });
     e.dataTransfer!.effectAllowed = 'move';
   }
 
@@ -874,6 +1138,21 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
   overSheet(e: DragEvent) {
     if (!this.accepts(e)) return;
     e.preventDefault();
+    // Moving a block over empty page: it will be placed right there, so no
+    // "goes at the end" line.
+    if (e.dataTransfer?.types.includes(MIME_MOVE) && !(e.target as HTMLElement).closest('.block-wrap')) {
+      if (this.dropIndex !== null) this.dropIndex = null;
+      const b = this.layout.blocks.find((x) => x.id === this.grab?.id);
+      const sheet = (e.target as HTMLElement).closest('.sheet') as HTMLElement | null;
+      if (b && sheet) {
+        const spot = this.dropSpot(b, sheet, e.clientX, e.clientY);
+        this.guides = { v: spot.v, h: spot.h };
+        this.pinGuide = { x: spot.x, y: spot.y };
+      }
+      this.cdr.markForCheck();
+      return;
+    }
+    if (this.guides) { this.guides = null; this.pinGuide = null; }
     if ((e.target as HTMLElement).dataset['sheet'] === '1' && this.dropIndex === null) {
       this.dropIndex = this.layout.blocks.length;
       this.cdr.markForCheck();
@@ -884,6 +1163,8 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     const to = e.relatedTarget as Node | null;
     if (!to || !(e.currentTarget as HTMLElement).contains(to)) {
       this.dropIndex = null;
+      this.guides = null;
+      this.pinGuide = null;
       this.cdr.markForCheck();
     }
   }
@@ -900,6 +1181,14 @@ export class DocumentDesignerComponent implements OnInit, OnDestroy {
     if (move) {
       const from = this.layout.blocks.findIndex((b) => b.id === move);
       if (from < 0) return;
+      // Dropped on an empty part of the page (not onto another block): it
+      // stays exactly where it was let go, like the grip does.
+      const sheet = (e.target as HTMLElement).closest('.sheet') as HTMLElement | null;
+      const onBlock = (e.target as HTMLElement).closest('.block-wrap');
+      if (sheet && !onBlock) {
+        this.placeAt(this.layout.blocks[from], sheet, e.clientX, e.clientY);
+        return;
+      }
       const [b] = this.layout.blocks.splice(from, 1);
       this.layout.blocks.splice(at > from ? at - 1 : at, 0, b);
       this.selectedId = b.id;

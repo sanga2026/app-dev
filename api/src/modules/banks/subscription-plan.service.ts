@@ -171,9 +171,10 @@ export class SubscriptionPlansService {
       // only present if the caller is actually changing it; otherwise use
       // whatever the plan is already set to, so a plain "edit the price"
       // update doesn't accidentally reset an unrelated field's caps.
+      const { applyMessagePricesToSubscribers, ...planDto } = dto;
       const normalized = this.normalizeFields({
-        ...dto,
-        billingModel: dto.billingModel ?? plan.billingModel,
+        ...planDto,
+        billingModel: planDto.billingModel ?? plan.billingModel,
       });
       const merged = this.planRepo.merge(plan, {
         ...normalized,
@@ -181,10 +182,27 @@ export class SubscriptionPlansService {
       });
       const saved = await this.planRepo.save(merged);
 
+      let banksUpdated = 0;
+      if (applyMessagePricesToSubscribers) {
+        const r = await this.planRepo.manager.query(
+          `UPDATE bank_subscriptions SET
+             "includedSmsPerMonth" = $2, "includedWhatsappPerMonth" = $3, "includedEmailsPerMonth" = $4,
+             "pricePerSms" = $5, "pricePerWhatsapp" = $6, "pricePerEmail" = $7,
+             updated_by = $8, updated_at = now()
+           WHERE "planId" = $1 AND deleted_at IS NULL`,
+          [saved.id, saved.includedSmsPerMonth ?? 0, saved.includedWhatsappPerMonth ?? 0, saved.includedEmailsPerMonth ?? 0,
+           saved.pricePerSms ?? 0, saved.pricePerWhatsapp ?? 0, saved.pricePerEmail ?? 0, requesterId],
+        );
+        banksUpdated = Number(Array.isArray(r) ? r[1] : 0) || 0;
+      }
+
       return {
         success: true,
-        ...codedMessage('SUBSCRIPTION_PLANS.UPDATED', `Plan '${saved.name}' updated. Existing subscribers keep their previously-snapshotted terms until moved to this plan again.`, { name: saved.name }),
+        ...(applyMessagePricesToSubscribers
+          ? codedMessage('SUBSCRIPTION_PLANS.UPDATED_WITH_MESSAGES', `Plan '${saved.name}' updated. The new message prices now apply to ${banksUpdated} bank(s) on this plan, from their current bill period.`, { name: saved.name, count: banksUpdated })
+          : codedMessage('SUBSCRIPTION_PLANS.UPDATED', `Plan '${saved.name}' updated. Existing subscribers keep their previously-snapshotted terms until moved to this plan again.`, { name: saved.name })),
         data: saved,
+        banksUpdated,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;

@@ -509,8 +509,11 @@ export class BillingReminderService implements OnModuleInit {
     }
 
     const { title, message: base } = this.composeMessage(sub, stage, leadDays);
-    const owed = await this.billing.outstanding(sub.bankId, null);
-    const message = owed > 0 ? `${base} Amount outstanding: ${this.rupees(owed)}.` : base;
+    // Before the period's bill is raised (the "coming up" reminders) nothing
+    // is outstanding yet, so the reminder quotes the bill so far instead of ₹0.
+    const unpaid = await this.billing.outstanding(sub.bankId, null);
+    const owed = unpaid > 0 ? unpaid : await this.expectedBankBill(sub.bankId);
+    const message = this.withAmount(base, unpaid, owed);
     const link = `/banks/${sub.bankId}?tab=subscription`;
     for (const manager of managers) {
       await this.notificationsService.notify(manager.id, {
@@ -522,6 +525,23 @@ export class BillingReminderService implements OnModuleInit {
       this.smsVars(stage, sub.bank?.name ?? 'Your bank', owed, sub.nextBillingDate),
       this.billMessage(stage, sub.bank?.name ?? 'Your bank', sub.plan?.name, owed, sub.nextBillingDate, leadDays));
     return managers.length;
+  }
+
+  /** The bill so far for the bank's current period (plan fee, use above
+   * the plan, messages), as the Billing tab's "Your bill" card shows it. */
+  private async expectedBankBill(bankId: string): Promise<number> {
+    try {
+      return Number((await this.bankSubscriptionService.getPaymentStatus(bankId))?.data?.thisPeriodSoFar ?? 0);
+    } catch (e) {
+      this.logger.warn(`[BILLING_REMINDER] bill estimate failed for bank ${bankId}: ${getErrorMessage(e)}`);
+      return 0;
+    }
+  }
+
+  private withAmount(base: string, unpaid: number, expected: number): string {
+    if (unpaid > 0) return `${base} Amount outstanding: ${this.rupees(unpaid)}.`;
+    if (expected > 0) return `${base} Bill so far: ${this.rupees(expected)} (the final amount is worked out on the due date).`;
+    return base;
   }
 
   /** ₹ for the app and email. SMS uses "Rs" instead (smsVars) — the ₹ sign
@@ -648,8 +668,9 @@ export class BillingReminderService implements OnModuleInit {
     }
 
     const { title, message: base } = this.composeBranchMessage(sub, stage, leadDays);
-    const owed = await this.billing.outstanding(sub.bankId, sub.branchId);
-    const message = owed > 0 ? `${base} Amount outstanding: ${this.rupees(owed)}.` : base;
+    const unpaid = await this.billing.outstanding(sub.bankId, sub.branchId);
+    const owed = unpaid > 0 ? unpaid : this.billing.priceBranch(sub).total;
+    const message = this.withAmount(base, unpaid, owed);
     const link = `/banks/${sub.bankId}/branches/${sub.branchId}?tab=subscription`;
     for (const manager of managers) {
       await this.notificationsService.notify(manager.id, {
@@ -749,13 +770,16 @@ export class BillingReminderService implements OnModuleInit {
   async run(
     triggeredBy: 'CRON' | 'MANUAL' = 'CRON',
     triggeredByUserId: string | null = null,
+    /** Limit the sweep to one bank (its own subscription and its branches'),
+     * for a platform "run for this bank" or a test. Null = every bank. */
+    onlyBankId: string | null = null,
   ): Promise<BillingReminderRunResult> {
     try {
       // Tier B — an unscoped CRON-triggered read has no session variables
       // set at all, so without this it silently sees zero subscriptions
       // once RLS is enforced.
       const subscriptions = await runAsPlatform(this.dataSource, () =>
-        this.subscriptionRepo.find({ relations: ['bank', 'plan'] }),
+        this.subscriptionRepo.find({ where: onlyBankId ? { bankId: onlyBankId } : {}, relations: ['bank', 'plan'] }),
       );
       const now = new Date();
       const leadDays = await this.resolveLeadDays();
@@ -882,6 +906,7 @@ export class BillingReminderService implements OnModuleInit {
       // Tier B — same unscoped-read gap as the bank-level find() above.
       const branchSubscriptions = await runAsPlatform(this.dataSource, () =>
         this.branchSubscriptionRepo.find({
+          where: onlyBankId ? { bankId: onlyBankId } : {},
           relations: ['branch', 'branch.bank', 'plan'],
         }),
       );

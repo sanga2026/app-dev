@@ -58,28 +58,6 @@ import {
   BANK_LOCALIZABLE_NAME_FIELDS,
 } from '../../common/utils/localized-names.util';
 
-// Human-readable labels for BanksService.immutableFields, keyed the same —
-// used to turn a validation error like "taxIdentifier, panNumber" (meaningful
-// to a developer, opaque to the Bank Admin who triggered it) into "Tax ID
-// (GSTIN) and PAN" (the same labels the onboarding/edit forms themselves use).
-const IMMUTABLE_FIELD_DISPLAY_NAMES: Record<string, string> = {
-  slug: 'Slug',
-  taxIdentifier: 'Tax ID (GSTIN)',
-  registrationNumber: 'Registration Number (CIN)',
-  ifscPrefix: 'IFSC Prefix',
-  rbiLicenseNumber: 'RBI License Number',
-  panNumber: 'PAN',
-  baseCurrency: 'Base Currency',
-  timezone: 'Timezone',
-  bankCategory: 'Sector Category',
-};
-
-function IMMUTABLE_FIELD_LABELS(fields: string[]): string {
-  const labels = fields.map((f) => IMMUTABLE_FIELD_DISPLAY_NAMES[f] ?? f);
-  if (labels.length === 1) return labels[0];
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-}
-
 @Injectable()
 export class BanksService {
   private readonly logger = new Logger(BanksService.name);
@@ -92,36 +70,6 @@ export class BanksService {
     'LOAN_ACCOUNT',
   ];
 
-  // Fields a bank profile update (PATCH /banks/:id/update) may never touch,
-  // even though the caller legitimately holds `banks.update` for their own
-  // institution. Changing any of these after the bank has real
-  // transactions/branches would corrupt consolidated reporting or break a
-  // uniqueness guarantee.
-  //
-  // Two other things that used to be self-service-editable here —
-  // deploymentStatus and subscriptionPlan — don't need a runtime check at
-  // all anymore: they're simply not fields UpdateBankDto declares, and the
-  // global ValidationPipe runs with `forbidNonWhitelisted: true` (main.ts),
-  // so a request body containing either one is rejected with a 400 before
-  // it ever reaches this method. Deploy status only moves through
-  // deploy()/undeploy() below; subscription plan only through
-  // BankSubscriptionService.changePlan().
-  // Note: 'slug' isn't even a field UpdateBankDto declares (it's
-  // server-generated, never user-submittable — see CreateBankDto), so it
-  // can never actually appear in `dto` below; it's kept in this list only
-  // as a documentation/defense-in-depth marker, hence the plain string[]
-  // typing rather than `keyof UpdateBankDto`.
-  private readonly immutableFields: string[] = [
-    'slug',
-    'taxIdentifier',
-    'registrationNumber',
-    'ifscPrefix',
-    'rbiLicenseNumber',
-    'panNumber',
-    'baseCurrency',
-    'timezone',
-    'bankCategory',
-  ];
 
   constructor(
     @InjectRepository(BankEntity)
@@ -725,53 +673,42 @@ export class BanksService {
       // editing right now.
       await this.recordLockService.checkLock('banks', id, requester, bank.name);
 
-      // 🛡️ SECURITY: Immutable field protection — see `this.immutableFields`
-      // for what's blocked and why. A field only counts as a violation if
-      // the caller actually tried to CHANGE it (comparing against the
-      // current value) — re-submitting the form with its existing values
-      // unchanged, which every edit form in this app does for fields it
-      // doesn't let the user touch, must not be treated as an attack.
-      // Every immutable field is a plain string column, but `key` is only
-      // typed as `keyof BankEntity` (not narrowed to the string-valued
-      // subset) — comparing via a string/number-only coercion instead of a
-      // bare `.toString()` means a future non-string field added to this
-      // list fails the comparison safely (never a spurious `[object Object]`
-      // match that would silently defeat the guard) rather than crashing.
-      const toComparable = (v: unknown): string =>
-        typeof v === 'string' || typeof v === 'number'
-          ? String(v).toLowerCase()
-          : '';
-      const violations = this.immutableFields.filter(
-        (key) =>
-          dto[key as keyof UpdateBankDto] &&
-          toComparable(dto[key as keyof UpdateBankDto]) !==
-            toComparable(bank[key as keyof BankEntity]),
-      );
+      // Every profile field is the bank's to correct — only the bank's own id
+      // (and its server-made slug, which the DTO doesn't even accept) is fixed.
+      // Regulatory numbers are stored the same way onboarding stores them, a
+      // cleared box becomes "not given", and one already used by another bank
+      // is refused with the same message onboarding shows.
+      const norm = (v: unknown): string | null | undefined => {
+        if (v === undefined) return undefined;
+        if (v === null) return null;
+        const t = String(v).trim().toUpperCase();
+        return t ? t : null;
+      };
+      for (const f of ['taxIdentifier', 'ifscPrefix', 'rbiLicenseNumber', 'swiftCode', 'panNumber', 'registrationNumber', 'baseCurrency'] as const) {
+        const v = norm((dto as Record<string, unknown>)[f]);
+        if (v !== undefined) (dto as Record<string, unknown>)[f] = v;
+      }
+      if (typeof dto.timezone === 'string') dto.timezone = dto.timezone.trim() || undefined;
+      if (dto.baseCurrency === null) delete (dto as Record<string, unknown>).baseCurrency;
+      if ((dto as { timezone?: unknown }).timezone === null) delete (dto as Record<string, unknown>).timezone;
 
-      if (violations.length > 0) {
-        // An attempt to change a regulatory identifier after onboarding is
-        // exactly the kind of thing worth a platform-wide monitoring trail
-        // (could be a genuine data-entry mistake someone's retrying around,
-        // or could be an attempted identity swap on a tenant's own record)
-        // — same reasoning as the tenant-bypass alert in findOne() above.
-        // 400s aren't in the global exception filter's NOTEWORTHY_4XX set.
-        this.systemLogging
-          .logError({
-            severity: 'WARNING',
-            category: 'BUSINESS_LOGIC',
-            message: `Attempt to change immutable bank field(s): ${violations.join(', ')}.`,
-            operation: 'BanksService.update',
-            bankId: id,
-            userId: requester.id,
-            statusCode: 400,
-            context: { fields: violations },
-          })
-          .catch(() => {});
-        throw new CodedBadRequestException(
-          'BANKS.IMMUTABLE_FIELDS',
-          `${IMMUTABLE_FIELD_LABELS(violations)} cannot be changed after the bank is onboarded — these are regulatory identifiers locked in at registration. Contact platform support if one was entered incorrectly.`,
-          { fields: IMMUTABLE_FIELD_LABELS(violations) },
-        );
+      const UNIQUE: Array<{ field: keyof BankEntity; code: string; label: string; msg: (v: string) => string }> = [
+        { field: 'taxIdentifier', code: 'BANKS.DUPLICATE_TAX_ID', label: 'Tax ID (GSTIN)', msg: (v) => `Tax ID (GSTIN) '${v}' is already linked to another institution.` },
+        { field: 'ifscPrefix', code: 'BANKS.DUPLICATE_IFSC_PREFIX', label: 'IFSC Prefix', msg: (v) => `IFSC Prefix '${v}' is already in use by another bank.` },
+        { field: 'rbiLicenseNumber', code: 'BANKS.DUPLICATE_RBI_LICENSE', label: 'RBI License Number', msg: (v) => `RBI License Number '${v}' is already linked to another institution.` },
+        { field: 'swiftCode', code: 'BANKS.DUPLICATE_SWIFT_CODE', label: 'SWIFT Code', msg: (v) => `SWIFT Code '${v}' is already in use by another bank.` },
+        { field: 'panNumber', code: 'BANKS.DUPLICATE_PAN', label: 'PAN', msg: (v) => `PAN '${v}' is already linked to another institution.` },
+      ];
+      for (const u of UNIQUE) {
+        const v = (dto as Record<string, unknown>)[u.field as string];
+        if (typeof v !== 'string' || v === (bank as any)[u.field]) continue;
+        const clash = await this.bankRepo
+          .createQueryBuilder('b')
+          .select('b.id')
+          .where(`b.${String(u.field)} = :v`, { v })
+          .andWhere('b.id <> :id', { id })
+          .getOne();
+        if (clash) throw new CodedConflictException(u.code, u.msg(v), { value: v });
       }
 
       // Snapshot only the fields actually submitted, before merge() overwrites
@@ -821,6 +758,19 @@ export class BanksService {
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
+      if ((error as { code?: string })?.code === '23505') {
+        throw new CodedConflictException(
+          'BANKS.DUPLICATE_KEY',
+          parseDuplicateKeyMessage(error, {
+            ifscPrefix: 'IFSC Prefix',
+            registrationNumber: 'Registration Number (CIN)',
+            taxIdentifier: 'Tax ID (GSTIN)',
+            rbiLicenseNumber: 'RBI License Number',
+            swiftCode: 'SWIFT Code',
+            panNumber: 'PAN',
+          }, 'One of these numbers is already used by another bank.'),
+        );
+      }
       this.logger.error(`[BANK_UPDATE_ERROR]: ${getErrorMessage(error)}`);
       throw new CodedInternalServerErrorException(
         'BANKS.UPDATE_FAILED',

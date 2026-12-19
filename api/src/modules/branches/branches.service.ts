@@ -725,16 +725,41 @@ export class BranchesService {
     // rejected at the DTO-validation layer (forbidNonWhitelisted) before
     // this method ever runs — listing them here would be misleading, not
     // extra protection.
-    const immutableFields = ['bankId', 'ifsc'];
+    // The branch's own id/code and its bank are the only fixed keys; the IFSC
+    // is the branch's to correct, checked the same way onboarding checks it.
+    if (dto.ifsc !== undefined) {
+      const rawIfsc = dto.ifsc ? String(dto.ifsc).toUpperCase().trim() : null;
+      dto.ifsc = rawIfsc || null;
+      if (rawIfsc && rawIfsc !== (branch.ifsc ?? '').toUpperCase()) {
+        const bank = await this.branchRepo.manager.findOne(BankEntity, { where: { id: bankId }, select: ['id', 'ifscPrefix'] });
+        const bankPrefix = bank?.ifscPrefix?.toUpperCase();
+        if (bankPrefix && rawIfsc.substring(0, 4) !== bankPrefix) {
+          throw new CodedBadRequestException(
+            'BRANCHES.IFSC_PREFIX_MISMATCH',
+            `IFSC Prefix Mismatch: Must start with ${bankPrefix}.`,
+            { bankPrefix },
+          );
+        }
+        const clash = await this.branchRepo
+          .createQueryBuilder('b')
+          .select('b.id')
+          .where('UPPER(b.ifsc) = :v', { v: rawIfsc })
+          .andWhere('b.id <> :id', { id: branchId })
+          .getOne();
+        if (clash) {
+          throw new CodedConflictException(
+            'BRANCHES.DUPLICATE_IFSC',
+            `IFSC '${rawIfsc}' is already used by another branch.`,
+            { value: rawIfsc },
+          );
+        }
+      }
+    }
+
+    const immutableFields = ['bankId'];
     const illegal = immutableFields.filter((field) => {
       const newValue = dto[field];
       if (newValue === undefined) return false;
-      // An IFSC that was never filled in may be set once; after that it is
-      // locked like any other core identifier.
-      const current = (branch as any)[field];
-      if (field === 'ifsc' && (current === null || current === undefined || String(current).trim() === '')) {
-        return false;
-      }
       return (
         String(newValue).trim().toLowerCase() !==
         String((branch as any)[field] || '')
@@ -896,6 +921,13 @@ export class BranchesService {
         data: saved,
       };
     } catch (error) {
+      if ((error as { code?: string })?.code === '23505') {
+        throw new CodedConflictException(
+          'BRANCHES.DUPLICATE_KEY',
+          parseDuplicateKeyMessage(error, { slug: 'Branch Name', ifsc: 'IFSC Code', branchCode: 'Branch Code' },
+            'Identity Conflict: A branch with this Name, IFSC or Branch Code already exists.'),
+        );
+      }
       this.logger.error(`[BRANCH_UPDATE_ERROR]: ${getErrorMessage(error)}`);
       throw new CodedInternalServerErrorException('BRANCHES.UPDATE_FAILED', 'Failed to save branch updates.');
     }

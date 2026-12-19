@@ -141,8 +141,12 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
       .subscribe({ next: (data) => { this.activePromotions = data; this.cdr.detectChanges(); } });
   }
 
+  /** Editing a plan: also give banks already on it the new message terms. */
+  public applyMessagesToSubscribers = false;
+
   openDialog(p?: SubscriptionPlan) {
     this.editing = p ?? null;
+    this.applyMessagesToSubscribers = false;
     this.form.reset({
       billingModel: 'TIERED', basePriceMonthly: 0, includedBranches: 0, includedUsers: 0, includedConcurrentSessions: 0,
       includedReadsPerMonth: 0, includedWritesPerMonth: 0, includedWorkflowActionsPerMonth: 0,
@@ -160,13 +164,16 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
     const val = this.form.getRawValue();
     const { code, ...updateVal } = val as any;
     const obs = this.editing
-      ? this.plansService.update(this.editing.id, updateVal)
+      ? this.plansService.update(this.editing.id, { ...updateVal, ...(this.applyMessagesToSubscribers ? { applyMessagePricesToSubscribers: true } : {}) } as any)
       : this.plansService.create({ ...val, code: (val.code || '').toUpperCase() } as any);
 
     obs.pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
       .subscribe({
-        next: () => {
-          this.msg.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail: this.translate.instant('SUBSCRIPTION_PLANS.SAVED') });
+        next: (res: any) => {
+          const detail = this.editing && this.applyMessagesToSubscribers
+            ? this.translate.instant('SUBSCRIPTION_PLANS.SAVED_APPLIED', { count: res?.banksUpdated ?? 0 })
+            : this.translate.instant('SUBSCRIPTION_PLANS.SAVED');
+          this.msg.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail });
           this.showDialog = false;
           this.load();
         },

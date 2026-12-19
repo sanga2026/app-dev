@@ -55,7 +55,7 @@
     "TITLE": "Messages",
     "SUBTITLE": "Every message the platform generates itself — validation errors, business-rule messages — managed here in every platform language, the same way Reference Data manages dropdown values. The API resolves these to the caller's own language automatically; nothing here needs a code release.",
     "ADD_BUTTON": "Add Message",
-    "ALL_CATEGORIES": "All Categories",
+    "ALL_CATEGORIES": "All",
     "SEARCH_PLACEHOLDER": "Search by code, description or text...",
     "COL_CODE": "Message No.",
     "COL_CATEGORY": "Category",
@@ -136,7 +136,7 @@
     "ADD_BUTTON": "Add Document Type",
     "SEARCH_PLACEHOLDER": "Search by code or name...",
     "CLEAR_FILTERS": "Clear Filters",
-    "CATEGORY_LABEL": "All Categories",
+    "CATEGORY_LABEL": "All",
     "CATEGORY_ALL": "All",
     "COL_CODE": "Code",
     "COL_NAME": "Name",
@@ -240,17 +240,17 @@
     "TALUK_NAME_PLACEHOLDER": "Mudalgi"
   },
   "BANK_FILTER": {
-    "ALL_BANKS": "All Banks",
+    "ALL_BANKS": "All",
     "SEARCHING": "Searching...",
     "NO_RESULTS": "No banks found.",
     "ALL_BANKS_DRILLDOWN": "Platform (all banks)"
   },
   "BRANCH_FILTER": {
-    "ALL_BRANCHES": "All Branches",
+    "ALL_BRANCHES": "All",
     "SELECT_BANK_FIRST": "Select a bank first",
     "SEARCHING": "Searching...",
     "NO_RESULTS": "No branches found.",
-    "ALL_BRANCHES_PLATFORM": "All branches",
+    "ALL_BRANCHES_PLATFORM": "All",
     "WHOLE_BANK": "Whole bank (all branches)"
   },
   "APP": {
@@ -368,8 +368,8 @@
     "FILTERS": {
       "STATUS": "Status",
       "ALL": "All",
-      "ALL_STATUS": "All Status",
-      "ALL_KYC_STATUS": "All KYC Status"
+      "ALL_STATUS": "All",
+      "ALL_KYC_STATUS": "All"
     },
     "MISC": {
       "SELECT": "Select...",
@@ -990,11 +990,11 @@
       "MESSAGE": "Create account products (Savings, FD, Personal Loan…) that your branches can offer to customers."
     },
     "FILTERS": {
-      "ALL_PRODUCTS": "All Products",
+      "ALL_PRODUCTS": "All",
       "DEPOSITS_PILL": "💰 Deposits",
       "LOANS_PILL": "🏦 Loans",
       "STATUS_ALL": "All",
-      "ALL_TYPES": "All Types"
+      "ALL_TYPES": "All"
     },
     "TABLE": {
       "PRODUCT": "Product",
@@ -1243,7 +1243,7 @@
     "NEW_ROLE_BUTTON": "New Role",
     "SEARCH_PLACEHOLDER": "Search roles by name or slug...",
     "FILTERS": {
-      "SCOPE_LABEL": "All Scopes",
+      "SCOPE_LABEL": "All",
       "SCOPE_SYSTEM": "Standard",
       "SCOPE_CUSTOM": "Custom"
     },
@@ -1296,7 +1296,7 @@
     "ADD_BUTTON": "Add Custom Field",
     "SEARCH_PLACEHOLDER": "Search by label or field key...",
     "TYPE_LABEL": "Type",
-    "TYPE_ALL": "All Types",
+    "TYPE_ALL": "All",
     "TYPES": {
       "TEXT": "Text",
       "NUMBER": "Number",
@@ -1984,7 +1984,7 @@
       "PLAN": "Plan",
       "STATUS": "Status",
       "DEPLOY_STATUS": "Deploy",
-      "DEPLOY_STATUS_ALL": "All Deploy Status",
+      "DEPLOY_STATUS_ALL": "All",
       "CREATED": "Created At",
       "ACTIONS": "Actions"
     },
@@ -2112,7 +2112,7 @@
       "ON_PREMISE_HINT": "Installed on a server in the bank's office. Works without internet; runs on a licence file.",
       "OFFICE_NOTE": "We keep this bank as a customer record here: no plan or billing, and its admin is saved as a contact only (no sign-in on our cloud, no welcome email). The bank's work, users and passwords live on its own server. Issue its licence from the bank's Licences tab.",
       "REVIEW_LABEL": "Runs on",
-      "ALL": "Cloud & office",
+      "ALL": "All",
       "COLUMN": "Runs on",
       "MOVE_TO_CLOUD": "Move to the cloud",
       "MOVE_TO_OFFICE": "Move to an office server",
@@ -2218,7 +2218,10 @@
       "CODE_PLACEHOLDER": "GOLD",
       "CODE_PATTERN_ERROR": "Uppercase letters, numbers and underscores only (2-50 chars).",
       "MESSAGES": "Messages (SMS, WhatsApp, email)",
-      "MESSAGES_HINT": "Free each month, then the price per SMS part, WhatsApp message or email. Banks see this on their Messages page and bill."
+      "MESSAGES_HINT": "Free each month, then the price per SMS part, WhatsApp message or email. Banks see this on their Messages page and bill.",
+      "MESSAGES_ZERO_HINT": "Set a free count to 0 to charge from the first message.",
+      "APPLY_MESSAGES": "Also apply these message terms to banks already on this plan",
+      "APPLY_MESSAGES_HINT": "Free messages and prices change for those banks now and count for the bill period they are in."
     },
     "ESTIMATOR": {
       "TITLE": "Plan Comparison Simulator",
@@ -2244,7 +2247,8 @@
       "EMAIL_PRICE": "Price per email (₹)",
       "CARD_SMS": "SMS: {{n}} free, then ₹{{price}}",
       "CARD_WA": "WhatsApp: {{n}} free, then ₹{{price}}"
-    }
+    },
+    "SAVED_APPLIED": "Plan saved. The new message terms now apply to {{count}} bank(s) on this plan."
   },
   "PROMOTIONS": {
     "TITLE": "Promotions",
@@ -2423,6 +2427,11 @@
         "TITLE": "Allow branches to send member names to Google?",
         "CONFIRM_TEXT": "Yes, allow it",
         "MESSAGE": "Branch managers will be able to choose Google for converting names. At branches that do, names typed on member forms are sent to Google as they are typed. Nothing else about the member is sent. You can withdraw this at any time, and every branch goes back to converting inside this application."
+      },
+      "MONEY_CONFIRM": {
+        "TITLE": "Change currency or timezone?",
+        "CONFIRM": "Yes, change it",
+        "MESSAGE": "The new currency or timezone applies to entries made from now on. Amounts already in the books are not converted and their dates stay as they were. Change it only to correct a wrong setting."
       }
     },
     "SUBSCRIPTION": {
@@ -2534,7 +2543,45 @@
       "MSG_EMAIL": "Email",
       "MSG_USED": "{{used}} sent · {{free}} free",
       "MSG_CHARGED": "{{n}} charged at ₹{{price}} each",
-      "MSG_FREE": "No charge on this plan"
+      "MSG_FREE": "No charge on this plan",
+      "BILL": {
+        "TITLE": "Your bill",
+        "STATE": {
+          "UPCOMING": "Paid up · due in {{days}} days",
+          "DUE_SOON": "Due in {{days}} days",
+          "DUE_TODAY": "Due today",
+          "OVERDUE": "Overdue by {{days}} days",
+          "RAISED": "Bill raised · due in {{days}} days"
+        },
+        "CYCLE": {
+          "MONTHLY": "every month",
+          "QUARTERLY": "every 3 months",
+          "HALF_YEARLY": "every 6 months",
+          "ANNUAL": "every year"
+        },
+        "CYCLE_LINE": "Plan {{plan}} · billed {{cycle}}",
+        "PERIOD_LINE": "This bill period: {{from}} to {{to}}",
+        "THIS_PERIOD": "This period",
+        "SO_FAR": "So far — grows with use until the period ends",
+        "FIXED": "Fixed for the period",
+        "DUE_ON": "Bill due on",
+        "REMINDER_FROM": "Reminders start {{date}}",
+        "UNPAID": "Unpaid",
+        "UNPAID_HINT": "From earlier bills — please pay now",
+        "ALL_PAID": "Nothing unpaid",
+        "CREDIT": "{{amount}} paid in advance",
+        "PART_BASE": "Plan fee",
+        "PART_EXTRA": "Use above the plan",
+        "PART_MESSAGES": "Messages",
+        "PART_DISCOUNT": "Discount",
+        "WAS_DUE": "was due {{date}}",
+        "NEXT_NORMAL": "Reminders reach the bank admin and branch managers in the app, by email and by SMS from {{reminder}}. Pay by {{due}}; if it stays unpaid for {{grace}} days after that, the service is paused until it is paid.",
+        "NEXT_OVERDUE": "Payment is overdue. Reminders go out every day. If it is still unpaid on {{date}}, the service is paused until it is paid.",
+        "NEXT_SUSPENDED": "The service is paused for non-payment. It starts again as soon as the unpaid amount is received.",
+        "UNPAID_NOT_DUE": "Bill raised — pay by its due date",
+        "IS_DUE": "due {{date}}"
+      },
+      "MSG_USED_NO_FREE": "{{used}} sent · charged from the first message"
     },
     "DEPLOY": {
       "DRAFT_BADGE": "Draft",
@@ -4975,10 +5022,10 @@
     "SUBTITLE_BRANCH": "All loan applications at your branch",
     "NEW_APPLICATION_BTN": "New Loan Application",
     "SEARCH_PLACEHOLDER": "Customer name or loan type...",
-    "ALL_BANKS": "All Banks",
-    "ALL_BRANCHES": "All Branches",
-    "ALL_LOAN_TYPES": "All Loan Types",
-    "STATUS_ALL": "All Status",
+    "ALL_BANKS": "All",
+    "ALL_BRANCHES": "All",
+    "ALL_LOAN_TYPES": "All",
+    "STATUS_ALL": "All",
     "EMPTY": "No loan applications found",
     "TABLE": {
       "LOAN_NO": "Loan No.",
@@ -5038,9 +5085,9 @@
     "SEARCH_TRANSACTIONS": "Transaction no., account, or customer name...",
     "EMPTY_ACCOUNTS": "No accounts found",
     "EMPTY_TRANSACTIONS": "No transactions found",
-    "ALL_TYPES": "All Types",
-    "ALL_STATUSES": "All Statuses",
-    "ALL_BRANCHES_PLACEHOLDER": "All Branches",
+    "ALL_TYPES": "All",
+    "ALL_STATUSES": "All",
+    "ALL_BRANCHES_PLACEHOLDER": "All",
     "TYPE_FILTER_LABEL": "Type",
     "ALL_TXN_TYPES": "All",
     "DEPOSITS_LABEL": "Deposits",
@@ -5488,13 +5535,13 @@
     "SUBTITLE_BANK": "Activity and error trail across your bank's branches.",
     "SUBTITLE_BRANCH": "Activity and error trail for your branch.",
     "SEARCH_PLACEHOLDER": "Search message or operation...",
-    "ALL_CATEGORIES": "All Categories",
-    "ALL_STATUS": "All Status",
+    "ALL_CATEGORIES": "All",
+    "ALL_STATUS": "All",
     "UNRESOLVED": "Unresolved",
     "RESOLVED": "Resolved",
-    "ALL_BANKS": "All Banks",
-    "ALL_BRANCHES": "All Branches",
-    "ALL_SEVERITIES": "All Severities",
+    "ALL_BANKS": "All",
+    "ALL_BRANCHES": "All",
+    "ALL_SEVERITIES": "All",
     "CLEAR_FILTERS": "Clear Filters",
     "EMPTY_TITLE": "No log entries",
     "EMPTY_MESSAGE": "Nothing matches the current filters.",
@@ -5582,8 +5629,8 @@
     "TITLE": "Interest Crediting Runs",
     "SUBTITLE": "History of deposit interest credited and loan interest accrued.",
     "FILTER_RUNS": "Filter Runs",
-    "ALL_BANKS": "All Banks",
-    "ALL_BRANCHES": "All Branches",
+    "ALL_BANKS": "All",
+    "ALL_BRANCHES": "All",
     "TOTALS_NOTE_BRANCH": "Showing runs for this branch only.",
     "TOTALS_NOTE_BANK": "Showing runs across this bank's branches.",
     "RECENT_RUNS": "Recent Runs",
@@ -5624,8 +5671,8 @@
     "TITLE": "Deposit Renewal Runs",
     "SUBTITLE": "History of matured deposits automatically renewed.",
     "FILTER_RUNS": "Filter Runs",
-    "ALL_BANKS": "All Banks",
-    "ALL_BRANCHES": "All Branches",
+    "ALL_BANKS": "All",
+    "ALL_BRANCHES": "All",
     "TOTALS_NOTE_BRANCH": "Showing runs for this branch only.",
     "TOTALS_NOTE_BANK": "Showing runs across this bank's branches.",
     "RECENT_RUNS": "Recent Runs",
@@ -5660,7 +5707,7 @@
     "TITLE": "Billing Reminder Runs",
     "SUBTITLE": "History of subscription payment-due reminders sent to banks.",
     "FILTER_RUNS": "Filter Runs",
-    "ALL_BANKS": "All Banks",
+    "ALL_BANKS": "All",
     "TOTALS_NOTE_BANK": "Showing runs for this bank only.",
     "RECENT_RUNS": "Recent Runs",
     "LOADING": "Loading...",
@@ -5695,7 +5742,7 @@
     "TITLE": "Loan Reminder Runs",
     "SUBTITLE": "History of overdue-loan reminders emailed to customers and notified to branch staff.",
     "FILTER_RUNS": "Filter Runs",
-    "ALL_BANKS": "All Banks",
+    "ALL_BANKS": "All",
     "TOTALS_NOTE_BANK": "Showing runs for this bank only.",
     "RECENT_RUNS": "Recent Runs",
     "LOADING": "Loading...",
@@ -5729,7 +5776,7 @@
     "SUBTITLE_BANK": "Raise an issue to the BankingOS platform team and track its status.",
     "RAISE_TICKET": "Raise Ticket",
     "SEARCH_PLACEHOLDER": "Search by title...",
-    "ALL_PRIORITIES": "All Priorities",
+    "ALL_PRIORITIES": "All",
     "NO_TICKETS_FOUND": "No tickets found",
     "NO_TICKETS_HINT_PLATFORM": "Nothing matches these filters.",
     "NO_TICKETS_HINT_BANK": "Raise a ticket if you run into an issue.",
@@ -5772,7 +5819,7 @@
       "URGENT_SLA": "4 hour response"
     },
     "STATUSES": {
-      "ALL": "All Status",
+      "ALL": "All",
       "OPEN": "Open",
       "IN_PROGRESS": "In Progress",
       "WAITING_ON_REPORTER": "Waiting on You",
@@ -5785,7 +5832,7 @@
   "MANAGE_USERS_PAGE": {
     "TITLE": "Manage Users",
     "NEW_USER_BTN": "New User",
-    "STATUS_LABEL": "All Status",
+    "STATUS_LABEL": "All",
     "NO_USERS_FOUND": "No users found",
     "COL_USER": "User",
     "COL_USERNAME": "Username",
@@ -6377,7 +6424,7 @@
       "CONTROLS_PLACEHOLDER": "SAVINGS"
     },
     "BRANCH": "Branch",
-    "ALL_BRANCHES": "All branches (consolidated)",
+    "ALL_BRANCHES": "All",
     "VOUCHER_POSTED_DETAIL": "In the books as {{number}}. It needed no approval, so it will not appear under Approvals.",
     "DIRECT": {
       "NONE": "No vouchers have been posted without approval here.",
@@ -7087,7 +7134,7 @@
     "CLOSED": "Investment realised",
     "SAVE_FAILED": "The investment could not be saved.",
     "LOAD_FAILED": "Investments could not be loaded.",
-    "ALL_BRANCHES": "All branches",
+    "ALL_BRANCHES": "All",
     "HEAD_OFFICE": "Head office",
     "BRANCH_HINT": "Leave this empty to hold the investment at head office. A branch places its own.",
     "UPDATED": "Investment updated",
@@ -7125,7 +7172,7 @@
     "ADD_GROUP": "New heading",
     "EDIT_HEAD": "Edit ledger head",
     "EDIT_GROUP": "Edit heading",
-    "ALL_TYPES": "All sides",
+    "ALL_TYPES": "All",
     "SHOW_RETIRED": "Show retired",
     "SEARCH_PLACEHOLDER": "Search by number, name or key",
     "COL_CODE": "Code",
@@ -7171,7 +7218,7 @@
       "CASH": "Cash",
       "SUSPENSE": "Suspense"
     },
-    "ALL_KINDS": "All kinds",
+    "ALL_KINDS": "All",
     "ADOPTED_HINT": "Carried by {{count}} society/societies. Its number and meaning are fixed while any of them hold it.",
     "NOT_ADOPTED_HINT": "No society has taken this head yet, so it can still be renumbered or removed.",
     "EDIT_HINT": "Edit this entry and its names in every language",
@@ -8012,7 +8059,7 @@
     "TAB_TEAM": "Platform team",
     "HINT": "The admin we created for each bank at onboarding. You can see whether they have signed in, resend the welcome email, or reset their password. A new password is emailed to them; nobody on the platform sees it. Other bank staff stay behind support access.",
     "SEARCH": "Search name, email or bank",
-    "STATE_ALL": "Any state",
+    "STATE_ALL": "All",
     "STATE": {
       "ACTIVE": "Signed in",
       "PENDING": "Not signed in yet",
@@ -8397,7 +8444,8 @@
       "signature": "Signatures",
       "divider": "Line",
       "spacer": "Space",
-      "pageBreak": "Page break"
+      "pageBreak": "Page break",
+      "image": "Picture"
     },
     "FORMAT": {
       "DEFAULT": "As it is",
@@ -8433,10 +8481,10 @@
       "DEFAULTS_HINT_BANK": "Used on the account and customer pages when staff print a document.",
       "PICK_FORM": "Choose a form",
       "DEFAULT_SAVED": "{{type}} will now print with this form.",
-      "ALL_TYPES": "All documents",
+      "ALL_TYPES": "All",
       "OWNER_ALL": "All",
       "OWNER_STANDARD": "Standard",
-      "OWNER_OURS": "Our forms",
+      "OWNER_OURS": "Custom",
       "SEARCH": "Search forms",
       "EMPTY": "No forms match these filters.",
       "STANDARD": "Standard",
@@ -8504,7 +8552,9 @@
       "DRAG_TO_MOVE": "Drag to move",
       "RESIZE": "Drag to change the width",
       "FIT_NOTE": "The page ends here when printed",
-      "DRAG_ANYWHERE": "Drag this handle to put the block anywhere on the page"
+      "DRAG_ANYWHERE": "Drag this handle to put the block anywhere on the page",
+      "UNDO": "Undo (Ctrl+Z)",
+      "REDO": "Redo (Ctrl+Y)"
     },
     "PROP": {
       "TEXT": "Text",
@@ -8590,7 +8640,12 @@
       "RADIUS": "Round corners (pt)",
       "PADDING": "Space inside (mm)",
       "FIT_TO_CONTENT": "End the page after the last block",
-      "FIT_TO_CONTENT_HINT": "For slips and receipts: one page, cut to fit what is on it, no empty space below."
+      "FIT_TO_CONTENT_HINT": "For slips and receipts: one page, cut to fit what is on it, no empty space below.",
+      "BOLD": "Bold",
+      "ITALIC": "Italic",
+      "UNDERLINE": "Underline",
+      "TEXT_STYLE": "Text style",
+      "TEXT_STYLE_PAGE": "Same as the page ({{font}})"
     },
     "F": {
       "bank_name": "Bank name",
@@ -8823,7 +8878,7 @@
       "PAGES_rest": "Pages after the first",
       "PAGES_last": "Last page only",
       "UNPIN": "Back into the page flow",
-      "HOW": "Drag the ✥ handle to put this block at any spot, e.g. a corner.",
+      "HOW": "Drag the block (or its ✥ handle) to any empty spot on the page, e.g. a corner. Pink lines show when it lines up with another block.",
       "CORNER_TL": "Top left",
       "CORNER_TR": "Top right",
       "CORNER_BL": "Bottom left",
@@ -8832,6 +8887,38 @@
       "REST_TOP": "Top space on later pages (mm)",
       "REST_TOP_HINT": "Leave room for a block pinned on \"Pages after the first\". Empty = same as the first page.",
       "FOOTER_ON": "Footer and page number on"
+    },
+    "IMAGE": {
+      "UPLOAD": "Upload picture",
+      "REPLACE": "Replace picture",
+      "CROP": "Crop & adjust",
+      "REMOVE": "Remove",
+      "HINT": "Your logo, a seal or a photo (PNG or JPEG). It is shrunk to print size and saved with this form.",
+      "FIT": "Fit",
+      "FIT_contain": "Whole picture",
+      "FIT_cover": "Fill the frame",
+      "FIT_stretch": "Stretch to frame",
+      "OPACITY": "See-through",
+      "EMPTY": "Click to add a picture",
+      "BAD_TYPE": "Choose a PNG, JPEG, WebP or GIF picture.",
+      "FILE_TOO_BIG": "That picture is over 15 MB. Choose a smaller one."
+    },
+    "CROP": {
+      "TITLE": "Crop & adjust the picture",
+      "HINT": "Drag the box or its corners to keep only the part you want.",
+      "SHAPE": "Shape",
+      "ASPECT_free": "Free",
+      "ASPECT_square": "Square",
+      "ASPECT_wide": "4 : 3",
+      "ASPECT_banner": "Banner 3 : 1",
+      "ROTATE": "Turn",
+      "RESET": "Start again",
+      "BRIGHTNESS": "Brightness",
+      "CONTRAST": "Contrast",
+      "SIZE_NOTE": "Kept part: {{w}} × {{h}} pixels.",
+      "APPLY": "Use this picture",
+      "BAD_FILE": "This picture could not be opened. Try another file.",
+      "TOO_BIG": "Even after shrinking, this picture is too large. Crop it smaller or use a simpler image."
     }
   },
   "MSG": {
@@ -9079,15 +9166,15 @@
       "SAVING": "Saving…",
       "DEFAULT_SAVED": "Saved. This wording goes out from now on.",
       "ALL": "All",
-      "ALL_MESSAGES": "All messages",
-      "ALL_CHANNELS": "All channels",
-      "ALL_STATUSES": "All results",
+      "ALL_MESSAGES": "All",
+      "ALL_CHANNELS": "All",
+      "ALL_STATUSES": "All",
       "OWNER_ALL": "All",
       "OWNER_STANDARD": "Standard",
-      "OWNER_OURS": "Ours",
+      "OWNER_OURS": "Custom",
       "SEARCH": "Search templates",
       "EMPTY": "No templates match.",
-      "DELIVERED": "Delivered",
+      "DELIVERED": "Standard",
       "STANDARD": "Standard",
       "OURS": "Custom",
       "IN_USE": "In use",
@@ -9183,7 +9270,7 @@
       "COPY_TEXT": "Copy",
       "COPIED_TEXT": "Copied.",
       "DLT_TEXT_HINT": "Each value becomes a variable. Register this text exactly, with your bank's sender id.",
-      "DELIVERED_TITLE": "Delivered by the platform — the wording cannot be changed",
+      "DELIVERED_TITLE": "Standard template — the wording cannot be changed",
       "READONLY_TITLE": "You can view this template but not change it",
       "DELIVERED_BANK_HINT": "Copy it to make your own version, then choose your copy under Messages.",
       "DELIVERED_PLATFORM_HINT": "You can set the provider template id and switch it on or off. Copy it to change the wording.",

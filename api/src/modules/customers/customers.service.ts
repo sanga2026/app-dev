@@ -811,6 +811,8 @@ export class CustomersService {
 
       const [customers, total] = await query
         .orderBy('customer.createdAt', 'DESC')
+        // Same-moment imports keep a stable newest-first order.
+        .addOrderBy('customer.customerNumber', 'DESC')
         .take(limit)
         .skip(offset)
         .getManyAndCount();
@@ -1463,6 +1465,8 @@ export class CustomersService {
 
     const [rawData, total] = await query
       .orderBy('customer.createdAt', 'DESC')
+      // Same-moment imports keep a stable newest-first order.
+      .addOrderBy('customer.customerNumber', 'DESC')
       .take(limit)
       .skip(offset)
       .getManyAndCount();

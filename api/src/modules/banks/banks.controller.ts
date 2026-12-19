@@ -205,9 +205,12 @@ export class BanksController {
     summary:
       'Manually run the platform-wide billing-reminder sweep (L1/Platform Owner only)',
   })
-  async runBillingReminders(@CurrentUser() user: UserEntity) {
+  async runBillingReminders(
+    @CurrentUser() user: UserEntity,
+    @Query('bankId', new ParseUUIDPipe({ optional: true })) bankId?: string,
+  ) {
     this.assertPlatform(user);
-    const result = await this.billingReminderService.run('MANUAL', user.id);
+    const result = await this.billingReminderService.run('MANUAL', user.id, bankId ?? null);
     return { success: true, data: result };
   }
 
@@ -828,6 +831,24 @@ export class BanksController {
     const data =
       await this.subscriptionService.getBillingProgress(targetBankId);
     return { success: true, data };
+  }
+
+  /** What is owed and by when: period, amount so far, due date, unpaid
+   * bills, reminder and suspension dates. Same access as billing-progress. */
+  @Get(':id/subscription/payment-status')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'View the current bill, its due date and anything still unpaid' })
+  async getPaymentStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const targetBankId = TenantScope.resolveBankScope(user, id);
+    if (!targetBankId)
+      throw new CodedForbiddenException(
+        'BANKS.NO_INSTITUTIONAL_LINK',
+        'Access Denied: No institutional link found.',
+      );
+    return await this.subscriptionService.getPaymentStatus(targetBankId);
   }
 
   /**

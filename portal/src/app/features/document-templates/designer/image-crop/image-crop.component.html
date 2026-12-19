@@ -1,0 +1,51 @@
+<app-modal-shell [visible]="visible" (visibleChange)="!$event && close()" size="lg" [showFooter]="true"
+                 [headerTitle]="'DOCS.CROP.TITLE' | translate" [headerSubtitle]="'DOCS.CROP.HINT' | translate" headerIcon="pi-image">
+  <div class="space-y-4" data-testid="image-crop">
+    <p *ngIf="error" class="text-sm text-red-600">{{ error | translate }}</p>
+
+    <!-- The picture with the crop box -->
+    <div class="flex justify-center rounded-xl bg-slate-100 dark:bg-slate-800 p-3">
+      <div #stage class="relative select-none touch-none" [style.width.px]="view.w" [style.height.px]="view.h">
+        <img *ngIf="turnedUrl" [src]="turnedUrl" alt="" draggable="false" class="block w-full h-full" [style.filter]="filter" />
+        <!-- Dim everything outside the box -->
+        <div class="absolute inset-0 pointer-events-none"
+             [style.boxShadow]="'0 0 0 9999px rgba(15, 23, 42, 0.5) inset'"
+             [style.clipPath]="'polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + (box.x * view.k) + 'px ' + (box.y * view.k) + 'px, ' + (box.x * view.k) + 'px ' + ((box.y + box.h) * view.k) + 'px, ' + ((box.x + box.w) * view.k) + 'px ' + ((box.y + box.h) * view.k) + 'px, ' + ((box.x + box.w) * view.k) + 'px ' + (box.y * view.k) + 'px, ' + (box.x * view.k) + 'px ' + (box.y * view.k) + 'px)'"></div>
+        <div class="absolute border-2 border-white cursor-move" data-testid="crop-box"
+             style="box-shadow: 0 0 0 1px rgba(15,23,42,.6)"
+             [style.left.px]="box.x * view.k" [style.top.px]="box.y * view.k" [style.width.px]="box.w * view.k" [style.height.px]="box.h * view.k"
+             (pointerdown)="startDrag($event, 'move')">
+          <span *ngFor="let c of ['nw', 'ne', 'sw', 'se']" class="absolute w-3.5 h-3.5 bg-white border border-slate-500 rounded-sm"
+                [attr.data-testid]="'crop-' + c"
+                [style.left]="c.includes('w') ? '-7px' : null" [style.right]="c.includes('e') ? '-7px' : null"
+                [style.top]="c.includes('n') ? '-7px' : null" [style.bottom]="c.includes('s') ? '-7px' : null"
+                [style.cursor]="c === 'nw' || c === 'se' ? 'nwse-resize' : 'nesw-resize'"
+                (pointerdown)="startDrag($event, $any(c))"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shape, turn, adjust -->
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">{{ 'DOCS.CROP.SHAPE' | translate }}</span>
+      <button *ngFor="let a of aspects" type="button" class="seg !w-auto px-2.5 text-xs" [class.on]="aspect === a"
+              (click)="setAspect(a)" [attr.data-testid]="'crop-aspect-' + a">{{ ('DOCS.CROP.ASPECT_' + a) | translate }}</button>
+      <span class="flex-1"></span>
+      <button type="button" class="seg !w-auto px-2.5 text-xs" (click)="rotate()" data-testid="crop-rotate">
+        <i class="pi pi-refresh text-xs"></i> {{ 'DOCS.CROP.ROTATE' | translate }}</button>
+      <button type="button" class="seg !w-auto px-2.5 text-xs" (click)="reset()">{{ 'DOCS.CROP.RESET' | translate }}</button>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <label class="prop"><span>{{ 'DOCS.CROP.BRIGHTNESS' | translate }} · {{ brightness }}%</span>
+        <input type="range" min="50" max="150" step="5" [(ngModel)]="brightness" data-testid="crop-brightness" /></label>
+      <label class="prop"><span>{{ 'DOCS.CROP.CONTRAST' | translate }} · {{ contrast }}%</span>
+        <input type="range" min="50" max="150" step="5" [(ngModel)]="contrast" /></label>
+    </div>
+    <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'DOCS.CROP.SIZE_NOTE' | translate: { w: (box.w | number: '1.0-0'), h: (box.h | number: '1.0-0') } }}</p>
+  </div>
+  <div modal-footer class="contents">
+    <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" customClass="w-full sm:w-auto" (onClick)="close()"></app-button>
+    <app-button [label]="'DOCS.CROP.APPLY' | translate" icon="pi-check" customClass="w-full sm:w-auto" [loading]="saving"
+                [disabled]="!turned" (onClick)="apply()" data-testid="crop-apply"></app-button>
+  </div>
+</app-modal-shell>

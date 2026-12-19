@@ -21,6 +21,12 @@
         <span *ngIf="dirty && editable" class="text-amber-600 dark:text-amber-400 font-semibold">· {{ 'DOCS.DESIGNER.UNSAVED' | translate }}</span>
       </p>
     </div>
+    <div *ngIf="editable" class="flex items-center gap-1 mr-1">
+      <button type="button" class="hist-btn" (click)="undo()" [disabled]="!canUndo" data-testid="designer-undo"
+              [title]="'DOCS.DESIGNER.UNDO' | translate" [attr.aria-label]="'DOCS.DESIGNER.UNDO' | translate"><i class="pi pi-undo"></i></button>
+      <button type="button" class="hist-btn" (click)="redo()" [disabled]="!canRedo" data-testid="designer-redo"
+              [title]="'DOCS.DESIGNER.REDO' | translate" [attr.aria-label]="'DOCS.DESIGNER.REDO' | translate"><i class="pi pi-undo" style="transform: scaleX(-1)"></i></button>
+    </div>
     <app-button [label]="'DOCS.LIST.PREVIEW' | translate" icon="pi-eye" variant="secondary" size="sm" (onClick)="preview()"
                 data-testid="designer-preview"></app-button>
     <app-button *ngIf="!editable && canCreate && template" [label]="'DOCS.DESIGNER.COPY_TO_EDIT' | translate" icon="pi-copy" size="sm"
@@ -169,7 +175,7 @@
         <!-- Pinned blocks: at an exact spot on the page -->
         <ng-container *ngFor="let b of layout.blocks; let i = index; trackBy: trackBlock">
           <div *ngIf="b.style?.pin as pin" class="block-wrap pinned group" [class.is-selected]="selectedId === b.id" [class.is-moving]="pinMoving === b.id"
-               [attr.data-testid]="'block-' + i" [attr.data-type]="b.type" [attr.data-pinned]="1" (click)="select(b, $event)"
+               [attr.data-testid]="'block-' + i" [attr.data-type]="b.type" [attr.data-pinned]="1" (click)="select(b, $event)" (pointerdown)="pinnedPointerDown($event, b)"
                [style.left.px]="pin.x * scale" [style.top.px]="pin.y * scale" [style.width.px]="pinWidthPx(b)">
             <div *ngIf="editable" class="block-tools">
               <span class="tool-grip" [title]="'DOCS.DESIGNER.DRAG_ANYWHERE' | translate" (pointerdown)="startPin($event, b)" data-testid="block-grip"><i class="pi pi-arrows-alt"></i></span>
@@ -183,6 +189,10 @@
                   (pointerdown)="startResize($event, b)" (click)="$event.stopPropagation()" [title]="'DOCS.DESIGNER.RESIZE' | translate"></span>
             <ng-container *ngTemplateOutlet="blockBody; context: { $implicit: b }"></ng-container>
           </div>
+        </ng-container>
+        <ng-container *ngIf="guides">
+          <div *ngFor="let x of guides.v" class="snap-line v" data-testid="snap-v" [style.left.px]="x * scale"></div>
+          <div *ngFor="let y of guides.h" class="snap-line h" data-testid="snap-h" [style.top.px]="y * scale"></div>
         </ng-container>
         <div *ngIf="pinGuide" class="pin-guide" [style.left.px]="pinGuide.x * scale" [style.top.px]="pinGuide.y * scale">{{ pinGuide.x }} × {{ pinGuide.y }} mm</div>
         <div *ngIf="layout.page.fitToContent" class="fit-note"><i class="pi pi-scissors"></i> {{ 'DOCS.DESIGNER.FIT_NOTE' | translate }}</div>
@@ -335,6 +345,33 @@
             <input type="number" [(ngModel)]="b.height" (ngModelChange)="touch()" min="1" max="200" /></label>
           <p *ngIf="b.type === 'pageBreak'" class="text-xs text-slate-500">{{ 'DOCS.PROP.PAGE_BREAK_HINT' | translate }}</p>
 
+          <!-- Picture -->
+          <ng-container *ngIf="b.type === 'image'">
+            <div class="space-y-2" data-testid="image-props">
+              <div *ngIf="b.src" class="img-thumb"><img [src]="b.src" alt="" /></div>
+              <div class="flex flex-wrap gap-x-4 gap-y-1">
+                <button type="button" class="add-link" (click)="pickImage(b)" data-testid="image-upload">
+                  <i class="pi pi-upload"></i> {{ (b.src ? 'DOCS.IMAGE.REPLACE' : 'DOCS.IMAGE.UPLOAD') | translate }}</button>
+                <button *ngIf="b.src" type="button" class="add-link" (click)="openCrop(b)" data-testid="image-crop-open">
+                  <i class="pi pi-pencil"></i> {{ 'DOCS.IMAGE.CROP' | translate }}</button>
+                <button *ngIf="b.src" type="button" class="add-link !text-red-600" (click)="b.src = ''; touch()" data-testid="image-remove">
+                  <i class="pi pi-times"></i> {{ 'DOCS.IMAGE.REMOVE' | translate }}</button>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">{{ 'DOCS.IMAGE.HINT' | translate }}</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="prop"><span>{{ 'DOCS.PROP.HEIGHT_MM' | translate }}</span>
+                <input type="number" [(ngModel)]="b.height" (ngModelChange)="touch()" min="5" max="250" data-testid="image-height" /></label>
+              <label class="prop"><span>{{ 'DOCS.IMAGE.FIT' | translate }}</span>
+                <select [(ngModel)]="b.fit" (ngModelChange)="touch()" data-testid="image-fit">
+                  <option *ngFor="let f of imageFits" [value]="f">{{ ('DOCS.IMAGE.FIT_' + f) | translate }}</option>
+                </select></label>
+            </div>
+            <label class="prop"><span>{{ 'DOCS.IMAGE.OPACITY' | translate }} · {{ ((b.opacity ?? 1) * 100) | number: '1.0-0' }}%</span>
+              <input type="range" min="0.1" max="1" step="0.05" [ngModel]="b.opacity ?? 1"
+                     (ngModelChange)="b.opacity = $event >= 1 ? undefined : +$event; touch()" data-testid="image-opacity" /></label>
+          </ng-container>
+
           <!-- Style -->
           <!-- Pinned at a spot -->
           <div *ngIf="b.style?.pin as pin" class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3" data-testid="pin-props">
@@ -389,14 +426,26 @@
               <button *ngFor="let a of aligns" type="button" class="seg" [class.on]="(style(b).align || 'left') === a"
                       (click)="style(b).align = a; touch()" [title]="('DOCS.PROP.ALIGN_' + a) | translate">
                 <i class="pi" [ngClass]="'pi-align-' + a"></i></button>
-              <span class="w-2"></span>
-              <button type="button" class="seg font-bold" [class.on]="style(b).bold" (click)="style(b).bold = !style(b).bold; touch()">B</button>
-              <button type="button" class="seg italic" [class.on]="style(b).italic" (click)="style(b).italic = !style(b).italic; touch()">I</button>
+              <ng-container *ngIf="hasText(b)">
+                <span class="w-2"></span>
+                <button type="button" class="seg font-bold" [class.on]="style(b).bold" (click)="style(b).bold = !style(b).bold; touch()"
+                        [title]="'DOCS.PROP.BOLD' | translate">B</button>
+                <button type="button" class="seg italic" [class.on]="style(b).italic" (click)="style(b).italic = !style(b).italic; touch()"
+                        [title]="'DOCS.PROP.ITALIC' | translate">I</button>
+                <button type="button" class="seg underline" [class.on]="style(b).underline" (click)="style(b).underline = !style(b).underline; touch()"
+                        [title]="'DOCS.PROP.UNDERLINE' | translate" data-testid="style-underline">U</button>
+              </ng-container>
             </div>
+            <label *ngIf="hasText(b)" class="prop"><span>{{ 'DOCS.PROP.TEXT_STYLE' | translate }}</span>
+              <select [ngModel]="style(b).font || ''" (ngModelChange)="style(b).font = $any($event) || undefined; touch()" data-testid="style-font"
+                      [style.fontFamily]="fontCss[style(b).font || layout.page.font]">
+                <option value="">{{ 'DOCS.PROP.TEXT_STYLE_PAGE' | translate: { font: (('DOCS.FONT.' + layout.page.font) | translate) } }}</option>
+                <option *ngFor="let f of fonts" [value]="f" [style.fontFamily]="fontCss[f]">{{ ('DOCS.FONT.' + f) | translate }}</option>
+              </select></label>
             <div class="grid grid-cols-2 gap-2">
-              <label *ngIf="b.type !== 'divider' && b.type !== 'spacer'" class="prop"><span>{{ 'DOCS.PROP.FONT_SIZE' | translate }}</span>
+              <label *ngIf="hasText(b)" class="prop"><span>{{ 'DOCS.PROP.FONT_SIZE' | translate }}</span>
                 <input type="number" [(ngModel)]="style(b).fontSize" (ngModelChange)="touch()" min="5" max="48" [placeholder]="layout.page.fontSize + ''" /></label>
-              <label *ngIf="b.type !== 'spacer'" class="prop"><span>{{ 'DOCS.PROP.COLOR' | translate }}</span>
+              <label *ngIf="b.type !== 'spacer' && b.type !== 'image'" class="prop"><span>{{ 'DOCS.PROP.COLOR' | translate }}</span>
                 <input type="color" [ngModel]="style(b).color || layout.page.color" (ngModelChange)="style(b).color = $event; touch()" /></label>
               <label class="prop"><span class="flex items-center justify-between">{{ 'DOCS.PROP.BACKGROUND' | translate }}
                   <button *ngIf="style(b).background && b.type !== 'box'" type="button" class="clear-colour" (click)="style(b).background = null; touch()">{{ 'DOCS.PROP.NONE' | translate }}</button></span>
@@ -496,6 +545,7 @@
 <ng-template #blockBody let-b>
   <div [style.textAlign]="b.style?.align || null" [style.color]="b.style?.color || null"
        [style.fontWeight]="b.style?.bold ? 700 : null" [style.fontStyle]="b.style?.italic ? 'italic' : null"
+       [style.fontFamily]="b.style?.font ? fontCss[b.style?.font!] : null" [style.textDecoration]="b.style?.underline ? 'underline' : null"
        [style.fontSize.px]="b.style?.fontSize && b.type !== 'heading' ? pt(b.style?.fontSize) : null"
        [style.background]="b.type !== 'box' ? b.style?.background || null : null"
        [style.border]="b.type !== 'box' && b.style?.borderColor ? ptPx(b.style?.borderWidth ?? 0.75) + 'px solid ' + b.style?.borderColor : null"
@@ -562,6 +612,15 @@
       <div *ngSwitchCase="'divider'" [style.borderTop]="(b.thickness || 0.75) + 'px solid ' + (b.style?.color || layout.page.accentColor)"></div>
 
       <div *ngSwitchCase="'spacer'" class="spacer" [style.height.px]="(b.height || 6) * scale"></div>
+
+      <div *ngSwitchCase="'image'" class="img-frame" [style.height.px]="(b.height || 25) * scale"
+           [style.borderRadius.px]="b.style?.radius ? ptPx(b.style?.radius) : null">
+        <img *ngIf="b.src" [src]="b.src" alt="" draggable="false" data-testid="image-on-page"
+             [style.objectFit]="b.fit === 'cover' ? 'cover' : b.fit === 'stretch' ? 'fill' : 'contain'"
+             [style.objectPosition]="imageObjectPosition(b)" [style.opacity]="b.opacity ?? 1" />
+        <button *ngIf="!b.src" type="button" class="img-empty" (click)="pickImage(b); $event.stopPropagation()" [disabled]="!editable">
+          <i class="pi pi-image"></i><span>{{ 'DOCS.IMAGE.EMPTY' | translate }}</span></button>
+      </div>
 
       <div *ngSwitchCase="'signature'" class="flex gap-6" [style.paddingTop.px]="12 * scale">
         <div *ngFor="let s of b.items" class="flex-1 text-center border-t border-slate-500 pt-1 text-slate-600">
@@ -658,3 +717,8 @@
                 [disabled]="!calcDraft.label.trim() || !!calcPreview.error" (onClick)="saveCalc()" data-testid="calc-save"></app-button>
   </div>
 </app-modal-shell>
+
+<!-- Pictures: file picker and the crop / adjust window -->
+<input #imageFile type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" (change)="onImageFile($event)"
+       data-testid="image-file" />
+<app-image-crop [(visible)]="cropOpen" [src]="cropSrc" (done)="cropDone($event)"></app-image-crop>

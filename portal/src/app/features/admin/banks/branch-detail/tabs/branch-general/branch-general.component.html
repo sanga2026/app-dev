@@ -13,7 +13,7 @@
       </ng-container>
       <ng-container *appHasPermission="['branches', 'update']">
         <app-button *ngIf="!isEditing" variant="primary" icon="pi-pencil"
-                    [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditMode()"></app-button>
+                    [label]="'COMMON.ACTIONS.EDIT' | translate" (onClick)="toggleEditMode()" data-testid="branch-edit-open"></app-button>
         <app-button *ngIf="isEditing" variant="secondary"
                     [label]="'COMMON.ACTIONS.CANCEL' | translate" [disabled]="isSaving" (onClick)="cancelEditMode()"></app-button>
         <app-button *ngIf="isEditing" variant="success" icon="pi-check"
@@ -115,8 +115,8 @@
                 <i class="pi pi-exclamation-circle text-[10px]"></i>{{ errorMsg('openingDate', 'Opening Date') }}
               </p>
             </div>
-            <!-- IFSC can be filled in once while it is empty; after that it is locked. -->
-            <div class="form-group" *ngIf="!branch?.ifsc">
+            <!-- The branch's IFSC is its own to correct; only its branch code is fixed. -->
+            <div class="form-group">
               <label>{{ 'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_LABEL' | translate }} <span class="text-slate-400 font-normal text-[10px] ml-1">(Opt)</span></label>
               <input type="text" formControlName="ifsc" data-testid="branch-ifsc"
                      [placeholder]="'BANK_DETAIL.BRANCH_MODAL.IDENTITY.IFSC_PLACEHOLDER' | translate" maxlength="11"
