@@ -9,6 +9,8 @@ import { SystemLogsController } from './system-logs.controller';
 import { SystemHeartbeatService } from './system-heartbeat.service';
 import { SystemDbHealthService } from './system-db-health.service';
 import { GlobalSettingsModule } from '../global-settings/global-settings.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { UserEntity } from '../users/entities/user.entity';
 
 // @Global() so SystemLoggingService can be injected from any other module
 // (maker-checker, interest-crediting, etc.) without each of them needing to
@@ -21,7 +23,8 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
 @Global()
 @Module({
   imports: [
-    TypeOrmModule.forFeature([SystemLogEntity, BankEntity, BranchEntity]),
+    TypeOrmModule.forFeature([SystemLogEntity, BankEntity, BranchEntity, UserEntity]),
+    NotificationsModule,
     GlobalSettingsModule,
   ],
   controllers: [SystemLogsController],

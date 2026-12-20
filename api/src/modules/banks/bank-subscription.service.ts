@@ -1,9 +1,22 @@
+import { PlanLimitsService } from '../../common/billing/plan-limits.service';
+import { payByDate, billPayBy } from './pay-by.util';
+import { SystemLoggingService } from '../system-logs/system-logging.service';
+import { planTerms, cycleBaseOf, cyclePriceFor, planPrices, PLAN_CYCLE_MONTHS } from './plan-terms.util';
 import { Injectable, Logger, HttpException } from '@nestjs/common';
 import {
   CodedNotFoundException,
   CodedInternalServerErrorException,
   CodedBadRequestException,
+  CodedForbiddenException,
 } from '../../common/utils/coded-exception.util';
+import { BillingModel } from './entities/subscription-plan.entity';
+import { NotificationsService } from '../notifications/notifications.service';
+import { alertDate } from '../notifications/alert-values';
+import {
+  CORE_PLAN_FEATURES,
+  OPTIONAL_PLAN_FEATURES,
+  featuresLeftOut,
+} from '../feature-access/constants/plan-features.constant';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -167,6 +180,7 @@ export class BankSubscriptionService {
   constructor(
     @InjectRepository(BankSubscriptionEntity)
     private readonly subscriptionRepo: Repository<BankSubscriptionEntity>,
+    private readonly planLimits: PlanLimitsService,
     @InjectRepository(SubscriptionPlanEntity)
     private readonly planRepo: Repository<SubscriptionPlanEntity>,
     @InjectRepository(SubscriptionPaymentEntity)
@@ -182,6 +196,8 @@ export class BankSubscriptionService {
     private readonly promotionsService: PromotionsService,
     private readonly billing: SubscriptionBillingService,
     private readonly globalSettings: GlobalSettingsService,
+    private readonly notificationsService: NotificationsService,
+    private readonly systemLogging: SystemLoggingService,
   ) {}
 
   /**
@@ -206,6 +222,9 @@ export class BankSubscriptionService {
         planName: sub.plan?.name ?? '',
         billingCycle: sub.billingCycle,
         nextBillingDate: sub.nextBillingDate,
+        paymentTermsDays: sub.paymentTermsDays ?? 0,
+        paymentExtendedUntil: sub.paymentExtendedUntil ?? null,
+        paymentExtensionReason: sub.paymentExtensionReason ?? null,
         charge: {
           total: charge.total,
           isEstimate: !!charge.isEstimate,
@@ -241,13 +260,20 @@ export class BankSubscriptionService {
     planName: string;
     billingCycle: BillingCycle;
     nextBillingDate: Date;
+    paymentTermsDays?: number;
+    paymentExtendedUntil?: Date | null;
+    paymentExtensionReason?: string | null;
     charge: { total: number; isEstimate: boolean; base: number; messageCharge: number; overage: number; discount: number };
     suspended: boolean;
   }) {
     const { leadDays, graceDays } = await this.reminderDays();
     const months = BILLING_CYCLE_MONTHS[input.billingCycle] ?? 1;
-    const dueDate = new Date(input.nextBillingDate);
-    const periodStart = new Date(dueDate);
+    const periodEndDate = new Date(input.nextBillingDate);
+    const terms = { paymentTermsDays: input.paymentTermsDays ?? 0, paymentExtendedUntil: input.paymentExtendedUntil ?? null };
+    // The bank pays by this date: period end + payment terms, or a later
+    // date the platform granted. Reminders and suspension follow it.
+    const dueDate = payByDate({ nextBillingDate: periodEndDate, ...terms });
+    const periodStart = new Date(periodEndDate);
     periodStart.setMonth(periodStart.getMonth() - months);
     const { bills, summary } = await this.billing.listBills(input.bankId, input.branchId, 100, 0);
 
@@ -262,12 +288,12 @@ export class BankSubscriptionService {
         billNumber: b.billNumber,
         periodStart: b.periodStart,
         periodEnd: b.periodEnd,
-        dueDate: b.periodEnd,
+        dueDate: billPayBy(b.periodEnd, terms),
         total: Number(b.totalAmount),
         paid: Number(b.amountPaid),
         balance: Math.round(Math.max(0, Number(b.totalAmount) - Number(b.amountPaid)) * 100) / 100,
         status: b.status,
-        daysOverdue: Math.max(0, -daysBetween(new Date(b.periodEnd))),
+        daysOverdue: Math.max(0, -daysBetween(billPayBy(b.periodEnd, terms))),
       }))
       .filter((b) => b.balance > 0.004)
       .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
@@ -285,8 +311,11 @@ export class BankSubscriptionService {
       billingCycle: input.billingCycle,
       cycleMonths: months,
       periodStart,
-      periodEnd: dueDate,
+      periodEnd: periodEndDate,
       dueDate,
+      paymentTermsDays: terms.paymentTermsDays,
+      paymentExtendedUntil: terms.paymentExtendedUntil,
+      paymentExtensionReason: input.paymentExtensionReason ?? null,
       daysUntilDue,
       state,
       thisPeriodSoFar: input.charge.total,
@@ -339,12 +368,11 @@ export class BankSubscriptionService {
    * renewal never re-reads the catalog, only re-picks the discount).
    */
   public async resolvePromotionSnapshot(
-    plan: { basePriceMonthly: number },
+    plan: { basePriceMonthly: number; cyclePrice?: number | null },
     billingCycle: BillingCycle,
     promoCode?: string | null,
   ) {
-    const months = BILLING_CYCLE_MONTHS[billingCycle];
-    const cycleBase = Number(plan.basePriceMonthly) * months;
+    const cycleBase = cycleBaseOf({ basePriceMonthly: plan.basePriceMonthly, cyclePrice: plan.cyclePrice ?? null, billingCycle });
     const promotion = await this.promotionsService.resolveForSubscribe(
       billingCycle,
       cycleBase,
@@ -409,7 +437,7 @@ export class BankSubscriptionService {
     const plan = await this.assertActivePlan(planId);
     const subscribedAt = new Date();
     const promotionSnapshot = await this.resolvePromotionSnapshot(
-      plan,
+      { basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, billingCycle) },
       billingCycle,
       promoCode,
     );
@@ -417,12 +445,15 @@ export class BankSubscriptionService {
       bankId,
       planId: plan.id,
       billingCycle,
-      ...this.snapshotFields(plan),
+      ...this.snapshotFields(plan, billingCycle),
       ...promotionSnapshot,
       subscribedAt,
       nextBillingDate: addBillingCycleMonths(subscribedAt, billingCycle),
       lastReminderStage: null,
       lastReminderSentAt: null,
+      // The plan's one-time onboarding deposit; a plan without one needs none.
+      onboardingFee: Number(plan.onboardingFee ?? 0),
+      initialDepositCollectedAt: Number(plan.onboardingFee ?? 0) > 0 ? null : subscribedAt,
       createdBy: requesterId,
       updatedBy: requesterId,
     });
@@ -441,28 +472,19 @@ export class BankSubscriptionService {
     await this.subscriptionRepo.delete({ bankId });
   }
 
-  private snapshotFields(plan: SubscriptionPlanEntity) {
-    return {
-      billingModel: plan.billingModel,
-      basePriceMonthly: plan.basePriceMonthly,
-      includedBranches: plan.includedBranches,
-      includedUsers: plan.includedUsers,
-      includedConcurrentSessions: plan.includedConcurrentSessions,
-      includedReadsPerMonth: plan.includedReadsPerMonth,
-      includedWritesPerMonth: plan.includedWritesPerMonth,
-      includedWorkflowActionsPerMonth: plan.includedWorkflowActionsPerMonth,
-      overagePricePerBranch: plan.overagePricePerBranch,
-      overagePricePerUser: plan.overagePricePerUser,
-      overagePricePerRead: plan.overagePricePerRead,
-      overagePricePerWrite: plan.overagePricePerWrite,
-      overagePricePerWorkflowAction: plan.overagePricePerWorkflowAction,
-      includedSmsPerMonth: plan.includedSmsPerMonth ?? 0,
-      includedWhatsappPerMonth: plan.includedWhatsappPerMonth ?? 0,
-      includedEmailsPerMonth: plan.includedEmailsPerMonth ?? 0,
-      pricePerSms: plan.pricePerSms ?? 0,
-      pricePerWhatsapp: plan.pricePerWhatsapp ?? 0,
-      pricePerEmail: plan.pricePerEmail ?? 0,
-    };
+  /** Total onboarding-deposit money recorded for the bank. */
+  async depositsPaid(bankId: string, exceptPaymentId?: string): Promise<number> {
+    const [row] = await this.paymentRepo.query(
+      `SELECT COALESCE(SUM(amount), 0)::float AS s FROM subscription_payments
+        WHERE "bankId" = $1 AND "branchId" IS NULL AND "paymentType" = 'INITIAL_DEPOSIT' AND deleted_at IS NULL
+          AND ($2::uuid IS NULL OR id <> $2::uuid)`, [bankId, exceptPaymentId ?? null]);
+    return Math.round(Number(row?.s ?? 0) * 100) / 100;
+  }
+
+  /** Everything but planId and billingCycle (the callers set those). */
+  private snapshotFields(plan: SubscriptionPlanEntity, cycle?: string) {
+    const { planId: _p, billingCycle: _c, ...rest } = planTerms(plan, cycle ?? BillingCycle.MONTHLY);
+    return rest;
   }
 
   /**
@@ -514,14 +536,27 @@ export class BankSubscriptionService {
         dto.paymentType === SubscriptionPaymentType.INITIAL_DEPOSIT &&
         !subscription.initialDepositCollectedAt
       ) {
-        subscription.initialDepositCollectedAt = savedPayment.paymentDate;
-        subscription.updatedBy = requesterId;
-        await this.subscriptionRepo.save(subscription);
+        // The deposit counts once the plan's onboarding deposit is fully
+        // paid (it may come in parts). Subscriptions from before deposits
+        // had an amount (onboardingFee NULL) count the first deposit.
+        const fee = subscription.onboardingFee;
+        // Earlier deposits plus this one (counted directly, so it does not
+        // matter whether this save is visible to a separate query yet).
+        const paid = fee === null || fee === undefined ? Infinity
+          : (await this.depositsPaid(bankId, savedPayment.id)) + Number(savedPayment.amount);
+        if (fee === null || fee === undefined || paid + 0.005 >= Number(fee)) {
+          subscription.initialDepositCollectedAt = savedPayment.paymentDate;
+          subscription.updatedBy = requesterId;
+          await this.subscriptionRepo.save(subscription);
+        }
       } else if (dto.paymentType === SubscriptionPaymentType.RECURRING) {
         // Allocated against BILLS, not taken as proof the cycle is paid: the
         // cycle moves forward (and a non-payment suspension lifts) only once
         // the period's bill is fully paid. Before this, any amount — even
         // ₹1 — advanced a whole cycle and reactivated a suspended bank.
+        // A switch planned for a day that has come applies first, so the
+        // old period is billed on the old plan and the next on the new one.
+        await this.billing.applyPendingIfDue(subscription, new Date());
         settlement = await this.billing.settle(
           { kind: 'BANK', sub: subscription },
           new Date(),
@@ -595,6 +630,8 @@ export class BankSubscriptionService {
    */
   async getForBank(bankId: string) {
     try {
+      await this.applyPendingSwitch(bankId).catch((e) =>
+        this.logger.warn(`[PLAN_SWITCH_APPLY] bank ${bankId}: ${getErrorMessage(e)}`));
       const subscription = await this.subscriptionRepo.findOne({
         where: { bankId },
         relations: ['plan', 'creator', 'updater'],
@@ -609,7 +646,32 @@ export class BankSubscriptionService {
       const usage = await this.getCurrentMonthUsage(bankId);
       const charge = this.calculateCharge(subscription, usage);
 
-      return { success: true, data: { subscription, usage, charge } };
+      const pendingPlan = subscription.pendingTerms
+        ? await this.planRepo.findOne({ where: { id: (subscription.pendingTerms as any).planId }, select: ['id', 'name', 'code'] })
+        : null;
+      return {
+        success: true,
+        data: {
+          subscription, usage, charge,
+          // Branches and users: used / included / most allowed, the onboarding
+          // deposit and the one-time charges waiting for the next bill.
+          limits: await this.planLimits.usage(bankId),
+          // What this bank's plan includes, in the order the page lists it.
+          features: {
+            core: CORE_PLAN_FEATURES,
+            optional: OPTIONAL_PLAN_FEATURES.map((f) => ({ ...f, included: !featuresLeftOut(subscription.features).includes(f.key) })),
+          },
+          cycleTotal: cycleBaseOf(subscription),
+          pending: subscription.pendingTerms ? {
+            planId: (subscription.pendingTerms as any).planId,
+            planName: pendingPlan?.name ?? '',
+            billingCycle: (subscription.pendingTerms as any).billingCycle,
+            from: subscription.pendingFrom,
+            cycleTotal: cycleBaseOf(subscription.pendingTerms as any),
+            requestedAt: subscription.pendingRequestedAt,
+          } : null,
+        },
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(
@@ -1320,61 +1382,109 @@ export class BankSubscriptionService {
    * untouched original subscription which keeps its original terms until
    * changed) and lets the billing cycle be updated in the same call.
    */
+  /**
+   * Move a bank to another plan (docs/plans.md).
+   *  - when = 'RENEWAL': the new plan starts when the current period ends.
+   *    Its terms are copied now (what the bank agreed to) and applied by
+   *    the daily billing run on that day; until then nothing changes.
+   *  - when = 'NOW': the current period ends today with a bill for the days
+   *    used, and the new plan's first period starts today.
+   * A bank with no subscription yet simply gets one (onboarding).
+   * `byBank` = asked for by the bank's own admin: only catalogue plans the
+   * bank can choose itself (not negotiated CUSTOM ones).
+   */
   async changePlan(
     bankId: string,
     planId: string,
     billingCycle: BillingCycle | undefined,
     requesterId: string,
     promoCode?: string | null,
+    when: 'NOW' | 'RENEWAL' = 'NOW',
+    byBank = false,
   ) {
     try {
       const plan = await this.assertActivePlan(planId);
-      const existing = await this.subscriptionRepo.findOne({
-        where: { bankId },
-        relations: ['creator', 'updater'],
-      });
-      const subscription =
-        existing ??
-        this.subscriptionRepo.create({ bankId, createdBy: requesterId });
-      const effectiveCycle =
-        billingCycle ?? subscription.billingCycle ?? BillingCycle.MONTHLY;
-      const subscribedAt = new Date();
-      const dueDate = await this.billing.dueDateAfterChange(bankId, null, existing ?? null, effectiveCycle, subscribedAt);
-      const promotionSnapshot = await this.resolvePromotionSnapshot(
-        plan,
-        effectiveCycle,
-        promoCode,
-      );
+      if (byBank && plan.billingModel === BillingModel.CUSTOM) {
+        throw new CodedForbiddenException('BILLING.CUSTOM_PLAN_PLATFORM_ONLY',
+          'This plan is arranged with the platform team. Please contact them to move to it.');
+      }
+      const existing = await this.subscriptionRepo.findOne({ where: { bankId } });
+      const cycle = billingCycle ?? existing?.billingCycle ?? BillingCycle.MONTHLY;
+      const now = new Date();
 
-      Object.assign(subscription, {
+      if (!existing) {
+        const created = await this.createForBank(bankId, plan.id, cycle, requesterId, promoCode);
+        return {
+          success: true,
+          ...codedMessage('BILLING.PLAN_CHANGED', `Subscription plan updated to ${plan.name}.`, { planName: plan.name }),
+          data: created,
+        };
+      }
+      if (existing.planId === plan.id && existing.billingCycle === cycle && !promoCode) {
+        throw new CodedBadRequestException('BILLING.SAME_PLAN', 'The bank is already on this plan and billing frequency.');
+      }
+
+      const terms = {
+        ...planTerms(plan, cycle),
+        ...(await this.resolvePromotionSnapshot(
+          { basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle) }, cycle, promoCode)),
+      };
+
+      // The current period is over already (its bill is due or overdue):
+      // the new plan covers the period that started then, so it applies now.
+      const periodOver = now >= new Date(existing.nextBillingDate);
+
+      if (when === 'RENEWAL' && !periodOver) {
+        existing.pendingTerms = terms;
+        existing.pendingFrom = new Date(existing.nextBillingDate);
+        existing.pendingRequestedBy = requesterId;
+        existing.pendingRequestedAt = now;
+        existing.updatedBy = requesterId;
+        delete (existing as any).updater;
+        delete (existing as any).plan;
+        const saved = await this.subscriptionRepo.save(existing);
+        this.logger.log(`[PLAN_SWITCH_PLANNED]: bank ${bankId} -> ${plan.code} (${cycle}) from ${saved.pendingFrom?.toISOString()} by ${requesterId}`);
+        await this.tellBankAdmins(bankId, 'INAPP_PLAN_SWITCH_PLANNED', plan.name, saved.pendingFrom!);
+        return {
+          success: true,
+          ...codedMessage('BILLING.PLAN_SWITCH_PLANNED', `${plan.name} starts on ${saved.pendingFrom!.toISOString().slice(0, 10)}, when the current period ends.`,
+            { planName: plan.name, date: saved.pendingFrom!.toISOString().slice(0, 10) }),
+          data: saved,
+        };
+      }
+
+      // Switch now. Raise the bill for the days used on the old plan (or
+      // the over period's normal bill), then copy the new terms on.
+      const closing = await this.billing.closePeriodNow(existing, now);
+      const { planId: _p, billingCycle: _c, ...rest } = terms as any;
+      Object.assign(existing, rest, {
         planId: plan.id,
-        billingCycle: effectiveCycle,
-        ...this.snapshotFields(plan),
-        ...promotionSnapshot,
-        subscribedAt,
-        // The new terms cover the period that follows the last bill (or the
-        // period running now), so no day is billed twice or left unbilled.
-        // The reminder sequence starts over for that period.
-        nextBillingDate: dueDate,
+        billingCycle: cycle,
+        subscribedAt: now,
+        pendingTerms: null, pendingFrom: null, pendingRequestedBy: null, pendingRequestedAt: null,
         lastReminderStage: null,
         lastReminderSentAt: null,
         updatedBy: requesterId,
       });
-      // Same relation-vs-scalar staleness as Banks/Branches (see
-      // banks.service.ts/branches.service.ts) -- a stale `updater` relation
-      // still attached from the findOne() above would otherwise win over
-      // the updatedBy scalar just set.
-      delete (subscription as any).updater;
-      const saved = await this.subscriptionRepo.save(subscription);
+      // Same relation-vs-scalar staleness as Banks/Branches: a loaded
+      // relation would win over the scalars just set.
+      delete (existing as any).updater;
+      delete (existing as any).plan;
+      let saved = await this.subscriptionRepo.save(existing);
+      // A part-period bill of ₹0 (or money waiting) moves straight on to the
+      // new plan's first period.
+      await this.billing.settle({ kind: 'BANK', sub: saved }, now, requesterId,
+        async (sub) => Object.assign(sub, await this.resolvePromotionSnapshot(sub, sub.billingCycle)));
+      saved = (await this.subscriptionRepo.findOne({ where: { id: saved.id } }))!;
 
-      this.logger.log(
-        `[SUBSCRIPTION_PLAN_CHANGED]: bank ${bankId} moved to plan ${plan.code} by ${requesterId}`,
-      );
+      this.logger.log(`[SUBSCRIPTION_PLAN_CHANGED]: bank ${bankId} moved to plan ${plan.code} (${cycle}) now by ${requesterId}`);
+      await this.tellBankAdmins(bankId, 'INAPP_PLAN_SWITCHED', plan.name, now);
 
       return {
         success: true,
         ...codedMessage('BILLING.PLAN_CHANGED', `Subscription plan updated to ${plan.name}.`, { planName: plan.name }),
         data: saved,
+        closingBill: closing ? { billNumber: closing.billNumber, totalAmount: closing.totalAmount, periodStart: closing.periodStart, periodEnd: closing.periodEnd } : null,
       };
     } catch (error) {
       if (error instanceof HttpException) throw error;
@@ -1385,6 +1495,238 @@ export class BankSubscriptionService {
         'BILLING.PLAN_CHANGE_FAILED',
         'Failed to change subscription plan.',
       );
+    }
+  }
+
+  /** Drop a switch planned for the end of the period. */
+  async cancelPendingSwitch(bankId: string, requesterId: string) {
+    const sub = await this.subscriptionRepo.findOne({ where: { bankId } });
+    if (!sub?.pendingTerms) {
+      throw new CodedBadRequestException('BILLING.NO_PLANNED_SWITCH', 'There is no planned plan change to cancel.');
+    }
+    sub.pendingTerms = null;
+    sub.pendingFrom = null;
+    sub.pendingRequestedBy = null;
+    sub.pendingRequestedAt = null;
+    sub.updatedBy = requesterId;
+    await this.subscriptionRepo.save(sub);
+    this.logger.log(`[PLAN_SWITCH_CANCELLED]: bank ${bankId} by ${requesterId}`);
+    return { success: true, ...codedMessage('BILLING.PLAN_SWITCH_CANCELLED', 'The planned plan change is cancelled. The current plan carries on.') };
+  }
+
+  /** Apply a planned switch whose day has come (billing run, page loads,
+   * payments). Tells the bank admins when it applies. */
+  async applyPendingSwitch(bankId: string, now = new Date(), loaded?: BankSubscriptionEntity): Promise<boolean> {
+    const sub = loaded ?? await this.subscriptionRepo.findOne({ where: { bankId } });
+    if (!sub?.pendingTerms) return false;
+    const planName = await this.planRepo.findOne({ where: { id: (sub.pendingTerms as any).planId } }).then((p) => p?.name ?? '');
+    const applied = await this.billing.applyPendingIfDue(sub, now);
+    if (applied) await this.tellBankAdmins(bankId, 'INAPP_PLAN_SWITCHED', planName, now);
+    return applied;
+  }
+
+  /**
+   * What the bank can choose from, and what each plan gives it: every
+   * active plan (plus the bank's own, even if retired) with its features,
+   * limits and price for every billing frequency. The compare table on the
+   * Billing tab and the onboarding plan step both read this.
+   */
+  async plansForBank(bankId: string | null) {
+    const plans = await this.planRepo.find({ order: { sortOrder: 'ASC', basePriceMonthly: 'ASC' } });
+    const sub = bankId ? await this.subscriptionRepo.findOne({ where: { bankId } }) : null;
+    const shown = plans.filter((p) => p.isActive || p.id === sub?.planId);
+    return {
+      success: true,
+      data: {
+        core: CORE_PLAN_FEATURES,
+        optional: OPTIONAL_PLAN_FEATURES,
+        currentPlanId: sub?.planId ?? null,
+        currentCycle: sub?.billingCycle ?? null,
+        plans: shown.map((p) => ({
+          id: p.id, code: p.code, name: p.name, description: p.description,
+          billingModel: p.billingModel, isActive: p.isActive,
+          contactPlatform: p.billingModel === BillingModel.CUSTOM,
+          features: Array.isArray(p.features) ? p.features : OPTIONAL_PLAN_FEATURES.map((f) => f.key),
+          prices: planPrices(p),
+          includedBranches: p.includedBranches, includedUsers: p.includedUsers,
+          overagePricePerBranch: p.overagePricePerBranch, overagePricePerUser: p.overagePricePerUser,
+          maxBranches: p.maxBranches, maxUsers: p.maxUsers, branchSetupFee: Number(p.branchSetupFee ?? 0),
+          includedUsersPerBranch: p.includedUsersPerBranch, maxUsersPerBranch: p.maxUsersPerBranch,
+          includedSmsPerMonth: p.includedSmsPerMonth, includedWhatsappPerMonth: p.includedWhatsappPerMonth,
+          includedEmailsPerMonth: p.includedEmailsPerMonth,
+          pricePerSms: p.pricePerSms, pricePerWhatsapp: p.pricePerWhatsapp, pricePerEmail: p.pricePerEmail,
+        })),
+      },
+    };
+  }
+
+  /**
+   * What a switch would mean, before the bank confirms: the bill for the
+   * days used (switch now), when the new plan starts, its price, its first
+   * due date, and the features gained or lost. Saves nothing.
+   */
+  async previewSwitch(bankId: string, planId: string, cycleIn: BillingCycle | undefined, when: 'NOW' | 'RENEWAL') {
+    const plan = await this.assertActivePlan(planId);
+    const sub = await this.subscriptionRepo.findOne({ where: { bankId } });
+    if (!sub) throw new CodedNotFoundException('BILLING.NO_SUBSCRIPTION_RECORD', 'No subscription record found for this bank.');
+    const cycle = cycleIn ?? sub.billingCycle;
+    const now = new Date();
+    const periodOver = now >= new Date(sub.nextBillingDate);
+    const effective = when === 'RENEWAL' && !periodOver ? 'RENEWAL' : 'NOW';
+    const closing = effective === 'NOW' ? await this.billing.previewClosePeriod(sub, now) : null;
+    const startsOn = effective === 'RENEWAL' ? new Date(sub.nextBillingDate) : now;
+    const months = PLAN_CYCLE_MONTHS[cycle] ?? 1;
+    const firstDue = new Date(startsOn); firstDue.setMonth(firstDue.getMonth() + months);
+    const promo = await this.resolvePromotionSnapshot({ basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle) }, cycle);
+    const cycleTotal = cycleBaseOf({ basePriceMonthly: plan.basePriceMonthly, cyclePrice: cyclePriceFor(plan, cycle), billingCycle: cycle });
+    const before = new Set(featuresLeftOut(sub.features));
+    const after = new Set(featuresLeftOut(Array.isArray(plan.features) ? plan.features : null));
+    const periodBilled = effective === 'NOW' && !periodOver
+      && !!(await this.billing.billForPeriodEnd(bankId, new Date(sub.nextBillingDate)));
+    return {
+      success: true,
+      data: {
+        planName: plan.name, cycle, when: effective, startsOn, firstDue,
+        cycleTotal, discount: promo.promotionDiscountAmount, promotionName: promo.promotionName,
+        periodBilled,
+        closing: closing && !periodBilled ? {
+          periodStart: closing.periodStart, periodEnd: closing.periodEnd, days: closing.days, periodDays: closing.periodDays,
+          base: closing.base, discount: closing.discount, overage: closing.overage, total: closing.total, lines: closing.lines,
+        } : null,
+        featuresGained: [...before].filter((k) => !after.has(k)),
+        featuresLost: [...after].filter((k) => !before.has(k)),
+        includedBranches: plan.includedBranches, includedUsers: plan.includedUsers,
+      },
+    };
+  }
+
+  /**
+   * Platform only: how long the bank has to pay after each period ends
+   * (payment terms, 0–90 days) and/or a later pay-by date for the current
+   * bill, with a reason. Billing still happens at the period end; nothing
+   * is cancelled. Reminders, "overdue" and suspension follow the new date,
+   * and a bank suspended for non-payment is switched back on when the new
+   * date is in the future. Every change goes to System Logs and the bank
+   * admins get a bell message.
+   */
+  async setPaymentTerms(
+    bankId: string,
+    dto: { paymentTermsDays?: number; extendUntil?: string | null; reason: string },
+    actorId: string,
+  ) {
+    const sub = await this.subscriptionRepo.findOne({ where: { bankId } });
+    if (!sub) throw new CodedNotFoundException('BILLING.NO_SUBSCRIPTION_RECORD', 'No subscription record found for this bank.');
+    const reason = (dto.reason ?? '').trim();
+    if (reason.length < 5) {
+      throw new CodedBadRequestException('BILLING.PAY_BY_REASON', 'Give a reason of at least 5 characters; the bank sees it.');
+    }
+    if (dto.paymentTermsDays === undefined && dto.extendUntil === undefined) {
+      throw new CodedBadRequestException('BILLING.PAY_BY_NOTHING', 'Change the payment terms or give a new pay-by date.');
+    }
+    const before = { terms: sub.paymentTermsDays ?? 0, until: sub.paymentExtendedUntil, payBy: payByDate(sub) };
+    if (dto.paymentTermsDays !== undefined) sub.paymentTermsDays = dto.paymentTermsDays;
+    if (dto.extendUntil === null) {
+      sub.paymentExtendedUntil = null;
+      sub.paymentExtensionReason = null;
+      sub.paymentExtendedBy = null;
+    } else if (dto.extendUntil !== undefined) {
+      const until = new Date(dto.extendUntil);
+      until.setHours(23, 59, 59, 0);
+      const now = new Date();
+      if (Number.isNaN(until.getTime()) || until.getTime() <= now.getTime()) {
+        throw new CodedBadRequestException('BILLING.PAY_BY_PAST', 'The new pay-by date must be after today.');
+      }
+      const latest = new Date(sub.nextBillingDate);
+      latest.setDate(latest.getDate() + 180);
+      if (until.getTime() > Math.max(latest.getTime(), now.getTime() + 180 * 86400000)) {
+        throw new CodedBadRequestException('BILLING.PAY_BY_TOO_FAR', 'Extra time can be at most 180 days. For longer, change the plan or billing frequency.');
+      }
+      if (until.getTime() <= payByDate({ nextBillingDate: sub.nextBillingDate, paymentTermsDays: sub.paymentTermsDays }).getTime()) {
+        throw new CodedBadRequestException('BILLING.PAY_BY_NOT_LATER', 'The new pay-by date must be later than the date the bank already has.');
+      }
+      sub.paymentExtendedUntil = until;
+      sub.paymentExtensionReason = reason.slice(0, 300);
+      sub.paymentExtendedBy = actorId;
+    }
+    sub.updatedBy = actorId;
+    // The reminder stage restarts so the bank is reminded again before the new date.
+    sub.lastReminderStage = null;
+    sub.lastReminderSentAt = null;
+    await this.subscriptionRepo.save(sub);
+
+    const payBy = payByDate(sub);
+    let reactivated = false;
+    const bank = await this.bankRepo.findOne({ where: { id: bankId } });
+    const { graceDays } = await this.reminderDays();
+    const suspendAt = new Date(payBy); suspendAt.setDate(suspendAt.getDate() + graceDays);
+    if (bank?.suspendedForNonPaymentAt && suspendAt.getTime() > Date.now()) {
+      bank.isActive = true;
+      bank.suspendedForNonPaymentAt = null;
+      bank.updatedBy = actorId;
+      await this.bankRepo.save(bank);
+      reactivated = true;
+    }
+
+    const summary = `Pay-by date for bank ${bank?.name ?? bankId} changed from ${before.payBy.toISOString().slice(0, 10)} `
+      + `to ${payBy.toISOString().slice(0, 10)} (terms ${before.terms}→${sub.paymentTermsDays} days`
+      + `${reactivated ? ', bank switched back on' : ''}). Reason: ${reason}`;
+    this.logger.log(`[PAY_BY_CHANGED] ${summary}`);
+    this.systemLogging.logError({
+      message: summary, severity: 'INFO', category: 'BUSINESS_LOGIC',
+      operation: 'BankSubscriptionService.setPaymentTerms', bankId, branchId: null,
+    } as any).catch(() => undefined);
+
+    try {
+      const admins = await this.userRepo.createQueryBuilder('u')
+        .where('u.bankId = :bankId', { bankId }).andWhere('u.branchId IS NULL').andWhere('u.isActive = true').getMany();
+      for (const u of admins) {
+        await this.notificationsService.notify(u.id, {
+          type: 'BILLING_REMINDER',
+          title: `New pay-by date for ${bank?.name ?? 'your bank'}: ${payBy.toISOString().slice(0, 10)}`,
+          message: `You can now pay the bill by ${payBy.toISOString().slice(0, 10)}. Your service carries on as usual until then. Reason: ${reason}`,
+          link: `/banks/${bankId}?tab=subscription`,
+          alert: 'INAPP_PAY_BY_CHANGED',
+          values: { 'alert.name': bank?.name ?? '', 'alert.date': alertDate(payBy), 'alert.reason': reason },
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`[PAY_BY_NOTIFY] bank ${bankId}: ${getErrorMessage(e)}`);
+    }
+
+    return {
+      success: true,
+      ...codedMessage('BILLING.PAY_BY_SAVED', 'Pay-by date saved. The bank has been told.'),
+      data: {
+        paymentTermsDays: sub.paymentTermsDays,
+        paymentExtendedUntil: sub.paymentExtendedUntil,
+        paymentExtensionReason: sub.paymentExtensionReason,
+        payBy,
+        reactivated,
+      },
+    };
+  }
+
+  private async tellBankAdmins(bankId: string, alert: string, planName: string, date: Date) {
+    try {
+      const admins = await this.userRepo.createQueryBuilder('u')
+        .where('u.bankId = :bankId', { bankId })
+        .andWhere('u.branchId IS NULL')
+        .andWhere('u.isActive = true')
+        .getMany();
+      const bank = await this.bankRepo.findOne({ where: { id: bankId }, select: ['id', 'name'] });
+      const d = date.toISOString().slice(0, 10);
+      const title = alert === 'INAPP_PLAN_SWITCHED' ? `${bank?.name ?? 'Your bank'} is now on ${planName}` : `Plan change planned: ${planName} from ${d}`;
+      const message = alert === 'INAPP_PLAN_SWITCHED'
+        ? `${bank?.name ?? 'Your bank'} is now on the ${planName} plan. See Billing & Usage for what it includes and your next bill.`
+        : `${bank?.name ?? 'Your bank'} moves to the ${planName} plan on ${d}, when the current period ends. Until then nothing changes.`;
+      for (const u of admins) {
+        await this.notificationsService.notify(u.id, {
+          type: 'BILLING_REMINDER', title, message, link: `/banks/${bankId}?tab=subscription`,
+          alert, values: { 'alert.name': bank?.name ?? '', 'alert.plan': planName, 'alert.date': alertDate(date) },
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`[PLAN_SWITCH_NOTIFY] bank ${bankId}: ${getErrorMessage(e)}`);
     }
   }
 
@@ -1409,8 +1751,7 @@ export class BankSubscriptionService {
     const cycle = subscription.billingCycle;
     const months = BILLING_CYCLE_MONTHS[cycle];
 
-    const cycleBaseBeforeDiscount =
-      Number(subscription.basePriceMonthly) * months;
+    const cycleBaseBeforeDiscount = cycleBaseOf(subscription);
     const discountAmount = Math.min(
       Number(subscription.promotionDiscountAmount) || 0,
       cycleBaseBeforeDiscount,

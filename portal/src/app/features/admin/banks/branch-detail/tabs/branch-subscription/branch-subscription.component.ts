@@ -1,3 +1,4 @@
+import { BankPlanSummaryComponent } from '../../../../../../shared/components/billing/bank-plan-summary/bank-plan-summary.component';
 import { BillSummaryCardComponent } from '../../../../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { Component, Input, Output, EventEmitter, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { SubscriptionBillsComponent } from '../../../../../../shared/components/ui/subscription-bills/subscription-bills.component';
@@ -44,7 +45,7 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
 @Component({
   selector: 'app-branch-subscription',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent],
+  imports: [BankPlanSummaryComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent],
   templateUrl: './branch-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

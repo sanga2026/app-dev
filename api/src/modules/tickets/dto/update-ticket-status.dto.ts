@@ -1,4 +1,4 @@
-import { IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { TicketStatus } from '../entities/ticket.entity';
 
 // Platform-only action, deliberately separate from UpdateTicketDto — changing
@@ -11,4 +11,10 @@ export class UpdateTicketStatusDto {
   @IsOptional()
   @IsUUID('4')
   assignedToUserId?: string | null;
+
+  /** Optional message to the customer, posted as a reply with the change. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  message?: string;
 }

@@ -13,6 +13,8 @@ export interface ControllableFeatureRow {
   labelKey: string;
   descriptionKey: string;
   excludedBanks: ExcludedBank[];
+  /** Banks whose plan leaves this feature out. */
+  offByPlanBanks?: ExcludedBank[];
 }
 
 /**

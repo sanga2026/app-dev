@@ -14,12 +14,16 @@
          BankSubscriptionService.recordPayment()), so it only appears once
          a plan is assigned. -->
     <div class="flex items-center gap-2" *ngIf="isPlatformScoped() && !isLoading">
+      <app-pay-by-terms *ngIf="detail && paymentStatus && !isBranchScoped" [bankId]="bank?.id" [status]="paymentStatus"
+                        (saved)="fetchPaymentStatus()"></app-pay-by-terms>
       <app-button data-testid="record-payment-open" *ngIf="detail" variant="secondary" icon="pi-wallet"
         [label]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT' | translate"
         (onClick)="openRecordPaymentModal()">
       </app-button>
-      <app-button variant="primary" icon="pi-arrow-up-right"
-        [label]="(detail ? 'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN' : 'BANK_DETAIL.SUBSCRIPTION.ASSIGN_PLAN') | translate"
+      <!-- With a plan already, changing it happens in the plan section below
+           (compare, when, preview, confirm). This is only for a bank with none. -->
+      <app-button *ngIf="!detail" variant="primary" icon="pi-arrow-up-right"
+        [label]="'BANK_DETAIL.SUBSCRIPTION.ASSIGN_PLAN' | translate"
         (onClick)="openChangePlanModal()">
       </app-button>
     </div>
@@ -35,16 +39,11 @@
       <div>
         <p class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_TITLE' | translate }}</p>
         <p class="text-[11px] text-slate-400 mt-0.5 max-w-md">
-          {{ (bank?.branchBillingMode === 'BANK_AND_BRANCH' ? 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_BRANCH_DESC' : 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_BANK_ONLY_DESC') | translate }}
+          {{ 'PLAN.BRANCHES_COVERED' | translate }}
         </p>
       </div>
     </div>
-    <div class="flex items-center gap-2">
-      <span class="badge text-[10px]" [class.badge-blue]="bank?.branchBillingMode === 'BANK_AND_BRANCH'" [class.badge-gray]="bank?.branchBillingMode !== 'BANK_AND_BRANCH'">
-        {{ (bank?.branchBillingMode === 'BANK_AND_BRANCH' ? 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_BRANCH' : 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_BANK_ONLY') | translate }}
-      </span>
-      <app-button variant="secondary" icon="pi-cog" [label]="'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_CHANGE' | translate" (onClick)="openBillingModeModal()"></app-button>
-    </div>
+    <span class="badge badge-gray text-[10px]">{{ 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_BANK_ONLY' | translate }}</span>
   </div>
 
   <div *ngIf="isLoading" class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -59,6 +58,9 @@
   <ng-container *ngIf="!isLoading && detail as d">
 
     <app-bill-summary-card [status]="paymentStatus" [titleKey]="isBranchScoped ? 'BANK_DETAIL.SUBSCRIPTION.BILL.TITLE_BANK' : 'BANK_DETAIL.SUBSCRIPTION.BILL.TITLE'"></app-bill-summary-card>
+
+    <app-plan-overview [bankId]="bank?.id" [detail]="d" [canChange]="canChangePlan" [isPlatform]="isPlatformScoped()"
+                       (changed)="onPlanChanged()"></app-plan-overview>
 
     <!-- Plan + calculated charge -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -97,6 +99,9 @@
         <p *ngIf="!depositCollected" class="text-[11px] font-semibold text-red-500 mt-1 flex items-center gap-1">
           <i class="pi pi-exclamation-circle text-[10px]"></i>
           {{ 'BANK_DETAIL.SUBSCRIPTION.DEPOSIT_PENDING' | translate }}
+        </p>
+        <p *ngIf="!depositCollected && d.limits?.deposit?.amount" class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5" data-testid="deposit-amount-due">
+          {{ 'PLAN_LIMITS.DEPOSIT_DUE' | translate: { amount: ('₹' + (d.limits.deposit.amount | number:'1.0-2':'en-IN')), paid: ('₹' + (d.limits.deposit.paid | number:'1.0-2':'en-IN')) } }}
         </p>
         <!-- Policy clarification — the deposit is a one-time onboarding fee,
              never refunded and never credited against later bills. Always

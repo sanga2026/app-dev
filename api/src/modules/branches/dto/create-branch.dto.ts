@@ -107,6 +107,11 @@ class WeeklyScheduleDto {
 
 
 export class CreateBranchDto {
+  /** The bank accepts the plan's charges for a branch above the included number. */
+  @IsOptional()
+  @IsBoolean()
+  acceptPlanCharges?: boolean;
+
   // --- 1. TENANT HIERARCHY ---
 
   @IsOptional()

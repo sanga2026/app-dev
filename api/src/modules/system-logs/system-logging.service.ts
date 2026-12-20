@@ -7,6 +7,14 @@ import {
   SystemLogCategory,
   SystemLogBreadcrumb,
 } from './entities/system-log.entity';
+import { GlobalSettingsService } from '../global-settings/global-settings.service';
+import {
+  SYSTEM_LOG_CAPTURE_KEY,
+  normaliseCapture,
+  shouldCapture,
+  fingerprintOf,
+  SystemLogCapture,
+} from './system-log-capture';
 
 export interface LogErrorInput {
   severity: SystemLogSeverity;
@@ -57,7 +65,18 @@ export class SystemLoggingService {
   constructor(
     @InjectRepository(SystemLogEntity)
     private readonly repo: Repository<SystemLogEntity>,
+    private readonly globalSettings: GlobalSettingsService,
   ) {}
+
+  /** The platform's recording rules (Platform → System Logs → What we record). */
+  async captureRules(): Promise<SystemLogCapture> {
+    try {
+      const all = await this.globalSettings.getAllSettings();
+      return normaliseCapture(all[SYSTEM_LOG_CAPTURE_KEY]);
+    } catch {
+      return normaliseCapture(null);
+    }
+  }
 
   startTrail(): SystemLogTrail {
     return new SystemLogTrail();
@@ -72,10 +91,47 @@ export class SystemLoggingService {
         null;
       const stackTrace: string | null = err?.stack ?? null;
 
+      const rules = await this.captureRules();
+      if (!shouldCapture(rules, input)) return;
+
+      const message = input.message.slice(0, 500);
+      const fingerprint = fingerprintOf({ ...input, message });
+      // A repeat of an entry that is still open (or was ignored) is counted
+      // on it — the latest details replace the older ones — instead of a new
+      // row. A repeat after it was resolved starts a fresh entry.
+      if (rules.groupDays > 0) {
+        const res = await this.repo.query(
+          `UPDATE system_logs
+              SET occurrences = occurrences + 1,
+                  "lastSeenAt" = now(),
+                  reason = $2,
+                  "stackTrace" = COALESCE($3, "stackTrace"),
+                  "userId" = COALESCE($4, "userId"),
+                  path = COALESCE($5, path),
+                  context = COALESCE($6::jsonb, context)
+            WHERE id = (
+              SELECT id FROM system_logs
+               WHERE fingerprint = $1
+                 AND status IN ('OPEN', 'IN_PROGRESS', 'IGNORED')
+                 AND COALESCE("lastSeenAt", "createdAt") > now() - make_interval(days => $7)
+               ORDER BY "createdAt" DESC
+               LIMIT 1)
+          RETURNING id`,
+          [fingerprint, reason, stackTrace, input.userId ?? null, input.path ?? null,
+           input.context ? JSON.stringify(input.context) : null, rules.groupDays],
+        );
+        const rows = Array.isArray(res?.[0]) ? res[0] : res;
+        if (Array.isArray(rows) && rows.length > 0) return;
+      }
+
       const log = this.repo.create({
+        fingerprint,
+        occurrences: 1,
+        lastSeenAt: new Date(),
+        status: 'OPEN',
         severity: input.severity,
         category: input.category,
-        message: input.message.slice(0, 500),
+        message,
         reason,
         stackTrace,
         operation: input.operation ?? null,

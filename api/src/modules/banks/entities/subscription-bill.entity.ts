@@ -18,6 +18,10 @@ export interface SubscriptionBillLine {
   chargeable: number;
   unitPrice: number;
   amount: number;
+  /** Months the unit price is charged for (branches and users above the plan). */
+  months?: number;
+  /** What a one-time line is for, e.g. the branch name for BRANCH_SETUP. */
+  note?: string;
 }
 
 /**

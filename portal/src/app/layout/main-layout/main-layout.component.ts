@@ -348,6 +348,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
   }
 
   private fetchActiveSupportGrants() {
+    // Platform roles without Support Access (e.g. Platform Support) would only
+    // get a 403 here, and each one landed in System Logs as a warning.
+    if (!this.authService.hasPermission('support-access', 'read')) return;
     this.http.get<any>('/support-access/mine').subscribe({
       next: (res) => {
         this.activeSupportGrants = res.data ?? res ?? [];

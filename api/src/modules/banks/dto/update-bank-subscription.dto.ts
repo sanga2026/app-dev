@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsString,
   MaxLength,
+  IsIn,
 } from 'class-validator';
 import { BillingCycle } from '../entities/bank-subscription.entity';
 
@@ -28,4 +29,10 @@ export class UpdateBankSubscriptionDto {
   @IsString()
   @MaxLength(50)
   promoCode?: string;
+
+  /** NOW = end the current period today (bill for the days used) and start
+   * the new plan; RENEWAL = start it when the current period ends. */
+  @IsOptional()
+  @IsIn(['NOW', 'RENEWAL'], { message: 'when must be NOW or RENEWAL.' })
+  when?: 'NOW' | 'RENEWAL';
 }

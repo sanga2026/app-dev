@@ -4,6 +4,9 @@ import { UserEntity } from '../../users/entities/user.entity';
 
 export type NotificationType =
   | 'TICKET_REPLY'
+  | 'TICKET_STATUS'
+  | 'TICKET_ASSIGNED'
+  | 'TICKET_CUSTOMER_UPDATE'
   | 'LOAN_PENDING_APPROVAL'
   | 'LOAN_APPROVED'
   | 'LOAN_REJECTED'
@@ -50,7 +53,9 @@ export type NotificationType =
   | 'SUPPORT_ACCESS_DENIED'
   | 'SUPPORT_ACCESS_REVOKED'
   | 'SUPPORT_ACCESS_ENTERED'
-  | 'SUPPORT_ACCESS_ENDED';
+  | 'SUPPORT_ACCESS_ENDED'
+  // A system log entry assigned to a platform team member.
+  | 'SYSTEM_LOG_ASSIGNED';
 
 /**
  * One generic, reusable notification row — every feature that needs to tell a

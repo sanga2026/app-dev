@@ -1,3 +1,5 @@
+import { PayByTermsComponent } from '../../../../../../shared/components/billing/pay-by-terms/pay-by-terms.component';
+import { PlanOverviewComponent } from '../../../../../../shared/components/billing/plan-overview/plan-overview.component';
 import { BillSummaryCardComponent } from '../../../../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { Component, Input, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -42,7 +44,7 @@ import { SubscriptionBillsComponent } from '../../../../../../shared/components/
 @Component({
   selector: 'app-bank-subscription',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent],
+  imports: [PayByTermsComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent, PlanOverviewComponent],
   templateUrl: './bank-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -74,6 +76,21 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
    * check — mirrors the backend's TenantScope.isPlatformUser(). */
   public isPlatformScoped(): boolean {
     return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
+  }
+
+  /** The bank's own admin, or the platform team, may change the plan. */
+  public get canChangePlan(): boolean {
+    if (this.isPlatformScoped()) return true;
+    const u = this.authService.getUserProfile();
+    return !!u && !u.branchId && u.bankId === this.bank?.id && this.authService.hasPermission('banks', 'update');
+  }
+
+  /** After a plan change: the plan, the bill card and the bills list. */
+  public onPlanChanged() {
+    this.fetchSubscription();
+    this.fetchPaymentStatus();
+    this.billsKey++;
+    this.cdr.detectChanges();
   }
 
   public isLoadingBreakdown = false;

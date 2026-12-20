@@ -88,136 +88,225 @@
 
   <!-- Header -->
   <div class="card p-5 animate-fade-in-up">
-    <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2 flex-wrap mb-1.5">
-          <span class="badge text-[10px]"
-                [class.badge-red]="ticket.priority === 'URGENT'" [class.badge-amber]="ticket.priority === 'HIGH'"
-                [class.badge-blue]="ticket.priority === 'MEDIUM'" [class.badge-gray]="ticket.priority === 'LOW'">
-            {{ priorityLabel(ticket.priority) }}
-          </span>
-          <span class="badge text-[10px]"
-                [class.badge-blue]="ticket.status === 'OPEN'" [class.badge-amber]="ticket.status === 'IN_PROGRESS' || ticket.status === 'WAITING_ON_REPORTER'"
-                [class.badge-green]="ticket.status === 'RESOLVED' || ticket.status === 'CLOSED'">
-            {{ statusLabel(ticket.status) }}
-          </span>
-          <span class="text-[11px] text-slate-400">{{ categoryLabel(ticket.category) }}</span>
+    <div class="flex items-center gap-2 flex-wrap mb-1.5">
+      <span class="badge text-[10px]" [ngClass]="priorityClass(ticket.priority)">{{ priorityLabel(ticket.priority) }}</span>
+      <span class="badge text-[10px]" [ngClass]="statusClass(ticket.status)" data-testid="ticket-status">{{ statusLabel(ticket.status) }}</span>
+      <span class="text-[11px] text-slate-400">{{ categoryLabel(ticket.category) }}</span>
+      <span *ngIf="isOverdue()" class="badge badge-red text-[10px]"><i class="pi pi-clock text-[9px]"></i> {{ 'TICKET_DETAIL.SLA_OVERDUE' | translate }}</span>
+    </div>
+    <p class="text-[11px] font-mono font-semibold text-primary-600 dark:text-primary-400 tracking-wide mb-0.5">{{ ticketNumberLabel(ticket.ticketNumber) }}</p>
+    <h1 class="font-bold text-slate-900 dark:text-white tracking-tight" [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">{{ ticket.title }}</h1>
+  </div>
+
+  <!-- What the bank needs to do now -->
+  <div *ngIf="!isPlatformViewer && ticket.status === 'WAITING_ON_REPORTER'" class="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 px-4 py-3 flex items-center gap-2 animate-fade-in-up" data-testid="ticket-waiting-banner">
+    <i class="pi pi-reply text-amber-600"></i>
+    <p class="text-sm text-amber-800 dark:text-amber-300">{{ 'TICKET_DETAIL.WAITING_BANNER' | translate }}</p>
+  </div>
+  <div *ngIf="!isPlatformViewer && ticket.status === 'RESOLVED'" class="rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50 dark:bg-emerald-900/10 px-4 py-3 flex items-center gap-3 flex-wrap animate-fade-in-up" data-testid="ticket-resolved-banner">
+    <i class="pi pi-check-circle text-emerald-600"></i>
+    <p class="text-sm text-emerald-800 dark:text-emerald-300 flex-1 min-w-[200px]">{{ 'TICKET_DETAIL.RESOLVED_BANNER' | translate }}</p>
+    <ng-container *ngIf="canCustomerAct">
+      <app-button [label]="'TICKET_DETAIL.CLOSE_TICKET' | translate" icon="pi-check" variant="success" size="sm" [loading]="isClosing" (onClick)="closeTicket()" data-testid="ticket-close"></app-button>
+      <app-button [label]="'TICKET_DETAIL.REOPEN' | translate" icon="pi-replay" variant="secondary" size="sm" (onClick)="showReopen = true" data-testid="ticket-reopen-open"></app-button>
+    </ng-container>
+  </div>
+  <div *ngIf="!isPlatformViewer && ticket.status === 'CLOSED' && canCustomerAct" class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 px-4 py-3 flex items-center gap-3 flex-wrap animate-fade-in-up">
+    <i class="pi pi-lock text-slate-500"></i>
+    <p class="text-sm text-slate-600 dark:text-slate-300 flex-1 min-w-[200px]">{{ 'TICKET_DETAIL.CLOSED_BANNER' | translate }}</p>
+    <app-button [label]="'TICKET_DETAIL.REOPEN' | translate" icon="pi-replay" variant="secondary" size="sm" (onClick)="showReopen = true" data-testid="ticket-reopen-open"></app-button>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-2 items-start">
+    <!-- Conversation -->
+    <div class="lg:col-span-2 space-y-2 min-w-0">
+      <div class="card p-5 animate-fade-in-up">
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'TICKET_DETAIL.DESCRIPTION' | translate }}</p>
+        <p class="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">{{ ticket.description }}</p>
+        <div *ngIf="ticket.attachments.length > 0" class="flex flex-wrap gap-2 mt-4">
+          <a *ngFor="let a of ticket.attachments" [appDocOpen]="a"
+             class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs cursor-pointer">
+            <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-6 h-6 rounded object-cover" />
+            <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400"></i>
+            <span class="text-slate-700 dark:text-slate-300">{{ a.filename }}</span>
+          </a>
         </div>
-        <p class="text-[11px] font-mono font-semibold text-primary-600 dark:text-primary-400 tracking-wide mb-0.5">{{ ticketNumberLabel(ticket.ticketNumber) }}</p>
-        <h1 class="font-bold text-slate-900 dark:text-white tracking-tight"
-            [ngClass]="currentLayout === 'compact' ? 'text-lg' : 'text-xl'">{{ ticket.title }}</h1>
-        <p class="text-xs text-slate-400 mt-1">
-          {{ 'TICKET_DETAIL.RAISED_BY' | translate }}
+      </div>
+
+      <div class="card p-5 animate-fade-in-up" data-testid="ticket-thread">
+        <!-- Composer first: the newest message appears right under it. -->
+        <div *ngIf="canReply" class="mb-4 pb-4 border-b border-slate-100 dark:border-slate-800 space-y-3" data-testid="ticket-composer">
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 gap-1">
+            <button type="button" (click)="replyIsInternal = false" data-testid="composer-reply"
+                    class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+                    [ngClass]="!replyIsInternal ? 'bg-white dark:bg-slate-900 text-primary-700 dark:text-primary-300 shadow-sm' : 'text-slate-500'">
+              <i class="pi pi-send text-[10px] mr-1"></i>{{ (isPlatformViewer ? 'TICKET_DETAIL.MODE_REPLY_PLATFORM' : 'TICKET_DETAIL.MODE_REPLY_BANK') | translate }}
+            </button>
+            <button type="button" (click)="replyIsInternal = true" data-testid="composer-note"
+                    class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+                    [ngClass]="replyIsInternal ? 'bg-white dark:bg-slate-900 text-violet-700 dark:text-violet-300 shadow-sm' : 'text-slate-500'">
+              <i class="pi pi-lock text-[10px] mr-1"></i>{{ 'TICKET_DETAIL.MODE_NOTE' | translate }}
+            </button>
+          </div>
+          <p class="text-[11px]" [ngClass]="replyIsInternal ? 'text-violet-600 dark:text-violet-400' : 'text-slate-400'" data-testid="composer-hint">
+            {{ (replyIsInternal ? (isPlatformViewer ? 'TICKET_DETAIL.NOTE_HINT_PLATFORM' : 'TICKET_DETAIL.NOTE_HINT_BANK') : (isPlatformViewer ? 'TICKET_DETAIL.REPLY_HINT_PLATFORM' : 'TICKET_DETAIL.REPLY_HINT_BANK')) | translate }}
+          </p>
+          <textarea [(ngModel)]="replyMessage" rows="3" maxlength="5000" data-testid="composer-text"
+                    (keydown.enter)="onComposerEnter($any($event))"
+                    [placeholder]="(replyIsInternal ? 'TICKET_DETAIL.NOTE_PLACEHOLDER' : 'TICKET_DETAIL.REPLY_PLACEHOLDER') | translate"
+                    class="w-full px-3 py-2.5 text-sm rounded-xl border bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 resize-y outline-none focus:ring-2"
+                    [ngClass]="replyIsInternal ? 'border-violet-200 dark:border-violet-900/50 focus:border-violet-500 focus:ring-violet-500/20' : 'border-slate-200 dark:border-slate-700 focus:border-primary-500 focus:ring-primary-500/20'"></textarea>
+          <div class="flex items-start justify-between gap-3">
+            <p class="text-[11px] text-slate-400 pt-2.5" data-testid="composer-keys">{{ 'TICKET_DETAIL.ENTER_TO_SEND' | translate }}</p>
+            <div class="flex items-start gap-2">
+            <app-attachment-picker [attachments]="replyAttachments" (attachmentsChange)="replyAttachments = $event" [compact]="true" [placeholder]="'TICKET_DETAIL.ATTACH_FILES' | translate"></app-attachment-picker>
+            <app-button [label]="(isSendingReply ? 'TICKET_DETAIL.SENDING' : (replyIsInternal ? 'TICKET_DETAIL.SAVE_NOTE' : 'TICKET_DETAIL.SEND_REPLY')) | translate"
+                        [icon]="replyIsInternal ? 'pi-lock' : 'pi-send'" [variant]="replyIsInternal ? 'secondary' : 'primary'" [loading]="isSendingReply"
+                        [disabled]="isSendingReply || !replyMessage.trim()" (onClick)="sendReply()" data-testid="composer-send"></app-button>
+            </div>
+          </div>
+        </div>
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">{{ 'TICKET_DETAIL.ACTIVITY' | translate }} ({{ threadTotal }})</p>
+
+        <!-- Newest first; scrolling to the end of this box loads the next 10 older items. -->
+        <div #threadBox (scroll)="onThreadScroll()" data-testid="thread-box"
+             class="max-h-[min(60vh,640px)] overflow-y-auto pr-2 -mr-2 rounded-lg">
+          <div *ngIf="comments.length === 0" class="text-sm text-slate-400 text-center py-6">{{ 'TICKET_DETAIL.NO_REPLIES' | translate }}</div>
+
+        <div class="space-y-3">
+          <ng-container *ngFor="let c of newestFirst; trackBy: trackComment">
+            <!-- Status / priority / assignment change -->
+            <div *ngIf="c.kind === 'EVENT'" class="flex items-center gap-2 text-xs text-slate-500 pl-1" data-testid="ticket-event">
+              <span class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0"><i class="pi text-[10px]" [ngClass]="eventIcon(c)"></i></span>
+              <span>{{ eventText(c) }}</span>
+              <span *ngIf="c.isInternalNote" class="badge badge-purple text-[9px]">{{ 'TICKET_DETAIL.INTERNAL_NOTE' | translate }}</span>
+              <span class="text-[11px] text-slate-400">· {{ c.createdAt | date: 'MMM d, h:mm a' }}</span>
+            </div>
+
+            <div *ngIf="c.kind !== 'EVENT'" class="flex gap-3" [attr.data-testid]="c.isInternalNote ? 'ticket-note' : 'ticket-reply'">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold uppercase shrink-0 bg-gradient-to-br"
+                   [ngClass]="c.isInternalNote ? 'from-violet-500 to-purple-600' : (isPlatformAuthor(c) ? 'from-teal-500 to-emerald-600' : 'from-blue-500 to-cyan-500')">
+                {{ c.creator?.isSystem ? 'S' : (c.creator?.firstName?.charAt(0)) }}{{ c.creator?.isSystem ? '' : (c.creator?.lastName?.charAt(0)) }}
+              </div>
+              <div class="flex-1 min-w-0 rounded-xl border p-3"
+                   [ngClass]="c.isInternalNote ? 'border-violet-200 dark:border-violet-900/40 bg-violet-50/60 dark:bg-violet-900/10' : 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <a *ngIf="actorLink(c.creator) as link" [routerLink]="link" class="text-sm font-semibold text-primary-600 dark:text-primary-400 hover:underline">{{ c.creator?.firstName }} {{ c.creator?.lastName }}</a>
+                  <span *ngIf="!actorLink(c.creator)" class="text-sm font-semibold text-slate-900 dark:text-white">{{ c.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (c.creator?.firstName + ' ' + c.creator?.lastName) }}</span>
+                  <span class="text-[10px] font-semibold uppercase tracking-wide" [ngClass]="isPlatformAuthor(c) ? 'text-teal-600 dark:text-teal-400' : 'text-blue-600 dark:text-blue-400'">
+                    {{ (isPlatformAuthor(c) ? 'TICKET_DETAIL.SIDE_SUPPORT' : 'TICKET_DETAIL.SIDE_BANK') | translate }}
+                  </span>
+                  <span *ngIf="c.isInternalNote" class="badge badge-purple text-[9px]" [attr.title]="(isPlatformViewer ? 'TICKET_DETAIL.NOTE_HINT_PLATFORM' : 'TICKET_DETAIL.NOTE_HINT_BANK') | translate">
+                    <i class="pi pi-lock text-[8px]"></i> {{ 'TICKET_DETAIL.INTERNAL_NOTE' | translate }}
+                  </span>
+                  <span class="text-[11px] text-slate-400">{{ c.createdAt | date: 'MMM d, h:mm a' }}</span>
+                </div>
+                <p class="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line mt-1">{{ c.message }}</p>
+                <div *ngIf="c.attachments.length > 0" class="flex flex-wrap gap-2 mt-2">
+                  <a *ngFor="let a of c.attachments" [appDocOpen]="a"
+                     class="flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] cursor-pointer">
+                    <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-5 h-5 rounded object-cover" />
+                    <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400 text-[10px]"></i>
+                    {{ a.filename }}
+                  </a>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+        </div>
+          <div *ngIf="threadHasMore || loadingOlder" class="flex justify-center pt-3 pb-1">
+            <button type="button" (click)="loadOlder()" [disabled]="loadingOlder" data-testid="thread-older"
+                    class="text-[11px] font-semibold text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1.5">
+              <i class="pi text-[10px]" [ngClass]="loadingOlder ? 'pi-spin pi-spinner' : 'pi-arrow-down'"></i>
+              {{ (loadingOlder ? 'TICKET_DETAIL.LOADING_OLDER' : 'TICKET_DETAIL.SHOW_OLDER') | translate: { shown: comments.length, total: threadTotal } }}
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Details panel -->
+    <div class="card p-5 space-y-4 animate-fade-in-up lg:sticky lg:top-2" data-testid="ticket-panel">
+      <ng-container *ngIf="isPlatformViewer">
+        <div>
+          <label class="field-label">{{ 'COMMON.FILTERS.STATUS' | translate }}</label>
+          <app-search-select [(ngModel)]="statusDraft" (ngModelChange)="changeStatus()" [disabled]="isUpdatingStatus" [options]="statusDraftOptions" data-testid="panel-status"></app-search-select>
+        </div>
+        <div>
+          <label class="field-label">{{ 'TICKETS_LIST.COL_ASSIGNED_TO' | translate }}</label>
+          <app-search-select [(ngModel)]="assigneeDraft" (ngModelChange)="changeAssignee()" [disabled]="isReassigning || isLoadingWorkload" [options]="assigneeSelectOptions" data-testid="panel-assignee"></app-search-select>
+          <app-button *ngIf="isAgent && ticket.assignedToUserId !== myId" [label]="'TICKET_DETAIL.ASSIGN_TO_ME' | translate" icon="pi-user" variant="ghost" size="sm"
+                      customClass="mt-1" [disabled]="isReassigning" (onClick)="assignToMe()" data-testid="panel-take"></app-button>
+        </div>
+        <div>
+          <label class="field-label">{{ 'TICKETS_LIST.PRIORITY_LABEL' | translate }}</label>
+          <app-search-select [(ngModel)]="priorityDraft" (ngModelChange)="changePriority()" [disabled]="isUpdatingPriority" [options]="prioritySelectOptions" data-testid="panel-priority"></app-search-select>
+          <p class="text-[10px] text-slate-400 mt-0.5">{{ 'TICKET_DETAIL.PRIORITY_SLA_NOTE' | translate }}</p>
+        </div>
+      </ng-container>
+
+      <ng-container *ngIf="!isPlatformViewer">
+        <div>
+          <p class="field-label">{{ 'COMMON.FILTERS.STATUS' | translate }}</p>
+          <span class="badge text-[11px]" [ngClass]="statusClass(ticket.status)">{{ statusLabel(ticket.status) }}</span>
+          <p class="text-[11px] text-slate-500 mt-1">{{ ('TICKET_DETAIL.STATUS_MEANS.' + ticket.status) | translate }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'TICKETS_LIST.COL_ASSIGNED_TO' | translate }}</p>
+          <p class="text-sm text-slate-700 dark:text-slate-200">{{ ticket.assignedTo ? (ticket.assignedTo.firstName + ' ' + ticket.assignedTo.lastName) : ('TICKET_DETAIL.NOT_PICKED_UP' | translate) }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'TICKETS_LIST.PRIORITY_LABEL' | translate }}</p>
+          <span class="badge text-[10px]" [ngClass]="priorityClass(ticket.priority)">{{ priorityLabel(ticket.priority) }}</span>
+        </div>
+      </ng-container>
+
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 text-sm">
+        <div>
+          <p class="field-label">{{ (isResolved() ? 'TICKET_DETAIL.RESOLVED' : (isOverdue() ? 'TICKET_DETAIL.SLA_OVERDUE' : 'TICKET_DETAIL.SLA_DUE')) | translate }}</p>
+          <p class="font-semibold" [ngClass]="isOverdue() ? 'text-red-600' : 'text-slate-700 dark:text-slate-200'">{{ (isResolved() ? ticket.resolvedAt : ticket.slaDueAt) | date: 'MMM d, y, h:mm a' }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'TICKET_DETAIL.FIRST_RESPONSE' | translate }}</p>
+          <p class="text-slate-700 dark:text-slate-200">{{ ticket.firstResponseAt ? (ticket.firstResponseAt | date: 'MMM d, y, h:mm a') : ('TICKET_DETAIL.NO_RESPONSE_YET' | translate) }}</p>
+        </div>
+        <div>
+          <p class="field-label">{{ 'TICKET_DETAIL.RAISED_BY' | translate }}</p>
           <a *ngIf="actorLink(ticket.creator) as link" [routerLink]="link" class="font-semibold text-primary-600 dark:text-primary-400 hover:underline">{{ ticket.creator?.firstName }} {{ ticket.creator?.lastName }}</a>
-          <strong *ngIf="!actorLink(ticket.creator)" class="text-slate-600 dark:text-slate-300">{{ ticket.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (ticket.creator?.firstName + ' ' + ticket.creator?.lastName) }}</strong>
-          <span *ngIf="isPlatformViewer">
-            ·
-            <a *ngIf="bankLink() as link" [routerLink]="link" class="hover:underline">{{ ticket.bank?.name }}</a>
-            <ng-container *ngIf="!bankLink()">{{ ticket.bank?.name }}</ng-container>
-            <span *ngIf="ticket.branch?.name">
-              /
-              <a *ngIf="branchLink() as link" [routerLink]="link" class="hover:underline">{{ ticket.branch?.name }}</a>
-              <ng-container *ngIf="!branchLink()">{{ ticket.branch?.name }}</ng-container>
-            </span>
-          </span>
-          · {{ ticket.createdAt | date: 'MMM d, y, h:mm a' }}
-        </p>
-      </div>
-
-      <!-- SLA badge -->
-      <div class="shrink-0 rounded-xl border px-4 py-2.5 text-center"
-           [class.border-red-200]="isOverdue()" [class.bg-red-50]="isOverdue()" [class.dark:bg-red-900/10]="isOverdue()"
-           [class.border-slate-200]="!isOverdue()" [class.dark:border-slate-700]="!isOverdue()">
-        <p class="text-[10px] font-bold uppercase tracking-widest" [class.text-red-500]="isOverdue()" [class.text-slate-400]="!isOverdue()">
-          {{ (isResolved() ? 'TICKET_DETAIL.RESOLVED' : (isOverdue() ? 'TICKET_DETAIL.SLA_OVERDUE' : 'TICKET_DETAIL.SLA_DUE')) | translate }}
-        </p>
-        <p class="text-sm font-bold mt-0.5" [class.text-red-600]="isOverdue()" [class.text-slate-700]="!isOverdue()" [class.dark:text-slate-200]="!isOverdue()">
-          {{ (isResolved() ? ticket.resolvedAt : ticket.slaDueAt) | date: 'MMM d, h:mm a' }}
-        </p>
-      </div>
-    </div>
-
-    <!-- Platform-only triage controls -->
-    <div *ngIf="isPlatformViewer" class="flex items-center gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex-wrap">
-      <label class="text-xs font-bold text-slate-400 uppercase tracking-wider">{{ 'COMMON.FILTERS.STATUS' | translate }}</label>
-      <app-search-select [(ngModel)]="statusDraft" (ngModelChange)="changeStatus()" [disabled]="isUpdatingStatus"
-              [options]="statusDraftOptions" class="w-52"></app-search-select>
-      <i *ngIf="isUpdatingStatus" class="pi pi-spin pi-spinner text-slate-400 text-xs"></i>
-
-      <label class="text-xs font-bold text-slate-400 uppercase tracking-wider ml-2">{{ 'TICKETS_LIST.COL_ASSIGNED_TO' | translate }}</label>
-      <app-search-select [(ngModel)]="assigneeDraft" (ngModelChange)="changeAssignee()" [disabled]="isReassigning || isLoadingWorkload"
-              [options]="assigneeSelectOptions" class="w-56"></app-search-select>
-      <i *ngIf="isReassigning || isLoadingWorkload" class="pi pi-spin pi-spinner text-slate-400 text-xs"></i>
-    </div>
-  </div>
-
-  <!-- Description + attachments -->
-  <div class="card p-5 animate-fade-in-up">
-    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">{{ 'TICKET_DETAIL.DESCRIPTION' | translate }}</p>
-    <p class="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">{{ ticket.description }}</p>
-    <div *ngIf="ticket.attachments.length > 0" class="flex flex-wrap gap-2 mt-4">
-      <a *ngFor="let a of ticket.attachments" [appDocOpen]="a"
-         class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
-        <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-6 h-6 rounded object-cover" />
-        <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400"></i>
-        <span class="text-slate-700 dark:text-slate-300">{{ a.filename }}</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- Comment thread -->
-  <div class="card p-5 animate-fade-in-up">
-    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">{{ 'TICKET_DETAIL.ACTIVITY' | translate }} ({{ comments.length }})</p>
-
-    <div *ngIf="comments.length === 0" class="text-sm text-slate-400 text-center py-6">{{ 'TICKET_DETAIL.NO_REPLIES' | translate }}</div>
-
-    <div class="space-y-4">
-      <div *ngFor="let c of comments" class="flex gap-3">
-        <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold uppercase shrink-0"
-             [class.bg-gradient-to-br]="true" [class.from-violet-500]="c.isInternalNote" [class.to-purple-600]="c.isInternalNote"
-             [class.from-blue-500]="!c.isInternalNote" [class.to-cyan-500]="!c.isInternalNote">
-          {{ c.creator?.isSystem ? 'S' : (c.creator?.firstName?.charAt(0)) }}{{ c.creator?.isSystem ? '' : (c.creator?.lastName?.charAt(0)) }}
+          <span *ngIf="!actorLink(ticket.creator)" class="text-slate-700 dark:text-slate-200">{{ ticket.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (ticket.creator?.firstName + ' ' + ticket.creator?.lastName) }}</span>
+          <p class="text-[11px] text-slate-400">{{ ticket.createdAt | date: 'MMM d, y, h:mm a' }}</p>
         </div>
-        <div class="flex-1 min-w-0 rounded-xl border p-3"
-             [class.border-violet-200]="c.isInternalNote" [class.bg-violet-50/50]="c.isInternalNote" [class.dark:bg-violet-900/10]="c.isInternalNote"
-             [class.border-slate-100]="!c.isInternalNote" [class.dark:border-slate-800]="!c.isInternalNote" [class.bg-slate-50/50]="!c.isInternalNote" [class.dark:bg-slate-800/40]="!c.isInternalNote">
-          <div class="flex items-center gap-2 flex-wrap">
-            <a *ngIf="actorLink(c.creator) as link" [routerLink]="link" class="text-sm font-semibold text-primary-600 dark:text-primary-400 hover:underline">{{ c.creator?.firstName }} {{ c.creator?.lastName }}</a>
-            <span *ngIf="!actorLink(c.creator)" class="text-sm font-semibold text-slate-900 dark:text-white">{{ c.creator?.isSystem ? ('COMMON.SYSTEM' | translate) : (c.creator?.firstName + ' ' + c.creator?.lastName) }}</span>
-            <span *ngIf="c.isInternalNote" class="badge badge-purple text-[9px]">{{ 'TICKET_DETAIL.INTERNAL_NOTE' | translate }}</span>
-            <span class="text-[11px] text-slate-400">{{ c.createdAt | date: 'MMM d, h:mm a' }}</span>
-          </div>
-          <p class="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line mt-1">{{ c.message }}</p>
-          <div *ngIf="c.attachments.length > 0" class="flex flex-wrap gap-2 mt-2">
-            <a *ngFor="let a of c.attachments" [appDocOpen]="a"
-               class="flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]">
-              <img *ngIf="a.mimeType.startsWith('image/')" [appDocSrc]="a" class="w-5 h-5 rounded object-cover" />
-              <i *ngIf="!a.mimeType.startsWith('image/')" class="pi pi-file-pdf text-red-400 text-[10px]"></i>
-              {{ a.filename }}
-            </a>
-          </div>
+        <div *ngIf="isPlatformViewer">
+          <p class="field-label">{{ 'TICKETS_LIST.COL_BANK' | translate }}</p>
+          <a *ngIf="bankLink() as link" [routerLink]="link" class="text-primary-600 dark:text-primary-400 hover:underline">{{ ticket.bank?.name }}</a>
+          <p *ngIf="ticket.branch?.name" class="text-[11px] text-slate-500">
+            <a *ngIf="branchLink() as link" [routerLink]="link" class="hover:underline">{{ ticket.branch?.name }}</a>
+          </p>
+          <p *ngIf="!ticket.branch?.name" class="text-[11px] text-slate-400">{{ 'TICKETS_LIST.BANK_WIDE_ISSUE' | translate }}</p>
+        </div>
+        <div *ngIf="!isPlatformViewer && ticket.branch?.name">
+          <p class="field-label">{{ 'TICKET_DETAIL.BRANCH' | translate }}</p>
+          <p class="text-slate-700 dark:text-slate-200">{{ ticket.branch?.name }}</p>
+        </div>
+        <div *ngIf="ticket.lastActivityAt">
+          <p class="field-label">{{ 'TICKET_DETAIL.LAST_ACTIVITY' | translate }}</p>
+          <p class="text-slate-700 dark:text-slate-200">{{ ticket.lastActivityAt | date: 'MMM d, y, h:mm a' }}</p>
         </div>
       </div>
     </div>
-
-    <!-- Reply box -->
-    <div class="mt-5 pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3">
-      <textarea [(ngModel)]="replyMessage" rows="3" [placeholder]="'TICKET_DETAIL.REPLY_PLACEHOLDER' | translate"
-                class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700
-                       bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-slate-100
-                       placeholder:text-slate-400 resize-none outline-none
-                       focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"></textarea>
-      <app-attachment-picker [attachments]="replyAttachments" (attachmentsChange)="replyAttachments = $event"></app-attachment-picker>
-      <div class="flex items-center justify-between">
-        <label *ngIf="isPlatformViewer" class="flex items-center gap-2 text-xs text-slate-500 cursor-pointer select-none">
-          <input type="checkbox" [(ngModel)]="replyIsInternal" class="w-3.5 h-3.5 rounded accent-violet-600" />
-          {{ 'TICKET_DETAIL.INTERNAL_NOTE_CHECKBOX' | translate }}
-        </label>
-        <span *ngIf="!isPlatformViewer"></span>
-        <app-button [label]="(isSendingReply ? 'TICKET_DETAIL.SENDING' : 'TICKET_DETAIL.SEND_REPLY') | translate"
-                    icon="pi-send" customClass="ml-auto" [loading]="isSendingReply"
-                    [disabled]="isSendingReply || !replyMessage.trim()" (onClick)="sendReply()"></app-button>
-      </div>
-    </div>
   </div>
+
+  <!-- Reopen: say why -->
+  <app-modal-shell [visible]="showReopen" (visibleChange)="showReopen = $event" size="md" headerIcon="pi-replay"
+                   [headerTitle]="'TICKET_DETAIL.REOPEN_TITLE' | translate" [dismissible]="!isReopening" [showFooter]="true">
+    <p class="text-sm text-slate-500 mb-2">{{ 'TICKET_DETAIL.REOPEN_HINT' | translate }}</p>
+    <textarea [(ngModel)]="reopenMessage" rows="4" maxlength="5000" data-testid="reopen-text"
+              class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20"></textarea>
+    <div modal-footer class="flex items-center gap-3">
+      <app-button [label]="'COMMON.ACTIONS.CANCEL' | translate" variant="secondary" [disabled]="isReopening" (onClick)="showReopen = false"></app-button>
+      <app-button [label]="'TICKET_DETAIL.REOPEN' | translate" icon="pi-replay" variant="primary" [loading]="isReopening"
+                  [disabled]="isReopening || reopenMessage.trim().length < 3" (onClick)="reopenTicket()" data-testid="reopen-go"></app-button>
+    </div>
+  </app-modal-shell>
 </div>

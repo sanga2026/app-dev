@@ -467,6 +467,33 @@
           <div *ngIf="isLastStep" class="space-y-4 stagger"
                [class.animate-slide-right]="stepDirection === 'forward'"
                [class.animate-slide-left]="stepDirection === 'backward'">
+
+            <!-- The bank's plan for this branch: included / extra charges / over the limit -->
+            <div *ngIf="planQuote" data-testid="branch-plan-box" [attr.data-state]="!planQuote.allowed ? 'LIMIT' : planQuote.needsConsent ? 'CHARGED' : 'INCLUDED'"
+                 class="rounded-2xl border px-4 py-3 text-sm animate-fade-in-up"
+                 [ngClass]="!planQuote.allowed ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/40 dark:bg-red-900/10 dark:text-red-300'
+                          : planQuote.needsConsent ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-200'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-900/10 dark:text-emerald-300'">
+              <div class="flex items-start gap-2.5">
+                <i class="pi mt-0.5" [ngClass]="!planQuote.allowed ? 'pi-ban' : planQuote.needsConsent ? 'pi-receipt' : 'pi-check-circle'"></i>
+                <div class="space-y-1">
+                  <p class="font-semibold">{{ 'PLAN_LIMITS.BRANCH_BOX_TITLE' | translate: { plan: planQuote.planName } }}</p>
+                  <p *ngIf="!planQuote.allowed">{{ 'PLAN_LIMITS.BRANCH_AT_MAX' | translate: { max: planQuote.branches.max } }}</p>
+                  <p *ngIf="planQuote.allowed && !planQuote.needsConsent">{{ 'PLAN_LIMITS.BRANCH_INCLUDED' | translate: { n: planQuote.next, included: planQuote.branches.included >= 999999 ? ('PLAN_LIMITS.UNLIMITED' | translate) : planQuote.branches.included } }}</p>
+                  <ng-container *ngIf="planQuote.allowed && planQuote.needsConsent">
+                    <p>{{ 'PLAN_LIMITS.BRANCH_EXTRA' | translate: { n: planQuote.next, included: planQuote.branches.included } }}</p>
+                    <ul class="list-disc ps-5 space-y-0.5">
+                      <li *ngIf="planQuote.setupFee > 0">{{ 'PLAN_LIMITS.SETUP_FEE_LINE' | translate: { amount: (planQuote.setupFee | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</li>
+                      <li *ngIf="planQuote.monthly > 0">{{ 'PLAN_LIMITS.MONTHLY_LINE' | translate: { amount: (planQuote.monthly | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</li>
+                    </ul>
+                    <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                      <input type="checkbox" class="h-4 w-4 accent-amber-600" [(ngModel)]="acceptPlanCharges" [ngModelOptions]="{ standalone: true }" data-testid="branch-plan-accept">
+                      <span class="font-medium">{{ 'PLAN_LIMITS.ACCEPT' | translate }}</span>
+                    </label>
+                  </ng-container>
+                </div>
+              </div>
+            </div>
             <div class="flex items-center gap-2 rounded-2xl bg-primary-50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/30 px-4 py-3 mb-1 animate-fade-in-up">
               <i class="pi pi-info-circle text-primary-500 text-sm shrink-0"></i>
               <p class="text-xs text-primary-700 dark:text-primary-300">
@@ -511,7 +538,7 @@
         </ng-container>
         <ng-container *ngIf="isLastStep">
           <app-button [label]="(isSubmitting ? 'BANK_DETAIL.BRANCH_MODAL.FOOTER.PROVISIONING' : 'BANK_DETAIL.BRANCH_MODAL.FOOTER.FINALIZE') | translate"
-                      icon="pi-check" variant="primary" [loading]="isSubmitting" [disabled]="isSubmitting" (onClick)="submitBranch()"></app-button>
+                      icon="pi-check" variant="primary" [loading]="isSubmitting" [disabled]="isSubmitting || planBlocksSubmit" (onClick)="submitBranch()"></app-button>
         </ng-container>
       </div>
     </div>

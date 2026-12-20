@@ -149,4 +149,47 @@ export class SubscriptionPlanEntity extends BaseBankingEntity {
   // any already-subscribed bank's BankSubscriptionEntity row holds.
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
+
+  /** Optional features this plan includes (keys from PLAN_FEATURES).
+   * NULL = every optional feature (plans made before features existed). */
+  @Column({ type: 'jsonb', nullable: true })
+  features: string[] | null;
+
+  /** Full price for that billing frequency. NULL = monthly price x months. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
+  priceQuarterly: number | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
+  priceHalfYearly: number | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
+  priceAnnual: number | null;
+
+  /** Order on the compare-plans table (lowest first). */
+  @Column({ type: 'int', default: 100 })
+  sortOrder: number;
+
+  /** The most branches a bank on this plan may have; NULL = no upper limit (extras are charged monthly). */
+  @Column({ type: 'int', nullable: true })
+  maxBranches: number | null;
+
+  /** The most bank-level (head office) users; with the older single pool, the most users in all. NULL = no limit. */
+  @Column({ type: 'int', nullable: true })
+  maxUsers: number | null;
+
+  /** Users each branch gets in the plan price; NULL = older single pool (all users against includedUsers). */
+  @Column({ type: 'int', nullable: true })
+  includedUsersPerBranch: number | null;
+
+  /** The most active users one branch may have; NULL = no limit. */
+  @Column({ type: 'int', nullable: true })
+  maxUsersPerBranch: number | null;
+
+  /** One-time deposit a new bank pays before it goes live. 0 = none. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? 0 : Number(v)) } })
+  onboardingFee: number;
+
+  /** One-time charge for each branch opened above the included branches, added to the next bill. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? 0 : Number(v)) } })
+  branchSetupFee: number;
 }

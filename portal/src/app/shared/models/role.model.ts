@@ -454,8 +454,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   {
     key: 'system-logs', label: 'System Logs', group: 'Analytics & Audit',
     actions: [
-      { key: 'read',   label: 'View',   icon: 'pi-eye',    description: 'View system error/warning logs in scope (own bank/branch, or platform-wide).' },
-      { key: 'update', label: 'Resolve', icon: 'pi-check', description: 'Mark a log entry resolved with a resolution note.' },
+      { key: 'read',   label: 'View',   icon: 'pi-eye',    description: 'View system logs in scope: a branch sees only its own, a bank its own and its branches, the platform everything.' },
+      { key: 'update', label: 'Work on', icon: 'pi-check', description: 'Platform team only: assign entries, change their status, add notes, close repeats, and choose what is recorded.' },
     ],
   },
   {

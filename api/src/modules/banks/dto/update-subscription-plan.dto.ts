@@ -27,4 +27,11 @@ export class UpdateSubscriptionPlanDto extends PartialType(
   @IsOptional()
   @IsBoolean()
   applyMessagePricesToSubscribers?: boolean;
+
+  /** Also give banks already on this plan the plan's new feature list and
+   * prices, from their next bill period (docs/plans.md). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  applyTermsToSubscribers?: boolean;
 }

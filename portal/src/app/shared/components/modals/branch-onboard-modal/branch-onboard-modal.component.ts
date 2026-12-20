@@ -258,7 +258,24 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       if (this.branchForm) this.resetForm();
       this.loadSiblingBranches();
       this.fetchBankBillingMode();
+      this.loadPlanQuote();
     }
+  }
+
+  // ── The bank's plan: is this branch included, extra (charged), or over the limit?
+  public planQuote: any = null;
+  public acceptPlanCharges = false;
+  private loadPlanQuote() {
+    this.planQuote = null;
+    this.acceptPlanCharges = false;
+    if (!this.bankId) return;
+    this.http.get<any>(`/banks/${this.bankId}/plan-summary`).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res) => { this.planQuote = res?.data?.branchQuote ?? null; this.cdr.detectChanges(); },
+      error: () => { this.planQuote = null; },
+    });
+  }
+  public get planBlocksSubmit(): boolean {
+    return !!this.planQuote && (this.planQuote.allowed === false || (this.planQuote.needsConsent && !this.acceptPlanCharges));
   }
 
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
@@ -579,6 +596,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       // BANK_ONLY these stay unset, matching CreateBranchDto's optional
       // fields on the backend (see BranchesService.create()).
       ...(this.branchBillingMode === 'BANK_AND_BRANCH' ? { planId: vals.planId, billingCycle: vals.billingCycle } : {}),
+      ...(this.planQuote?.needsConsent && this.acceptPlanCharges ? { acceptPlanCharges: true } : {}),
       // Real BranchEntity columns as of the 2026-08 metadata-to-columns
       // migration — no more nested metadata object. managerId/managerName
       // aren't sent at all: the new manager account doesn't exist until
@@ -606,6 +624,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSubmitting = false; this.cdr.detectChanges(); }))
       .subscribe({
         next: (res: any) => {
+          this.loadPlanQuote();
           const branch = res.data || res;
           this.msg.add({ severity: 'success', summary: this.translate.instant('BRANCH_ONBOARD_MODAL.TOASTS.BRANCH_CREATED_TITLE'), detail: res.message || this.translate.instant('BRANCH_ONBOARD_MODAL.TOASTS.BRANCH_CREATED') });
           this.onBranchCreated.emit(branch);

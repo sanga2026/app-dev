@@ -690,6 +690,29 @@
                 </span>
               </div>
 
+              <!-- Price for the chosen billing frequency -->
+              <p *ngIf="plan.basePriceMonthly > 0 && onboardCycle() !== 'MONTHLY'" class="-mt-1 text-[11px] text-slate-500" data-testid="plan-card-cycle-price">
+                {{ 'PLAN.EVERY_SHORT' | translate: { amount: (planCyclePrice(plan) | number), cycle: ('SUBSCRIPTION_PLANS.CYCLE.' + onboardCycle() | translate) } }}
+                <span *ngIf="planSaving(plan) > 0" class="text-emerald-600 font-semibold">· {{ 'PLAN.SAVE_N' | translate: { n: planSaving(plan) } }}</span>
+              </p>
+
+              <!-- One-time amounts: deposit to go live, and per extra branch -->
+              <p class="-mt-1 text-[11px] text-slate-600 dark:text-slate-300" data-testid="plan-card-deposit">
+                {{ 'PLAN_LIMITS.CARD_DEPOSIT' | translate: { amount: ((plan.onboardingFee || 0) | number:'1.0-2':'en-IN') } }}
+                <span *ngIf="(plan.branchSetupFee || 0) > 0" class="block text-slate-500">{{ 'PLAN_LIMITS.CARD_SETUP' | translate: { amount: (plan.branchSetupFee | number:'1.0-2':'en-IN'), included: plan.includedBranches } }}</span>
+              </p>
+
+              <!-- Optional features this plan includes -->
+              <div *ngIf="optionalPlanFeatures.length" class="flex flex-wrap gap-1" data-testid="plan-card-features">
+                <span *ngFor="let f of optionalPlanFeatures" class="text-[9px] px-1.5 py-0.5 rounded-full border"
+                      [class.border-emerald-200]="planHas(plan, f.key)" [class.text-emerald-700]="planHas(plan, f.key)"
+                      [class.dark:text-emerald-300]="planHas(plan, f.key)" [class.dark:border-emerald-900/40]="planHas(plan, f.key)"
+                      [class.border-slate-200]="!planHas(plan, f.key)" [class.text-slate-400]="!planHas(plan, f.key)"
+                      [class.line-through]="!planHas(plan, f.key)" [class.dark:border-slate-700]="!planHas(plan, f.key)">
+                  {{ f.labelKey | translate }}
+                </span>
+              </div>
+
               <!-- Features -->
               <div class="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
                 <div class="flex items-center gap-2">

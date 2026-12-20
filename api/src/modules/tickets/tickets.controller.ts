@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator';
 import {
   Controller,
   Get,
@@ -36,6 +37,7 @@ import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
 import { CreateTicketCommentDto } from './dto/create-ticket-comment.dto';
 import { AssignTicketDto } from './dto/assign-ticket.dto';
+import { ReopenTicketDto, SetTicketPriorityDto } from './dto/ticket-workflow.dto';
 import {
   buildUploadInterceptorOptions,
   toUploadedAttachment,
@@ -112,9 +114,26 @@ export class TicketsController {
     @Query('assignedToUserId') assignedToUserId?: string,
     @Query('unassigned') unassigned?: string,
     @Query('search') search?: string,
+    @Query('view') view?: string,
   ) {
+    // status: one status, or ACTIVE / DONE for a group.
+    let statusGroup: 'ACTIVE' | 'DONE' | undefined;
+    if ((status as string) === 'ACTIVE' || (status as string) === 'DONE') {
+      statusGroup = status as any;
+      status = undefined;
+    } else if (status && !Object.values(TicketStatus).includes(status)) {
+      throw new CodedBadRequestException('TICKETS.INVALID_STATUS', 'Unknown ticket status.');
+    }
+    if (priority && !Object.values(TicketPriority).includes(priority)) {
+      throw new CodedBadRequestException('TICKETS.INVALID_PRIORITY', 'Unknown ticket priority.');
+    }
+    if (view && !['mine', 'unassigned', 'all'].includes(view)) {
+      throw new CodedBadRequestException('TICKETS.INVALID_VIEW', 'Unknown ticket view.');
+    }
     const { data, total } = await this.service.findAll(user, {
       status,
+      statusGroup,
+      view: (view as any) || undefined,
       priority,
       bankId,
       branchId,
@@ -126,6 +145,13 @@ export class TicketsController {
       offset,
     });
     return { success: true, data, total };
+  }
+
+  @Get('summary')
+  @RequirePermissions('tickets', 'read')
+  @ApiOperation({ summary: 'Ticket counts for the tabs, in the caller\'s scope' })
+  async summary(@CurrentUser() user: UserEntity) {
+    return { success: true, data: await this.service.summary(user) };
   }
 
   @Get('workload')
@@ -194,6 +220,40 @@ export class TicketsController {
     };
   }
 
+  @Patch(':id/priority')
+  @RequirePermissions('tickets', 'update')
+  @ApiOperation({ summary: 'Change priority — platform support team only' })
+  async setPriority(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetTicketPriorityDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return { success: true, data: await this.service.setPriority(id, dto.priority, user) };
+  }
+
+  @Post(':id/close')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('tickets', 'create')
+  @ApiOperation({ summary: 'Bank side confirms a resolved ticket is done' })
+  async closeByCustomer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return { success: true, data: await this.service.closeByCustomer(id, user) };
+  }
+
+  @Post(':id/reopen')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('tickets', 'create')
+  @ApiOperation({ summary: 'Bank side reopens a resolved or closed ticket, with a reason' })
+  async reopenByCustomer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReopenTicketDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return { success: true, data: await this.service.reopenByCustomer(id, dto.message, user) };
+  }
+
   @Delete(':id')
   @RequirePermissions('tickets', 'delete')
   async remove(
@@ -222,8 +282,23 @@ export class TicketsController {
   async listComments(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserEntity,
+    @Query('limit') limit?: string,
+    @Query('before') before?: string,
   ) {
-    return { success: true, data: await this.service.listComments(id, user) };
+    // No limit: the whole thread (older callers). With a limit (1-100): one
+    // page of the newest items, or the ones before `before` when scrolling up.
+    let size: number | undefined;
+    if (limit !== undefined) {
+      size = Number(limit);
+      if (!Number.isInteger(size) || size < 1 || size > 100) {
+        throw new CodedBadRequestException('TICKETS.BAD_PAGE_SIZE', 'Ask for between 1 and 100 messages at a time.');
+      }
+    }
+    if (before !== undefined && !isUUID(before)) {
+      throw new CodedBadRequestException('TICKETS.BAD_CURSOR', 'That message is not in this ticket.');
+    }
+    const page = await this.service.listComments(id, user, { limit: size, before });
+    return { success: true, data: page.data, total: page.total, hasMore: page.hasMore };
   }
 
   // Gated on 'create' (a comment is itself a created record) rather than a new

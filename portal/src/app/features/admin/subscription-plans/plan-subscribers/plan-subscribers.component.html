@@ -1,0 +1,80 @@
+<app-modal-shell [visible]="visible" (visibleChange)="$event ? null : close()" size="2xl" [showFooter]="false"
+                 [headerTitle]="'PLAN_SUBSCRIBERS.TITLE' | translate: { plan: plan?.name }"
+                 [headerSubtitle]="'PLAN_SUBSCRIBERS.SUBTITLE' | translate" headerIcon="pi-building-columns">
+  <div class="space-y-4" data-testid="plan-subscribers">
+    <!-- Filters -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="flex flex-wrap gap-1.5" data-testid="plan-subs-filters">
+        <button type="button" *ngFor="let f of filters" (click)="setFilter(f)" [attr.data-filter]="f || 'ALL'"
+                class="text-[11px] px-2.5 py-1 rounded-full border transition"
+                [class.border-primary-500]="filter === f" [class.text-primary-700]="filter === f" [class.bg-primary-50]="filter === f"
+                [class.dark:bg-primary-900/20]="filter === f" [class.dark:text-primary-300]="filter === f"
+                [class.border-slate-200]="filter !== f" [class.text-slate-600]="filter !== f" [class.dark:border-slate-700]="filter !== f" [class.dark:text-slate-300]="filter !== f">
+          {{ filterKey(f) | translate }} <span class="font-bold">{{ countOf(f) }}</span>
+        </button>
+      </div>
+      <input type="search" class="input text-sm md:w-64" [(ngModel)]="search" (ngModelChange)="onSearch()"
+             [placeholder]="'PLAN_SUBSCRIBERS.SEARCH' | translate" maxlength="100" data-testid="plan-subs-search" />
+    </div>
+
+    <p *ngIf="branchPlans.total" class="text-[11px] text-slate-500" data-testid="plan-subs-branch-plans">
+      <i class="pi pi-info-circle text-[10px]"></i>
+      {{ 'PLAN_SUBSCRIBERS.BRANCH_PLANS' | translate: { n: branchPlans.total, suspended: branchPlans.suspended } }}
+    </p>
+
+    <!-- List -->
+    <div class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+      <div class="max-h-[55vh] overflow-auto">
+        <table class="w-full text-xs" data-testid="plan-subs-table">
+          <thead class="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10px] uppercase tracking-widest text-slate-400">
+            <tr>
+              <th class="text-left px-3 py-2">{{ 'PLAN_SUBSCRIBERS.COL_BANK' | translate }}</th>
+              <th class="text-left px-3 py-2">{{ 'PLAN_SUBSCRIBERS.COL_STATUS' | translate }}</th>
+              <th class="text-left px-3 py-2">{{ 'PLAN_SUBSCRIBERS.COL_FREQUENCY' | translate }}</th>
+              <th class="text-left px-3 py-2">{{ 'PLAN_SUBSCRIBERS.COL_SINCE' | translate }}</th>
+              <th class="text-left px-3 py-2">{{ 'PLAN_SUBSCRIBERS.COL_NEXT_BILL' | translate }}</th>
+              <th class="text-right px-3 py-2">{{ 'PLAN_SUBSCRIBERS.COL_UNPAID' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of rows; trackBy: trackRow" class="border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50/60 dark:hover:bg-slate-800/40" data-testid="plan-subs-row">
+              <td class="px-3 py-2">
+                <a [routerLink]="['/banks', r.bankId]" [queryParams]="{ tab: 'subscription' }" (click)="close()"
+                   class="font-semibold text-slate-800 dark:text-slate-100 hover:text-primary-600">{{ r.name }}</a>
+                <p class="text-[10px] text-slate-400">
+                  {{ r.city || '—' }} · {{ 'PLAN_SUBSCRIBERS.BRANCH_COUNT' | translate: { n: r.branches } }}
+                  · {{ (r.hostingModel === 'ON_PREMISE' ? 'PLAN_SUBSCRIBERS.OFFICE' : 'PLAN_SUBSCRIBERS.CLOUD') | translate }}
+                </p>
+              </td>
+              <td class="px-3 py-2">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" [ngClass]="standingClass(r.standing)" [attr.data-standing]="r.standing">
+                  {{ 'PLAN_SUBSCRIBERS.S_' + r.standing | translate }}
+                </span>
+                <p *ngIf="r.relation === 'JOINING'" class="text-[10px] text-sky-600 mt-0.5" data-testid="plan-subs-joining">
+                  {{ 'PLAN_SUBSCRIBERS.JOINING' | translate: { from: r.currentPlanName, date: (r.pendingFrom | date:'d MMM yyyy') } }}
+                </p>
+                <p *ngIf="r.relation === 'LEAVING'" class="text-[10px] text-amber-600 mt-0.5" data-testid="plan-subs-leaving">
+                  {{ 'PLAN_SUBSCRIBERS.LEAVING' | translate: { to: r.pendingPlanName, date: (r.pendingFrom | date:'d MMM yyyy') } }}
+                </p>
+              </td>
+              <td class="px-3 py-2 text-slate-600 dark:text-slate-300">{{ cycleKey(r.relation === 'JOINING' ? r.pendingCycle : r.billingCycle) | translate }}</td>
+              <td class="px-3 py-2 text-slate-500">{{ r.subscribedAt | date:'d MMM yyyy' }}</td>
+              <td class="px-3 py-2 text-slate-600 dark:text-slate-300">{{ r.nextBillingDate | date:'d MMM yyyy' }}</td>
+              <td class="px-3 py-2 text-right font-semibold" [class.text-red-600]="r.unpaid > 0" [class.text-slate-400]="!r.unpaid">{{ money(r.unpaid) }}</td>
+            </tr>
+            <tr *ngIf="!rows.length && !loading">
+              <td colspan="6" class="px-3 py-10 text-center text-slate-400" data-testid="plan-subs-empty">{{ 'PLAN_SUBSCRIBERS.EMPTY' | translate }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between text-[11px] text-slate-500">
+      <span data-testid="plan-subs-count">{{ 'PLAN_SUBSCRIBERS.SHOWING' | translate: { n: rows.length, total: total } }}</span>
+      <app-button *ngIf="rows.length < total" size="sm" variant="secondary" [loading]="loading" [label]="'PLAN_SUBSCRIBERS.MORE' | translate"
+                  (onClick)="more()" data-testid="plan-subs-more"></app-button>
+      <span *ngIf="loading && !rows.length">{{ 'COMMON.MISC.LOADING' | translate }}</span>
+    </div>
+  </div>
+</app-modal-shell>

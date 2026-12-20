@@ -35,6 +35,7 @@ import { SystemLoggingService } from '../system-logs/system-logging.service';
 import { Propagation, runInTransaction } from 'typeorm-transactional';
 import { NoticeDeliveryService, OutboundNotice } from '../../common/messaging/notice-delivery.service';
 import { AfterCommit } from '../../common/tenant/after-commit';
+import { payByDate } from './pay-by.util';
 import { MessageCenterService, MessageRequest, msgDate, msgMoney } from '../message-templates/message-center.service';
 
 // Fallback until a Platform Owner configures BILLING_REMINDER_LEAD_DAYS in
@@ -464,7 +465,7 @@ export class BillingReminderService implements OnModuleInit {
       });
     }
     this.queueNotices(outbox, managers, title, message, link, [branch.name, 'suspended', this.rupees(owedBranch, true), now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
-      { event: 'SERVICE_SUSPENDED', values: { 'bill.for': branch.name, 'bill.amount': msgMoney(owedBranch), 'bill.dueDate': msgDate(now) } });
+      { event: 'SERVICE_SUSPENDED', values: { 'bill.for': branch.name, 'bill.amount': msgMoney(owedBranch), 'bill.dueDate': msgDate(now) } }, branch.id);
     this.logger.warn(`[BRANCH_SUSPENDED_NONPAYMENT]: branch ${branch.id} (${branch.name}) auto-suspended.`);
   }
 
@@ -518,12 +519,12 @@ export class BillingReminderService implements OnModuleInit {
     for (const manager of managers) {
       await this.notificationsService.notify(manager.id, {
         type: 'BILLING_REMINDER', title, message, link,
-        alert: 'INAPP_BILL_REMINDER', values: { 'alert.name': sub.bank?.name ?? '', 'alert.date': alertDate(sub.nextBillingDate), 'alert.amount': alertMoney(owed) },
+        alert: 'INAPP_BILL_REMINDER', values: { 'alert.name': sub.bank?.name ?? '', 'alert.date': alertDate(payByDate(sub)), 'alert.amount': alertMoney(owed) },
       });
     }
     this.queueNotices(outbox, managers, title, message, link,
-      this.smsVars(stage, sub.bank?.name ?? 'Your bank', owed, sub.nextBillingDate),
-      this.billMessage(stage, sub.bank?.name ?? 'Your bank', sub.plan?.name, owed, sub.nextBillingDate, leadDays));
+      this.smsVars(stage, sub.bank?.name ?? 'Your bank', owed, payByDate(sub)),
+      this.billMessage(stage, sub.bank?.name ?? 'Your bank', sub.plan?.name, owed, payByDate(sub), leadDays));
     return managers.length;
   }
 
@@ -571,11 +572,14 @@ export class BillingReminderService implements OnModuleInit {
     link: string,
     smsVars: string[] | null,
     message?: { event: string; values: Record<string, unknown> },
+    /** The branch the bill belongs to, so the delivery log shows it. */
+    branchId: string | null = null,
   ) {
     for (const u of recipients) {
       outbox.push({
         userId: u.id,
         bankId: u.bankId ?? null,
+        branchId,
         email: u.email ?? null,
         phone: u.phoneNumber ?? null,
         subject,
@@ -607,7 +611,7 @@ export class BillingReminderService implements OnModuleInit {
   ): { title: string; message: string } {
     const bankName = sub.bank?.name ?? 'Your institution';
     const planName = sub.plan?.name ?? 'your plan';
-    const dueDate = sub.nextBillingDate.toLocaleDateString('en-IN', {
+    const dueDate = payByDate(sub).toLocaleDateString('en-IN', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -680,7 +684,7 @@ export class BillingReminderService implements OnModuleInit {
     }
     this.queueNotices(outbox, managers, title, message, link,
       this.smsVars(stage, sub.branch?.name ?? 'Your branch', owed, sub.nextBillingDate),
-      this.billMessage(stage, sub.branch?.name ?? 'Your branch', sub.plan?.name, owed, sub.nextBillingDate, leadDays));
+      this.billMessage(stage, sub.branch?.name ?? 'Your branch', sub.plan?.name, owed, sub.nextBillingDate, leadDays), sub.branchId);
     return managers.length;
   }
 
@@ -807,6 +811,13 @@ export class BillingReminderService implements OnModuleInit {
         try {
           if (!sub.bank || sub.bank.deploymentStatus !== 'ACTIVE') continue;
 
+          // A plan switch planned for today (or earlier) applies first: the
+          // old period is billed on the old plan, the next on the new one.
+          if (sub.pendingTerms && sub.pendingFrom && now >= new Date(sub.pendingFrom)) {
+            await runAsPlatform(this.dataSource,
+              () => this.bankSubscriptionService.applyPendingSwitch(sub.bankId, now, sub), sub.bankId);
+          }
+
           // A period that has ended gets its bill now — from the usage
           // actually logged in it — and any money already paid in advance
           // is applied, which may close the cycle before a reminder is due.
@@ -817,7 +828,11 @@ export class BillingReminderService implements OnModuleInit {
             ), sub.bankId);
           }
 
-          const stage = this.determineStage(sub.nextBillingDate, now, leadDays);
+          // Reminders, "overdue" and suspension count from the pay-by date:
+          // the period end plus the bank's payment terms, or a later date
+          // the platform granted. Billing itself stays at the period end.
+          const payBy = payByDate(sub);
+          const stage = this.determineStage(payBy, now, leadDays);
           if (!stage) continue;
 
           // 🛡️ Non-payment enforcement — independent of the reminder-dedup
@@ -827,7 +842,7 @@ export class BillingReminderService implements OnModuleInit {
           // or any other) is never redundantly re-saved/re-notified every
           // day OVERDUE keeps firing.
           if (stage === 'OVERDUE' && sub.bank.isActive) {
-            const daysOverdue = -this.calendarDayDiff(sub.nextBillingDate, now);
+            const daysOverdue = -this.calendarDayDiff(payBy, now);
             if (daysOverdue >= gracePeriodDays) {
               await runAsPlatform(
                 this.dataSource,
@@ -1029,6 +1044,7 @@ export class BillingReminderService implements OnModuleInit {
           const requests: MessageRequest[] = outbox.filter((n) => n.message).map((n) => ({
             event: n.message!.event,
             bankId: n.bankId,
+            branchId: n.branchId ?? null,
             to: { userId: n.userId, email: n.email, phone: n.phone },
             values: n.message!.values,
             link: n.link,

@@ -7,7 +7,7 @@ import { Subject, takeUntil, finalize, debounceTime } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { AuthService } from '../auth/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
-import { TicketsService, Ticket, TicketStatus, TicketPriority } from './tickets.service';
+import { TicketsService, Ticket, TicketStatus, TicketPriority, TicketSummary } from './tickets.service';
 import { readListFilters, writeListFilters } from '../../core/utils/list-filter-sync.util';
 import { BankFilterComponent } from '../../shared/components/ui/bank-filter/bank-filter.component';
 import { AttachmentPickerComponent } from '../../shared/components/attachment-picker/attachment-picker.component';
@@ -30,7 +30,9 @@ const PRIORITY_OPTIONS: { value: TicketPriority; label: string; slaHint: string 
   { value: 'URGENT', label: 'TICKETS_LIST.PRIORITIES.URGENT', slaHint: 'TICKETS_LIST.PRIORITIES.URGENT_SLA' },
 ];
 
-const STATUS_FILTERS: { value: TicketStatus | ''; label: string }[] = [
+const STATUS_FILTERS: { value: TicketStatus | 'ACTIVE' | 'DONE' | ''; label: string }[] = [
+  { value: 'ACTIVE', label: 'TICKETS_LIST.STATUSES.ACTIVE' },
+  { value: 'DONE', label: 'TICKETS_LIST.STATUSES.DONE' },
   { value: '', label: 'TICKETS_LIST.STATUSES.ALL' },
   { value: 'OPEN', label: 'TICKETS_LIST.STATUSES.OPEN' },
   { value: 'IN_PROGRESS', label: 'TICKETS_LIST.STATUSES.IN_PROGRESS' },
@@ -101,7 +103,32 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   ticketOffset = 0;
   readonly ticketLimit = this.globalSettings.getPageSize('tickets');
   searchQuery = '';
-  statusFilter: TicketStatus | '' = '';
+  statusFilter: TicketStatus | 'ACTIVE' | 'DONE' | '' = 'ACTIVE';
+  /** Tab: platform → mine (assigned to me) / unassigned / all;
+   * bank → mine (raised by me) / all. */
+  view: 'mine' | 'unassigned' | 'all' = 'all';
+  summary: TicketSummary | null = null;
+  get isAgent(): boolean { return this.isPlatformViewer && this.authService.hasPermission('tickets', 'agent'); }
+  get tabs(): { key: 'mine' | 'unassigned' | 'all'; label: string; count: number | null }[] {
+    const s = this.summary;
+    if (this.isPlatformViewer) {
+      return [
+        ...(this.isAgent ? [{ key: 'mine' as const, label: 'TICKETS_LIST.TABS.ASSIGNED_TO_ME', count: s?.mine ?? null }] : []),
+        { key: 'unassigned' as const, label: 'TICKETS_LIST.TABS.UNASSIGNED', count: s?.unassigned ?? null },
+        { key: 'all' as const, label: 'TICKETS_LIST.TABS.ALL', count: s?.active ?? null },
+      ];
+    }
+    return [
+      { key: 'mine' as const, label: 'TICKETS_LIST.TABS.RAISED_BY_ME', count: s?.mine ?? null },
+      { key: 'all' as const, label: 'TICKETS_LIST.TABS.ALL', count: s?.active ?? null },
+    ];
+  }
+  setView(v: 'mine' | 'unassigned' | 'all') { this.view = v; this.applyFilters(); }
+  loadSummary() {
+    this.ticketsService.summary().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (s) => { this.summary = s; this.cdr.markForCheck(); },
+    });
+  }
   priorityFilter: TicketPriority | '' = '';
   bankFilter: string | null = null;
 
@@ -133,12 +160,15 @@ export class TicketsListComponent implements OnInit, OnDestroy {
     // hard refresh (they're literally part of the current URL already).
     const qp = readListFilters(this.route);
     if (qp['search']) this.searchQuery = qp['search'];
-    if (qp['status']) this.statusFilter = qp['status'] as TicketStatus;
+    if (qp['status'] !== undefined) this.statusFilter = (qp['status'] === 'ALL' ? '' : qp['status']) as any;
+    // Agents land on their own queue; everyone else on all tickets.
+    this.view = (qp['view'] as any) || (this.isPlatformViewer && this.authService.hasPermission('tickets', 'agent') ? 'mine' : 'all');
     if (qp['priority']) this.priorityFilter = qp['priority'] as TicketPriority;
     if (qp['bankId']) this.bankFilter = qp['bankId'];
 
     if (this.myBankId && !this.myBranchId) this.loadBranches();
     this.fetch();
+    this.loadSummary();
 
     this.realtimeService.onResource('tickets')
       .pipe(debounceTime(500), takeUntil(this.destroy$))
@@ -158,7 +188,8 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   persistFilters() {
     writeListFilters(this.router, this.route, {
       search: this.searchQuery,
-      status: this.statusFilter,
+      status: this.statusFilter === '' ? 'ALL' : this.statusFilter === 'ACTIVE' ? '' : this.statusFilter,
+      view: this.view,
       priority: this.priorityFilter,
       bankId: this.bankFilter,
     });
@@ -181,6 +212,7 @@ export class TicketsListComponent implements OnInit, OnDestroy {
     const offset = loadMore ? this.ticketOffset : 0;
     this.ticketsService.list({
       status: this.statusFilter || undefined,
+      view: this.view,
       priority: this.priorityFilter || undefined,
       bankId: this.bankFilter || undefined,
       search: this.searchQuery || undefined,
@@ -201,8 +233,8 @@ export class TicketsListComponent implements OnInit, OnDestroy {
 
   loadMore() { this.fetch(true); }
 
-  applyFilters() { this.persistFilters(); this.fetch(); }
-  setStatusFilter(status: TicketStatus | '') { this.statusFilter = status; this.applyFilters(); }
+  applyFilters() { this.persistFilters(); this.fetch(); this.loadSummary(); }
+  setStatusFilter(status: TicketStatus | 'ACTIVE' | 'DONE' | '') { this.statusFilter = status; this.applyFilters(); }
   onBankFilterChange(bankId: string | null) { this.bankFilter = bankId; this.applyFilters(); }
 
   // Debounced — called on every keystroke from the search input, matching
@@ -216,12 +248,12 @@ export class TicketsListComponent implements OnInit, OnDestroy {
   }
 
   hasActiveFilters(): boolean {
-    return !!this.searchQuery || !!this.statusFilter || !!this.priorityFilter || !!this.bankFilter;
+    return !!this.searchQuery || this.statusFilter !== 'ACTIVE' || !!this.priorityFilter || !!this.bankFilter;
   }
 
   clearFilters() {
     this.searchQuery = '';
-    this.statusFilter = '';
+    this.statusFilter = 'ACTIVE';
     this.priorityFilter = '';
     this.bankFilter = null;
     this.applyFilters();

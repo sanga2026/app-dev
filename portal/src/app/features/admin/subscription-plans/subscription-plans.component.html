@@ -19,7 +19,7 @@
       <div class="flex items-start justify-between">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 class="section-title">{{ p.name }}</h3>
+            <h3 class="section-title"><button type="button" class="hover:text-primary-600 text-left" (click)="openSubscribers(p)" data-testid="plan-name-open">{{ p.name }}</button></h3>
             <span class="badge text-[10px]">{{ p.code }}</span>
             <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
                   [ngClass]="{
@@ -44,6 +44,27 @@
         ₹{{ p.basePriceMonthly | number }}<span class="text-xs font-medium text-slate-400">/{{ 'SUBSCRIPTION_PLANS.MONTH_ABBR' | translate }}</span>
       </p>
 
+      <p *ngIf="p.basePriceMonthly > 0" class="-mt-3 text-[11px] text-slate-500" data-testid="plan-card-yearly">
+        {{ 'SUBSCRIPTION_PLANS.YEARLY_PRICE' | translate: { amount: (yearly(p) | number) } }}
+      </p>
+
+      <div data-testid="plan-card-features">
+        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">
+          {{ 'SUBSCRIPTION_PLANS.FEATURES_COUNT' | translate: { n: planFeatureKeys(p).length, total: optionalFeatures.length } }}
+        </p>
+        <div class="flex flex-wrap gap-1.5">
+          <span *ngFor="let f of optionalFeatures" class="text-[10px] px-2 py-0.5 rounded-full border"
+                [class.border-emerald-200]="planFeatureKeys(p).includes(f.key)" [class.text-emerald-700]="planFeatureKeys(p).includes(f.key)"
+                [class.bg-emerald-50]="planFeatureKeys(p).includes(f.key)" [class.dark:bg-emerald-900/20]="planFeatureKeys(p).includes(f.key)"
+                [class.dark:text-emerald-300]="planFeatureKeys(p).includes(f.key)" [class.dark:border-emerald-900/40]="planFeatureKeys(p).includes(f.key)"
+                [class.border-slate-200]="!planFeatureKeys(p).includes(f.key)" [class.text-slate-400]="!planFeatureKeys(p).includes(f.key)"
+                [class.line-through]="!planFeatureKeys(p).includes(f.key)" [class.dark:border-slate-700]="!planFeatureKeys(p).includes(f.key)">
+            <i class="pi text-[9px]" [ngClass]="planFeatureKeys(p).includes(f.key) ? 'pi-check' : 'pi-times'"></i>
+            {{ f.labelKey | translate }}
+          </span>
+        </div>
+      </div>
+
       <div *ngIf="p.billingModel === 'TIERED'" class="grid grid-cols-2 gap-2 text-[11px]">
         <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedBranches | number }}</span></div>
         <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedUsers | number }}</span></div>
@@ -64,11 +85,19 @@
         <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">₹{{ p.overagePricePerUser }} {{ 'SUBSCRIPTION_PLANS.PER_USER' | translate }}</span></div>
       </div>
 
+      <div class="grid grid-cols-2 gap-2 text-[11px]" data-testid="plan-card-fees">
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.DEPOSIT_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">₹{{ (p.onboardingFee || 0) | number:'1.0-2':'en-IN' }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.SETUP_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">₹{{ (p.branchSetupFee || 0) | number:'1.0-2':'en-IN' }}</span></div>
+        <div *ngIf="p.maxBranches" class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.MAX_BRANCHES_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.maxBranches }}</span></div>
+        <div *ngIf="p.maxUsers" class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.MAX_USERS_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.maxUsers }}</span></div>
+      </div>
       <p *ngIf="p.billingModel === 'CUSTOM'" class="text-[11px] text-slate-400 italic">
         {{ 'SUBSCRIPTION_PLANS.CUSTOM_HINT' | translate }}
       </p>
 
       <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 mt-auto">
+        <app-button icon="pi-building-columns" size="sm" variant="secondary" [label]="'PLAN_SUBSCRIBERS.OPEN' | translate"
+                    customClass="mr-auto" (onClick)="openSubscribers(p)" data-testid="plan-subs-open"></app-button>
         <ng-container *appHasPermission="['subscription-plans', 'update']">
           <app-button icon="pi-pencil" [iconOnly]="true" size="sm" variant="ghost" [label]="'COMMON.ACTIONS.EDIT' | translate"
                       (onClick)="openDialog(p)" data-testid="plan-edit-open"></app-button>
@@ -208,11 +237,76 @@
         <p *ngIf="isInvalid('basePriceMonthly')" class="text-xs text-red-500 mt-1">{{ errorMsg('basePriceMonthly', 'Base Price') }}</p>
       </div>
 
+      <div *ngIf="form.get('billingModel')?.value !== 'PAY_AS_YOU_GO'" data-testid="plan-cycle-prices">
+        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{{ 'SUBSCRIPTION_PLANS.FORM.CYCLE_PRICES' | translate }}</p>
+        <p class="text-[11px] text-slate-400 mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.CYCLE_PRICES_HINT' | translate }}</p>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CYCLE.QUARTERLY' | translate }}</label>
+            <input type="number" formControlName="priceQuarterly" min="0" step="1" [placeholder]="monthlyTimes(3) | number" data-testid="plan-price-quarterly" />
+          </div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CYCLE.HALF_YEARLY' | translate }}</label>
+            <input type="number" formControlName="priceHalfYearly" min="0" step="1" [placeholder]="monthlyTimes(6) | number" data-testid="plan-price-half" />
+          </div>
+          <div class="form-group !mb-0">
+            <label>{{ 'SUBSCRIPTION_PLANS.CYCLE.ANNUAL' | translate }}</label>
+            <input type="number" formControlName="priceAnnual" min="0" step="1" [placeholder]="monthlyTimes(12) | number" data-testid="plan-price-annual" />
+          </div>
+        </div>
+      </div>
+
+      <div data-testid="plan-features">
+        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{{ 'SUBSCRIPTION_PLANS.FORM.FEATURES' | translate }}</p>
+        <p class="text-[11px] text-slate-400 mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.FEATURES_HINT' | translate }}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <label *ngFor="let f of optionalFeatures"
+                 class="flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer transition-colors"
+                 [class.border-primary-300]="chosenFeatures.has(f.key)" [class.bg-primary-50]="chosenFeatures.has(f.key)"
+                 [class.dark:bg-primary-900/20]="chosenFeatures.has(f.key)" [class.dark:border-primary-800]="chosenFeatures.has(f.key)"
+                 [class.border-slate-200]="!chosenFeatures.has(f.key)" [class.dark:border-slate-700]="!chosenFeatures.has(f.key)">
+            <input type="checkbox" class="mt-0.5" [attr.data-feature]="f.key"
+                   [checked]="chosenFeatures.has(f.key)" (change)="toggleFeature(f.key, $any($event.target).checked)" />
+            <span class="min-w-0">
+              <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <i class="pi text-[11px] text-slate-400" [ngClass]="f.icon"></i>{{ f.labelKey | translate }}
+              </span>
+              <span class="block text-[11px] text-slate-500 dark:text-slate-400 leading-snug">{{ f.descKey | translate }}</span>
+            </span>
+          </label>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">
+          <i class="pi pi-lock text-[10px]"></i> {{ 'SUBSCRIPTION_PLANS.FORM.CORE_ALWAYS' | translate }}
+          <span *ngFor="let c of coreFeatures; let last = last">{{ c.labelKey | translate }}{{ last ? '.' : ', ' }}</span>
+        </p>
+      </div>
+
+      <!-- Branches, users and one-time fees: every kind of plan -->
+      <div data-testid="plan-limits">
+        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{{ 'PLAN_LIMITS.FORM.TITLE' | translate }}</p>
+        <p class="text-[11px] text-slate-400 mb-2">{{ 'PLAN_LIMITS.FORM.HINT' | translate }}</p>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <ng-container *ngIf="form.get('billingModel')?.value === 'CUSTOM'">
+            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.INCLUDED_BRANCHES' | translate }}</label><input type="number" formControlName="includedBranches" min="0" data-testid="plan-included-branches" /></div>
+            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.EXTRA_BRANCH_MONTH' | translate }}</label><input type="number" formControlName="overagePricePerBranch" min="0" step="0.01" /></div>
+            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.INCLUDED_USERS' | translate }}</label><input type="number" formControlName="includedUsers" min="0" /></div>
+            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.EXTRA_USER_MONTH' | translate }}</label><input type="number" formControlName="overagePricePerUser" min="0" step="0.01" /></div>
+          </ng-container>
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.MAX_BRANCHES' | translate }}</label><input type="number" formControlName="maxBranches" min="1" [placeholder]="'PLAN_LIMITS.FORM.NO_LIMIT' | translate" data-testid="plan-max-branches" /></div>
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.MAX_USERS' | translate }}</label><input type="number" formControlName="maxUsers" min="1" [placeholder]="'PLAN_LIMITS.FORM.NO_LIMIT' | translate" data-testid="plan-max-users" /></div>
+          <div *ngIf="form.get('billingModel')?.value !== 'PAY_AS_YOU_GO'" class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.USERS_PER_BRANCH' | translate }}</label><input type="number" formControlName="includedUsersPerBranch" min="0" data-testid="plan-users-per-branch" /></div>
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.MAX_USERS_PER_BRANCH' | translate }}</label><input type="number" formControlName="maxUsersPerBranch" min="1" [placeholder]="'PLAN_LIMITS.FORM.NO_LIMIT' | translate" data-testid="plan-max-users-per-branch" /></div>
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.SETUP_FEE' | translate }} <span class="text-red-500">*</span></label><input type="number" formControlName="branchSetupFee" min="0" step="0.01" data-testid="plan-setup-fee" /></div>
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.DEPOSIT' | translate }} <span class="text-red-500">*</span></label><input type="number" formControlName="onboardingFee" min="0" step="0.01" data-testid="plan-deposit" /></div>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2">{{ 'PLAN_LIMITS.FORM.FOOT' | translate }}</p>
+      </div>
+
       <div *ngIf="form.get('billingModel')?.value === 'TIERED'">
         <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.INCLUDED_CAPS' | translate }}</p>
         <div class="grid grid-cols-3 gap-3">
           <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }}</label><input type="number" formControlName="includedBranches" min="0" /></div>
-          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</label><input type="number" formControlName="includedUsers" min="0" /></div>
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.INCLUDED_USERS' | translate }}</label><input type="number" formControlName="includedUsers" min="0" /></div>
           <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.SESSIONS' | translate }}</label><input type="number" formControlName="includedConcurrentSessions" min="0" /></div>
           <div class="form-group !mb-0">
             <label>{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</label>
@@ -282,6 +376,20 @@
         </label>
       </div>
 
+      <div class="form-group !mb-0 max-w-[12rem]">
+        <label>{{ 'SUBSCRIPTION_PLANS.FORM.SORT_ORDER' | translate }}</label>
+        <input type="number" formControlName="sortOrder" min="0" max="10000" step="1" />
+      </div>
+
+      <label *ngIf="editing" class="flex items-start gap-2 p-3 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-900/10 cursor-pointer">
+        <input type="checkbox" class="mt-0.5" data-testid="plan-apply-terms"
+               [checked]="applyTermsToSubscribers" (change)="applyTermsToSubscribers = $any($event.target).checked" />
+        <span>
+          <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ 'SUBSCRIPTION_PLANS.FORM.APPLY_TERMS' | translate }}</span>
+          <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ 'SUBSCRIPTION_PLANS.FORM.APPLY_TERMS_HINT' | translate }}</span>
+        </span>
+      </label>
+
       <p *ngIf="form.get('billingModel')?.value === 'CUSTOM'" class="text-[11px] text-slate-400 italic">
         {{ 'SUBSCRIPTION_PLANS.CUSTOM_HINT' | translate }}
       </p>
@@ -309,3 +417,5 @@
   (confirm)="confirmToggleActive()">
   {{ (pendingToggle?.isActive ? 'SUBSCRIPTION_PLANS.RETIRE_BODY' : 'SUBSCRIPTION_PLANS.REACTIVATE_BODY') | translate:{ name: pendingToggle?.name } }}
 </app-confirm-modal>
+
+<app-plan-subscribers [plan]="subsPlan" [(visible)]="showSubs"></app-plan-subscribers>

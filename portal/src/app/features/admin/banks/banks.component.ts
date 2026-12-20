@@ -20,7 +20,7 @@ import { CurrenciesService } from '../../../shared/services/currencies.service';
 import { Currency } from '../../../shared/models/currency.model';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { SubscriptionPlansService } from '../../../shared/services/subscription-plans.service';
-import { SubscriptionPlan, BillingCycle } from '../../../shared/models/bank.model';
+import { SubscriptionPlan, BillingCycle, PlanFeature } from '../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../shared/constants/billing-cycle-options.constant';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { ReferenceListService } from '../../../core/services/reference-list.service';
@@ -162,6 +162,31 @@ export class BanksComponent implements OnInit, OnDestroy {
     'BANKS.STEPS.REVIEW',
   ];
 
+  /** Optional features a plan can include (for the plan cards' feature chips). */
+  public optionalPlanFeatures: PlanFeature[] = [];
+
+  public onboardCycle(): string {
+    return this.onboardForm?.get('plan.billingCycle')?.value || 'MONTHLY';
+  }
+
+  public planHas(plan: SubscriptionPlan, key: string): boolean {
+    return !Array.isArray(plan.features) || plan.features.includes(key);
+  }
+
+  /** The plan's price for the chosen billing frequency. */
+  public planCyclePrice(plan: SubscriptionPlan): number {
+    const c = this.onboardCycle();
+    const months = ({ MONTHLY: 1, QUARTERLY: 3, HALF_YEARLY: 6, ANNUAL: 12 } as Record<string, number>)[c] ?? 1;
+    const own = c === 'QUARTERLY' ? plan.priceQuarterly : c === 'HALF_YEARLY' ? plan.priceHalfYearly : c === 'ANNUAL' ? plan.priceAnnual : null;
+    return own != null ? Number(own) : Number(plan.basePriceMonthly) * months;
+  }
+
+  public planSaving(plan: SubscriptionPlan): number {
+    const months = ({ MONTHLY: 1, QUARTERLY: 3, HALF_YEARLY: 6, ANNUAL: 12 } as Record<string, number>)[this.onboardCycle()] ?? 1;
+    const full = Number(plan.basePriceMonthly) * months;
+    return full > 0 ? Math.max(0, Math.round((1 - this.planCyclePrice(plan) / full) * 100)) : 0;
+  }
+
   /** The currently-selected catalog plan object, looked up by id — used by
    * both the Plan step's card grid (to show the selected state) and the
    * Review step's plan summary card. */
@@ -278,6 +303,12 @@ export class BanksComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (plans) => {
           this.availablePlans = plans;
+          if (!this.optionalPlanFeatures.length) {
+            this.subscriptionPlansService.getFeatures().subscribe({
+              next: (f) => { this.optionalPlanFeatures = f.optional; this.cdr.detectChanges(); },
+              error: () => { /* chips are extra detail; the plan cards work without them */ },
+            });
+          }
           // Default to the first (cheapest — API sorts by basePriceMonthly
           // ascending) active plan once loaded, if nothing's selected yet.
           if (!this.onboardForm.get('plan.planId')?.value && plans.length) {

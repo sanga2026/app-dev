@@ -30,4 +30,18 @@ export class TicketCommentEntity extends BaseBankingEntity {
   // internal handoff context ("waiting on infra team", "duplicate of #123").
   @Column({ type: 'boolean', default: false })
   isInternalNote: boolean;
+
+  /** Which side wrote it. An internal note is seen only by its own side:
+   * PLATFORM notes never reach the bank, BANK notes never reach the
+   * platform. NULL on rows written before sides existed (an internal note
+   * then was always the platform's). */
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  noteSide: TicketNoteSide | null;
+
+  /** MESSAGE: someone wrote it. EVENT: the system recorded a status,
+   * priority or assignment change. */
+  @Column({ type: 'varchar', length: 20, default: 'MESSAGE' })
+  kind: 'MESSAGE' | 'EVENT';
 }
+
+export type TicketNoteSide = 'PLATFORM' | 'BANK';

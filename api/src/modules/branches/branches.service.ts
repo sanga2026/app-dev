@@ -1,3 +1,4 @@
+import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { Injectable, Logger, HttpException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
@@ -55,6 +56,7 @@ export class BranchesService {
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
     private readonly nrService: NumberRangeService,
+    private readonly planLimits: PlanLimitsService,
     private readonly recordLockService: RecordLockService,
     private readonly systemLogging: SystemLoggingService,
     private readonly branchSubscriptionService: BranchSubscriptionService,
@@ -261,6 +263,12 @@ export class BranchesService {
       // happens first, these explicit assignments always win), exactly
       // mirroring how a bank's deploymentStatus can never be client-set
       // through the generic create/update path.
+      // 🛡️ PLAN LIMITS — refuse beyond the plan's maximum; above the
+      // included number the bank must have accepted the extra charges
+      // (setup fee once, plus the monthly price per extra branch).
+      const planQuote = await this.planLimits.assertBranchAllowed(bank.id, dto.acceptPlanCharges === true);
+      delete dto.acceptPlanCharges;
+
       const branch = this.branchRepo.create({
         ...dto,
         bankId: bank.id,
@@ -286,6 +294,7 @@ export class BranchesService {
       const saved = (await this.branchRepo.save(
         branch,
       )) as unknown as BranchEntity;
+      await this.planLimits.recordBranchSetup(bank.id, planQuote, saved, user.id);
 
       // 🛡️ 7. SUBSCRIPTION CREATION — only under BANK_AND_BRANCH mode; a
       // BANK_ONLY bank's branches never get a BranchSubscriptionEntity row

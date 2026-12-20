@@ -42,6 +42,9 @@ import { codedMessage } from '../../common/utils/coded-message.util';
  * cycle months, less any promotion discount; no overage component exists
  * because no per-branch usage metering exists.
  */
+/** Separate branch plans are retired; branches are covered by the bank's plan. */
+const BRANCH_PLANS_OFFERED = false;
+
 @Injectable()
 export class BranchSubscriptionService {
   private readonly logger = new Logger(BranchSubscriptionService.name);
@@ -314,6 +317,10 @@ export class BranchSubscriptionService {
     requesterId: string,
     promoCode?: string | null,
   ) {
+    // Separate branch plans are retired (docs/plans.md): a branch already
+    // on one keeps paying it, but no branch can be put on one or moved.
+    if (!BRANCH_PLANS_OFFERED) throw new CodedBadRequestException('BILLING.BRANCH_PLANS_RETIRED',
+      "Branches are covered by the bank's plan: it includes a number of branches and prices each extra one. Separate branch plans are no longer offered.");
     try {
       const plan = await this.assertActivePlan(planId);
       const existing = await this.subscriptionRepo.findOne({

@@ -50,6 +50,15 @@ export enum BillingCycle {
  * they nominally on") — it is NEVER read for pricing math, only the
  * snapshot columns below are.
  */
+export interface PendingCharge {
+  code: 'BRANCH_SETUP';
+  amount: number;
+  branchId: string;
+  branchName: string;
+  at: string;
+  byUserId?: string | null;
+}
+
 @Entity('bank_subscriptions')
 export class BankSubscriptionEntity extends BaseBankingEntity {
   // One active subscription per bank — enforced at the DB level, not just
@@ -182,6 +191,77 @@ export class BankSubscriptionEntity extends BaseBankingEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   lastReminderSentAt: Date | null;
+
+  // --- Plan features and planned switch (docs/plans.md) ---
+
+  /** The optional features this bank's plan includes, copied when it
+   * subscribed. NULL = every optional feature. */
+  @Column({ type: 'jsonb', nullable: true })
+  features: string[] | null;
+
+  /** The plan's full price for this bank's billing frequency, copied when
+   * it subscribed. NULL = basePriceMonthly x months. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
+  cyclePrice: number | null;
+
+  /** A switch the bank asked for at the end of the current period: the new
+   * terms, already copied from the plan when it was asked for. */
+  @Column({ type: 'jsonb', nullable: true })
+  pendingTerms: Record<string, any> | null;
+
+  /** When the planned switch takes effect (the current period's end). */
+  @Column({ type: 'timestamptz', nullable: true })
+  pendingFrom: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  pendingRequestedBy: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  pendingRequestedAt: Date | null;
+
+  // --- Plan limits and one-time fees (copied from the plan, docs/plans.md) ---
+  @Column({ type: 'int', nullable: true })
+  maxBranches: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  maxUsers: number | null;
+
+  /** Days the bank has to pay after a period ends (0 = on the day). */
+  @Column({ type: 'int', default: 0 })
+  paymentTermsDays: number;
+
+  /** A later pay-by date the platform granted for the current bill; cleared once paid. */
+  @Column({ type: 'timestamptz', nullable: true })
+  paymentExtendedUntil: Date | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  paymentExtensionReason: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  paymentExtendedBy: string | null;
+
+  /** Users each branch gets in the plan price; NULL = older single pool (all users against includedUsers). */
+  @Column({ type: 'int', nullable: true })
+  includedUsersPerBranch: number | null;
+
+  /** The most active users one branch may have; NULL = no limit. */
+  @Column({ type: 'int', nullable: true })
+  maxUsersPerBranch: number | null;
+
+  /** Deposit to go live. NULL = subscribed before deposits had an amount (any deposit counts). */
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : Number(v)) } })
+  onboardingFee: number | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true, transformer: { to: (v: any) => v, from: (v: any) => (v === null ? null : Number(v)) } })
+  branchSetupFee: number | null;
+
+  /**
+   * One-time charges (e.g. a new branch's setup fee) waiting for the next
+   * bill. Written only by SQL (appended when a branch opens, removed when
+   * billed), never by an entity save, so a stale copy can't wipe or repeat one.
+   */
+  @Column({ type: 'jsonb', nullable: true, insert: false, update: false })
+  pendingCharges: PendingCharge[] | null;
 
   // --- Deposit gate (SubscriptionPaymentEntity is the full payment
   // ledger — see that entity's class comment) ---

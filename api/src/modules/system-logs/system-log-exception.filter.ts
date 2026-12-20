@@ -19,6 +19,9 @@ import { SystemMessageService } from '../system-messages/system-message.service'
 // 5xx get logged. This mirrors AuditInterceptor's own ">= 500" bar, widened
 // slightly for the handful of 4xx codes that usually indicate a real
 // operational problem rather than routine user error.
+// Permission refusals (403) are recorded by PermissionsGuard itself, so they
+// are not repeated here. Whether any of these is actually recorded is the
+// platform's choice in System Logs → "What we record" (system-log-capture.ts).
 const NOTEWORTHY_4XX = new Set([408, 409, 422, 429]);
 
 /**
@@ -120,7 +123,10 @@ export class SystemLogExceptionFilter implements ExceptionFilter {
 
       this.systemLogging
         .logError({
-          severity: status >= 500 ? 'CRITICAL' : 'ERROR',
+          // A 4xx is the API refusing a request (a conflict, too many
+          // requests…) — worth a look, not a fault in the system — so it is
+          // a WARNING; only a 5xx (the server itself failed) is CRITICAL.
+          severity: status >= 500 ? 'CRITICAL' : 'WARNING',
           category: 'API_ERROR',
           message: String(message ?? 'Request failed').slice(0, 500),
           error: exception,

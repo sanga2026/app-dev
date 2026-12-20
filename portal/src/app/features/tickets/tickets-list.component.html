@@ -11,6 +11,19 @@
                 customClass="shrink-0" (onClick)="openCreateModal()"></app-button>
   </div>
 
+  <!-- Tabs: my queue / not assigned / all -->
+  <div class="flex items-center gap-1 flex-wrap animate-fade-in-up" data-testid="ticket-tabs">
+    <button *ngFor="let t of tabs" type="button" (click)="setView(t.key)" [attr.data-testid]="'ticket-tab-' + t.key"
+            class="px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2"
+            [ngClass]="view === t.key ? 'bg-primary-600 text-white shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-primary-300'">
+      {{ t.label | translate }}
+      <span *ngIf="t.count !== null" class="text-[11px] px-1.5 py-0.5 rounded-md"
+            [ngClass]="view === t.key ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'">{{ t.count }}</span>
+    </button>
+    <span *ngIf="summary?.overdue" class="badge badge-red text-[11px] ml-2" data-testid="ticket-overdue-count"><i class="pi pi-clock text-[10px]"></i> {{ 'TICKETS_LIST.OVERDUE_COUNT' | translate: { count: summary?.overdue } }}</span>
+    <span *ngIf="!isPlatformViewer && summary?.waiting" class="badge badge-amber text-[11px]" data-testid="ticket-waiting-count"><i class="pi pi-reply text-[10px]"></i> {{ 'TICKETS_LIST.WAITING_COUNT' | translate: { count: summary?.waiting } }}</span>
+  </div>
+
   <!-- Filters + search — compact search-selects left, search flush right. -->
   <div class="card p-4 flex flex-wrap items-center gap-2 animate-fade-in-up">
     <div class="w-44 shrink-0">
@@ -66,7 +79,7 @@
           <th>{{ 'TICKETS_LIST.COL_PRIORITY' | translate }}</th>
           <th>{{ 'TICKETS_LIST.COL_STATUS' | translate }}</th>
           <th>{{ 'TICKETS_LIST.COL_SLA' | translate }}</th>
-          <th>{{ 'TICKETS_LIST.COL_RAISED' | translate }}</th>
+          <th>{{ 'TICKETS_LIST.COL_LAST_ACTIVITY' | translate }}</th>
         </tr>
       </thead>
       <tbody>
@@ -111,7 +124,10 @@
               {{ (isOverdue(t) ? 'TICKETS_LIST.OVERDUE' : 'TICKETS_LIST.DUE') | translate }} {{ t.slaDueAt | date: 'MMM d, h:mm a' }}
             </span>
           </td>
-          <td class="text-xs text-slate-500">{{ t.createdAt | date: 'MMM d, y' }}</td>
+          <td class="text-xs text-slate-500 whitespace-nowrap">
+            <p>{{ (t.lastActivityAt || t.createdAt) | date: 'MMM d, h:mm a' }}</p>
+            <p class="text-[10px] text-slate-400">{{ 'TICKETS_LIST.RAISED_ON' | translate: { date: (t.createdAt | date: 'MMM d, y') } }}</p>
+          </td>
         </tr>
       </tbody>
     </table>

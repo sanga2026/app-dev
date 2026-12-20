@@ -131,4 +131,16 @@ export class TicketEntity extends BaseBankingEntity {
 
   @Column({ type: 'jsonb', default: [] })
   attachments: TicketAttachment[];
+
+  /** When the platform team first answered the customer (not internal notes). */
+  @Column({ type: 'timestamptz', nullable: true })
+  firstResponseAt: Date | null;
+
+  /** Last reply, note or status change — lists sort by it. */
+  @Column({ type: 'timestamptz', nullable: true })
+  lastActivityAt: Date | null;
 }
+
+/** Statuses grouped for the list filter. */
+export const TICKET_ACTIVE_STATUSES = [TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_REPORTER];
+export const TICKET_DONE_STATUSES = [TicketStatus.RESOLVED, TicketStatus.CLOSED];

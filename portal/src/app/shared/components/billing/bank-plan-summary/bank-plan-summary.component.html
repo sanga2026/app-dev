@@ -1,0 +1,44 @@
+<div *ngIf="data as d" class="card p-5 space-y-4" data-testid="bank-plan-summary">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN_LIMITS.BANK_PLAN' | translate }}</p>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white" data-testid="bank-plan-name">{{ d.planName }}</h3>
+      <p class="text-sm text-slate-600 dark:text-slate-300">
+        {{ cycleKey(d.billingCycle) | translate }} · {{ 'PLAN_LIMITS.NEXT_DUE' | translate: { date: (d.nextBillingDate | date:'d MMM y') } }}
+      </p>
+    </div>
+    <span class="badge badge-gray text-[10px]">{{ 'PLAN_LIMITS.READ_ONLY' | translate }}</span>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs" *ngIf="d.limits as l">
+    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50" data-testid="bank-plan-branches">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN.BRANCHES' | translate }}</p>
+      <p class="text-slate-700 dark:text-slate-200 mt-1 font-semibold">
+        {{ unlimited(l.branches.included) ? ('PLAN_LIMITS.USED_UNLIMITED' | translate: { used: l.branches.used }) : ('PLAN_LIMITS.USED_OF' | translate: { used: l.branches.used, included: l.branches.included }) }}
+      </p>
+      <p *ngIf="l.branches.max" class="text-slate-500">{{ 'PLAN_LIMITS.UP_TO' | translate: { max: l.branches.max } }}</p>
+    </div>
+    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50" data-testid="bank-plan-users">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN.USERS' | translate }}</p>
+      <ng-container *ngIf="l.users.byLevel; else pooled">
+        <p class="text-slate-700 dark:text-slate-200 mt-1 font-semibold">{{ 'PLAN_LIMITS.PER_BRANCH_USERS' | translate: { n: unlimited(l.users.perBranch) ? ('PLAN_LIMITS.UNLIMITED' | translate) : l.users.perBranch } }}</p>
+        <p *ngIf="l.users.maxPerBranch" class="text-slate-500">{{ 'PLAN_LIMITS.UP_TO' | translate: { max: l.users.maxPerBranch } }}</p>
+        <p class="text-slate-500">{{ 'PLAN_LIMITS.HEAD_OFFICE_USERS' | translate: { used: l.users.bankUsed, included: unlimited(l.users.included) ? ('PLAN_LIMITS.UNLIMITED' | translate) : l.users.included } }}</p>
+      </ng-container>
+      <ng-template #pooled>
+        <p class="text-slate-700 dark:text-slate-200 mt-1 font-semibold">
+          {{ unlimited(l.users.included) ? ('PLAN_LIMITS.USED_UNLIMITED' | translate: { used: l.users.used }) : ('PLAN_LIMITS.USED_OF' | translate: { used: l.users.used, included: l.users.included }) }}
+        </p>
+        <p *ngIf="l.users.max" class="text-slate-500">{{ 'PLAN_LIMITS.UP_TO' | translate: { max: l.users.max } }}</p>
+      </ng-template>
+    </div>
+    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN_LIMITS.FEATURES_ON' | translate }}</p>
+      <p class="text-slate-700 dark:text-slate-200 mt-1">
+        <span *ngFor="let f of included; let last = last">{{ f.labelKey | translate }}{{ last ? '' : ', ' }}</span>
+        <span *ngIf="!included.length" class="text-slate-400">{{ 'PLAN_LIMITS.CORE_ONLY' | translate }}</span>
+      </p>
+    </div>
+  </div>
+  <p class="text-[11px] text-slate-500 dark:text-slate-400"><i class="pi pi-info-circle text-[10px] mr-1"></i>{{ 'PLAN_LIMITS.BRANCH_NOTE' | translate }}</p>
+</div>

@@ -34,10 +34,17 @@ export interface Ticket {
   assignedToUserId: string | null;
   assignedTo?: { id: string; firstName: string; lastName: string } | null;
   attachments: TicketAttachment[];
+  firstResponseAt?: string | null;
+  lastActivityAt?: string | null;
   createdBy: string;
   creator?: AuditActor;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TicketSummary {
+  active: number; all: number; overdue: number; waiting: number; resolved: number;
+  mine: number; unassigned: number; isAgent?: boolean;
 }
 
 export interface TicketComment {
@@ -46,6 +53,10 @@ export interface TicketComment {
   message: string;
   attachments: TicketAttachment[];
   isInternalNote: boolean;
+  /** Which side wrote it — an internal note is seen only by its own side. */
+  noteSide?: 'PLATFORM' | 'BANK' | null;
+  /** EVENT = a status / priority / assignment change recorded by the system. */
+  kind?: 'MESSAGE' | 'EVENT';
   createdBy: string;
   creator?: AuditActor;
   createdAt: string;
@@ -62,8 +73,9 @@ export interface SupportAgentWorkload {
 export class TicketsService {
   private http = inject(HttpClient);
 
-  list(filters: { status?: string; priority?: string; bankId?: string; search?: string; limit?: number; offset?: number } = {}): Observable<{ data: Ticket[]; total: number }> {
+  list(filters: { status?: string; priority?: string; bankId?: string; search?: string; view?: string; limit?: number; offset?: number } = {}): Observable<{ data: Ticket[]; total: number }> {
     let params = new HttpParams();
+    if (filters.view) params = params.set('view', filters.view);
     if (filters.status) params = params.set('status', filters.status);
     if (filters.priority) params = params.set('priority', filters.priority);
     if (filters.bankId) params = params.set('bankId', filters.bankId);
@@ -85,7 +97,23 @@ export class TicketsService {
     return this.http.patch<any>(`/tickets/${id}`, payload).pipe(map(r => r.data ?? r));
   }
 
-  updateStatus(id: string, payload: { status: TicketStatus; assignedToUserId?: string | null }): Observable<Ticket> {
+  summary(): Observable<TicketSummary> {
+    return this.http.get<any>('/tickets/summary').pipe(map(r => r.data ?? r));
+  }
+
+  setPriority(id: string, priority: TicketPriority): Observable<Ticket> {
+    return this.http.patch<any>(`/tickets/${id}/priority`, { priority }).pipe(map(r => r.data ?? r));
+  }
+
+  closeByCustomer(id: string): Observable<Ticket> {
+    return this.http.post<any>(`/tickets/${id}/close`, {}).pipe(map(r => r.data ?? r));
+  }
+
+  reopen(id: string, message: string): Observable<Ticket> {
+    return this.http.post<any>(`/tickets/${id}/reopen`, { message }).pipe(map(r => r.data ?? r));
+  }
+
+  updateStatus(id: string, payload: { status: TicketStatus; assignedToUserId?: string | null; message?: string }): Observable<Ticket> {
     return this.http.patch<any>(`/tickets/${id}/status`, payload).pipe(map(r => r.data ?? r));
   }
 
@@ -107,6 +135,16 @@ export class TicketsService {
 
   listComments(id: string): Observable<TicketComment[]> {
     return this.http.get<any>(`/tickets/${id}/comments`).pipe(map(r => r.data ?? r));
+  }
+
+  /** One page of the thread: the newest `limit` items, or the ones before
+   * `before` when scrolling up. Oldest first within the page. */
+  listCommentsPage(id: string, limit: number, before?: string): Observable<{ data: TicketComment[]; total: number; hasMore: boolean }> {
+    const params: Record<string, string> = { limit: String(limit) };
+    if (before) params['before'] = before;
+    return this.http.get<any>(`/tickets/${id}/comments`, { params }).pipe(
+      map(r => ({ data: r.data ?? [], total: r.total ?? 0, hasMore: !!r.hasMore })),
+    );
   }
 
   addComment(id: string, payload: { message: string; attachments?: TicketAttachment[]; isInternalNote?: boolean }): Observable<TicketComment> {

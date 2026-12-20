@@ -49,6 +49,18 @@
           </button>
         </span>
       </div>
+
+      <!-- Off because the bank's plan leaves it out (change the plan, not here). -->
+      <div *ngIf="feature.offByPlanBanks?.length" class="mt-3" data-testid="feature-off-by-plan">
+        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">
+          {{ 'FEATURE_ACCESS.OFF_BY_PLAN' | translate: { count: feature.offByPlanBanks!.length } }}
+        </p>
+        <div class="flex flex-wrap gap-1.5">
+          <a *ngFor="let b of feature.offByPlanBanks!.slice(0, 12)" [routerLink]="['/banks', b.bankId]" [queryParams]="{ tab: 'subscription' }"
+             class="px-2.5 py-0.5 rounded-full text-[11px] border border-slate-200 dark:border-slate-700 text-slate-500 hover:underline">{{ b.bankName }}</a>
+          <span *ngIf="feature.offByPlanBanks!.length > 12" class="text-[11px] text-slate-400">+{{ feature.offByPlanBanks!.length - 12 }}</span>
+        </div>
+      </div>
     </div>
   </div>
 </div>

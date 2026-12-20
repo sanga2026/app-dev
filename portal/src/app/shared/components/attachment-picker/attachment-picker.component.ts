@@ -49,6 +49,8 @@ export class AttachmentPickerComponent implements OnDestroy {
    *  a fragment ending in ", or" because the old layout finished it with
    *  an inline "browse" link. Callers should say what to attach. */
   @Input() placeholder = 'Upload a file';
+  /** One slim row instead of the large drop area. */
+  @Input() compact = false;
 
   private uploadsService = inject(UploadsService);
   private globalSettings = inject(GlobalSettingsService);

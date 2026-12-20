@@ -1,3 +1,4 @@
+import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BankEntity } from './entities/bank.entity';
@@ -74,6 +75,7 @@ import { SubscriptionBillingService } from './subscription-billing.service';
   providers: [
     BanksService,
     BankSubscriptionService,
+    PlanLimitsService,
     SubscriptionPlansService,
     PromotionsService,
     BillingReminderService,

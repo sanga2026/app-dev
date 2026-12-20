@@ -19,6 +19,22 @@ export type SystemLogCategory =
   | 'STARTUP_SHUTDOWN'
   | 'SYSTEM';
 
+/** Where the platform team is with an entry. RESOLVED and IGNORED are closed;
+ * a repeat of an IGNORED entry is counted on it and stays ignored. */
+export type SystemLogStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'IGNORED';
+export const SYSTEM_LOG_STATUSES: SystemLogStatus[] = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'IGNORED'];
+
+/** One step in an entry's history (assigned, status changed, note added). */
+export interface SystemLogActivity {
+  at: string;
+  byId: string | null;
+  byName: string | null;
+  action: 'ASSIGNED' | 'UNASSIGNED' | 'STATUS' | 'NOTE';
+  from?: string | null;
+  to?: string | null;
+  note?: string | null;
+}
+
 export interface SystemLogBreadcrumb {
   step: string;
   at: string; // ISO timestamp
@@ -117,6 +133,33 @@ export class SystemLogEntity {
 
   @Column({ type: 'text', nullable: true })
   resolutionNotes: string | null;
+
+  @Column({ type: 'varchar', length: 20, default: 'OPEN' })
+  status: SystemLogStatus;
+
+  @Column({ type: 'uuid', nullable: true })
+  assigneeId: string | null;
+
+  @ManyToOne(() => UserEntity, { nullable: true })
+  @JoinColumn({ name: 'assigneeId' })
+  assignee: UserEntity;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  assignedAt: Date | null;
+
+  /** Same problem, same place → same fingerprint; a repeat bumps
+   * `occurrences` and `lastSeenAt` on the open entry instead of a new row. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  fingerprint: string | null;
+
+  @Column({ type: 'int', default: 1 })
+  occurrences: number;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  lastSeenAt: Date | null;
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  activity: SystemLogActivity[];
 
   @Index()
   @CreateDateColumn({ type: 'timestamptz' })

@@ -1153,6 +1153,13 @@ export class BanksService {
     mode: BranchBillingMode,
     user: UserEntity,
   ) {
+    // Branches are covered by the bank's plan now (included branches plus a
+    // price per extra branch) — docs/plans.md. Separate branch plans can no
+    // longer be switched on; branches already on one keep paying it.
+    if (mode === BranchBillingMode.BANK_AND_BRANCH) {
+      throw new CodedBadRequestException('BILLING.BRANCH_PLANS_RETIRED',
+        "Branches are covered by the bank's plan: it includes a number of branches and prices each extra one. Separate branch plans are no longer offered.");
+    }
     const result = await this.findOne(id, user);
     const bank = result.data;
 
@@ -1167,10 +1174,8 @@ export class BanksService {
     return {
       success: true,
       ...codedMessage(
-        mode === BranchBillingMode.BANK_AND_BRANCH ? 'BANKS.BRANCH_BILLING_MODE_BANK_AND_BRANCH' : 'BANKS.BRANCH_BILLING_MODE_BANK_ONLY',
-        mode === BranchBillingMode.BANK_AND_BRANCH
-          ? `'${saved.name}' now requires each new branch to have its own plan and deposit before it can operate.`
-          : `'${saved.name}' now bills at the bank level only — new branches operate freely once staffed, no per-branch plan required.`,
+        'BANKS.BRANCH_BILLING_MODE_BANK_ONLY',
+        `'${saved.name}' now bills at the bank level only — new branches operate freely once staffed, no per-branch plan required.`,
         { name: saved.name },
       ),
       data: { branchBillingMode: saved.branchBillingMode },

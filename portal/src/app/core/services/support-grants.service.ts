@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap, catchError, of } from 'rxjs';
+import { AuthService } from '../../features/auth/auth.service';
 
 export interface ActiveSupportGrantSummary {
   id: string;
@@ -28,11 +29,14 @@ export interface ActiveSupportGrantSummary {
 @Injectable({ providedIn: 'root' })
 export class SupportGrantsService {
   private http = inject(HttpClient);
+  private auth = inject(AuthService);
 
   private grantsSubject = new BehaviorSubject<ActiveSupportGrantSummary[]>([]);
   public grants$ = this.grantsSubject.asObservable();
 
   refresh(): Observable<ActiveSupportGrantSummary[]> {
+    // A role that cannot read support access has no grants to fetch.
+    if (!this.auth.hasPermission('support-access', 'read')) return of([]);
     return this.http.get<any>('/support-access/mine').pipe(
       tap((res) => this.grantsSubject.next(res?.data ?? res ?? [])),
       catchError(() => {

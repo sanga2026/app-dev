@@ -75,6 +75,32 @@ export class SubscriptionPlansController {
     return await this.plansService.findAll(!!activeOnly);
   }
 
+  @Get('features')
+  @RequirePermissions('subscription-plans', 'read')
+  @ApiOperation({ summary: 'Every feature a plan can include (core and optional)' })
+  features() {
+    return this.plansService.features();
+  }
+
+  @Get(':id/subscribers')
+  @RequirePermissions('subscription-plans', 'read')
+  @ApiOperation({ summary: 'Banks on this plan (and joining or leaving it), with their standing' })
+  async subscribers(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserEntity,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.assertPlatform(user);
+    const allowed = ['ACTIVE', 'SETTING_UP', 'OVERDUE', 'SUSPENDED', 'STOPPED', 'JOINING', 'LEAVING'];
+    return this.plansService.subscribers(id, {
+      status: status && allowed.includes(status) ? status : undefined,
+      search: search?.slice(0, 100), page: Number(page) || 1, limit: Number(limit) || 25,
+    });
+  }
+
   @Get(':id')
   @RequirePermissions('subscription-plans', 'read')
   @ApiOperation({ summary: 'Fetch a single subscription plan' })

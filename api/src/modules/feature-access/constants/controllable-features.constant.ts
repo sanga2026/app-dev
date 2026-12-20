@@ -110,6 +110,14 @@ export const CONTROLLABLE_FEATURES: ControllableFeature[] = [
     labelKey: 'FEATURE_ACCESS.FEATURES.OFFLINE_COUNTER',
     descriptionKey: 'FEATURE_ACCESS.FEATURES.OFFLINE_COUNTER_DESC',
   },
+  // The bank's own investments register (FDs with other banks, bonds).
+  // Same key as its PBAC resource, so PermissionsGuard blocks every route
+  // and the sidebar hides the page when it is off.
+  {
+    key: 'investments',
+    labelKey: 'FEATURE_ACCESS.FEATURES.INVESTMENTS',
+    descriptionKey: 'FEATURE_ACCESS.FEATURES.INVESTMENTS_DESC',
+  },
 ];
 
 export const CONTROLLABLE_FEATURE_KEYS = new Set(

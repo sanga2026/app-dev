@@ -1,10 +1,25 @@
 <div class="w-full stagger space-y-5">
 
-  <div class="animate-fade-in-up">
-    <h1 class="page-title">{{ 'SYSTEM_LOGS.TITLE' | translate }}</h1>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">{{ 'SYSTEM_LOGS.SUBTITLE_PLATFORM' | translate }}</p>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BANK' | translate }}</p>
-    <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BRANCH' | translate }}</p>
+  <div class="animate-fade-in-up flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+    <div>
+      <h1 class="page-title">{{ 'SYSTEM_LOGS.TITLE' | translate }}</h1>
+      <p class="text-sm text-slate-400 mt-1" *ngIf="isPlatformTier">{{ 'SYSTEM_LOGS.SUBTITLE_PLATFORM' | translate }}</p>
+      <p class="text-sm text-slate-400 mt-1" *ngIf="isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BANK' | translate }}</p>
+      <p class="text-sm text-slate-400 mt-1" *ngIf="!isPlatformTier && !isBankTier">{{ 'SYSTEM_LOGS.SUBTITLE_BRANCH' | translate }}</p>
+    </div>
+    <app-button *ngIf="canWork" variant="secondary" size="sm" icon="pi-sliders-h" data-testid="logs-capture-open"
+                [label]="'SYSTEM_LOGS.CAPTURE.BUTTON' | translate" (onClick)="openCapture()"></app-button>
+  </div>
+
+  <!-- Where things stand — each chip opens the matching list. -->
+  <div *ngIf="summary" class="flex flex-wrap gap-2 animate-fade-in-up" data-testid="logs-summary">
+    <button type="button" (click)="quickFilter('OPEN')" class="badge badge-red text-[11px] cursor-pointer" data-testid="logs-chip-open">{{ 'SYSTEM_LOGS.STATUS.OPEN' | translate }} · {{ summary.open }}</button>
+    <button type="button" (click)="quickFilter('IN_PROGRESS')" class="badge badge-amber text-[11px] cursor-pointer" data-testid="logs-chip-progress">{{ 'SYSTEM_LOGS.STATUS.IN_PROGRESS' | translate }} · {{ summary.inProgress }}</button>
+    <button type="button" (click)="quickFilter('CRITICAL')" *ngIf="summary.openCritical > 0" class="badge badge-red text-[11px] cursor-pointer" data-testid="logs-chip-critical"><i class="pi pi-exclamation-triangle text-[10px]"></i> {{ 'SYSTEM_LOGS.CHIP.CRITICAL' | translate: { count: summary.openCritical } }}</button>
+    <ng-container *ngIf="canWork">
+      <button type="button" (click)="quickFilter('MINE')" class="badge badge-blue text-[11px] cursor-pointer" data-testid="logs-chip-mine">{{ 'SYSTEM_LOGS.CHIP.MINE' | translate: { count: summary.mine } }}</button>
+      <button type="button" (click)="quickFilter('UNASSIGNED')" class="badge badge-gray text-[11px] cursor-pointer" data-testid="logs-chip-unassigned">{{ 'SYSTEM_LOGS.CHIP.UNASSIGNED' | translate: { count: summary.unassigned } }}</button>
+    </ng-container>
   </div>
 
   <!-- Filters + search — two rows so search stays reliably flush right
@@ -23,10 +38,15 @@
                             (ngModelChange)="filterCategory = ($event ?? ''); onFilterChange()"
                             [placeholder]="'SYSTEM_LOGS.ALL_CATEGORIES' | translate"></app-search-select>
       </div>
-      <div class="w-40 shrink-0">
-        <app-search-select [options]="resolvedSelectOptions" [ngModel]="filterResolved"
-                            (ngModelChange)="filterResolved = ($event ?? ''); onFilterChange()"
+      <div class="w-44 shrink-0" data-testid="logs-filter-status">
+        <app-search-select [options]="statusSelectOptions" [ngModel]="filterStatus"
+                            (ngModelChange)="filterStatus = ($event ?? ''); onFilterChange()"
                             [placeholder]="'SYSTEM_LOGS.ALL_STATUS' | translate"></app-search-select>
+      </div>
+      <div class="w-44 shrink-0" *ngIf="canWork" data-testid="logs-filter-assignee">
+        <app-search-select [options]="assigneeSelectOptions" [ngModel]="filterAssignee"
+                            (ngModelChange)="filterAssignee = ($event ?? ''); onFilterChange()"
+                            [placeholder]="'SYSTEM_LOGS.ASSIGNEE.ANYONE' | translate"></app-search-select>
       </div>
       <div class="w-36 shrink-0">
         <input type="date" [(ngModel)]="filterDateFrom" (ngModelChange)="onFilterChange()"
@@ -51,6 +71,7 @@
         <app-bank-filter [selectedBankId]="filterBankId" (selectedBankIdChange)="onBankFilterChange($event)" [placeholder]="'SYSTEM_LOGS.ALL_BANKS' | translate"></app-bank-filter>
         <app-branch-filter [bankId]="filterBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" [placeholder]="'SYSTEM_LOGS.ALL_BRANCHES' | translate"></app-branch-filter>
       </ng-container>
+      <app-branch-filter *ngIf="isBankTier" [bankId]="ownBankId" [selectedBranchId]="filterBranchId" (selectedBranchIdChange)="filterBranchId = $event; onFilterChange()" [placeholder]="'SYSTEM_LOGS.ALL_BRANCHES' | translate"></app-branch-filter>
       <div class="relative w-full sm:w-64 ml-auto">
         <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none z-10"></i>
         <input type="text" [(ngModel)]="search" (ngModelChange)="onFilterChange()" [placeholder]="'SYSTEM_LOGS.SEARCH_PLACEHOLDER' | translate"
@@ -90,7 +111,7 @@
             <th>{{ 'SYSTEM_LOGS.TABLE.MESSAGE' | translate }}</th>
             <th>{{ 'SYSTEM_LOGS.TABLE.OPERATION' | translate }}</th>
             <th>{{ 'SYSTEM_LOGS.TABLE.BANK_BRANCH' | translate }}</th>
-            <th>{{ 'SYSTEM_LOGS.TABLE.WHEN' | translate }}</th>
+            <th>{{ 'SYSTEM_LOGS.TABLE.LAST_SEEN' | translate }}</th>
             <th>{{ 'SYSTEM_LOGS.TABLE.STATUS' | translate }}</th>
           </tr>
         </thead>
@@ -112,10 +133,13 @@
                 <span *ngIf="log.bankId">{{ log.bankName || ('SYSTEM_LOGS.UNKNOWN_BANK' | translate) }}{{ log.branchId ? ' / ' + (log.branchName || ('SYSTEM_LOGS.UNKNOWN_BRANCH' | translate)) : ' (' + ('SYSTEM_LOGS.ALL_BRANCHES_LOWER' | translate) + ')' }}</span>
               </p>
             </td>
-            <td class="whitespace-nowrap">{{ log.createdAt | date:'dd MMM, h:mm a' }}</td>
             <td class="whitespace-nowrap">
-              <span *ngIf="log.resolved" class="badge badge-green text-[10px]"><i class="pi pi-check text-[9px]"></i> {{ 'SYSTEM_LOGS.RESOLVED' | translate }}</span>
-              <span *ngIf="!log.resolved" class="badge badge-red text-[10px]">{{ 'SYSTEM_LOGS.OPEN' | translate }}</span>
+              <p>{{ (log.lastSeenAt || log.createdAt) | date:'dd MMM, h:mm a' }}</p>
+              <p *ngIf="log.occurrences > 1" class="text-[10px] font-bold text-slate-500" data-testid="log-occurrences">{{ 'SYSTEM_LOGS.TIMES' | translate: { count: log.occurrences } }}</p>
+            </td>
+            <td class="whitespace-nowrap">
+              <span class="badge text-[10px]" [ngClass]="statusStyle[log.status || 'OPEN']" data-testid="log-status">{{ ('SYSTEM_LOGS.STATUS.' + (log.status || 'OPEN')) | translate }}</span>
+              <p *ngIf="canWork && log.assignee" class="text-[10px] text-slate-400 mt-0.5 truncate max-w-[120px]">{{ personName(log.assignee) }}</p>
             </td>
           </tr>
         </tbody>
@@ -161,6 +185,9 @@
             <div>
               <p class="field-label">{{ 'SYSTEM_LOGS.DETAIL.WHEN' | translate }}</p>
               <p class="text-slate-700 dark:text-slate-300">{{ selectedLog.createdAt | date:'dd MMM yyyy, h:mm:ss a' }}</p>
+              <p *ngIf="selectedLog.occurrences > 1" class="text-[11px] font-semibold text-slate-500" data-testid="log-detail-repeats">
+                {{ 'SYSTEM_LOGS.DETAIL.REPEATS' | translate: { count: selectedLog.occurrences, last: (selectedLog.lastSeenAt | date:'dd MMM yyyy, h:mm a') } }}
+              </p>
             </div>
             <div>
               <p class="field-label">{{ 'SYSTEM_LOGS.DETAIL.OPERATION' | translate }}</p>
@@ -217,27 +244,130 @@
             <pre class="text-[10px] text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/10 rounded-xl px-4 py-3 mt-1.5 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed">{{ selectedLog.stackTrace }}</pre>
           </details>
 
-          <!-- Resolution -->
-          <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div *ngIf="selectedLog.resolved" class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3">
-              <p class="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                <i class="pi pi-check-circle text-[11px]"></i> {{ 'SYSTEM_LOGS.DETAIL.MARKED_RESOLVED' | translate }} {{ selectedLog.resolvedAt | date:'dd MMM yyyy, h:mm a' }}
-                <span *ngIf="selectedLog.resolver">
-                  {{ 'SYSTEM_LOGS.DETAIL.BY_SUFFIX' | translate }}
-                  {{ selectedLog.resolver.isSystem ? ('COMMON.SYSTEM' | translate) : (selectedLog.resolver.firstName + ' ' + selectedLog.resolver.lastName) }}
-                </span>
+          <!-- Where the platform team is with it -->
+          <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3" data-testid="log-work">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="badge text-[11px]" [ngClass]="statusStyle[selectedLog.status || 'OPEN']" data-testid="log-detail-status">{{ ('SYSTEM_LOGS.STATUS.' + (selectedLog.status || 'OPEN')) | translate }}</span>
+              <span *ngIf="canWork && selectedLog.assignee" class="text-xs text-slate-500">{{ 'SYSTEM_LOGS.WORK.ASSIGNED_TO' | translate: { name: personName(selectedLog.assignee) } }}</span>
+              <span *ngIf="canWork && !selectedLog.assignee" class="text-xs text-slate-400">{{ 'SYSTEM_LOGS.ASSIGNEE.NONE' | translate }}</span>
+            </div>
+
+            <!-- Closed: what was done -->
+            <div *ngIf="selectedLog.status === 'RESOLVED' || selectedLog.status === 'IGNORED'" class="rounded-xl px-4 py-3"
+                 [ngClass]="selectedLog.status === 'RESOLVED' ? 'bg-emerald-50 dark:bg-emerald-900/20' : 'bg-slate-50 dark:bg-slate-800/60'">
+              <p class="text-xs font-bold flex items-center gap-1.5" [ngClass]="selectedLog.status === 'RESOLVED' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'">
+                <i class="pi text-[11px]" [ngClass]="selectedLog.status === 'RESOLVED' ? 'pi-check-circle' : 'pi-eye-slash'"></i>
+                {{ ('SYSTEM_LOGS.WORK.CLOSED_' + selectedLog.status) | translate }} {{ selectedLog.resolvedAt | date:'dd MMM yyyy, h:mm a' }}
+                <span *ngIf="canWork && selectedLog.resolver">{{ 'SYSTEM_LOGS.DETAIL.BY_SUFFIX' | translate }} {{ personName(selectedLog.resolver) }}</span>
               </p>
-              <p *ngIf="selectedLog.resolutionNotes" class="text-xs text-emerald-600 dark:text-emerald-500 mt-1">{{ selectedLog.resolutionNotes }}</p>
+              <p *ngIf="selectedLog.resolutionNotes" class="text-xs mt-1 text-slate-600 dark:text-slate-300" data-testid="log-resolution-note">{{ selectedLog.resolutionNotes }}</p>
             </div>
-            <div *ngIf="!selectedLog.resolved" class="space-y-2">
-              <label class="field-label">{{ 'SYSTEM_LOGS.DETAIL.MARK_RESOLVED' | translate }}</label>
-              <textarea [(ngModel)]="resolutionNotes" rows="2" [placeholder]="'SYSTEM_LOGS.DETAIL.RESOLUTION_NOTES_PLACEHOLDER' | translate"
-                        class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40"></textarea>
-              <app-button [label]="(resolving ? 'SYSTEM_LOGS.DETAIL.SAVING' : 'SYSTEM_LOGS.DETAIL.MARK_RESOLVED') | translate"
-                          icon="pi-check" variant="success" size="sm" [loading]="resolving" [disabled]="resolving"
-                          (onClick)="markResolved()"></app-button>
-            </div>
+            <p *ngIf="!canWork && selectedLog.status !== 'RESOLVED' && selectedLog.status !== 'IGNORED'" class="text-xs text-slate-500" data-testid="log-readonly-hint">
+              {{ ('SYSTEM_LOGS.WORK.VIEWER_' + (selectedLog.status || 'OPEN')) | translate }}
+            </p>
+
+            <!-- Platform team: assign, change status, notes -->
+            <ng-container *ngIf="canWork">
+              <div class="flex items-end gap-2 flex-wrap">
+                <div class="w-60" data-testid="log-assign">
+                  <label class="field-label">{{ 'SYSTEM_LOGS.WORK.ASSIGN' | translate }}</label>
+                  <app-search-select [options]="assignToOptions" [ngModel]="assignTo" (ngModelChange)="assign($event || null)"
+                                     [placeholder]="'SYSTEM_LOGS.ASSIGNEE.NONE' | translate"></app-search-select>
+                </div>
+                <app-button *ngIf="selectedLog.assigneeId !== authProfileId" variant="ghost" size="sm" icon="pi-user"
+                            [label]="'SYSTEM_LOGS.WORK.TAKE_IT' | translate" [disabled]="busy" (onClick)="assignToMe()" data-testid="log-take"></app-button>
+              </div>
+              <div>
+                <label class="field-label">{{ 'SYSTEM_LOGS.WORK.NOTE' | translate }}</label>
+                <textarea [(ngModel)]="note" rows="2" maxlength="2000" data-testid="log-note" [placeholder]="'SYSTEM_LOGS.WORK.NOTE_PLACEHOLDER' | translate"
+                          class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40"></textarea>
+                <p class="text-[10px] text-slate-400 mt-0.5">{{ 'SYSTEM_LOGS.WORK.NOTE_HINT' | translate }}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <app-button *ngIf="selectedLog.status === 'OPEN'" variant="primary" size="sm" icon="pi-play" [disabled]="busy"
+                            [label]="'SYSTEM_LOGS.WORK.START' | translate" (onClick)="setStatus('IN_PROGRESS')" data-testid="log-start"></app-button>
+                <app-button *ngIf="selectedLog.status === 'OPEN' || selectedLog.status === 'IN_PROGRESS'" variant="success" size="sm" icon="pi-check" [disabled]="busy || !note.trim()"
+                            [label]="'SYSTEM_LOGS.WORK.RESOLVE' | translate" (onClick)="setStatus('RESOLVED')" data-testid="log-resolve"></app-button>
+                <app-button *ngIf="selectedLog.status === 'OPEN' || selectedLog.status === 'IN_PROGRESS'" variant="secondary" size="sm" icon="pi-eye-slash" [disabled]="busy || !note.trim()"
+                            [label]="'SYSTEM_LOGS.WORK.IGNORE' | translate" (onClick)="setStatus('IGNORED')" data-testid="log-ignore"></app-button>
+                <app-button *ngIf="selectedLog.status === 'RESOLVED' || selectedLog.status === 'IGNORED'" variant="secondary" size="sm" icon="pi-replay" [disabled]="busy"
+                            [label]="'SYSTEM_LOGS.WORK.REOPEN' | translate" (onClick)="setStatus('OPEN')" data-testid="log-reopen"></app-button>
+                <app-button variant="ghost" size="sm" icon="pi-comment" [disabled]="busy || !note.trim()"
+                            [label]="'SYSTEM_LOGS.WORK.ADD_NOTE' | translate" (onClick)="addNote()" data-testid="log-add-note"></app-button>
+                <app-button *ngIf="selectedLog.status === 'OPEN' || selectedLog.status === 'IN_PROGRESS'" variant="ghost" size="sm" icon="pi-clone" [disabled]="busy"
+                            [label]="'SYSTEM_LOGS.WORK.CLOSE_SIMILAR' | translate" (onClick)="showCloseSimilar = !showCloseSimilar" data-testid="log-close-similar-open"></app-button>
+              </div>
+              <div *ngIf="showCloseSimilar" class="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/10 px-4 py-3 space-y-2" data-testid="log-close-similar">
+                <p class="text-xs text-amber-800 dark:text-amber-300">{{ 'SYSTEM_LOGS.WORK.CLOSE_SIMILAR_HINT' | translate }}</p>
+                <div class="flex items-center gap-3 text-xs">
+                  <label class="flex items-center gap-1.5"><input type="radio" name="cs" value="IGNORED" [(ngModel)]="closeSimilarStatus"> {{ 'SYSTEM_LOGS.STATUS.IGNORED' | translate }}</label>
+                  <label class="flex items-center gap-1.5"><input type="radio" name="cs" value="RESOLVED" [(ngModel)]="closeSimilarStatus"> {{ 'SYSTEM_LOGS.STATUS.RESOLVED' | translate }}</label>
+                </div>
+                <app-button variant="primary" size="sm" icon="pi-check" [disabled]="busy || !note.trim()"
+                            [label]="'SYSTEM_LOGS.WORK.CLOSE_SIMILAR_GO' | translate" (onClick)="closeSimilar()" data-testid="log-close-similar-go"></app-button>
+              </div>
+
+              <!-- History -->
+              <div *ngIf="selectedLog.activity?.length" data-testid="log-history">
+                <p class="field-label mb-1.5">{{ 'SYSTEM_LOGS.WORK.HISTORY' | translate }}</p>
+                <div class="space-y-1.5">
+                  <div *ngFor="let a of selectedLog.activity.slice().reverse()" class="text-xs flex gap-2">
+                    <span class="text-slate-400 whitespace-nowrap">{{ a.at | date:'dd MMM, h:mm a' }}</span>
+                    <span class="text-slate-700 dark:text-slate-200">
+                      <b>{{ a.byName }}</b>
+                      <ng-container [ngSwitch]="a.action">
+                        <span *ngSwitchCase="'ASSIGNED'"> {{ 'SYSTEM_LOGS.WORK.H_ASSIGNED' | translate: { to: a.to } }}</span>
+                        <span *ngSwitchCase="'UNASSIGNED'"> {{ 'SYSTEM_LOGS.WORK.H_UNASSIGNED' | translate }}</span>
+                        <span *ngSwitchCase="'STATUS'"> {{ 'SYSTEM_LOGS.WORK.H_STATUS' | translate: { to: (('SYSTEM_LOGS.STATUS.' + a.to) | translate) } }}</span>
+                        <span *ngSwitchCase="'NOTE'"> {{ 'SYSTEM_LOGS.WORK.H_NOTE' | translate }}</span>
+                      </ng-container>
+                      <span *ngIf="a.note" class="block text-slate-500 dark:text-slate-400">“{{ a.note }}”</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
           </div>
         </ng-container>
     </div>
+</app-modal-shell>
+
+<!-- What System Logs records (platform team) -->
+<app-modal-shell [visible]="showCapture" (visibleChange)="showCapture = $event" size="md" headerIcon="pi-sliders-h" [headerTitle]="'SYSTEM_LOGS.CAPTURE.TITLE' | translate">
+  <div *ngIf="!capture" class="flex items-center justify-center gap-2 py-8 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner"></i></div>
+  <div *ngIf="capture" class="space-y-5 text-sm" data-testid="logs-capture">
+    <p class="text-xs text-slate-500">{{ 'SYSTEM_LOGS.CAPTURE.INTRO' | translate }}</p>
+    <div>
+      <p class="field-label mb-1.5">{{ 'SYSTEM_LOGS.CAPTURE.LEVELS' | translate }}</p>
+      <label class="flex items-center gap-2 py-1 text-slate-500"><input type="checkbox" checked disabled> {{ 'SYSTEM_LOGS.SEVERITIES.CRITICAL' | translate }} <span class="text-[11px]">— {{ 'SYSTEM_LOGS.CAPTURE.CRITICAL_ALWAYS' | translate }}</span></label>
+      <label *ngFor="let l of ['ERROR','WARNING','INFO']" class="flex items-center gap-2 py-1 cursor-pointer">
+        <input type="checkbox" [(ngModel)]="capture.levels[l]" [attr.data-testid]="'capture-level-' + l"> {{ ('SYSTEM_LOGS.SEVERITIES.' + l) | translate }}
+        <span class="text-[11px] text-slate-400">— {{ ('SYSTEM_LOGS.CAPTURE.LEVEL_HINT_' + l) | translate }}</span>
+      </label>
+    </div>
+    <div>
+      <p class="field-label mb-1.5">{{ 'SYSTEM_LOGS.CAPTURE.REFUSALS' | translate }}</p>
+      <label *ngFor="let c of refusals" class="flex items-center gap-2 py-1 cursor-pointer">
+        <input type="checkbox" [(ngModel)]="capture.refusals[c]" [attr.data-testid]="'capture-refusal-' + c"> {{ ('SYSTEM_LOGS.CAPTURE.REFUSAL_' + c) | translate }}
+      </label>
+    </div>
+    <div>
+      <p class="field-label mb-1.5">{{ 'SYSTEM_LOGS.CAPTURE.CATEGORIES' | translate }}</p>
+      <div class="grid grid-cols-2 gap-x-4">
+        <label *ngFor="let c of categories" class="flex items-center gap-2 py-1 cursor-pointer">
+          <input type="checkbox" [(ngModel)]="capture.categories[c.value]" [attr.data-testid]="'capture-category-' + c.value"> {{ c.label | translate }}
+        </label>
+      </div>
+    </div>
+    <div>
+      <label class="field-label">{{ 'SYSTEM_LOGS.CAPTURE.GROUP_DAYS' | translate }}</label>
+      <input type="number" min="0" max="90" [(ngModel)]="capture.groupDays" data-testid="capture-group-days"
+             class="!w-24 px-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+      <p class="text-[11px] text-slate-400 mt-0.5">{{ 'SYSTEM_LOGS.CAPTURE.GROUP_HINT' | translate }}</p>
+    </div>
+    <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+      <app-button variant="secondary" size="sm" [label]="'COMMON.CANCEL' | translate" (onClick)="showCapture = false"></app-button>
+      <app-button variant="primary" size="sm" icon="pi-check" [loading]="savingCapture" [label]="'SYSTEM_LOGS.CAPTURE.SAVE' | translate" (onClick)="saveCapture()" data-testid="capture-save"></app-button>
+    </div>
+  </div>
 </app-modal-shell>

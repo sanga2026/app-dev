@@ -168,28 +168,36 @@ export class DocumentsController {
     if (context === 'tickets') {
       const findTicket = async () =>
         (await this.dataSource.query(
-          `SELECT "bankId", "branchId", "created_by" AS "createdBy", false AS "internal"
+          `SELECT "bankId", "branchId", "created_by" AS "createdBy", false AS "internal", NULL::varchar AS "side"
              FROM support_tickets WHERE attachments @> $1::jsonb OR attachments @> $2::jsonb
            UNION ALL
-           SELECT t."bankId", t."branchId", t."created_by", c."isInternalNote"
+           SELECT t."bankId", t."branchId", t."created_by", c."isInternalNote", c."noteSide"
              FROM support_ticket_comments c JOIN support_tickets t ON t.id = c."ticketId"
             WHERE c.attachments @> $1::jsonb OR c.attachments @> $2::jsonb
            LIMIT 1`,
           [byKey, byUrl],
-        ))[0] as { bankId: string; branchId: string | null; createdBy: string | null; internal: boolean } | undefined;
+        ))[0] as { bankId: string; branchId: string | null; createdBy: string | null; internal: boolean; side: string | null } | undefined;
+      // An internal note's file stays with the side that wrote it (older
+      // internal notes, with no side, were the platform's).
+      const sideOf = (o: { internal: boolean; side: string | null }) => (o.internal ? (o.side ?? 'PLATFORM') : null);
 
       if (TenantScope.canManageTickets(user)) {
-        if (!platform) return !!(await findTicket());
+        const platformMay = (o: any) => !!o && sideOf(o) !== 'BANK';
+        if (!platform) return platformMay(await findTicket());
         // Tickets are visible platform-wide; their comments are kept per
         // bank, so look in each bank that has tickets.
-        if (await findTicket()) return true;
+        const direct = await findTicket();
+        if (direct) return platformMay(direct);
         const banks: { bankId: string }[] = await this.dataSource.query(`SELECT DISTINCT "bankId" FROM support_tickets`);
-        for (const b of banks) if (await this.inBankScope(b.bankId, findTicket)) return true;
+        for (const b of banks) {
+          let found: any;
+          if (await this.inBankScope(b.bankId, async () => (found = await findTicket()))) return platformMay(found);
+        }
         return false;
       }
       if (!this.canRead(user, 'tickets')) return false;
       const owner = await findTicket();
-      if (!owner || owner.internal) return false;
+      if (!owner || (owner.internal && sideOf(owner) !== 'BANK')) return false;
       if (!this.allowed(() => TenantScope.assertBankAccess(user, owner.bankId))) return false;
       return !user.branchId || owner.branchId === user.branchId || owner.createdBy === user.id;
     }

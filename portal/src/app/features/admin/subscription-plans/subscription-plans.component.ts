@@ -12,12 +12,13 @@ import { LoadingSkeletonComponent } from '../../../shared/components/ui/loading-
 import { ConfirmModalComponent } from '../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { SubscriptionPlansService } from '../../../shared/services/subscription-plans.service';
 import { PromotionsService } from '../../../shared/services/promotions.service';
-import { SubscriptionPlan, BillingModel, BillingCycle, Promotion } from '../../../shared/models/bank.model';
+import { SubscriptionPlan, BillingModel, BillingCycle, Promotion, PlanFeature } from '../../../shared/models/bank.model';
 import { getFieldErrorMessage } from '../../../shared/utils/validation.util';
 import { ButtonComponent } from '../../../shared/components/ui/button/button.component';
 import { ModalShellComponent } from '../../../shared/components/ui/modal-shell/modal-shell.component';
 import { SearchSelectComponent, SearchSelectOption } from '../../../shared/components/ui/search-select/search-select.component';
 import { enumSelectOptions } from '../../../shared/utils/select-options.util';
+import { PlanSubscribersComponent } from './plan-subscribers/plan-subscribers.component';
 
 /**
  * PLATFORM SUBSCRIPTION PLAN CATALOG — admin management page.
@@ -40,6 +41,7 @@ import { enumSelectOptions } from '../../../shared/utils/select-options.util';
   selector: 'app-subscription-plans',
   standalone: true,
   imports: [
+    PlanSubscribersComponent,
     CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
     InputSwitchModule,
     HasPermissionDirective, LoadingSkeletonComponent, ConfirmModalComponent,
@@ -50,6 +52,15 @@ import { enumSelectOptions } from '../../../shared/utils/select-options.util';
   templateUrl: './subscription-plans.component.html',
 })
 export class SubscriptionPlansComponent implements OnInit, OnDestroy {
+  /** "Banks on this plan" window. */
+  subsPlan: SubscriptionPlan | null = null;
+  showSubs = false;
+  openSubscribers(p: SubscriptionPlan) {
+    this.subsPlan = p;
+    this.showSubs = true;
+    this.cdr.markForCheck();
+  }
+
   private plansService = inject(SubscriptionPlansService);
   private promotionsService = inject(PromotionsService);
   private fb            = inject(FormBuilder);
@@ -118,9 +129,58 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
     pricePerSms: [0, Validators.min(0)],
     pricePerWhatsapp: [0, Validators.min(0)],
     pricePerEmail: [0, Validators.min(0)],
+    // Full price for that frequency; empty = monthly price x months.
+    priceQuarterly: [null as number | null, Validators.min(0)],
+    priceHalfYearly: [null as number | null, Validators.min(0)],
+    priceAnnual: [null as number | null, Validators.min(0)],
+    // Branches & users: most allowed (empty = no limit) and one-time fees.
+    maxBranches: [null as number | null, Validators.min(1)],
+    maxUsers: [null as number | null, Validators.min(1)],
+    includedUsersPerBranch: [null as number | null, Validators.min(0)],
+    maxUsersPerBranch: [null as number | null, Validators.min(1)],
+    onboardingFee: [0, [Validators.required, Validators.min(0)]],
+    branchSetupFee: [0, [Validators.required, Validators.min(0)]],
+    sortOrder: [100, [Validators.min(0), Validators.max(10000)]],
   });
 
-  ngOnInit() { this.load(); this.loadPromotions(); }
+  /** Every feature a plan can include, and the ones this plan has ticked. */
+  coreFeatures: PlanFeature[] = [];
+  optionalFeatures: PlanFeature[] = [];
+  chosenFeatures = new Set<string>();
+  /** Editing: also give banks already on this plan its new features and prices. */
+  applyTermsToSubscribers = false;
+
+  toggleFeature(key: string, on: boolean) {
+    if (on) this.chosenFeatures.add(key); else this.chosenFeatures.delete(key);
+    this.cdr.detectChanges();
+  }
+
+  /** Features a plan card lists: its own list, or every optional one. */
+  planFeatureKeys(p: SubscriptionPlan): string[] {
+    return Array.isArray(p.features) ? p.features : this.optionalFeatures.map((f) => f.key);
+  }
+
+  featureLabel(key: string): string {
+    return this.optionalFeatures.find((f) => f.key === key)?.labelKey ?? key;
+  }
+
+  /** "Monthly x months" shown as the hint when no frequency price is set. */
+  monthlyTimes(months: number): number {
+    return Math.round(Number(this.form.get('basePriceMonthly')?.value || 0) * months * 100) / 100;
+  }
+
+  /** The yearly total a card shows: its own yearly price, or monthly x 12. */
+  yearly(p: SubscriptionPlan): number {
+    return p.priceAnnual != null ? Number(p.priceAnnual) : Number(p.basePriceMonthly) * 12;
+  }
+
+  ngOnInit() {
+    this.load();
+    this.loadPromotions();
+    this.plansService.getFeatures().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (f) => { this.coreFeatures = f.core; this.optionalFeatures = f.optional; this.cdr.detectChanges(); },
+    });
+  }
   ngOnDestroy() { this.destroy$.next(); this.destroy$.complete(); }
 
   load() {
@@ -147,7 +207,11 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
   openDialog(p?: SubscriptionPlan) {
     this.editing = p ?? null;
     this.applyMessagesToSubscribers = false;
+    this.applyTermsToSubscribers = false;
+    this.chosenFeatures = new Set(p ? this.planFeatureKeys(p) : this.optionalFeatures.map((f) => f.key));
     this.form.reset({
+      priceQuarterly: null, priceHalfYearly: null, priceAnnual: null, sortOrder: 100,
+      maxBranches: null, maxUsers: null, onboardingFee: 0, branchSetupFee: 0, includedUsersPerBranch: null, maxUsersPerBranch: null,
       billingModel: 'TIERED', basePriceMonthly: 0, includedBranches: 0, includedUsers: 0, includedConcurrentSessions: 0,
       includedReadsPerMonth: 0, includedWritesPerMonth: 0, includedWorkflowActionsPerMonth: 0,
       overagePricePerBranch: 0, overagePricePerUser: 0, overagePricePerRead: 0, overagePricePerWrite: 0, overagePricePerWorkflowAction: 0,
@@ -161,16 +225,27 @@ export class SubscriptionPlansComponent implements OnInit, OnDestroy {
   save() {
     if (this.form.invalid) { this.form.markAllAsTouched(); this.cdr.detectChanges(); scrollToFirstInvalidField(document.body); return; }
     this.saving.set(true);
-    const val = this.form.getRawValue();
+    const raw = this.form.getRawValue() as any;
+    // An empty frequency price means "monthly x months" (null), never ₹0.
+    for (const k of ['priceQuarterly', 'priceHalfYearly', 'priceAnnual', 'maxBranches', 'maxUsers', 'includedUsersPerBranch', 'maxUsersPerBranch']) {
+      if (raw[k] === '' || raw[k] === undefined) raw[k] = null;
+    }
+    const val = { ...raw, features: this.optionalFeatures.map((f) => f.key).filter((k) => this.chosenFeatures.has(k)) };
     const { code, ...updateVal } = val as any;
     const obs = this.editing
-      ? this.plansService.update(this.editing.id, { ...updateVal, ...(this.applyMessagesToSubscribers ? { applyMessagePricesToSubscribers: true } : {}) } as any)
+      ? this.plansService.update(this.editing.id, {
+          ...updateVal,
+          ...(this.applyMessagesToSubscribers ? { applyMessagePricesToSubscribers: true } : {}),
+          ...(this.applyTermsToSubscribers ? { applyTermsToSubscribers: true } : {}),
+        } as any)
       : this.plansService.create({ ...val, code: (val.code || '').toUpperCase() } as any);
 
     obs.pipe(takeUntil(this.destroy$), finalize(() => { this.saving.set(false); this.cdr.detectChanges(); }))
       .subscribe({
         next: (res: any) => {
-          const detail = this.editing && this.applyMessagesToSubscribers
+          const detail = this.editing && this.applyTermsToSubscribers
+            ? this.translate.instant('SUBSCRIPTION_PLANS.SAVED_TERMS', { count: res?.banksScheduled ?? 0 })
+            : this.editing && this.applyMessagesToSubscribers
             ? this.translate.instant('SUBSCRIPTION_PLANS.SAVED_APPLIED', { count: res?.banksUpdated ?? 0 })
             : this.translate.instant('SUBSCRIPTION_PLANS.SAVED');
           this.msg.add({ severity: 'success', summary: this.translate.instant('COMMON.SUCCESS'), detail });

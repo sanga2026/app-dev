@@ -9,7 +9,11 @@ import {
   Matches,
   IsInt,
   Max,
+  IsArray,
+  IsIn,
+  ArrayMaxSize,
 } from 'class-validator';
+import { OPTIONAL_PLAN_FEATURE_KEYS } from '../../feature-access/constants/plan-features.constant';
 import { BillingModel } from '../entities/subscription-plan.entity';
 
 export class CreateSubscriptionPlanDto {
@@ -119,4 +123,46 @@ export class CreateSubscriptionPlanDto {
 
   @IsOptional() @IsNumber() @Min(0) @Max(1000)
   pricePerEmail?: number;
+
+  // Branches and users (docs/plans.md): the most the bank may have.
+  // null = no limit (extras are charged instead).
+  @IsOptional() @IsInt() @Min(1) @Max(100_000)
+  maxBranches?: number | null;
+
+  @IsOptional() @IsInt() @Min(1) @Max(1_000_000)
+  maxUsers?: number | null;
+
+  // Users each branch gets, and the most one branch may have (null = no limit).
+  @IsOptional() @IsInt() @Min(0) @Max(100_000)
+  includedUsersPerBranch?: number | null;
+
+  @IsOptional() @IsInt() @Min(1) @Max(100_000)
+  maxUsersPerBranch?: number | null;
+
+  // One-time amounts: the deposit a new bank pays before it goes live,
+  // and the setup fee for each branch above the included number.
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100_000_000)
+  onboardingFee?: number;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000)
+  branchSetupFee?: number;
+
+  /** Optional features the plan includes (docs/plans.md). Leave out to
+   * include every optional feature. */
+  @IsOptional() @IsArray() @ArrayMaxSize(50)
+  @IsIn(OPTIONAL_PLAN_FEATURE_KEYS, { each: true, message: 'Unknown plan feature.' })
+  features?: string[];
+
+  /** Full price for that billing frequency; leave out for monthly x months. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99_999_999)
+  priceQuarterly?: number | null;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99_999_999)
+  priceHalfYearly?: number | null;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99_999_999)
+  priceAnnual?: number | null;
+
+  @IsOptional() @IsInt() @Min(0) @Max(10_000)
+  sortOrder?: number;
 }

@@ -5,17 +5,18 @@
       <h2 class="section-title">{{ 'BRANCH_DETAIL.SUBSCRIPTION.TITLE' | translate }}</h2>
       <p class="page-subtitle">{{ 'BRANCH_DETAIL.SUBSCRIPTION.SUBTITLE' | translate }}</p>
     </div>
-    <div class="flex items-center gap-2" *ngIf="canManage() && !isLoading && !isBankOnlyMode">
-      <app-button *ngIf="detail" variant="secondary" icon="pi-wallet"
+    <!-- Branches are covered by the bank's plan (docs/plans.md). A branch
+         still on its own plan from before keeps paying its bills here. -->
+    <div class="flex items-center gap-2" *ngIf="canManage() && !isLoading && detail">
+      <app-button variant="secondary" icon="pi-wallet"
         [label]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT' | translate"
         (onClick)="openRecordPaymentModal()">
       </app-button>
-      <app-button variant="primary" icon="pi-arrow-up-right"
-        [label]="(detail ? 'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN' : 'BANK_DETAIL.SUBSCRIPTION.ASSIGN_PLAN') | translate"
-        (onClick)="openChangePlanModal()">
-      </app-button>
     </div>
   </div>
+
+  <!-- The bank's plan covers this branch: read-only for branch staff -->
+  <app-bank-plan-summary [bankId]="bankId"></app-bank-plan-summary>
 
   <div *ngIf="isLoading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <div *ngFor="let _ of [1,2]" class="h-32 bg-slate-50 dark:bg-slate-800 rounded-2xl animate-pulse"></div>
@@ -28,6 +29,10 @@
     <i class="pi pi-info-circle text-2xl mb-2 block text-slate-300"></i>
     <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{ 'BRANCH_DETAIL.SUBSCRIPTION.BILLING_NOT_ENABLED_TITLE' | translate }}</p>
     <p class="text-xs mt-1 max-w-sm mx-auto">{{ 'BRANCH_DETAIL.SUBSCRIPTION.BILLING_NOT_ENABLED_BODY' | translate }}</p>
+  </div>
+
+  <div *ngIf="!isLoading && detail" class="p-3 rounded-xl border border-blue-200 dark:border-blue-900/40 bg-blue-50/60 dark:bg-blue-900/10 text-xs text-blue-800 dark:text-blue-200" data-testid="branch-legacy-plan">
+    <i class="pi pi-info-circle mr-1"></i>{{ 'PLAN.BRANCH_LEGACY' | translate }}
   </div>
 
   <div *ngIf="!isLoading && !detail && !isBankOnlyMode" class="p-8 text-center text-slate-400">

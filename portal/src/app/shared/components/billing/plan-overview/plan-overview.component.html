@@ -1,0 +1,312 @@
+<div class="card p-5 space-y-5" data-testid="plan-overview" *ngIf="sub">
+
+  <!-- The plan, its price for the bank's billing frequency, the next bill -->
+  <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+    <div class="min-w-0">
+      <p class="field-label">{{ 'PLAN.YOUR_PLAN' | translate }}</p>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white" data-testid="plan-name">{{ sub.plan?.name }}</h3>
+      <p class="text-sm text-slate-600 dark:text-slate-300 mt-0.5" data-testid="plan-price">
+        <span class="font-semibold">{{ money(detail.cycleTotal) }}</span>
+        {{ 'PLAN.EVERY' | translate: { cycle: (cycleKey(sub.billingCycle) | translate) } }}
+        <span *ngIf="monthsOf(sub.billingCycle) > 1" class="text-slate-400">· {{ 'PLAN.PER_MONTH' | translate: { amount: money(detail.cycleTotal / monthsOf(sub.billingCycle)) } }}</span>
+      </p>
+      <p class="text-[11px] text-slate-400 mt-1">{{ 'PLAN.NEXT_BILL' | translate: { date: (sub.nextBillingDate | date:'d MMM yyyy') } }}</p>
+    </div>
+    <app-button *ngIf="canChange" icon="pi-arrow-right-arrow-left" [label]="'PLAN.COMPARE_CHANGE' | translate"
+                (onClick)="openCompare()" data-testid="plan-compare-open"></app-button>
+  </div>
+
+  <!-- A switch planned for the end of the period -->
+  <div *ngIf="detail.pending as p" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-900/10" data-testid="plan-pending">
+    <p class="text-xs text-amber-800 dark:text-amber-200">
+      <i class="pi pi-calendar-clock mr-1"></i>
+      {{ 'PLAN.PENDING' | translate: { plan: p.planName, cycle: (cycleKey(p.billingCycle) | translate), date: (p.from | date:'d MMM yyyy'), amount: money(p.cycleTotal) } }}
+    </p>
+    <app-button *ngIf="canChange" size="sm" variant="secondary" icon="pi-times" [label]="'PLAN.CANCEL_PLANNED' | translate"
+                (onClick)="showCancelConfirm = true" data-testid="plan-pending-cancel"></app-button>
+  </div>
+
+  <!-- What the plan includes -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div>
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">{{ 'PLAN.ALWAYS_INCLUDED' | translate }}</p>
+      <ul class="space-y-1.5">
+        <li *ngFor="let f of core" class="flex items-start gap-2 text-xs">
+          <i class="pi pi-check-circle text-emerald-500 mt-0.5"></i>
+          <span><span class="font-semibold text-slate-700 dark:text-slate-200">{{ f.labelKey | translate }}</span>
+            <span class="text-slate-500 dark:text-slate-400"> — {{ f.descKey | translate }}</span></span>
+        </li>
+      </ul>
+    </div>
+    <div>
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">
+        {{ 'PLAN.OPTIONAL_COUNT' | translate: { n: includedCount, total: optional.length } }}
+      </p>
+      <ul class="space-y-1.5" data-testid="plan-optional">
+        <li *ngFor="let f of optional" class="flex items-start gap-2 text-xs" [attr.data-feature]="f.key" [attr.data-on]="f.included">
+          <i class="pi mt-0.5" [ngClass]="f.included ? 'pi-check-circle text-emerald-500' : 'pi-minus-circle text-slate-300 dark:text-slate-600'"></i>
+          <span [class.opacity-60]="!f.included">
+            <span class="font-semibold text-slate-700 dark:text-slate-200">{{ f.labelKey | translate }}</span>
+            <span *ngIf="!f.included" class="ml-1 text-[10px] font-bold uppercase text-slate-400">{{ 'PLAN.NOT_IN_PLAN' | translate }}</span>
+            <span class="block text-slate-500 dark:text-slate-400">{{ f.descKey | translate }}</span>
+          </span>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Limits and message terms -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN.BRANCHES' | translate }}</p>
+      <p class="font-semibold text-slate-800 dark:text-slate-100 mt-1">
+        {{ unlimited(sub.includedBranches) ? ('COMMON.MISC.UNLIMITED' | translate) : ('PLAN.INCLUDED_N' | translate: { n: sub.includedBranches }) }}
+      </p>
+      <p *ngIf="!unlimited(sub.includedBranches) && sub.overagePricePerBranch > 0" class="text-slate-500 mt-0.5">{{ 'PLAN.EXTRA_EACH' | translate: { amount: money(sub.overagePricePerBranch) } }}</p>
+    </div>
+    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN.USERS' | translate }}</p>
+      <p class="font-semibold text-slate-800 dark:text-slate-100 mt-1">
+        {{ unlimited(sub.includedUsers) ? ('COMMON.MISC.UNLIMITED' | translate) : ('PLAN.INCLUDED_N' | translate: { n: sub.includedUsers }) }}
+      </p>
+      <p *ngIf="!unlimited(sub.includedUsers) && sub.overagePricePerUser > 0" class="text-slate-500 mt-0.5">{{ 'PLAN.EXTRA_EACH' | translate: { amount: money(sub.overagePricePerUser) } }}</p>
+    </div>
+    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50" data-testid="plan-messages">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN.MESSAGES' | translate }}</p>
+      <p class="text-slate-600 dark:text-slate-300 mt-1">{{ 'PLAN.SMS_TERMS' | translate: { n: sub.includedSmsPerMonth ?? 0, price: money(sub.pricePerSms) } }}</p>
+      <p class="text-slate-600 dark:text-slate-300">{{ 'PLAN.WA_TERMS' | translate: { n: sub.includedWhatsappPerMonth ?? 0, price: money(sub.pricePerWhatsapp) } }}</p>
+      <p class="text-slate-600 dark:text-slate-300">{{ (sub.pricePerEmail > 0 ? 'PLAN.EMAIL_TERMS' : 'PLAN.EMAIL_FREE') | translate: { n: sub.includedEmailsPerMonth ?? 0, price: money(sub.pricePerEmail) } }}</p>
+    </div>
+  </div>
+
+  <!-- Used now, the onboarding deposit and one-time charges waiting -->
+  <div *ngIf="detail?.limits as l" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs" data-testid="plan-usage">
+    <div class="p-3 rounded-xl border border-slate-100 dark:border-slate-800" data-testid="plan-usage-branches">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN_LIMITS.BRANCHES_NOW' | translate }}</p>
+      <p class="text-slate-700 dark:text-slate-200 mt-1 font-semibold">{{ unlimited(l.branches.included) ? ('PLAN_LIMITS.USED_UNLIMITED' | translate: { used: l.branches.used }) : ('PLAN_LIMITS.USED_OF' | translate: { used: l.branches.used, included: l.branches.included }) }}</p>
+      <p *ngIf="l.branches.max" class="text-slate-500">{{ 'PLAN_LIMITS.UP_TO' | translate: { max: l.branches.max } }}</p>
+      <p *ngIf="l.branches.setupFee > 0" class="text-slate-500">{{ 'PLAN_LIMITS.SETUP_EACH' | translate: { amount: money(l.branches.setupFee) } }}</p>
+      <p *ngIf="l.branches.pricePerMonth > 0 && !unlimited(l.branches.included)" class="text-slate-500">{{ 'PLAN_LIMITS.FROM_OPENING' | translate: { amount: money(l.branches.pricePerMonth) } }}</p>
+    </div>
+    <div class="p-3 rounded-xl border border-slate-100 dark:border-slate-800" data-testid="plan-usage-users">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN_LIMITS.USERS_NOW' | translate }}</p>
+      <ng-container *ngIf="l.users.byLevel; else pooledUsers">
+        <p class="text-slate-700 dark:text-slate-200 mt-1 font-semibold" data-testid="plan-usage-head-office">{{ 'PLAN_LIMITS.HEAD_OFFICE_USERS' | translate: { used: l.users.bankUsed, included: unlimited(l.users.included) ? ('PLAN_LIMITS.UNLIMITED' | translate) : l.users.included } }}<span *ngIf="l.users.max"> · {{ 'PLAN_LIMITS.UP_TO' | translate: { max: l.users.max } }}</span></p>
+        <p class="text-slate-600 dark:text-slate-300">{{ 'PLAN_LIMITS.PER_BRANCH_USERS' | translate: { n: unlimited(l.users.perBranch) ? ('PLAN_LIMITS.UNLIMITED' | translate) : l.users.perBranch } }}<span *ngIf="l.users.maxPerBranch"> · {{ 'PLAN_LIMITS.UP_TO' | translate: { max: l.users.maxPerBranch } }}</span></p>
+        <p class="text-slate-500">{{ 'PLAN_LIMITS.USERS_TOTAL' | translate: { used: l.users.used, allowance: unlimited(l.users.allowance) ? ('PLAN_LIMITS.UNLIMITED' | translate) : l.users.allowance } }}</p>
+      </ng-container>
+      <ng-template #pooledUsers>
+        <p class="text-slate-700 dark:text-slate-200 mt-1 font-semibold">{{ unlimited(l.users.included) ? ('PLAN_LIMITS.USED_UNLIMITED' | translate: { used: l.users.used }) : ('PLAN_LIMITS.USED_OF' | translate: { used: l.users.used, included: l.users.included }) }}</p>
+        <p *ngIf="l.users.max" class="text-slate-500">{{ 'PLAN_LIMITS.UP_TO' | translate: { max: l.users.max } }}</p>
+      </ng-template>
+    </div>
+    <div class="p-3 rounded-xl border border-slate-100 dark:border-slate-800" data-testid="plan-usage-deposit">
+      <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN_LIMITS.DEPOSIT_TITLE' | translate }}</p>
+      <ng-container *ngIf="l.deposit.amount !== null; else depositOld">
+        <p class="mt-1 font-semibold" [class.text-emerald-600]="l.deposit.collected" [class.text-amber-600]="!l.deposit.collected">
+          {{ (l.deposit.collected ? 'PLAN_LIMITS.DEPOSIT_COLLECTED' : 'PLAN_LIMITS.DEPOSIT_DUE') | translate: { amount: money(l.deposit.amount), paid: money(l.deposit.paid) } }}
+        </p>
+      </ng-container>
+      <ng-template #depositOld><p class="mt-1 text-slate-600 dark:text-slate-300">{{ 'PLAN_LIMITS.DEPOSIT_OLD' | translate }}</p></ng-template>
+      <p *ngIf="l.chargesWaiting > 0" class="text-slate-500 mt-1" data-testid="plan-charges-waiting">{{ 'PLAN_LIMITS.CHARGES_WAITING' | translate: { amount: money(l.chargesWaiting) } }}</p>
+    </div>
+  </div>
+
+  <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed" data-testid="plan-how-billed">
+    <i class="pi pi-info-circle text-[10px] mr-1"></i>{{ 'PLAN.HOW_BILLED' | translate }}
+  </p>
+</div>
+
+<!-- Compare and change plan -->
+<app-modal-shell [(visible)]="showCompare" size="2xl" [showFooter]="true"
+                 [headerTitle]="'PLAN.COMPARE_TITLE' | translate" [headerSubtitle]="'PLAN.COMPARE_SUBTITLE' | translate"
+                 headerIcon="pi-arrow-right-arrow-left">
+  <div class="space-y-5" data-testid="plan-compare">
+    <div *ngIf="loadingCatalogue" class="text-xs text-slate-400 py-8 text-center">{{ 'COMMON.MISC.LOADING' | translate }}</div>
+
+    <ng-container *ngIf="catalogue as cat">
+      <!-- Billing frequency -->
+      <div>
+        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">{{ 'PLAN.HOW_OFTEN' | translate }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" *ngFor="let c of cycles" (click)="setCycle(c)" [attr.data-cycle]="c"
+                  class="px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors"
+                  [class.border-primary-500]="cycle === c" [class.bg-primary-50]="cycle === c" [class.text-primary-700]="cycle === c"
+                  [class.dark:bg-primary-900/30]="cycle === c" [class.dark:text-primary-300]="cycle === c"
+                  [class.border-slate-200]="cycle !== c" [class.text-slate-600]="cycle !== c" [class.dark:border-slate-700]="cycle !== c" [class.dark:text-slate-300]="cycle !== c">
+            {{ cycleKey(c) | translate }}
+            <span *ngIf="bestSaving(c) > 0" class="ml-1 text-[10px] text-emerald-600 dark:text-emerald-400">{{ 'PLAN.SAVE_UP_TO' | translate: { n: bestSaving(c) } }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compare table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+        <table class="w-full text-xs" data-testid="plan-compare-table">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/60">
+              <th class="text-left p-3 font-semibold text-slate-500 min-w-[12rem]">{{ 'PLAN.FEATURE' | translate }}</th>
+              <th *ngFor="let p of cat.plans" class="p-3 text-center align-top min-w-[9rem]" [attr.data-plan]="p.code"
+                  [class.bg-primary-50]="chosen?.id === p.id" [class.dark:bg-primary-900/20]="chosen?.id === p.id">
+                <p class="font-bold text-slate-900 dark:text-white text-sm">{{ p.name }}</p>
+                <ng-container *ngIf="priceOf(p) as pr">
+                  <p class="font-semibold text-slate-800 dark:text-slate-100 mt-1">{{ money(pr.total) }}</p>
+                  <p class="text-[10px] text-slate-400">{{ 'PLAN.EVERY' | translate: { cycle: (cycleKey(cycle) | translate) } }}</p>
+                  <p *ngIf="pr.months > 1" class="text-[10px] text-slate-400">{{ 'PLAN.PER_MONTH' | translate: { amount: money(pr.perMonth) } }}</p>
+                  <p *ngIf="pr.savePercent > 0" class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">{{ 'PLAN.SAVE_N' | translate: { n: pr.savePercent } }}</p>
+                </ng-container>
+                <div class="mt-2">
+                  <span *ngIf="isCurrent(p)" class="badge badge-gray text-[10px]">{{ 'PLAN.CURRENT' | translate }}</span>
+                  <span *ngIf="!isCurrent(p) && needsPlatform(p)" class="text-[10px] text-slate-400 italic">{{ 'PLAN.ARRANGED_BY_PLATFORM' | translate }}</span>
+                  <app-button *ngIf="!isCurrent(p) && !needsPlatform(p)" size="sm" [variant]="chosen?.id === p.id ? 'primary' : 'secondary'"
+                              [icon]="chosen?.id === p.id ? 'pi-check' : ''" [label]="(chosen?.id === p.id ? 'PLAN.CHOSEN' : 'PLAN.CHOOSE') | translate"
+                              (onClick)="choose(p)" [attr.data-choose]="p.code"></app-button>
+                </div>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t border-slate-100 dark:border-slate-800" data-testid="plan-compare-branches">
+              <td class="p-3 text-slate-600 dark:text-slate-300 font-semibold">{{ 'PLAN_LIMITS.COMPARE_BRANCHES' | translate }}</td>
+              <td *ngFor="let p of cat.plans" class="p-3 text-center text-slate-600 dark:text-slate-300">
+                {{ unlimited(p.includedBranches) ? ('COMMON.MISC.UNLIMITED' | translate) : ('PLAN.INCLUDED_N' | translate: { n: p.includedBranches }) }}
+                <span *ngIf="p.maxBranches" class="block text-[10px] text-slate-400">{{ 'PLAN_LIMITS.UP_TO' | translate: { max: p.maxBranches } }}</span>
+                <span *ngIf="!unlimited(p.includedBranches) && p.overagePricePerBranch > 0" class="block text-[10px] text-slate-400">{{ 'PLAN.EXTRA_EACH' | translate: { amount: money(p.overagePricePerBranch) } }}</span>
+                <span *ngIf="(p.branchSetupFee ?? 0) > 0" class="block text-[10px] text-slate-400">{{ 'PLAN_LIMITS.SETUP_EACH' | translate: { amount: money(p.branchSetupFee ?? 0) } }}</span>
+              </td>
+            </tr>
+            <tr class="border-t border-slate-100 dark:border-slate-800">
+              <td class="p-3 text-slate-600 dark:text-slate-300 font-semibold">{{ 'PLAN_LIMITS.COMPARE_USERS' | translate }}</td>
+              <td *ngFor="let p of cat.plans" class="p-3 text-center text-slate-600 dark:text-slate-300">
+                <ng-container *ngIf="p.includedUsersPerBranch !== null && p.includedUsersPerBranch !== undefined; else poolCmp">
+                  <span class="block">{{ 'PLAN_LIMITS.CMP_HEAD_OFFICE' | translate: { n: unlimited(p.includedUsers) ? ('PLAN_LIMITS.UNLIMITED' | translate) : p.includedUsers } }}</span>
+                  <span class="block">{{ 'PLAN_LIMITS.CMP_PER_BRANCH' | translate: { n: unlimited(p.includedUsersPerBranch) ? ('PLAN_LIMITS.UNLIMITED' | translate) : p.includedUsersPerBranch } }}</span>
+                  <span *ngIf="p.maxUsersPerBranch" class="block text-[10px] text-slate-400">{{ 'PLAN_LIMITS.CMP_MAX_PER_BRANCH' | translate: { max: p.maxUsersPerBranch } }}</span>
+                </ng-container>
+                <ng-template #poolCmp>{{ unlimited(p.includedUsers) ? ('COMMON.MISC.UNLIMITED' | translate) : ('PLAN.INCLUDED_N' | translate: { n: p.includedUsers }) }}</ng-template>
+                <span *ngIf="p.maxUsers" class="block text-[10px] text-slate-400">{{ 'PLAN_LIMITS.UP_TO' | translate: { max: p.maxUsers } }}</span>
+              </td>
+            </tr>
+            <tr class="border-t border-slate-100 dark:border-slate-800">
+              <td class="p-3 text-slate-600 dark:text-slate-300">
+                <span class="font-semibold">{{ 'PLAN.CORE_ROW' | translate }}</span>
+                <span class="block text-[10px] text-slate-400">
+                  <span *ngFor="let c of cat.core; let last = last">{{ c.labelKey | translate }}{{ last ? '' : ', ' }}</span>
+                </span>
+              </td>
+              <td *ngFor="let p of cat.plans" class="p-3 text-center"><i class="pi pi-check text-emerald-500"></i></td>
+            </tr>
+            <tr *ngFor="let f of cat.optional" class="border-t border-slate-100 dark:border-slate-800" [attr.data-row]="f.key">
+              <td class="p-3 text-slate-600 dark:text-slate-300">
+                <span class="font-semibold"><i class="pi text-[10px] text-slate-400 mr-1" [ngClass]="f.icon"></i>{{ f.labelKey | translate }}</span>
+                <span class="block text-[10px] text-slate-400 leading-snug">{{ f.descKey | translate }}</span>
+              </td>
+              <td *ngFor="let p of cat.plans" class="p-3 text-center">
+                <i class="pi" [ngClass]="has(p, f.key) ? 'pi-check text-emerald-500' : 'pi-minus text-slate-300 dark:text-slate-600'"
+                   [attr.aria-label]="(has(p, f.key) ? 'PLAN.INCLUDED' : 'PLAN.NOT_INCLUDED') | translate"></i>
+              </td>
+            </tr>
+            <tr class="border-t border-slate-100 dark:border-slate-800">
+              <td class="p-3 font-semibold text-slate-600 dark:text-slate-300">{{ 'PLAN.BRANCHES' | translate }}</td>
+              <td *ngFor="let p of cat.plans" class="p-3 text-center text-slate-700 dark:text-slate-200">
+                {{ unlimited(p.includedBranches) ? ('COMMON.MISC.UNLIMITED' | translate) : p.includedBranches }}
+                <span *ngIf="!unlimited(p.includedBranches) && p.overagePricePerBranch > 0" class="block text-[10px] text-slate-400">{{ 'PLAN.EXTRA_EACH' | translate: { amount: money(p.overagePricePerBranch) } }}</span>
+              </td>
+            </tr>
+            <tr class="border-t border-slate-100 dark:border-slate-800">
+              <td class="p-3 font-semibold text-slate-600 dark:text-slate-300">{{ 'PLAN.USERS' | translate }}</td>
+              <td *ngFor="let p of cat.plans" class="p-3 text-center text-slate-700 dark:text-slate-200">
+                {{ unlimited(p.includedUsers) ? ('COMMON.MISC.UNLIMITED' | translate) : p.includedUsers }}
+                <span *ngIf="!unlimited(p.includedUsers) && p.overagePricePerUser > 0" class="block text-[10px] text-slate-400">{{ 'PLAN.EXTRA_EACH' | translate: { amount: money(p.overagePricePerUser) } }}</span>
+              </td>
+            </tr>
+            <tr class="border-t border-slate-100 dark:border-slate-800">
+              <td class="p-3 font-semibold text-slate-600 dark:text-slate-300">{{ 'PLAN.MESSAGES' | translate }}</td>
+              <td *ngFor="let p of cat.plans" class="p-3 text-center text-[10px] text-slate-500 leading-snug">
+                <span class="block">{{ 'PLAN.SMS_SHORT' | translate: { n: p.includedSmsPerMonth ?? 0, price: money(p.pricePerSms) } }}</span>
+                <span class="block">{{ 'PLAN.WA_SHORT' | translate: { n: p.includedWhatsappPerMonth ?? 0, price: money(p.pricePerWhatsapp) } }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- When, and what it means -->
+      <div *ngIf="chosen" class="space-y-3" data-testid="plan-when">
+        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'PLAN.WHEN_TITLE' | translate: { plan: chosen.name } }}</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <button type="button" (click)="setWhen('RENEWAL')" data-when="RENEWAL"
+                  class="text-left p-3 rounded-xl border-2 transition-colors"
+                  [class.border-primary-500]="when === 'RENEWAL'" [class.bg-primary-50]="when === 'RENEWAL'" [class.dark:bg-primary-900/20]="when === 'RENEWAL'"
+                  [class.border-slate-200]="when !== 'RENEWAL'" [class.dark:border-slate-700]="when !== 'RENEWAL'">
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ 'PLAN.WHEN_RENEWAL' | translate: { date: (sub.nextBillingDate | date:'d MMM yyyy') } }}
+              <span class="ml-1 text-[10px] font-semibold text-emerald-600">{{ 'PLAN.RECOMMENDED' | translate }}</span></p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{{ 'PLAN.WHEN_RENEWAL_HINT' | translate }}</p>
+          </button>
+          <button type="button" (click)="setWhen('NOW')" data-when="NOW"
+                  class="text-left p-3 rounded-xl border-2 transition-colors"
+                  [class.border-primary-500]="when === 'NOW'" [class.bg-primary-50]="when === 'NOW'" [class.dark:bg-primary-900/20]="when === 'NOW'"
+                  [class.border-slate-200]="when !== 'NOW'" [class.dark:border-slate-700]="when !== 'NOW'">
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ 'PLAN.WHEN_NOW' | translate }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{{ 'PLAN.WHEN_NOW_HINT' | translate }}</p>
+          </button>
+        </div>
+
+        <div *ngIf="loadingPreview" class="text-xs text-slate-400">{{ 'PLAN.WORKING_OUT' | translate }}</div>
+
+        <div *ngIf="preview as pv" class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs" data-testid="plan-preview">
+          <p class="font-bold text-slate-800 dark:text-slate-100">{{ 'PLAN.WHAT_HAPPENS' | translate }}</p>
+          <p *ngIf="pv.when === 'RENEWAL'" class="text-slate-600 dark:text-slate-300">
+            {{ 'PLAN.PV_RENEWAL' | translate: { plan: pv.planName, date: (pv.startsOn | date:'d MMM yyyy') } }}
+          </p>
+          <p *ngIf="pv.when === 'NOW' && pv.closing as c" class="text-slate-600 dark:text-slate-300" data-testid="plan-preview-closing">
+            {{ 'PLAN.PV_NOW' | translate: { days: c.days, periodDays: c.periodDays, amount: money(c.total) } }}
+          </p>
+          <p *ngIf="pv.when === 'NOW' && !pv.closing && !pv.periodBilled" class="text-slate-600 dark:text-slate-300">{{ 'PLAN.PV_NOW_OVER' | translate }}</p>
+          <p *ngIf="pv.periodBilled" class="text-amber-700 dark:text-amber-300">{{ 'PLAN.PV_PERIOD_BILLED' | translate }}</p>
+          <p class="text-slate-600 dark:text-slate-300">
+            {{ 'PLAN.PV_PRICE' | translate: { plan: pv.planName, amount: money(pv.cycleTotal), cycle: (cycleKey(pv.cycle) | translate), date: (pv.firstDue | date:'d MMM yyyy') } }}
+            <span *ngIf="pv.discount > 0" class="text-emerald-600">{{ 'PLAN.PV_DISCOUNT' | translate: { amount: money(pv.discount), name: pv.promotionName } }}</span>
+          </p>
+          <p *ngIf="pv.featuresGained.length" class="text-emerald-700 dark:text-emerald-300" data-testid="plan-preview-gained">
+            <i class="pi pi-plus-circle mr-1"></i>{{ 'PLAN.PV_GAINED' | translate }}
+            <span *ngFor="let k of pv.featuresGained; let last = last">{{ featureName(k) }}{{ last ? '' : ', ' }}</span>
+          </p>
+          <p *ngIf="pv.featuresLost.length" class="text-red-600 dark:text-red-400" data-testid="plan-preview-lost">
+            <i class="pi pi-exclamation-triangle mr-1"></i>{{ 'PLAN.PV_LOST' | translate: { date: (pv.startsOn | date:'d MMM yyyy') } }}
+            <span *ngFor="let k of pv.featuresLost; let last = last">{{ featureName(k) }}{{ last ? '' : ', ' }}</span>
+          </p>
+          <label class="flex items-start gap-2 pt-2 cursor-pointer">
+            <input type="checkbox" class="mt-0.5" data-testid="plan-understood" [disabled]="pv.periodBilled"
+                   [checked]="understood" (change)="understood = $any($event.target).checked" />
+            <span class="text-slate-700 dark:text-slate-200">{{ 'PLAN.UNDERSTOOD' | translate }}</span>
+          </label>
+        </div>
+      </div>
+    </ng-container>
+  </div>
+
+  <ng-container modal-footer>
+    <app-button customClass="w-full sm:w-auto" variant="secondary" [label]="'COMMON.ACTIONS.CANCEL' | translate" (onClick)="showCompare = false"></app-button>
+    <app-button customClass="w-full sm:w-auto" icon="pi-check" [label]="'PLAN.CHANGE_BTN' | translate"
+                [disabled]="!chosen || !preview || !understood || preview.periodBilled" (onClick)="askConfirm()" data-testid="plan-change-submit"></app-button>
+  </ng-container>
+</app-modal-shell>
+
+<!-- Second confirmation: money and features change -->
+<app-confirm-modal [(visible)]="showConfirm" [isProcessing]="saving" confirmVariant="primary"
+                   [title]="'PLAN.CONFIRM_TITLE' | translate: { plan: chosen?.name }"
+                   [confirmText]="'PLAN.CONFIRM_BTN' | translate" [processingText]="'COMMON.ACTIONS.SAVING' | translate"
+                   (confirm)="confirmSwitch()">
+  <span data-testid="plan-confirm-body">
+    {{ (preview?.when === 'NOW' ? 'PLAN.CONFIRM_NOW' : 'PLAN.CONFIRM_RENEWAL') | translate: {
+        plan: chosen?.name, date: (preview?.startsOn | date:'d MMM yyyy'),
+        amount: money(preview?.closing?.total ?? 0), price: money(preview?.cycleTotal ?? 0), cycle: (cycleKey(preview?.cycle) | translate) } }}
+  </span>
+</app-confirm-modal>
+
+<app-confirm-modal [(visible)]="showCancelConfirm" [isProcessing]="cancelling" confirmVariant="danger"
+                   [title]="'PLAN.CANCEL_PLANNED_TITLE' | translate" [confirmText]="'PLAN.CANCEL_PLANNED' | translate"
+                   [processingText]="'COMMON.ACTIONS.SAVING' | translate" (confirm)="confirmCancelPlanned()">
+  {{ 'PLAN.CANCEL_PLANNED_BODY' | translate: { plan: detail?.pending?.planName } }}
+</app-confirm-modal>

@@ -260,14 +260,41 @@ If your branch is often without internet for days, ask us about the **office-ser
 4. **What was opened** lists every page they looked at, and any refused attempt. You can end the access at any time.`,
   },
   {
-    slug: 'billing', category: 'BANK', audience: 'BANK', sortOrder: 10, tags: 'billing plan invoice sms charges usage',
-    title: { en: 'Billing and usage', kn: 'ಬಿಲ್ಲಿಂಗ್ ಮತ್ತು ಬಳಕೆ', hi: 'बिलिंग और उपयोग' },
-    summary: { en: 'The plan, branch charges and message charges on the monthly bill.', kn: 'ಮಾಸಿಕ ಬಿಲ್‌ನಲ್ಲಿ ಯೋಜನೆ, ಶಾಖಾ ಶುಲ್ಕ ಮತ್ತು ಸಂದೇಶ ಶುಲ್ಕ.', hi: 'मासिक बिल पर योजना, शाखा शुल्क और संदेश शुल्क।' },
-    body: `**Billing & Usage** shows the bank's plan, what is used this month and the bills.
+    slug: 'billing', category: 'BANK', audience: 'BANK', sortOrder: 10, tags: 'billing plan invoice sms charges usage features switch yearly quarterly reminder due',
+    title: { en: 'Your plan, billing and payment', kn: 'ನಿಮ್ಮ ಯೋಜನೆ, ಬಿಲ್ಲಿಂಗ್ ಮತ್ತು ಪಾವತಿ', hi: 'आपका प्लान, बिलिंग और भुगतान' },
+    summary: { en: 'What your plan includes, what you pay for, changing plan, and when bills are due.', kn: 'ನಿಮ್ಮ ಯೋಜನೆಯಲ್ಲಿ ಏನಿದೆ, ಯಾವುದಕ್ಕೆ ಪಾವತಿ, ಯೋಜನೆ ಬದಲಾವಣೆ, ಬಿಲ್ ಯಾವಾಗ ಬಾಕಿ.', hi: 'आपके प्लान में क्या है, आप किसका भुगतान करते हैं, प्लान बदलना, और बिल कब देय है।' },
+    body: `**Billing & Usage** shows your plan, what it includes, this period's bill and every payment.
 
-- Your plan sets the monthly fee, the branches and users included, and the free SMS / WhatsApp each month.
-- Messages above the free amount are charged per SMS part or WhatsApp message at the plan's price. Email and bell alerts are free.
-- To spend less, switch off messages you do not need in **Communication**.`,
+**What every plan includes:** members and KYC, accounts and deposits, loans, the ledger, reports and forms, branches, staff and roles, support, backups and security.
+
+**What depends on your plan:** customer notifications, email, SMS and WhatsApp messages, staff chat, custom fields, job scheduling, the offline counter and investments. **Your plan** lists each one as included or not. A feature that is not in your plan does not appear in the app.
+
+**What you pay for:**
+- The plan price, for the frequency you chose (monthly, quarterly, half-yearly or yearly). Paying less often costs less per month.
+- Branches and users above the number your plan includes, at the plan's price for each extra one.
+- SMS and WhatsApp messages above the free amount each month, at the plan's price per message. Email and bell alerts are free.
+- Branches have no plan of their own: they are covered by the bank's plan.
+
+**Onboarding deposit:** a one-time amount set by your plan, paid before your bank goes live. Part payments are added together; the Billing tab shows how much is due and paid.
+
+**Opening another branch:** your first branch (head office) is covered by the deposit. When you open a branch, the last step of the form shows whether it is included in your plan or not:
+- **Included**: no extra cost.
+- **Extra**: a one-time setup fee (on your next bill) and a monthly price. Tick **I accept these charges** to finish, or change to a bigger plan instead.
+- **At your plan's limit**: change plan first.
+An extra branch is charged from the day it opens (only its days in the first period) and then renews with your plan on the same due date, on the same bill.
+
+**Users:** your plan may set how many users the head office can have and how many each branch can have, or one number for the whole bank. Only active users count. Switch off a user you no longer need, or change plan, to add more.
+
+**Changing plan:** press **Compare plans or change**, pick a plan and frequency, then choose when it starts:
+- **When this period ends** (recommended): nothing changes until then, and you can cancel the planned change.
+- **Straight away**: the current period is billed for the days used, and the new plan starts now.
+You see what you gain, what you lose and the new price before you confirm twice.
+
+**When to pay:** the bill is raised at the end of each period. Reminders come 7 days and 1 day before the due date, on the day, and every day while it is unpaid. If a bill is still unpaid 5 days after its due date, the bank is paused until it is paid. To spend less on messages, switch off the ones you do not need in **Communication**.
+
+**Need more time to pay?** Ask the platform team, for example if your bank pays its bills after the March audit. They can give you a set number of days to pay after every period, or extra time for one bill. Your service carries on as usual; the reminders and the pause move to the new date, and **Your bill** shows the date and the reason. If your bank was paused for an unpaid bill, it is switched back on.
+
+**Paying in advance:** you can pay before a bill is raised. The money is kept as credit and used for your next bills automatically; **Your bill** shows how much is left.`,
   },
   {
     slug: 'home-dashboard', category: 'GETTING_STARTED', sortOrder: 15, tags: 'home dashboard tiles today cash',

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ChangeDetectionStrategy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -67,6 +67,13 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
   loading = true;
   ticket: Ticket | null = null;
   comments: TicketComment[] = [];
+  /** Thread paging: the reply box is on top, the newest item right under it;
+   * scrolling to the end of the box loads the next 10 older ones. */
+  readonly THREAD_PAGE = 10;
+  threadTotal = 0;
+  threadHasMore = false;
+  loadingOlder = false;
+  @ViewChild('threadBox') threadBox?: ElementRef<HTMLDivElement>;
 
   statusDraft: TicketStatus = 'OPEN';
   isUpdatingStatus = false;
@@ -184,8 +191,24 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
 
   replyMessage = '';
   replyAttachments: any[] = [];
+  /** Composer mode: a reply the other side sees, or an internal note only
+   * your own side sees (both sides have internal notes). */
   replyIsInternal = false;
   isSendingReply = false;
+
+  /** Support agents (tickets "agent" flag) can take a ticket themselves. */
+  get isAgent(): boolean { return this.isPlatformViewer && this.authService.hasPermission('tickets', 'agent'); }
+  get myId(): string | undefined { return this.authService.getUserProfile()?.id; }
+  /** Bank side may close a resolved ticket and reopen a resolved/closed one. */
+  get canCustomerAct(): boolean { return !this.isPlatformViewer && this.authService.hasPermission('tickets', 'create'); }
+  get canReply(): boolean { return this.authService.hasPermission('tickets', 'create'); }
+
+  priorityDraft: TicketPriority = 'MEDIUM';
+  isUpdatingPriority = false;
+  isClosing = false;
+  showReopen = false;
+  reopenMessage = '';
+  isReopening = false;
   /** Drives the persistent header's title size, matching bank-detail/
    * branch-detail/user-detail's own compact/standard responsiveness — see
    * AuthService.dashboardLayout$. */
@@ -223,6 +246,7 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
         next: (t) => {
           this.ticket = t;
           this.statusDraft = t.status;
+          this.priorityDraft = t.priority;
           this.assigneeDraft = t.assignedToUserId ?? '';
           this.loading = false;
           this.cdr.markForCheck();
@@ -232,16 +256,77 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Loads the newest page (keeping as many items as are already shown, so a
+   * refresh after a reply does not drop what the user scrolled back to) and
+   * jumps to the bottom. */
   private loadComments(id: string) {
-    this.ticketsService.listComments(id)
+    const size = Math.min(100, Math.max(this.THREAD_PAGE, this.comments.length + 2));
+    this.ticketsService.listCommentsPage(id, size)
       .pipe(takeUntil(this.destroy$))
-      .subscribe({ next: (c) => { this.comments = c; this.cdr.markForCheck(); } });
+      .subscribe({
+        next: (p) => {
+          this.comments = p.data;
+          this.threadTotal = p.total;
+          this.threadHasMore = p.hasMore;
+          this.cdr.markForCheck();
+          this.scrollThreadToTop();
+        },
+      });
+  }
+
+  /** Enter sends (reply or note); Shift+Enter adds a new line. Ignored while
+   * an Indian-language keyboard is still composing a word, and while sending. */
+  onComposerEnter(e: KeyboardEvent) {
+    if (e.shiftKey || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    if (this.isSendingReply || !this.replyMessage.trim()) return;
+    this.sendReply();
+  }
+
+  /** Kept oldest-first from the API; shown newest-first. */
+  get newestFirst(): TicketComment[] { return [...this.comments].reverse(); }
+  trackComment(_: number, c: TicketComment) { return c.id; }
+
+  onThreadScroll() {
+    const box = this.threadBox?.nativeElement;
+    if (!box || box.scrollTop + box.clientHeight < box.scrollHeight - 40) return;
+    this.loadOlder();
+  }
+
+  loadOlder() {
+    if (!this.ticket || !this.threadHasMore || this.loadingOlder || this.comments.length === 0) return;
+    this.loadingOlder = true;
+    this.cdr.markForCheck();
+    this.ticketsService.listCommentsPage(this.ticket.id, this.THREAD_PAGE, this.comments[0].id)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.loadingOlder = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: (p) => {
+          const seen = new Set(this.comments.map((c) => c.id));
+          this.comments = [...p.data.filter((c) => !seen.has(c.id)), ...this.comments];
+          this.threadTotal = p.total;
+          this.threadHasMore = p.hasMore;
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  private scrollThreadToTop() {
+    setTimeout(() => {
+      const box = this.threadBox?.nativeElement;
+      if (box) box.scrollTop = 0;
+    });
   }
 
   categoryLabel(v: string): string { return this.categoryOptions.find(c => c.value === v)?.label ?? v; }
   statusLabel(v: string): string { const k = STATUS_OPTIONS.find(s => s.value === v)?.label; return k ? this.translate.instant(k) : v; }
   ticketNumberLabel(ticketNumber: number): string { return formatTicketNumber(ticketNumber); }
   priorityLabel(v: string): string { return this.translate.instant('TICKETS_LIST.PRIORITIES.' + v); }
+  priorityClass(p: string): string {
+    return p === 'URGENT' ? 'badge-red' : p === 'HIGH' ? 'badge-amber' : p === 'MEDIUM' ? 'badge-blue' : 'badge-gray';
+  }
+  statusClass(st: string): string {
+    return st === 'OPEN' ? 'badge-blue' : st === 'IN_PROGRESS' || st === 'WAITING_ON_REPORTER' ? 'badge-amber' : st === 'RESOLVED' ? 'badge-green' : 'badge-gray';
+  }
   isResolved(): boolean { return this.ticket?.status === 'RESOLVED' || this.ticket?.status === 'CLOSED'; }
   isOverdue(): boolean { return !!this.ticket && !this.isResolved() && new Date(this.ticket.slaDueAt).getTime() < Date.now(); }
 
@@ -289,19 +374,106 @@ export class TicketDetailComponent implements OnInit, OnDestroy {
     })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isSendingReply = false; this.cdr.markForCheck(); }))
       .subscribe({
-        next: (comment) => {
-          this.comments = [...this.comments, comment];
+        next: () => {
+          const wasNote = this.replyIsInternal;
           this.replyMessage = '';
           this.replyAttachments = [];
-          this.replyIsInternal = false;
-          // A platform reply on an OPEN ticket auto-advances it to IN_PROGRESS server-side.
-          if (this.isPlatformViewer && this.ticket!.status === 'OPEN') {
-            this.ticket = { ...this.ticket!, status: 'IN_PROGRESS' };
-            this.statusDraft = 'IN_PROGRESS';
-          }
+          this.msg.add({ severity: 'success', summary: this.translate.instant(wasNote ? 'TICKET_DETAIL.TOASTS.NOTE_SAVED' : 'TICKET_DETAIL.TOASTS.REPLY_SENT') });
+          // The server may have moved the status (reply on OPEN / WAITING).
+          this.refresh();
         },
         error: (err) => this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant('TICKET_DETAIL.TOASTS.REPLY_FAILED') }),
       });
+  }
+
+  /** Reload the ticket and its thread after an action, without the spinner. */
+  refresh() {
+    if (!this.ticket) return;
+    const id = this.ticket.id;
+    this.ticketsService.get(id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (t) => {
+        this.ticket = t; this.statusDraft = t.status; this.priorityDraft = t.priority;
+        this.assigneeDraft = t.assignedToUserId ?? ''; this.cdr.markForCheck();
+      },
+    });
+    this.loadComments(id);
+  }
+
+  private fail(err: any, fallbackKey: string) {
+    this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail: err?.error?.message || this.translate.instant(fallbackKey) });
+  }
+
+  changePriority() {
+    if (!this.ticket || this.priorityDraft === this.ticket.priority) return;
+    this.isUpdatingPriority = true;
+    this.ticketsService.setPriority(this.ticket.id, this.priorityDraft)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isUpdatingPriority = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: () => { this.msg.add({ severity: 'success', summary: this.translate.instant('TICKET_DETAIL.TOASTS.PRIORITY_UPDATED') }); this.refresh(); },
+        error: (err) => { this.priorityDraft = this.ticket!.priority; this.fail(err, 'COMMON.TOASTS.OPERATION_FAILED'); },
+      });
+  }
+
+  assignToMe() {
+    if (!this.myId) return;
+    this.assigneeDraft = this.myId;
+    this.changeAssignee();
+  }
+
+  closeTicket() {
+    if (!this.ticket) return;
+    this.isClosing = true;
+    this.ticketsService.closeByCustomer(this.ticket.id)
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isClosing = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: () => { this.msg.add({ severity: 'success', summary: this.translate.instant('TICKET_DETAIL.TOASTS.CLOSED') }); this.refresh(); },
+        error: (err) => this.fail(err, 'COMMON.TOASTS.OPERATION_FAILED'),
+      });
+  }
+
+  reopenTicket() {
+    if (!this.ticket || this.reopenMessage.trim().length < 3) return;
+    this.isReopening = true;
+    this.ticketsService.reopen(this.ticket.id, this.reopenMessage.trim())
+      .pipe(takeUntil(this.destroy$), finalize(() => { this.isReopening = false; this.cdr.markForCheck(); }))
+      .subscribe({
+        next: () => {
+          this.showReopen = false; this.reopenMessage = '';
+          this.msg.add({ severity: 'success', summary: this.translate.instant('TICKET_DETAIL.TOASTS.REOPENED') });
+          this.refresh();
+        },
+        error: (err) => this.fail(err, 'COMMON.TOASTS.OPERATION_FAILED'),
+      });
+  }
+
+  /** A status / priority / assignment change, in the viewer's language. */
+  eventText(c: TicketComment): string {
+    let e: any = null;
+    try { e = JSON.parse(c.message); } catch { return c.message; }
+    // A bank never sees which Platform Owner acted; the server blanks the name.
+    const by = e?.by || this.translate.instant('TICKET_DETAIL.SUPPORT_TEAM');
+    if (e?.e === 'STATUS') {
+      const to = this.statusLabel(e.to);
+      return this.translate.instant(e.reopened ? 'TICKET_DETAIL.EVENT.REOPENED' : 'TICKET_DETAIL.EVENT.STATUS', { by, to });
+    }
+    if (e?.e === 'PRIORITY') return this.translate.instant('TICKET_DETAIL.EVENT.PRIORITY', { by, to: this.priorityLabel(e.to) });
+    if (e?.e === 'ASSIGN') {
+      if (e.auto) return this.translate.instant('TICKET_DETAIL.EVENT.AUTO_ASSIGNED', { to: e.to });
+      return e.to
+        ? this.translate.instant('TICKET_DETAIL.EVENT.ASSIGNED', { by, to: e.to })
+        : this.translate.instant('TICKET_DETAIL.EVENT.UNASSIGNED', { by });
+    }
+    return c.message;
+  }
+  eventIcon(c: TicketComment): string {
+    try {
+      const e = JSON.parse(c.message);
+      return e.e === 'PRIORITY' ? 'pi-flag' : e.e === 'ASSIGN' ? 'pi-user' : e.reopened ? 'pi-replay' : 'pi-sync';
+    } catch { return 'pi-info-circle'; }
+  }
+  /** Platform-side author (support team), from the bank's point of view. */
+  isPlatformAuthor(c: TicketComment): boolean {
+    return (c.noteSide ?? (c.creator && !(c.creator as any).bankId ? 'PLATFORM' : 'BANK')) === 'PLATFORM';
   }
 
   /** creator/c.creator are AuditActor-shaped (see audit-identity.util.ts) —

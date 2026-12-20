@@ -10,12 +10,14 @@ import {
   SubscriptionPaymentEntity,
   SubscriptionPaymentType,
 } from './entities/subscription-payment.entity';
-import { BankSubscriptionEntity, BillingCycle } from './entities/bank-subscription.entity';
+import { BankSubscriptionEntity, PendingCharge, BillingCycle } from './entities/bank-subscription.entity';
 import { BranchSubscriptionEntity } from '../branches/entities/branch-subscription.entity';
 import { UsageLogEntity } from './entities/usage-log.entity';
 import { BankEntity } from './entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
+import { CodedConflictException } from '../../common/utils/coded-exception.util';
+import { cycleBaseOf, PLAN_CYCLE_MONTHS } from './plan-terms.util';
 import { classifyAction } from './constants/api-call-tiers.constant';
 
 export const CYCLE_MONTHS: Record<string, number> = {
@@ -26,6 +28,11 @@ export const CYCLE_MONTHS: Record<string, number> = {
 };
 
 const r2 = (n: number) => Math.round(Number(n) * 100) / 100;
+/** A monthly free allowance for `months` (whole units; the unlimited cap stays unlimited). */
+const allow = (perMonth: number | null | undefined, months: number) => {
+  const m = Number(perMonth ?? 0);
+  return m >= 999_999_999 ? m : Math.floor(m * months);
+};
 
 function addMonths(d: Date, months: number): Date {
   const x = new Date(d);
@@ -39,6 +46,11 @@ export type SubscriptionRef =
 
 export interface PeriodUsage {
   branches: number;
+  /** When each live branch was opened, oldest first (extra branches are billed from that day). */
+  branchStarts?: { name: string; at: Date }[];
+  /** Active head-office users, and active users in each branch. */
+  bankUsers?: number;
+  usersPerBranch?: number[];
   users: number;
   reads: number;
   writes: number;
@@ -94,9 +106,9 @@ export class SubscriptionBillingService {
 
   /** Metered calls in [from, to), plus today's branch and user counts. */
   async usageBetween(bankId: string, from: Date, to: Date): Promise<PeriodUsage> {
-    const [branches, users, rows] = await Promise.all([
-      this.branchRepo.count({ where: { bankId } }),
-      this.userRepo.count({ where: { bankId } }),
+    const [branchRows, userRows, rows] = await Promise.all([
+      this.branchRepo.find({ where: { bankId }, select: ['id', 'name', 'createdAt'], order: { createdAt: 'ASC' } }),
+      this.userRepo.find({ where: { bankId, isActive: true }, select: ['id', 'branchId'] }),
       this.usageRepo
         .createQueryBuilder('u')
         .select('u.action', 'action')
@@ -115,7 +127,15 @@ export class SubscriptionBillingService {
       [bankId, from, to],
     ).catch(() => []);
     const m = (ch: string) => Number(msgs.find((x) => x.channel === ch)?.n ?? 0);
-    return { branches, users, reads: t.READ, writes: t.WRITE, workflowActions: t.WORKFLOW, sms: m('SMS'), whatsapp: m('WHATSAPP'), emails: m('EMAIL') };
+    const branches = branchRows.length;
+    const users = userRows.length;
+    const bankUsers = userRows.filter((u) => !u.branchId).length;
+    const per = new Map<string, number>();
+    for (const u of userRows) if (u.branchId) per.set(u.branchId, (per.get(u.branchId) ?? 0) + 1);
+    // Every live branch, with 0 for a branch that has no users yet.
+    const usersPerBranch = branchRows.map((b) => per.get(b.id) ?? 0);
+    const branchStarts = branchRows.map((b) => ({ name: b.name, at: new Date(b.createdAt) }));
+    return { branches, branchStarts, users, bankUsers, usersPerBranch, reads: t.READ, writes: t.WRITE, workflowActions: t.WORKFLOW, sms: m('SMS'), whatsapp: m('WHATSAPP'), emails: m('EMAIL') };
   }
 
   /**
@@ -123,12 +143,20 @@ export class SubscriptionBillingService {
    * quarter includes three months' worth; branches and users are counts at
    * the time of billing, charged once per period.
    */
-  priceBank(sub: BankSubscriptionEntity, usage: PeriodUsage) {
-    const months = CYCLE_MONTHS[sub.billingCycle] ?? 1;
+  /**
+   * `share` is the part of the period being billed: 1 for a whole period,
+   * less when the bank switches plan part-way (closePeriodNow). The plan fee,
+   * the discount and the free allowances all shrink by the same share; usage
+   * is what was actually used.
+   */
+  priceBank(sub: BankSubscriptionEntity, usage: PeriodUsage, share = 1, oneTime: PendingCharge[] = [], period?: { start: Date; end: Date }) {
+    const f = Math.min(1, Math.max(0, share));
+    const fullMonths = CYCLE_MONTHS[sub.billingCycle] ?? 1;
+    const months = f === 1 ? fullMonths : Math.round(fullMonths * f * 100) / 100;
     const lines: SubscriptionBillLine[] = [];
-    const base = r2(Number(sub.basePriceMonthly) * months);
-    lines.push({ code: 'BASE', quantity: months, included: 0, chargeable: months, unitPrice: r2(Number(sub.basePriceMonthly)), amount: base });
-    const discount = r2(Math.min(Number(sub.promotionDiscountAmount) || 0, base));
+    const base = r2(cycleBaseOf(sub) * f);
+    lines.push({ code: f === 1 ? 'BASE' : 'BASE_PART', quantity: months, included: 0, chargeable: months, unitPrice: r2(cycleBaseOf(sub) / fullMonths), amount: base });
+    const discount = r2(Math.min((Number(sub.promotionDiscountAmount) || 0) * f, base));
     if (discount > 0) lines.push({ code: 'DISCOUNT', quantity: 1, included: 0, chargeable: 1, unitPrice: -discount, amount: -discount });
     const meter = (code: string, used: number, included: number, price: number) => {
       const chargeable = Math.max(0, used - included);
@@ -136,17 +164,97 @@ export class SubscriptionBillingService {
       lines.push({ code, quantity: used, included, chargeable, unitPrice: Number(price), amount });
       return amount;
     };
+    // Branches and users above the plan are priced per month, so a longer
+    // period charges them for every month in it.
+    const perMonth = (code: string, used: number, included: number, price: number) => {
+      const chargeable = Math.max(0, used - included);
+      const amount = r2(chargeable * Number(price) * months);
+      lines.push({ code, quantity: used, included, chargeable, unitPrice: Number(price), amount, months });
+      return amount;
+    };
+    // Extra branches are billed from the day each one opened: a branch
+    // opened part-way through the period pays only for its days, then
+    // renews with the bank's plan on the same due date.
+    const extraBranches = () => {
+      const included = Number(sub.includedBranches);
+      const price = Number(sub.overagePricePerBranch);
+      const starts = usage.branchStarts;
+      if (!period || !starts || starts.length !== usage.branches) return perMonth('BRANCHES', usage.branches, included, price);
+      const start = period.start.getTime();
+      const fullSpan = period.end.getTime() - start;
+      const billedEnd = start + fullSpan * f;
+      const extras = starts.slice(Math.max(0, included));
+      let branchMonths = 0;
+      const partial: string[] = [];
+      for (const b of extras) {
+        const from = Math.max(start, b.at.getTime());
+        const frac = fullSpan > 0 ? Math.max(0, Math.min(billedEnd, period.end.getTime()) - from) / fullSpan : 0;
+        branchMonths += frac * fullMonths;
+        if (b.at.getTime() > start) partial.push(`${b.name} ${Math.round(Math.max(0, billedEnd - from) / 86_400_000)}/${Math.round(fullSpan / 86_400_000)}d`);
+      }
+      const amount = r2(branchMonths * price);
+      lines.push({ code: 'BRANCHES', quantity: usage.branches, included, chargeable: extras.length, unitPrice: price, amount, months,
+        ...(partial.length ? { note: partial.join(', ') } : {}) });
+      return amount;
+    };
+    // Users: by level when the plan gives each branch its own users (head
+    // office against "bank-level users included", each branch against
+    // "users per branch"); otherwise one pool against "users included".
+    const extraUsers = () => {
+      const price = Number(sub.overagePricePerUser);
+      const perBranch = sub.includedUsersPerBranch;
+      if (perBranch === null || perBranch === undefined || usage.bankUsers === undefined || !usage.usersPerBranch) {
+        return perMonth('USERS', usage.users, Number(sub.includedUsers), price);
+      }
+      const extraBank = Math.max(0, usage.bankUsers - Number(sub.includedUsers));
+      const extraBranch = usage.usersPerBranch.reduce((a, n) => a + Math.max(0, n - Number(perBranch)), 0);
+      const chargeable = extraBank + extraBranch;
+      const amount = r2(chargeable * price * months);
+      lines.push({ code: 'USERS', quantity: usage.users, included: Number(sub.includedUsers) + Number(perBranch) * usage.usersPerBranch.length,
+        chargeable, unitPrice: price, amount, months,
+        note: `head office ${usage.bankUsers}/${Number(sub.includedUsers)}, ${usage.usersPerBranch.length} branch(es) × ${Number(perBranch)}` });
+      return amount;
+    };
+    const oneTimeTotal = oneTime.reduce((t, c) => {
+      const amount = r2(Number(c.amount) || 0);
+      if (amount > 0) lines.push({ code: c.code, quantity: 1, included: 0, chargeable: 1, unitPrice: amount, amount, note: c.branchName });
+      return t + amount;
+    }, 0);
     const overage =
-      meter('BRANCHES', usage.branches, Number(sub.includedBranches), Number(sub.overagePricePerBranch)) +
-      meter('USERS', usage.users, Number(sub.includedUsers), Number(sub.overagePricePerUser)) +
-      meter('READS', usage.reads, Number(sub.includedReadsPerMonth) * months, Number(sub.overagePricePerRead)) +
-      meter('WRITES', usage.writes, Number(sub.includedWritesPerMonth) * months, Number(sub.overagePricePerWrite)) +
-      meter('WORKFLOW', usage.workflowActions, Number(sub.includedWorkflowActionsPerMonth) * months, Number(sub.overagePricePerWorkflowAction)) +
+      oneTimeTotal +
+      extraBranches() +
+      extraUsers() +
+      meter('READS', usage.reads, allow(sub.includedReadsPerMonth, months), Number(sub.overagePricePerRead)) +
+      meter('WRITES', usage.writes, allow(sub.includedWritesPerMonth, months), Number(sub.overagePricePerWrite)) +
+      meter('WORKFLOW', usage.workflowActions, allow(sub.includedWorkflowActionsPerMonth, months), Number(sub.overagePricePerWorkflowAction)) +
       // Messages: a line only when the plan prices them (most plans include email free).
-      (Number(sub.pricePerSms) > 0 || usage.sms ? meter('SMS', usage.sms ?? 0, Number(sub.includedSmsPerMonth ?? 0) * months, Number(sub.pricePerSms ?? 0)) : 0) +
-      (Number(sub.pricePerWhatsapp) > 0 || usage.whatsapp ? meter('WHATSAPP', usage.whatsapp ?? 0, Number(sub.includedWhatsappPerMonth ?? 0) * months, Number(sub.pricePerWhatsapp ?? 0)) : 0) +
-      (Number(sub.pricePerEmail) > 0 ? meter('EMAILS', usage.emails ?? 0, Number(sub.includedEmailsPerMonth ?? 0) * months, Number(sub.pricePerEmail ?? 0)) : 0);
+      (Number(sub.pricePerSms) > 0 || usage.sms ? meter('SMS', usage.sms ?? 0, allow(sub.includedSmsPerMonth, months), Number(sub.pricePerSms ?? 0)) : 0) +
+      (Number(sub.pricePerWhatsapp) > 0 || usage.whatsapp ? meter('WHATSAPP', usage.whatsapp ?? 0, allow(sub.includedWhatsappPerMonth, months), Number(sub.pricePerWhatsapp ?? 0)) : 0) +
+      (Number(sub.pricePerEmail) > 0 ? meter('EMAILS', usage.emails ?? 0, allow(sub.includedEmailsPerMonth, months), Number(sub.pricePerEmail ?? 0)) : 0);
     return { lines, base, discount, overage: r2(overage), total: r2(base - discount + overage) };
+  }
+
+  /** One-time charges waiting for this subscription's next bill (read fresh). */
+  async pendingChargesOf(subId: string): Promise<PendingCharge[]> {
+    const [row] = await this.dataSource.query(`SELECT "pendingCharges" FROM bank_subscriptions WHERE id = $1`, [subId]);
+    return Array.isArray(row?.pendingCharges) ? row.pendingCharges : [];
+  }
+
+  /** Take billed one-time charges off the waiting list; later ones stay. */
+  async clearPendingCharges(subId: string, billed: PendingCharge[]) {
+    const keys = billed.map((c) => `${c.code}:${c.branchId}:${c.at}`);
+    await this.dataSource.query(
+      `UPDATE bank_subscriptions SET "pendingCharges" = (
+         SELECT jsonb_agg(e) FROM jsonb_array_elements(COALESCE("pendingCharges", '[]'::jsonb)) e
+          WHERE NOT ((e->>'code') || ':' || (e->>'branchId') || ':' || (e->>'at') = ANY($2::text[])))
+        WHERE id = $1`, [subId, keys]);
+  }
+
+  /** Add a one-time charge (e.g. a new branch's setup fee) to the next bill. */
+  async addPendingCharge(subId: string, charge: PendingCharge) {
+    await this.dataSource.query(
+      `UPDATE bank_subscriptions SET "pendingCharges" = COALESCE("pendingCharges", '[]'::jsonb) || $2::jsonb WHERE id = $1`,
+      [subId, JSON.stringify([charge])]);
   }
 
   priceBranch(sub: BranchSubscriptionEntity) {
@@ -177,11 +285,22 @@ export class SubscriptionBillingService {
     const year = new Date().getFullYear();
     const prefix = `BILL-${year}-`;
     await this.dataSource.query(`SELECT pg_advisory_xact_lock(hashtext('subscription_bills_number'))`);
-    const [row] = await this.dataSource.query(
-      `SELECT COALESCE(MAX(CAST(SUBSTRING("billNumber" FROM ${prefix.length + 1}) AS INTEGER)), 0) AS n
-         FROM subscription_bills WHERE "billNumber" LIKE $1`,
-      [prefix + '%'],
-    );
+    // Bill numbers are unique across all banks, but a bank admin's request
+    // only sees its own bank's bills (row-level security). Read the highest
+    // number with platform scope for this one query, then put the request's
+    // own scope back, so a bank-side plan switch can't reuse a number.
+    const [prev] = await this.dataSource.query(`SELECT current_setting('app.platform_scope', true) AS ps`);
+    await this.dataSource.query(`SELECT set_config('app.platform_scope', 'on', true)`);
+    let row: { n: number } | undefined;
+    try {
+      [row] = await this.dataSource.query(
+        `SELECT COALESCE(MAX(CAST(SUBSTRING("billNumber" FROM ${prefix.length + 1}) AS INTEGER)), 0) AS n
+           FROM subscription_bills WHERE "billNumber" LIKE $1`,
+        [prefix + '%'],
+      );
+    } finally {
+      await this.dataSource.query(`SELECT set_config('app.platform_scope', $1, true)`, [prev?.ps ?? '']);
+    }
     return prefix + String(Number(row?.n ?? 0) + 1).padStart(6, '0');
   }
 
@@ -212,12 +331,14 @@ export class SubscriptionBillingService {
     const usageTo = now < periodEnd ? now : periodEnd;
 
     let priced: ReturnType<SubscriptionBillingService['priceBranch']>;
+    let charges: PendingCharge[] = [];
     let planName = '';
     let model = 'FIXED';
     if (ref.kind === 'BANK') {
       const sub = await this.bankSubRepo.findOne({ where: { id: ref.sub.id }, relations: ['plan'] });
       const usage = await this.usageBetween(bankId, usageFrom, usageTo);
-      priced = this.priceBank(ref.sub, usage);
+      charges = await this.pendingChargesOf(ref.sub.id);
+      priced = this.priceBank(ref.sub, usage, 1, charges, { start: periodStart, end: periodEnd });
       planName = sub?.plan?.name ?? 'Subscription';
       model = sub?.plan?.billingModel ?? 'TIERED';
     } else {
@@ -240,6 +361,7 @@ export class SubscriptionBillingService {
       paidAt: priced.total <= 0 ? now : null,
     });
     const saved = await this.billRepo.save(bill);
+    if (charges.length) await this.clearPendingCharges(ref.sub.id, charges);
     this.logger.log(`[BILL_RAISED] ${saved.billNumber} ${branchId ? 'branch ' + branchId : 'bank ' + bankId} ₹${saved.totalAmount} (${periodStart.toISOString().slice(0, 10)} → ${periodEnd.toISOString().slice(0, 10)})`);
     return saved;
   }
@@ -339,6 +461,10 @@ export class SubscriptionBillingService {
       const due = now >= new Date(ref.sub.nextBillingDate);
       const credit = await this.credit(bankId, branchId);
       if (!due && credit <= 0.004) break;
+      // Money paid in advance never buys a period past a planned plan
+      // switch: that period is billed on the new plan, once it applies.
+      if (!due && ref.kind === 'BANK' && (ref.sub as any).pendingFrom
+          && new Date(ref.sub.nextBillingDate) > new Date((ref.sub as any).pendingFrom)) break;
       const bill = await this.ensureBill(ref, now, !due);
       await this.allocate(bankId, branchId, now);
       const fresh = bill ? await this.billRepo.findOne({ where: { id: bill.id } }) : null;
@@ -347,6 +473,12 @@ export class SubscriptionBillingService {
       ref.sub.nextBillingDate = addMonths(new Date(ref.sub.nextBillingDate), months);
       ref.sub.lastReminderStage = null;
       ref.sub.lastReminderSentAt = null;
+      // A later pay-by date was granted for the bill just paid; it ends with it.
+      if (ref.kind === 'BANK' && (ref.sub as any).paymentExtendedUntil) {
+        (ref.sub as any).paymentExtendedUntil = null;
+        (ref.sub as any).paymentExtensionReason = null;
+        (ref.sub as any).paymentExtendedBy = null;
+      }
       if (actorId) ref.sub.updatedBy = actorId;
       if (onAdvance) await onAdvance(ref.sub);
       advanced++;
@@ -381,6 +513,109 @@ export class SubscriptionBillingService {
       }
     }
     return { advanced, reactivated, outstanding, credit: await this.credit(bankId, branchId) };
+  }
+
+  // ── Plan switches (docs/plans.md) ─────────────────────────────────────
+
+  /** The bill a "switch now" would raise for the days used so far in the
+   * current period, without saving anything. null when the current period
+   * has already ended (its bill is the normal one; the new plan simply
+   * starts with the next period). */
+  async previewClosePeriod(sub: BankSubscriptionEntity, now: Date) {
+    const periodEnd = new Date(sub.nextBillingDate);
+    if (now >= periodEnd) return null;
+    const months = CYCLE_MONTHS[sub.billingCycle] ?? 1;
+    const periodStart = addMonths(periodEnd, -months);
+    const span = periodEnd.getTime() - periodStart.getTime();
+    const share = span > 0 ? Math.min(1, Math.max(0, (now.getTime() - periodStart.getTime()) / span)) : 1;
+    const last = await this.billRepo.findOne({ where: this.whereScope(sub.bankId, null), order: { periodEnd: 'DESC' } });
+    const usageFrom = last && new Date(last.periodEnd).getTime() === periodStart.getTime()
+      ? new Date(last.usageTo) : periodStart;
+    const usage = await this.usageBetween(sub.bankId, usageFrom, now);
+    const charges = await this.pendingChargesOf(sub.id);
+    const priced = this.priceBank(sub, usage, share, charges, { start: periodStart, end: periodEnd });
+    const days = Math.max(0, Math.round((now.getTime() - periodStart.getTime()) / 86_400_000));
+    const periodDays = Math.round(span / 86_400_000);
+    return { periodStart, periodEnd: now, usageFrom, share, days, periodDays, charges, ...priced };
+  }
+
+  /**
+   * "Switch now": end the current period today. A bill for the days used is
+   * raised (the plan fee shrinks to the days used; usage is what was used)
+   * and the subscription's due date becomes today, so the reminders and
+   * the 5-day grace work exactly as for any bill. The caller then copies the
+   * new plan's terms on; once this bill is paid, the next period (on the new
+   * plan) runs from today. Refused when the current period was already billed
+   * in advance: that period is paid for, so the switch waits for renewal.
+   */
+  async closePeriodNow(sub: BankSubscriptionEntity, now: Date): Promise<SubscriptionBillEntity | null> {
+    const ref: SubscriptionRef = { kind: 'BANK', sub };
+    const periodEnd = new Date(sub.nextBillingDate);
+    if (now >= periodEnd) {
+      // The period is over already: its normal bill, raised now if missing.
+      return this.ensureBill(ref, now, false);
+    }
+    const billed = await this.billRepo.findOne({ where: { ...this.whereScope(sub.bankId, null), periodEnd } });
+    if (billed) {
+      throw new CodedConflictException(
+        'BILLING.SWITCH_PERIOD_BILLED',
+        'This period is already billed in advance, so the new plan starts when it ends. Choose "When this period ends".',
+      );
+    }
+    const p = await this.previewClosePeriod(sub, now);
+    if (!p) return null;
+    const plan = await this.bankSubRepo.findOne({ where: { id: sub.id }, relations: ['plan'] });
+    const bill = this.billRepo.create({
+      bankId: sub.bankId, branchId: null,
+      billNumber: await this.nextBillNumber(),
+      periodStart: p.periodStart, periodEnd: now, usageFrom: p.usageFrom, usageTo: now,
+      planName: plan?.plan?.name ?? 'Subscription', billingModel: plan?.plan?.billingModel ?? 'TIERED', billingCycle: sub.billingCycle,
+      lines: p.lines,
+      baseAmount: p.base, discountAmount: p.discount, overageAmount: p.overage,
+      totalAmount: p.total, amountPaid: 0,
+      status: p.total <= 0 ? SubscriptionBillStatus.PAID : SubscriptionBillStatus.OPEN,
+      paidAt: p.total <= 0 ? now : null,
+    });
+    const saved = await this.billRepo.save(bill);
+    if (p.charges.length) await this.clearPendingCharges(sub.id, p.charges);
+    sub.nextBillingDate = now;
+    this.logger.log(`[BILL_RAISED_SWITCH] ${saved.billNumber} bank ${sub.bankId} ₹${saved.totalAmount} (${p.days}/${p.periodDays} days)`);
+    return saved;
+  }
+
+  /**
+   * Apply a switch the bank planned for the end of its period, once that
+   * day has come. The old period's bill is raised first on the OLD terms;
+   * then the new terms are copied on. Returns true when it applied (the
+   * caller saves nothing more and tells the bank).
+   */
+  async applyPendingIfDue(sub: BankSubscriptionEntity, now: Date): Promise<boolean> {
+    if (!sub.pendingTerms || !sub.pendingFrom) return false;
+    const from = new Date(sub.pendingFrom);
+    if (now < from) return false;
+    if (new Date(sub.nextBillingDate).getTime() <= from.getTime()) {
+      await this.ensureBill({ kind: 'BANK', sub }, now, false);
+    }
+    const { planId, billingCycle, ...terms } = sub.pendingTerms as any;
+    const advancedPast = new Date(sub.nextBillingDate).getTime() > from.getTime();
+    Object.assign(sub, terms, { planId, billingCycle });
+    // Paid ahead already: the next period is the new plan's first, from the switch day.
+    if (advancedPast) sub.nextBillingDate = addMonths(from, PLAN_CYCLE_MONTHS[billingCycle] ?? 1);
+    sub.pendingTerms = null;
+    sub.pendingFrom = null;
+    sub.pendingRequestedBy = null;
+    sub.pendingRequestedAt = null;
+    sub.lastReminderStage = null;
+    sub.lastReminderSentAt = null;
+    delete (sub as any).plan;
+    await this.bankSubRepo.save(sub);
+    this.logger.log(`[PLAN_SWITCH_APPLIED] bank ${sub.bankId} now on plan ${planId} (${billingCycle})`);
+    return true;
+  }
+
+  /** The bank's own bill for the period ending on that date, if raised. */
+  billForPeriodEnd(bankId: string, periodEnd: Date) {
+    return this.billRepo.findOne({ where: { ...this.whereScope(bankId, null), periodEnd } });
   }
 
   /** Where the current period's usage count starts for a bank's own subscription. */

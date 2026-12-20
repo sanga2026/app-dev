@@ -1,3 +1,4 @@
+import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 // src/modules/branches/branches.module.ts
 import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -39,7 +40,7 @@ import { ReferenceDataModule } from '../reference-data/reference-data.module';
     NumberRangeModule,
     RecordLockModule,
   ],
-  providers: [BranchesService, BranchSubscriptionService],
+  providers: [BranchesService, BranchSubscriptionService, PlanLimitsService],
   controllers: [BranchesController, BranchesGlobalController],
   exports: [BranchesService, BranchSubscriptionService],
 })

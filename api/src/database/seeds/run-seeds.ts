@@ -51,6 +51,9 @@ import { seedSupportAlertLinks } from './50-support-alert-links.seed';
 import { seedHelpArticles } from './51-help-articles.seed';
 import { seedSystemMessagesBatch33 } from './52-system-messages-batch33.seed';
 import { seedSystemMessagesBatch34 } from './53-system-messages-batch34.seed';
+import { seedSystemLogsWorkflow } from './54-system-logs-workflow.seed';
+import { seedTicketWorkflow } from './55-ticket-workflow.seed';
+import { seedPlanFeatures } from './56-plan-features.seed';
 import { seedGlCatalogue } from './34-gl-catalogue.seed';
 
 async function runSeeds() {
@@ -174,6 +177,9 @@ async function runSeeds() {
     await seedHelpArticles();
     await seedSystemMessagesBatch33();
     await seedSystemMessagesBatch34();
+    await seedSystemLogsWorkflow();
+    await seedTicketWorkflow();
+    await seedPlanFeatures();
     // After every message batch, so it can fill Hindi on all of them.
     await seedSystemMessagesHindi();
 

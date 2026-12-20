@@ -8,6 +8,7 @@ import {
   CONTROLLABLE_FEATURE_KEYS,
 } from './constants/controllable-features.constant';
 import { BankEntity } from '../banks/entities/bank.entity';
+import { featuresLeftOut } from './constants/plan-features.constant';
 import { getErrorMessage } from '../../common/utils/error-handler.util';
 import { codedMessage } from '../../common/utils/coded-message.util';
 import {
@@ -70,8 +71,19 @@ export class FeatureAccessService {
       : [];
     const bankById = new Map(banks.map((b) => [b.id, b.name]));
 
+    // Banks whose plan leaves a feature out, so the page can tell "off by
+    // plan" apart from "switched off by the platform".
+    const planRows: { bankId: string; name: string; features: string[] | null }[] =
+      await this.exclusionRepo.manager.query(
+        `SELECT s."bankId", b.name, s."features" FROM bank_subscriptions s
+           JOIN banks b ON b.id = s."bankId"
+          WHERE s.deleted_at IS NULL AND s."features" IS NOT NULL`,
+      );
     const data = CONTROLLABLE_FEATURES.map((feature) => ({
       ...feature,
+      offByPlanBanks: planRows
+        .filter((r) => featuresLeftOut(r.features).includes(feature.key))
+        .map((r) => ({ bankId: r.bankId, bankName: r.name })),
       excludedBanks: exclusions
         .filter((e) => e.featureKey === feature.key)
         .map((e) => ({
@@ -138,10 +150,23 @@ export class FeatureAccessService {
    * or a bank with no exclusions, never null/undefined. */
   async getExcludedFeaturesForBank(bankId: string | null): Promise<string[]> {
     if (!bankId) return [];
-    const rows = await this.exclusionRepo.find({
-      where: { bankId },
-      select: ['featureKey'],
-    });
-    return rows.map((r) => r.featureKey);
+    const [rows, byPlan] = await Promise.all([
+      this.exclusionRepo.find({ where: { bankId }, select: ['featureKey'] }),
+      this.getPlanExcludedFeatures(bankId),
+    ]);
+    // A feature is off when the platform switched it off for this bank OR
+    // the bank's plan does not include it (docs/plans.md).
+    return [...new Set([...rows.map((r) => r.featureKey), ...byPlan])];
+  }
+
+  /** The optional features this bank's plan leaves out. A bank with no
+   * subscription (office server, or not set up yet) or a subscription made
+   * before plans listed features gets every feature. */
+  async getPlanExcludedFeatures(bankId: string): Promise<string[]> {
+    const rows: { features: string[] | null }[] = await this.exclusionRepo.manager.query(
+      `SELECT "features" FROM bank_subscriptions WHERE "bankId" = $1 AND deleted_at IS NULL LIMIT 1`,
+      [bankId],
+    );
+    return featuresLeftOut(rows[0]?.features ?? null);
   }
 }

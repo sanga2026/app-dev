@@ -1,0 +1,62 @@
+<app-button variant="secondary" icon="pi-calendar-plus" data-testid="pay-by-open"
+            [label]="'PAY_BY.OPEN' | translate" (onClick)="show()"></app-button>
+
+<app-modal-shell [visible]="open" (visibleChange)="open = $event" size="lg" headerIcon="pi-calendar-plus"
+                 [headerTitle]="'PAY_BY.TITLE' | translate" [headerSubtitle]="'PAY_BY.SUBTITLE' | translate"
+                 [dismissible]="!saving" [showFooter]="true">
+  <div class="space-y-4" data-testid="pay-by-modal">
+    <ng-container *ngIf="step === 'EDIT'">
+      <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 text-[12px] text-slate-600 dark:text-slate-300 space-y-1">
+        <p>{{ 'PAY_BY.NOW_PERIOD_END' | translate: { date: (status?.periodEnd | date:'d MMM yyyy') } }}</p>
+        <p data-testid="pay-by-current">{{ 'PAY_BY.NOW_PAY_BY' | translate: { date: (status?.dueDate | date:'d MMM yyyy') } }}</p>
+        <p *ngIf="status?.paymentExtendedUntil">{{ 'PAY_BY.NOW_EXTENDED' | translate: { date: (status.paymentExtendedUntil | date:'d MMM yyyy'), reason: status.paymentExtensionReason } }}</p>
+      </div>
+
+      <label class="block">
+        <span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200">{{ 'PAY_BY.TERMS_LABEL' | translate }}</span>
+        <input type="number" min="0" max="90" step="1" class="form-input mt-1 w-32" data-testid="pay-by-terms"
+               [(ngModel)]="termsDays" name="termsDays">
+        <span class="block text-[11px] text-slate-400 mt-1">{{ 'PAY_BY.TERMS_HINT' | translate }}</span>
+      </label>
+
+      <label class="block">
+        <span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200">{{ 'PAY_BY.EXTEND_LABEL' | translate }}</span>
+        <input type="date" class="form-input mt-1 w-48" data-testid="pay-by-extend" [min]="minDate"
+               [(ngModel)]="extendUntil" name="extendUntil" [disabled]="removeExtension">
+        <span class="block text-[11px] text-slate-400 mt-1">{{ 'PAY_BY.EXTEND_HINT' | translate }}</span>
+      </label>
+
+      <label *ngIf="status?.paymentExtendedUntil" class="flex items-center gap-2 text-[12px] text-slate-600 dark:text-slate-300">
+        <input type="checkbox" [(ngModel)]="removeExtension" name="removeExtension" data-testid="pay-by-remove">
+        {{ 'PAY_BY.REMOVE_EXTENSION' | translate }}
+      </label>
+
+      <label class="block">
+        <span class="text-[12px] font-semibold text-slate-700 dark:text-slate-200">{{ 'PAY_BY.REASON_LABEL' | translate }}</span>
+        <textarea rows="2" maxlength="300" class="form-input mt-1 w-full" data-testid="pay-by-reason"
+                  [(ngModel)]="reason" name="reason" [placeholder]="'PAY_BY.REASON_PLACEHOLDER' | translate"></textarea>
+        <span class="block text-[11px] text-slate-400 mt-1">{{ 'PAY_BY.REASON_HINT' | translate }}</span>
+      </label>
+
+      <p *ngIf="error" class="text-[12px] text-red-600" data-testid="pay-by-error">{{ error }}</p>
+    </ng-container>
+
+    <ng-container *ngIf="step === 'CONFIRM'">
+      <div class="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-900/15 dark:border-amber-800 px-4 py-3 text-[13px] space-y-1.5" data-testid="pay-by-confirm">
+        <p class="font-semibold">{{ 'PAY_BY.CONFIRM_NEW' | translate: { date: (newPayBy | date:'d MMM yyyy') } }}</p>
+        <p>{{ 'PAY_BY.CONFIRM_SERVICE' | translate }}</p>
+        <p>{{ 'PAY_BY.CONFIRM_TOLD' | translate }}</p>
+      </div>
+    </ng-container>
+  </div>
+
+  <div modal-footer class="flex items-center gap-3">
+    <app-button variant="secondary" [disabled]="saving"
+                [label]="(step === 'EDIT' ? 'COMMON.ACTIONS.CANCEL' : 'COMMON.ACTIONS.BACK') | translate"
+                (onClick)="step === 'EDIT' ? (open = false) : (step = 'EDIT')"></app-button>
+    <app-button *ngIf="step === 'EDIT'" variant="primary" icon="pi-eye" data-testid="pay-by-review"
+                [disabled]="!canReview" [label]="'PAY_BY.REVIEW' | translate" (onClick)="step = 'CONFIRM'"></app-button>
+    <app-button *ngIf="step === 'CONFIRM'" variant="primary" icon="pi-check" data-testid="pay-by-save"
+                [loading]="saving" [disabled]="saving" [label]="'PAY_BY.SAVE' | translate" (onClick)="save()"></app-button>
+  </div>
+</app-modal-shell>

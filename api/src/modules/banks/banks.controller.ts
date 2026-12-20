@@ -1,3 +1,6 @@
+import { PaymentTermsDto } from './dto/payment-terms.dto';
+import { PlanLimitsService } from '../../common/billing/plan-limits.service';
+import { SkipPermissionCheck } from '../../common/decorators/skip-permission-check.decorator';
 import { SubscriptionBillingService } from './subscription-billing.service';
 // src/modules/banks/banks.controller.ts
 
@@ -48,6 +51,7 @@ import { LifecycleReasonDto } from '../tenant-lifecycle/dto/lifecycle-reason.dto
 import { TenantLifecycleService } from '../tenant-lifecycle/tenant-lifecycle.service';
 import { UpdateBankDto } from './dto/update-bank.dto';
 import { UpdateBankSubscriptionDto } from './dto/update-bank-subscription.dto';
+import { BillingCycle } from './entities/bank-subscription.entity';
 import { RecordPaymentDto } from './dto/record-payment.dto';
 import { SetBillingReminderScheduleDto } from './dto/billing-reminder-schedule.dto';
 import { UsersService } from '../users/users.service';
@@ -72,6 +76,7 @@ export class BanksController {
     @Inject(forwardRef(() => UsersService)) // 👈 Prevents Circular Dependency
     private readonly usersService: UsersService,
     private readonly lifecycle: TenantLifecycleService,
+    private readonly planLimits: PlanLimitsService,
   ) {}
 
   private assertPlatform(user: UserEntity) {
@@ -648,19 +653,90 @@ export class BanksController {
     @Body() dto: UpdateBankSubscriptionDto,
     @CurrentUser() user: UserEntity,
   ) {
-    if (!TenantScope.isPlatformUser(user)) {
-      throw new CodedForbiddenException(
-        'BANKS.PLATFORM_ONLY_CHANGE_PLAN',
-        'Only platform staff can change a subscription plan.',
-      );
-    }
+    // Platform staff, or the bank's own admin choosing from the catalogue
+    // at its listed price (docs/plans.md). Branch staff never.
+    const byBank = !TenantScope.isPlatformUser(user);
+    if (byBank) this.assertOwnBankAdmin(user, id);
     return await this.subscriptionService.changePlan(
       id,
       dto.planId,
       dto.billingCycle,
       user.id,
       dto.promoCode,
+      dto.when ?? (byBank ? 'RENEWAL' : 'NOW'),
+      byBank,
     );
+  }
+
+  /**
+   * The bank's plan as every user of the bank may see it (branch staff
+   * included): plan, frequency, features, branch and user limits and the
+   * branch quote. No bills or payments.
+   */
+  @Get(':id/plan-summary')
+  @SkipPermissionCheck()
+  @ApiOperation({ summary: "The bank's plan, features and limits, for any user of that bank" })
+  async planSummary(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    if (!TenantScope.isPlatformUser(user) && user.bankId !== id) {
+      throw new CodedForbiddenException('BANKS.NO_INSTITUTIONAL_LINK', 'Access Denied: No institutional link found.');
+    }
+    const res: any = await this.subscriptionService.getForBank(id);
+    const d = res?.data;
+    if (!d?.subscription) return { success: true, data: null };
+    const s = d.subscription;
+    return {
+      success: true,
+      data: {
+        planName: s.plan?.name ?? '', planCode: s.plan?.code ?? '', billingModel: s.plan?.billingModel ?? null,
+        billingCycle: s.billingCycle, nextBillingDate: s.nextBillingDate, cycleTotal: d.cycleTotal,
+        features: d.features, limits: d.limits,
+        branchQuote: await this.planLimits.branchQuote(id),
+        pending: d.pending ? { planName: d.pending.planName, billingCycle: d.pending.billingCycle, from: d.pending.from } : null,
+      },
+    };
+  }
+
+  @Get(':id/subscription/plans')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'Plans this bank can choose from, with features and prices per billing frequency' })
+  async plansForBank(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    const bankId = TenantScope.resolveBankScope(user, id);
+    if (!bankId) throw new CodedForbiddenException('BANKS.NO_INSTITUTIONAL_LINK', 'Access Denied: No institutional link found.');
+    return this.subscriptionService.plansForBank(bankId);
+  }
+
+  @Get(':id/subscription/switch-preview')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'What a plan change would mean: the part-period bill, the start date, features gained or lost' })
+  async previewSwitch(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('planId', ParseUUIDPipe) planId: string,
+    @Query('billingCycle') billingCycle: string | undefined,
+    @Query('when') when: string | undefined,
+    @CurrentUser() user: UserEntity,
+  ) {
+    const bankId = TenantScope.resolveBankScope(user, id);
+    if (!bankId) throw new CodedForbiddenException('BANKS.NO_INSTITUTIONAL_LINK', 'Access Denied: No institutional link found.');
+    if (billingCycle && !Object.values(BillingCycle).includes(billingCycle as BillingCycle)) {
+      throw new CodedBadRequestException('BILLING.BAD_CYCLE', 'Unknown billing frequency.');
+    }
+    return this.subscriptionService.previewSwitch(bankId, planId, billingCycle as BillingCycle | undefined, when === 'NOW' ? 'NOW' : 'RENEWAL');
+  }
+
+  @Delete(':id/subscription/pending')
+  @RequirePermissions('banks', 'update')
+  @ApiOperation({ summary: 'Cancel a plan change planned for the end of the period' })
+  async cancelPendingSwitch(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UserEntity) {
+    if (!TenantScope.isPlatformUser(user)) this.assertOwnBankAdmin(user, id);
+    return this.subscriptionService.cancelPendingSwitch(id, user.id);
+  }
+
+  /** The bank's own admin (bank-level user of that bank), for plan choices. */
+  private assertOwnBankAdmin(user: UserEntity, bankId: string) {
+    if (user.bankId !== bankId || user.branchId) {
+      throw new CodedForbiddenException('BANKS.PLAN_CHANGE_BANK_ADMIN_ONLY',
+        "Only the bank's own admin or the platform team can change the bank's plan.");
+    }
   }
 
   /**
@@ -688,6 +764,22 @@ export class BanksController {
       );
     }
     return await this.subscriptionService.recordPayment(id, dto, user.id);
+  }
+
+  /** Platform: payment terms and extra time to pay, without ending the
+   * subscription (docs/plans.md, "Paying later"). */
+  @Patch(':id/subscription/payment-terms')
+  @RequirePermissions('banks', 'update')
+  @ApiOperation({ summary: 'Set payment terms or give a bank more time to pay (platform staff only)' })
+  async setPaymentTerms(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PaymentTermsDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    if (!TenantScope.isPlatformUser(user)) {
+      throw new CodedForbiddenException('BILLING.PAY_BY_PLATFORM_ONLY', 'Only the platform team can change when a bank pays.');
+    }
+    return await this.subscriptionService.setPaymentTerms(id, dto, user.id);
   }
 
   @Get(':id/subscription/bills')

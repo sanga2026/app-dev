@@ -39,6 +39,8 @@
         <p class="text-lg font-bold tabular-nums" data-testid="bill-due-date"
            [ngClass]="ps.state === 'OVERDUE' ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'">{{ ps.dueDate | date:'d MMM yyyy' }}</p>
         <p class="text-[10px] text-slate-400">{{ 'BANK_DETAIL.SUBSCRIPTION.BILL.REMINDER_FROM' | translate: { date: (ps.firstReminderOn | date:'d MMM') } }}</p>
+        <p *ngIf="ps.paymentTermsDays > 0" class="text-[10px] text-slate-500 dark:text-slate-400" data-testid="bill-terms">{{ 'BILL_TERMS.TERMS' | translate: { end: (ps.periodEnd | date:'d MMM yyyy'), days: ps.paymentTermsDays } }}</p>
+        <p *ngIf="ps.paymentExtendedUntil" class="text-[10px] text-emerald-700 dark:text-emerald-400" data-testid="bill-extended">{{ 'BILL_TERMS.EXTENDED' | translate: { date: (ps.paymentExtendedUntil | date:'d MMM yyyy'), reason: ps.paymentExtensionReason } }}</p>
       </div>
       <div class="rounded-xl px-4 py-3"
            [ngClass]="ps.outstanding > 0 ? (ps.state === 'OVERDUE' ? 'bg-red-50 dark:bg-red-900/15' : 'bg-amber-50 dark:bg-amber-900/15') : 'bg-emerald-50 dark:bg-emerald-900/15'">

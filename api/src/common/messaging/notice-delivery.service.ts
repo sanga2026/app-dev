@@ -11,6 +11,8 @@ import { OutboundQueueService } from './outbound-queue.service';
 export interface OutboundNotice {
   userId: string;
   bankId: string | null;
+  /** The branch the notice is about, when it is about one branch. */
+  branchId?: string | null;
   email: string | null;
   phone: string | null;
   subject: string;

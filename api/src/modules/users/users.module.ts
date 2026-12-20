@@ -1,3 +1,4 @@
+import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersService } from './users.service';
@@ -36,7 +37,7 @@ import { GlobalSettingsModule } from '../global-settings/global-settings.module'
   controllers: [UsersController],
 
   // 3. Register the Service to handle business logic
-  providers: [UsersService],
+  providers: [UsersService, PlanLimitsService],
 
   // 4. Export the Service so other modules can use it
   exports: [UsersService],

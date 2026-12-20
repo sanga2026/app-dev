@@ -1,3 +1,4 @@
+import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { Propagation, runInTransaction } from 'typeorm-transactional';
 import { AfterCommit } from '../../common/tenant/after-commit';
 import {
@@ -63,6 +64,7 @@ export class UsersService {
   private readonly logger = new Logger(UsersService.name);
 
   constructor(
+    private readonly planLimits: PlanLimitsService,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
     @Inject(forwardRef(() => BanksService))
@@ -331,6 +333,8 @@ export class UsersService {
       // 🚀 2. Tenant Lockdown (Moved UP for secure queries)
       // If Platform Owner, they can assign users to ANY bank. Otherwise, lock to Admin's bank.
       const targetBankId = TenantScope.resolveBankScope(adminUser, bankId);
+      // 🛡️ PLAN LIMITS — the bank's plan may cap active users.
+      if (!options?.contactOnly) await this.planLimits.assertUserAllowed(targetBankId, branchId ?? adminUser.branchId ?? null);
 
       // 🛡️ Dual-use resource gate — see assertPlatformResourceGrant()'s own
       // doc comment. Skipped only for BanksService's internal first-admin
@@ -2544,6 +2548,7 @@ export class UsersService {
 
     // 4. Update status and audit trail
     const wasActive = user.isActive;
+    if (isActive && !wasActive) await this.planLimits.assertUserAllowed(user.bankId, user.branchId ?? null);
     user.isActive = isActive;
     user.updatedBy = requester.id;
 

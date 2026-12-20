@@ -83,6 +83,7 @@ const ACCOUNTS = { resource: 'accounting', action: 'read' };
 const TICKETS = { resource: 'tickets', action: 'read' };
 const SUPPORT = { resource: 'support-access', action: 'read' };
 const BANKS = { resource: 'banks', action: 'read' };
+const SYSLOGS = { resource: 'system-logs', action: 'read' };
 
 export const INAPP_ALERTS: InAppAlertInfo[] = [
   // ── Customers and KYC ──────────────────────────────────────────────────
@@ -381,6 +382,18 @@ export const INAPP_ALERTS: InAppAlertInfo[] = [
     ),
   },
 
+  {
+    key: 'INAPP_TICKET_STATUS', type: 'TICKET_STATUS', audience: 'STAFF', section: 'inapp_support',
+    label: 'Support ticket status changed', description: 'Platform support moved a ticket you raised (for example to Resolved or Waiting for your reply).',
+    from: 'Platform support', to: 'The person who raised the ticket', opens: 'The ticket', requires: TICKETS,
+    values: ['alert.by', 'alert.ticket', 'alert.status'],
+    text: T(
+      ['Your ticket is now {{alert.status}}', '"{{alert.ticket}}" was updated by {{alert.by}}: {{alert.status}}.'],
+      ['ನಿಮ್ಮ ಟಿಕೆಟ್ ಈಗ {{alert.status}}', '"{{alert.ticket}}" ಅನ್ನು {{alert.by}} ಬದಲಿಸಿದ್ದಾರೆ: {{alert.status}}.'],
+      ['आपका टिकट अब {{alert.status}}', '"{{alert.ticket}}" को {{alert.by}} ने बदला: {{alert.status}}।'],
+    ),
+  },
+
   // ── Platform support access (bank must always know) ────────────────────
   {
     key: 'INAPP_SUPPORT_REQUESTED', type: 'SUPPORT_ACCESS_REQUESTED', audience: 'STAFF', section: 'inapp_support', required: true,
@@ -413,6 +426,39 @@ export const INAPP_ALERTS: InAppAlertInfo[] = [
       ['Platform support access ended', '{{alert.by}} ended their access for "{{alert.ticket}}". Pages opened: {{alert.views}}.'],
       ['ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಬೆಂಬಲ ಅನುಮತಿ ಮುಗಿದಿದೆ', '"{{alert.ticket}}" ಗಾಗಿ {{alert.by}} ತಮ್ಮ ಅನುಮತಿಯನ್ನು ಮುಗಿಸಿದ್ದಾರೆ. ತೆರೆದ ಪುಟಗಳು: {{alert.views}}.'],
       ['प्लेटफ़ॉर्म सहायता की अनुमति समाप्त', '{{alert.by}} ने "{{alert.ticket}}" के लिए अपनी अनुमति समाप्त कर दी है। खोले गए पृष्ठ: {{alert.views}}।'],
+    ),
+  },
+  {
+    key: 'INAPP_SYSTEM_LOG_ASSIGNED', type: 'SYSTEM_LOG_ASSIGNED', audience: 'PLATFORM', section: 'inapp_platform_staff',
+    label: 'A system log was assigned to you', description: 'A platform team member gave you a System Logs entry to work on.',
+    from: 'Platform team', to: 'The platform team member it was assigned to', opens: 'That System Logs entry', requires: SYSLOGS,
+    values: ['alert.by', 'alert.ref', 'alert.reason'],
+    text: T(
+      ['System log assigned to you', '{{alert.by}} assigned you a {{alert.ref}} entry: {{alert.reason}}'],
+      ['ನಿಮಗೆ ಸಿಸ್ಟಂ ಲಾಗ್ ನಿಯೋಜಿಸಲಾಗಿದೆ', '{{alert.by}} ಅವರು ನಿಮಗೆ {{alert.ref}} ನಮೂದನ್ನು ನಿಯೋಜಿಸಿದ್ದಾರೆ: {{alert.reason}}'],
+      ['आपको सिस्टम लॉग सौंपा गया', '{{alert.by}} ने आपको {{alert.ref}} प्रविष्टि सौंपी है: {{alert.reason}}'],
+    ),
+  },
+  {
+    key: 'INAPP_TICKET_ASSIGNED', type: 'TICKET_ASSIGNED', audience: 'PLATFORM', section: 'inapp_platform_staff',
+    label: 'A support ticket was assigned to you', description: 'A ticket was given to you to work on, by a colleague or by auto-assignment.',
+    from: 'Platform team or auto-assignment', to: 'The support agent it was assigned to', opens: 'The ticket', requires: TICKETS,
+    values: ['alert.by', 'alert.ref', 'alert.ticket', 'alert.bank'],
+    text: T(
+      ['Ticket {{alert.ref}} assigned to you', '{{alert.by}}: "{{alert.ticket}}" from {{alert.bank}}.'],
+      ['ಟಿಕೆಟ್ {{alert.ref}} ನಿಮಗೆ ನಿಯೋಜಿಸಲಾಗಿದೆ', '{{alert.by}}: {{alert.bank}} ನಿಂದ "{{alert.ticket}}".'],
+      ['टिकट {{alert.ref}} आपको सौंपा गया', '{{alert.by}}: {{alert.bank}} से "{{alert.ticket}}"।'],
+    ),
+  },
+  {
+    key: 'INAPP_TICKET_CUSTOMER_UPDATE', type: 'TICKET_CUSTOMER_UPDATE', audience: 'PLATFORM', section: 'inapp_platform_staff',
+    label: 'The bank answered a ticket you work on', description: 'The bank or branch replied, reopened or closed a ticket assigned to you.',
+    from: 'Bank or branch staff', to: 'The support agent the ticket is assigned to', opens: 'The ticket', requires: TICKETS,
+    values: ['alert.by', 'alert.action', 'alert.ref', 'alert.ticket', 'alert.bank'],
+    text: T(
+      ['Update on ticket {{alert.ref}}', '{{alert.by}} ({{alert.bank}}) {{alert.action}} "{{alert.ticket}}".'],
+      ['ಟಿಕೆಟ್ {{alert.ref}} ಕುರಿತು ಹೊಸದು', '{{alert.by}} ({{alert.bank}}) "{{alert.ticket}}" ಗೆ {{alert.action}}.'],
+      ['टिकट {{alert.ref}} पर अपडेट', '{{alert.by}} ({{alert.bank}}) {{alert.action}} "{{alert.ticket}}"।'],
     ),
   },
   {
@@ -470,6 +516,39 @@ export const INAPP_ALERTS: InAppAlertInfo[] = [
       ['{{alert.name}} suspended — payment overdue', '{{alert.name}} was suspended because its subscription payment is overdue. Amount outstanding: {{alert.amount}}. Contact the platform team to arrange payment.'],
       ['{{alert.name}} ಸ್ಥಗಿತ — ಪಾವತಿ ಬಾಕಿ', 'ಚಂದಾ ಪಾವತಿ ಬಾಕಿ ಇರುವುದರಿಂದ {{alert.name}} ಸ್ಥಗಿತಗೊಂಡಿದೆ. ಬಾಕಿ ಮೊತ್ತ: {{alert.amount}}. ಪಾವತಿಗಾಗಿ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡವನ್ನು ಸಂಪರ್ಕಿಸಿ.'],
       ['{{alert.name}} निलंबित — भुगतान बकाया', 'सदस्यता भुगतान बकाया होने के कारण {{alert.name}} निलंबित कर दिया गया है। बकाया राशि: {{alert.amount}}। भुगतान के लिए प्लेटफ़ॉर्म टीम से संपर्क करें।'],
+    ),
+  },
+  {
+    key: 'INAPP_PLAN_SWITCH_PLANNED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'Plan change planned', description: 'The bank, or the platform for it, planned a move to another plan at the end of the current period.',
+    from: 'The bank admin or the platform team', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.name', 'alert.plan', 'alert.date'],
+    text: T(
+      ['Plan change planned: {{alert.plan}} from {{alert.date}}', '{{alert.name}} moves to the {{alert.plan}} plan on {{alert.date}}, when the current period ends. Until then nothing changes.'],
+      ['ಪ್ಲಾನ್ ಬದಲಾವಣೆ ಯೋಜಿತ: {{alert.date}} ರಿಂದ {{alert.plan}}', 'ಪ್ರಸ್ತುತ ಅವಧಿ ಮುಗಿದಾಗ, {{alert.date}} ರಂದು {{alert.name}} {{alert.plan}} ಪ್ಲಾನ್‌ಗೆ ಬದಲಾಗುತ್ತದೆ. ಅಲ್ಲಿಯವರೆಗೆ ಏನೂ ಬದಲಾಗುವುದಿಲ್ಲ.'],
+      ['प्लान बदलाव तय: {{alert.date}} से {{alert.plan}}', 'वर्तमान अवधि खत्म होने पर {{alert.date}} को {{alert.name}} {{alert.plan}} प्लान पर चला जाएगा। तब तक कुछ नहीं बदलेगा।'],
+    ),
+  },
+  {
+    key: 'INAPP_PLAN_SWITCHED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'Plan changed', description: "The bank's new plan is now active.",
+    from: 'The bank admin, the platform team or the billing run', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.name', 'alert.plan', 'alert.date'],
+    text: T(
+      ['{{alert.name}} is now on {{alert.plan}}', '{{alert.name}} is now on the {{alert.plan}} plan, from {{alert.date}}. See Billing & Usage for what it includes and your next bill.'],
+      ['{{alert.name}} ಈಗ {{alert.plan}} ಪ್ಲಾನ್‌ನಲ್ಲಿದೆ', '{{alert.date}} ರಿಂದ {{alert.name}} {{alert.plan}} ಪ್ಲಾನ್‌ನಲ್ಲಿದೆ. ಇದರಲ್ಲಿ ಏನಿದೆ ಮತ್ತು ಮುಂದಿನ ಬಿಲ್ ಅನ್ನು ಬಿಲ್ಲಿಂಗ್ ಮತ್ತು ಬಳಕೆಯಲ್ಲಿ ನೋಡಿ.'],
+      ['{{alert.name}} अब {{alert.plan}} प्लान पर है', '{{alert.date}} से {{alert.name}} {{alert.plan}} प्लान पर है। इसमें क्या शामिल है और आपका अगला बिल बिलिंग और उपयोग में देखें।'],
+    ),
+  },
+  {
+    key: 'INAPP_PAY_BY_CHANGED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'More time to pay', description: 'The platform changed the date the bank has to pay its bill by (payment terms or extra time). Service carries on meanwhile.',
+    from: 'The platform team', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.name', 'alert.date', 'alert.reason'],
+    text: T(
+      ['New pay-by date for {{alert.name}}: {{alert.date}}', 'You can now pay the bill for {{alert.name}} by {{alert.date}}. Your service carries on as usual until then. Reason: {{alert.reason}}'],
+      ['{{alert.name}} ಹೊಸ ಪಾವತಿ ದಿನಾಂಕ: {{alert.date}}', '{{alert.name}} ಬಿಲ್ ಅನ್ನು ಈಗ {{alert.date}} ರೊಳಗೆ ಪಾವತಿಸಬಹುದು. ಅಲ್ಲಿಯವರೆಗೆ ನಿಮ್ಮ ಸೇವೆ ಎಂದಿನಂತೆ ಮುಂದುವರಿಯುತ್ತದೆ. ಕಾರಣ: {{alert.reason}}'],
+      ['{{alert.name}} के लिए नई भुगतान तिथि: {{alert.date}}', '{{alert.name}} का बिल अब {{alert.date}} तक चुकाया जा सकता है। तब तक आपकी सेवा सामान्य रूप से चलती रहेगी। कारण: {{alert.reason}}'],
     ),
   },
 ];

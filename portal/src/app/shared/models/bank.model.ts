@@ -124,6 +124,12 @@ export interface SubscriptionPlan {
   includedWritesPerMonth: number;
   includedWorkflowActionsPerMonth: number;
   overagePricePerBranch: number;
+  maxBranches?: number | null;
+  maxUsers?: number | null;
+  includedUsersPerBranch?: number | null;
+  maxUsersPerBranch?: number | null;
+  branchSetupFee?: number;
+  onboardingFee?: number;
   overagePricePerUser: number;
   overagePricePerRead: number;
   overagePricePerWrite: number;
@@ -136,6 +142,90 @@ export interface SubscriptionPlan {
   pricePerWhatsapp?: number;
   pricePerEmail?: number;
   isActive: boolean;
+  /** Optional features the plan includes; null = every optional feature. */
+  features?: string[] | null;
+  /** Full price for that billing frequency; null = monthly x months. */
+  priceQuarterly?: number | null;
+  priceHalfYearly?: number | null;
+  priceAnnual?: number | null;
+  sortOrder?: number;
+}
+
+/** One feature a plan can include (docs/plans.md). */
+export interface PlanFeature {
+  key: string;
+  labelKey: string;
+  descKey: string;
+  icon: string;
+  metered?: 'SMS' | 'WHATSAPP' | 'EMAIL';
+  included?: boolean;
+}
+
+/** A plan's price for one billing frequency. */
+export interface PlanPrice {
+  cycle: BillingCycle;
+  months: number;
+  total: number;
+  perMonth: number;
+  savePercent: number;
+}
+
+/** A plan as the bank compares it (GET /banks/:id/subscription/plans). */
+export interface PlanOption {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  billingModel: BillingModel;
+  isActive: boolean;
+  contactPlatform: boolean;
+  features: string[];
+  prices: PlanPrice[];
+  includedBranches: number;
+  includedUsers: number;
+  overagePricePerBranch: number;
+  maxBranches?: number | null;
+  maxUsers?: number | null;
+  includedUsersPerBranch?: number | null;
+  maxUsersPerBranch?: number | null;
+  branchSetupFee?: number;
+  onboardingFee?: number;
+  overagePricePerUser: number;
+  includedSmsPerMonth?: number;
+  includedWhatsappPerMonth?: number;
+  includedEmailsPerMonth?: number;
+  pricePerSms?: number;
+  pricePerWhatsapp?: number;
+  pricePerEmail?: number;
+}
+
+export interface PlanCatalogue {
+  core: PlanFeature[];
+  optional: PlanFeature[];
+  currentPlanId: string | null;
+  currentCycle: BillingCycle | null;
+  plans: PlanOption[];
+}
+
+/** What a plan change would mean, before it is confirmed. */
+export interface PlanSwitchPreview {
+  planName: string;
+  cycle: BillingCycle;
+  when: 'NOW' | 'RENEWAL';
+  startsOn: string;
+  firstDue: string;
+  cycleTotal: number;
+  discount: number;
+  promotionName: string | null;
+  periodBilled: boolean;
+  closing: null | {
+    periodStart: string; periodEnd: string; days: number; periodDays: number;
+    base: number; discount: number; overage: number; total: number;
+  };
+  featuresGained: string[];
+  featuresLost: string[];
+  includedBranches: number;
+  includedUsers: number;
 }
 
 /** A bank's actual subscription row — see BankSubscriptionEntity's class
@@ -156,6 +246,12 @@ export interface BankSubscription {
   includedWritesPerMonth: number;
   includedWorkflowActionsPerMonth: number;
   overagePricePerBranch: number;
+  maxBranches?: number | null;
+  maxUsers?: number | null;
+  includedUsersPerBranch?: number | null;
+  maxUsersPerBranch?: number | null;
+  branchSetupFee?: number;
+  onboardingFee?: number;
   overagePricePerUser: number;
   overagePricePerRead: number;
   overagePricePerWrite: number;
@@ -369,8 +465,16 @@ export interface BankSubscriptionCharge {
 
 export interface BankSubscriptionDetail {
   subscription: BankSubscription;
+  /** Branches/users used and allowed, the onboarding deposit, one-time charges waiting. */
+  limits?: any;
   usage: BankSubscriptionUsage;
   charge: BankSubscriptionCharge;
+  /** What the plan includes (core always; optional with included flags). */
+  features?: { core: PlanFeature[]; optional: PlanFeature[] };
+  /** One full period's price for the bank's billing frequency. */
+  cycleTotal?: number;
+  /** A switch planned for the end of the current period. */
+  pending?: { planId: string; planName: string; billingCycle: BillingCycle; from: string; cycleTotal: number; requestedAt: string } | null;
 }
 
 /** One row of the platform-wide Billing overview's per-bank breakdown —
