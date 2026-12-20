@@ -80,4 +80,22 @@ export class SubscriptionPaymentEntity extends BaseBankingEntity {
    * What is not allocated is an advance held for the next bill. */
   @Column({ type: 'jsonb', nullable: true })
   allocations: { billId: string; billNumber: string; amount: number }[] | null;
+
+  /** Given back to the bank so far (refunds done or in progress). Never more than the unused part. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  refundedAmount: number;
+
+  /** How the money came: CASH, UPI, BANK_TRANSFER, CHEQUE, GATEWAY (online) or OTHER. */
+  @Column({ type: 'varchar', length: 20, default: 'OTHER' })
+  method: string;
+
+  /** Online payments: which gateway, and its own payment and order ids. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  gateway: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  gatewayPaymentId: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  gatewayOrderId: string | null;
 }

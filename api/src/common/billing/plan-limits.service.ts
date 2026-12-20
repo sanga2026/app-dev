@@ -37,7 +37,7 @@ export class PlanLimitsService {
                  WHERE pay."bankId" = s."bankId" AND pay."branchId" IS NULL AND pay."paymentType" = 'INITIAL_DEPOSIT' AND pay.deleted_at IS NULL) AS "depositPaid",
               (SELECT COALESCE(SUM((c->>'amount')::numeric), 0)::float FROM jsonb_array_elements(COALESCE(s."pendingCharges", '[]'::jsonb)) c) AS "chargesWaiting"
          FROM bank_subscriptions s LEFT JOIN subscription_plans p ON p.id = s."planId"
-        WHERE s."bankId" = $1 AND s.deleted_at IS NULL`, [bankId]);
+        WHERE s."bankId" = $1 AND s.deleted_at IS NULL AND s."convertedAt" IS NULL`, [bankId]);
     if (!row) return null;
     const n = (v: any) => (v === null || v === undefined ? null : Number(v));
     return {
@@ -131,7 +131,22 @@ export class PlanLimitsService {
   async assertUserAllowed(bankId: string | null | undefined, branchId?: string | null) {
     if (!bankId) return;
     const u = await this.usage(bankId);
-    if (!u) return;
+    if (!u) {
+      // Plans per branch (docs/plans.md): a branch's users against its own
+      // plan's "most users per branch"; head office is not limited.
+      if (!branchId) return;
+      const [b] = await this.dataSource.query(
+        `SELECT s."maxUsersPerBranch" AS max, p.name AS plan,
+                (SELECT COUNT(*)::int FROM users x WHERE x."branchId" = s."branchId" AND x.deleted_at IS NULL AND x."isActive" = true) AS used
+           FROM branch_subscriptions s LEFT JOIN subscription_plans p ON p.id = s."planId"
+          WHERE s."branchId" = $1 AND s.deleted_at IS NULL`, [branchId]);
+      if (b && b.max !== null && b.max !== undefined && Number(b.used) >= Number(b.max)) {
+        throw new CodedForbiddenException('PLAN.BRANCH_USER_LIMIT',
+          `This branch's plan ${b.plan ?? ''} allows up to ${b.max} users. Switch off a user you no longer need, or change the branch's plan.`,
+          { plan: b.plan ?? '', max: Number(b.max) });
+      }
+      return;
+    }
     if (!u.users.byLevel) {
       if (u.users.max !== null && u.users.used >= u.users.max) {
         throw new CodedForbiddenException('PLAN.USER_LIMIT',

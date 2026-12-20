@@ -637,138 +637,13 @@
             </p>
           </div>
 
-          <p *ngIf="hostingModel === 'CLOUD'" class="text-xs text-slate-500 dark:text-slate-400 mb-4 font-medium">
-            {{ 'BANKS.FORM.SUBSCRIPTION_TIER_HINT' | translate }}
-          </p>
-
-          <div *ngIf="isLoadingPlans && hostingModel === 'CLOUD'" class="text-xs text-slate-400 py-4 text-center">{{ 'BANKS.FORM.LOADING_PLANS' | translate }}</div>
-
-          <div *ngIf="hostingModel === 'CLOUD'" class="grid grid-cols-3 gap-3">
-            <div *ngFor="let plan of availablePlans"
-                 (click)="selectPlan(plan.id)" data-testid="plan-card" [attr.data-plan]="plan.name"
-                 class="relative rounded-2xl border-2 p-4 cursor-pointer transition-all duration-200
-                        flex flex-col gap-3 group"
-                 [class.border-primary-500]="onboardForm.get('plan.planId')?.value === plan.id"
-                 [class.bg-primary-50]="onboardForm.get('plan.planId')?.value === plan.id"
-                 [class.dark:bg-primary-900/20]="onboardForm.get('plan.planId')?.value === plan.id"
-                 [class.shadow-brand-sm]="onboardForm.get('plan.planId')?.value === plan.id"
-                 [class.scale-[1.02]]="onboardForm.get('plan.planId')?.value === plan.id"
-                 [class.border-slate-200]="onboardForm.get('plan.planId')?.value !== plan.id"
-                 [class.dark:border-slate-700]="onboardForm.get('plan.planId')?.value !== plan.id"
-                 [class.hover:border-primary-300]="onboardForm.get('plan.planId')?.value !== plan.id">
-
-              <!-- Selected check -->
-              <div *ngIf="onboardForm.get('plan.planId')?.value === plan.id"
-                   class="absolute top-3 right-3 w-5 h-5 rounded-full bg-primary-600
-                          flex items-center justify-center shadow-sm">
-                <i class="pi pi-check text-[9px] text-white font-bold"></i>
-              </div>
-
-              <!-- Plan name with icon -->
-              <div class="flex flex-col gap-1">
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-1"
-                     [class.bg-slate-100]="plan.code === 'SILVER'"
-                     [class.dark:bg-slate-800]="plan.code === 'SILVER'"
-                     [class.bg-yellow-100]="plan.code === 'GOLD'"
-                     [class.dark:bg-yellow-900/30]="plan.code === 'GOLD'"
-                     [class.bg-purple-100]="plan.code === 'PLATINUM'"
-                     [class.dark:bg-purple-900/30]="plan.code === 'PLATINUM'">
-                  <i class="pi pi-star-fill text-lg"
-                     [class.text-slate-500]="plan.code === 'SILVER'"
-                     [class.text-yellow-500]="plan.code === 'GOLD'"
-                     [class.text-purple-600]="plan.code === 'PLATINUM'"></i>
-                </div>
-                <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ plan.name }}</span>
-                <span class="text-xs font-bold text-primary-600 dark:text-primary-400">{{ 'COMMON.MISC.PER_MONTH' | translate: { amount: (plan.basePriceMonthly | number) } }}</span>
-                <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded self-start"
-                      [ngClass]="{
-                        'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': plan.billingModel === 'TIERED',
-                        'bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-400': plan.billingModel === 'PAY_AS_YOU_GO',
-                        'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-900/20 dark:text-fuchsia-400': plan.billingModel === 'CUSTOM'
-                      }">
-                  {{ plan.billingModel === 'PAY_AS_YOU_GO' ? ('SUBSCRIPTION_PLANS.MODEL.PAYG' | translate) : (plan.billingModel === 'CUSTOM' ? ('SUBSCRIPTION_PLANS.MODEL.CUSTOM' | translate) : ('SUBSCRIPTION_PLANS.MODEL.TIERED' | translate)) }}
-                </span>
-              </div>
-
-              <!-- Price for the chosen billing frequency -->
-              <p *ngIf="plan.basePriceMonthly > 0 && onboardCycle() !== 'MONTHLY'" class="-mt-1 text-[11px] text-slate-500" data-testid="plan-card-cycle-price">
-                {{ 'PLAN.EVERY_SHORT' | translate: { amount: (planCyclePrice(plan) | number), cycle: ('SUBSCRIPTION_PLANS.CYCLE.' + onboardCycle() | translate) } }}
-                <span *ngIf="planSaving(plan) > 0" class="text-emerald-600 font-semibold">· {{ 'PLAN.SAVE_N' | translate: { n: planSaving(plan) } }}</span>
-              </p>
-
-              <!-- One-time amounts: deposit to go live, and per extra branch -->
-              <p class="-mt-1 text-[11px] text-slate-600 dark:text-slate-300" data-testid="plan-card-deposit">
-                {{ 'PLAN_LIMITS.CARD_DEPOSIT' | translate: { amount: ((plan.onboardingFee || 0) | number:'1.0-2':'en-IN') } }}
-                <span *ngIf="(plan.branchSetupFee || 0) > 0" class="block text-slate-500">{{ 'PLAN_LIMITS.CARD_SETUP' | translate: { amount: (plan.branchSetupFee | number:'1.0-2':'en-IN'), included: plan.includedBranches } }}</span>
-              </p>
-
-              <!-- Optional features this plan includes -->
-              <div *ngIf="optionalPlanFeatures.length" class="flex flex-wrap gap-1" data-testid="plan-card-features">
-                <span *ngFor="let f of optionalPlanFeatures" class="text-[9px] px-1.5 py-0.5 rounded-full border"
-                      [class.border-emerald-200]="planHas(plan, f.key)" [class.text-emerald-700]="planHas(plan, f.key)"
-                      [class.dark:text-emerald-300]="planHas(plan, f.key)" [class.dark:border-emerald-900/40]="planHas(plan, f.key)"
-                      [class.border-slate-200]="!planHas(plan, f.key)" [class.text-slate-400]="!planHas(plan, f.key)"
-                      [class.line-through]="!planHas(plan, f.key)" [class.dark:border-slate-700]="!planHas(plan, f.key)">
-                  {{ f.labelKey | translate }}
-                </span>
-              </div>
-
-              <!-- Features -->
-              <div class="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
-                <div class="flex items-center gap-2">
-                  <i class="pi pi-sitemap text-[10px] text-slate-400"></i>
-                  <span>
-                    <strong class="text-slate-900 dark:text-white">
-                      {{ plan.includedBranches >= 9999 ? ('COMMON.MISC.UNLIMITED' | translate) : plan.includedBranches }}
-                    </strong>
-                    {{ 'BANKS.PLAN_FEATS.BRANCHES' | translate }}
-                  </span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <i class="pi pi-users text-[10px] text-slate-400"></i>
-                  <span>
-                    <strong class="text-slate-900 dark:text-white">
-                      {{ plan.includedUsers >= 9999 ? ('COMMON.MISC.UNLIMITED' | translate) : plan.includedUsers }}
-                    </strong>
-                    {{ 'BANKS.PLAN_FEATS.USERS' | translate }}
-                  </span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <i class="pi pi-desktop text-[10px] text-slate-400"></i>
-                  <span>
-                    <strong class="text-slate-900 dark:text-white">{{ plan.includedConcurrentSessions }}</strong>
-                    {{ 'BANKS.PLAN_FEATS.SESSIONS' | translate }}
-                  </span>
-                </div>
-                <div class="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-                  <i class="pi pi-bolt text-[10px] text-slate-400"></i>
-                  <span class="text-[11px]">
-                    <strong class="text-slate-900 dark:text-white">
-                      {{ (plan.includedReadsPerMonth + plan.includedWritesPerMonth + plan.includedWorkflowActionsPerMonth) >= 999999 ? ('COMMON.MISC.UNLIMITED' | translate) : ((plan.includedReadsPerMonth + plan.includedWritesPerMonth + plan.includedWorkflowActionsPerMonth) | number) }}
-                    </strong>
-                    {{ 'BANKS.PLAN_FEATS.API_CALLS' | translate }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Billing cycle -->
-          <div *ngIf="hostingModel === 'CLOUD'" class="mt-5">
-            <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'BANKS.FORM.BILLING_CYCLE' | translate }}</label>
-            <div class="flex gap-2">
-              <button type="button" *ngFor="let c of billingCycles" (click)="onboardForm.get('plan.billingCycle')?.setValue(c.value)"
-                      class="flex-1 px-3 py-2 rounded-xl text-xs font-bold border-2 transition-all"
-                      [class.border-primary-500]="onboardForm.get('plan.billingCycle')?.value === c.value"
-                      [class.bg-primary-50]="onboardForm.get('plan.billingCycle')?.value === c.value"
-                      [class.dark:bg-primary-900/20]="onboardForm.get('plan.billingCycle')?.value === c.value"
-                      [class.text-primary-700]="onboardForm.get('plan.billingCycle')?.value === c.value"
-                      [class.dark:text-primary-300]="onboardForm.get('plan.billingCycle')?.value === c.value"
-                      [class.border-slate-200]="onboardForm.get('plan.billingCycle')?.value !== c.value"
-                      [class.dark:border-slate-700]="onboardForm.get('plan.billingCycle')?.value !== c.value"
-                      [class.text-slate-500]="onboardForm.get('plan.billingCycle')?.value !== c.value">
-                {{ c.label | translate }}
-              </button>
+          <!-- Plans are per branch (docs/plans.md): each branch picks its plan
+               when it is onboarded; the bank itself pays nothing. -->
+          <div *ngIf="hostingModel === 'CLOUD'" class="rounded-2xl border border-primary-100 dark:border-primary-900/40 bg-primary-50/60 dark:bg-primary-900/10 p-4 flex gap-3" data-testid="branch-plans-note">
+            <i class="pi pi-sitemap text-primary-600 mt-0.5"></i>
+            <div class="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+              <p class="font-semibold text-slate-800 dark:text-slate-100">{{ 'BANKS.FORM.BRANCH_PLANS_TITLE' | translate }}</p>
+              <p>{{ 'BANKS.FORM.BRANCH_PLANS_BODY' | translate }}</p>
             </div>
           </div>
         </div>
@@ -885,27 +760,9 @@
             </div>
           </div>
 
-          <!-- Selected plan summary -->
-          <div *ngIf="hostingModel === 'CLOUD'" class="flex items-center gap-3 p-4 rounded-2xl
-                      border border-slate-200 dark:border-slate-700
-                      bg-white dark:bg-slate-800
-                      animate-fade-in-up">
-            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                 [class.bg-slate-100]="selectedPlan?.code === 'SILVER'"
-                 [class.bg-yellow-100]="selectedPlan?.code === 'GOLD'"
-                 [class.bg-purple-100]="selectedPlan?.code === 'PLATINUM'">
-              <i class="pi pi-star-fill"
-                 [class.text-slate-500]="selectedPlan?.code === 'SILVER'"
-                 [class.text-yellow-500]="selectedPlan?.code === 'GOLD'"
-                 [class.text-purple-600]="selectedPlan?.code === 'PLATINUM'"></i>
-            </div>
-            <div>
-              <p class="text-xs text-slate-400 font-medium">{{ 'BANKS.REVIEW.PLAN' | translate }}</p>
-              <p class="text-sm font-semibold text-slate-900 dark:text-white">
-                {{ 'BANKS.REVIEW.PLAN_LINE' | translate: { plan: selectedPlan?.name, amount: (selectedPlan?.basePriceMonthly | number), cycle: ('DROPDOWN_VALUES.BILLING_CYCLES.' + onboardForm.get('plan.billingCycle')?.value | translate) } }}
-              </p>
-            </div>
-          </div>
+          <p *ngIf="hostingModel === 'CLOUD'" class="text-xs text-slate-500 dark:text-slate-400 px-1" data-testid="review-branch-plans">
+            <i class="pi pi-sitemap text-[11px] mr-1"></i>{{ 'BANKS.REVIEW.BRANCH_PLANS' | translate }}
+          </p>
 
           <!-- Disclaimer -->
           <p class="text-[11px] text-slate-400 dark:text-slate-600 leading-relaxed italic px-1 animate-fade-in-up">

@@ -1,3 +1,8 @@
+import { PlatformPaymentsService } from './payments/platform-payments.service';
+import { PlatformPaymentsController } from './payments/platform-payments.controller';
+import { PaymentOrderEntity } from './payments/payment-order.entity';
+import { OnlinePaymentService } from './payments/online-payment.service';
+import { OnlinePaymentsController, PaymentWebhooksController } from './payments/online-payments.controller';
 import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -44,7 +49,7 @@ import { SubscriptionBillingService } from './subscription-billing.service';
 @Module({
   imports: [
     ReferenceDataModule,
-    TypeOrmModule.forFeature([
+    TypeOrmModule.forFeature([PaymentOrderEntity, 
       BankEntity,
       BankSubscriptionEntity,
       SubscriptionPaymentEntity,
@@ -67,12 +72,12 @@ import { SubscriptionBillingService } from './subscription-billing.service';
     RecordLockModule,
     GlobalSettingsModule,
   ],
-  controllers: [
+  controllers: [OnlinePaymentsController, PaymentWebhooksController, PlatformPaymentsController, 
     BanksController,
     SubscriptionPlansController,
     PromotionsController,
   ],
-  providers: [
+  providers: [OnlinePaymentService, PlatformPaymentsService, 
     BanksService,
     BankSubscriptionService,
     PlanLimitsService,

@@ -334,10 +334,62 @@ export const LANGUAGE_TEMPLATES = STANDARD_TEMPLATES.flatMap((t) =>
   }),
 );
 
+/**
+ * The platform's invoice to a bank, one per bill. English only (a tax
+ * invoice); only the platform can change it, banks just print it.
+ */
+let iv = 0;
+const ivId = () => `inv${++iv}`;
+export const INVOICE_TEMPLATE: { code: string; name: string; description: string; documentType: string; layout: DocumentLayout } = {
+  code: 'STD_SUBSCRIPTION_INVOICE',
+  name: 'Invoice to a bank',
+  description: 'The platform\'s invoice for one bill: period, plan, every charge, payments and what is still to pay.',
+  documentType: 'SUBSCRIPTION_INVOICE',
+  layout: {
+    page: page({ repeatHeader: '{{seller.name}} · Invoice {{invoice.number}}', footer: '{{seller.name}} · {{seller.email}} · {{seller.phone}} · This is a computer-generated invoice and needs no signature.' }),
+    blocks: [
+      { id: ivId(), type: 'heading', text: '{{seller.name}}', level: 1, style: { align: 'left', fontSize: 16 } },
+      { id: ivId(), type: 'text', text: '{{seller.address}}\nGSTIN: {{seller.gstin}}', style: { fontSize: 9, color: '#475569' } },
+      { id: ivId(), type: 'divider', thickness: 1 },
+      { id: ivId(), type: 'heading', text: 'INVOICE', level: 2, style: { align: 'center', marginTop: 1, marginBottom: 1 } },
+      { id: ivId(), type: 'fields', columns: 2, items: [
+        { label: 'Invoice number', value: '{{invoice.number}}' }, { label: 'Invoice date', value: '{{invoice.date | date}}' },
+        { label: 'Billed to', value: '{{bank.name}}' }, { label: 'Bank GSTIN', value: '{{bank.gstin}}' },
+        { label: 'Address', value: '{{bank.address}}' }, { label: 'Plan', value: '{{invoice.plan}} ({{invoice.frequency}})' },
+        { label: 'Period', value: '{{invoice.periodFrom | date}} to {{invoice.periodTo | date}}' }, { label: 'Pay by', value: '{{invoice.payBy | date}}' },
+      ] },
+      { id: ivId(), type: 'table', source: 'invoiceLines', zebra: true, columns: [
+        { header: '#', value: '{{row.serial}}', width: 6 },
+        { header: 'Item', value: '{{row.description}}' },
+        { header: 'Detail', value: '{{row.detail}}', width: 28 },
+        { header: 'Qty', value: '{{row.quantity}}', align: 'right', width: 9 },
+        { header: 'Rate', value: '{{row.unitPrice}}', align: 'right', width: 12 },
+        { header: 'Amount', value: '{{row.amount}}', align: 'right', width: 15 },
+      ], totals: ['', 'Total', '', '', '', '{{invoice.total}}'] },
+      { id: ivId(), type: 'fields', columns: 3, style: { background: '#f1f5f9' }, items: [
+        { label: 'Plan fee', value: '{{invoice.planFee | money}}' }, { label: 'Above the plan', value: '{{invoice.extras | money}}' },
+        { label: 'Discount', value: '{{invoice.discount | money}}' },
+        { label: 'Total', value: '{{invoice.total | money}}' }, { label: 'Paid', value: '{{invoice.paid | money}}' },
+        { label: 'Still to pay', value: '{{invoice.balance | money}}' },
+      ] },
+      { id: ivId(), type: 'text', text: 'Amount in words: {{invoice.totalInWords}}', style: { marginTop: 2, fontSize: 9 } },
+      { id: ivId(), type: 'text', text: 'Status: {{invoice.status}}', style: { marginTop: 1, fontSize: 9 } },
+      { id: ivId(), type: 'heading', text: 'Payments on this invoice', level: 3, style: { marginTop: 3 } },
+      { id: ivId(), type: 'table', source: 'invoicePayments', zebra: true, columns: [
+        { header: 'Date', value: '{{row.date}}', width: 16 },
+        { header: 'How paid', value: '{{row.method}}', width: 18 },
+        { header: 'Reference', value: '{{row.reference}}' },
+        { header: 'Amount', value: '{{row.amount}}', align: 'right', width: 16 },
+      ] },
+      { id: ivId(), type: 'text', text: '{{seller.note}}', style: { marginTop: 3, fontSize: 9, color: '#475569' } },
+    ],
+  },
+};
+
 export async function seedStandardDocumentTemplates() {
   await AppDataSource.query(`SELECT set_config('app.platform_scope', 'on', false)`);
   let added = 0;
-  for (const t of [...STANDARD_TEMPLATES, ...LANGUAGE_TEMPLATES]) {
+  for (const t of [...STANDARD_TEMPLATES, ...LANGUAGE_TEMPLATES, INVOICE_TEMPLATE]) {
     const [found] = await AppDataSource.query(`SELECT id FROM document_templates WHERE code = $1 AND "bankId" IS NULL`, [t.code]);
     if (found) continue;
     const [hasDefault] = await AppDataSource.query(
@@ -351,5 +403,5 @@ export async function seedStandardDocumentTemplates() {
     );
     added++;
   }
-  console.log(`✅ Standard forms: ${added} added, ${STANDARD_TEMPLATES.length + LANGUAGE_TEMPLATES.length - added} already there`);
+  console.log(`✅ Standard forms: ${added} added, ${STANDARD_TEMPLATES.length + LANGUAGE_TEMPLATES.length + 1 - added} already there`);
 }

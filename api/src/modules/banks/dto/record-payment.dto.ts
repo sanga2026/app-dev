@@ -6,7 +6,11 @@ import {
   IsDateString,
   IsString,
   MaxLength,
+  IsIn,
 } from 'class-validator';
+
+/** Ways the platform records money it received itself (online payments are recorded by the gateway). */
+export const MANUAL_PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'] as const;
 import { SubscriptionPaymentType } from '../entities/subscription-payment.entity';
 
 export class RecordPaymentDto {
@@ -34,4 +38,8 @@ export class RecordPaymentDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+
+  @IsOptional()
+  @IsIn(MANUAL_PAYMENT_METHODS as unknown as string[], { message: 'method must be CASH, UPI, BANK_TRANSFER, CHEQUE or OTHER.' })
+  method?: string;
 }

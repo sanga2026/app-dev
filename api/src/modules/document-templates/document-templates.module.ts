@@ -12,7 +12,7 @@ import { AccountProductEntity } from '../account-products/entities/account-produ
 import { CustomFieldDefinitionEntity } from '../custom-fields/entities/custom-field-definition.entity';
 import { DocumentTemplatesService } from './document-templates.service';
 import { DocumentContextService } from './document-context.service';
-import { DocumentTemplatesController, DocumentsController, LedgerDocumentsController } from './document-templates.controller';
+import { DocumentTemplatesController, DocumentsController, LedgerDocumentsController, InvoiceDocumentsController } from './document-templates.controller';
 import { GeneralLedgerModule } from '../general-ledger/general-ledger.module';
 
 @Module({
@@ -32,7 +32,7 @@ import { GeneralLedgerModule } from '../general-ledger/general-ledger.module';
     // The ledger reports print through the same forms.
     GeneralLedgerModule,
   ],
-  controllers: [DocumentTemplatesController, DocumentsController, LedgerDocumentsController],
+  controllers: [DocumentTemplatesController, DocumentsController, LedgerDocumentsController, InvoiceDocumentsController],
   providers: [DocumentTemplatesService, DocumentContextService],
   exports: [DocumentTemplatesService],
 })

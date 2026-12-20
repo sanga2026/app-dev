@@ -217,13 +217,13 @@ export class BanksService {
       const hostingModel = isOnPremise() ? 'ON_PREMISE' : (requestedHosting ?? 'CLOUD');
       // On our cloud, an office-server bank is a customer record only.
       const recordOnly = !isOnPremise() && hostingModel === 'ON_PREMISE';
-      // Plans are only billed on our cloud; an office server runs on its licence.
-      if (hostingModel === 'CLOUD' && !planId) {
-        throw new CodedBadRequestException('BANKS.PLAN_REQUIRED', 'Choose a subscription plan for this bank.');
-      }
+      // Plans are per branch (docs/plans.md): the bank itself has none and
+      // pays nothing; each branch picks its plan when it is onboarded.
       const bank = this.bankRepo.create({
         ...bankFields,
         hostingModel,
+        // An office server runs on its licence: no plans there.
+        branchBillingMode: hostingModel === 'CLOUD' ? BranchBillingMode.BANK_AND_BRANCH : BranchBillingMode.BANK_ONLY,
         slug: bankSlug,
         taxIdentifier: normalizedTaxId,
         ifscPrefix: normalizedIfsc,
@@ -282,15 +282,9 @@ export class BanksService {
         // Office servers pay by licence/AMC, not a monthly plan: a plan is
         // optional there, and nothing is ever billed for a bank that is
         // never deployed on this cloud.
-        subscription = planId
-          ? await this.subscriptionService.createForBank(
-              savedBank.id,
-              planId,
-              billingCycle ?? BillingCycle.MONTHLY,
-              requester.id,
-              promoCode,
-            )
-          : (null as any);
+        // No bank-level plan any more: branches carry the plans.
+        void planId; void billingCycle; void promoCode;
+        subscription = null as any;
 
         // Branches/users/roles/number-ranges are walled off from Platform
         // Owner's standing access the same way customers/loans/accounting
@@ -921,8 +915,11 @@ export class BanksService {
     const depositStatus = await this.subscriptionService.getDepositStatus(
       bank.id,
     );
-    const hasDeposit =
-      depositStatus.hasSubscription && depositStatus.depositCollected;
+    // Plans per branch: the bank has no deposit of its own; each branch
+    // pays its deposit before it can open (the branch checklist checks it).
+    const branchPlans = bank.branchBillingMode === BranchBillingMode.BANK_AND_BRANCH && !depositStatus.hasSubscription;
+    const hasDeposit = branchPlans
+      || (depositStatus.hasSubscription && depositStatus.depositCollected);
 
     // Labels/detail text are composed client-side (translatable) from this
     // structured `meta` — the API only reports counts/facts, never prose.
@@ -948,6 +945,7 @@ export class BanksService {
         meta: {
           hasSubscription: depositStatus.hasSubscription,
           depositCollected: depositStatus.depositCollected,
+          branchPlans,
         },
       },
     ];
@@ -1042,17 +1040,10 @@ export class BanksService {
       );
     }
     let welcomeSentTo: string | null = null;
-    if (to === 'CLOUD') {
-      const hasSub = await this.subscriptionService.getForBank(id).then(() => true).catch(() => false);
-      if (!hasSub) {
-        if (!body.planId) {
-          throw new CodedBadRequestException('BANKS.PLAN_REQUIRED', 'Choose a subscription plan for this bank.');
-        }
-        await this.subscriptionService.createForBank(id, body.planId, BillingCycle.MONTHLY, user.id);
-      }
-    }
+    // On our cloud a bank needs no plan of its own: its branches choose theirs.
     // Column update only: findOne() loads relations (subscription) that save() would try to rewrite.
-    await this.bankRepo.update(id, { hostingModel: to, updatedBy: user.id });
+    await this.bankRepo.update(id, { hostingModel: to, updatedBy: user.id,
+      ...(to === 'CLOUD' ? { branchBillingMode: BranchBillingMode.BANK_AND_BRANCH } : {}) });
     if (to === 'CLOUD') {
       const admin = await this.userRepo.findOne({ where: { bankId: id, roleType: UserRole.BANK_ADMIN }, order: { createdAt: 'ASC' } });
       if (admin && !admin.isActive && !admin.lastLoginAt) {
@@ -1153,12 +1144,11 @@ export class BanksService {
     mode: BranchBillingMode,
     user: UserEntity,
   ) {
-    // Branches are covered by the bank's plan now (included branches plus a
-    // price per extra branch) — docs/plans.md. Separate branch plans can no
-    // longer be switched on; branches already on one keep paying it.
-    if (mode === BranchBillingMode.BANK_AND_BRANCH) {
-      throw new CodedBadRequestException('BILLING.BRANCH_PLANS_RETIRED',
-        "Branches are covered by the bank's plan: it includes a number of branches and prices each extra one. Separate branch plans are no longer offered.");
+    // Plans are per branch now (docs/plans.md); a bank still on a bank-level
+    // plan moves when that plan's period ends, never by this switch.
+    if (mode === BranchBillingMode.BANK_ONLY) {
+      throw new CodedBadRequestException('BILLING.BANK_PLANS_RETIRED',
+        'Each branch has its own plan now. A bank-level plan can no longer be started.');
     }
     const result = await this.findOne(id, user);
     const bank = result.data;

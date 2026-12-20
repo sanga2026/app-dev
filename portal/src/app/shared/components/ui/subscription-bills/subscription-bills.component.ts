@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { Subject, takeUntil } from 'rxjs';
+import { PdfPreviewService } from '../../../services/pdf-preview.service';
 import { formatCurrencyExact } from '../../../utils/format.util';
 
 export interface SubscriptionBill {
@@ -40,7 +41,11 @@ export class SubscriptionBillsComponent implements OnChanges, OnDestroy {
 
   private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
+  private pdf = inject(PdfPreviewService);
   private destroy$ = new Subject<void>();
+  /** Bill whose invoice is being fetched. */
+  invoiceBusy: string | null = null;
+  invoiceError: string | null = null;
 
   readonly money = formatCurrencyExact;
   bills: SubscriptionBill[] = [];
@@ -71,4 +76,24 @@ export class SubscriptionBillsComponent implements OnChanges, OnDestroy {
 
   due(b: SubscriptionBill): number { return Math.max(0, Number(b.totalAmount) - Number(b.amountPaid)); }
   toggle(id: string) { this.open = this.open === id ? null : id; }
+
+  /** Invoices are the bank's (head office) bills only, not a branch's own. */
+  get invoiceBankId(): string | null {
+    const m = /^\/banks\/([0-9a-f-]{36})\/subscription$/i.exec(this.basePath);
+    return m ? m[1] : null;
+  }
+
+  invoice(b: SubscriptionBill, ev: Event) {
+    ev.stopPropagation();
+    const bankId = this.invoiceBankId;
+    if (!bankId || this.invoiceBusy) return;
+    this.invoiceBusy = b.id;
+    this.invoiceError = null;
+    this.http.get(`/banks/${bankId}/invoices/${b.id}?inline=true`, { responseType: 'blob' })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (blob) => { this.invoiceBusy = null; this.pdf.open(blob, `invoice-${b.billNumber}.pdf`, b.billNumber); this.cdr.markForCheck(); },
+        error: () => { this.invoiceBusy = null; this.invoiceError = b.id; this.cdr.markForCheck(); },
+      });
+  }
 }

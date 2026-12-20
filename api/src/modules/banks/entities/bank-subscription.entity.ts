@@ -230,6 +230,18 @@ export class BankSubscriptionEntity extends BaseBankingEntity {
   @Column({ type: 'int', default: 0 })
   paymentTermsDays: number;
 
+  /** The bank-level plan ends here; from then each branch is on its own plan (docs/plans.md). */
+  @Column({ type: 'timestamptz', nullable: true })
+  endsAt: Date | null;
+
+  /** When the branches were moved onto their own plans. */
+  @Column({ type: 'timestamptz', nullable: true })
+  convertedAt: Date | null;
+
+  /** The payment gateway's customer id for this bank (the gateway keeps saved cards, never us). */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  gatewayCustomerId: string | null;
+
   /** A later pay-by date the platform granted for the current bill; cleared once paid. */
   @Column({ type: 'timestamptz', nullable: true })
   paymentExtendedUntil: Date | null;

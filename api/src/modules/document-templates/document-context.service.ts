@@ -40,6 +40,52 @@ export interface PrintRequest {
   status?: string;
   /** Language the form is written in (en, kn, hi): words the system fills in follow it. */
   language?: string;
+  /** Invoice: which bill. */
+  billId?: string;
+}
+
+/** Words for each bill line, by its code (unknown codes are spelled out). */
+const INVOICE_LINE_LABEL: Record<string, string> = {
+  BASE: 'Plan fee',
+  BASE_PART: 'Plan fee (part period)',
+  DISCOUNT: 'Discount',
+  BRANCHES: 'Branches above the plan',
+  USERS: 'Users above the plan',
+  READS: 'Reads above the plan',
+  WRITES: 'Entries above the plan',
+  WORKFLOW: 'Approvals above the plan',
+  SMS: 'SMS above the free amount',
+  WHATSAPP: 'WhatsApp above the free amount',
+  EMAILS: 'Emails above the free amount',
+};
+const CYCLE_WORDS: Record<string, string> = {
+  MONTHLY: 'Every month', QUARTERLY: 'Every 3 months', HALF_YEARLY: 'Every 6 months', SEMI_ANNUAL: 'Every 6 months', YEARLY: 'Every year', ANNUAL: 'Every year',
+};
+const METHOD_WORDS: Record<string, string> = {
+  CASH: 'Cash', UPI: 'UPI', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', GATEWAY: 'Online', OTHER: 'Other',
+};
+
+/** Indian-style amount in words: "Rupees one lakh twenty thousand only". */
+export function rupeesInWords(amount: number): string {
+  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const two = (n: number) => (n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? '-' + ones[n % 10] : ''));
+  const three = (n: number) => (n >= 100 ? ones[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + two(n % 100) : '') : two(n));
+  const words = (n: number): string => {
+    if (n === 0) return 'zero';
+    const parts: string[] = [];
+    const crore = Math.floor(n / 1e7); n %= 1e7;
+    const lakh = Math.floor(n / 1e5); n %= 1e5;
+    const thousand = Math.floor(n / 1000); n %= 1000;
+    if (crore) parts.push(words(crore) + ' crore');
+    if (lakh) parts.push(two(lakh) + ' lakh');
+    if (thousand) parts.push(two(thousand) + ' thousand');
+    if (n) parts.push(three(n));
+    return parts.join(' ');
+  };
+  const paise = Math.round(Math.abs(amount) * 100);
+  const r = Math.floor(paise / 100), p = paise % 100;
+  return `Rupees ${words(r)}${p ? ` and ${two(p)} paise` : ''} only`;
 }
 
 const LOAN_TYPE = /LOAN|MICROFINANCE|WORKING_CAPITAL|TRADE_FINANCE|BILL_DISCOUNTING|CASH_CREDIT|OVERDRAFT/;
@@ -142,7 +188,10 @@ export class DocumentContextService {
     let fileKey = type.toLowerCase().replace(/_/g, '-');
     let branchId: string | null = null;
 
-    if (info.subject === 'LEDGER') {
+    if (info.subject === 'BILL') {
+      await this.putInvoice(ctx, bankId, req, user);
+      fileKey = `invoice-${ctx.values['invoice.number']}`;
+    } else if (info.subject === 'LEDGER') {
       branchId = TenantScope.resolveBranchScope(user, req.branchId || null);
       await this.putLedger(ctx, type, bankId, branchId, req, user);
       fileKey += `-${String(ctx.values['ledger.asOn'] || ctx.values['ledger.to'] || ctx.values['ledger.financialYear'] || ymd(new Date()))}`;
@@ -188,6 +237,85 @@ export class DocumentContextService {
       'document.reference': `DOC-${ymd(now).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
     });
     return { ctx, title: info.label, fileName: `${fileKey}.pdf` };
+  }
+
+  // ── Invoice to a bank ──────────────────────────────────────────────
+
+  /**
+   * The platform's invoice for one bank bill. Head-office and platform users
+   * only; a branch user never sees the bank's bill. Amounts are read straight
+   * from the bill and the payments allocated to it, never recomputed.
+   */
+  private async putInvoice(ctx: DocumentContext, bankId: string, req: PrintRequest, user: UserEntity) {
+    if (!TenantScope.isPlatformUser(user) && user.branchId) {
+      throw new CodedForbiddenException('DOCUMENTS.INVOICE_HEAD_OFFICE', 'Only the head office can print the bank\'s invoices.');
+    }
+    if (!req.billId) throw new CodedBadRequestException('DOCUMENTS.BILL_REQUIRED', 'Choose the bill to print the invoice for.');
+    const q = this.banks.manager;
+    const [bill] = await q.query(
+      `SELECT * FROM subscription_bills WHERE id = $1 AND "bankId" = $2 AND "branchId" IS NULL AND deleted_at IS NULL`, [req.billId, bankId],
+    );
+    if (!bill) throw new CodedNotFoundException('DOCUMENTS.BILL_NOT_FOUND', 'Bill not found.');
+
+    const settings: Record<string, string> = {};
+    for (const r of await q.query(
+      `SELECT key, value FROM global_settings WHERE key = ANY($1)`,
+      [['PLATFORM_LEGAL_NAME', 'PLATFORM_ADDRESS', 'PLATFORM_GSTIN', 'PLATFORM_EMAIL', 'PLATFORM_PHONE', 'INVOICE_NOTE', 'SUPPORT_EMAIL']],
+    )) settings[r.key] = r.value ?? '';
+
+    const [sub] = await q.query(`SELECT "paymentTermsDays", "paymentExtendedUntil", "nextBillingDate" FROM bank_subscriptions WHERE "bankId" = $1 LIMIT 1`, [bankId]);
+    const terms = Number(sub?.paymentTermsDays ?? 0);
+    const payBy = new Date(new Date(bill.periodEnd).getTime() + terms * 86400000);
+    const ext = sub?.paymentExtendedUntil && Number(bill.amountPaid) < Number(bill.totalAmount) ? new Date(sub.paymentExtendedUntil) : null;
+
+    const payments = (await q.query(
+      `SELECT "paymentDate", method, "referenceNumber", allocations FROM subscription_payments
+        WHERE "bankId" = $1 AND deleted_at IS NULL AND allocations @> $2::jsonb ORDER BY "paymentDate", created_at`,
+      [bankId, JSON.stringify([{ billId: bill.id }])],
+    )).map((p: any) => ({
+      date: ymd(p.paymentDate),
+      method: METHOD_WORDS[p.method] ?? p.method ?? '',
+      reference: p.referenceNumber ?? '',
+      amount: Number((p.allocations ?? []).filter((a: any) => a.billId === bill.id).reduce((s: number, a: any) => s + Number(a.amount), 0).toFixed(2)),
+    }));
+
+    const lines: any[] = Array.isArray(bill.lines) ? bill.lines : [];
+    const label = (c: string) => INVOICE_LINE_LABEL[c] ?? TYPE_LABEL(c);
+    ctx.tables.invoiceLines = lines.filter((l) => Number(l.amount) !== 0 || l.code === 'BASE').map((l, i) => ({
+      serial: i + 1,
+      description: label(l.code),
+      detail: [l.note, l.included ? `${l.included} included` : '', l.months ? `${l.months} month(s)` : ''].filter(Boolean).join(', '),
+      quantity: Number(l.chargeable ?? l.quantity ?? 1),
+      unitPrice: Number(l.unitPrice),
+      amount: Number(l.amount),
+    }));
+    ctx.tables.invoicePayments = payments;
+
+    const total = Number(bill.totalAmount), paid = Number(bill.amountPaid);
+    Object.assign(ctx.values, {
+      'seller.name': settings.PLATFORM_LEGAL_NAME || 'Banking OS',
+      'seller.address': settings.PLATFORM_ADDRESS || '',
+      'seller.gstin': settings.PLATFORM_GSTIN || '',
+      'seller.email': settings.PLATFORM_EMAIL || settings.SUPPORT_EMAIL || '',
+      'seller.phone': settings.PLATFORM_PHONE || '',
+      'seller.note': settings.INVOICE_NOTE || '',
+      'invoice.number': bill.billNumber,
+      'invoice.date': ymd(bill.created_at ?? bill.periodEnd),
+      'invoice.periodFrom': ymd(bill.periodStart),
+      'invoice.periodTo': ymd(bill.periodEnd),
+      'invoice.payBy': ymd(ext && ext > payBy ? ext : payBy),
+      'invoice.plan': bill.planName ?? '',
+      'invoice.frequency': CYCLE_WORDS[bill.billingCycle] ?? TYPE_LABEL(bill.billingCycle),
+      'invoice.planFee': Number(bill.baseAmount),
+      'invoice.extras': Number(bill.overageAmount),
+      'invoice.discount': Number(bill.discountAmount),
+      'invoice.total': total,
+      'invoice.totalInWords': rupeesInWords(total),
+      'invoice.paid': paid,
+      'invoice.balance': Number(Math.max(0, total - paid).toFixed(2)),
+      'invoice.status': bill.status === 'PAID' ? 'Paid' : bill.status === 'PARTIALLY_PAID' ? 'Part paid' : 'Not paid yet',
+      'invoice.paidOn': ymd(bill.paidAt),
+    });
   }
 
   // ── Ledger reports ─────────────────────────────────────────────────

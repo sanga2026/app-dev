@@ -66,8 +66,7 @@
       </div>
 
       <div *ngIf="p.billingModel === 'TIERED'" class="grid grid-cols-2 gap-2 text-[11px]">
-        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedBranches | number }}</span></div>
-        <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedUsers | number }}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.FORM.USERS_PER_BRANCH' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedUsersPerBranch === null || p.includedUsersPerBranch === undefined ? ('PLAN_LIMITS.UNLIMITED' | translate) : (p.includedUsersPerBranch | number) }}</span></div>
         <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedReadsPerMonth | number }}</span></div>
         <div class="flex justify-between"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WRITES' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedWritesPerMonth | number }}</span></div>
         <div class="flex justify-between col-span-2"><span class="text-slate-400">{{ 'SUBSCRIPTION_PLANS.CAPS.WORKFLOW' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.includedWorkflowActionsPerMonth | number }}</span></div>
@@ -87,9 +86,7 @@
 
       <div class="grid grid-cols-2 gap-2 text-[11px]" data-testid="plan-card-fees">
         <div class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.DEPOSIT_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">₹{{ (p.onboardingFee || 0) | number:'1.0-2':'en-IN' }}</span></div>
-        <div class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.SETUP_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">₹{{ (p.branchSetupFee || 0) | number:'1.0-2':'en-IN' }}</span></div>
-        <div *ngIf="p.maxBranches" class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.MAX_BRANCHES_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.maxBranches }}</span></div>
-        <div *ngIf="p.maxUsers" class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.MAX_USERS_SHORT' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.maxUsers }}</span></div>
+        <div *ngIf="p.maxUsersPerBranch" class="flex justify-between"><span class="text-slate-400">{{ 'PLAN_LIMITS.FORM.MAX_USERS_PER_BRANCH' | translate }}</span><span class="font-semibold text-slate-700 dark:text-slate-300">{{ p.maxUsersPerBranch }}</span></div>
       </div>
       <p *ngIf="p.billingModel === 'CUSTOM'" class="text-[11px] text-slate-400 italic">
         {{ 'SUBSCRIPTION_PLANS.CUSTOM_HINT' | translate }}
@@ -285,18 +282,10 @@
       <div data-testid="plan-limits">
         <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">{{ 'PLAN_LIMITS.FORM.TITLE' | translate }}</p>
         <p class="text-[11px] text-slate-400 mb-2">{{ 'PLAN_LIMITS.FORM.HINT' | translate }}</p>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <ng-container *ngIf="form.get('billingModel')?.value === 'CUSTOM'">
-            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.INCLUDED_BRANCHES' | translate }}</label><input type="number" formControlName="includedBranches" min="0" data-testid="plan-included-branches" /></div>
-            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.EXTRA_BRANCH_MONTH' | translate }}</label><input type="number" formControlName="overagePricePerBranch" min="0" step="0.01" /></div>
-            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.INCLUDED_USERS' | translate }}</label><input type="number" formControlName="includedUsers" min="0" /></div>
-            <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.EXTRA_USER_MONTH' | translate }}</label><input type="number" formControlName="overagePricePerUser" min="0" step="0.01" /></div>
-          </ng-container>
-          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.MAX_BRANCHES' | translate }}</label><input type="number" formControlName="maxBranches" min="1" [placeholder]="'PLAN_LIMITS.FORM.NO_LIMIT' | translate" data-testid="plan-max-branches" /></div>
-          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.MAX_USERS' | translate }}</label><input type="number" formControlName="maxUsers" min="1" [placeholder]="'PLAN_LIMITS.FORM.NO_LIMIT' | translate" data-testid="plan-max-users" /></div>
-          <div *ngIf="form.get('billingModel')?.value !== 'PAY_AS_YOU_GO'" class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.USERS_PER_BRANCH' | translate }}</label><input type="number" formControlName="includedUsersPerBranch" min="0" data-testid="plan-users-per-branch" /></div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.USERS_PER_BRANCH' | translate }}</label><input type="number" formControlName="includedUsersPerBranch" min="0" [placeholder]="'PLAN_LIMITS.FORM.NO_LIMIT' | translate" data-testid="plan-users-per-branch" /></div>
           <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.MAX_USERS_PER_BRANCH' | translate }}</label><input type="number" formControlName="maxUsersPerBranch" min="1" [placeholder]="'PLAN_LIMITS.FORM.NO_LIMIT' | translate" data-testid="plan-max-users-per-branch" /></div>
-          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.SETUP_FEE' | translate }} <span class="text-red-500">*</span></label><input type="number" formControlName="branchSetupFee" min="0" step="0.01" data-testid="plan-setup-fee" /></div>
+          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.EXTRA_USER_MONTH' | translate }}</label><input type="number" formControlName="overagePricePerUser" min="0" step="0.01" data-testid="plan-extra-user" /></div>
           <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.DEPOSIT' | translate }} <span class="text-red-500">*</span></label><input type="number" formControlName="onboardingFee" min="0" step="0.01" data-testid="plan-deposit" /></div>
         </div>
         <p class="text-[11px] text-slate-400 mt-2">{{ 'PLAN_LIMITS.FORM.FOOT' | translate }}</p>
@@ -305,8 +294,6 @@
       <div *ngIf="form.get('billingModel')?.value === 'TIERED'">
         <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">{{ 'SUBSCRIPTION_PLANS.FORM.INCLUDED_CAPS' | translate }}</p>
         <div class="grid grid-cols-3 gap-3">
-          <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }}</label><input type="number" formControlName="includedBranches" min="0" /></div>
-          <div class="form-group !mb-0"><label>{{ 'PLAN_LIMITS.FORM.INCLUDED_USERS' | translate }}</label><input type="number" formControlName="includedUsers" min="0" /></div>
           <div class="form-group !mb-0"><label>{{ 'SUBSCRIPTION_PLANS.CAPS.SESSIONS' | translate }}</label><input type="number" formControlName="includedConcurrentSessions" min="0" /></div>
           <div class="form-group !mb-0">
             <label>{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }}</label>
@@ -330,15 +317,6 @@
           {{ (form.get('billingModel')?.value === 'PAY_AS_YOU_GO' ? 'SUBSCRIPTION_PLANS.FORM.PAYG_RATE_HINT' : 'SUBSCRIPTION_PLANS.FORM.OVERAGE_HINT') | translate }}
         </p>
         <div class="grid grid-cols-3 gap-3">
-          <div class="form-group !mb-0">
-            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.BRANCHES' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_BRANCH' | translate }}</span></label>
-            <input type="number" formControlName="overagePricePerBranch" min="0" step="0.01" />
-          </div>
-          <div class="form-group !mb-0">
-            <label>{{ 'SUBSCRIPTION_PLANS.CAPS.USERS' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_USER' | translate }}</span></label>
-            <input type="number" formControlName="overagePricePerUser" min="0" step="0.01" />
-          </div>
-          <div></div>
           <div class="form-group !mb-0">
             <label>{{ 'SUBSCRIPTION_PLANS.CAPS.READS' | translate }} <span class="text-[9px] text-slate-400 font-normal">{{ 'SUBSCRIPTION_PLANS.PER_CALL' | translate }}</span></label>
             <input type="number" formControlName="overagePricePerRead" min="0" step="0.0001" />

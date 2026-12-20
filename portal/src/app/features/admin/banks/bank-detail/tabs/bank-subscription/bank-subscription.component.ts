@@ -1,4 +1,6 @@
+import { BranchPlansOverviewComponent } from '../../../../../../shared/components/billing/branch-plans-overview/branch-plans-overview.component';
 import { PayByTermsComponent } from '../../../../../../shared/components/billing/pay-by-terms/pay-by-terms.component';
+import { PayOnlineComponent } from '../../../../../../shared/components/billing/pay-online/pay-online.component';
 import { PlanOverviewComponent } from '../../../../../../shared/components/billing/plan-overview/plan-overview.component';
 import { BillSummaryCardComponent } from '../../../../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { Component, Input, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
@@ -44,7 +46,7 @@ import { SubscriptionBillsComponent } from '../../../../../../shared/components/
 @Component({
   selector: 'app-bank-subscription',
   standalone: true,
-  imports: [PayByTermsComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent, PlanOverviewComponent],
+  imports: [BranchPlansOverviewComponent, PayByTermsComponent, PayOnlineComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, UsageTrendChartComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent, PlanOverviewComponent],
   templateUrl: './bank-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -74,6 +76,21 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
 
   /** Platform scope (hierarchyLevel L1) rather than a hardcoded role-name
    * check — mirrors the backend's TenantScope.isPlatformUser(). */
+  /** The bank's own user, at head office or in a branch (not the platform): may pay online. */
+  public isBankOwnUser(): boolean {
+    const u = this.authService.getUserProfile();
+    return !!u && !this.isPlatformScoped() && u.bankId === this.bank?.id;
+  }
+
+  /** After an online payment: refresh everything money-related on the tab. */
+  public onPaidOnline() {
+    this.paymentOffset = 0;
+    this.fetchPayments();
+    this.fetchSubscription();
+    this.fetchPaymentStatus();
+    this.billsKey++;
+  }
+
   public isPlatformScoped(): boolean {
     return this.authService.getUserProfile()?.hierarchyLevel === 'L1';
   }
@@ -156,6 +173,8 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
   public recordPaymentAmount: number | null = null;
   public recordPaymentDate: string = new Date().toISOString().slice(0, 10);
   public recordPaymentReference = '';
+  public recordPaymentMethod = 'UPI';
+  readonly paymentMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
   public recordPaymentNotes = '';
   public isRecordingPayment = false;
   public readonly today = new Date().toISOString().slice(0, 10);
@@ -485,6 +504,7 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
     this.recordPaymentAmount = null;
     this.recordPaymentDate = new Date().toISOString().slice(0, 10);
     this.recordPaymentReference = '';
+    this.recordPaymentMethod = 'UPI';
     this.recordPaymentNotes = '';
     this.showRecordPaymentModal = true;
   }
@@ -511,6 +531,7 @@ export class BankSubscriptionComponent implements OnChanges, OnInit, OnDestroy {
         ? `${this.recordPaymentDate}T00:00:00`
         : undefined,
       referenceNumber: this.recordPaymentReference.trim() || undefined,
+      method: this.recordPaymentMethod,
       notes: this.recordPaymentNotes.trim() || undefined,
     })
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isRecordingPayment = false; this.cdr.markForCheck(); }))

@@ -262,6 +262,12 @@ export const routes: Routes = [
       // only (platformOnlyGuard), distinct from the Bank Admin "own bank"
       // shortcut above.
       {
+        path: 'platform-payments',
+        loadComponent: () => import('./features/admin/payments/platform-payments.component').then(m => m.PlatformPaymentsComponent),
+        canActivate: [permissionGuard, platformOnlyGuard],
+        data: { resource: 'banks' },
+      },
+      {
         path: 'billing-overview',
         loadComponent: () => import('./features/admin/billing-overview/billing-overview.component').then(m => m.BillingOverviewComponent),
         canActivate: [permissionGuard, platformOnlyGuard],

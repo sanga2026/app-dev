@@ -1,10 +1,10 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BillSummaryCardComponent } from '../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../../auth/auth.service';
 import { BankSubscriptionComponent } from '../../admin/banks/bank-detail/tabs/bank-subscription/bank-subscription.component';
+import { BranchSubscriptionComponent as BranchBillingTabComponent } from '../../admin/banks/branch-detail/tabs/branch-subscription/branch-subscription.component';
 
 /**
  * BRANCH-LEVEL BILLING TRANSPARENCY PAGE
@@ -23,9 +23,9 @@ import { BankSubscriptionComponent } from '../../admin/banks/bank-detail/tabs/ba
  * route param), rather than duplicating any of its logic.
  */
 @Component({
-  selector: 'app-branch-subscription',
+  selector: 'app-branch-billing-page',
   standalone: true,
-  imports: [CommonModule, TranslateModule, BankSubscriptionComponent, BillSummaryCardComponent],
+  imports: [CommonModule, TranslateModule, BankSubscriptionComponent, BranchBillingTabComponent],
   templateUrl: './branch-subscription.component.html',
 })
 export class BranchSubscriptionComponent implements OnInit {
@@ -38,15 +38,17 @@ export class BranchSubscriptionComponent implements OnInit {
   // trigger an infinite refetch loop.
   public readonly bank = { id: this.authService.getUserProfile()?.bankId ?? null };
 
-  /** This branch's own bill — none (404) when the branch is billed on the bank's plan. */
-  public branchStatus: any = null;
+  public readonly bankId: string = this.authService.getUserProfile()?.bankId ?? '';
+  public readonly branchId: string = this.authService.getUserProfile()?.branchId ?? '';
+  /** true = the branch is on its own plan (show it); false = still on the bank's plan; null = loading. */
+  public hasOwnPlan: boolean | null = null;
 
   ngOnInit(): void {
     const profile = this.authService.getUserProfile();
-    if (!profile?.bankId || !profile?.branchId) return;
-    this.http.get<any>(`/banks/${profile.bankId}/branches/${profile.branchId}/subscription/payment-status`).subscribe({
-      next: (res) => { this.branchStatus = res?.data ?? null; this.cdr.markForCheck(); },
-      error: () => { this.branchStatus = null; },
+    if (!profile?.bankId || !profile?.branchId) { this.hasOwnPlan = false; return; }
+    this.http.get<any>(`/banks/${profile.bankId}/branches/${profile.branchId}/subscription`).subscribe({
+      next: (res) => { this.hasOwnPlan = !!(res?.data ?? res)?.subscription; this.cdr.markForCheck(); },
+      error: () => { this.hasOwnPlan = false; this.cdr.markForCheck(); },
     });
   }
 }

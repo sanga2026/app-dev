@@ -17,6 +17,8 @@ import {
   SubscriptionPaymentType,
 } from '../banks/entities/subscription-payment.entity';
 import { RecordPaymentDto } from '../banks/dto/record-payment.dto';
+import { branchPlanTerms, cycleBaseOf } from '../banks/plan-terms.util';
+import { CORE_PLAN_FEATURES, OPTIONAL_PLAN_FEATURES, featuresLeftOut } from '../feature-access/constants/plan-features.constant';
 import {
   addBillingCycleMonths,
   BankSubscriptionService,
@@ -42,8 +44,7 @@ import { codedMessage } from '../../common/utils/coded-message.util';
  * cycle months, less any promotion discount; no overage component exists
  * because no per-branch usage metering exists.
  */
-/** Separate branch plans are retired; branches are covered by the bank's plan. */
-const BRANCH_PLANS_OFFERED = false;
+/** Each branch has its own plan (docs/plans.md); the bank itself has none. */
 
 @Injectable()
 export class BranchSubscriptionService {
@@ -118,9 +119,7 @@ export class BranchSubscriptionService {
     const subscription = this.subscriptionRepo.create({
       branchId,
       bankId,
-      planId: plan.id,
-      billingCycle,
-      basePriceMonthly: plan.basePriceMonthly,
+      ...branchPlanTerms(plan, billingCycle),
       ...promotionSnapshot,
       subscribedAt,
       nextBillingDate: addBillingCycleMonths(subscribedAt, billingCycle),
@@ -174,15 +173,28 @@ export class BranchSubscriptionService {
         paymentDate: dto.paymentDate ? new Date(dto.paymentDate) : new Date(),
         referenceNumber: dto.referenceNumber ?? null,
         notes: dto.notes ?? null,
+        method: (dto as any).gateway ? 'GATEWAY' : (dto.method ?? 'OTHER'),
+        gateway: (dto as any).gateway ?? null,
+        gatewayPaymentId: (dto as any).gatewayPaymentId ?? null,
+        gatewayOrderId: (dto as any).gatewayOrderId ?? null,
         createdBy: requesterId,
         updatedBy: requesterId,
       });
       const savedPayment = await this.paymentRepo.save(payment);
       let settlement: SettleResult | null = null;
 
+      // The deposit counts as collected once the deposits paid reach the
+      // branch's onboarding deposit (any amount when none was set).
+      const depositsPaid = dto.paymentType === SubscriptionPaymentType.INITIAL_DEPOSIT
+        ? Number((await this.paymentRepo.createQueryBuilder('p').select('COALESCE(SUM(p.amount), 0)', 's')
+            .where('p.branchId = :branchId AND p.paymentType = :t', { branchId, t: SubscriptionPaymentType.INITIAL_DEPOSIT })
+            .getRawOne<{ s: string }>())?.s ?? 0)
+        : 0;
+      const fee = subscription.onboardingFee === null || subscription.onboardingFee === undefined ? 0 : Number(subscription.onboardingFee);
       if (
         dto.paymentType === SubscriptionPaymentType.INITIAL_DEPOSIT &&
-        !subscription.initialDepositCollectedAt
+        !subscription.initialDepositCollectedAt &&
+        depositsPaid + 0.004 >= fee
       ) {
         subscription.initialDepositCollectedAt = savedPayment.paymentDate;
         subscription.updatedBy = requesterId;
@@ -306,6 +318,72 @@ export class BranchSubscriptionService {
     }
   }
 
+  /**
+   * The branch's own plan as every user of the branch (and head office)
+   * may see it: price for its frequency, next due date, deposit, users,
+   * message prices and features (docs/plans.md). Null when the branch has
+   * no plan of its own (its bank is still on a bank-level plan).
+   */
+  async summary(branchId: string, bankId: string) {
+    const s = await this.subscriptionRepo.findOne({ where: { branchId }, relations: ['plan'] });
+    if (!s) return null;
+    const months = BILLING_CYCLE_MONTHS[s.billingCycle] ?? 1;
+    const [n] = await this.paymentRepo.manager.query(
+      `SELECT (SELECT COUNT(*)::int FROM users u WHERE u."branchId" = $1 AND u."isActive" = true AND u.deleted_at IS NULL) AS users,
+              (SELECT COALESCE(SUM(p.amount), 0)::float FROM subscription_payments p
+                WHERE p."branchId" = $1 AND p."paymentType" = 'INITIAL_DEPOSIT' AND p.deleted_at IS NULL) AS "depositPaid"`, [branchId]);
+    const left = new Set(featuresLeftOut(s.features));
+    const fee = s.onboardingFee === null || s.onboardingFee === undefined ? null : Number(s.onboardingFee);
+    return {
+      planName: s.plan?.name ?? '', planCode: s.plan?.code ?? '',
+      billingCycle: s.billingCycle, months,
+      cyclePrice: cycleBaseOf(s as any),
+      discount: Number(s.promotionDiscountAmount) || 0,
+      subscribedAt: s.subscribedAt, nextBillingDate: s.nextBillingDate,
+      paymentTermsDays: s.paymentTermsDays ?? 0,
+      perBranchTerms: !!s.termsSnapshotAt,
+      deposit: { amount: fee, paid: Number(n?.depositPaid ?? 0), collected: !!s.initialDepositCollectedAt, collectedAt: s.initialDepositCollectedAt },
+      users: {
+        used: Number(n?.users ?? 0),
+        included: s.includedUsersPerBranch ?? null, max: s.maxUsersPerBranch ?? null,
+        pricePerMonth: Number(s.overagePricePerUser) || 0,
+      },
+      messages: {
+        sms: { price: Number(s.pricePerSms) || 0, freePerMonth: s.includedSmsPerMonth ?? 0 },
+        whatsapp: { price: Number(s.pricePerWhatsapp) || 0, freePerMonth: s.includedWhatsappPerMonth ?? 0 },
+        email: { price: Number(s.pricePerEmail) || 0, freePerMonth: s.includedEmailsPerMonth ?? 0 },
+      },
+      features: {
+        core: CORE_PLAN_FEATURES,
+        optional: OPTIONAL_PLAN_FEATURES.map((f) => ({ ...f, included: !left.has(f.key) })),
+      },
+      bankId,
+    };
+  }
+
+  /** Every branch of a bank with its plan and what it owes (for head office). */
+  async listForBank(bankId: string) {
+    const rows: any[] = await this.paymentRepo.manager.query(
+      `SELECT b.id AS "branchId", b.name, b."branchCode", b."isActive", b."suspendedForNonPaymentAt",
+              s.id AS "subId", p.name AS "planName", s."billingCycle", s."nextBillingDate", s."initialDepositCollectedAt",
+              s."onboardingFee"::float AS "depositAmount",
+              (SELECT COALESCE(SUM(x."totalAmount" - x."amountPaid"), 0)::float FROM subscription_bills x
+                WHERE x."branchId" = b.id AND x.deleted_at IS NULL AND x.status <> 'PAID') AS owed,
+              (SELECT MIN(x."periodEnd") FROM subscription_bills x
+                WHERE x."branchId" = b.id AND x.deleted_at IS NULL AND x.status <> 'PAID') AS "oldestUnpaid"
+         FROM branches b
+         LEFT JOIN branch_subscriptions s ON s."branchId" = b.id AND s.deleted_at IS NULL
+         LEFT JOIN subscription_plans p ON p.id = s."planId"
+        WHERE b."bankId" = $1 AND b.deleted_at IS NULL
+        ORDER BY b.name`, [bankId]);
+    return rows.map((r) => ({
+      ...r,
+      owed: Math.round(Number(r.owed ?? 0) * 100) / 100,
+      state: !r.subId ? 'NO_PLAN' : r.suspendedForNonPaymentAt ? 'SUSPENDED'
+        : !r.initialDepositCollectedAt ? 'DEPOSIT_DUE' : Number(r.owed) > 0 ? 'OWES' : 'PAID_UP',
+    }));
+  }
+
   /** Upgrades/downgrades a branch onto a different plan — mirrors
    * BankSubscriptionService.changePlan() exactly, minus the cap/overage
    * snapshot fields that don't exist on this entity. */
@@ -317,10 +395,6 @@ export class BranchSubscriptionService {
     requesterId: string,
     promoCode?: string | null,
   ) {
-    // Separate branch plans are retired (docs/plans.md): a branch already
-    // on one keeps paying it, but no branch can be put on one or moved.
-    if (!BRANCH_PLANS_OFFERED) throw new CodedBadRequestException('BILLING.BRANCH_PLANS_RETIRED',
-      "Branches are covered by the bank's plan: it includes a number of branches and prices each extra one. Separate branch plans are no longer offered.");
     try {
       const plan = await this.assertActivePlan(planId);
       const existing = await this.subscriptionRepo.findOne({
@@ -344,10 +418,11 @@ export class BranchSubscriptionService {
           promoCode,
         );
 
+      // The deposit stays what the branch agreed when it opened.
+      const terms = branchPlanTerms(plan, effectiveCycle);
+      if (existing) terms.onboardingFee = existing.onboardingFee ?? terms.onboardingFee;
       Object.assign(subscription, {
-        planId: plan.id,
-        billingCycle: effectiveCycle,
-        basePriceMonthly: plan.basePriceMonthly,
+        ...terms,
         ...promotionSnapshot,
         subscribedAt,
         // Back-to-back with the branch's last bill — see the bank version.
@@ -388,8 +463,7 @@ export class BranchSubscriptionService {
     const cycle = subscription.billingCycle;
     const months = BILLING_CYCLE_MONTHS[cycle];
 
-    const cycleBaseBeforeDiscount =
-      Number(subscription.basePriceMonthly) * months;
+    const cycleBaseBeforeDiscount = cycleBaseOf(subscription as any);
     const discountAmount = Math.min(
       Number(subscription.promotionDiscountAmount) || 0,
       cycleBaseBeforeDiscount,

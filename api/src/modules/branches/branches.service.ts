@@ -1160,8 +1160,12 @@ export class BranchesService {
     // drift apart. BRANCH is dropped since it's the bank checking for THIS
     // branch's own eventual activation — including it here would be circular.
     const bankChecklistResult = await this.bankService.getDeployChecklist(bankId, user);
+    // On branch plans the bank itself has no plan or deposit, so its
+    // subscription item says nothing about this branch: the branch's own
+    // plan-and-deposit item below replaces it.
     const bankBaselineItems = (bankChecklistResult?.data?.checklist ?? []).filter(
-      (item: { key: string }) => item.key !== 'BRANCH',
+      (item: { key: string; meta?: Record<string, unknown> }) =>
+        item.key !== 'BRANCH' && !(item.key === 'SUBSCRIPTION_DEPOSIT' && item.meta?.branchPlans),
     );
 
     const checklist: { key: string; passed: boolean; meta: Record<string, unknown> }[] = [

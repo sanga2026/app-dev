@@ -1,6 +1,11 @@
-# Plans: what a bank pays for
+# Plans: what a branch pays for
 
-Plans are offered to **banks only**. Each plan decides which features the bank has, how many branches and users are included, and the message terms. Its price is set for each billing frequency. Branches have no plan of their own: they are covered by the bank's plan.
+**Since 2026-12-20 plans are chosen per branch.** The bank itself (head office and its users) pays nothing and has no plan. Each branch chooses a plan when it is onboarded and pays its own deposit and bills. A plan decides the branch's features, users per branch, message terms and its price for each billing frequency.
+
+- **Head office (bank admin):** sees every branch's plan, bills and payments (Billing & Usage → Branch plans), can pay for any branch, and can change any branch's plan.
+- **Branch manager:** sees and pays their own branch's bill, and can change their own branch's plan.
+- **Platform team:** sets up plans, records cash/transfer payments, gives pay-by time and refunds.
+- **Office-server banks** keep the bank-level model (branch billing mode "bank only").
 
 ## Features
 
@@ -55,11 +60,25 @@ The catalogue lives in `api/src/modules/feature-access/constants/plan-features.c
 
 ## Onboarding
 
-- **Bank onboarding:** the plan step shows each plan's price for the chosen frequency, the saving, and which optional features it includes.
-- **Branch onboarding:** there is no plan step. Branch billing mode is always "bank only". Branch subscriptions from before still bill, remind and take payments until they end. No new ones can be started.
+- **Bank onboarding:** no plan and no deposit. The wizard says "No plan for the bank itself". A cloud bank starts on branch plans (`branchBillingMode = BANK_AND_BRANCH`).
+- **Branch onboarding:** the window has a fixed header (title, step) and footer (Back / Next). Its plan step shows, for the chosen frequency, each plan's price, price per month and saving, the deposit, users per branch, the price of an extra user, the free messages and every optional feature in or out. A box under the cards lists what the branch will pay. A branch cannot be added without a plan.
+- **Deposit:** the branch opens once its deposit is paid (Pay bill on its Billing tab, or by head office from Branch plans).
+
+### Banks that had a bank plan before
+
+Their bank plan runs to the end of its current period (`bank_subscriptions.endsAt`, set by seed 56). At that date the reminder run:
+
+1. raises the bank plan's last bill (once);
+2. gives every branch without a plan the same plan and frequency, starting on the end date, first bill one period later, no new deposit;
+3. leaves branches that already had their own plan as they are;
+4. sets `convertedAt`, moves the bank to branch plans and tells the bank admins (in-app alert `INAPP_BRANCH_PLANS_STARTED`).
+
+Nothing is charged twice: after the end date the bank plan raises no more bills. A bank that is still in draft converts on the first run after it goes live.
 
 ## Changing plan
 
+- **A branch's plan:** head office, that branch's manager (the user with the Branch Manager role in that branch) or the platform team, from the branch's **Billing** tab → Change plan. The new plan starts now; days already used are billed on the old plan. The deposit already paid is kept, not charged again.
+- **A bank plan (before conversion):** refused with "Each branch has its own plan now" once the bank's plan has an end date. The rest of this section describes the bank-level window, still used by office-server banks.
 - **Who can change it:** the bank admin, from **Billing & Usage → Compare plans or change**, or the platform team on the bank's page.
 - **The compare window:** pick a frequency, then a plan. The table shows every feature, branches, users and messages for each plan.
 - **When it starts:**
@@ -122,6 +141,8 @@ automatically (a bill is raised early and paid from it). Credit never pays past 
 plan change. **Your bill** shows the credit left.
 
 ## Branches, users and one-time fees
+
+**Branch plans (current):** the plan editor shows only per-branch terms: users included per branch, most users per branch, price of an extra user per month, and the deposit per branch. Head-office users are free and unlimited. The table below describes the older bank-level terms, still stored on each plan for office-server banks.
 
 Every plan, including fixed-price (custom) plans, says:
 
@@ -229,3 +250,16 @@ part payments are added together. Banks subscribed before deposits had an amount
 - Fixed: switching plan as a bank admin failed with a duplicate bill number (bill numbers
   are now read across all banks).
 - Tests: m27-pay-by 28/28.
+
+### 2026-12-20 (later): plans per branch
+- Bank onboarding has no plan; each branch picks one when onboarded (migration 1787520000000-BranchPlans, seed 56).
+- Existing bank plans end at their period end and convert to branch plans (see "Banks that had a bank plan before").
+- Branch onboarding window on the shared modal layout with a richer plan step.
+- Branch Billing tab: the branch's own plan card, Pay bill (all six ways to pay), Change plan for head office and the branch manager; Record payment for the platform only.
+- Bank Billing: Branch plans overview (plan, next bill, owed, status, Pay bill, Open).
+- Branch staff Billing page shows the branch's own plan once it has one.
+- Plan editor: per-branch terms only.
+- Fixed: "branch manager" for plan changes and payment alerts now means the Branch Manager role, not the manager-picker flag.
+- Fixed: a branch checklist showed a green tick next to "No subscription plan assigned yet".
+- Branch billing routes (overview, subscription, payment status, plan change, payments, bills) now use the `banks` read permission, so the platform reaches them without a support-access grant; each route still checks who may see or act.
+- Tests: m29-branch-plans 46/46, m30-conversion 13/13, s55 screen test 14/14 with screenshots.

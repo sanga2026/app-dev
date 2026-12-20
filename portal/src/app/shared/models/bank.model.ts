@@ -279,6 +279,9 @@ export interface BankSubscription {
   // the bank cannot deploy yet (BanksService.getDeployChecklist()'s
   // SUBSCRIPTION_DEPOSIT check).
   initialDepositCollectedAt: string | null;
+  /** A bank plan from before branch plans ends here; branches then carry on on their own plans. */
+  endsAt?: string | null;
+  convertedAt?: string | null;
   creator?: AuditActor;
   updater?: AuditActor;
   updatedAt?: string;
@@ -293,6 +296,12 @@ export type SubscriptionPaymentType = 'INITIAL_DEPOSIT' | 'RECURRING';
 export interface SubscriptionPayment {
   id: string;
   bankId: string;
+  /** How it was paid: CASH, UPI, BANK_TRANSFER, CHEQUE, GATEWAY (online) or OTHER. */
+  method?: string;
+  /** Online payments only: razorpay, stripe or mock. */
+  gateway?: string | null;
+  /** Money given back on this payment (unused credit or deposit). */
+  refundedAmount?: number | string;
   // Null = a BANK-level payment. Set = a BRANCH-level payment (against that
   // branch's own subscription) — bankId still identifies the owning bank
   // either way.

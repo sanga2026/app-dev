@@ -41,6 +41,7 @@
           <th class="px-3 py-2 text-right">{{ 'BILLS.COL.PAID' | translate }}</th>
           <th class="px-3 py-2 text-right">{{ 'BILLS.COL.DUE' | translate }}</th>
           <th class="px-3 py-2 text-left">{{ 'BILLS.COL.STATUS' | translate }}</th>
+          <th *ngIf="invoiceBankId" class="px-3 py-2 text-right">{{ 'BILLS.COL.INVOICE' | translate }}</th>
         </tr>
       </thead>
       <tbody>
@@ -57,10 +58,18 @@
                 {{ ('BILLS.STATUS.' + b.status) | translate }}
               </span>
             </td>
+            <td *ngIf="invoiceBankId" class="px-3 py-2 text-right whitespace-nowrap">
+              <button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-primary-400 hover:text-primary-600 disabled:opacity-50" data-testid="bill-invoice" [disabled]="invoiceBusy === b.id"
+                      (click)="invoice(b, $event)" [attr.aria-label]="('BILLS.INVOICE_FOR' | translate:{ number: b.billNumber })">
+                <i class="pi text-[10px]" [class.pi-file-pdf]="invoiceBusy !== b.id" [class.pi-spin]="invoiceBusy === b.id" [class.pi-spinner]="invoiceBusy === b.id"></i>
+                {{ 'BILLS.INVOICE' | translate }}
+              </button>
+              <p *ngIf="invoiceError === b.id" class="text-[10px] text-red-600 mt-1">{{ 'BILLS.INVOICE_FAILED' | translate }}</p>
+            </td>
           </tr>
           <!-- How the bill was worked out: one line per charge. -->
           <tr *ngIf="open === b.id" class="bg-slate-50/60 dark:bg-slate-800/30">
-            <td colspan="7" class="px-6 py-3">
+            <td [attr.colspan]="invoiceBankId ? 8 : 7" class="px-6 py-3">
               <p class="text-[10px] text-slate-500 mb-2">{{ 'BILLS.USAGE_WINDOW' | translate:{ from: (b.usageFrom | date:'dd MMM yyyy, HH:mm'), to: (b.usageTo | date:'dd MMM yyyy, HH:mm') } }}</p>
               <table class="w-full text-[11px]">
                 <thead class="text-[10px] uppercase text-slate-400">

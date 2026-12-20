@@ -36,11 +36,13 @@ export const DOCUMENT_TYPES = [
   'LEDGER_RECONCILIATION',
   'LEDGER_VOUCHERS',
   'LEDGER_PERIODS',
+  // The platform's invoice to a bank, one per bill (platform-only form).
+  'SUBSCRIPTION_INVOICE',
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 /** What the printed form is about — decides which id the print call needs. */
-export type DocumentSubject = 'ACCOUNT' | 'CUSTOMER' | 'LOAN' | 'LEDGER';
+export type DocumentSubject = 'ACCOUNT' | 'CUSTOMER' | 'LOAN' | 'LEDGER' | 'BILL';
 
 export type FieldKind = 'text' | 'amount' | 'number' | 'date' | 'percent';
 
@@ -71,6 +73,8 @@ export interface DocumentTypeInfo {
   tables: string[];
   /** Account types this form applies to (empty = any). */
   accountTypes?: string[];
+  /** Only the platform designs and prints these (the platform's invoice to a bank); banks never see or copy them. */
+  platformOnly?: boolean;
 }
 
 const f = (key: string, label: string, kind: FieldKind, sample: string | number): CatalogField => ({ key, label, kind, sample });
@@ -208,6 +212,44 @@ export const FIELD_GROUPS: Record<string, CatalogGroup> = {
   },
 };
 
+/** The platform's invoice to a bank (SUBSCRIPTION_INVOICE). Added to FIELD_GROUPS below. */
+const INVOICE_GROUPS: CatalogGroup[] = [
+  {
+    key: 'seller',
+    label: 'Platform (who bills)',
+    fields: [
+      f('seller.name', 'Platform name', 'text', 'Banking OS'),
+      f('seller.address', 'Platform address', 'text', 'Belagavi, Karnataka'),
+      f('seller.gstin', 'Platform GSTIN', 'text', '29ABCDE1234F1Z5'),
+      f('seller.email', 'Billing email', 'text', 'billing@example.com'),
+      f('seller.phone', 'Billing phone', 'text', '+91 90000 00000'),
+      f('seller.note', 'Note on every invoice', 'text', 'Thank you for your business.'),
+    ],
+  },
+  {
+    key: 'invoice',
+    label: 'Invoice',
+    fields: [
+      f('invoice.number', 'Invoice (bill) number', 'text', 'BILL-2026-000046'),
+      f('invoice.date', 'Invoice date', 'date', '2026-12-15'),
+      f('invoice.periodFrom', 'Period from', 'date', '2026-09-15'),
+      f('invoice.periodTo', 'Period to', 'date', '2026-12-15'),
+      f('invoice.payBy', 'Pay by', 'date', '2026-12-15'),
+      f('invoice.plan', 'Plan', 'text', 'Silver'),
+      f('invoice.frequency', 'Billing frequency', 'text', 'Every 3 months'),
+      f('invoice.planFee', 'Plan fee', 'amount', 4500),
+      f('invoice.extras', 'Above the plan', 'amount', 285),
+      f('invoice.discount', 'Discount', 'amount', 0),
+      f('invoice.total', 'Total', 'amount', 4785),
+      f('invoice.totalInWords', 'Total in words', 'text', 'Rupees four thousand seven hundred eighty-five only'),
+      f('invoice.paid', 'Paid', 'amount', 4785),
+      f('invoice.balance', 'Still to pay', 'amount', 0),
+      f('invoice.status', 'Status', 'text', 'Paid'),
+      f('invoice.paidOn', 'Paid on', 'date', '2026-12-16'),
+    ],
+  },
+];
+
 /** The ledger reports' figures. Added to FIELD_GROUPS below. */
 const LEDGER_GROUP: CatalogGroup = {
   key: 'ledger',
@@ -242,6 +284,33 @@ const LEDGER_GROUP: CatalogGroup = {
 };
 
 export const TABLES: Record<string, CatalogTable> = {
+  invoiceLines: {
+    key: 'invoiceLines',
+    label: 'Invoice lines',
+    fields: [
+      f('row.serial', 'Serial number', 'number', ''),
+      f('row.description', 'Item', 'text', ''),
+      f('row.detail', 'Detail', 'text', ''),
+      f('row.quantity', 'Quantity', 'number', ''),
+      f('row.unitPrice', 'Unit price', 'amount', ''),
+      f('row.amount', 'Amount', 'amount', ''),
+    ],
+    sampleRows: [
+      { serial: 1, description: 'Plan fee', detail: 'Silver, every 3 months', quantity: 1, unitPrice: 4500, amount: 4500 },
+      { serial: 2, description: 'SMS above the free amount', detail: '950 messages', quantity: 950, unitPrice: 0.3, amount: 285 },
+    ],
+  },
+  invoicePayments: {
+    key: 'invoicePayments',
+    label: 'Payments on this invoice',
+    fields: [
+      f('row.date', 'Date', 'date', ''),
+      f('row.method', 'How paid', 'text', ''),
+      f('row.reference', 'Reference', 'text', ''),
+      f('row.amount', 'Amount', 'amount', ''),
+    ],
+    sampleRows: [{ date: '2026-12-16', method: 'UPI', reference: 'UPI-4521', amount: 4785 }],
+  },
   ledgerRows: {
     key: 'ledgerRows',
     label: 'Ledger rows',
@@ -331,6 +400,7 @@ export const DOCUMENT_TYPE_INFO: Record<DocumentType, DocumentTypeInfo> = {
   LEDGER_SCHEDULE_HEAD: { type: 'LEDGER_SCHEDULE_HEAD', label: 'Schedule of one head', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
   LEDGER_RECONCILIATION: { type: 'LEDGER_RECONCILIATION', label: 'Reconciliation', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
   LEDGER_VOUCHERS: { type: 'LEDGER_VOUCHERS', label: 'Voucher approvals', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
+  SUBSCRIPTION_INVOICE: { type: 'SUBSCRIPTION_INVOICE', label: 'Invoice to a bank', subject: 'BILL', period: 'NONE', groups: ['seller', 'invoice', 'bank', 'document'], tables: ['invoiceLines', 'invoicePayments'], platformOnly: true },
   LEDGER_PERIODS: { type: 'LEDGER_PERIODS', label: 'Closing register', subject: 'LEDGER', period: 'NONE', groups: LEDGER_GROUPS, tables: ['ledgerRows'] },
   PASSBOOK: { type: 'PASSBOOK', label: 'Passbook', subject: 'ACCOUNT', period: 'NONE', groups: ['bank', 'branch', 'customer', 'account', 'totals', 'document'], tables: ['transactions'] },
   ACCOUNT_STATEMENT: { type: 'ACCOUNT_STATEMENT', label: 'Account statement', subject: 'ACCOUNT', period: 'RANGE', groups: ['bank', 'branch', 'customer', 'account', 'period', 'totals', 'document'], tables: ['transactions'] },
@@ -443,3 +513,9 @@ export const CUSTOM_GROUP = 'customerCustom';
 export function customFieldKey(fieldKey: string) {
   return `customer.custom.${fieldKey}`;
 }
+
+for (const g of INVOICE_GROUPS) FIELD_GROUPS[g.key] = g;
+
+/** Types a bank user may see, copy and print (the platform's own forms are hidden). */
+export const BANK_DOCUMENT_TYPES = DOCUMENT_TYPES.filter((t) => !DOCUMENT_TYPE_INFO[t].platformOnly);
+export const isPlatformOnlyType = (t: string) => !!DOCUMENT_TYPE_INFO[t as DocumentType]?.platformOnly;

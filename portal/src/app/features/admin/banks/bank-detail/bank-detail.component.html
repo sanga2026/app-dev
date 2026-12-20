@@ -303,13 +303,8 @@
       <p class="text-sm text-slate-600 dark:text-slate-300">
         {{ (hostingTarget === 'CLOUD' ? 'BANKS.HOSTING.TO_CLOUD_BODY' : 'BANKS.HOSTING.TO_OFFICE_BODY') | translate: { name: bank?.name } }}
       </p>
-      <div *ngIf="hostingTarget === 'CLOUD'" class="form-group mt-4 text-left">
-        <label class="form-label">{{ 'BANKS.HOSTING.PLAN_LABEL' | translate }}</label>
-        <select [(ngModel)]="hostingPlanId" [ngModelOptions]="{ standalone: true }" data-testid="hosting-plan">
-          <option value="">{{ 'BANKS.HOSTING.PLAN_KEEP' | translate }}</option>
-          <option *ngFor="let p of hostingPlans" [value]="p.id">{{ p.name }}</option>
-        </select>
-      </div>
+      <!-- On our cloud each branch picks its own plan (docs/plans.md). -->
+      <p *ngIf="hostingTarget === 'CLOUD'" class="text-xs text-slate-500 mt-3 text-left">{{ 'BANKS.HOSTING.TO_CLOUD_PLANS' | translate }}</p>
       <app-lifecycle-reason action="HOSTING_CHANGED" [(value)]="hostingReason" [showError]="hostingReasonError"></app-lifecycle-reason>
     </ng-container>
   </div>

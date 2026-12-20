@@ -48,6 +48,35 @@ const MESSAGES: { code: string; category: string; texts: Record<string, string> 
   { code: 'BILLING.PAY_BY_SAVED', category: 'BILLING', texts: T('Pay-by date saved. The bank has been told.', 'ಪಾವತಿ ದಿನಾಂಕ ಉಳಿಸಲಾಗಿದೆ. ಬ್ಯಾಂಕ್‌ಗೆ ತಿಳಿಸಲಾಗಿದೆ.', 'भुगतान तिथि सहेजी गई। बैंक को सूचित किया गया।') },
   { code: 'SUBSCRIPTION_PLANS.MAX_BELOW_INCLUDED', category: 'SUBSCRIPTION_PLANS', texts: T('The most allowed cannot be fewer than the number included.', 'ಗರಿಷ್ಠ ಅನುಮತಿ ಸೇರಿರುವ ಸಂಖ್ಯೆಗಿಂತ ಕಡಿಮೆ ಇರಬಾರದು.', 'अधिकतम अनुमति शामिल संख्या से कम नहीं हो सकती।') },
   { code: 'SUBSCRIPTION_PLANS.UPDATED_WITH_TERMS', category: 'SUBSCRIPTION_PLANS', texts: T("Plan '{name}' updated. {count} bank(s) on this plan get the new features and prices when their current period ends.", "'{name}' ಪ್ಲಾನ್ ನವೀಕರಿಸಲಾಗಿದೆ. ಈ ಪ್ಲಾನ್‌ನಲ್ಲಿರುವ {count} ಬ್ಯಾಂಕ್(ಗಳು) ತಮ್ಮ ಪ್ರಸ್ತುತ ಅವಧಿ ಮುಗಿದಾಗ ಹೊಸ ಸೌಲಭ್ಯಗಳು ಮತ್ತು ಬೆಲೆಗಳನ್ನು ಪಡೆಯುತ್ತವೆ.", "'{name}' प्लान अपडेट किया गया। इस प्लान पर {count} बैंक अपनी मौजूदा अवधि खत्म होने पर नई सुविधाएँ और कीमतें पाएँगे।") },
+  { code: 'PAYMENTS.ONLINE_OFF', category: 'PAYMENTS', texts: T('Online payment is not switched on. Pay by UPI, bank transfer or cash and the platform team will record it.', 'ಆನ್‌ಲೈನ್ ಪಾವತಿ ಆನ್ ಆಗಿಲ್ಲ. UPI, ಬ್ಯಾಂಕ್ ವರ್ಗಾವಣೆ ಅಥವಾ ನಗದು ಮೂಲಕ ಪಾವತಿಸಿ; ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡ ಅದನ್ನು ದಾಖಲಿಸುತ್ತದೆ.', 'ऑनलाइन भुगतान चालू नहीं है। UPI, बैंक ट्रांसफ़र या नकद से भुगतान करें; प्लेटफ़ॉर्म टीम इसे दर्ज करेगी।') },
+  { code: 'PAYMENTS.NO_DEPOSIT_DUE', category: 'PAYMENTS', texts: T('The onboarding deposit is already paid.', 'ಆರಂಭಿಕ ಠೇವಣಿ ಈಗಾಗಲೇ ಪಾವತಿಯಾಗಿದೆ.', 'ऑनबोर्डिंग जमा पहले ही चुका दी गई है।') },
+  { code: 'PAYMENTS.AMOUNT_TOO_SMALL', category: 'PAYMENTS', texts: T('Enter at least ₹1.', 'ಕನಿಷ್ಠ ₹1 ನಮೂದಿಸಿ.', 'कम से कम ₹1 दर्ज करें।') },
+  { code: 'PAYMENTS.AMOUNT_TOO_LARGE', category: 'PAYMENTS', texts: T('You can pay at most ₹{max} now.', 'ಈಗ ಗರಿಷ್ಠ ₹{max} ಪಾವತಿಸಬಹುದು.', 'अभी अधिकतम ₹{max} का भुगतान कर सकते हैं।') },
+  { code: 'PAYMENTS.GATEWAY_DOWN', category: 'PAYMENTS', texts: T('The payment service could not be reached. Please try again in a few minutes.', 'ಪಾವತಿ ಸೇವೆಯನ್ನು ತಲುಪಲಾಗಲಿಲ್ಲ. ಕೆಲವು ನಿಮಿಷಗಳ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', 'भुगतान सेवा से संपर्क नहीं हो सका। कुछ मिनट बाद फिर प्रयास करें।') },
+  { code: 'PAYMENTS.ORDER_NOT_FOUND', category: 'PAYMENTS', texts: T('Payment not found.', 'ಪಾವತಿ ಕಂಡುಬಂದಿಲ್ಲ.', 'भुगतान नहीं मिला।') },
+  { code: 'PAYMENTS.PAYMENT_NOT_FOUND', category: 'PAYMENTS', texts: T('Payment not found.', 'ಪಾವತಿ ಕಂಡುಬಂದಿಲ್ಲ.', 'भुगतान नहीं मिला।') },
+  { code: 'PAYMENTS.BAD_SIGNATURE', category: 'PAYMENTS', texts: T('The payment could not be confirmed. If money left your account, it will be recorded automatically.', 'ಪಾವತಿಯನ್ನು ದೃಢೀಕರಿಸಲಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಖಾತೆಯಿಂದ ಹಣ ಹೋಗಿದ್ದರೆ ಅದು ತಾನಾಗಿಯೇ ದಾಖಲಾಗುತ್ತದೆ.', 'भुगतान की पुष्टि नहीं हो सकी। यदि आपके खाते से पैसा कटा है, तो वह अपने आप दर्ज हो जाएगा।') },
+  { code: 'PAYMENTS.NOT_TEST', category: 'PAYMENTS', texts: T('Only the test gateway can be finished this way.', 'ಪರೀಕ್ಷಾ ಗೇಟ್‌ವೇ ಮಾತ್ರ ಈ ರೀತಿ ಮುಗಿಸಬಹುದು.', 'केवल परीक्षण गेटवे को इस तरह पूरा किया जा सकता है।') },
+  { code: 'PAYMENTS.BANK_ADMIN_ONLY', category: 'PAYMENTS', texts: T('Only this bank\'s own users can pay its bills online.', 'ಈ ಬ್ಯಾಂಕ್‌ನ ಸ್ವಂತ ಬಳಕೆದಾರರು ಮಾತ್ರ ಅದರ ಬಿಲ್‌ಗಳನ್ನು ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಪಾವತಿಸಬಹುದು.', 'केवल इस बैंक के अपने उपयोगकर्ता ही इसके बिल ऑनलाइन चुका सकते हैं।') },
+  { code: 'PAYMENTS.WEBHOOK_EMPTY', category: 'PAYMENTS', texts: T('Empty webhook.', 'ಖಾಲಿ ವೆಬ್‌ಹುಕ್.', 'खाली वेबहुक।') },
+  { code: 'PAYMENTS.PLATFORM_ONLY', category: 'PAYMENTS', texts: T('Only the platform team can see every payment.', 'ಎಲ್ಲಾ ಪಾವತಿಗಳನ್ನು ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡ ಮಾತ್ರ ನೋಡಬಹುದು.', 'सभी भुगतान केवल प्लेटफ़ॉर्म टीम देख सकती है।') },
+  { code: 'PAYMENTS.REFUND_REASON', category: 'PAYMENTS', texts: T('Give a reason of at least 5 characters; the bank sees it.', 'ಕನಿಷ್ಠ 5 ಅಕ್ಷರಗಳ ಕಾರಣ ನೀಡಿ; ಬ್ಯಾಂಕ್ ಅದನ್ನು ನೋಡುತ್ತದೆ.', 'कम से कम 5 अक्षरों का कारण दें; बैंक इसे देखेगा।') },
+  { code: 'PAYMENTS.REFUND_AMOUNT', category: 'PAYMENTS', texts: T('Enter an amount to refund.', 'ಹಿಂತಿರುಗಿಸುವ ಮೊತ್ತ ನಮೂದಿಸಿ.', 'वापसी की राशि दर्ज करें।') },
+  { code: 'PAYMENTS.NOTHING_TO_REFUND', category: 'PAYMENTS', texts: T('All of this payment has been used to pay bills, so there is nothing to refund on it.', 'ಈ ಪಾವತಿಯೆಲ್ಲವೂ ಬಿಲ್‌ಗಳಿಗೆ ಬಳಕೆಯಾಗಿದೆ, ಹಿಂತಿರುಗಿಸಲು ಏನೂ ಉಳಿದಿಲ್ಲ.', 'यह पूरा भुगतान बिलों में लग चुका है, इसलिए वापस करने को कुछ नहीं है।') },
+  { code: 'PAYMENTS.REFUND_TOO_MUCH', category: 'PAYMENTS', texts: T('At most ₹{max} of this payment is unused and can be refunded.', 'ಈ ಪಾವತಿಯ ಗರಿಷ್ಠ ₹{max} ಬಳಕೆಯಾಗಿಲ್ಲ ಮತ್ತು ಹಿಂತಿರುಗಿಸಬಹುದು.', 'इस भुगतान का अधिकतम ₹{max} अप्रयुक्त है और वापस किया जा सकता है।') },
+  { code: 'PAYMENTS.REFUND_METHOD', category: 'PAYMENTS', texts: T('Choose how the money was given back (cash, UPI, bank transfer, cheque or other).', 'ಹಣವನ್ನು ಹೇಗೆ ಹಿಂತಿರುಗಿಸಲಾಯಿತು ಆಯ್ಕೆಮಾಡಿ (ನಗದು, UPI, ಬ್ಯಾಂಕ್ ವರ್ಗಾವಣೆ, ಚೆಕ್ ಅಥವಾ ಇತರೆ).', 'चुनें कि पैसा कैसे लौटाया गया (नकद, UPI, बैंक ट्रांसफ़र, चेक या अन्य)।') },
+  { code: 'PAYMENTS.REFUND_GATEWAY_OFF', category: 'PAYMENTS', texts: T('This was paid through {gateway}, which is not switched on now. Refund it in the {gateway} dashboard, then record it here as a bank transfer.', 'ಇದನ್ನು {gateway} ಮೂಲಕ ಪಾವತಿಸಲಾಗಿತ್ತು, ಅದು ಈಗ ಆನ್ ಆಗಿಲ್ಲ. {gateway} ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಹಿಂತಿರುಗಿಸಿ, ನಂತರ ಇಲ್ಲಿ ಬ್ಯಾಂಕ್ ವರ್ಗಾವಣೆಯಾಗಿ ದಾಖಲಿಸಿ.', 'यह {gateway} से चुकाया गया था, जो अभी चालू नहीं है। {gateway} डैशबोर्ड में वापसी करें, फिर इसे यहाँ बैंक ट्रांसफ़र के रूप में दर्ज करें।') },
+  { code: 'PAYMENTS.REFUND_FAILED', category: 'PAYMENTS', texts: T('The payment service refused the refund; nothing was refunded. Try again, or refund it in the gateway dashboard.', 'ಪಾವತಿ ಸೇವೆ ಹಿಂತಿರುಗಿಸುವಿಕೆಯನ್ನು ನಿರಾಕರಿಸಿತು; ಏನೂ ಹಿಂತಿರುಗಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಗೇಟ್‌ವೇ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಹಿಂತಿರುಗಿಸಿ.', 'भुगतान सेवा ने वापसी अस्वीकार कर दी; कुछ भी वापस नहीं हुआ। फिर प्रयास करें, या गेटवे डैशबोर्ड में वापसी करें।') },
+  { code: 'BILLING.BANK_PLANS_RETIRED', category: 'BILLING', texts: T("Each branch has its own plan now. Choose or change a plan on the branch's Billing page.", 'ಈಗ ಪ್ರತಿ ಶಾಖೆಗೆ ತನ್ನದೇ ಪ್ಲಾನ್ ಇದೆ. ಶಾಖೆಯ ಬಿಲ್ಲಿಂಗ್ ಪುಟದಲ್ಲಿ ಪ್ಲಾನ್ ಆರಿಸಿ ಅಥವಾ ಬದಲಿಸಿ.', 'अब हर शाखा का अपना प्लान है। शाखा के बिलिंग पेज पर प्लान चुनें या बदलें।') },
+  { code: 'PAYMENTS.OWN_BRANCH_ONLY', category: 'PAYMENTS', texts: T("You can pay only your own branch's bill.", 'ನೀವು ನಿಮ್ಮ ಶಾಖೆಯ ಬಿಲ್ ಮಾತ್ರ ಪಾವತಿಸಬಹುದು.', 'आप केवल अपनी शाखा का बिल चुका सकते हैं।') },
+  { code: 'BRANCHES.PLAN_CHANGE_DENIED', category: 'BRANCHES', texts: T("Only this branch's manager, the bank's admins or the platform team can change the branch's plan.", 'ಈ ಶಾಖೆಯ ವ್ಯವಸ್ಥಾಪಕರು, ಬ್ಯಾಂಕ್ ನಿರ್ವಾಹಕರು ಅಥವಾ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡ ಮಾತ್ರ ಶಾಖೆಯ ಪ್ಲಾನ್ ಬದಲಿಸಬಹುದು.', 'केवल इस शाखा के प्रबंधक, बैंक के एडमिन या प्लेटफ़ॉर्म टीम ही शाखा का प्लान बदल सकते हैं।') },
+  { code: 'BILLING.RECORD_PAYMENT_PLATFORM_ONLY', category: 'BILLING', texts: T('Only the platform team records money it received. Use Pay bill to pay online.', 'ಸ್ವೀಕರಿಸಿದ ಹಣವನ್ನು ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡ ಮಾತ್ರ ದಾಖಲಿಸುತ್ತದೆ. ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಪಾವತಿಸಲು ಬಿಲ್ ಪಾವತಿಸಿ ಬಳಸಿ.', 'मिला पैसा केवल प्लेटफ़ॉर्म टीम दर्ज करती है। ऑनलाइन भुगतान के लिए बिल चुकाएँ का उपयोग करें।') },
+  { code: 'BRANCHES.BILLING_OVERVIEW_DENIED', category: 'BRANCHES', texts: T("Only the bank's head office or the platform team can see every branch's bills.", 'ಬ್ಯಾಂಕ್‌ನ ಪ್ರಧಾನ ಕಚೇರಿ ಅಥವಾ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡ ಮಾತ್ರ ಎಲ್ಲ ಶಾಖೆಗಳ ಬಿಲ್‌ಗಳನ್ನು ನೋಡಬಹುದು.', 'केवल बैंक का मुख्य कार्यालय या प्लेटफ़ॉर्म टीम ही हर शाखा के बिल देख सकते हैं।') },
+  { code: 'PAYMENTS.REFUND_DONE', category: 'PAYMENTS', texts: T('Refund recorded. The bank has been told.', 'ಹಿಂತಿರುಗಿಸುವಿಕೆ ದಾಖಲಾಗಿದೆ. ಬ್ಯಾಂಕ್‌ಗೆ ತಿಳಿಸಲಾಗಿದೆ.', 'वापसी दर्ज की गई। बैंक को सूचित किया गया।') },
+  { code: 'DOCUMENTS.BILL_REQUIRED', category: 'DOCUMENTS', texts: T('Choose the bill to print the invoice for.', 'ಇನ್‌ವಾಯ್ಸ್ ಮುದ್ರಿಸಲು ಬಿಲ್ ಆಯ್ಕೆಮಾಡಿ.', 'इनवॉइस प्रिंट करने के लिए बिल चुनें।') },
+  { code: 'DOCUMENTS.BILL_NOT_FOUND', category: 'DOCUMENTS', texts: T('Bill not found.', 'ಬಿಲ್ ಕಂಡುಬಂದಿಲ್ಲ.', 'बिल नहीं मिला।') },
+  { code: 'DOCUMENTS.INVOICE_HEAD_OFFICE', category: 'DOCUMENTS', texts: T('Only the head office can print the bank\'s invoices.', 'ಬ್ಯಾಂಕ್‌ನ ಇನ್‌ವಾಯ್ಸ್‌ಗಳನ್ನು ಪ್ರಧಾನ ಕಚೇರಿ ಮಾತ್ರ ಮುದ್ರಿಸಬಹುದು.', 'बैंक के इनवॉइस केवल मुख्य कार्यालय प्रिंट कर सकता है।') },
+  { code: 'DOCUMENTS.PLATFORM_FORM', category: 'DOCUMENTS', texts: T('This form belongs to the platform. Banks can print it but not copy or change it.', 'ಈ ನಮೂನೆ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ನದು. ಬ್ಯಾಂಕ್‌ಗಳು ಮುದ್ರಿಸಬಹುದು, ಆದರೆ ನಕಲಿಸಲು ಅಥವಾ ಬದಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.', 'यह फ़ॉर्म प्लेटफ़ॉर्म का है। बैंक इसे प्रिंट कर सकते हैं, पर कॉपी या बदल नहीं सकते।') },
 ];
 
 export async function seedPlanFeatures() {
@@ -119,18 +148,51 @@ export async function seedPlanFeatures() {
     usersSet += Array.isArray(res) ? Number(res[1] ?? 0) : 0;
   }
 
-  // Branches are covered by the bank's plan from now on.
+  // (An earlier step here moved every bank to bank-level billing; plans are
+  // per branch again since 2026-12-20, so nothing is moved back.)
   await AppDataSource.query(`SELECT set_config('app.platform_scope','on',false)`);
-  const moved = await AppDataSource.query(
-    `UPDATE banks SET "branchBillingMode" = 'BANK_ONLY', updated_at = now() WHERE "branchBillingMode" = 'BANK_AND_BRANCH'`);
+  const moved = [null, 0];
 
   const repo = AppDataSource.getRepository(SystemMessageEntity);
+  // The platform's own details printed on every invoice. Blank until the
+  // platform fills them in under Platform Settings; never overwritten.
+  const SELLER: [string, string, string][] = [
+    ['PLATFORM_LEGAL_NAME', '', 'Name printed on invoices to banks (who bills)'],
+    ['PLATFORM_ADDRESS', '', 'Address printed on invoices to banks'],
+    ['PLATFORM_GSTIN', '', 'GSTIN printed on invoices to banks (leave blank if not registered)'],
+    ['PLATFORM_EMAIL', '', 'Billing email printed on invoices'],
+    ['PLATFORM_PHONE', '', 'Billing phone printed on invoices'],
+    ['INVOICE_NOTE', 'Thank you for your business.', 'Note printed at the bottom of every invoice'],
+  ];
+  for (const [key, value, description] of SELLER) {
+    await AppDataSource.query(
+      `INSERT INTO global_settings (key, value, type, description) VALUES ($1, $2, 'text', $3) ON CONFLICT (key) DO NOTHING`, [key, value, description]);
+  }
+
+  const REWORDED = ['PAYMENTS.BANK_ADMIN_ONLY'];
+
+  // Plans per branch (docs/plans.md). A cloud bank with no bank-level plan
+  // bills its branches on their own plans; a bank plan still running ends
+  // at its current period end, when the branches carry on with the same
+  // plan. Run once: rows already set are left alone.
+  const cloudNoPlan = await AppDataSource.query(
+    `UPDATE banks b SET "branchBillingMode" = 'BANK_AND_BRANCH', updated_at = now()
+      WHERE b.deleted_at IS NULL AND COALESCE(b."hostingModel", 'CLOUD') = 'CLOUD' AND b."branchBillingMode" <> 'BANK_AND_BRANCH'
+        AND NOT EXISTS (SELECT 1 FROM bank_subscriptions s WHERE s."bankId" = b.id AND s.deleted_at IS NULL AND s."convertedAt" IS NULL)`);
+  const ending = await AppDataSource.query(
+    `UPDATE bank_subscriptions s SET "endsAt" = s."nextBillingDate", updated_at = now()
+       FROM banks b
+      WHERE b.id = s."bankId" AND s.deleted_at IS NULL AND s."endsAt" IS NULL AND s."convertedAt" IS NULL
+        AND COALESCE(b."hostingModel", 'CLOUD') = 'CLOUD'`);
+  console.log(`  ✓ Branch plans: ${Array.isArray(cloudNoPlan) ? cloudNoPlan[1] ?? 0 : 0} bank(s) set to branch plans, ${Array.isArray(ending) ? ending[1] ?? 0 : 0} bank plan(s) given an end date`);
   let created = 0;
   for (const msg of MESSAGES) {
     const existing = await repo.findOne({ where: { code: msg.code } });
     if (existing) {
       // Placeholders are {name}: fix rows first stored with {{name}}.
-      if (JSON.stringify(existing.texts ?? {}).includes('{{')) {
+      // Reworded messages replace the stored wording too.
+      const reworded = REWORDED.includes(msg.code) && (existing.texts as any)?.en !== (msg.texts as any).en;
+      if (reworded || JSON.stringify(existing.texts ?? {}).includes('{{')) {
         await repo.update({ id: existing.id }, { texts: msg.texts as any });
         created++;
       }

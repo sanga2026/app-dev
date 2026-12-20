@@ -129,6 +129,8 @@ async function bootstrap() {
   // Form layouts carry the bank's own logos and pictures (shrunk in the
   // browser, at most 600 KB each), so only the Forms & Reports routes accept
   // bigger bodies. Everything else keeps the tight limit.
+  // Payment webhooks: the gateway signs the exact bytes it sent, so keep them.
+  app.use('/api/v1/payments/webhook', json({ limit: '1mb', verify: (req: any, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
   app.use('/api/v1/document-templates', json({ limit: '4mb' }));
   app.use(json({ limit: '100kb' }));
 

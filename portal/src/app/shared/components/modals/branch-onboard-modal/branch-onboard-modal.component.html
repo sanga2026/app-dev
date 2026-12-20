@@ -1,54 +1,23 @@
-<p-dialog
-  [(visible)]="visible"
-  (onHide)="closeModal()"
-  appendTo="body"
-  [modal]="true"
-  position="center"
-  [style]="{ width: '820px', maxWidth: '96vw' }"
-  [showHeader]="false"
-  [closable]="false"
-  contentStyleClass="p-0 bg-transparent">
-
-  <!-- Outer wrapper — flex row when user panel is open -->
-  <div class="flex gap-0 animate-scale-in"
-       style="max-height: 92vh; border-radius: 1rem; overflow: hidden; box-shadow: 0 25px 60px -12px rgb(0 0 0 / .25)">
-
-    <!-- ══ MAIN MODAL ════════════════════════════════════════════════════ -->
-    <div class="bg-white dark:bg-slate-900 flex flex-col border border-slate-200 dark:border-slate-700 transition-all duration-300"
-         style="width: 100%; border-radius: 1rem">
-
-      <!-- Header -->
-      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800
-                  flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30 shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30
-                      flex items-center justify-center border border-primary-100 dark:border-primary-800/50">
-            <i class="pi pi-sitemap text-primary-600 dark:text-primary-400 text-base"></i>
-          </div>
-          <div>
-            <h3 class="modal-title leading-none">
-              {{ 'BANK_DETAIL.BRANCH_MODAL.TITLE' | translate }}
-            </h3>
-            <p class="text-[11px] text-slate-400 mt-0.5">
-              {{ 'COMMON.MISC.STEP_X_OF_Y' | translate: { current: currentStep + 1, total: steps.length } }}
-            </p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <app-button icon="pi-times" [iconOnly]="true" variant="ghost" size="sm" [ariaLabel]="'COMMON.ACTIONS.CANCEL' | translate" label="" (onClick)="closeModal()"></app-button>
-        </div>
-      </div>
+<app-modal-shell
+  [visible]="visible"
+  (visibleChange)="$event ? null : closeModal()"
+  size="2xl"
+  [closeOnBackdrop]="false"
+  headerIcon="pi-sitemap"
+  [headerTitle]="'BANK_DETAIL.BRANCH_MODAL.TITLE' | translate"
+  [headerSubtitle]="stepSubtitle"
+  [showFooter]="true">
 
       <!-- API error banner — outside the scrollable body so it's visible
            regardless of step/scroll position, not just a dismissible toast -->
-      <div *ngIf="apiError" class="mx-6 mt-4 shrink-0 flex items-start gap-2.5 rounded-2xl
+      <div modal-error *ngIf="apiError" class="mx-6 mt-4 shrink-0 flex items-start gap-2.5 rounded-2xl
                   bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 px-4 py-3">
         <i class="pi pi-exclamation-triangle text-red-500 text-sm shrink-0 mt-0.5"></i>
         <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ apiError }}</p>
       </div>
 
       <!-- Step indicator -->
-      <div class="px-6 pt-5 pb-1 shrink-0">
+      <div class="pb-1">
         <div class="flex items-center">
           <ng-container *ngFor="let step of steps; let i = index; let last = last">
             <div class="flex flex-col items-center gap-1.5 relative">
@@ -85,8 +54,8 @@
       </div>
 
       <!-- Form Body -->
-      <div #modalBody class="overflow-y-auto flex-1 modal-scrollbar">
-        <form [formGroup]="branchForm" class="p-6 space-y-4">
+      <div #modalBody>
+        <form [formGroup]="branchForm" class="space-y-4">
 
           <!-- ── STEP 1: Identity & Classification ─────────────────────── -->
           <div *ngIf="currentStep === 0" class="space-y-4"
@@ -406,58 +375,92 @@
 
             <div *ngIf="isLoadingPlans" class="text-xs text-slate-400 py-4 text-center">{{ 'COMMON.MISC.LOADING' | translate }}</div>
 
-            <div class="grid grid-cols-3 gap-3">
-              <div *ngFor="let plan of availablePlans"
-                   (click)="selectPlan(plan.id)"
-                   class="relative rounded-2xl border-2 p-4 cursor-pointer transition-all duration-200
-                          flex flex-col gap-2 group"
-                   [class.border-primary-500]="branchForm.get('planId')?.value === plan.id"
-                   [class.bg-primary-50]="branchForm.get('planId')?.value === plan.id"
-                   [class.dark:bg-primary-900/20]="branchForm.get('planId')?.value === plan.id"
-                   [class.shadow-brand-sm]="branchForm.get('planId')?.value === plan.id"
-                   [class.scale-[1.02]]="branchForm.get('planId')?.value === plan.id"
-                   [class.border-slate-200]="branchForm.get('planId')?.value !== plan.id"
-                   [class.dark:border-slate-700]="branchForm.get('planId')?.value !== plan.id"
-                   [class.hover:border-primary-300]="branchForm.get('planId')?.value !== plan.id">
-
-                <div *ngIf="branchForm.get('planId')?.value === plan.id"
-                     class="absolute top-3 right-3 w-5 h-5 rounded-full bg-primary-600
-                            flex items-center justify-center shadow-sm">
-                  <i class="pi pi-check text-[9px] text-white font-bold"></i>
-                </div>
-
-                <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ plan.name }}</span>
-                <span class="text-xs font-bold text-primary-600 dark:text-primary-400">₹{{ plan.basePriceMonthly | number }}/mo</span>
-                <span class="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded self-start"
-                      [ngClass]="{
-                        'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400': plan.billingModel === 'TIERED',
-                        'bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-400': plan.billingModel === 'PAY_AS_YOU_GO',
-                        'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-900/20 dark:text-fuchsia-400': plan.billingModel === 'CUSTOM'
-                      }">
-                  {{ plan.billingModel === 'PAY_AS_YOU_GO' ? ('SUBSCRIPTION_PLANS.MODEL.PAYG' | translate) : (plan.billingModel === 'CUSTOM' ? ('SUBSCRIPTION_PLANS.MODEL.CUSTOM' | translate) : ('SUBSCRIPTION_PLANS.MODEL.TIERED' | translate)) }}
-                </span>
-              </div>
-            </div>
-
-            <div class="mt-5">
+            <!-- Frequency first: the cards below show the price for it -->
+            <div class="mb-4">
               <label class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">{{ 'BANKS.FORM.BILLING_CYCLE' | translate }}</label>
-              <div class="flex gap-2">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button type="button" *ngFor="let c of billingCycles" (click)="branchForm.get('billingCycle')?.setValue(c.value)"
-                        class="flex-1 px-2 py-2 rounded-xl text-[11px] font-bold border-2 transition-all"
-                        [class.border-primary-500]="branchForm.get('billingCycle')?.value === c.value"
-                        [class.bg-primary-50]="branchForm.get('billingCycle')?.value === c.value"
-                        [class.dark:bg-primary-900/20]="branchForm.get('billingCycle')?.value === c.value"
-                        [class.text-primary-700]="branchForm.get('billingCycle')?.value === c.value"
-                        [class.dark:text-primary-300]="branchForm.get('billingCycle')?.value === c.value"
-                        [class.border-slate-200]="branchForm.get('billingCycle')?.value !== c.value"
-                        [class.dark:border-slate-700]="branchForm.get('billingCycle')?.value !== c.value"
-                        [class.text-slate-500]="branchForm.get('billingCycle')?.value !== c.value">
+                        [attr.data-testid]="'branch-cycle-' + c.value"
+                        class="px-2 py-2 rounded-xl text-[11px] font-bold border-2 transition-all"
+                        [class.border-primary-500]="chosenCycle === c.value"
+                        [class.bg-primary-50]="chosenCycle === c.value"
+                        [class.dark:bg-primary-900/20]="chosenCycle === c.value"
+                        [class.text-primary-700]="chosenCycle === c.value"
+                        [class.dark:text-primary-300]="chosenCycle === c.value"
+                        [class.border-slate-200]="chosenCycle !== c.value"
+                        [class.dark:border-slate-700]="chosenCycle !== c.value"
+                        [class.text-slate-500]="chosenCycle !== c.value">
                   {{ c.label | translate }}
                 </button>
               </div>
             </div>
 
-            <p class="text-[11px] text-slate-400 mt-4 flex items-center gap-1.5">
+            <div *ngIf="!isLoadingPlans && !availablePlans.length" class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-200 px-4 py-3 text-xs" data-testid="branch-no-plans">
+              {{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.NO_PLANS' | translate }}
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div *ngFor="let plan of availablePlans"
+                   (click)="selectPlan(plan.id)" [attr.data-testid]="'branch-plan-' + plan.code"
+                   class="relative rounded-2xl border-2 p-4 cursor-pointer transition-all duration-200 flex flex-col gap-2"
+                   [class.border-primary-500]="branchForm.get('planId')?.value === plan.id"
+                   [class.bg-primary-50]="branchForm.get('planId')?.value === plan.id"
+                   [class.dark:bg-primary-900/20]="branchForm.get('planId')?.value === plan.id"
+                   [class.shadow-brand-sm]="branchForm.get('planId')?.value === plan.id"
+                   [class.border-slate-200]="branchForm.get('planId')?.value !== plan.id"
+                   [class.dark:border-slate-700]="branchForm.get('planId')?.value !== plan.id"
+                   [class.hover:border-primary-300]="branchForm.get('planId')?.value !== plan.id">
+
+                <div *ngIf="branchForm.get('planId')?.value === plan.id"
+                     class="absolute top-3 right-3 w-5 h-5 rounded-full bg-primary-600 flex items-center justify-center shadow-sm">
+                  <i class="pi pi-check text-[9px] text-white font-bold"></i>
+                </div>
+
+                <span class="text-sm font-semibold text-slate-900 dark:text-white pe-6">{{ plan.name }}</span>
+                <div>
+                  <span class="text-lg font-bold text-primary-600 dark:text-primary-400">{{ planPrice(plan).total | currency:'INR':'symbol':'1.0-2':'en-IN' }}</span>
+                  <span class="text-[11px] text-slate-500"> / {{ ('DROPDOWN_VALUES.BILLING_CYCLES.' + chosenCycle) | translate }}</span>
+                  <p *ngIf="planPrice(plan).months > 1" class="text-[11px] text-slate-500">
+                    {{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.PER_MONTH' | translate: { amount: (planPrice(plan).perMonth | currency:'INR':'symbol':'1.0-2':'en-IN') } }}
+                    <span *ngIf="planPrice(plan).savePercent > 0" class="ms-1 font-semibold text-emerald-600">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.SAVE' | translate: { n: planPrice(plan).savePercent } }}</span>
+                  </p>
+                </div>
+
+                <ul class="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 border-t border-slate-100 dark:border-slate-800 pt-2">
+                  <li class="flex gap-1.5"><i class="pi pi-wallet text-[10px] mt-0.5 text-slate-400"></i>
+                    <span>{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.DEPOSIT' | translate }}: <b>{{ planDeposit(plan) > 0 ? (planDeposit(plan) | currency:'INR':'symbol':'1.0-2':'en-IN') : ('BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.NONE' | translate) }}</b></span></li>
+                  <li class="flex gap-1.5"><i class="pi pi-users text-[10px] mt-0.5 text-slate-400"></i>
+                    <span>{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.USERS' | translate }}: <b>{{ usersText(plan) }}</b></span></li>
+                  <li *ngIf="plan.overagePricePerUser > 0" class="flex gap-1.5"><i class="pi pi-user-plus text-[10px] mt-0.5 text-slate-400"></i>
+                    <span>{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.EXTRA_USER' | translate: { amount: (plan.overagePricePerUser | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</span></li>
+                  <li class="flex gap-1.5"><i class="pi pi-comment text-[10px] mt-0.5 text-slate-400"></i>
+                    <span>{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.MESSAGES' | translate: { sms: plan.includedSmsPerMonth || 0, wa: plan.includedWhatsappPerMonth || 0, smsPrice: ((plan.pricePerSms || 0) | currency:'INR':'symbol':'1.0-2':'en-IN'), waPrice: ((plan.pricePerWhatsapp || 0) | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</span></li>
+                </ul>
+
+                <div class="border-t border-slate-100 dark:border-slate-800 pt-2 space-y-1">
+                  <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.FEATURES' | translate }}</p>
+                  <p class="text-[11px] text-slate-500">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.CORE_ALWAYS' | translate }}</p>
+                  <div class="flex flex-wrap gap-1">
+                    <span *ngFor="let f of planOptionalFeatures(plan)" class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+                      <i class="pi pi-check text-[8px]"></i>{{ f.labelKey | translate }}</span>
+                    <span *ngFor="let f of planMissingFeatures(plan)" class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-400 line-through dark:bg-slate-800">
+                      {{ f.labelKey | translate }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- What the bank pays for this branch -->
+            <div *ngIf="chosenPlan" class="mt-4 rounded-2xl border border-primary-100 dark:border-primary-900/30 bg-primary-50/60 dark:bg-primary-900/10 px-4 py-3 text-xs text-primary-800 dark:text-primary-200" data-testid="branch-plan-charges">
+              <p class="font-semibold mb-1">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.CHARGES_TITLE' | translate: { plan: chosenPlan.name } }}</p>
+              <ul class="list-disc ps-5 space-y-0.5">
+                <li *ngIf="planDeposit(chosenPlan) > 0">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.CHARGE_DEPOSIT' | translate: { amount: (planDeposit(chosenPlan) | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</li>
+                <li>{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.CHARGE_CYCLE' | translate: { amount: (planPrice(chosenPlan).total | currency:'INR':'symbol':'1.0-2':'en-IN'), cycle: (('DROPDOWN_VALUES.BILLING_CYCLES.' + chosenCycle) | translate) } }}</li>
+                <li>{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.CHARGE_USAGE' | translate }}</li>
+              </ul>
+            </div>
+
+            <p class="text-[11px] text-slate-400 mt-3 flex items-center gap-1.5">
               <i class="pi pi-info-circle text-[10px]"></i>
               {{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.DEPOSIT_HINT' | translate }}
             </p>
@@ -517,32 +520,22 @@
         </form>
       </div>
 
-      <!-- Footer -->
-      <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800
-                  bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between shrink-0">
-        <app-button [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-chevron-left" variant="secondary" [disabled]="currentStep === 0" (onClick)="prevStep()"></app-button>
+      <!-- Footer (pinned by the shared modal) -->
+      <div modal-footer class="w-full flex items-center justify-between gap-3">
+        <app-button [label]="'COMMON.ACTIONS.BACK' | translate" icon="pi-chevron-left" variant="secondary" [disabled]="currentStep === 0" (onClick)="prevStep()" data-testid="branch-modal-back"></app-button>
 
-        <!-- Step dots -->
-        <div class="flex items-center gap-1.5">
+        <div class="hidden sm:flex items-center gap-1.5">
           <div *ngFor="let s of steps; let i = index"
-               class="rounded-full transition-all duration-300"
-               [class.w-5]="currentStep === i" [class.h-1.5]="true"
+               class="rounded-full transition-all duration-300 h-1.5"
+               [class.w-5]="currentStep === i"
                [class.w-1.5]="currentStep !== i"
                [class.bg-primary-600]="currentStep === i"
                [class.bg-slate-300]="currentStep !== i"
                [class.dark:bg-slate-600]="currentStep !== i"></div>
         </div>
 
-        <ng-container *ngIf="!isLastStep">
-          <app-button [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" variant="primary" (onClick)="nextStep()"></app-button>
-        </ng-container>
-        <ng-container *ngIf="isLastStep">
-          <app-button [label]="(isSubmitting ? 'BANK_DETAIL.BRANCH_MODAL.FOOTER.PROVISIONING' : 'BANK_DETAIL.BRANCH_MODAL.FOOTER.FINALIZE') | translate"
-                      icon="pi-check" variant="primary" [loading]="isSubmitting" [disabled]="isSubmitting || planBlocksSubmit" (onClick)="submitBranch()"></app-button>
-        </ng-container>
+        <app-button *ngIf="!isLastStep" [label]="'COMMON.ACTIONS.NEXT' | translate" icon="pi-chevron-right" iconPos="right" variant="primary" (onClick)="nextStep()" data-testid="branch-modal-next"></app-button>
+        <app-button *ngIf="isLastStep" [label]="(isSubmitting ? 'BANK_DETAIL.BRANCH_MODAL.FOOTER.PROVISIONING' : 'BANK_DETAIL.BRANCH_MODAL.FOOTER.FINALIZE') | translate"
+                    icon="pi-check" variant="primary" [loading]="isSubmitting" [disabled]="isSubmitting || planBlocksSubmit" (onClick)="submitBranch()" data-testid="branch-modal-submit"></app-button>
       </div>
-    </div>
-
-
-  </div>
-</p-dialog>
+</app-modal-shell>

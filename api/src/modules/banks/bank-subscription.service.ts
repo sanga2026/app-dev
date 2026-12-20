@@ -1,7 +1,9 @@
 import { PlanLimitsService } from '../../common/billing/plan-limits.service';
 import { payByDate, billPayBy } from './pay-by.util';
 import { SystemLoggingService } from '../system-logs/system-logging.service';
-import { planTerms, cycleBaseOf, cyclePriceFor, planPrices, PLAN_CYCLE_MONTHS } from './plan-terms.util';
+import { planTerms, branchPlanTerms, cycleBaseOf, cyclePriceFor, planPrices, PLAN_CYCLE_MONTHS } from './plan-terms.util';
+import { BranchSubscriptionEntity } from '../branches/entities/branch-subscription.entity';
+import { addMonths as addBillMonths } from './subscription-billing.service';
 import { Injectable, Logger, HttpException } from '@nestjs/common';
 import {
   CodedNotFoundException,
@@ -31,7 +33,7 @@ import {
 } from './entities/subscription-payment.entity';
 import { RecordPaymentDto } from './dto/record-payment.dto';
 import { UsageLogEntity } from './entities/usage-log.entity';
-import { BankEntity } from './entities/bank.entity';
+import { BankEntity, BranchBillingMode } from './entities/bank.entity';
 import { BranchEntity } from '../branches/entities/branch.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import {
@@ -198,7 +200,53 @@ export class BankSubscriptionService {
     private readonly globalSettings: GlobalSettingsService,
     private readonly notificationsService: NotificationsService,
     private readonly systemLogging: SystemLoggingService,
+    @InjectRepository(BranchSubscriptionEntity)
+    private readonly branchSubRepo: Repository<BranchSubscriptionEntity>,
   ) {}
+
+  /**
+   * Plans per branch (docs/plans.md). A bank still on a bank-level plan
+   * keeps it until its period ends (`endsAt`); then its final bill is
+   * raised on the bank plan and every branch carries on with the same plan
+   * and frequency as its own, from that day: no gap, no double charge, and
+   * no new deposit (the bank already paid one). Bank bills already raised
+   * stay payable. Returns true when it moved the branches.
+   */
+  async moveToBranchPlansIfDue(sub: BankSubscriptionEntity, now: Date): Promise<boolean> {
+    if (!sub.endsAt || sub.convertedAt || now < new Date(sub.endsAt)) return false;
+    const endsAt = new Date(sub.endsAt);
+    // The bank plan's last period is billed on the bank plan.
+    if (new Date(sub.nextBillingDate).getTime() <= endsAt.getTime()) {
+      await this.billing.ensureBill({ kind: 'BANK', sub }, now, false);
+    }
+    const plan = await this.planRepo.findOne({ where: { id: sub.planId } });
+    const branches = await this.branchRepo.find({ where: { bankId: sub.bankId }, select: ['id', 'name'] });
+    const months = PLAN_CYCLE_MONTHS[sub.billingCycle] ?? 1;
+    let moved = 0;
+    for (const b of branches) {
+      const has = await this.branchSubRepo.findOne({ where: { branchId: b.id }, select: ['id'] });
+      if (has || !plan) continue;
+      await this.branchSubRepo.save(this.branchSubRepo.create({
+        branchId: b.id, bankId: sub.bankId,
+        ...branchPlanTerms(plan, sub.billingCycle),
+        // The bank paid its deposit already: nothing more to open.
+        onboardingFee: 0,
+        initialDepositCollectedAt: endsAt,
+        paymentTermsDays: sub.paymentTermsDays ?? 0,
+        promotionId: null, promotionCode: null, promotionName: null, promotionDiscountAmount: 0,
+        subscribedAt: endsAt,
+        nextBillingDate: addBillMonths(endsAt, months),
+        lastReminderStage: null, lastReminderSentAt: null,
+      }));
+      moved++;
+    }
+    sub.convertedAt = now;
+    await this.subscriptionRepo.update({ id: sub.id }, { convertedAt: now });
+    await this.bankRepo.update({ id: sub.bankId }, { branchBillingMode: BranchBillingMode.BANK_AND_BRANCH });
+    this.logger.log(`[BRANCH_PLANS_STARTED] bank ${sub.bankId}: ${moved} branch(es) now on ${plan?.name ?? sub.planId} (${sub.billingCycle}) from ${endsAt.toISOString().slice(0, 10)}`);
+    await this.tellBankAdmins(sub.bankId, 'INAPP_BRANCH_PLANS_STARTED', plan?.name ?? '', endsAt);
+    return true;
+  }
 
   /**
    * One plain answer for the Billing & Usage page: how often the bank is
@@ -475,7 +523,7 @@ export class BankSubscriptionService {
   /** Total onboarding-deposit money recorded for the bank. */
   async depositsPaid(bankId: string, exceptPaymentId?: string): Promise<number> {
     const [row] = await this.paymentRepo.query(
-      `SELECT COALESCE(SUM(amount), 0)::float AS s FROM subscription_payments
+      `SELECT COALESCE(SUM(amount - "refundedAmount"), 0)::float AS s FROM subscription_payments
         WHERE "bankId" = $1 AND "branchId" IS NULL AND "paymentType" = 'INITIAL_DEPOSIT' AND deleted_at IS NULL
           AND ($2::uuid IS NULL OR id <> $2::uuid)`, [bankId, exceptPaymentId ?? null]);
     return Math.round(Number(row?.s ?? 0) * 100) / 100;
@@ -526,6 +574,10 @@ export class BankSubscriptionService {
         paymentDate: dto.paymentDate ? new Date(dto.paymentDate) : new Date(),
         referenceNumber: dto.referenceNumber ?? null,
         notes: dto.notes ?? null,
+        method: (dto as any).gateway ? 'GATEWAY' : (dto.method ?? 'OTHER'),
+        gateway: (dto as any).gateway ?? null,
+        gatewayPaymentId: (dto as any).gatewayPaymentId ?? null,
+        gatewayOrderId: (dto as any).gatewayOrderId ?? null,
         createdBy: requesterId,
         updatedBy: requesterId,
       });
@@ -1403,6 +1455,13 @@ export class BankSubscriptionService {
     byBank = false,
   ) {
     try {
+      // Plans are per branch (docs/plans.md): no new bank-level plan, and a
+      // bank plan that is ending stays as it is until it ends.
+      const current = await this.subscriptionRepo.findOne({ where: { bankId }, select: ['id', 'endsAt', 'convertedAt'] });
+      if (!current || current.endsAt || current.convertedAt) {
+        throw new CodedBadRequestException('BILLING.BANK_PLANS_RETIRED',
+          "Each branch has its own plan now. Choose or change a plan on the branch's Billing page.");
+      }
       const plan = await this.assertActivePlan(planId);
       if (byBank && plan.billingModel === BillingModel.CUSTOM) {
         throw new CodedForbiddenException('BILLING.CUSTOM_PLAN_PLATFORM_ONLY',
@@ -1551,6 +1610,7 @@ export class BankSubscriptionService {
           includedBranches: p.includedBranches, includedUsers: p.includedUsers,
           overagePricePerBranch: p.overagePricePerBranch, overagePricePerUser: p.overagePricePerUser,
           maxBranches: p.maxBranches, maxUsers: p.maxUsers, branchSetupFee: Number(p.branchSetupFee ?? 0),
+          onboardingFee: p.onboardingFee === null || p.onboardingFee === undefined ? 0 : Number(p.onboardingFee),
           includedUsersPerBranch: p.includedUsersPerBranch, maxUsersPerBranch: p.maxUsersPerBranch,
           includedSmsPerMonth: p.includedSmsPerMonth, includedWhatsappPerMonth: p.includedWhatsappPerMonth,
           includedEmailsPerMonth: p.includedEmailsPerMonth,
@@ -1715,8 +1775,11 @@ export class BankSubscriptionService {
         .getMany();
       const bank = await this.bankRepo.findOne({ where: { id: bankId }, select: ['id', 'name'] });
       const d = date.toISOString().slice(0, 10);
-      const title = alert === 'INAPP_PLAN_SWITCHED' ? `${bank?.name ?? 'Your bank'} is now on ${planName}` : `Plan change planned: ${planName} from ${d}`;
-      const message = alert === 'INAPP_PLAN_SWITCHED'
+      const title = alert === 'INAPP_BRANCH_PLANS_STARTED' ? `Each branch now has its own plan`
+        : alert === 'INAPP_PLAN_SWITCHED' ? `${bank?.name ?? 'Your bank'} is now on ${planName}` : `Plan change planned: ${planName} from ${d}`;
+      const message = alert === 'INAPP_BRANCH_PLANS_STARTED'
+        ? `From ${d} every branch of ${bank?.name ?? 'your bank'} is on its own ${planName} plan and gets its own bills. The bank itself pays nothing more; any bank bill still open stays payable.`
+        : alert === 'INAPP_PLAN_SWITCHED'
         ? `${bank?.name ?? 'Your bank'} is now on the ${planName} plan. See Billing & Usage for what it includes and your next bill.`
         : `${bank?.name ?? 'Your bank'} moves to the ${planName} plan on ${d}, when the current period ends. Until then nothing changes.`;
       for (const u of admins) {

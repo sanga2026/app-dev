@@ -157,7 +157,7 @@ export class BanksComponent implements OnInit, OnDestroy {
   public readonly steps = [
     'BANKS.STEPS.IDENTITY',
     'BANKS.STEPS.CONTACT',
-    'BANKS.STEPS.PLAN',
+    'BANKS.STEPS.HOSTING',
     'BANKS.STEPS.ADMIN',
     'BANKS.STEPS.REVIEW',
   ];
@@ -210,7 +210,7 @@ export class BanksComponent implements OnInit, OnDestroy {
     const plan = this.onboardForm.get('plan') as FormGroup;
     plan.get('hostingModel')?.setValue(value);
     const planCtrl = plan.get('planId');
-    planCtrl?.setValidators(value === 'CLOUD' && !this.onOfficeServer ? [Validators.required] : []);
+    planCtrl?.setValidators([]);
     planCtrl?.updateValueAndValidity();
     this.cdr.markForCheck();
   }
@@ -511,7 +511,8 @@ export class BanksComponent implements OnInit, OnDestroy {
       }),
       plan: this.fb.group({
         hostingModel: ['CLOUD'],
-        planId: ['', this.deploymentSvc.isOnPremise() ? [] : [Validators.required]],
+        // Plans are chosen per branch now; kept only so older code paths compile.
+        planId: [''],
         billingCycle: ['MONTHLY', Validators.required]
       }),
       // The bank's first Bank Admin, provisioned atomically with the bank
@@ -771,7 +772,7 @@ export class BanksComponent implements OnInit, OnDestroy {
       hqEmail:            formVals.contact.hqEmail.trim(),
       hqPhone:            `${formVals.contact.phoneCode}${formVals.contact.hqPhone.trim()}`,
       hostingModel:       this.hostingModel,
-      ...(this.hostingModel === 'CLOUD' ? { planId: formVals.plan.planId, billingCycle: formVals.plan.billingCycle } : {}),
+      // No plan for the bank itself: each branch picks one when it is onboarded.
       adminUser: {
         firstName:   formVals.adminUser.firstName.trim(),
         middleName:  formVals.adminUser.middleName?.trim() || null,

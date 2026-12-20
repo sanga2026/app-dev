@@ -196,6 +196,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // views are the two items below instead.
     { label: 'NAV.BANKS',      route: '/banks',      icon: 'pi-building-columns', group: 'Banking', resource: 'bank-management', noBranch: true },
     { label: 'NAV.BILLING_OVERVIEW', route: '/billing-overview', icon: 'pi-wallet', group: 'Banking', resource: 'billing-overview', noBranch: true, platformOnly: true, cloudOnly: true },
+    { label: 'NAV.PLATFORM_PAYMENTS', route: '/platform-payments', icon: 'pi-money-bill', group: 'Banking', resource: 'billing-overview', noBranch: true, platformOnly: true, cloudOnly: true },
     // Bank Admin's direct shortcuts into their own bank's General Info /
     // Subscription — the same BankDetailComponent used by banks/:id, just
     // reached without a route id (falls back to the caller's own bankId)
@@ -532,6 +533,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     '/banks':               ['CUSTOMERS', 10],
     '/office-servers':      ['CUSTOMERS', 20],
     '/billing-overview':    ['CUSTOMERS', 30],
+    '/platform-payments':   ['CUSTOMERS', 35],
     '/subscription-plans':  ['CUSTOMERS', 40],
     '/promotions':          ['CUSTOMERS', 50],
     '/feature-access':      ['CUSTOMERS', 60],

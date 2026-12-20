@@ -48,6 +48,28 @@ export function planPrices(plan: SubscriptionPlanEntity) {
 }
 
 /** The plan's terms a bank's subscription keeps its own copy of. */
+/** The terms a branch copies from its plan (no branch counts: a branch is one branch). */
+export function branchPlanTerms(plan: SubscriptionPlanEntity, cycle: BillingCycle) {
+  return {
+    planId: plan.id,
+    billingCycle: cycle,
+    basePriceMonthly: plan.basePriceMonthly,
+    cyclePrice: cyclePriceFor(plan, cycle),
+    features: Array.isArray(plan.features) ? [...plan.features] : null,
+    includedUsersPerBranch: plan.includedUsersPerBranch ?? null,
+    maxUsersPerBranch: plan.maxUsersPerBranch ?? null,
+    overagePricePerUser: plan.overagePricePerUser ?? 0,
+    includedSmsPerMonth: plan.includedSmsPerMonth ?? 0,
+    includedWhatsappPerMonth: plan.includedWhatsappPerMonth ?? 0,
+    includedEmailsPerMonth: plan.includedEmailsPerMonth ?? 0,
+    pricePerSms: plan.pricePerSms ?? 0,
+    pricePerWhatsapp: plan.pricePerWhatsapp ?? 0,
+    pricePerEmail: plan.pricePerEmail ?? 0,
+    onboardingFee: plan.onboardingFee === null || plan.onboardingFee === undefined ? null : Number(plan.onboardingFee),
+    termsSnapshotAt: new Date(),
+  };
+}
+
 export function planTerms(plan: SubscriptionPlanEntity, cycle: string) {
   return {
     planId: plan.id,

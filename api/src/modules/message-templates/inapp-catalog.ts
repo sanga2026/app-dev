@@ -541,6 +541,39 @@ export const INAPP_ALERTS: InAppAlertInfo[] = [
     ),
   },
   {
+    key: 'INAPP_BRANCH_PLANS_STARTED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'Branches on their own plans', description: "The bank-level plan ended; every branch carries on with the same plan as its own.",
+    from: 'The billing run', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.name', 'alert.plan', 'alert.date'],
+    text: T(
+      ['Each branch now has its own plan', 'From {{alert.date}} every branch of {{alert.name}} is on its own {{alert.plan}} plan and gets its own bills. The bank itself pays nothing more; any bank bill still open stays payable.'],
+      ['ಪ್ರತಿ ಶಾಖೆಗೆ ಈಗ ತನ್ನದೇ ಪ್ಲಾನ್', '{{alert.date}} ರಿಂದ {{alert.name}} ನ ಪ್ರತಿ ಶಾಖೆಯು ತನ್ನದೇ {{alert.plan}} ಪ್ಲಾನ್‌ನಲ್ಲಿದ್ದು ತನ್ನದೇ ಬಿಲ್‌ಗಳನ್ನು ಪಡೆಯುತ್ತದೆ. ಬ್ಯಾಂಕ್ ಸ್ವತಃ ಇನ್ನೇನೂ ಪಾವತಿಸಬೇಕಿಲ್ಲ; ಬಾಕಿ ಇರುವ ಬ್ಯಾಂಕ್ ಬಿಲ್ ಪಾವತಿಸಬಹುದು.'],
+      ['अब हर शाखा का अपना प्लान है', '{{alert.date}} से {{alert.name}} की हर शाखा अपने {{alert.plan}} प्लान पर है और उसके अपने बिल बनेंगे। बैंक को खुद अब कुछ नहीं देना; बैंक का कोई खुला बिल अब भी चुकाया जा सकता है।'],
+    ),
+  },
+  {
+    key: 'INAPP_PAYMENT_RECEIVED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'Payment received', description: 'A payment the bank made online was received and applied to its bills.',
+    from: 'The payment gateway', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.amount', 'alert.reference'],
+    text: T(
+      ['Payment received: {{alert.amount}}', 'We received your payment of {{alert.amount}} (reference {{alert.reference}}). It has been applied to your bills; the invoice is on Billing & Usage.'],
+      ['ಪಾವತಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ: {{alert.amount}}', 'ನಿಮ್ಮ {{alert.amount}} ಪಾವತಿ (ಉಲ್ಲೇಖ {{alert.reference}}) ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ಇದನ್ನು ನಿಮ್ಮ ಬಿಲ್‌ಗಳಿಗೆ ಹೊಂದಿಸಲಾಗಿದೆ; ಇನ್‌ವಾಯ್ಸ್ ಬಿಲ್ಲಿಂಗ್ ಮತ್ತು ಬಳಕೆಯಲ್ಲಿದೆ.'],
+      ['भुगतान प्राप्त: {{alert.amount}}', 'आपका {{alert.amount}} का भुगतान (संदर्भ {{alert.reference}}) प्राप्त हुआ। इसे आपके बिलों में लगा दिया गया है; इनवॉइस बिलिंग और उपयोग में है।'],
+    ),
+  },
+  {
+    key: 'INAPP_REFUND_DONE', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
+    label: 'Refund', description: 'The platform refunded money to the bank (unused credit or the deposit).',
+    from: 'The platform team', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,
+    values: ['alert.amount', 'alert.reason'],
+    text: T(
+      ['Refund of {{alert.amount}}', 'The platform refunded {{alert.amount}} to your bank. Reason: {{alert.reason}}'],
+      ['{{alert.amount}} ಮರುಪಾವತಿ', 'ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ {{alert.amount}} ಮರುಪಾವತಿಸಿದೆ. ಕಾರಣ: {{alert.reason}}'],
+      ['{{alert.amount}} की वापसी', 'प्लेटफ़ॉर्म ने आपके बैंक को {{alert.amount}} वापस किए। कारण: {{alert.reason}}'],
+    ),
+  },
+  {
     key: 'INAPP_PAY_BY_CHANGED', type: 'BILLING_REMINDER', audience: 'BANK', section: 'inapp_platform',
     label: 'More time to pay', description: 'The platform changed the date the bank has to pay its bill by (payment terms or extra time). Service carries on meanwhile.',
     from: 'The platform team', to: 'Bank admins', opens: 'Billing & Usage', requires: BANKS,

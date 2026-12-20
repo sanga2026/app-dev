@@ -480,7 +480,7 @@ export class AuthService {
     // frontend can hide an excluded feature's nav item/route proactively
     // instead of only discovering the 403 after navigating to it.
     const excludedFeatures =
-      await this.featureAccessService.getExcludedFeaturesForBank(user.bankId);
+      await this.featureAccessService.getExcludedFeaturesForBank(user.bankId, user.branchId);
     return {
       success: true,
       user: {

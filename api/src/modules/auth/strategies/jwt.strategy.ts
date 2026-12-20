@@ -159,7 +159,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // itself, so a Platform Owner excluding a bank from a feature takes
     // effect on this user's very next request, not just their next login.
     (user as any).excludedFeatures =
-      await this.featureAccessService.getExcludedFeaturesForBank(user.bankId);
+      await this.featureAccessService.getExcludedFeaturesForBank(user.bankId, user.branchId);
     // Not a real column on UserEntity — attached here so routes like
     // POST /auth/logout can revoke THIS specific session without needing a
     // second strategy just to read the JWT payload's sessionId claim.
@@ -193,7 +193,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         String(supportGrantId),
       );
       (viewer as any).excludedFeatures =
-        await this.featureAccessService.getExcludedFeaturesForBank(viewer.bankId);
+        await this.featureAccessService.getExcludedFeaturesForBank(viewer.bankId, viewer.branchId);
       return viewer;
     }
 

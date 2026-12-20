@@ -135,10 +135,33 @@ export class DocumentsController {
     @Query('asOf') asOf?: string,
     @Query('inline') inline?: string,
   ) {
-    if (!(DOCUMENT_TYPES as readonly string[]).includes(documentType) || documentType.startsWith('LEDGER_')) {
+    if (!(DOCUMENT_TYPES as readonly string[]).includes(documentType) || documentType.startsWith('LEDGER_') || documentType === 'SUBSCRIPTION_INVOICE') {
       throw new CodedBadRequestException('DOCUMENTS.UNKNOWN_TYPE', 'Unknown document.');
     }
     const { pdf, fileName } = await this.svc.print(bankId, documentType as DocumentType, { accountId, customerId, templateId, dateFrom, dateTo, financialYear, asOf }, user);
+    sendPdf(res, pdf, fileName, inline === 'true');
+  }
+}
+
+/** The platform's invoice for one of a bank's bills (head office and platform only). */
+@ApiTags('Documents')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller('banks/:bankId/invoices')
+export class InvoiceDocumentsController {
+  constructor(private readonly svc: DocumentTemplatesService) {}
+
+  @Get(':billId')
+  @RequirePermissions('banks', 'read')
+  @ApiOperation({ summary: 'Invoice for one bill as PDF' })
+  async invoice(
+    @Param('bankId', ParseUUIDPipe) bankId: string,
+    @Param('billId', ParseUUIDPipe) billId: string,
+    @CurrentUser() user: UserEntity,
+    @Res() res: Response,
+    @Query('inline') inline?: string,
+  ) {
+    const { pdf, fileName } = await this.svc.print(bankId, 'SUBSCRIPTION_INVOICE', { billId }, user);
     sendPdf(res, pdf, fileName, inline === 'true');
   }
 }

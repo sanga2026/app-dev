@@ -828,6 +828,14 @@ export class BillingReminderService implements OnModuleInit {
             ), sub.bankId);
           }
 
+          // A bank-level plan that has ended moves every branch onto its own
+          // plan (docs/plans.md). After that the bank is reminded only while
+          // a bank bill is still unpaid.
+          if (sub.endsAt && !sub.convertedAt && now >= new Date(sub.endsAt)) {
+            await runAsPlatform(this.dataSource, () => this.bankSubscriptionService.moveToBranchPlansIfDue(sub, now), sub.bankId);
+          }
+          if (sub.endsAt && new Date(sub.nextBillingDate).getTime() > new Date(sub.endsAt).getTime()) continue;
+
           // Reminders, "overdue" and suspension count from the pay-by date:
           // the period end plus the bank's payment terms, or a later date
           // the platform granted. Billing itself stays at the period end.

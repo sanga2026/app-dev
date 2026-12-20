@@ -1,4 +1,4 @@
-import { BankPlanSummaryComponent } from '../../../../../../shared/components/billing/bank-plan-summary/bank-plan-summary.component';
+import { PayOnlineComponent } from '../../../../../../shared/components/billing/pay-online/pay-online.component';
 import { BillSummaryCardComponent } from '../../../../../../shared/components/ui/bill-summary-card/bill-summary-card.component';
 import { Component, Input, Output, EventEmitter, OnChanges, OnInit, OnDestroy, SimpleChanges, inject, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { SubscriptionBillsComponent } from '../../../../../../shared/components/ui/subscription-bills/subscription-bills.component';
@@ -15,7 +15,7 @@ import { AuthService } from '../../../../../auth/auth.service';
 import { ButtonComponent } from '../../../../../../shared/components/ui/button/button.component';
 import { ConfirmModalComponent } from '../../../../../../shared/components/modals/confirm-modal/confirm-modal.component';
 import { SubscriptionPlansService } from '../../../../../../shared/services/subscription-plans.service';
-import { BranchSubscriptionDetail, SubscriptionPlan, BillingCycle, SubscriptionPayment, SubscriptionPaymentType } from '../../../../../../shared/models/bank.model';
+import { BranchSubscriptionDetail, PlanOption, BillingCycle, SubscriptionPayment, SubscriptionPaymentType } from '../../../../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../../../../shared/constants/billing-cycle-options.constant';
 import { AuditTrailComponent } from '../../../../../../shared/components/ui/audit-trail/audit-trail.component';
 
@@ -45,7 +45,7 @@ import { AuditTrailComponent } from '../../../../../../shared/components/ui/audi
 @Component({
   selector: 'app-branch-subscription',
   standalone: true,
-  imports: [BankPlanSummaryComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent],
+  imports: [PayOnlineComponent, CommonModule, FormsModule, TranslateModule, ButtonComponent, ConfirmModalComponent, AuditTrailComponent, SubscriptionBillsComponent, BillSummaryCardComponent],
   templateUrl: './branch-subscription.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -88,6 +88,31 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
     const level = this.authService.getUserProfile()?.hierarchyLevel;
     return level === 'L1' || level === 'L2';
   }
+  /** Platform team (no bank): the only ones who record cash/transfer payments. */
+  public isPlatform(): boolean { return !this.authService.getUserProfile()?.bankId; }
+  /** Head office of this bank, or anyone in this branch, can pay online. */
+  public canPay(): boolean {
+    const p: any = this.authService.getUserProfile();
+    if (!p?.bankId || p.bankId !== this.bankId) return false;
+    return !p.branchId || p.branchId === this.branchId;
+  }
+  /** Head office, the platform, or this branch's own manager. */
+  public canChangePlan(): boolean {
+    const p: any = this.authService.getUserProfile();
+    if (this.isPlatform() || this.canManage()) return true;
+    return p?.roleType === 'BRANCH_MANAGER' && p.branchId === this.branchId && p.bankId === this.bankId;
+  }
+  public planSummary: any = null;
+  public fetchPlanSummary() {
+    this.http.get<any>(`${this.baseUrl}/plan-summary`).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res) => { this.planSummary = res?.data ?? null; this.cdr.markForCheck(); },
+      error: () => { this.planSummary = null; this.cdr.markForCheck(); },
+    });
+  }
+  public onPaid() { this.billsKey++; this.fetchSubscription(); this.fetchPayments(); }
+  public planPriceFor(p: PlanOption): number {
+    return Number(p.prices?.find((x) => x.cycle === this.selectedBillingCycle)?.total ?? 0);
+  }
 
   public readonly billingCycles = BILLING_CYCLE_OPTIONS;
 
@@ -95,7 +120,7 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
   public selectedPlanId: string | null = null;
   public selectedBillingCycle: BillingCycle = 'MONTHLY';
   public isChangingPlan = false;
-  public availablePlans: SubscriptionPlan[] = [];
+  public availablePlans: PlanOption[] = [];
   public isLoadingPlans = false;
   public promoCodeInput = '';
 
@@ -162,6 +187,7 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
 
   public fetchSubscription() {
     this.fetchPaymentStatus();
+    this.fetchPlanSummary();
     this.isLoading = true;
     this.http.get<any>(`${this.baseUrl}/subscription`)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoading = false; this.cdr.markForCheck(); }))
@@ -184,10 +210,11 @@ export class BranchSubscriptionComponent implements OnChanges, OnInit, OnDestroy
     this.cdr.markForCheck();
 
     this.isLoadingPlans = true;
-    this.plansService.getAll(true)
+    this.plansService.forBank(this.bankId)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingPlans = false; this.cdr.markForCheck(); }))
       .subscribe({
-        next: (plans) => {
+        next: (cat) => {
+          const plans = (cat?.plans ?? []).filter((p) => (p.isActive || p.id === this.selectedPlanId) && !p.contactPlatform);
           this.availablePlans = plans;
           if (!this.selectedPlanId && plans.length) this.selectedPlanId = plans[0].id;
         },

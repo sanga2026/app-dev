@@ -549,7 +549,8 @@
       "BANK_DATA": "Bank records",
       "SYSTEM": "System"
     },
-    "HELP": "Help"
+    "HELP": "Help",
+    "PLATFORM_PAYMENTS": "Payments"
   },
   "ATTACHMENTS": {
     "UPLOADING_ONE": "Uploading document, please wait...",
@@ -1997,7 +1998,8 @@
       "CONTACT": "Contact",
       "PLAN": "Plan",
       "ADMIN": "Admin",
-      "REVIEW": "Review"
+      "REVIEW": "Review",
+      "HOSTING": "Hosting"
     },
     "FORM": {
       "BANK_NAME": "Bank Registered Name",
@@ -2033,7 +2035,9 @@
       "ADDRESS_1_PLACEHOLDER": "Building / Street / Area",
       "ADDRESS_2_PLACEHOLDER": "Landmark, Area, Floor etc.",
       "SUBSCRIPTION_TIER_HINT": "Choose the subscription tier for this bank. You can upgrade at any time.",
-      "LOADING_PLANS": "Loading plans..."
+      "LOADING_PLANS": "Loading plans...",
+      "BRANCH_PLANS_TITLE": "No plan for the bank itself",
+      "BRANCH_PLANS_BODY": "Head office and its users are free. Each branch chooses its own plan when it is onboarded, and pays its own deposit and bills."
     },
     "PLAN_FEATS": {
       "BRANCHES": "Branches",
@@ -2060,7 +2064,8 @@
       "ADMIN_EMAIL": "Admin Email",
       "ADMIN_PHONE": "Admin Phone",
       "DISCLAIMER": "By clicking Initialize Bank, you confirm that all details are accurate. This will create the tenant, its database partition and provision the first Bank Admin credentials.",
-      "PLAN_LINE": "{{plan}} · ₹{{amount}}/mo · {{cycle}}"
+      "PLAN_LINE": "{{plan}} · ₹{{amount}}/mo · {{cycle}}",
+      "BRANCH_PLANS": "Billing: each branch chooses its own plan when it is onboarded. The bank itself pays nothing."
     },
     "VALIDATION": {
       "ERROR_TITLE": "Validation Error",
@@ -2125,7 +2130,8 @@
       "PLAN_KEEP": "Keep its current plan (choose one if it has none)",
       "RECORD_TITLE": "This bank runs on its own office server",
       "RECORD_BODY": "This is our customer record for it: licences, contact details and history. Its branches, users and daily work are on the bank's own server, so they are not shown here and it is never deployed or billed on the cloud.",
-      "WELCOME_SENT": "A sign-in link was emailed to {{email}}."
+      "WELCOME_SENT": "A sign-in link was emailed to {{email}}.",
+      "TO_CLOUD_PLANS": "On our cloud, the bank pays nothing itself; each branch is billed on its own plan."
     }
   },
   "BILLING_OVERVIEW": {
@@ -2856,9 +2862,25 @@
         "ATM_DESC": "Does this branch have an ATM facility?"
       },
       "SUBSCRIPTION": {
-        "INTRO": "Choose this branch's own subscription plan and billing cycle — independent of the bank's own plan. Its initial deposit must be recorded before this branch can become operational.",
+        "INTRO": "Choose this branch's plan and how often it is billed. The branch pays for itself; head office pays nothing.",
         "PLAN_LABEL": "Plan",
-        "DEPOSIT_HINT": "After onboarding, record this branch's initial deposit from its Subscription tab to activate it."
+        "DEPOSIT_HINT": "After onboarding, pay the deposit from the branch's Billing tab (Pay bill). The branch opens once it is paid.",
+        "NO_PLANS": "No plans are available yet. Ask the platform team to add one.",
+        "PER_MONTH": "{{amount}} a month",
+        "SAVE": "save {{n}}%",
+        "DEPOSIT": "Deposit",
+        "NONE": "None",
+        "USERS": "Users",
+        "USERS_INC": "{{inc}} included",
+        "USERS_INC_MAX": "{{inc}} included, up to {{max}}",
+        "EXTRA_USER": "Each extra user: {{amount}} a month",
+        "MESSAGES": "Free each month: {{sms}} SMS, {{wa}} WhatsApp; then {{smsPrice}} per SMS, {{waPrice}} per WhatsApp",
+        "FEATURES": "Features",
+        "CORE_ALWAYS": "All core banking is always included. Extras:",
+        "CHARGES_TITLE": "What this branch pays on {{plan}}",
+        "CHARGE_DEPOSIT": "A one-time deposit of {{amount}}, paid before the branch opens",
+        "CHARGE_CYCLE": "{{amount}} every period ({{cycle}}), billed at the end of each period",
+        "CHARGE_USAGE": "Plus extra users and messages above the free amounts, if any"
       },
       "FOOTER": {
         "FINALIZE": "Finalize Branch",
@@ -3424,7 +3446,7 @@
     },
     "SUBSCRIPTION": {
       "TITLE": "Subscription & Activation",
-      "SUBTITLE": "This branch's readiness checklist, plus its own plan, billing cycle, and payment history — independent of the bank's own subscription.",
+      "SUBTITLE": "This branch's readiness checklist, its own plan, bills and payments. The branch pays for itself; head office pays nothing.",
       "CHARGE_PER_CYCLE": "Charge Per Cycle",
       "NO_SUBSCRIPTION": "No subscription record found for this branch.",
       "DEPOSIT_ALREADY_COLLECTED_HINT": "The initial deposit has already been recorded for this branch — this will add another deposit-type entry to the payment history.",
@@ -7772,7 +7794,8 @@
       "TOTAL": "Total",
       "PAID": "Paid",
       "DUE": "Outstanding",
-      "STATUS": "Status"
+      "STATUS": "Status",
+      "INVOICE": "Invoice"
     },
     "STATUS": {
       "OPEN": "Unpaid",
@@ -7805,7 +7828,10 @@
     "SETTLED_TITLE": "Payment applied to bills",
     "SETTLED_OWING": "{{closed}} period(s) closed. Still outstanding: {{outstanding}}. Advance held: {{credit}}.",
     "SETTLED_CLEAR": "{{closed}} period(s) closed. Nothing outstanding. Advance held: {{credit}}.",
-    "REACTIVATED": "The suspension for non-payment has been lifted."
+    "REACTIVATED": "The suspension for non-payment has been lifted.",
+    "INVOICE": "Invoice",
+    "INVOICE_FOR": "Invoice for bill {{number}}",
+    "INVOICE_FAILED": "Could not open the invoice. Try again."
   },
   "MESSAGING_STATUS": {
     "TITLE": "Email & SMS delivery",
@@ -9859,8 +9885,8 @@
     "USED_OF": "{{used}} of {{included}} included",
     "USED_UNLIMITED": "{{used}} (no limit)",
     "FORM": {
-      "TITLE": "Branches, users and one-time fees",
-      "HINT": "How many branches and users the price covers, the most allowed, and the one-time amounts the bank pays.",
+      "TITLE": "Per branch: users and deposit",
+      "HINT": "A plan is chosen by each branch. Set how many users one branch gets, the most allowed, the price of an extra user, and the deposit a branch pays once before it opens.",
       "INCLUDED_BRANCHES": "Branches included",
       "INCLUDED_USERS": "Head-office users included",
       "EXTRA_BRANCH_MONTH": "Each extra branch, per month (₹)",
@@ -9869,8 +9895,8 @@
       "MAX_USERS": "Most head-office users",
       "NO_LIMIT": "No limit",
       "SETUP_FEE": "Setup fee per extra branch (₹, once)",
-      "DEPOSIT": "Onboarding deposit (₹, once)",
-      "FOOT": "The head office is covered by the deposit. An extra branch pays its setup fee once and its monthly price from the day it opens, renewing with the plan. Banks already on the plan keep their terms unless you tick \"Apply these terms\".",
+      "DEPOSIT": "Deposit per branch (₹, once)",
+      "FOOT": "Head office and its users are free. Banks already on the plan keep their terms unless you tick \"Apply these terms\".",
       "USERS_PER_BRANCH": "Users included per branch",
       "MAX_USERS_PER_BRANCH": "Most users in one branch"
     },
@@ -9908,5 +9934,166 @@
     "TERMS": "Period ends {{end}} · {{days}} days to pay",
     "EXTENDED": "Extra time to pay until {{date}}: {{reason}}",
     "PREPAID": "Paid in advance: {{amount}}. It is used for the next bills automatically."
+  },
+  "PAYMENTS": {
+    "METHOD_LABEL": "How paid",
+    "METHOD": {
+      "CASH": "Cash",
+      "UPI": "UPI",
+      "BANK_TRANSFER": "Bank transfer",
+      "CHEQUE": "Cheque",
+      "GATEWAY": "Online",
+      "OTHER": "Other"
+    },
+    "REFUNDED_AMOUNT": "₹{{amount}} refunded",
+    "GATEWAY": {
+      "razorpay": "Razorpay",
+      "stripe": "Stripe",
+      "mock": "Test gateway"
+    }
+  },
+  "PAY_ONLINE": {
+    "OPEN": "Pay bill",
+    "TITLE": "Pay the bank's bill",
+    "SUBTITLE": "Pay the bank's bill by UPI, card, net banking or wallet. It is marked paid as soon as the payment is confirmed.",
+    "TEST_MODE": "Test mode: no real money moves. The platform has not switched on a live payment gateway yet.",
+    "OWED": "Owed now: ₹{{amount}}",
+    "DEPOSIT_DUE": "Onboarding deposit still to pay: ₹{{amount}}",
+    "WHAT": "What are you paying?",
+    "BILLS": "Bills",
+    "DEPOSIT": "Onboarding deposit",
+    "AMOUNT": "Amount (₹)",
+    "AMOUNT_HINT": "At least ₹1, at most ₹{{max}}.",
+    "AHEAD_HINT": "Anything above what you owe pays your next bill in advance.",
+    "PAY": "Pay ₹{{amount}}",
+    "TEST_CHOOSE": "Test gateway: choose what happens to this ₹{{amount}} payment.",
+    "TEST_PAID": "Payment succeeds",
+    "TEST_FAILED": "Payment fails",
+    "WAITING": "Waiting for the payment service to confirm…",
+    "STILL_WAITING": "Not confirmed yet. If money left your account it will be recorded automatically; check back in a few minutes.",
+    "DONE": "Payment received. Thank you.",
+    "DONE_HINT": "Your bills and the invoice now show it as paid.",
+    "DONE_TOAST": "₹{{amount}} received online.",
+    "NOT_PAID": "The payment did not go through.",
+    "NOT_PAID_HINT": "No money was taken. You can try again, or pay by UPI or bank transfer and tell the platform team.",
+    "TRY_AGAIN": "Try again",
+    "FAILED": "Could not start the payment. Try again.",
+    "GATEWAY_NOT_LOADED": "The payment window could not be opened. Check the internet connection and try again.",
+    "RZP_NAME": "Banking OS subscription",
+    "HOW": "How do you want to pay?",
+    "MODE": {
+      "UPI": "UPI",
+      "CREDIT_CARD": "Credit card",
+      "DEBIT_CARD": "Debit card",
+      "NETBANKING": "Net banking",
+      "WALLET": "Wallet",
+      "CASH": "Cash or bank transfer"
+    },
+    "MODE_HINT": "The payment window opens on this way to pay. You can still pick another way there.",
+    "CASH_TITLE": "Pay the platform team directly",
+    "CASH_HINT": "Hand over cash or send a bank transfer, then share the receipt or reference. The platform team records it and your bill is marked paid.",
+    "CASH_PAYEE": "Pay to: {{name}}",
+    "CASH_OK": "Got it",
+    "REMEMBER": "Remember this way to pay for next time",
+    "REMEMBER_CARD": "The payment gateway can also keep your card safely for next time. We never see or store card numbers.",
+    "REMEMBER_CARD_OFF": "Card details are never stored by us; you enter them in the payment window each time.",
+    "TITLE_BRANCH": "Pay this branch's bill"
+  },
+  "PAYMENTS_PAGE": {
+    "TITLE": "Payments",
+    "SUBTITLE": "Every bank’s payments, online attempts and refunds in one place.",
+    "GATEWAY_ON": "Online payments: {{name}}",
+    "TEST_MODE": "(test mode)",
+    "GATEWAY_OFF": "Online payments are off. Set PAYMENT_GATEWAY on the server to switch them on.",
+    "TAB": {
+      "PAYMENTS": "Payments received",
+      "ONLINE": "Online attempts",
+      "REFUNDS": "Refunds"
+    },
+    "RECEIVED": "Received",
+    "REFUNDED": "Refunded",
+    "NET": "Kept",
+    "TYPE": "For",
+    "TYPE_BILLS": "Bills",
+    "TYPE_DEPOSIT": "Deposit",
+    "COUNT": "{{shown}} of {{total}}",
+    "SEARCH": "Bank or reference",
+    "COL": {
+      "DATE": "Date",
+      "BANK": "Bank",
+      "REFERENCE": "Reference",
+      "AMOUNT": "Amount",
+      "REFUNDED": "Refunded",
+      "UNUSED": "Unused",
+      "GATEWAY": "Gateway",
+      "STATUS": "Status",
+      "NOTE": "Note",
+      "REASON": "Reason"
+    },
+    "ORDER_STATUS": {
+      "CREATED": "Waiting",
+      "PAID": "Paid",
+      "FAILED": "Failed"
+    },
+    "REFUND_STATUS": {
+      "PENDING": "In progress",
+      "DONE": "Done",
+      "FAILED": "Failed"
+    },
+    "EMPTY": "Nothing here yet.",
+    "REFUND": "Refund",
+    "REFUND_TITLE": "Refund unused money",
+    "REFUND_SUBTITLE": "{{bank}} · payment of {{amount}}",
+    "REFUND_RULE": "Only money not used on bills can be given back: at most {{amount}} on this payment. Paid bills stay paid.",
+    "REFUND_AMOUNT": "Amount to refund (₹)",
+    "REFUND_HOW": "How the money was given back",
+    "REFUND_REFERENCE": "Reference (optional)",
+    "REFUND_VIA_GATEWAY": "This was paid online, so the money goes back through {{name}} to the same account or card.",
+    "REFUND_REASON": "Reason (the bank sees it)",
+    "REFUND_REASON_HINT": "At least 5 characters",
+    "REVIEW": "Review",
+    "REFUND_CONFIRM": "Record a refund of {{amount}} to {{bank}}? Do this only after the money has actually been sent.",
+    "REFUND_CONFIRM_GATEWAY": "Send {{amount}} back to {{bank}} through the payment gateway now? This cannot be undone.",
+    "REFUND_NOW": "Refund",
+    "REFUND_DONE": "Refund recorded. The bank has been told.",
+    "REFUND_FAILED": "The refund could not be made. Try again."
+  },
+  "BRANCH_PLAN": {
+    "TITLE": "This branch's plan: {{plan}}",
+    "PRICE": "{{amount}} every period ({{cycle}})",
+    "DEPOSIT_PAID": "Paid",
+    "DEPOSIT_DUE": "Not paid yet ({{paid}} received). The branch opens once it is paid.",
+    "USERS_OF": "{{used}} of {{included}} included",
+    "USERS_UNLIMITED": "{{used}} (no limit)",
+    "USERS_MAX": "At most {{max}} users",
+    "MESSAGES": "Messages",
+    "CHANGE_NOTE": "The new plan starts now; the days already used are billed on the old plan. The branch's manager and head office are told."
+  },
+  "BRANCH_PLANS": {
+    "TITLE": "Branch plans",
+    "SUBTITLE": "Each branch pays for its own plan. Head office sees every branch here and can pay for one when needed.",
+    "TOTAL_OWED": "Owed by all branches",
+    "N_SUSPENDED": "{{n}} suspended",
+    "LOAD_FAILED": "Could not load the branch plans.",
+    "EMPTY": "No branches yet. Each branch chooses its plan when it is onboarded.",
+    "COL": {
+      "BRANCH": "Branch",
+      "PLAN": "Plan",
+      "NEXT_BILL": "Next bill",
+      "OWED": "Owed",
+      "STATE": "Status"
+    },
+    "NO_PLAN": "No plan yet",
+    "STATE": {
+      "PAID_UP": "Paid up",
+      "OWES": "Bill due",
+      "DEPOSIT_DUE": "Deposit due",
+      "SUSPENDED": "Suspended",
+      "NO_PLAN": "No plan"
+    },
+    "SINCE": "Unpaid since {{date}}",
+    "OPEN": "Open",
+    "BANK_PLAN_ENDS": "The bank's own plan ends on {{date}}. After that each branch carries on, on the same plan and frequency, as its own plan. Nothing is charged twice.",
+    "BANK_PLAN_ENDED": "The bank's own plan ended on {{date}}. Each branch is now billed on its own plan."
   }
 }

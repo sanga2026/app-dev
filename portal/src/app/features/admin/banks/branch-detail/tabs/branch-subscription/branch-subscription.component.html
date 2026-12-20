@@ -5,18 +5,19 @@
       <h2 class="section-title">{{ 'BRANCH_DETAIL.SUBSCRIPTION.TITLE' | translate }}</h2>
       <p class="page-subtitle">{{ 'BRANCH_DETAIL.SUBSCRIPTION.SUBTITLE' | translate }}</p>
     </div>
-    <!-- Branches are covered by the bank's plan (docs/plans.md). A branch
-         still on its own plan from before keeps paying its bills here. -->
-    <div class="flex items-center gap-2" *ngIf="canManage() && !isLoading && detail">
-      <app-button variant="secondary" icon="pi-wallet"
+    <!-- Each branch is on its own plan (docs/plans.md). The bank's users
+         pay online; only the platform records cash/transfer payments. -->
+    <div class="flex items-center gap-2 flex-wrap" *ngIf="!isLoading && detail">
+      <app-pay-online *ngIf="canPay()" [bankId]="bankId" [branchId]="branchId" [refreshKey]="billsKey" (paid)="onPaid()"></app-pay-online>
+      <app-button *ngIf="canChangePlan()" variant="secondary" icon="pi-sync" data-testid="branch-change-plan"
+        [label]="'BANK_DETAIL.SUBSCRIPTION.CHANGE_PLAN' | translate" (onClick)="openChangePlanModal()"></app-button>
+      <app-button *ngIf="isPlatform()" variant="secondary" icon="pi-wallet" data-testid="branch-record-payment"
         [label]="'BANK_DETAIL.SUBSCRIPTION.RECORD_PAYMENT' | translate"
         (onClick)="openRecordPaymentModal()">
       </app-button>
     </div>
   </div>
 
-  <!-- The bank's plan covers this branch: read-only for branch staff -->
-  <app-bank-plan-summary [bankId]="bankId"></app-bank-plan-summary>
 
   <div *ngIf="isLoading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <div *ngFor="let _ of [1,2]" class="h-32 bg-slate-50 dark:bg-slate-800 rounded-2xl animate-pulse"></div>
@@ -31,9 +32,6 @@
     <p class="text-xs mt-1 max-w-sm mx-auto">{{ 'BRANCH_DETAIL.SUBSCRIPTION.BILLING_NOT_ENABLED_BODY' | translate }}</p>
   </div>
 
-  <div *ngIf="!isLoading && detail" class="p-3 rounded-xl border border-blue-200 dark:border-blue-900/40 bg-blue-50/60 dark:bg-blue-900/10 text-xs text-blue-800 dark:text-blue-200" data-testid="branch-legacy-plan">
-    <i class="pi pi-info-circle mr-1"></i>{{ 'PLAN.BRANCH_LEGACY' | translate }}
-  </div>
 
   <div *ngIf="!isLoading && !detail && !isBankOnlyMode" class="p-8 text-center text-slate-400">
     <i class="pi pi-credit-card text-2xl mb-2 block text-slate-300"></i>
@@ -84,6 +82,43 @@
         <p *ngIf="d.charge.discountAmount > 0" class="text-[11px] text-emerald-500 mt-1">
           -{{ d.charge.discountAmount | number:'1.2-2' }} · {{ d.charge.promotionName || d.charge.promotionCode }}
         </p>
+      </div>
+    </div>
+
+    <!-- What this branch's plan includes -->
+    <div *ngIf="planSummary as ps" class="card p-5 space-y-4" data-testid="branch-plan-card">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+          <i class="pi pi-box text-slate-400"></i>{{ 'BRANCH_PLAN.TITLE' | translate: { plan: ps.planName } }}
+        </h3>
+        <span class="text-xs text-slate-500">{{ 'BRANCH_PLAN.PRICE' | translate: { amount: (ps.cyclePrice | currency:'INR':'symbol':'1.0-2':'en-IN'), cycle: (('DROPDOWN_VALUES.BILLING_CYCLES.' + ps.billingCycle) | translate) } }}</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-3">
+          <p class="field-label">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.DEPOSIT' | translate }}</p>
+          <p class="detail-value">{{ ps.deposit.amount ? (ps.deposit.amount | currency:'INR':'symbol':'1.0-2':'en-IN') : ('BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.NONE' | translate) }}</p>
+          <p class="text-[11px] mt-0.5" [class.text-emerald-600]="ps.deposit.collected" [class.text-red-500]="!ps.deposit.collected">
+            {{ (ps.deposit.collected ? 'BRANCH_PLAN.DEPOSIT_PAID' : 'BRANCH_PLAN.DEPOSIT_DUE') | translate: { paid: (ps.deposit.paid | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</p>
+        </div>
+        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-3">
+          <p class="field-label">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.USERS' | translate }}</p>
+          <p class="detail-value">{{ ps.users.included === null ? ('BRANCH_PLAN.USERS_UNLIMITED' | translate: { used: ps.users.used }) : ('BRANCH_PLAN.USERS_OF' | translate: { used: ps.users.used, included: ps.users.included }) }}</p>
+          <p *ngIf="ps.users.max" class="text-[11px] text-slate-500 mt-0.5">{{ 'BRANCH_PLAN.USERS_MAX' | translate: { max: ps.users.max } }}</p>
+          <p *ngIf="ps.users.pricePerMonth > 0" class="text-[11px] text-slate-500">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.EXTRA_USER' | translate: { amount: (ps.users.pricePerMonth | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</p>
+        </div>
+        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-3">
+          <p class="field-label">{{ 'BRANCH_PLAN.MESSAGES' | translate }}</p>
+          <p class="text-[11px] text-slate-600 dark:text-slate-300">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.MESSAGES' | translate: { sms: ps.messages.sms.freePerMonth, wa: ps.messages.whatsapp.freePerMonth, smsPrice: (ps.messages.sms.price | currency:'INR':'symbol':'1.0-2':'en-IN'), waPrice: (ps.messages.whatsapp.price | currency:'INR':'symbol':'1.0-2':'en-IN') } }}</p>
+        </div>
+      </div>
+      <div>
+        <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.FEATURES' | translate }}</p>
+        <p class="text-[11px] text-slate-500 mb-1.5">{{ 'BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.CORE_ALWAYS' | translate }}</p>
+        <div class="flex flex-wrap gap-1">
+          <span *ngFor="let f of ps.features.optional" class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md"
+                [ngClass]="f.included ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-400 line-through dark:bg-slate-800'">
+            <i *ngIf="f.included" class="pi pi-check text-[8px]"></i>{{ f.labelKey | translate }}</span>
+        </div>
       </div>
     </div>
 
@@ -176,6 +211,7 @@
     <p class="mb-1">{{ 'BRANCH_DETAIL.SUBSCRIPTION.CHANGE_PLAN_BODY' | translate }}</p>
 
     <div *ngIf="isLoadingPlans" class="text-xs text-slate-400">{{ 'COMMON.MISC.LOADING' | translate }}</div>
+    <p class="text-[11px] text-slate-500">{{ 'BRANCH_PLAN.CHANGE_NOTE' | translate }}</p>
 
     <label *ngFor="let p of availablePlans" class="flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer"
       [class.border-primary-400]="selectedPlanId === p.id" [class.bg-primary-50]="selectedPlanId === p.id"
@@ -185,7 +221,7 @@
         <input type="radio" name="branchPlan" [value]="p.id" [checked]="selectedPlanId === p.id" (change)="selectedPlanId = p.id" />
         <span class="detail-value">{{ p.name }}</span>
       </span>
-      <span class="text-xs font-bold text-slate-500">₹{{ p.basePriceMonthly | number }}/mo</span>
+      <span class="text-xs font-bold text-slate-500">{{ planPriceFor(p) | currency:'INR':'symbol':'1.0-2':'en-IN' }} / {{ ('DROPDOWN_VALUES.BILLING_CYCLES.' + selectedBillingCycle) | translate }}</span>
     </label>
 
     <div class="pt-2 border-t border-slate-100 dark:border-slate-800">

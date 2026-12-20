@@ -105,4 +105,61 @@ export class BranchSubscriptionEntity extends BaseBankingEntity {
   // operational" is enforced here, exactly mirroring the bank-level gate. ---
   @Column({ type: 'timestamptz', nullable: true })
   initialDepositCollectedAt: Date | null;
+
+  // --- The branch's own copy of its plan's terms (docs/plans.md), taken
+  // when the plan is chosen, so a later price change on the plan never
+  // changes what this branch already agreed to. ---
+  /** The frequency's own price (null = monthly price x months). */
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true, transformer: { to: (v: number | null) => v, from: (v: string | null) => (v === null ? null : Number(v)) } })
+  cyclePrice: number | null;
+
+  /** Optional features the plan includes (null = all). */
+  @Column({ type: 'jsonb', nullable: true })
+  features: string[] | null;
+
+  @Column({ type: 'int', nullable: true })
+  includedUsersPerBranch: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  maxUsersPerBranch: number | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  overagePricePerUser: number;
+
+  @Column({ type: 'int', default: 0 })
+  includedSmsPerMonth: number;
+
+  @Column({ type: 'int', default: 0 })
+  includedWhatsappPerMonth: number;
+
+  @Column({ type: 'int', default: 0 })
+  includedEmailsPerMonth: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 0 })
+  pricePerSms: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 0 })
+  pricePerWhatsapp: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 0 })
+  pricePerEmail: number;
+
+  /** The one-time onboarding deposit this branch pays before it opens. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true, transformer: { to: (v: number | null) => v, from: (v: string | null) => (v === null ? null : Number(v)) } })
+  onboardingFee: number | null;
+
+  /** When the terms above were copied (null = a branch from before this). */
+  @Column({ type: 'timestamptz', nullable: true })
+  termsSnapshotAt: Date | null;
+
+  /** Days the branch has to pay after a period ends. */
+  @Column({ type: 'int', default: 0 })
+  paymentTermsDays: number;
+
+  /** A later pay-by date the platform granted for the current bill. */
+  @Column({ type: 'timestamptz', nullable: true })
+  paymentExtendedUntil: Date | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  paymentExtensionReason: string | null;
 }

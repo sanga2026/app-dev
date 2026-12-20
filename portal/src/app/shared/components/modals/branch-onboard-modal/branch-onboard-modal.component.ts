@@ -18,7 +18,7 @@ import { Country, State, Town, Taluk, Village } from '../../../../shared/models/
 import { scrollToFirstInvalidField, scrollContainerToTop } from '../../../../core/utils/form-scroll.util';
 import { ReferenceListService, DropdownOption } from '../../../../core/services/reference-list.service';
 import { SubscriptionPlansService } from '../../../../shared/services/subscription-plans.service';
-import { SubscriptionPlan } from '../../../../shared/models/bank.model';
+import { PlanOption, PlanFeature, BillingCycle } from '../../../../shared/models/bank.model';
 import { BILLING_CYCLE_OPTIONS } from '../../../../shared/constants/billing-cycle-options.constant';
 
 import { DialogModule }      from 'primeng/dialog';
@@ -29,6 +29,7 @@ import { DigitsOnlyDirective } from '../../../directives/digits-only.directive';
 import { getFieldErrorMessage } from '../../../utils/validation.util';
 import { SearchSelectComponent, SearchSelectOption } from '../../ui/search-select/search-select.component';
 import { ButtonComponent } from '../../ui/button/button.component';
+import { ModalShellComponent } from '../../ui/modal-shell/modal-shell.component';
 import { PlatformLanguageService, PlatformLanguage } from '../../../../core/services/platform-language.service';
 
 
@@ -38,7 +39,7 @@ import { PlatformLanguageService, PlatformLanguage } from '../../../../core/serv
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule, TranslateModule,
     DialogModule, InputSwitchModule, ToastModule,
-    WeeklyScheduleEditorComponent, DigitsOnlyDirective, SearchSelectComponent, ButtonComponent,
+    WeeklyScheduleEditorComponent, DigitsOnlyDirective, SearchSelectComponent, ButtonComponent, ModalShellComponent,
     ],
   changeDetection: ChangeDetectionStrategy.Default,
   templateUrl: './branch-onboard-modal.component.html',
@@ -99,7 +100,9 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   // BranchesService.create()'s mirroring mandatory-plan check on the
   // backend. For the default BANK_ONLY mode this whole step is skipped. ──
   public branchBillingMode: 'BANK_ONLY' | 'BANK_AND_BRANCH' = 'BANK_ONLY';
-  public availablePlans: SubscriptionPlan[] = [];
+  public availablePlans: PlanOption[] = [];
+  /** Feature names for the plan cards (core = every plan, optional = per plan). */
+  public planFeatureCatalogue: { core: PlanFeature[]; optional: PlanFeature[] } = { core: [], optional: [] };
   public isLoadingPlans = false;
   public readonly billingCycles = BILLING_CYCLE_OPTIONS;
 
@@ -129,11 +132,15 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   }
   private loadSubscriptionPlans() {
     this.isLoadingPlans = true;
-    this.subscriptionPlansService.getAll(true)
+    // The bank-readable catalogue: a bank admin may not read the platform's
+    // plan list, but may always see the plans its branches can choose.
+    this.subscriptionPlansService.forBank(this.bankId)
       .pipe(takeUntil(this.destroy$), finalize(() => { this.isLoadingPlans = false; this.cdr.detectChanges(); }))
       .subscribe({
-        next: (plans) => {
+        next: (cat) => {
+          const plans = (cat?.plans ?? []).filter((p) => p.isActive && !p.contactPlatform);
           this.availablePlans = plans;
+          this.planFeatureCatalogue = { core: cat?.core ?? [], optional: cat?.optional ?? [] };
           if (!this.branchForm.get('planId')?.value && plans.length) {
             this.branchForm.get('planId')?.setValue(plans[0].id);
           }
@@ -149,6 +156,45 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
   }
   public selectPlan(planId: string) {
     this.branchForm.get('planId')?.setValue(planId);
+  }
+
+  // ── Plan step helpers ────────────────────────────────────────────────────
+  get chosenCycle(): BillingCycle { return (this.branchForm?.get('billingCycle')?.value || 'MONTHLY') as BillingCycle; }
+  get chosenPlan(): PlanOption | null {
+    const id = this.branchForm?.get('planId')?.value;
+    return this.availablePlans.find((p) => p.id === id) ?? null;
+  }
+  /** The plan's price for the chosen frequency (its own price, or monthly x months). */
+  public planPrice(plan: PlanOption | null): { total: number; perMonth: number; months: number; savePercent: number } {
+    const p = plan?.prices?.find((x) => x.cycle === this.chosenCycle);
+    return p ? { total: Number(p.total), perMonth: Number(p.perMonth), months: Number(p.months), savePercent: Number(p.savePercent || 0) }
+             : { total: 0, perMonth: 0, months: 1, savePercent: 0 };
+  }
+  public planDeposit(plan: PlanOption | null): number { return Number(plan?.onboardingFee ?? 0); }
+  /** Optional features this plan includes, with their names. */
+  public planOptionalFeatures(plan: PlanOption | null): PlanFeature[] {
+    const keys = new Set(plan?.features ?? []);
+    return this.planFeatureCatalogue.optional.filter((f) => keys.has(f.key));
+  }
+  public planMissingFeatures(plan: PlanOption | null): PlanFeature[] {
+    const keys = new Set(plan?.features ?? []);
+    return this.planFeatureCatalogue.optional.filter((f) => !keys.has(f.key));
+  }
+  public usersText(plan: PlanOption | null): string {
+    const inc = plan?.includedUsersPerBranch;
+    const max = plan?.maxUsersPerBranch;
+    if (inc === null || inc === undefined) return this.translate.instant('PLAN_LIMITS.UNLIMITED');
+    return max ? this.translate.instant('BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.USERS_INC_MAX', { inc, max })
+               : this.translate.instant('BANK_DETAIL.BRANCH_MODAL.SUBSCRIPTION.USERS_INC', { inc });
+  }
+  get stepSubtitle(): string {
+    const step = this.steps[this.currentStep];
+    return this.translate.instant('COMMON.MISC.STEP_X_OF_Y', { current: this.currentStep + 1, total: this.steps.length })
+      + (step ? ' · ' + this.translate.instant(step.label) : '');
+  }
+  /** The scrolling body of the shared modal (for scroll-to-top / first error). */
+  private get scrollHost(): HTMLElement | undefined {
+    return (this.modalBody?.nativeElement?.closest('.modal-scrollbar') as HTMLElement) ?? this.modalBody?.nativeElement;
   }
   get isLastStep(): boolean { return this.currentStep === this.steps.length - 1; }
 
@@ -443,7 +489,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     });
     if (invalid) {
       this.cdr.detectChanges();
-      scrollToFirstInvalidField(this.modalBody?.nativeElement || document.body);
+      scrollToFirstInvalidField(this.scrollHost || document.body);
       return;
     }
     if (this.currentStep < this.steps.length - 1) {
@@ -451,7 +497,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       this.currentStep++;
       this.apiError = null;
       this.cdr.detectChanges();
-      scrollContainerToTop(this.modalBody?.nativeElement);
+      scrollContainerToTop(this.scrollHost);
     }
   }
 
@@ -460,7 +506,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
       this.stepDirection = 'backward';
       this.currentStep--;
       this.cdr.detectChanges();
-      scrollContainerToTop(this.modalBody?.nativeElement);
+      scrollContainerToTop(this.scrollHost);
     }
   }
 
@@ -562,7 +608,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
     if (this.branchForm.invalid) {
       this.msg.add({ severity: 'warn', summary: this.translate.instant('BRANCH_ONBOARD_MODAL.TOASTS.VALIDATION_TITLE'), detail: this.translate.instant('BRANCH_ONBOARD_MODAL.TOASTS.VALIDATION') });
       this.cdr.detectChanges();
-      scrollToFirstInvalidField(this.modalBody?.nativeElement || document.body);
+      scrollToFirstInvalidField(this.scrollHost || document.body);
       return;
     }
     this.apiError = null;
@@ -635,7 +681,7 @@ export class BranchOnboardModalComponent implements OnInit, OnDestroy, OnChanges
           const detail = m || this.translate.instant('BRANCH_ONBOARD_MODAL.TOASTS.FAILED');
           this.msg.add({ severity: 'error', summary: this.translate.instant('COMMON.ERROR'), detail });
           this.apiError = detail;
-          scrollContainerToTop(this.modalBody?.nativeElement);
+          scrollContainerToTop(this.scrollHost);
         },
       });
   }

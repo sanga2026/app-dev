@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { runInTransaction } from 'typeorm-transactional';
+import { Propagation, runInTransaction } from 'typeorm-transactional';
 
 /**
  * For the non-HTTP paths that never pass through
@@ -36,4 +36,23 @@ export async function runAsPlatform<T>(
     );
     return fn();
   });
+}
+
+/**
+ * Like runAsPlatform, but always in its own transaction that commits when fn
+ * returns, even if the surrounding request later fails. For steps that must
+ * stay recorded whatever happens next (money sent to or from a gateway).
+ */
+export async function runAsPlatformCommitted<T>(
+  dataSource: DataSource,
+  fn: () => Promise<T>,
+  bankId?: string | null,
+): Promise<T> {
+  return runInTransaction(async () => {
+    await dataSource.query(
+      `SELECT set_config('app.current_bank_id', $1, true), set_config('app.platform_scope', 'on', true)`,
+      [bankId ?? ''],
+    );
+    return fn();
+  }, { propagation: Propagation.REQUIRES_NEW });
 }

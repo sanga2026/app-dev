@@ -16,6 +16,7 @@ import { renderDocument } from './document-render';
 import {
   DOCUMENT_TYPE_INFO,
   DOCUMENT_TYPES,
+  isPlatformOnlyType,
   DocumentType,
   FIELD_GROUPS,
   TABLES,
@@ -49,7 +50,7 @@ export class DocumentTemplatesService {
     const groups = Object.values(FIELD_GROUPS).map((g) => ({ key: g.key, label: g.label, fields: g.fields.map(({ key, label, kind, sample }) => ({ key, label, kind, sample })) }));
     if (custom.fields.length) groups.push({ key: custom.key, label: custom.label, fields: custom.fields.map(({ key, label, kind, sample }) => ({ key, label, kind, sample })) });
     return {
-      types: DOCUMENT_TYPES.map((t) => {
+      types: DOCUMENT_TYPES.filter((t) => this.canSeeType(t, user)).map((t) => {
         const info = DOCUMENT_TYPE_INFO[t];
         return custom.fields.length && info.groups.includes('customer') ? { ...info, groups: [...info.groups, CUSTOM_GROUP] } : info;
       }),
@@ -89,7 +90,8 @@ export class DocumentTemplatesService {
     const bankId = TenantScope.isPlatformUser(user) ? null : user.bankId;
     const where: any[] = [{ bankId: IsNull(), ...(documentType ? { documentType } : {}) }];
     if (bankId) where.push({ bankId, ...(documentType ? { documentType } : {}) });
-    const rows = await this.repo.find({ where, order: { documentType: 'ASC', bankId: 'DESC', name: 'ASC' }, take: 500 });
+    const rows = (await this.repo.find({ where, order: { documentType: 'ASC', bankId: 'DESC', name: 'ASC' }, take: 500 }))
+      .filter((r) => this.canSeeType(r.documentType, user));
     const chosen = bankId ? await this.defaults.find({ where: { bankId } }) : [];
     return rows.map((r) => this.view(r, bankId, chosen));
   }
@@ -102,6 +104,7 @@ export class DocumentTemplatesService {
   }
 
   async create(dto: CreateDocumentTemplateDto, user: UserEntity) {
+    this.assertTypeForUser(dto.documentType, user);
     const platform = TenantScope.isPlatformUser(user);
     const bankId = platform ? null : user.bankId;
     if (!platform && !bankId) throw new CodedForbiddenException('DOCUMENTS.NO_BANK', 'Only bank or platform staff can make forms.');
@@ -141,6 +144,7 @@ export class DocumentTemplatesService {
 
   async copy(id: string, name: string | undefined, user: UserEntity) {
     const src = await this.findVisible(id, user);
+    this.assertTypeForUser(src.documentType, user);
     const platform = TenantScope.isPlatformUser(user);
     const bankId = platform ? null : user.bankId;
     const row = this.repo.create({
@@ -181,7 +185,7 @@ export class DocumentTemplatesService {
     const bankId = TenantScope.isPlatformUser(user) ? null : user.bankId;
     const standard = await this.repo.find({ where: { bankId: IsNull(), isDefault: true } });
     const chosen = bankId ? await this.defaults.find({ where: { bankId } }) : [];
-    return DOCUMENT_TYPES.map((type) => {
+    return DOCUMENT_TYPES.filter((t) => this.canSeeType(t, user)).map((type) => {
       const own = chosen.find((c) => c.documentType === type);
       const std = standard.find((s) => s.documentType === type);
       return { documentType: type, label: DOCUMENT_TYPE_INFO[type].label, templateId: own?.templateId ?? std?.id ?? null, standardTemplateId: std?.id ?? null, chosenByBank: !!own };
@@ -196,6 +200,7 @@ export class DocumentTemplatesService {
       await this.makeStandardDefault(t);
       return this.getDefaults(user);
     }
+    this.assertTypeForUser(documentType, user);
     const bankId = user.bankId as string;
     if (!templateId) {
       await this.defaults.delete({ bankId, documentType });
@@ -237,6 +242,15 @@ export class DocumentTemplatesService {
    * choice, else the standard default. Null when no form exists at all.
    */
   async resolveTemplate(bankId: string, documentType: DocumentType, templateId?: string | null) {
+    // The platform's own forms (its invoice) always print the platform's standard form.
+    if (isPlatformOnlyType(documentType)) {
+      if (templateId) {
+        const t = await this.repo.findOne({ where: { id: templateId, bankId: IsNull() } });
+        if (!t || t.documentType !== documentType) throw new CodedNotFoundException('DOCUMENTS.TEMPLATE_NOT_FOUND', 'Form not found.');
+        return t;
+      }
+      return this.repo.findOne({ where: { bankId: IsNull(), documentType, isDefault: true, isActive: true } });
+    }
     if (templateId) {
       const t = await this.repo.findOne({ where: [{ id: templateId, bankId }, { id: templateId, bankId: IsNull() }] });
       if (!t || t.documentType !== documentType) throw new CodedNotFoundException('DOCUMENTS.TEMPLATE_NOT_FOUND', 'Form not found.');
@@ -261,6 +275,17 @@ export class DocumentTemplatesService {
   }
 
   // ── helpers ───────────────────────────────────────────────────────────
+
+  /** Bank staff never see the platform's own forms (its invoice); the platform sees all. */
+  private canSeeType(type: string, user?: UserEntity) {
+    return !isPlatformOnlyType(type) || !user || TenantScope.isPlatformUser(user);
+  }
+
+  private assertTypeForUser(type: string, user: UserEntity) {
+    if (!this.canSeeType(type, user)) {
+      throw new CodedForbiddenException('DOCUMENTS.PLATFORM_FORM', 'This form belongs to the platform. Banks can print it but not copy or change it.');
+    }
+  }
 
   private view(t: DocumentTemplateEntity, viewerBankId: string | null, chosen: DocumentTemplateDefaultEntity[]) {
     const standard = t.bankId === null;

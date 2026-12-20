@@ -13,6 +13,10 @@
          Payment needs a subscription to already exist (see
          BankSubscriptionService.recordPayment()), so it only appears once
          a plan is assigned. -->
+    <!-- The bank's own users (head office or a branch) pay the bank's bills here. -->
+    <div class="flex items-center gap-2" *ngIf="!isPlatformScoped() && detail && bank?.id && isBankOwnUser()">
+      <app-pay-online [bankId]="bank.id" [refreshKey]="billsKey" (paid)="onPaidOnline()"></app-pay-online>
+    </div>
     <div class="flex items-center gap-2" *ngIf="isPlatformScoped() && !isLoading">
       <app-pay-by-terms *ngIf="detail && paymentStatus && !isBranchScoped" [bankId]="bank?.id" [status]="paymentStatus"
                         (saved)="fetchPaymentStatus()"></app-pay-by-terms>
@@ -29,21 +33,15 @@
     </div>
   </div>
 
-  <!-- Branch billing mode — platform-only policy toggle, independent of
-       whether this bank has a subscription row yet (it's a bank-level
-       setting, not derived from the subscription). See BranchBillingMode
-       on the backend for the full BANK_ONLY-vs-BANK_AND_BRANCH rationale. -->
-  <div class="card p-5 flex items-center justify-between gap-4 flex-wrap" *ngIf="isPlatformScoped()">
-    <div class="flex items-start gap-3">
-      <i class="pi pi-sitemap text-slate-400 mt-0.5"></i>
-      <div>
-        <p class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_TITLE' | translate }}</p>
-        <p class="text-[11px] text-slate-400 mt-0.5 max-w-md">
-          {{ 'PLAN.BRANCHES_COVERED' | translate }}
-        </p>
-      </div>
-    </div>
-    <span class="badge badge-gray text-[10px]">{{ 'BANK_DETAIL.SUBSCRIPTION.BILLING_MODE_BANK_ONLY' | translate }}</span>
+  <!-- Each branch pays on its own plan: head office and the platform see
+       every branch's plan and bill here; head office can pay for a branch. -->
+  <app-branch-plans-overview *ngIf="bank?.id && !isBranchScoped && (isPlatformScoped() || isBankOwnUser())"
+                             [bankId]="bank.id" [canPay]="!isPlatformScoped() && isBankOwnUser()"></app-branch-plans-overview>
+
+  <!-- A bank plan from before branch plans: it runs to its period end, then each branch carries on on its own plan -->
+  <div *ngIf="!isLoading && detail?.subscription?.endsAt as ends" class="p-3 rounded-xl border border-blue-200 dark:border-blue-900/40 bg-blue-50/60 dark:bg-blue-900/10 text-xs text-blue-800 dark:text-blue-200" data-testid="bank-plan-ends">
+    <i class="pi pi-info-circle mr-1"></i>
+    {{ (detail?.subscription?.convertedAt ? 'BRANCH_PLANS.BANK_PLAN_ENDED' : 'BRANCH_PLANS.BANK_PLAN_ENDS') | translate: { date: (ends | date:'dd MMM yyyy') } }}
   </div>
 
   <div *ngIf="isLoading" class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -52,7 +50,8 @@
 
   <div *ngIf="!isLoading && !detail" class="p-8 text-center text-slate-400">
     <i class="pi pi-credit-card text-2xl mb-2 block text-slate-300"></i>
-    <p class="text-sm">{{ 'BANK_DETAIL.SUBSCRIPTION.NO_SUBSCRIPTION' | translate }}</p>
+    <p class="text-sm font-semibold text-slate-500 dark:text-slate-300" data-testid="bank-no-plan">{{ 'BANKS.FORM.BRANCH_PLANS_TITLE' | translate }}</p>
+    <p class="text-xs mt-1 max-w-md mx-auto">{{ 'BANKS.FORM.BRANCH_PLANS_BODY' | translate }}</p>
   </div>
 
   <ng-container *ngIf="!isLoading && detail as d">
@@ -217,6 +216,7 @@
                 <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_DATE' | translate }}</th>
                 <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE' | translate }}</th>
                 <th class="py-2 pr-4 font-semibold text-right whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_AMOUNT' | translate }}</th>
+                <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'PAYMENTS.METHOD_LABEL' | translate }}</th>
                 <th class="py-2 pr-4 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_REFERENCE' | translate }}</th>
                 <th class="py-2 pr-4 font-semibold">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_NOTES' | translate }}</th>
                 <th class="py-2 font-semibold whitespace-nowrap">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_RECORDED_BY' | translate }}</th>
@@ -230,7 +230,11 @@
                     {{ (p.paymentType === 'INITIAL_DEPOSIT' ? 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE_DEPOSIT' : 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_TYPE_RECURRING') | translate }}
                   </span>
                 </td>
-                <td class="py-2 pr-4 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">₹{{ p.amount | number:'1.2-2' }}</td>
+                <td class="py-2 pr-4 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                  ₹{{ p.amount | number:'1.2-2' }}
+                  <span *ngIf="+(p.refundedAmount || 0) > 0" class="block text-[10px] font-normal text-amber-600" data-testid="payment-refunded">{{ 'PAYMENTS.REFUNDED_AMOUNT' | translate:{ amount: (p.refundedAmount | number:'1.2-2') } }}</span>
+                </td>
+                <td class="py-2 pr-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ ('PAYMENTS.METHOD.' + (p.method || 'OTHER')) | translate }}</td>
                 <td class="py-2 pr-4 text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap">{{ p.referenceNumber || '—' }}</td>
                 <td class="py-2 pr-4 text-slate-500 dark:text-slate-400 max-w-[200px] truncate" [title]="p.notes || ''">{{ p.notes || '—' }}</td>
                 <td class="py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -613,6 +617,13 @@
     <div class="form-group">
       <label class="form-label">{{ 'BANK_DETAIL.SUBSCRIPTION.PAYMENT_DATE' | translate }}</label>
       <input type="date" [(ngModel)]="recordPaymentDate" [ngModelOptions]="{standalone:true}" [max]="today" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="payment-method">{{ 'PAYMENTS.METHOD_LABEL' | translate }}</label>
+      <select id="payment-method" data-testid="payment-method" class="form-input" [(ngModel)]="recordPaymentMethod" [ngModelOptions]="{standalone:true}">
+        <option *ngFor="let m of paymentMethods" [value]="m">{{ ('PAYMENTS.METHOD.' + m) | translate }}</option>
+      </select>
     </div>
 
     <div class="form-group">

@@ -148,11 +148,11 @@ export class FeatureAccessService {
   /** Used by JwtStrategy/AuthService — every feature key this bank is
    * currently excluded from. Empty array for a platform user (no bankId)
    * or a bank with no exclusions, never null/undefined. */
-  async getExcludedFeaturesForBank(bankId: string | null): Promise<string[]> {
+  async getExcludedFeaturesForBank(bankId: string | null, branchId?: string | null): Promise<string[]> {
     if (!bankId) return [];
     const [rows, byPlan] = await Promise.all([
       this.exclusionRepo.find({ where: { bankId }, select: ['featureKey'] }),
-      this.getPlanExcludedFeatures(bankId),
+      this.getPlanExcludedFeatures(bankId, branchId ?? null),
     ]);
     // A feature is off when the platform switched it off for this bank OR
     // the bank's plan does not include it (docs/plans.md).
@@ -162,11 +162,27 @@ export class FeatureAccessService {
   /** The optional features this bank's plan leaves out. A bank with no
    * subscription (office server, or not set up yet) or a subscription made
    * before plans listed features gets every feature. */
-  async getPlanExcludedFeatures(bankId: string): Promise<string[]> {
+  async getPlanExcludedFeatures(bankId: string, branchId: string | null = null): Promise<string[]> {
+    // A bank-level plan still running decides for the whole bank.
     const rows: { features: string[] | null }[] = await this.exclusionRepo.manager.query(
-      `SELECT "features" FROM bank_subscriptions WHERE "bankId" = $1 AND deleted_at IS NULL LIMIT 1`,
+      `SELECT "features" FROM bank_subscriptions
+        WHERE "bankId" = $1 AND deleted_at IS NULL AND "convertedAt" IS NULL LIMIT 1`,
       [bankId],
     );
-    return featuresLeftOut(rows[0]?.features ?? null);
+    if (rows.length) return featuresLeftOut(rows[0]?.features ?? null);
+    // Plans per branch (docs/plans.md): a branch user gets their branch's
+    // plan; head office gets every feature any of its branches has, so the
+    // bank admin can see and help with what each branch uses.
+    const branchRows: { branchId: string; features: string[] | null }[] = await this.exclusionRepo.manager.query(
+      `SELECT "branchId", "features" FROM branch_subscriptions WHERE "bankId" = $1 AND deleted_at IS NULL`,
+      [bankId],
+    );
+    if (branchId) {
+      const own = branchRows.find((r) => r.branchId === branchId);
+      return own ? featuresLeftOut(own.features) : [];
+    }
+    if (!branchRows.length) return [];
+    const left = branchRows.map((r) => new Set(featuresLeftOut(r.features)));
+    return [...left[0]].filter((k) => left.every((s) => s.has(k)));
   }
 }
